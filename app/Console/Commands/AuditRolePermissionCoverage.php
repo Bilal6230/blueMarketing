@@ -39,6 +39,26 @@ final class AuditRolePermissionCoverage extends Command
         $this->info('Finance permission definitions, guard '.$guard);
         $this->table(['Module', 'Selectable actions', 'Missing database definitions'], $modules);
 
+        // Cross-module audit: every explicit Spatie permission middleware
+        // referenced in web routes must have a matching database definition.
+        $routeSource = file_get_contents(base_path('routes/web.php')) ?: '';
+        preg_match_all('/permission:([a-z][a-z0-9 _-]*(?:\\|[a-z][a-z0-9 _-]*)*)/i', $routeSource, $matches);
+        $missingRouteGrants = [];
+        foreach ($matches[1] as $pipeList) {
+            foreach (explode('|', trim($pipeList)) as $permission) {
+                $permission = trim($permission);
+                if ($permission !== '' && !isset($known[$permission])) {
+                    $missingRouteGrants[$permission] = true;
+                }
+            }
+        }
+        if ($missingRouteGrants) {
+            $this->warn('Route permissions missing from database ('.$guard.'):');
+            foreach (array_keys($missingRouteGrants) as $name) $this->line('  '.$name);
+        } else {
+            $this->info('All literal permission: middleware names found in web routes exist for this guard.');
+        }
+
         if ($roleName !== '') {
             $role = Role::query()->where('name', $roleName)->where('guard_name', $guard)->first();
             if (!$role) {
