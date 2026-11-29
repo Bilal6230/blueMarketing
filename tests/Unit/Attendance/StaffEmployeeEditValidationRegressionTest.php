@@ -27,9 +27,13 @@ final class StaffEmployeeEditValidationRegressionTest extends TestCase
     {
         $controller = $this->source('app/Http/Controllers/StaffDirectoryController.php');
         $view = $this->source('resources/views/admin/employees/staff-directory.blade.php');
-        self::assertStringContainsString("'date_format:H:i,H:i:s'", $controller);
+        self::assertStringContainsString("'regex:/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/'", $controller);
+        self::assertStringContainsString("strtoupper(\$matches[3]) === 'PM'", $controller);
+        self::assertStringContainsString("sprintf('%02d:%s', \$hour, \$matches[2])", $controller);
         self::assertStringContainsString("'duty_start', 'duty_end'", $controller);
-        self::assertStringContainsString("substr(\$time, 0, 5)", $controller);
+        self::assertStringContainsString("\$matches[1].':'.\$matches[2]", $controller);
+        self::assertStringContainsString("'reason' => ['nullable','string','max:500']", $controller);
+        self::assertStringContainsString("'Employee details updated'", $controller);
         self::assertStringContainsString("['duty_start','duty_end'].forEach(function(field)", $view);
         self::assertStringContainsString("raw.slice(0,5)", $view);
         self::assertStringContainsString('input name="duty_start"', $view);
