@@ -36,20 +36,26 @@ class AttendanceController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'user_id' => ['nullable', 'integer', 'min:1'],
+            'employee_profile_id' => ['nullable', 'integer', 'min:1'],
             'device_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $from = $filters['from'] ?? now()->toDateString();
         $to = $filters['to'] ?? now()->toDateString();
-        $query = Punch::with('user:id,name')->where('project_id', $projectId)
+        $query = Punch::with(['user:id,name','employee:id,name,employee_code,user_id'])->where('project_id', $projectId)
             ->whereDate('punch_in', '>=', $from)->whereDate('punch_in', '<=', $to);
         if (!$this->canManage()) {
             $query->where('user_id', auth()->id());
+        } elseif (!empty($filters['employee_profile_id'])) {
+            $query->where('employee_profile_id', $filters['employee_profile_id']);
         } elseif (!empty($filters['user_id'])) {
+            // Preserve old employee attendance links for legacy ERP login staff.
             $query->where('user_id', $filters['user_id']);
         }
         $punches = $query->latest('punch_in')->paginate(30)->withQueryString();
         $employees = $this->canManage()
-            ? User::where('project_id', $projectId)->where('status_id', 1)->orderBy('name')->get(['id', 'name'])
+            ? EmployeeProfile::query()->with('user:id,name')
+                ->where('project_id', $projectId)->where('is_active', true)
+                ->orderBy('employee_code')->get()
             : collect();
         return view('admin.attendance.index', compact('punches', 'employees', 'from', 'to', 'projectId') + ['title' => 'Employee Attendance']);
     }
