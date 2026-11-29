@@ -55,6 +55,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::get('attendance/device/{device}/settings', [AttendanceController::class, 'deviceSettings'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.settings');
     Route::post('attendance/device/{device}/test', [AttendanceController::class, 'testDevice'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.test');
     Route::get('attendance/device/{device}/users', [AttendanceController::class, 'deviceUsers'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.users');
+    Route::post('attendance/device/{device}/staff-import', [AttendanceController::class, 'importDeviceStaff'])->whereNumber('device')->middleware(['permission:update setting','permission:create employee'])->name('attendance.device.staff-import');
     Route::post('attendance/device/{device}/preview', [AttendanceController::class, 'previewDevice'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.preview');
     Route::post('attendance/device/{device}/sync', [AttendanceController::class, 'syncDevice'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.sync');
     Route::delete('attendance/device/{device}', [AttendanceController::class, 'deleteDevice'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.delete');
