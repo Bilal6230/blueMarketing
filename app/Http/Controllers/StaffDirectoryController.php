@@ -70,6 +70,16 @@ final class StaffDirectoryController extends Controller
         else abort_unless($request->user()->can('create employee'), 403);
         // Standalone staff records must never attach to an ERP login account.
         abort_if($request->filled('user_id'), 422, 'ERP login accounts are managed separately.');
+        // A stale open editor may still submit the old employee_code field.
+        // Never trust it: immutable codes are allocated only by the server.
+        $request->request->remove('employee_code');
+        // MySQL TIME values may include seconds; accept the full machine format.
+        foreach (['duty_start', 'duty_end'] as $field) {
+            $time = $request->input($field);
+            if (is_string($time) && preg_match('/^([01]\\d|2[0-3]):[0-5]\\d:00$/', $time)) {
+                $request->merge([$field => substr($time, 0, 5)]);
+            }
+        }
         $cnicUnique = Rule::unique('employee_profiles','cnic')->where('project_id',$projectId);
         if ($existing) $cnicUnique->ignore($existing->id);
         $data = $request->validate([
@@ -93,8 +103,8 @@ final class StaffDirectoryController extends Controller
             'basic_salary' => ['nullable','numeric','min:0','max:9999999999.99'],
             'payment_method' => ['nullable','string','max:40'],
             'salary_status' => ['nullable',Rule::in(['active','hold'])],
-            'duty_start' => ['nullable','date_format:H:i'],
-            'duty_end' => ['nullable','date_format:H:i','different:duty_start'],
+            'duty_start' => ['nullable','date_format:H:i,H:i:s'],
+            'duty_end' => ['nullable','date_format:H:i,H:i:s','different:duty_start'],
             'break_minutes' => ['nullable','integer','between:0,1440'],
             'daily_hours' => ['nullable','numeric','gt:0','max:24'],
             'working_days_per_week' => ['nullable','integer','between:1,7'],
