@@ -149,7 +149,7 @@
         <p class="text-muted small mt-3" id="rolePermissionEmpty" style="display:none">No matching permissions in this section.</p>
       </section>
     </div>
-    <div class="role-notice"><i class="fas fa-info-circle mr-1"></i> Legacy generic voucher permissions are hidden to avoid duplicate access choices; existing grants are preserved until the permission usage audit is completed.</div>
+    <div class="role-notice"><i class="fas fa-info-circle mr-1"></i> Permissions are loaded fresh from the database each time Edit opens. Legacy generic permissions are hidden; existing legacy grants, if any, are preserved.</div>
     <div class="role-inline-errors" id="roleFormErrors" role="alert" aria-live="polite"></div>
    </div>
    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary btn-sm" id="roleSave"><i class="fas fa-check mr-1"></i> Save Role</button></div>
@@ -332,8 +332,28 @@ $(function(){
     activeSection='finance:cr';renderPermissions();$('#roleEditor').modal({backdrop:'static',keyboard:false,show:true});
   }
   $('#roleAdd').on('click',function(){openEditor(null);});
+  var loadingRoleId=null;
   $('#roleRows').on('click','.btn-edit',function(){
-    var id=Number($(this).data('id')),r=rows.find(function(x){return x.id===id;});if(r)openEditor(r);
+    var id=Number($(this).data('id')),$button=$(this),r=rows.find(function(x){return x.id===id;});
+    if(!r || loadingRoleId!==null)return;
+    loadingRoleId=id;$button.prop('disabled',true);
+    // Do not use page-load snapshot to populate security-sensitive grants.
+    $.ajax({
+      url:@json(route('role.show')),method:'POST',dataType:'json',cache:false,
+      headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','Cache-Control':'no-cache'},
+      data:{id:id,_token:@json(csrf_token())}
+    }).done(function(result){
+      var fresh=result.data;
+      if(!fresh || Number(fresh.id)!==id || !Array.isArray(fresh.permissions)){
+        notice('Role permissions could not be verified. Edit was not opened.',true);return;
+      }
+      var updated={...r,...fresh};
+      var position=rows.findIndex(function(item){return item.id===id;});
+      if(position>=0)rows[position]=updated;
+      openEditor(updated);
+    }).fail(function(xhr){
+      notice('Could not load fresh role permissions. '+messageFrom(xhr),true);
+    }).always(function(){loadingRoleId=null;$button.prop('disabled',false);});
   });
   $('#roleRows').on('click','.btn-delete',function(){
     deleteId=Number($(this).data('id'));var r=rows.find(function(x){return x.id===deleteId;});
