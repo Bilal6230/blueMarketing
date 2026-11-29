@@ -73,7 +73,15 @@ final class AuditRolePermissionCoverage extends Command
                 $this->error('Role not found. Use --list-roles to see the exact saved role names.');
                 return self::FAILURE;
             }
-            $actual = array_fill_keys($role->permissions()->pluck('name')->all(), true);
+            // Audit exactly the same active pivot rows as Role Editor.
+            $activeQuery = DB::table('role_has_permissions as rp')
+                ->join('permissions as p','p.id','=','rp.permission_id')
+                ->where('rp.role_id',$role->id)
+                ->where('p.guard_name',$guard);
+            if (Schema::hasColumn('role_has_permissions','deleted_at')) {
+                $activeQuery->whereNull('rp.deleted_at');
+            }
+            $actual = array_fill_keys($activeQuery->pluck('p.name')->all(),true);
             $this->info('Assigned grants for role '.$roleName.' (direct role permissions; not user-specific overrides)');
             $scopeRows = [];
             foreach (FinanceActionPermission::MODULES as $module) {
