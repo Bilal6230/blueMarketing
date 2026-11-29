@@ -100,6 +100,11 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::delete('user', 'destroy')->middleware(['permission:delete user'])->name('user.destroy');
     });
 
+    // Standalone staff identity is independent of ERP login user accounts.
+    Route::get('staff', [\App\Http\Controllers\StaffDirectoryController::class, 'index'])
+        ->middleware('permission:read employee')->name('staff.index');
+    Route::post('staff', [\App\Http\Controllers\StaffDirectoryController::class, 'save'])
+        ->middleware('permission:create employee|update employee')->name('staff.save');
     Route::get('employee-definitions', [App\Http\Controllers\EmployeeDefinitionController::class, 'index'])
         ->middleware(['permission:read user'])->name('employee-definitions.index');
     Route::post('employee-definitions', [App\Http\Controllers\EmployeeDefinitionController::class, 'storeDefinition'])
