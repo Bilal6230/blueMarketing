@@ -126,7 +126,7 @@ final class AuditRolePermissionCoverage extends Command
         $this->info('Remaining direct dependencies on hidden legacy voucher permissions: '.$totalLegacyGuards
             .' across routes, admin views and controllers (first 80 shown)');
         if ($hits) $this->table(['Source', 'Legacy grant', 'Code'], $hits);
-        else $this->line('No matching dependencies in the audited cash-voucher and route sources.');
+        else $this->line('No matching legacy voucher permission guards in scanned routes, admin views or controllers.');
         $this->warn('This is a read-only audit; verify route-level and browser behavior for each module. No permission data was changed.');
 
         return self::SUCCESS;
