@@ -86,6 +86,9 @@ final class EmployeeDefinitionController extends Controller
             ]);
         });
 
+        if ($request->expectsJson()) {
+            return response()->json(['success'=>true,'message'=>ucfirst($data['kind']).' created.']);
+        }
         return back()->with('success', ucfirst($data['kind']).' created.');
     }
 
@@ -114,6 +117,9 @@ final class EmployeeDefinitionController extends Controller
             ]);
         });
 
+        if ($request->expectsJson()) {
+            return response()->json(['success'=>true,'message'=>'Definition updated.']);
+        }
         return back()->with('success', 'Employee definition updated.');
     }
 
