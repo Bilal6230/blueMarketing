@@ -24,12 +24,14 @@ class Plot extends Model
         'is_active',
         'sold',
         'plot_history',
+        'map_polygon',
         'create_by',
 
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'map_polygon' => 'array',
     ];
 
     public function holdPlots()
