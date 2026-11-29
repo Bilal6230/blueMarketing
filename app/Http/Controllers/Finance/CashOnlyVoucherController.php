@@ -22,7 +22,8 @@ final class CashOnlyVoucherController extends Controller
 {
     public function store(Request $request)
     {
-        abort_unless(Auth::user()?->can('create voucher'),403);
+        abort_unless(Auth::user()?->can('finance '.strtolower((string)$request->input('display_series','')).' create')
+            && in_array((string)$request->input('display_series'),['CCR','CDR'],true),403);
         $projectId=(int)getSelectedTown();
         abort_unless($projectId>0,403);
         abort_if(\App\Services\Finance\FinanceWorkflowAccess::selected(),409,
@@ -169,7 +170,8 @@ final class CashOnlyVoucherController extends Controller
      */
     public function draft(Request $request)
     {
-        abort_unless(Auth::user()?->can('create voucher'),403);
+        abort_unless(Auth::user()?->can('finance '.strtolower((string)$request->input('display_series','')).' create')
+            && in_array((string)$request->input('display_series'),['CCR','CDR'],true),403);
         $projectId=(int)getSelectedTown();
         abort_unless($projectId>0,403);
         $data=$request->validate([
@@ -218,8 +220,7 @@ final class CashOnlyVoucherController extends Controller
     public function attachment(int $attachment)
     {
         $actor=Auth::user();
-        abort_unless($actor && ($actor->can('read voucher')
-            || \App\Services\Finance\VoucherApproverAccess::mayApprove($actor)),403);
+        abort_unless($actor,403);
         $projectId=(int)getSelectedTown();
         abort_unless($projectId>0 && Schema::hasTable('cash_voucher_attachments')
             && Schema::hasColumn('cash_voucher_attachments','status'),404);
@@ -233,8 +234,16 @@ final class CashOnlyVoucherController extends Controller
             // ID remains project- and source-scoped; no direct filesystem URL.
             ->whereIn('source.transaction_type',['CR','CP','CCR','CDR'])
             ->first(['file.path','file.disk','file.original_name','file.status',
-                'file.customer_ledger_id','file.edit_snapshot_id']);
+                'file.customer_ledger_id','file.edit_snapshot_id','source.transaction_type']);
         abort_unless($row && $row->disk==='local' && Storage::disk('local')->exists($row->path),404);
+        $sourceModule = \App\Support\Finance\FinanceActionPermission::moduleForSeries(
+            (string)$row->transaction_type
+        );
+        abort_unless($sourceModule && (
+            $actor->can('finance '.$sourceModule.' view')
+            || $actor->can('finance '.$sourceModule.' edit')
+            || \App\Services\Finance\VoucherApproverAccess::isSuperAdmin($actor)
+        ),403);
         if($row->status==='pending') {
             $approval=\App\Models\DailyVoucherApproval::query()
                 ->where('project_id',$projectId)
@@ -251,7 +260,8 @@ final class CashOnlyVoucherController extends Controller
                 && \App\Services\Finance\VoucherApproverAccess::mayDecide(
                     $actor,$projectId,(int)$approval->assigned_approver_id,(int)$approval->submitted_by),403);
         } else {
-            abort_unless($actor->can('read voucher')
+            abort_unless($actor->can('finance '.$sourceModule.' view')
+                || $actor->can('finance '.$sourceModule.' edit')
                 || \App\Services\Finance\VoucherApproverAccess::isSuperAdmin($actor),403);
         }
         return Storage::disk('local')->download($row->path,$row->original_name);
