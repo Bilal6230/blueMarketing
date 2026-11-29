@@ -141,8 +141,26 @@ class RoleController extends Controller
     public function show(Request $request)
     {
         $data = $request->validate(['id'=>['required','integer','min:1']]);
-        $role = Role::with('permissions')->findOrFail($data['id']);
-        return response()->json(['status'=>Response::HTTP_OK,'message'=>'Role loaded','data'=>$role]);
+        $role = Role::findOrFail($data['id']);
+        // Always read directly from role_has_permissions when opening Edit.
+        // Avoid reusing stale role listings or an already-loaded relation.
+        $grants = DB::table('role_has_permissions as rp')
+            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+            ->where('rp.role_id', $role->id)
+            ->where('p.guard_name', $role->guard_name)
+            ->orderBy('p.name')
+            ->pluck('p.name')->all();
+        return response()->json([
+            'status' => Response::HTTP_OK,
+            'message' => 'Role loaded',
+            'data' => [
+                'id' => (int) $role->id,
+                'name' => (string) $role->name,
+                'guard' => (string) $role->guard_name,
+                'permissions' => $grants,
+                'updated' => optional($role->updated_at)->format('Y-m-d H:i:s'),
+            ],
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
 
     public function update(Request $request)
