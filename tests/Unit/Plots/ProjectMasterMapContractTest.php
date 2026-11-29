@@ -54,6 +54,17 @@ final class ProjectMasterMapContractTest extends TestCase
         $this->assertStringContainsString("id=\"pm-shapes\"", $view);
     }
 
+    public function test_tagging_buttons_enable_only_when_boundary_is_ready(): void
+    {
+        $view = $this->contents('resources/views/admin/plots/master-map.blade.php');
+        $this->assertStringContainsString('function updateTagButtons()', $view);
+        $this->assertStringContainsString("'pm-save').disabled=saving||!tagging||!selectedPlot||draft.length<3", $view);
+        $this->assertStringContainsString("'pm-undo').disabled=saving||!tagging||draft.length===0", $view);
+        $this->assertStringContainsString("'pm-clear').disabled=saving||!selectedPlot||!Array.isArray(selectedPlot.polygon)", $view);
+        $this->assertStringContainsString('function draftDisplay(){updateTagButtons();', $view);
+        $this->assertStringContainsString('saving=true;updateTagButtons();', $view);
+    }
+
     public function test_status_derives_from_existing_plot_hold_and_booking_records(): void
     {
         $controller = $this->contents('app/Http/Controllers/ProjectPlotMapController.php');
