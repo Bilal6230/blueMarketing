@@ -41,6 +41,21 @@ final class GranularVoucherEntryPermissionContractTest extends TestCase
                 '/admin/finance/check_new_voucher_number', [], ['type' => 'CP']));
     }
 
+    public function test_verified_source_picker_uses_the_requested_series_create_grant(): void
+    {
+        foreach (['CR','DR','BOR','BOP','BD','BW','PPR'] as $series) {
+            $expected = FinanceActionPermission::moduleForSeries($series);
+            self::assertSame([$expected, 'create'],
+                $this->ability('finance.voucher.passed_sources', 'GET',
+                    '/admin/finance/voucher/passed-sources',
+                    ['voucher_series' => $series, 'method' => 'online', 'direction' => 'receipt']),
+                $series);
+        }
+        self::assertSame(['directory','view'],
+            $this->ability('finance.voucher.passed_sources','GET',
+                '/admin/finance/voucher/passed-sources'));
+    }
+
     public function test_invalid_number_preview_type_fails_closed(): void
     {
         self::assertSame(['directory','create'],
