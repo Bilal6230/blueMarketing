@@ -75,8 +75,8 @@ final class AuditRolePermissionCoverage extends Command
         $root = base_path();
         $paths = ['routes/web.php'];
         foreach (['resources/views/admin', 'app/Http/Controllers'] as $folder) {
-            $iterator = new \\RecursiveIteratorIterator(new \\RecursiveDirectoryIterator(
-                $root.'/'.$folder, \\FilesystemIterator::SKIP_DOTS
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
+                $root.'/'.$folder, \FilesystemIterator::SKIP_DOTS
             ));
             foreach ($iterator as $file) {
                 if (!$file->isFile() || !preg_match('/\\.(?:php)$/', $file->getFilename())) continue;
