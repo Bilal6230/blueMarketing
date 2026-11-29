@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class EmployeeProfile extends Model
 {
     protected $fillable = [
-        'project_id', 'user_id', 'employee_code', 'joining_date', 'department_definition_id',
+        'project_id', 'user_id', 'employee_code', 'name', 'phone', 'email', 'cnic', 'address', 'emergency_contact', 'is_active', 'joining_date', 'department_definition_id',
         'designation_definition_id', 'employee_category_definition_id',
     ];
 
