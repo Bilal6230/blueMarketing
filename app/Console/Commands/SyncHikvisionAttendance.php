@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\AttendanceDevice;
+use App\Models\Punch;
+use App\Services\Attendance\HikvisionIsapiReader;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
+
+final class SyncHikvisionAttendance extends Command
+{
+    protected $signature = 'attendance:hikvision-sync
+        {device : Attendance device database ID}
+        {--project= : Project database ID (required)}
+        {--from= : First date YYYY-MM-DD (required)}
+        {--to= : Last date YYYY-MM-DD (required)}
+        {--import : Actually import; otherwise show a read-only preview}';
+
+    protected $description = 'Preview or import verified Hikvision ISAPI events into BlueMarketing attendance';
+
+    public function handle(HikvisionIsapiReader $reader): int
+    {
+        $project = filter_var($this->option('project'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $deviceId = filter_var($this->argument('device'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $from = $this->option('from');
+        $to = $this->option('to');
+        if (!$project || !$deviceId || !is_string($from) || !is_string($to)
+            || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)
+            || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+            $this->error('Provide --project=N --from=YYYY-MM-DD --to=YYYY-MM-DD');
+            return self::INVALID;
+        }
+        try {
+            $start = CarbonImmutable::createFromFormat('!Y-m-d', $from);
+            $end = CarbonImmutable::createFromFormat('!Y-m-d', $to);
+            if (!$start || !$end || $start->format('Y-m-d') !== $from
+                || $end->format('Y-m-d') !== $to || $end->lt($start)
+                || $start->diffInDays($end) > 31) {
+                throw new \InvalidArgumentException('Date range must be valid and at most 31 days.');
+            }
+            $device = AttendanceDevice::query()
+                ->where('project_id', $project)->findOrFail($deviceId);
+            $events = $reader->read($device, $from, $to);
+        } catch (Throwable $e) {
+            $this->error('Connection/read failed: '.$e->getMessage());
+            return self::FAILURE;
+        }
+
+        $mappings = DB::table('attendance_device_user_mappings')
+            ->where('attendance_device_id', $deviceId)
+            ->pluck('user_id', 'device_user_id')->mapWithKeys(
+                fn ($id, $number) => [(string) $number => (int) $id]
+            )->all();
+        $selected = [];
+        $unmapped = [];
+        foreach ($events as $event) {
+            $normal = HikvisionIsapiReader::normalize($event);
+            if (!$normal) {
+                continue;
+            }
+            $number = $normal['device_user_id'];
+            if (!isset($mappings[$number])) {
+                $unmapped[$number] = ($unmapped[$number] ?? 0) + 1;
+                continue;
+            }
+            $normal['user_id'] = $mappings[$number];
+            $selected[$normal['event_key']] = $normal;
+        }
+        $this->line('Device: '.$device->name.' | project '.$project.' | '.$from.' to '.$to);
+        $this->line('Device events received: '.count($events));
+        $this->line('Recognized mapped attendance events: '.count($selected));
+        $this->line('Unmapped device user IDs: '.(empty($unmapped) ? 'none' : implode(', ', array_keys($unmapped))));
+        foreach (array_slice(array_values($selected), 0, 8) as $event) {
+            $this->line('  '.$event['device_user_id'].' | '.$event['event_at'].' | minor '.$event['minor'].' | status '.($event['attendance_status'] ?: '-'));
+        }
+        if (!$this->option('import')) {
+            $this->warn('PREVIEW ONLY. No database records changed. Review employee mappings and event types before using --import.');
+            return self::SUCCESS;
+        }
+        if (!Schema::hasTable('attendance_device_events')) {
+            $this->error('Run migration for attendance_device_events before importing.');
+            return self::FAILURE;
+        }
+        if (!$selected) {
+            $this->warn('No mapped verification events found. Nothing was imported.');
+            return self::SUCCESS;
+        }
+
+        $newEvents = 0;
+        $createdPunches = 0;
+        $updatedPunches = 0;
+        $manualSkipped = 0;
+        try {
+            DB::transaction(function () use (
+                $selected, $project, $deviceId,
+                &$newEvents, &$createdPunches, &$updatedPunches, &$manualSkipped
+            ): void {
+                $now = now();
+                $days = [];
+                foreach ($selected as $event) {
+                    $inserted = DB::table('attendance_device_events')->insertOrIgnore([
+                        'project_id' => $project,
+                        'attendance_device_id' => $deviceId,
+                        'user_id' => $event['user_id'],
+                        'device_user_id' => $event['device_user_id'],
+                        'event_key' => $event['event_key'],
+                        'event_at' => $event['event_at'],
+                        'major' => $event['major'],
+                        'minor' => $event['minor'],
+                        'attendance_status' => $event['attendance_status'],
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    $newEvents += $inserted;
+                    $days[$event['user_id'].'|'.substr($event['event_at'], 0, 10)] = [
+                        'user_id' => $event['user_id'],
+                        'day' => substr($event['event_at'], 0, 10),
+                    ];
+                }
+
+                foreach ($days as $day) {
+                    $userId = $day['user_id'];
+                    $date = $day['day'];
+                    $records = DB::table('attendance_device_events')
+                        ->where('project_id', $project)
+                        ->where('user_id', $userId)
+                        ->whereDate('event_at', $date)
+                        ->orderBy('event_at')
+                        ->get(['id', 'event_at', 'punch_id']);
+                    if ($records->isEmpty()) {
+                        continue;
+                    }
+                    $linkedPunch = $records->first(fn ($event) => $event->punch_id !== null)?->punch_id;
+                    if ($linkedPunch) {
+                        $punch = Punch::query()
+                            ->where('project_id', $project)
+                            ->where('user_id', $userId)->find($linkedPunch);
+                        if (!$punch) {
+                            throw new \RuntimeException('Linked machine punch missing. Aborting without overwriting attendance.');
+                        }
+                    } else {
+                        // Never overwrite manually entered or legacy attendance.
+                        $manualExists = Punch::query()
+                            ->where('project_id', $project)
+                            ->where('user_id', $userId)
+                            ->whereDate('punch_in', $date)->exists();
+                        if ($manualExists) {
+                            $manualSkipped++;
+                            continue;
+                        }
+                        $punch = new Punch([
+                            'project_id' => $project,
+                            'user_id' => $userId,
+                            'post_by' => $userId,
+                        ]);
+                    }
+                    $first = $records->first()->event_at;
+                    $last = $records->last()->event_at;
+                    $punch->punch_in = $first;
+                    $punch->punch_out = $last === $first ? null : $last;
+                    $wasNew = !$punch->exists;
+                    $punch->save();
+                    if ($wasNew) $createdPunches++;
+                    else $updatedPunches++;
+                    DB::table('attendance_device_events')
+                        ->whereIn('id', $records->pluck('id')->all())
+                        ->update(['punch_id' => $punch->id, 'updated_at' => $now]);
+                }
+            }, 3);
+        } catch (Throwable $e) {
+            $this->error('Import rolled back: '.$e->getMessage());
+            return self::FAILURE;
+        }
+        $this->info("IMPORTED: {$newEvents} new events, {$createdPunches} new daily punches, {$updatedPunches} updated machine punches; {$manualSkipped} manual attendance days left unchanged.");
+        return self::SUCCESS;
+    }
+}
