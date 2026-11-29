@@ -50,7 +50,7 @@
   <div class="pm-shell">
    <div class="pm-card">
     <div class="pm-stage" id="pm-stage">
-      <svg id="pm-map" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" aria-label="Society interactive master plan" role="img">
+      <svg id="pm-map" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Society interactive master plan" role="img">
        <image id="pm-background" x="0" y="0" width="1000" height="1000" preserveAspectRatio="none"></image>
        <g id="pm-shapes"></g><g id="pm-drafting"></g>
       </svg>
@@ -104,9 +104,16 @@ const ns='http://www.w3.org/2000/svg',svg=document.getElementById('pm-map'),
  background=document.getElementById('pm-background'),shapes=document.getElementById('pm-shapes'),
  drafting=document.getElementById('pm-drafting'),details=document.getElementById('pm-details'),
  message=document.getElementById('pm-message');
-let plots=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false;
+let plots=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1;
 function el(name,attrs){let node=document.createElementNS(ns,name);Object.entries(attrs||{}).forEach(([k,v])=>node.setAttribute(k,String(v)));return node;}
 function msg(s){message.textContent=s;}
+function fitMapAspect(){
+ const box=document.getElementById('pm-stage').getBoundingClientRect();
+ if(!box.width||!box.height)return;
+ let width=Math.min(box.width,box.height*imageRatio);
+ svg.style.width=width+'px';
+ svg.style.height=width/imageRatio+'px';
+}
 function renderView(){svg.setAttribute('viewBox',[view.x,view.y,view.w,view.h].join(' '));}
 function bounds(v,min,max){return Math.max(min,Math.min(max,v));}
 function position(ev){let p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;let m=svg.getScreenCTM();return m?p.matrixTransform(m.inverse()):{x:0,y:0};}
@@ -143,8 +150,13 @@ function load(){
  .then(d=>{
    plots=d.plots||[];hasMap=!!d.has_map;buyerAllowed=!!d.buyer_visible;
    document.getElementById('pm-buyer').disabled=!buyerAllowed;
-   if(hasMap)background.setAttribute('href',endpoints.image+'?v='+Date.now());
-   else background.removeAttribute('href');
+   if(hasMap){
+     const url=endpoints.image+'?v='+Date.now();
+     const probe=new Image();
+     probe.onload=()=>{imageRatio=probe.naturalWidth/probe.naturalHeight;fitMapAspect();background.setAttribute('href',url);};
+     probe.onerror=()=>msg('Master plan image could not be loaded. Check project map permissions.');
+     probe.src=url;
+   }else{background.removeAttribute('href');imageRatio=1;fitMapAspect();}
    const selector=document.getElementById('pm-plot');
    if(selector){let current=selector.value;selector.replaceChildren(new Option('Select Plot Number',''));plots.forEach(p=>selector.add(new Option(p.number+(p.polygon?' [Tagged]':''),p.id)));selector.value=current;}
    if(selected){let now=plots.find(p=>p.id===selected);if(now)details.textContent='Plot: '+now.number+'\nSize: '+safeText(now.size)+' '+safeText(now.unit)+'\nStatus: '+now.status+(buyerAllowed&&now.buyer?'\nBuyer: '+now.buyer:'');}
@@ -176,6 +188,7 @@ if(canEdit){
  document.getElementById('pm-clear').addEventListener('click',()=>{if(!pick.value||!confirm('Clear the selected plot map boundary? This will not delete the plot.'))return;request(endpoints.clear.replace('987654321',pick.value),'DELETE',JSON.stringify({})).then(load).catch(e=>msg(e.message));});
  document.getElementById('pm-upload-form').addEventListener('submit',ev=>{ev.preventDefault();let body=new FormData(ev.currentTarget);request(endpoints.upload,'POST',body).then(()=>{background.removeAttribute('href');return load();}).catch(e=>msg(e.message));});
 }
+window.addEventListener('resize',fitMapAspect);
 load();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
 setInterval(()=>{if(!document.hidden&&!tagging)load();},60000);
