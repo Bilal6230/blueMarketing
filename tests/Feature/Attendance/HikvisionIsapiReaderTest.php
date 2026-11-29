@@ -28,8 +28,11 @@ final class HikvisionIsapiReaderTest extends TestCase
 
     public function test_reader_fetches_access_events_without_a_real_device(): void
     {
-        Http::fake([
-            'http://192.168.0.195:80/*' => Http::response([
+        Http::preventStrayRequests();
+        // Match regardless of URL normalization (Guzzle removes default :80).
+        // Never let a unit test reach the registered physical attendance machine.
+        Http::fake(function ($request) {
+            return Http::response([
                 'AcsEvent' => [
                     'totalMatches' => 1,
                     'numOfMatches' => 1,
@@ -40,8 +43,8 @@ final class HikvisionIsapiReaderTest extends TestCase
                         'time' => '2026-11-10T09:17:00+05:00',
                     ]],
                 ],
-            ]),
-        ]);
+            ]);
+        });
 
         $events = app(HikvisionIsapiReader::class)->read(
             $this->localDevice(), '2026-11-10', '2026-11-10'
@@ -58,6 +61,7 @@ final class HikvisionIsapiReaderTest extends TestCase
 
     public function test_reader_rejects_non_lan_hosts_before_calling_http(): void
     {
+        Http::preventStrayRequests();
         Http::fake();
         $this->expectException(RuntimeException::class);
         app(HikvisionIsapiReader::class)->read(
