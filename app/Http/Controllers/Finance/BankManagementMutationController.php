@@ -26,8 +26,7 @@ final class BankManagementMutationController extends Controller
         if ($linked) {
             // A linked source's withdrawal can void posted accounting entries.
             // Match the existing Super Admin-only allocation release policy.
-            abort_unless($user->can('delete voucher')
-                && VoucherApproverAccess::isSuperAdmin($user),403);
+            abort_unless(VoucherApproverAccess::isSuperAdmin($user),403);
         }
     }
 
