@@ -27,9 +27,11 @@ final class ProjectMasterMapContractTest extends TestCase
         $controller = $this->contents('app/Http/Controllers/ProjectPlotMapController.php');
         $this->assertStringContainsString("name('project.plot.map')", $routes);
         foreach (['project.plot.map.upload', 'project.plot.map.tag', 'project.plot.map.clear'] as $name) {
-            $line = collect(explode("\n",$routes))->first(fn ($line) => str_contains($line,"name('".$name."')"));
-            $this->assertNotNull($line);
-            $this->assertStringContainsString('permission:update plot', $line);
+            $this->assertMatchesRegularExpression(
+                "/permission:update plot[^;]*name\\('".preg_quote($name,'/')."'\\)/s",
+                $routes,
+                $name
+            );
         }
         $this->assertStringContainsString("getSelectedTown()", $controller);
         $this->assertStringContainsString("plot->project_id", $controller);
