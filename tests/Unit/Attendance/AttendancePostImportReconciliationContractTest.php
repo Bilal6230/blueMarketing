@@ -33,18 +33,18 @@ final class AttendancePostImportReconciliationContractTest extends TestCase
         foreach ([
             "->where('status', 'unreviewed')",
             "->whereNull('reviewed_at')",
-            "->where('project_id', $projectId)",
+            "->where('project_id', \$projectId)",
             "->lockForUpdate()->get()",
             "'action' => 'unreviewed_source_refreshed'",
-            "'old_values' => json_encode($before",
-            "'source_punch_ids' => $sourceIds",
-            "'actor_id' => $request->user()->id",
+            "'old_values' => json_encode(\$before",
+            "'source_punch_ids' => \$sourceIds",
+            "'actor_id' => \$request->user()->id",
             "'reason' => 'Explicit refresh from imported punches; status remains unreviewed'",
         ] as $expected) {
             self::assertStringContainsString($expected, $block);
         }
-        self::assertStringNotContainsString("$record->status =", $block);
-        self::assertStringNotContainsString("$record->reviewed_at =", $block);
+        self::assertStringNotContainsString('$record->status =', $block);
+        self::assertStringNotContainsString('$record->reviewed_at =', $block);
         self::assertStringNotContainsString("->delete(", $block);
     }
 }
