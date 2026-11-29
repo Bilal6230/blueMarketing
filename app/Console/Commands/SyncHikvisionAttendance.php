@@ -189,6 +189,7 @@ final class SyncHikvisionAttendance extends Command
             $this->error('Import rolled back: '.$e->getMessage());
             return self::FAILURE;
         }
+        $device->forceFill(['enabled' => true])->save();
         $this->info("IMPORTED: {$newEvents} new events, {$createdPunches} new daily punches, {$updatedPunches} updated machine punches; {$manualSkipped} manual attendance days left unchanged.");
         return self::SUCCESS;
     }
