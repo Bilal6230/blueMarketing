@@ -21,6 +21,7 @@ class Project extends Model
         'logo',
         'is_active',
         'create_by',
+        'master_map_path',
 
     ];
 
