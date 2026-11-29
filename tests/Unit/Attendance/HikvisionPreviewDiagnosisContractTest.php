@@ -17,7 +17,7 @@ final class HikvisionPreviewDiagnosisContractTest extends TestCase
         self::assertStringContainsString("'Events missing device user ID: '", $command);
         self::assertStringContainsString("'Event types (major/minor = count, top 15): '", $command);
         self::assertStringContainsString("'Device user IDs found in raw events (ID=count, top 30): '", $command);
-        self::assertStringContainsString("'Mapped ERP user IDs configured for this device: '", $command);
+        self::assertStringContainsString("'Mapped staff employee IDs configured for this device: '", $command);
         self::assertStringContainsString("'PREVIEW ONLY. No database records changed.", $command);
 
         self::assertStringContainsString('HikvisionIsapiReader::normalize($event)', $command);
