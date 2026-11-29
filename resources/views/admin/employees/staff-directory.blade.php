@@ -161,6 +161,15 @@ $(function(){
             'half_day_deduction','short_leave_minutes','short_leave_method','short_leave_deduction',
             'early_departure_method','early_departure_deduction','overtime_method','overtime_rate']
             .forEach(k=>$form.find('[name='+k+']').val(rev[k]??''));
+        // SQL TIME values often arrive as HH:mm:ss, while input[type=time]
+        // expects HH:mm in the minute-step editor.
+        ['duty_start','duty_end'].forEach(function(field){
+            var raw=rev[field];
+            if(typeof raw==='string'){
+                var match=raw.match(/^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/);
+                if(match)$form.find('[name='+field+']').val(raw.slice(0,5));
+            }
+        });
         $form.find('[name=effective_from]').val('');
         (rev.weekly_off_days||[]).forEach(day=>$form.find('[name="weekly_off_days[]"][value="'+day+'"]').prop('checked',true));
     }
@@ -181,7 +190,14 @@ $(function(){
     if(!this.checkValidity()){this.reportValidity();return;}
     $('#staff-submit').prop('disabled',true);
     $('#staff-save-errors').addClass('d-none').empty();
-    $.ajax({url:$form.attr('action'),method:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+    // Never submit a generated/legacy code, including any stale hidden input.
+    // Time fields are normalized to the browser's 24-hour HH:mm value.
+    var payload=$form.serializeArray().filter(function(field){return field.name!=='employee_code';});
+    ['duty_start','duty_end'].forEach(function(name){
+        var item=payload.find(function(field){return field.name===name;});
+        if(item&&/^\\d{2}:\\d{2}:\\d{2}$/.test(item.value))item.value=item.value.slice(0,5);
+    });
+    $.ajax({url:$form.attr('action'),method:'POST',data:$.param(payload),dataType:'json',headers:{Accept:'application/json'}})
     .done(function(result){if(window.toastr)toastr.success(result.message||'Employee saved');window.location.reload();})
     .fail(function(xhr){
       var j=xhr.responseJSON||{},errors=j.errors||{},text=j.message||'Could not save employee.';
