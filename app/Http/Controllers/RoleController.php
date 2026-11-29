@@ -140,12 +140,27 @@ class RoleController extends Controller
         return ['name'=>$name,'guard_name'=>$guard,'permissions'=>$available];
     }
 
+    private function assertSavedPermissions(Role $role, array $expected): void
+    {
+        $actual = $this->activePermissionNames($role);
+        sort($expected);
+        sort($actual);
+        if ($actual !== $expected) {
+            // A successful HTTP response must mean the pivot assignments really
+            // match the requested role grants. Roll back on a mismatch.
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'permissions' => 'Role permissions could not be saved consistently. No changes were applied.',
+            ]);
+        }
+    }
+
     public function store(Request $request)
     {
         $data = $this->validatePayload($request);
         $role = DB::transaction(function () use ($data) {
             $role = Role::create(['name'=>$data['name'],'guard_name'=>$data['guard_name']]);
             $role->syncPermissions($data['permissions']);
+            $this->assertSavedPermissions($role, $data['permissions']);
             if (Schema::hasColumn('roles','updated_by')) {
                 DB::table('roles')->where('id',$role->id)->update(['updated_by'=>auth()->id()]);
             }
@@ -185,6 +200,7 @@ class RoleController extends Controller
         DB::transaction(function () use ($role,$data) {
             $role->update(['name'=>$data['name'],'guard_name'=>$data['guard_name']]);
             $role->syncPermissions($data['permissions']);
+            $this->assertSavedPermissions($role, $data['permissions']);
             if (Schema::hasColumn('roles','updated_by')) {
                 DB::table('roles')->where('id',$role->id)->update(['updated_by'=>auth()->id()]);
             }
