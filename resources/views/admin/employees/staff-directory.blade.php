@@ -67,6 +67,23 @@
      <div class="form-group col-md-3"><label>Status</label><select class="form-control" name="is_active"><option value="1">Active</option><option value="0">Inactive</option></select></div>
      <div class="form-group col-md-9"><label>Reason for update</label><input class="form-control" name="reason" maxlength="500" placeholder="Required when changing an existing employee"></div>
     </div>
+    <h6 class="font-weight-bold border-bottom pb-2">Salary &amp; attendance policy</h6>
+    <div class="form-group"><label><input type="checkbox" id="staff-terms-toggle" name="save_employment_terms" value="1" checked> Save effective-dated employment terms</label>
+      <small class="d-block text-muted">Creates a new salary/duty revision; previous payroll and attendance records are never recalculated. Advanced fine/overtime policies can be configured separately.</small></div>
+    <div id="staff-terms-fields" class="form-row">
+      <div class="form-group col-md-3"><label>Effective From *</label><input name="effective_from" class="form-control" type="date" required value="{{ now()->toDateString() }}"></div>
+      <div class="form-group col-md-3"><label>Basic Monthly Salary</label><input name="basic_salary" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+      <div class="form-group col-md-3"><label>Payment Method</label><select name="payment_method" class="form-control"><option value="cash">Cash</option><option value="bank">Bank</option><option value="other">Other</option></select></div>
+      <div class="form-group col-md-3"><label>Salary Status</label><select name="salary_status" class="form-control"><option value="active">Active</option><option value="hold">Hold</option></select></div>
+      <div class="form-group col-md-3"><label>Duty Start</label><input name="duty_start" class="form-control" type="time"></div>
+      <div class="form-group col-md-3"><label>Duty End</label><input name="duty_end" class="form-control" type="time"></div>
+      <div class="form-group col-md-2"><label>Break Minutes</label><input name="break_minutes" class="form-control" type="number" min="0" max="1440" value="0"></div>
+      <div class="form-group col-md-2"><label>Daily Hours</label><input name="daily_hours" class="form-control" type="number" min="0.01" max="24" step="0.01"></div>
+      <div class="form-group col-md-2"><label>Days / Week</label><input name="working_days_per_week" class="form-control" type="number" min="1" max="7"></div>
+      <div class="form-group col-12"><label>Weekly Days Off</label>
+        <div>@foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $day=>$label)<label class="mr-3 font-weight-normal"><input type="checkbox" name="weekly_off_days[]" value="{{ $day }}"> {{ $label }}</label>@endforeach</div>
+      </div>
+    </div>
     <div id="staff-save-errors" class="alert alert-danger d-none" role="alert"></div>
    </div>
    <div class="modal-footer"><button class="btn btn-outline-secondary" data-dismiss="modal" type="button">Cancel</button><button class="btn btn-primary" id="staff-submit" type="submit">Save Employee</button></div>
@@ -115,9 +132,22 @@ $(function(){
     $form.find('[name=employee_id]').val(item?item.id:'');
     if(item)$.each(['employee_code','name','phone','email','cnic','address','emergency_contact','joining_date','department_definition_id','designation_definition_id','employee_category_definition_id'],function(_,k){$form.find('[name='+k+']').val(item[k]||'');});
     $form.find('[name=is_active]').val(!item||item.is_active?'1':'0');
+    $('#staff-terms-toggle').prop('checked',!item);
+    if(item && item.latest_revision){
+        var rev=item.latest_revision;
+        ['basic_salary','payment_method','salary_status','duty_start','duty_end','break_minutes','daily_hours','working_days_per_week'].forEach(k=>$form.find('[name='+k+']').val(rev[k]??''));
+        $form.find('[name=effective_from]').val('');
+        (rev.weekly_off_days||[]).forEach(day=>$form.find('[name="weekly_off_days[]"][value="'+day+'"]').prop('checked',true));
+    }
+    $('#staff-terms-toggle').trigger('change');
     $('#staffModalTitle').text(item?'Edit Employee':'Add Employee');
     $modal.modal('show');
  }
+ $('#staff-terms-toggle').on('change',function(){
+   var active=this.checked;
+   $('#staff-terms-fields').toggleClass('d-none',!active);
+   $('#staff-terms-fields [name=effective_from]').prop('required',active);
+ });
  $('#staff-add').on('click',function(){openForm(null);});
  $('#staff-rows').on('click','.staff-edit',function(){var item=staff.find(x=>String(x.id)===$(this).attr('data-id'));if(item)openForm(item);});
  $form.on('submit',function(e){
