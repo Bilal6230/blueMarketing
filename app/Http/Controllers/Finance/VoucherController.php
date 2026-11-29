@@ -168,7 +168,7 @@ class VoucherController extends Controller
         // This legacy helper also authorizes unrelated finance operations;
         // keep its existing access rules. Voucher-specific approval uses
         // VoucherApproverAccess in the dedicated approval controller/service.
-        return $user->can('read voucher')
+        return $user->can('finance directory approve')
             && ($user->hasRole('super-admin') || $user->hasRole('superadmin') || $user->can('direct-update'));
     }
 
