@@ -2465,6 +2465,10 @@ class BookingController extends Controller
             if (!$source) {
                 return back()->withErrors(['msg' => 'Receipt was not found in the selected project.'])->withInput();
             }
+            // This legacy correction endpoint edits either CR or PPR.
+            // Authorization is based on the persisted voucher series, not the submitted form.
+            $module = \App\Support\Finance\FinanceActionPermission::sourceModule((int)$source->id);
+            abort_unless(Auth::user()?->can('finance '.$module.' edit'),403);
             $oldLedger = Ledger::query()->where('customer_ledger_id', $source->id)
                 ->where('type', $source->transaction_type)->where('is_active', 1)->first();
             if (!$oldLedger) {
