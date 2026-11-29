@@ -1,0 +1,139 @@
+@extends('admin.layouts.master')
+
+@section('content')
+<style>
+.staff-directory-card{border:1.5px solid #b8c9da;border-radius:10px;background:#fff;overflow:hidden}
+.staff-directory-toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:15px;border-bottom:1.5px solid #b8c9da;background:#f5f9fd}
+.staff-directory-table{max-height:calc(100vh - 325px);min-height:320px;overflow:auto}
+.staff-directory-table table{font-size:14px;margin:0}
+.staff-directory-table thead th{position:sticky;top:0;background:#e9f2fb;border-bottom:2px solid #286de3;z-index:1}
+.staff-directory-table td,.staff-directory-table th{padding:10px;vertical-align:middle;border-color:#bfccda}
+.staff-directory-table tbody tr:nth-child(even){background:#f5f9fc}
+#staffFormModal .modal-content{border-radius:11px;overflow:hidden}
+#staffFormModal .modal-body{max-height:68vh;overflow-y:auto}
+#staffFormModal .form-control{font-size:14px;min-height:37px;border:1px solid #b9c8d8}
+#staffFormModal label{font-weight:650;font-size:13px;margin-bottom:4px}
+</style>
+<div class="content-wrapper">
+ <section class="content-header"><div class="container-fluid d-flex flex-wrap justify-content-between align-items-center">
+  <div><h1>Staff & Employees</h1><div class="text-muted">Independent staff records for the selected project — no ERP login required</div></div>
+  <div><a class="btn btn-outline-primary btn-sm" href="{{ route('employee-definitions.index') }}">Departments & Payroll Setup</a>
+   <a class="btn btn-outline-secondary btn-sm" href="{{ route('setting.index', ['tab'=>'attendance-machine']) }}">Attendance Machine</a></div>
+ </div></section>
+ <section class="content"><div class="container-fluid"><div class="staff-directory-card">
+  <div class="staff-directory-toolbar">
+    <div class="d-flex flex-wrap align-items-center" style="gap:10px">
+     <input type="search" id="staff-search" class="form-control form-control-sm" placeholder="Search staff name, code, phone..." style="width:275px">
+     <select id="staff-status" class="form-control form-control-sm" style="width:145px">
+      <option value="all">All staff</option><option value="active">Active</option><option value="inactive">Inactive</option>
+     </select><span class="text-muted" id="staff-count"></span>
+    </div>
+    @can('create employee')<button type="button" class="btn btn-primary btn-sm" id="staff-add"><i class="fas fa-plus mr-1"></i>Add Employee</button>@endcan
+  </div>
+  <div class="staff-directory-table"><table class="table table-bordered mb-0">
+   <thead><tr><th>Code</th><th>Employee Name</th><th>Phone</th><th>Department</th><th>Designation</th><th>Status</th><th>ERP Login</th><th>Actions</th></tr></thead>
+   <tbody id="staff-rows"></tbody>
+  </table></div>
+  <div class="d-flex justify-content-between align-items-center p-2 border-top">
+   <span class="text-muted small" id="staff-page-label"></span>
+   <div><button type="button" id="staff-prev" class="btn btn-outline-primary btn-sm">Previous</button> <button type="button" id="staff-next" class="btn btn-outline-primary btn-sm">Next</button></div>
+  </div>
+ </div></div></section>
+</div>
+<div class="modal fade" id="staffFormModal" tabindex="-1" role="dialog" aria-labelledby="staffModalTitle" aria-hidden="true">
+ <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document">
+ <div class="modal-content">
+  <div class="modal-header" style="background:#f3f8fd"><h5 class="modal-title font-weight-bold" id="staffModalTitle">Add Employee</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+  <form id="staff-form" action="{{ route('staff.save') }}" method="POST" data-ajax="off">@csrf
+   <div class="modal-body">
+    <div class="alert alert-info">This creates a staff record for payroll and attendance. It does not create a software login or change any attendance punches.</div>
+    <input type="hidden" name="employee_id">
+    <h6 class="font-weight-bold border-bottom pb-2">Personal information</h6>
+    <div class="form-row">
+     <div class="form-group col-md-3"><label>Employee Code *</label><input class="form-control" name="employee_code" required maxlength="40" placeholder="STF-001"></div>
+     <div class="form-group col-md-5"><label>Full Name *</label><input class="form-control" name="name" required maxlength="160"></div>
+     <div class="form-group col-md-4"><label>Phone</label><input class="form-control" name="phone" maxlength="40"></div>
+     <div class="form-group col-md-4"><label>Email</label><input class="form-control" type="email" name="email" maxlength="190"></div>
+     <div class="form-group col-md-4"><label>CNIC</label><input class="form-control" name="cnic" maxlength="20" placeholder="12345-1234567-1"></div>
+     <div class="form-group col-md-4"><label>Emergency Phone</label><input class="form-control" name="emergency_contact" maxlength="40"></div>
+     <div class="form-group col-12"><label>Home Address</label><textarea class="form-control" name="address" rows="2" maxlength="1500"></textarea></div>
+    </div>
+    <h6 class="font-weight-bold border-bottom pb-2">Employment</h6>
+    <div class="form-row">
+     <div class="form-group col-md-3"><label>Joining Date</label><input class="form-control" type="date" name="joining_date"></div>
+     <div class="form-group col-md-3"><label>Department</label><select class="form-control" name="department_definition_id"><option value="">Select department</option>@foreach($definitions->get('department',collect()) as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</select></div>
+     <div class="form-group col-md-3"><label>Designation</label><select class="form-control" name="designation_definition_id"><option value="">Select designation</option>@foreach($definitions->get('designation',collect()) as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</select></div>
+     <div class="form-group col-md-3"><label>Category</label><select class="form-control" name="employee_category_definition_id"><option value="">Select category</option>@foreach($definitions->get('category',collect()) as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</select></div>
+     <div class="form-group col-md-3"><label>Status</label><select class="form-control" name="is_active"><option value="1">Active</option><option value="0">Inactive</option></select></div>
+     <div class="form-group col-md-9"><label>Reason for update</label><input class="form-control" name="reason" maxlength="500" placeholder="Required when changing an existing employee"></div>
+    </div>
+    <div id="staff-save-errors" class="alert alert-danger d-none" role="alert"></div>
+   </div>
+   <div class="modal-footer"><button class="btn btn-outline-secondary" data-dismiss="modal" type="button">Cancel</button><button class="btn btn-primary" id="staff-submit" type="submit">Save Employee</button></div>
+  </form>
+ </div></div>
+</div>
+@endsection
+
+@push('script')
+<script>
+$(function(){
+ 'use strict';
+ var staff=@json($rows),page=0,pageSize=25,
+  $modal=$('#staffFormModal').appendTo('body'),$form=$('#staff-form'),
+  canUpdate=@json(auth()->user()->can('update employee'));
+ function filtered(){
+   var q=($('#staff-search').val()||'').trim().toLowerCase(),status=$('#staff-status').val();
+   return staff.filter(function(x){
+     if(status==='active'&&!x.is_active)return false;
+     if(status==='inactive'&&x.is_active)return false;
+     return !q||[x.name,x.employee_code,x.phone,x.department,x.designation].some(v=>String(v||'').toLowerCase().includes(q));
+   });
+ }
+ function render(){
+   var list=filtered(),pages=Math.max(1,Math.ceil(list.length/pageSize));
+   page=Math.min(page,pages-1);
+   var $body=$('#staff-rows').empty();
+   $.each(list.slice(page*pageSize,(page+1)*pageSize),function(_,item){
+      var $row=$('<tr>');
+      [item.employee_code,item.name,item.phone||'—',item.department||'—',item.designation||'—',item.is_active?'Active':'Inactive',item.is_erp_user?'Linked':'No login'].forEach(v=>$row.append($('<td>').text(v)));
+      var $action=$('<td>');
+      if(canUpdate)$action.append($('<button>',{'type':'button','class':'btn btn-outline-primary btn-sm staff-edit'}).text('Edit').attr('data-id',item.id));
+      else $action.text('—');
+      $body.append($row.append($action));
+   });
+   if(!list.length)$body.append($('<tr>').append($('<td>',{'colspan':8,'class':'text-center py-4 text-muted'}).text('No staff records found.')));
+   $('#staff-count').text(list.length+' staff');
+   $('#staff-page-label').text('Page '+(page+1)+' of '+pages);
+   $('#staff-prev').prop('disabled',page===0);$('#staff-next').prop('disabled',page>=pages-1);
+ }
+ $('#staff-search,#staff-status').on('input change',function(){page=0;render();});
+ $('#staff-prev').on('click',function(){page=Math.max(0,page-1);render();});
+ $('#staff-next').on('click',function(){page++;render();});
+ function openForm(item){
+    $form[0].reset();$('#staff-save-errors').addClass('d-none').empty();
+    $form.find('[name=employee_id]').val(item?item.id:'');
+    if(item)$.each(['employee_code','name','phone','email','cnic','address','emergency_contact','joining_date','department_definition_id','designation_definition_id','employee_category_definition_id'],function(_,k){$form.find('[name='+k+']').val(item[k]||'');});
+    $form.find('[name=is_active]').val(!item||item.is_active?'1':'0');
+    $('#staffModalTitle').text(item?'Edit Employee':'Add Employee');
+    $modal.modal('show');
+ }
+ $('#staff-add').on('click',function(){openForm(null);});
+ $('#staff-rows').on('click','.staff-edit',function(){var item=staff.find(x=>String(x.id)===$(this).attr('data-id'));if(item)openForm(item);});
+ $form.on('submit',function(e){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!this.checkValidity()){this.reportValidity();return;}
+    $('#staff-submit').prop('disabled',true);
+    $('#staff-save-errors').addClass('d-none').empty();
+    $.ajax({url:$form.attr('action'),method:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+    .done(function(result){if(window.toastr)toastr.success(result.message||'Employee saved');window.location.reload();})
+    .fail(function(xhr){
+      var j=xhr.responseJSON||{},errors=j.errors||{},text=j.message||'Could not save employee.';
+      var messages=Object.keys(errors).flatMap(k=>errors[k]);
+      $('#staff-save-errors').removeClass('d-none').text(messages.join(' ')||text);
+    }).always(function(){$('#staff-submit').prop('disabled',false);});
+ });
+ render();
+});
+</script>
+@endpush
