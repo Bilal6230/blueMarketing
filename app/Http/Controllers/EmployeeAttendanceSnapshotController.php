@@ -71,13 +71,18 @@ final class EmployeeAttendanceSnapshotController extends Controller
                 ->with('warning', 'Create employee profiles in Employee Setup before preparing attendance.');
         }
 
-        $punchesByUserDay = Punch::query()->where('project_id', $projectId)
+        $allPunches = Punch::query()->where('project_id', $projectId)
             ->whereBetween('punch_in', [$start->startOfDay()->toDateTimeString(), $end->toDateTimeString()])
-            ->orderBy('punch_in')->orderBy('id')->get(['id', 'user_id', 'punch_in', 'punch_out'])
-            ->groupBy(fn ($punch) => (int) $punch->user_id.'|'.CarbonImmutable::parse($punch->punch_in)->toDateString());
+            ->orderBy('punch_in')->orderBy('id')
+            ->get(['id','employee_profile_id','user_id','punch_in','punch_out']);
+        $punchesByProfileDay = $allPunches->filter(fn ($punch) => $punch->employee_profile_id !== null)
+            ->groupBy(fn ($punch) => (int)$punch->employee_profile_id.'|'.CarbonImmutable::parse($punch->punch_in)->toDateString());
+        $legacyPunchesByUserDay = $allPunches->filter(fn ($punch) =>
+                $punch->employee_profile_id === null && $punch->user_id !== null)
+            ->groupBy(fn ($punch) => (int)$punch->user_id.'|'.CarbonImmutable::parse($punch->punch_in)->toDateString());
 
         $batchId = (string) Str::uuid();
-        $created = DB::transaction(function () use ($projectId, $profiles, $punchesByUserDay, $start, $end, $batchId): int {
+        $created = DB::transaction(function () use ($projectId, $profiles, $punchesByProfileDay, $legacyPunchesByUserDay, $start, $end, $batchId): int {
             DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
             $profileIds = $profiles->modelKeys();
             $existing = EmployeeAttendanceRecord::where('project_id', $projectId)->whereIn('employee_profile_id', $profileIds)
@@ -97,7 +102,10 @@ final class EmployeeAttendanceSnapshotController extends Controller
                     $key = (int) $profile->id.'|'.$workDate;
                     if (isset($existing[$key])) continue;
 
-                    $events = $punchesByUserDay->get((int) $profile->user_id.'|'.$workDate, collect());
+                    $events = $punchesByProfileDay->get((int)$profile->id.'|'.$workDate, collect());
+                    if ($profile->user_id) {
+                        $events = $events->concat($legacyPunchesByUserDay->get((int)$profile->user_id.'|'.$workDate, collect()));
+                    }
                     $offDays = $revision->weekly_off_days ?? [];
                     $isWeeklyOff = in_array($day->dayOfWeekIso - 1, array_map('intval', $offDays), true);
                     $status = $events->isNotEmpty() ? 'present' : ($isWeeklyOff ? 'weekly_off' : 'unreviewed');
