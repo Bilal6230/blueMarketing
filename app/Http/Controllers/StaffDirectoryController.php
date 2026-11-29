@@ -160,6 +160,7 @@ final class StaffDirectoryController extends Controller
                         'effective_from'=>'An employment revision already exists for this date. Select a new effective date.',
                     ]);
                 }
+                $previous = $person->revisions()->first();
                 EmployeeEmploymentRevision::create([
                     'project_id'=>$projectId,
                     'employee_profile_id'=>$person->id,
@@ -168,6 +169,11 @@ final class StaffDirectoryController extends Controller
                     'payment_method'=>$data['payment_method'] ?? 'cash',
                     'salary_status'=>$data['salary_status'] ?? 'active',
                     'salary_proration_method'=>$data['salary_proration_method'] ?? 'manual_review',
+                    // Preserve configured advanced policies not exposed by the simplified
+                    // editor; do not reset historical fine rules/allowances on revision.
+                    'allowances'=>$previous?->allowances ?? [],
+                    'late_fine_policy'=>$previous?->late_fine_policy ?? [],
+                    'other_adjustments'=>$previous?->other_adjustments ?? [],
                     'duty_start'=>$data['duty_start'] ?? null,
                     'duty_end'=>$data['duty_end'] ?? null,
                     'break_minutes'=>$data['break_minutes'] ?? 0,
