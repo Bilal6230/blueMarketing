@@ -29,7 +29,7 @@
     <div class="col-xl-4 mb-3">
      <div class="employee-settings-card h-100">
       <div class="employee-settings-head"><strong>{{ $title }}</strong>
-       @can('create user')<button class="btn btn-primary btn-sm definition-add" type="button" data-kind="{{ $kind }}" data-title="{{ $title }}">+ Add</button>@endcan
+       @canany(['create user','create employee'])<button class="btn btn-primary btn-sm definition-add" type="button" data-kind="{{ $kind }}" data-title="{{ $title }}">+ Add</button>@endcanany
       </div>
       <div class="employee-settings-table"><table class="table table-bordered table-sm">
        <thead><tr><th>Code</th><th>Name</th><th>Status</th><th>Action</th></tr></thead>
@@ -37,8 +37,8 @@
        @forelse($definitions->get($kind,collect()) as $item)
         <tr><td><strong>{{ $item->code }}</strong></td><td>{{ $item->name }}</td>
          <td><span class="badge badge-{{ $item->is_active?'success':'secondary' }}">{{ $item->is_active?'Active':'Inactive' }}</span></td>
-         <td>@can('update user')<button type="button" class="btn btn-outline-primary btn-sm definition-edit"
-           data-id="{{ $item->id }}" data-kind="{{ $kind }}" data-name="{{ $item->name }}" data-active="{{ $item->is_active?'1':'0' }}" data-code="{{ $item->code }}">Edit</button>@else — @endcan</td>
+         <td>@canany(['update user','update employee'])<button type="button" class="btn btn-outline-primary btn-sm definition-edit"
+           data-id="{{ $item->id }}" data-kind="{{ $kind }}" data-name="{{ $item->name }}" data-active="{{ $item->is_active?'1':'0' }}" data-code="{{ $item->code }}">Edit</button>@else — @endcanany</td>
         </tr>
        @empty <tr><td colspan="4" class="text-muted text-center p-3">No {{ strtolower($title) }} configured.</td></tr> @endforelse
        </tbody>
