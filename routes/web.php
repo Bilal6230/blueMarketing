@@ -189,6 +189,20 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::delete('area', 'destroy')->middleware(['permission:delete area'])->name('area.destroy');
     });
 
+    // Interactive project master plan: no new tables or new permission names.
+    Route::get('plot-map', [\App\Http\Controllers\ProjectPlotMapController::class,'index'])
+        ->middleware('permission:read plot')->name('project.plot.map');
+    Route::get('plot-map/data', [\App\Http\Controllers\ProjectPlotMapController::class,'data'])
+        ->middleware('permission:read plot')->name('project.plot.map.data');
+    Route::get('plot-map/image', [\App\Http\Controllers\ProjectPlotMapController::class,'mapImage'])
+        ->middleware('permission:read plot')->name('project.plot.map.image');
+    Route::post('plot-map/upload', [\App\Http\Controllers\ProjectPlotMapController::class,'upload'])
+        ->middleware('permission:update plot')->name('project.plot.map.upload');
+    Route::put('plot-map/plots/{plot}', [\App\Http\Controllers\ProjectPlotMapController::class,'savePolygon'])
+        ->whereNumber('plot')->middleware('permission:update plot')->name('project.plot.map.tag');
+    Route::delete('plot-map/plots/{plot}', [\App\Http\Controllers\ProjectPlotMapController::class,'clearPolygon'])
+        ->whereNumber('plot')->middleware('permission:update plot')->name('project.plot.map.clear');
+
     Route::controller(App\Http\Controllers\PlotController::class)->group(function () {
         Route::get('plot', 'index')->middleware(['permission:read plot'])->name('project.plot.index');
         Route::post('plot', 'store')->middleware(['permission:create plot'])->name('project.plot.store');
