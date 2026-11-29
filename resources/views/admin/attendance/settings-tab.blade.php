@@ -84,7 +84,8 @@
     data-mapping-delete-url="{{ route('attendance.mapping.delete',['mapping'=>987654321]) }}"
     data-sync-url="{{ route('attendance.device.sync',['device'=>987654321]) }}"
     data-test-url="{{ route('attendance.device.test',['device'=>987654321]) }}"
-    data-users-url="{{ route('attendance.device.users',['device'=>987654321]) }}">
+    data-users-url="{{ route('attendance.device.users',['device'=>987654321]) }}"
+    data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
         <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
@@ -99,11 +100,7 @@
         <button type="button" id="as-sync-preview" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-search mr-1"></i> Preview Attendance</button>
         <button type="button" id="as-sync-import" class="btn btn-success btn-sm" disabled><i class="fas fa-download mr-1"></i> Import Attendance</button>
     </div>
-    <pre id="as-sync-output" class="as-sync-output d-none" role="status" aria-live="polite"></pre>
-    <div id="as-users-panel" class="as-user-preview d-none" role="region" aria-label="Machine employee preview">
-        <table><thead><tr><th>Machine ID</th><th>Machine Name</th><th>Phone</th><th>Email</th><th>ERP Mapping</th></tr></thead>
-        <tbody id="as-users-rows"></tbody></table>
-    </div>
+    <div class="as-note mt-1 mb-2">Device reports and attendance previews open in separate read-only dialogs.</div>
     @endif
     <div class="as-layout">
         <section class="as-card settings-fill-card">
@@ -150,6 +147,7 @@
                 <form id="as-mapping-form" method="POST" action="{{ route('attendance.mapping.save') }}" data-ajax="off">
                     @csrf
                     <input type="hidden" name="device_id" value="">
+                    <div class="as-note mb-2">Employee list comes from active BlueMarketing ERP users of the selected project, not from the machine. Verify identities before linking.</div>
                     <div class="as-mapping-grid">
                         <div><label>Employee</label><select name="user_id" class="form-control" required disabled><option value="">Select employee</option>@foreach($attendanceEmployees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach</select></div>
                         <div><label>Device user ID</label><input name="device_user_id" class="form-control" maxlength="100" required disabled placeholder="e.g. 1205"></div>
@@ -203,6 +201,40 @@
         </div>
     </div>
 </div>
+@if(app()->environment('local'))
+<div class="modal fade" id="as-report-modal" tabindex="-1" role="dialog" aria-labelledby="as-report-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content" style="border-radius:11px;overflow:hidden">
+            <div class="modal-header" style="background:#f3f8fd;border-bottom:1.5px solid #c1d3e2">
+                <div><h5 class="modal-title font-weight-bold" id="as-report-title">Attendance Machine</h5><small class="text-muted" id="as-report-subtitle">Local device · read-only</small></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="as-report-status" role="status" aria-live="polite" class="alert alert-info mb-2">Loading...</div>
+                <div id="as-report-tools" class="d-none mb-2 d-flex align-items-center flex-wrap" style="gap:8px">
+                    <input id="as-report-search" type="search" class="form-control form-control-sm" style="max-width:300px" placeholder="Search employee, ID, event..." aria-label="Search attendance records">
+                    <select id="as-report-filter" class="form-control form-control-sm" style="max-width:190px"><option value="all">All records</option></select>
+                    <span id="as-report-count" class="text-muted small ml-auto"></span>
+                </div>
+                <div id="as-report-table-wrap" class="d-none" style="max-height:min(56vh,560px);overflow:auto;border:1px solid #b8cede;border-radius:7px">
+                    <table class="table table-sm table-bordered table-striped mb-0" style="font-size:13px">
+                        <thead id="as-report-thead" style="position:sticky;top:0;z-index:1;background:#e8f2fa"></thead>
+                        <tbody id="as-report-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="as-report-pages" class="d-none mt-2 d-flex justify-content-between align-items-center">
+                    <span class="small text-muted" id="as-report-page-label"></span>
+                    <div><button type="button" class="btn btn-sm btn-outline-primary" id="as-report-prev">Previous</button> <button type="button" class="btn btn-sm btn-outline-primary" id="as-report-next">Next</button></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button>
+                <button type="button" id="as-report-import" class="btn btn-success d-none">Confirm Attendance Import</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 @endif
 </div>
 @push('script')
