@@ -74,7 +74,7 @@ final class EmployeePayrollPreviewController extends Controller
 
         return view('admin.employees.payroll-preview', [
             'title' => 'Monthly Payroll Preview', 'projectId' => $projectId, 'month' => $month,
-            'employees' => $employeeOptions->map(fn ($profile) => ['id' => $profile->id, 'name' => $profile->user?->name ?? $profile->employee_code]),
+            'employees' => $employeeOptions->map(fn ($profile) => ['id' => $profile->id, 'name' => $profile->displayName()]),
             'rows' => $rows, 'totals' => $this->sumRows($rows),
             'canCreateSnapshot' => $request->user()->can('create payroll'),
             'canApprovePayroll' => $request->user()->can('approve payroll'),
@@ -447,7 +447,7 @@ final class EmployeePayrollPreviewController extends Controller
             'employee_profile_id' => (int) $profile->id,
             'source_attendance_ids' => $records->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
             'source_revision_ids' => $revisions->filter(fn ($item) => $item->effective_from->toDateString() <= $end->toDateString())->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
-            'employee' => $profile->user?->name ?? $profile->employee_code,
+            'employee' => $profile->displayName(),
             'code' => $profile->employee_code, 'department' => $profile->department?->name ?? '—',
             'designation' => $profile->designation?->name ?? '—', 'basic' => $basic,
             'allowances' => $allowances, 'other_additions' => $otherAdditions, 'attendance_deductions' => $attendanceDeductions,
@@ -514,7 +514,7 @@ final class EmployeePayrollPreviewController extends Controller
     private function emptyRow(EmployeeProfile $profile, array $flags): array
     {
         return ['employee_profile_id' => (int) $profile->id, 'source_attendance_ids' => [], 'source_revision_ids' => [],
-            'employee' => $profile->user?->name ?? $profile->employee_code, 'code' => $profile->employee_code,
+            'employee' => $profile->displayName(), 'code' => $profile->employee_code,
             'department' => $profile->department?->name ?? '—', 'designation' => $profile->designation?->name ?? '—',
             'basic' => 0, 'allowances' => 0, 'other_additions' => 0, 'attendance_deductions' => 0, 'late_fine' => 0,
             'early_departure_deduction' => 0, 'overtime_addition' => 0,
