@@ -84,6 +84,25 @@
         <div>@foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $day=>$label)<label class="mr-3 font-weight-normal"><input type="checkbox" name="weekly_off_days[]" value="{{ $day }}"> {{ $label }}</label>@endforeach</div>
       </div>
     </div>
+    <details class="mb-3 border rounded p-3" id="staff-advanced-policy">
+     <summary style="font-weight:700;cursor:pointer">Advanced Payroll &amp; Attendance Rules <small class="text-muted">(optional)</small></summary>
+     <p class="text-muted small mt-2">Configure deductions or overtime only when policies are confirmed. Previous payroll periods are unchanged.</p>
+     <div class="form-row mt-2">
+      <div class="form-group col-md-4"><label>Salary Proration</label><select name="salary_proration_method" class="form-control"><option value="manual_review">Manual Review</option><option value="calendar_days">Calendar Days</option><option value="scheduled_days">Scheduled Workdays</option></select></div>
+      <div class="form-group col-md-4"><label>Grace Minutes</label><input name="grace_minutes" class="form-control" type="number" min="0" max="1440" value="0"></div>
+      <div class="form-group col-md-4"><label>Absent Day Deduction</label><input name="absence_deduction" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+      <div class="form-group col-md-3"><label>Leave Deduction</label><input name="leave_deduction" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+      <div class="form-group col-md-3"><label>Half Day After (min)</label><input name="half_day_after_minutes" class="form-control" type="number" min="0" max="1440"></div>
+      <div class="form-group col-md-3"><label>Half Day Deduction</label><input name="half_day_deduction" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+      <div class="form-group col-md-3"><label>Short Leave (min)</label><input name="short_leave_minutes" class="form-control" type="number" min="0" max="1440"></div>
+      <div class="form-group col-md-3"><label>Short Leave Rule</label><select name="short_leave_method" class="form-control"><option value="">Manual Review</option><option value="none">No Deduction</option><option value="fixed">Fixed</option></select></div>
+      <div class="form-group col-md-3"><label>Short Leave Deduction</label><input name="short_leave_deduction" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+      <div class="form-group col-md-3"><label>Early Departure Rule</label><select name="early_departure_method" class="form-control"><option value="">Manual Review</option><option value="fixed">Fixed</option><option value="per_minute">Per Minute</option></select></div>
+      <div class="form-group col-md-3"><label>Early Departure Deduction</label><input name="early_departure_deduction" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+      <div class="form-group col-md-3"><label>Overtime Rule</label><select name="overtime_method" class="form-control"><option value="">Manual Review</option><option value="fixed">Fixed</option><option value="hourly">Hourly</option><option value="multiplier">Multiplier</option></select></div>
+      <div class="form-group col-md-3"><label>Overtime Rate / Amount</label><input name="overtime_rate" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+     </div>
+    </details>
     <div id="staff-save-errors" class="alert alert-danger d-none" role="alert"></div>
    </div>
    <div class="modal-footer"><button class="btn btn-outline-secondary" data-dismiss="modal" type="button">Cancel</button><button class="btn btn-primary" id="staff-submit" type="submit">Save Employee</button></div>
@@ -136,10 +155,16 @@ $(function(){
     $('#staff-terms-toggle').prop('checked',!item);
     if(item && item.latest_revision){
         var rev=item.latest_revision;
-        ['basic_salary','payment_method','salary_status','duty_start','duty_end','break_minutes','daily_hours','working_days_per_week'].forEach(k=>$form.find('[name='+k+']').val(rev[k]??''));
+        ['basic_salary','payment_method','salary_status','salary_proration_method',
+            'duty_start','duty_end','break_minutes','daily_hours','working_days_per_week',
+            'grace_minutes','absence_deduction','leave_deduction','half_day_after_minutes',
+            'half_day_deduction','short_leave_minutes','short_leave_method','short_leave_deduction',
+            'early_departure_method','early_departure_deduction','overtime_method','overtime_rate']
+            .forEach(k=>$form.find('[name='+k+']').val(rev[k]??''));
         $form.find('[name=effective_from]').val('');
         (rev.weekly_off_days||[]).forEach(day=>$form.find('[name="weekly_off_days[]"][value="'+day+'"]').prop('checked',true));
     }
+    $('#staff-advanced-policy').prop('open',false);
     $('#staff-terms-toggle').trigger('change');
     $('#staffModalTitle').text(item?'Edit Employee':'Add Employee');
     $modal.modal('show');
