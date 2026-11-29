@@ -47,6 +47,10 @@ final class StaffDirectoryController extends Controller
             'is_active' => (bool) $person->is_active,
             'is_erp_user' => $person->user_id !== null,
             'latest_salary' => $person->revisions->first()?->basic_salary,
+            'latest_revision' => $person->revisions->first()?->only([
+                'effective_from','basic_salary','payment_method','salary_status','duty_start','duty_end',
+                'break_minutes','daily_hours','working_days_per_week','weekly_off_days',
+            ]),
         ])->values();
         return view('admin.employees.staff-directory', [
             'title' => 'Staff & Employees', 'rows' => $rows, 'definitions' => $definitions,
@@ -81,6 +85,18 @@ final class StaffDirectoryController extends Controller
             'employee_category_definition_id' => ['nullable','integer',Rule::exists('employee_definitions','id')
                 ->where(fn ($q) => $q->where('project_id',$projectId)->where('kind','category')->where('is_active',1))],
             'is_active' => ['required','boolean'],
+            'save_employment_terms' => ['sometimes','boolean'],
+            'effective_from' => ['required_if:save_employment_terms,1','nullable','date'],
+            'basic_salary' => ['nullable','numeric','min:0','max:9999999999.99'],
+            'payment_method' => ['nullable','string','max:40'],
+            'salary_status' => ['nullable',Rule::in(['active','hold'])],
+            'duty_start' => ['nullable','date_format:H:i'],
+            'duty_end' => ['nullable','date_format:H:i','different:duty_start'],
+            'break_minutes' => ['nullable','integer','between:0,1440'],
+            'daily_hours' => ['nullable','numeric','gt:0','max:24'],
+            'working_days_per_week' => ['nullable','integer','between:1,7'],
+            'weekly_off_days' => ['nullable','array'],
+            'weekly_off_days.*' => ['integer','distinct','between:0,6'],
             'reason' => [$existing?'required':'nullable','string','max:500'],
         ]);
         $data['employee_code'] = strtoupper(trim($data['employee_code']));
@@ -90,20 +106,57 @@ final class StaffDirectoryController extends Controller
                 'This record belongs to an ERP login user. Change its name in User Management.']);
         }
 
-        DB::transaction(function () use ($existing,$projectId,$data,$request): void {
+        $profileFields = [
+            'employee_code','name','phone','email','cnic','address','emergency_contact',
+            'joining_date','department_definition_id','designation_definition_id',
+            'employee_category_definition_id','is_active',
+        ];
+        if (!empty($data['save_employment_terms']) && !empty($data['joining_date'])
+            && $data['effective_from'] < $data['joining_date']) {
+            throw ValidationException::withMessages([
+                'effective_from'=>'Employment terms cannot start before joining date.',
+            ]);
+        }
+        DB::transaction(function () use ($existing,$projectId,$data,$request,$profileFields): void {
             $person = $existing
                 ? EmployeeProfile::where('project_id',$projectId)->lockForUpdate()->findOrFail($existing->id)
                 : new EmployeeProfile(['project_id'=>$projectId]);
-            $old = $person->exists ? $person->only(array_keys($data)) : null;
-            $person->fill(collect($data)->except('reason')->all());
+            $old = $person->exists ? $person->only($profileFields) : null;
+            $person->fill(collect($data)->only($profileFields)->all());
             $person->save();
             DB::table('employee_profile_audits')->insert([
                 'project_id'=>$projectId, 'employee_profile_id'=>$person->id,
                 'old_values'=>$old ? json_encode($old, JSON_THROW_ON_ERROR) : null,
-                'new_values'=>json_encode($person->only(array_keys(collect($data)->except('reason')->all())),JSON_THROW_ON_ERROR),
+                'new_values'=>json_encode($person->only($profileFields),JSON_THROW_ON_ERROR),
                 'reason'=>$data['reason'] ?? 'Standalone staff registered',
                 'actor_id'=>$request->user()->id, 'created_at'=>now(),
             ]);
+            if (!empty($data['save_employment_terms'])) {
+                $date = $data['effective_from'];
+                if (EmployeeEmploymentRevision::where('employee_profile_id',$person->id)
+                    ->whereDate('effective_from',$date)->exists()) {
+                    throw ValidationException::withMessages([
+                        'effective_from'=>'An employment revision already exists for this date. Select a new effective date.',
+                    ]);
+                }
+                EmployeeEmploymentRevision::create([
+                    'project_id'=>$projectId,
+                    'employee_profile_id'=>$person->id,
+                    'effective_from'=>$date,
+                    'basic_salary'=>$data['basic_salary'] ?? 0,
+                    'payment_method'=>$data['payment_method'] ?? 'cash',
+                    'salary_status'=>$data['salary_status'] ?? 'active',
+                    'salary_proration_method'=>'manual_review',
+                    'duty_start'=>$data['duty_start'] ?? null,
+                    'duty_end'=>$data['duty_end'] ?? null,
+                    'break_minutes'=>$data['break_minutes'] ?? 0,
+                    'daily_hours'=>$data['daily_hours'] ?? null,
+                    'working_days_per_week'=>$data['working_days_per_week'] ?? null,
+                    'weekly_off_days'=>$data['weekly_off_days'] ?? [],
+                    'reason'=>$data['reason'] ?? 'Initial staff employment terms; payroll requires review',
+                    'changed_by'=>$request->user()->id,
+                ]);
+            }
         });
         return response()->json(['success'=>true,'message'=>$existing?'Employee updated.':'Staff employee created without ERP login.']);
     }
