@@ -212,12 +212,14 @@ class AttendanceController extends Controller
             $users = $reader->users($device);
             $existingMappings = AttendanceDeviceUserMapping::query()
                 ->where('attendance_device_id', $device->id)
-                ->with('user:id,name')
+                ->with(['user:id,name','employee:id,name,employee_code,user_id'])
                 ->get()->keyBy('device_user_id');
             $rows = array_map(function (array $entry) use ($existingMappings): array {
                 $mapping = $existingMappings->get($entry['device_user_id']);
+                $entry['employee_profile_id'] = $mapping?->employee_profile_id;
                 $entry['erp_user_id'] = $mapping?->user_id;
-                $entry['erp_user_name'] = $mapping?->user?->name;
+                $entry['erp_user_name'] = $mapping?->employee?->displayName() ?? $mapping?->user?->name;
+                $entry['legacy_mapping'] = (bool) ($mapping && !$mapping->employee_profile_id);
                 return $entry;
             }, $users);
             return response()->json([
@@ -266,7 +268,8 @@ class AttendanceController extends Controller
                 report($directoryError);
             }
             $mappings = AttendanceDeviceUserMapping::query()
-                ->where('attendance_device_id', $device->id)->with('user:id,name')->get()
+                ->where('attendance_device_id', $device->id)
+                ->with(['user:id,name','employee:id,name,employee_code,user_id'])->get()
                 ->keyBy('device_user_id');
             $recognized = 0;
             $mapped = 0;
@@ -288,11 +291,11 @@ class AttendanceController extends Controller
                     'time' => substr((string) ($event['time'] ?? ''), 0, 40),
                     'device_user_id' => mb_substr($id, 0, 100),
                     'machine_employee' => $machineNames[$id] ?? null,
-                    'erp_employee' => $mapping?->user?->name,
+                    'erp_employee' => $mapping?->employee?->displayName() ?? $mapping?->user?->name,
                     'event_code' => $code,
                     'attendance_status' => mb_substr((string) ($event['attendanceStatus'] ?? ''), 0, 50),
                     'classification' => !$normal ? 'Not attendance' :
-                        ($mapping ? 'Ready for review' : 'Needs mapping'),
+                        ($mapping?->employee_profile_id ? 'Ready for review' : 'Needs mapping'),
                 ];
             }
             usort($rows, fn ($a,$b) => strcmp($b['time'], $a['time']));
@@ -374,20 +377,45 @@ class AttendanceController extends Controller
         abort_unless(Schema::hasTable('attendance_devices') && Schema::hasTable('attendance_device_user_mappings'), 503, 'Attendance device tables are missing. Run the pending database migrations.');
         $device = AttendanceDevice::where('project_id', $projectId)->findOrFail($request->input('device_id'));
         $data = $request->validate([
-            'user_id' => ['required', 'integer', Rule::exists('users', 'id')->where('project_id', $projectId)],
-            'device_user_id' => [
-                'required', 'string', 'max:100',
-                Rule::unique('attendance_device_user_mappings', 'device_user_id')
-                    ->where('attendance_device_id', $device->id)
-                    ->ignore(AttendanceDeviceUserMapping::where('attendance_device_id', $device->id)
-                        ->where('user_id', $request->input('user_id'))->value('id')),
-            ],
+            'employee_profile_id' => ['required','integer',
+                Rule::exists('employee_profiles','id')->where('project_id',$projectId)],
+            'device_user_id' => ['required','string','max:100'],
+            'replace_existing' => ['sometimes','boolean'],
         ]);
-        AttendanceDeviceUserMapping::updateOrCreate(
-            ['attendance_device_id' => $device->id, 'user_id' => $data['user_id']],
-            ['device_user_id' => $data['device_user_id']]
-        );
-
+        $profile = EmployeeProfile::where('project_id',$projectId)
+            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($device,$profile,$data,$request): void {
+            $existingProfile = AttendanceDeviceUserMapping::query()
+                ->where('attendance_device_id',$device->id)
+                ->where('employee_profile_id',$profile->id)->lockForUpdate()->first();
+            if ($existingProfile && $existingProfile->device_user_id !== $data['device_user_id']) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'device_user_id'=>'This employee is already linked to a different machine ID. Remove that mapping first.',
+                ]);
+            }
+            $mapping = AttendanceDeviceUserMapping::query()
+                ->where('attendance_device_id',$device->id)
+                ->where('device_user_id',$data['device_user_id'])->lockForUpdate()->first();
+            if ($mapping && (int)$mapping->employee_profile_id !== (int)$profile->id
+                && empty($data['replace_existing'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'device_user_id'=>'This machine ID is already assigned. Confirm replacement before saving.',
+                ]);
+            }
+            $before = $mapping ? [
+                'user_id'=>$mapping->user_id,'employee_profile_id'=>$mapping->employee_profile_id,
+            ] : null;
+            $mapping ??= new AttendanceDeviceUserMapping([
+                'attendance_device_id'=>$device->id, 'device_user_id'=>$data['device_user_id'],
+            ]);
+            $mapping->employee_profile_id = $profile->id;
+            $mapping->user_id = null; // No ERP login is created or assigned.
+            $mapping->save();
+            \Illuminate\Support\Facades\Log::info('Attendance device employee mapping updated', [
+                'device_id'=>$device->id,'device_user_id'=>$mapping->device_user_id,
+                'before'=>$before,'employee_profile_id'=>$profile->id,'actor_id'=>$request->user()->id,
+            ]);
+        });
         if ($request->expectsJson()) {
             $device->load(['mappings.user:id,name','mappings.employee:id,name,employee_code,user_id']);
             return response()->json([
