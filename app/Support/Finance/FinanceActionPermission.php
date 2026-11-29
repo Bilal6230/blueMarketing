@@ -286,6 +286,18 @@ final class FinanceActionPermission
 
         // Voucher-number preview is part of the Create workflow, not the
         // legacy global "read voucher" permission hidden from role editing.
+        if (in_array($name, ['voucher.cash_in.data','voucher.cash_in.method.data',
+            'voucher.cash_out.data','voucher.cash_out.method.data'], true)) {
+            $incoming = str_contains($name,'cash_in');
+            $series = strtoupper(trim((string)$request->query('series','')));
+            $allowed = $incoming ? ['CR','CCR','BOR'] : ['DR','CP','CDR','BOP'];
+            // Generic legacy register must require directory access;
+            // scoped table requests are strictly per-voucher View permissions.
+            if ($series === '') return ['directory','view'];
+            return [in_array($series,$allowed,true) ? self::moduleForSeries($series) : 'directory',
+                in_array($series,$allowed,true) ? 'view' : 'create'];
+        }
+
         if ($name === 'check_new_voucher_number') {
             $series = strtoupper(trim((string)$request->input('type','')));
             $module = self::moduleForSeries($series);
