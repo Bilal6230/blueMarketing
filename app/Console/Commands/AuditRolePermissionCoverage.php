@@ -73,15 +73,19 @@ final class AuditRolePermissionCoverage extends Command
 
         // Highlight stale guards without granting legacy permission access.
         $root = base_path();
-        $paths = [
-            'routes/web.php',
-            'resources/views/admin/finance/voucher/cash_voucher.blade.php',
-            'resources/views/admin/finance/voucher/rejected_cash_revision.blade.php',
-            'resources/views/admin/finance/voucher/daily_directory.blade.php',
-            'app/Http/Controllers/Finance/VoucherController.php',
-        ];
+        $paths = ['routes/web.php'];
+        foreach (['resources/views/admin', 'app/Http/Controllers'] as $folder) {
+            $iterator = new \\RecursiveIteratorIterator(new \\RecursiveDirectoryIterator(
+                $root.'/'.$folder, \\FilesystemIterator::SKIP_DOTS
+            ));
+            foreach ($iterator as $file) {
+                if (!$file->isFile() || !preg_match('/\\.(?:php)$/', $file->getFilename())) continue;
+                $paths[] = str_replace('\\\\', '/', substr($file->getPathname(), strlen($root) + 1));
+            }
+        }
         $legacy = ['read voucher', 'create voucher', 'update voucher', 'delete voucher', 'print voucher'];
         $hits = [];
+        $totalLegacyGuards = 0;
         foreach ($paths as $path) {
             $lines = file($root.'/'.$path) ?: [];
             foreach ($lines as $number => $line) {
@@ -90,13 +94,17 @@ final class AuditRolePermissionCoverage extends Command
                             || str_contains($line, "@can('".$permission."')")
                             || str_contains($line, "@cannot('".$permission."')")
                             || str_contains($line, "->can('".$permission."')"))
-                        && count($hits) < 80) {
-                        $hits[] = [$path.':'.($number + 1), $permission, trim($line)];
+                       ) {
+                        $totalLegacyGuards++;
+                        if (count($hits) < 80) {
+                            $hits[] = [$path.':'.($number + 1), $permission, trim($line)];
+                        }
                     }
                 }
             }
         }
-        $this->info('Remaining direct dependencies on hidden legacy voucher permissions');
+        $this->info('Remaining direct dependencies on hidden legacy voucher permissions: '.$totalLegacyGuards
+            .' across routes, admin views and controllers (first 80 shown)');
         if ($hits) $this->table(['Source', 'Legacy grant', 'Code'], $hits);
         else $this->line('No matching dependencies in the audited cash-voucher and route sources.');
         $this->warn('This is a read-only audit; verify route-level and browser behavior for each module. No permission data was changed.');
