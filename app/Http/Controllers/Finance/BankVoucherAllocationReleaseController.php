@@ -12,8 +12,7 @@ final class BankVoucherAllocationReleaseController extends Controller
     public function store(Request $request,int $customerLedger)
     {
         $actor=$request->user();
-        abort_unless($actor && $actor->can('delete voucher')
-            && VoucherApproverAccess::isSuperAdmin($actor),403);
+        abort_unless($actor && VoucherApproverAccess::isSuperAdmin($actor),403);
         $project=(int)getSelectedTown();
         abort_unless($project>0,403);
         $data=$request->validate([
