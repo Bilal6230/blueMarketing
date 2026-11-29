@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Artisan;
 
 class AttendanceController extends Controller
 {
@@ -166,6 +167,56 @@ class AttendanceController extends Controller
             'message' => 'Unused device removed.',
             'device_id' => $deviceId,
         ]);
+    }
+
+    /**
+     * User-initiated local-LAN sync. Production/Hostinger cannot reach a private
+     * 192.168.x.x terminal, so this endpoint is never enabled there.
+     */
+    public function syncDevice(Request $request, AttendanceDevice $device)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless(app()->environment('local'), 403,
+            'Direct LAN sync is available only on the local ERP installation.');
+        $projectId = $this->projectId();
+        abort_unless((int) $device->project_id === $projectId, 404);
+
+        $data = $request->validate([
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'import' => ['sometimes', 'boolean'],
+        ]);
+        $from = \Carbon\CarbonImmutable::parse($data['from']);
+        $to = \Carbon\CarbonImmutable::parse($data['to']);
+        abort_if($from->diffInDays($to) > 31, 422, 'Select a date range of up to 31 days.');
+
+        try {
+            $arguments = [
+                'device' => (int) $device->id,
+                '--project' => $projectId,
+                '--from' => $data['from'],
+                '--to' => $data['to'],
+            ];
+            if (!empty($data['import'])) {
+                $arguments['--import'] = true;
+            }
+            $exit = Artisan::call('attendance:hikvision-sync', $arguments);
+            $output = trim(Artisan::output());
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'message' => 'Machine sync could not complete. Check local connectivity and logs.',
+            ], 502);
+        }
+
+        return response()->json([
+            'success' => $exit === 0,
+            'message' => $exit === 0
+                ? (!empty($data['import']) ? 'Attendance import completed.' : 'Attendance preview completed; no data changed.')
+                : 'Unable to read or import attendance from this device.',
+            'output' => $output,
+        ], $exit === 0 ? 200 : 422);
     }
 
     public function saveMapping(Request $request)
