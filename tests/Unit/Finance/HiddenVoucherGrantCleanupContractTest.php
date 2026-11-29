@@ -22,7 +22,7 @@ final class HiddenVoucherGrantCleanupContractTest extends TestCase
         self::assertStringContainsString("name('finance.voucher.cash-only.attachment')", $routes);
         self::assertStringNotContainsString("middleware('permission:read voucher|voucher approver')", $routes);
         self::assertStringContainsString("source.transaction_type", $controller);
-        self::assertStringContainsString("'finance '.$sourceModule.' view'", $controller);
+        self::assertStringContainsString("'finance '.\$sourceModule.' view'", $controller);
         self::assertStringNotContainsString("->can('read voucher')", $controller);
     }
 
