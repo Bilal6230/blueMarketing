@@ -371,16 +371,16 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
         //accounting routes
         Route::post('finance/check_new_voucher_number', 'checkNewVoucherNumber')->name('check_new_voucher_number');
-        Route::get('finance/voucher', 'index')->middleware(['permission:read voucher'])->name('finance.voucher.index');
-        Route::get('finance/voucher/pending_updates', 'pendingIndex')->middleware(['permission:read voucher'])->name('finance.voucher.pending_updates_index');
-        Route::get('approvals/finance', 'financeApprovalIndex')->middleware(['permission:read voucher'])->name('approvals.finance.index');
+        Route::get('finance/voucher', 'index')->middleware(['permission:finance directory view'])->name('finance.voucher.index');
+        Route::get('finance/voucher/pending_updates', 'pendingIndex')->middleware(['permission:finance directory approve'])->name('finance.voucher.pending_updates_index');
+        Route::get('approvals/finance', 'financeApprovalIndex')->middleware(['permission:finance directory approve'])->name('approvals.finance.index');
         Route::post('approvals/finance/{pending}/approve', 'approveFinancePending')->name('approvals.finance.approve');
         Route::post('approvals/finance/{pending}/reject', 'rejectFinancePending')->name('approvals.finance.reject');
         Route::get('finance/voucher/in', 'cash_in')->name('finance.voucher.in');
         Route::get('finance/voucher/out', 'cash_out')->name('finance.voucher.out');
         Route::get('finance/voucher/in/{method}', 'cash_in')->where('method', 'cash|online|cheque')->name('finance.voucher.in.method');
         Route::get('finance/voucher/out/{method}', 'cash_out')->where('method', 'cash|online|cheque')->name('finance.voucher.out.method');
-        Route::get('finance/voucher/pending-bank-payments', 'pendingBankPayments')->middleware(['permission:read voucher'])->name('finance.voucher.pending_bank_payments');
+        Route::get('finance/voucher/pending-bank-payments', 'pendingBankPayments')->middleware(['permission:pass cheque'])->name('finance.voucher.pending_bank_payments');
         Route::post('finance/voucher/pending-bank-payments/{customerLedger}/status', 'updatePendingBankPaymentStatus')->middleware(['permission:pass cheque'])->name('finance.voucher.pending_bank_payments.status');
         Route::get('finance/voucher/bank/{direction}', 'bankVoucherWorkspace')->where('direction', 'receipt|payment')->name('finance.voucher.bank.workspace');
         Route::get('finance/voucher/bank/{direction}/sources', 'bankVoucherSources')->where('direction', 'receipt|payment')->name('finance.voucher.bank.sources');
@@ -432,7 +432,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('finance/voucher/{id}/reject', 'reject')->name('finance.voucher.reject');
         Route::post('finance/voucher/{id}/approveadmin', 'approveAdmin')->name('finance.voucher.approveadmin');
         Route::post('finance/voucher/{id}/rejectadmin', 'rejectAdmin')->name('finance.voucher.rejectadmin');
-        Route::post('finance/voucher/getcomment', 'GetComment')->middleware(['permission:read voucher'])->name('finance.voucher.getcomment');
+        Route::post('finance/voucher/getcomment', 'GetComment')->middleware(['permission:read lead'])->name('finance.voucher.getcomment');
         Route::get('finance/voucher/print/{id}', 'print')->name('finance.voucher.print');
         Route::get('finance/voucher/print/{id}/method/{method}', 'print')->where('method', 'cash|online|cheque')->name('finance.voucher.print.method');
         Route::get('finance/voucher/source/{customerLedger}/print', 'printTypedSource')->whereNumber('customerLedger')
