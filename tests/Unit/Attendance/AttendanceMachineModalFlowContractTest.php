@@ -39,15 +39,18 @@ final class AttendanceMachineModalFlowContractTest extends TestCase
         self::assertStringNotContainsString('id="as-sync-output"', $view);
     }
 
-    public function test_first_saved_machine_is_auto_selected_and_mapping_lists_erp_users(): void
+    public function test_first_saved_machine_is_auto_selected_and_mapping_lists_staff_profiles(): void
     {
         $view = $this->source('resources/views/admin/attendance/settings-tab.blade.php');
         $settings = $this->source('app/Http/Controllers/SettingController.php');
 
         self::assertStringContainsString('var firstSavedDevice=$mapSelect.find(', $view);
         self::assertStringContainsString('if(firstSavedDevice)chooseDevice(firstSavedDevice)', $view);
-        self::assertStringContainsString("where('project_id', \$projectId)->where('status_id', 1)", $settings);
-        self::assertStringContainsString('active BlueMarketing ERP users', $view);
+        self::assertStringContainsString('EmployeeProfile::query()->with(', $settings);
+        self::assertStringContainsString("->where('project_id', \$projectId)->where('is_active', 1)", $settings);
+        self::assertStringContainsString('Staff &amp; Employees of the selected project', $view);
+        self::assertStringContainsString('name="employee_profile_id"', $view);
+        self::assertStringNotContainsString('name="user_id" class="form-control"', $view);
     }
 
     public function test_structured_preview_is_read_only_and_project_scoped(): void
