@@ -20,6 +20,9 @@ final class EmployeeDefinitionController extends Controller
     {
         $id = (int) getSelectedTown();
         abort_if($id < 1, 409, 'Select a project before managing employee definitions.');
+        if (!auth()->user()->hasRole('superadmin')) {
+            abort_unless((int) auth()->user()->project_id === $id, 403);
+        }
         return $id;
     }
 
