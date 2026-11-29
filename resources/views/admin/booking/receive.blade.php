@@ -387,7 +387,7 @@
                                                 <th>Status</th>
 
 
-                                                @if(auth()->user()?->can('read slip') || auth()->user()?->can('delete slip') || auth()->user()?->can('can approve') || auth()->user()?->can('finance cr edit') || auth()->user()?->can('finance ppr edit'))
+                                                @if(auth()->user()?->can('read slip') || auth()->user()?->can('delete slip') || auth()->user()?->can('can approve') || auth()->user()?->can('finance cr edit') || auth()->user()?->can('finance ppr edit') || auth()->user()?->can('finance cr print') || auth()->user()?->can('finance ppr print'))
                                                     <th>Action</th>
                                                 @endif
                                             </tr>
@@ -520,7 +520,7 @@
                                                         </td>
 
 
-                                                    @if(auth()->user()?->can('read slip') || auth()->user()?->can('delete slip') || auth()->user()?->can('can approve') || auth()->user()?->can('finance cr edit') || auth()->user()?->can('finance ppr edit'))
+                                                    @if(auth()->user()?->can('read slip') || auth()->user()?->can('delete slip') || auth()->user()?->can('can approve') || auth()->user()?->can('finance cr edit') || auth()->user()?->can('finance ppr edit') || auth()->user()?->can('finance cr print') || auth()->user()?->can('finance ppr print'))
                                                         <td>
                                                             <div class="btn-group">
                                                                 @if($customerLedger && auth()->user()?->can('finance '.(\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)$customerLedger->transaction_type) ?? 'unknown').' edit'))
@@ -542,11 +542,13 @@
                                                                     </button>
                                                                 @endif
 
+                                                                @if($customerLedger && auth()->user()?->can('finance '.(\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)$customerLedger->transaction_type) ?? 'unknown').' print'))
                                                                 <a href="{{ route('booking.customer.print', ['id' => $customerLedger->id ?? $i->customer_ledger_id]) }}"
                                                                     class="btn btn-sm btn-info" target="_blank"
                                                                     title="Print">
                                                                     <i class="fas fa-print"></i>
                                                                 </a>
+                                                                @endif
 
                                                                 @can('can approve')
                                                                     <button class="btn btn-sm btn-secondary btn-view"
