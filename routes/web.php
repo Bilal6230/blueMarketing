@@ -112,8 +112,11 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         ->middleware(['permission:create user'])->name('employee-definitions.store');
     Route::put('employee-definitions/{definitionId}', [App\Http\Controllers\EmployeeDefinitionController::class, 'updateDefinition'])
         ->middleware(['permission:update user'])->name('employee-definitions.update');
-    Route::post('employee-profiles', [App\Http\Controllers\EmployeeDefinitionController::class, 'saveProfile'])
-        ->middleware(['permission:create user|update user'])->name('employee-profiles.store');
+    // Retired duplicate ERP-user employee profile form. Route name remains
+    // for old bookmarks, but there is only one employee creation writer now.
+    Route::post('employee-profiles', fn () => redirect()->route('staff.index')
+        ->with('warning', 'Employee profiles are now managed through Staff & Employees.'))
+        ->middleware(['permission:create employee|update employee'])->name('employee-profiles.store');
     Route::get('employee-attendance', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'index'])
         ->middleware('permission:read attendance')->name('employee-attendance.index');
     Route::post('employee-attendance/prepare', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'prepare'])
