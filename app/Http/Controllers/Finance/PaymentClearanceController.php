@@ -12,6 +12,16 @@ use Illuminate\Support\Facades\DB;
 
 class PaymentClearanceController extends Controller
 {
+    private function readableSources(): array
+    {
+        $user = request()->user();
+        $types = [];
+        if ($user?->can('finance cr view')) $types[] = 'CR';
+        if ($user?->can('finance ppr view') || $user?->can('finance plot-receipt view')) $types[] = 'PPR';
+        abort_if($types === [], 403);
+        return $types;
+    }
+
     public function index()
     {
         $selectedProjectId = getSelectedTown();
@@ -20,7 +30,7 @@ class PaymentClearanceController extends Controller
             ->where('project_id', $selectedProjectId)
             ->where('is_active', 1)
             ->whereIn('payment_type', [2, 3])
-            ->whereIn('transaction_type', ['CR', 'PPR']);
+            ->whereIn('transaction_type', $this->readableSources());
 
         $customerIds = (clone $baseLedgerQuery)
             ->whereNotNull('customer_id')
@@ -63,7 +73,7 @@ class PaymentClearanceController extends Controller
             ->where('project_id', $selectedProjectId)
             ->where('is_active', 1)
             ->whereIn('payment_type', [2, 3])
-            ->whereIn('transaction_type', ['CR', 'PPR'])
+            ->whereIn('transaction_type', $this->readableSources())
             ->orderByDesc('id');
 
         $this->applyFilters($query, $request);
