@@ -104,7 +104,16 @@ const ns='http://www.w3.org/2000/svg',svg=document.getElementById('pm-map'),
  background=document.getElementById('pm-background'),shapes=document.getElementById('pm-shapes'),
  drafting=document.getElementById('pm-drafting'),details=document.getElementById('pm-details'),
  message=document.getElementById('pm-message');
-let plots=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1;
+let plots=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1,saving=false;
+function updateTagButtons(){
+ if(!canEdit)return;
+ const pick=document.getElementById('pm-plot'),id=pick.value;
+ const selectedPlot=plots.find(p=>String(p.id)===String(id));
+ document.getElementById('pm-tag').disabled=saving||!hasMap||!selectedPlot;
+ document.getElementById('pm-undo').disabled=saving||!tagging||draft.length===0;
+ document.getElementById('pm-save').disabled=saving||!tagging||!selectedPlot||draft.length<3;
+ document.getElementById('pm-clear').disabled=saving||!selectedPlot||!Array.isArray(selectedPlot.polygon)||selectedPlot.polygon.length<3;
+}
 function el(name,attrs){let node=document.createElementNS(ns,name);Object.entries(attrs||{}).forEach(([k,v])=>node.setAttribute(k,String(v)));return node;}
 function msg(s){message.textContent=s;}
 function fitMapAspect(){
@@ -119,7 +128,7 @@ function bounds(v,min,max){return Math.max(min,Math.min(max,v));}
 function position(ev){let p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;let m=svg.getScreenCTM();return m?p.matrixTransform(m.inverse()):{x:0,y:0};}
 function safeText(s){return String(s==null?'':s);}
 function plotInfo(p){selected=p.id;details.textContent='Plot: '+p.number+'\nSize: '+safeText(p.size)+' '+safeText(p.unit)+'\nStatus: '+(p.status==='booked'?'Booked / Sold':p.status==='hold'?'Hold':'Available')+(buyerAllowed && p.buyer?'\nBuyer: '+p.buyer:'');render();}
-function draftDisplay(){drafting.replaceChildren();if(!draft.length)return;drafting.appendChild(el('polyline',{points:draft.map(p=>p.join(',')).join(' '),class:'pm-draft'}));draft.forEach(p=>drafting.appendChild(el('circle',{cx:p[0],cy:p[1],r:4,class:'pm-point'})));}
+function draftDisplay(){updateTagButtons();drafting.replaceChildren();if(!draft.length)return;drafting.appendChild(el('polyline',{points:draft.map(p=>p.join(',')).join(' '),class:'pm-draft'}));draft.forEach(p=>drafting.appendChild(el('circle',{cx:p[0],cy:p[1],r:4,class:'pm-point'})));}
 function render(){
  shapes.replaceChildren();let filter=document.getElementById('pm-filter').value,query=document.getElementById('pm-search').value.trim().toLowerCase(),count=0;
  plots.forEach(p=>{
@@ -162,7 +171,7 @@ function load(){
    if(selected){let now=plots.find(p=>p.id===selected);if(now)details.textContent='Plot: '+now.number+'\nSize: '+safeText(now.size)+' '+safeText(now.unit)+'\nStatus: '+now.status+(buyerAllowed&&now.buyer?'\nBuyer: '+now.buyer:'');}
    if(!hasMap)msg('No master plan uploaded yet. Upload the project-approved plan to begin.');
    else msg('Map loaded. Colors reflect current project plot/hold/booking records.');
-   render();
+   render();updateTagButtons();
  }).catch(e=>msg(e.message));
 }
 function request(url,method,body){
@@ -181,11 +190,25 @@ svg.addEventListener('pointerup',()=>drag=null);
 svg.addEventListener('click',ev=>{if(!tagging)return;let p=position(ev);if(p.x<0||p.y<0||p.x>1000||p.y>1000)return;draft.push([Number(p.x.toFixed(2)),Number(p.y.toFixed(2))]);draftDisplay();});
 if(canEdit){
  const pick=document.getElementById('pm-plot'),tag=document.getElementById('pm-tag');
- pick.addEventListener('change',()=>{tagging=false;draft=[];tag.disabled=!pick.value;document.getElementById('pm-undo').disabled=true;render();});
- tag.addEventListener('click',()=>{if(!hasMap||!pick.value){msg('Upload a map and select an existing plot first.');return;}tagging=true;draft=[];document.getElementById('pm-undo').disabled=false;msg('Click each plot corner. Save once the polygon covers the correct plot.');render();});
- document.getElementById('pm-undo').addEventListener('click',()=>{draft.pop();draftDisplay();});
- document.getElementById('pm-save').addEventListener('click',()=>{if(!tagging||draft.length<3){msg('Select at least 3 corners first.');return;}request(endpoints.tag.replace('987654321',pick.value),'PUT',JSON.stringify({points:draft})).then(()=>{tagging=false;draft=[];return load();}).catch(e=>msg(e.message));});
- document.getElementById('pm-clear').addEventListener('click',()=>{if(!pick.value||!confirm('Clear the selected plot map boundary? This will not delete the plot.'))return;request(endpoints.clear.replace('987654321',pick.value),'DELETE',JSON.stringify({})).then(load).catch(e=>msg(e.message));});
+ pick.addEventListener('change',()=>{tagging=false;draft=[];render();});
+ tag.addEventListener('click',()=>{if(!hasMap||!pick.value){msg('Upload a map and select an existing plot first.');return;}tagging=true;draft=[];msg('Click each plot corner. Save once the polygon covers the correct plot.');render();});
+ document.getElementById('pm-undo').addEventListener('click',()=>{if(!tagging||saving)return;draft.pop();draftDisplay();});
+ document.getElementById('pm-save').addEventListener('click',()=>{
+   if(saving||!tagging||draft.length<3||!pick.value){msg('Select at least 3 corners first.');return;}
+   saving=true;updateTagButtons();
+   request(endpoints.tag.replace('987654321',pick.value),'PUT',JSON.stringify({points:draft}))
+     .then(()=>{tagging=false;draft=[];return load();})
+     .catch(e=>msg(e.message))
+     .finally(()=>{saving=false;updateTagButtons();});
+ });
+ document.getElementById('pm-clear').addEventListener('click',()=>{
+   if(saving||!pick.value||!confirm('Clear the selected plot map boundary? This will not delete the plot.'))return;
+   saving=true;updateTagButtons();
+   request(endpoints.clear.replace('987654321',pick.value),'DELETE',JSON.stringify({}))
+     .then(()=>{tagging=false;draft=[];return load();})
+     .catch(e=>msg(e.message))
+     .finally(()=>{saving=false;updateTagButtons();});
+ });
  document.getElementById('pm-upload-form').addEventListener('submit',ev=>{ev.preventDefault();let body=new FormData(ev.currentTarget);request(endpoints.upload,'POST',body).then(()=>{background.removeAttribute('href');return load();}).catch(e=>msg(e.message));});
 }
 window.addEventListener('resize',fitMapAspect);
