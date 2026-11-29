@@ -392,7 +392,7 @@
                                 </div>
 
 
-                                @can('create voucher')
+                                @if(auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' create'))
                                     <form action="{{ $voucherCreateAction }}" method="POST" enctype="multipart/form-data"
                                         id="voucherForm">
                                         @csrf
@@ -775,7 +775,7 @@
                                     @if($embeddedVoucher ?? false)
                                         <div id="dv-embedded-actions" aria-label="Voucher actions"></div>
                                     @endif
-                                @endcan
+                                @endif
                                 <!-- Cash Voucher List -->
                                 <button type="button" class="btn {{ $theme['primary'] }}"
                                     id="toggleFilters">Filters</button>
@@ -883,7 +883,7 @@
 
 
                     <!-- Table -->
-                    @can('read voucher')
+                    @if(auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' view'))
                         <x-finance.voucher-table-card class="mb-3">
                         <div class="table-responsive">
                             <table id="vouchersTable" class="table table-bordered table-striped"
@@ -897,9 +897,9 @@
                                         <th>Sub Head Account</th>
                                         <th>Detail</th>
                                         <th>Amount</th>
-                                        @canany(['update voucher', 'delete voucher', 'read voucher', 'print voucher'])
+                                        @if(collect(['view','edit','delete','print'])->contains(fn($action)=>auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' '.$action)))
                                             <th>Action</th>
-                                        @endcanany
+                                        @endif
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -907,7 +907,7 @@
                             </table>
                         </div>
                         </x-finance.voucher-table-card>
-                    @endcan
+                    @endif
 
 
 
@@ -987,7 +987,7 @@
 
 @section('js')
     <script src="{{ asset('js/finance/verified-source-narration.js') }}"></script>
-    @if(request()->filled('edit_ledger_id') && auth()->user()?->can('update voucher'))
+    @if(request()->filled('edit_ledger_id') && auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' edit'))
         <script>
             // Reuse the existing correction editor without navigating away from Daily Entries.
             $(function () {
