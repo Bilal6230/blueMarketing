@@ -372,7 +372,7 @@ $(function(){
                 ' mapped for ERP review, '+response.unrecognized+' not classified as attendance. No data changed.',false);
             reportTable([
                 ['time','Device Date / Time'],['device_user_id','Machine ID'],
-                ['erp_employee','ERP Employee'],['event_code','Event Code'],
+                ['machine_employee','Machine Employee'],['erp_employee','ERP Employee'],['event_code','Event Code'],
                 ['attendance_status','Machine Status'],['classification','Classification']
             ],response.rows||[],['Ready for review','Needs mapping','Not attendance']);
         }).fail(function(xhr){reportError(xhr,'Attendance preview failed.');})
@@ -567,7 +567,10 @@ $(function(){
                 headers:{Accept:'application/json'},dataType:'json'})
               .done(function(data){
                   $row.remove();$mapSelect.find('option[value="'+id+'"]').remove();
-                  if(selectedId===String(id))chooseDevice('');
+                  if(selectedId===String(id)){
+                      var next=$mapSelect.find('option[value!=""]').first().val()||'';
+                      chooseDevice(next);
+                  }
                   var n=$('#as-device-rows tr[data-id]').length;
                   $('#as-device-count').text(n+' devices');
                   if(!n)$('#as-device-rows').append($('<tr>',{'class':'as-empty-device'}).append($('<td>',{colspan:4,'class':'as-table-empty'}).text('No devices configured. Click Add Device to begin.')));
@@ -591,7 +594,8 @@ $(function(){
                 headers:{Accept:'application/json'},dataType:'json'})
               .done(function(data){
                   updateRow(data.device);$modal.modal('hide');
-                  if(selectedId===String(data.device.id))populateMappings(data.device.mappings||[],selectedId);
+                  if(!selectedId)chooseDevice(String(data.device.id));
+                  else if(selectedId===String(data.device.id))populateMappings(data.device.mappings||[],selectedId);
                   notify(data.message||'Device saved.',false);
               }).fail(function(xhr){notify(errorMessage(xhr),true);})
               .always(function(){setBusy(false);});
@@ -639,6 +643,9 @@ $(function(){
         $mapForm.find('[name=user_id]').val($(this).attr('data-user-id'));
         $mapForm.find('[name=device_user_id]').val($(this).attr('data-device-user-id')).trigger('focus');
     });
+    // Load first saved device automatically; saved does not mean verified.
+    var firstSavedDevice=$mapSelect.find('option[value!=""]').first().val()||'';
+    if(firstSavedDevice)chooseDevice(firstSavedDevice);
 });
 </script>
 @endif
