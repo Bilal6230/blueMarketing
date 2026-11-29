@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Support\Finance\FinanceActionPermission;
+use App\Support\Finance\RolePermissionCatalog;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Role;
+
+final class AuditRolePermissionCoverage extends Command
+{
+    protected $signature = 'permissions:audit-coverage {--role= : Existing role name to inspect} {--guard=web : Role guard}';
+    protected $description = 'Read-only audit of existing role grants, finance permission definitions and obsolete voucher guards';
+
+    public function handle(): int
+    {
+        if (!Schema::hasTable('roles') || !Schema::hasTable('permissions') || !Schema::hasTable('role_has_permissions')) {
+            $this->error('Role and permission tables are unavailable.');
+            return self::FAILURE;
+        }
+
+        $guard = (string) $this->option('guard');
+        $roleName = trim((string) $this->option('role'));
+        $defined = DB::table('permissions')->where('guard_name', $guard)->pluck('name')->all();
+        $known = array_fill_keys($defined, true);
+        $modules = [];
+
+        foreach (FinanceActionPermission::MODULES as $module) {
+            $actions = RolePermissionCatalog::moduleActions($module);
+            $missing = [];
+            foreach ($actions as $action) {
+                $name = FinanceActionPermission::name($module, $action);
+                if (!isset($known[$name])) $missing[] = $action;
+            }
+            $modules[] = [$module, count($actions), count($missing) ? implode(', ', $missing) : 'OK'];
+        }
+        $this->info('Finance permission definitions, guard '.$guard);
+        $this->table(['Module', 'Selectable actions', 'Missing database definitions'], $modules);
+
+        if ($roleName !== '') {
+            $role = Role::query()->where('name', $roleName)->where('guard_name', $guard)->first();
+            if (!$role) {
+                $this->error('Role not found for the specified guard.');
+                return self::FAILURE;
+            }
+            $actual = array_fill_keys($role->permissions()->pluck('name')->all(), true);
+            $this->info('Assigned grants for role '.$roleName.' (direct role permissions; not user-specific overrides)');
+            $scopeRows = [];
+            foreach (FinanceActionPermission::MODULES as $module) {
+                $actions = RolePermissionCatalog::moduleActions($module);
+                $granted = array_values(array_filter($actions,
+                    fn ($action) => isset($actual[FinanceActionPermission::name($module, $action)])));
+                $scopeRows[] = [$module, count($granted).'/'.count($actions), implode(', ', $granted) ?: '—'];
+            }
+            $this->table(['Finance module', 'Granted', 'Allowed actions'], $scopeRows);
+
+            $general = [];
+            foreach (array_keys($actual) as $permission) {
+                if (!str_starts_with($permission, 'finance ')) {
+                    $module = RolePermissionCatalog::generalModule($permission);
+                    $general[$module][] = $permission;
+                }
+            }
+            ksort($general);
+            $this->info('Other existing permissions granted to this role');
+            $this->table(['Module', 'Permissions'], array_map(
+                fn ($module, $names) => [$module, implode(', ', $names)],
+                array_keys($general), array_values($general)
+            ));
+        }
+
+        // Highlight stale guards without granting legacy permission access.
+        $root = base_path();
+        $paths = [
+            'routes/web.php',
+            'resources/views/admin/finance/voucher/cash_voucher.blade.php',
+            'resources/views/admin/finance/voucher/rejected_cash_revision.blade.php',
+            'resources/views/admin/finance/voucher/daily_directory.blade.php',
+            'app/Http/Controllers/Finance/VoucherController.php',
+        ];
+        $legacy = ['read voucher', 'create voucher', 'update voucher', 'delete voucher', 'print voucher'];
+        $hits = [];
+        foreach ($paths as $path) {
+            $lines = file($root.'/'.$path) ?: [];
+            foreach ($lines as $number => $line) {
+                foreach ($legacy as $permission) {
+                    if ((str_contains($line, "permission:".$permission)
+                            || str_contains($line, "@can('".$permission."')")
+                            || str_contains($line, "@cannot('".$permission."')")
+                            || str_contains($line, "->can('".$permission."')"))
+                        && count($hits) < 80) {
+                        $hits[] = [$path.':'.($number + 1), $permission, trim($line)];
+                    }
+                }
+            }
+        }
+        $this->info('Remaining direct dependencies on hidden legacy voucher permissions');
+        if ($hits) $this->table(['Source', 'Legacy grant', 'Code'], $hits);
+        else $this->line('No matching dependencies in the audited cash-voucher and route sources.');
+        $this->warn('This is a read-only audit; verify route-level and browser behavior for each module. No permission data was changed.');
+
+        return self::SUCCESS;
+    }
+}
