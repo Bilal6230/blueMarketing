@@ -246,9 +246,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('accounting', 'store')->middleware(['permission:create accounting'])->name('accounting.store');
 
 
-        Route::post('get_accounts_by_project', 'get_accounts_by_project')->middleware(['permission:read voucher'])->name('get_accounts_by_project');
-        Route::post('get_subaccounts_by_project', 'get_subaccounts_by_project')->middleware(['permission:read voucher'])->name('get_subaccounts_by_project');
-        Route::post('get_account', 'get_account')->middleware(['permission:read voucher'])->name('get_account');
+        Route::post('get_accounts_by_project', 'get_accounts_by_project')->middleware(\App\Http\Middleware\AuthorizeSharedFinanceAccountLookup::class)->name('get_accounts_by_project');
+        Route::post('get_subaccounts_by_project', 'get_subaccounts_by_project')->middleware(\App\Http\Middleware\AuthorizeSharedFinanceAccountLookup::class)->name('get_subaccounts_by_project');
+        Route::post('get_account', 'get_account')->middleware(\App\Http\Middleware\AuthorizeSharedFinanceAccountLookup::class)->name('get_account');
 
 
         //head accounts routes
@@ -580,7 +580,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::controller(App\Http\Controllers\LedgerController::class)->group(function () {
 
-        Route::post('get-subaccount-details', 'getSubaccountDetails')->middleware(['permission:read voucher'])->name('get-subaccount-details');
+        Route::post('get-subaccount-details', 'getSubaccountDetails')->middleware(\App\Http\Middleware\AuthorizeSharedFinanceAccountLookup::class)->name('get-subaccount-details');
 
         Route::get('finance/reports/ledger', 'show_ledger')->middleware(['permission:report cashbook'])->name('finance.reports.show_ledger');
         Route::match(['get', 'post'], 'fetch-data-url', 'fetch_data_url')->middleware(['permission:master report'])->name('fetch-data-url');
