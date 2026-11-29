@@ -254,94 +254,159 @@ $(function(){
     // forms explicitly opt out so only this AJAX flow owns their response.
     var selectedId='',selectionRequest=0,busy=false;
     @if(app()->environment('local'))
+    var $report=$('#as-report-modal').appendTo('body'),reportRows=[],reportFields=[],reportPage=0,
+        reportFilter='all',reportBusy=false,reportPageSize=25,reportSelectedDevice='';
     function updateSyncButtons(){
-        $('#as-sync-preview,#as-sync-import,#as-test-device,#as-fetch-users').prop('disabled',!selectedId);
+        $('#as-sync-preview,#as-sync-import,#as-test-device,#as-fetch-users')
+          .prop('disabled',!selectedId||reportBusy);
     }
-    function showSyncResult(message,error){
-        $('#as-sync-output').removeClass('d-none').text(message);
-        if(error) notify('Attendance sync failed. Review the result shown above.',true);
+    function reportMessage(text,error){
+        $('#as-report-status').removeClass('alert-info alert-danger alert-success')
+          .addClass(error?'alert-danger':'alert-info').text(text);
     }
-    function runSync(doImport){
-        if(!selectedId){notify('Select a saved attendance device first.',true);return;}
+    function openReport(title,subtitle){
+        reportRows=[];reportFields=[];reportPage=0;reportFilter='all';
+        reportSelectedDevice=selectedId;
+        $('#as-report-title').text(title);
+        $('#as-report-subtitle').text(subtitle||'');
+        $('#as-report-search').val('');
+        $('#as-report-filter').empty().append($('<option>').val('all').text('All records'));
+        $('#as-report-tools,#as-report-table-wrap,#as-report-pages,#as-report-import').addClass('d-none');
+        reportMessage('Loading from the selected device...',false);
+        $report.modal('show');
+    }
+    function reportBusyState(value){
+        reportBusy=value;updateSyncButtons();
+    }
+    function reportTable(fields,rows,filters){
+        reportFields=fields;reportRows=rows;reportPage=0;
+        var $head=$('#as-report-thead').empty(),$tr=$('<tr>');
+        $.each(fields,function(_,field){$tr.append($('<th>').text(field[1]));});
+        $head.append($tr);
+        $('#as-report-filter').empty().append($('<option>').val('all').text('All records'));
+        $.each(filters||[],function(_,name){$('#as-report-filter').append($('<option>').val(name).text(name));});
+        $('#as-report-tools,#as-report-table-wrap,#as-report-pages').removeClass('d-none');
+        reportRender();
+    }
+    function reportRender(){
+        var search=$.trim($('#as-report-search').val()||'').toLowerCase(),
+            choice=$('#as-report-filter').val()||'all';
+        var filtered=reportRows.filter(function(row){
+            if(choice!=='all'&&String(row.classification||row.erp_state||'')!==choice)return false;
+            return !search||reportFields.some(function(field){return String(row[field[0]]||'').toLowerCase().includes(search);});
+        });
+        var pages=Math.max(1,Math.ceil(filtered.length/reportPageSize));
+        reportPage=Math.min(reportPage,pages-1);
+        var start=reportPage*reportPageSize,$body=$('#as-report-tbody').empty();
+        $.each(filtered.slice(start,start+reportPageSize),function(_,row){
+            var $tr=$('<tr>');
+            $.each(reportFields,function(_,field){$tr.append($('<td>').text(row[field[0]]===null||row[field[0]]===undefined?'—':row[field[0]]));});
+            $body.append($tr);
+        });
+        if(!filtered.length)$body.append($('<tr>').append($('<td>').attr('colspan',reportFields.length).addClass('text-center text-muted py-3').text('No matching records.')));
+        $('#as-report-count').text(filtered.length+' of '+reportRows.length+' records');
+        $('#as-report-page-label').text('Page '+(reportPage+1)+' of '+pages);
+        $('#as-report-prev').prop('disabled',reportPage===0);
+        $('#as-report-next').prop('disabled',reportPage>=pages-1);
+    }
+    $('#as-report-search,#as-report-filter').on('input change',function(){reportPage=0;reportRender();});
+    $('#as-report-prev').on('click',function(){if(reportPage>0){reportPage--;reportRender();}});
+    $('#as-report-next').on('click',function(){reportPage++;reportRender();});
+    function dateRange(){
         var from=$('#as-sync-from').val(),to=$('#as-sync-to').val();
-        if(!from||!to||from>to){notify('Select a valid attendance date range.',true);return;}
-        var $buttons=$('#as-sync-preview,#as-sync-import');
-        $buttons.prop('disabled',true);
-        $('#as-sync-output').removeClass('d-none').text(doImport?'Importing attendance from local machine...':'Reading Hikvision events (preview only)...');
-        $.ajax({
-            url:$workspace.attr('data-sync-url').replace('987654321',encodeURIComponent(selectedId)),
-            type:'POST',dataType:'json',timeout:120000,
-            headers:{'X-CSRF-TOKEN':@json(csrf_token()),Accept:'application/json'},
-            data:{from:from,to:to,import:doImport?1:0}
-        }).done(function(response){
-            showSyncResult((response.message||'')+'\n\n'+(response.output||''),false);
-            if(doImport && /^IMPORTED:/m.test(response.output||'')){
-                $('#as-device-rows tr[data-id="'+selectedId+'"] td:eq(2) .badge')
-                  .removeClass('badge-warning').addClass('badge-success').text('Sync verified');
-            }
-        }).fail(function(xhr){
-            var response=xhr.responseJSON||{};
-            showSyncResult((response.message||'Unable to reach the device.')+'\n\n'+(response.output||''),true);
-        }).always(updateSyncButtons);
+        if(!from||!to||from>to){notify('Select a valid attendance date range.',true);return null;}
+        return {from:from,to:to};
+    }
+    function reportError(xhr,fallback){
+        var body=xhr.responseJSON||{};
+        reportMessage(body.message||fallback||'Unable to read machine data.',true);
     }
     $workspace.on('click','#as-fetch-users',function(){
-        if(!selectedId){notify('Select a saved device first.',true);return;}
-        var deviceId=selectedId,$buttons=$('#as-sync-preview,#as-sync-import,#as-test-device,#as-fetch-users');
-        $buttons.prop('disabled',true);
-        $('#as-users-panel').addClass('d-none');
-        $('#as-sync-output').removeClass('d-none').text('Reading the device employee directory (preview only)...');
+        if(!selectedId||reportBusy)return;
+        var deviceId=selectedId;
+        openReport('Machine Employees','Hikvision directory · read-only · ERP mapping shown');
+        reportBusyState(true);
         $.ajax({
             url:$workspace.attr('data-users-url').replace('987654321',encodeURIComponent(deviceId)),
-            type:'GET',dataType:'json',timeout:120000,
-            headers:{Accept:'application/json'}
+            type:'GET',dataType:'json',timeout:120000,headers:{Accept:'application/json'}
         }).done(function(response){
-            if(selectedId!==deviceId)return;
-            var $rows=$('#as-users-rows').empty(),users=response.users||[];
-            if(!users.length)$rows.append($('<tr>').append($('<td>',{colspan:5}).text('No employees returned by the device.')));
-            $.each(users,function(_,item){
-                $rows.append($('<tr>').append(
-                    $('<td>').text(item.device_user_id||''),
-                    $('<td>').text(item.name||''),
-                    $('<td>').text(item.phone||'—'),
-                    $('<td>').text(item.email||'—'),
-                    $('<td>').text(item.erp_user_name||'Not mapped')
-                ));
+            if(reportSelectedDevice!==deviceId)return;
+            var rows=(response.users||[]).map(function(u){
+                return {...u,erp_state:u.erp_user_name?'Mapped':'Not mapped',erp_user_name:u.erp_user_name||'Not mapped'};
             });
-            $('#as-users-panel').removeClass('d-none');
-            $('#as-sync-output').removeClass('d-none')
-              .text((response.message||'Employee directory loaded.')+' Review unmatched employees before attendance import.');
-        }).fail(function(xhr){
-            if(selectedId!==deviceId)return;
-            var data=xhr.responseJSON||{};
-            $('#as-sync-output').removeClass('d-none').text(data.message||'Unable to fetch machine employees.');
-            notify('Machine employee lookup failed. Review the result above.',true);
-        }).always(updateSyncButtons);
+            reportMessage((response.message||'Employees loaded.')+' No ERP employees were created or changed.',false);
+            reportTable([
+                ['device_user_id','Machine ID'],['name','Machine Name'],['phone','Phone'],
+                ['email','Email'],['erp_user_name','ERP Employee'],['erp_state','Mapping']
+            ],rows,['Mapped','Not mapped']);
+        }).fail(function(xhr){reportError(xhr,'Machine employee lookup failed.');})
+          .always(function(){reportBusyState(false);});
     });
     $workspace.on('click','#as-test-device',function(){
-        if(!selectedId){notify('Select a saved device first.',true);return;}
-        var id=selectedId,$buttons=$('#as-sync-preview,#as-sync-import,#as-test-device');
-        $buttons.prop('disabled',true);
-        $('#as-sync-output').removeClass('d-none').text('Testing the saved local device connection (read-only)...');
+        if(!selectedId||reportBusy)return;
+        var deviceId=selectedId;
+        openReport('Test Machine Connection','Read-only Hikvision ISAPI diagnostic');
+        reportBusyState(true);
         $.ajax({
-            url:$workspace.attr('data-test-url').replace('987654321',encodeURIComponent(id)),
+            url:$workspace.attr('data-test-url').replace('987654321',encodeURIComponent(deviceId)),
             type:'POST',dataType:'json',timeout:25000,
             headers:{'X-CSRF-TOKEN':@json(csrf_token()),Accept:'application/json'}
         }).done(function(response){
-            showSyncResult(response.message||'Device connection verified.',false);
-        }).fail(function(xhr){
-            var response=xhr.responseJSON||{};
-            showSyncResult(response.message||'Connection test failed. Verify device network settings.',true);
-        }).always(updateSyncButtons);
+            reportMessage(response.message||'Connection verified.',false);
+        }).fail(function(xhr){reportError(xhr,'Connection test failed.');})
+          .always(function(){reportBusyState(false);});
     });
-    $workspace.on('click','#as-sync-preview',function(){runSync(false);});
+    $workspace.on('click','#as-sync-preview',function(){
+        if(!selectedId||reportBusy)return;
+        var dates=dateRange();if(!dates)return;
+        var deviceId=selectedId;
+        openReport('Attendance Preview','Read-only events · '+dates.from+' to '+dates.to);
+        reportBusyState(true);
+        $.ajax({
+            url:$workspace.attr('data-preview-url').replace('987654321',encodeURIComponent(deviceId)),
+            type:'POST',data:dates,dataType:'json',timeout:120000,
+            headers:{'X-CSRF-TOKEN':@json(csrf_token()),Accept:'application/json'}
+        }).done(function(response){
+            if(reportSelectedDevice!==deviceId)return;
+            reportMessage('Received '+response.total+' events; '+response.recognized+' recognized, '+response.mapped+
+                ' mapped for ERP review, '+response.unrecognized+' not classified as attendance. No data changed.',false);
+            reportTable([
+                ['time','Device Date / Time'],['device_user_id','Machine ID'],
+                ['erp_employee','ERP Employee'],['event_code','Event Code'],
+                ['attendance_status','Machine Status'],['classification','Classification']
+            ],response.rows||[],['Ready for review','Needs mapping','Not attendance']);
+        }).fail(function(xhr){reportError(xhr,'Attendance preview failed.');})
+          .always(function(){reportBusyState(false);});
+    });
     $workspace.on('click','#as-sync-import',function(){
-        if(window.Swal){
-            window.Swal.fire({
-                icon:'warning',title:'Import verified attendance?',
-                text:'Mapped device punches will create or update machine-owned daily attendance; manually entered punches will not be overwritten.',
-                showCancelButton:true,confirmButtonText:'Yes, Import'
-            }).then(function(answer){if(answer.isConfirmed)runSync(true);});
-        }else if(window.confirm('Import mapped machine attendance? Manual records will not be overwritten.')){runSync(true);}
+        if(!selectedId||reportBusy)return;
+        var dates=dateRange();if(!dates)return;
+        openReport('Import Attendance','Selected date range: '+dates.from+' to '+dates.to);
+        reportMessage('This writes only allowlisted, employee-mapped machine events to ERP attendance. Unmapped records cannot be imported. Existing manual punches will not be overwritten. Preview and review mappings first.',false);
+        $('#as-report-import').removeClass('d-none').data('range',dates).data('device',selectedId);
+    });
+    $('#as-report-import').on('click',function(){
+        if(reportBusy)return;
+        var dates=$(this).data('range'),deviceId=String($(this).data('device')||'');
+        if(!dates||!deviceId||selectedId!==deviceId)return;
+        var $button=$(this).addClass('d-none');
+        reportBusyState(true);
+        reportMessage('Importing verified mapped machine events...',false);
+        $.ajax({
+            url:$workspace.attr('data-sync-url').replace('987654321',encodeURIComponent(deviceId)),
+            type:'POST',dataType:'json',timeout:120000,
+            headers:{'X-CSRF-TOKEN':@json(csrf_token()),Accept:'application/json'},
+            data:{from:dates.from,to:dates.to,import:1}
+        }).done(function(response){
+            reportMessage((response.message||'')+'\n'+(response.output||''),false);
+            if(/^IMPORTED:/m.test(response.output||'')){
+                $('#as-device-rows tr[data-id="'+deviceId+'"] td:eq(2) .badge')
+                  .removeClass('badge-warning').addClass('badge-success').text('Sync verified');
+            }
+        }).fail(function(xhr){
+            var data=xhr.responseJSON||{};
+            reportMessage((data.message||'Attendance import failed.')+'\n'+(data.output||''),true);
+        }).always(function(){reportBusyState(false);});
     });
     @endif
     function notify(message,error){
