@@ -7,11 +7,11 @@
 <div class="content-wrapper">
     <section class="content-header"><div class="container-fluid d-flex justify-content-between align-items-center">
         <div><h1>Employee Attendance Review</h1><div class="text-muted">Project {{ $projectId }} · {{ $month }}</div></div>
-        <div>@can('read payroll')<a class="btn btn-outline-success mr-2" href="{{ route('employee-payroll.preview', ['month' => $month]) }}">Payroll Preview</a>@endcan @can('read user')<a class="btn btn-outline-primary" href="{{ route('employee-definitions.index') }}">Employee Setup</a>@endcan</div>
+        <div>@can('read payroll')<a class="btn btn-outline-success mr-2" href="{{ route('employee-payroll.preview', ['month' => $month]) }}">Payroll Preview</a>@endcan @can('read employee')<a class="btn btn-outline-primary" href="{{ route('staff.index') }}">Staff &amp; Employees</a>@endcan</div>
     </div></section>
     <section class="content"><div class="container-fluid" data-ajax-panel="attendance-review-panel">
         @if (session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
-        @if (session('warning'))<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center"><span>{{ session('warning') }}</span>@can('read user')<a class="btn btn-sm btn-outline-dark ml-2" href="{{ route('employee-definitions.index') }}">Open Employee Setup</a>@endcan</div>@endif
+        @if (session('warning'))<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center"><span>{{ session('warning') }}</span>@can('read employee')<a class="btn btn-sm btn-outline-dark ml-2" href="{{ route('staff.index') }}">Open Staff &amp; Employees</a>@endcan</div>@endif
         @if ($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         <div class="card"><div class="card-body d-flex flex-wrap justify-content-between align-items-end">
             <form method="GET" action="{{ route('employee-attendance.index') }}" class="form-inline mb-2">
@@ -24,7 +24,17 @@
                     <button class="btn btn-primary btn-sm">Prepare month</button>
                 </form>
             @elseif ($canSnapshot)
-                @can('read user')<a class="btn btn-outline-primary mb-2" href="{{ route('employee-definitions.index') }}">Set up employees first</a>@endcan
+                @can('read employee')<a class="btn btn-outline-primary mb-2" href="{{ route('staff.index') }}">Set up staff first</a>@endcan
+            @endif
+            @if ($canSnapshot && $canReview && $hasProfiles)
+                <form method="POST" action="{{ route('employee-attendance.refresh-unreviewed') }}" class="mb-2">
+                    @csrf
+                    <input type="hidden" name="month" value="{{ $month }}">
+                    <button class="btn btn-outline-success btn-sm" type="submit"
+                        onclick="return confirm('Refresh only unreviewed attendance days from imported punches? Reviewed days will remain unchanged.')">
+                        Refresh Unreviewed from Punches
+                    </button>
+                </form>
             @endif
         </div></div>
         <div class="row">
