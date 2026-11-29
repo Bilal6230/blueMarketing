@@ -196,6 +196,44 @@ class AttendanceController extends Controller
     }
 
     /**
+     * Read-only machine employee directory preview for the selected project.
+     * Existing ERP users and device mappings are not changed.
+     */
+    public function deviceUsers(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionIsapiReader $reader)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless(app()->environment('local'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        try {
+            $users = $reader->users($device);
+            $existingMappings = AttendanceDeviceUserMapping::query()
+                ->where('attendance_device_id', $device->id)
+                ->with('user:id,name')
+                ->get()->keyBy('device_user_id');
+            $rows = array_map(function (array $entry) use ($existingMappings): array {
+                $mapping = $existingMappings->get($entry['device_user_id']);
+                $entry['erp_user_id'] = $mapping?->user_id;
+                $entry['erp_user_name'] = $mapping?->user?->name;
+                return $entry;
+            }, $users);
+            return response()->json([
+                'success' => true,
+                'message' => count($rows).' device employees read. This is a preview; no ERP data was changed.',
+                'count' => count($rows),
+                'users' => $rows,
+            ])->header('Cache-Control', 'no-store, private');
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'message' => $e instanceof \RuntimeException
+                    ? $e->getMessage() : 'Unable to fetch device employees. Check local connection and logs.',
+            ], 422)->header('Cache-Control', 'no-store, private');
+        }
+    }
+
+    /**
      * User-initiated local-LAN sync. Production/Hostinger cannot reach a private
      * 192.168.x.x terminal, so this endpoint is never enabled there.
      */
