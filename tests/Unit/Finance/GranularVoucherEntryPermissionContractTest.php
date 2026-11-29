@@ -11,7 +11,8 @@ final class GranularVoucherEntryPermissionContractTest extends TestCase
 {
     private function ability(string $routeName, string $method, string $uri, array $query = [], array $form = []): ?array
     {
-        $request = Request::create($uri, $method, $form, $query);
+        $url = $uri.($query ? '?'.http_build_query($query) : '');
+        $request = Request::create($url, $method, $form);
         $route = new Route([$method], 'admin/finance/voucher', fn () => null);
         $route->name($routeName);
         $request->setRouteResolver(fn () => $route);
