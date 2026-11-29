@@ -8,6 +8,7 @@
 .pm-bar .btn{font-size:13px}
 .pm-stage{height:min(73vh,760px);min-height:400px;overflow:hidden;background:#eaf0f6;display:flex;align-items:center;justify-content:center}
 #pm-map{display:block;width:100%;height:100%;touch-action:none}
+#pm-background{pointer-events:none;user-select:none}
 #pm-map polygon{stroke:#123453;stroke-width:2;vector-effect:non-scaling-stroke;cursor:pointer;fill-opacity:.58}
 #pm-map polygon:hover{stroke:#051728;stroke-width:3;fill-opacity:.83}
 #pm-map polygon.pm-selected{stroke:#174cf4;stroke-width:4}
@@ -73,6 +74,7 @@
       <label for="pm-plot">Tag an Existing Plot</label>
       <select id="pm-plot" class="form-control"><option value="">Select Plot Number</option></select>
       <p class="text-muted mt-2 mb-2" style="font-size:12px">Select a plot, then click its boundary corners on the map (at least 3). Press Save Boundary. This links geometry only—no booking or sale record is changed.</p>
+      <div id="pm-corner-counter" class="pm-notice mb-2" aria-live="polite">Select a plot, then Start Tagging. Selected corners: 0/3 minimum.</div>
       <div class="d-flex flex-wrap" style="gap:5px">
        <button class="btn btn-outline-primary btn-sm" id="pm-tag" disabled type="button">Start Tagging</button>
        <button class="btn btn-outline-secondary btn-sm" id="pm-undo" disabled type="button">Undo Point</button>
@@ -109,6 +111,10 @@ function updateTagButtons(){
  if(!canEdit)return;
  const pick=document.getElementById('pm-plot'),id=pick.value;
  const selectedPlot=plots.find(p=>String(p.id)===String(id));
+ const count=document.getElementById('pm-corner-counter');
+ if(count)count.textContent=tagging
+  ? 'Selected corners: '+draft.length+'/3 minimum'+(draft.length>=3?' — Ready to save.':' — Select '+(3-draft.length)+' more.')
+  : 'Select a plot, then Start Tagging. Selected corners: 0/3 minimum.';
  document.getElementById('pm-tag').disabled=saving||!hasMap||!selectedPlot;
  document.getElementById('pm-undo').disabled=saving||!tagging||draft.length===0;
  document.getElementById('pm-save').disabled=saving||!tagging||!selectedPlot||draft.length<3;
@@ -125,7 +131,14 @@ function fitMapAspect(){
 }
 function renderView(){svg.setAttribute('viewBox',[view.x,view.y,view.w,view.h].join(' '));}
 function bounds(v,min,max){return Math.max(min,Math.min(max,v));}
-function position(ev){let p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;let m=svg.getScreenCTM();return m?p.matrixTransform(m.inverse()):{x:0,y:0};}
+function position(ev){
+ const rect=svg.getBoundingClientRect();
+ if(rect.width<=0||rect.height<=0)return null;
+ // The image and polygons share a normalized SVG viewBox. Use actual onscreen
+ // coordinates instead of CTM (which can be wrong after CSS resizing/zoom).
+ return {x:view.x+(ev.clientX-rect.left)*view.w/rect.width,
+         y:view.y+(ev.clientY-rect.top)*view.h/rect.height};
+}
 function safeText(s){return String(s==null?'':s);}
 function plotInfo(p){selected=p.id;details.textContent='Plot: '+p.number+'\nSize: '+safeText(p.size)+' '+safeText(p.unit)+'\nStatus: '+(p.status==='booked'?'Booked / Sold':p.status==='hold'?'Hold':'Available')+(buyerAllowed && p.buyer?'\nBuyer: '+p.buyer:'');render();}
 function draftDisplay(){updateTagButtons();drafting.replaceChildren();if(!draft.length)return;drafting.appendChild(el('polyline',{points:draft.map(p=>p.join(',')).join(' '),class:'pm-draft'}));draft.forEach(p=>drafting.appendChild(el('circle',{cx:p[0],cy:p[1],r:4,class:'pm-point'})));}
@@ -187,7 +200,17 @@ svg.addEventListener('wheel',ev=>{ev.preventDefault();const p=position(ev),facto
 svg.addEventListener('pointerdown',ev=>{if(tagging||ev.button!==0)return;drag={x:ev.clientX,y:ev.clientY,origX:view.x,origY:view.y};svg.setPointerCapture(ev.pointerId);});
 svg.addEventListener('pointermove',ev=>{if(!drag)return;let b=svg.getBoundingClientRect();view.x=bounds(drag.origX-(ev.clientX-drag.x)*view.w/b.width,0,1000-view.w);view.y=bounds(drag.origY-(ev.clientY-drag.y)*view.h/b.height,0,1000-view.h);renderView();});
 svg.addEventListener('pointerup',()=>drag=null);
-svg.addEventListener('click',ev=>{if(!tagging)return;let p=position(ev);if(p.x<0||p.y<0||p.x>1000||p.y>1000)return;draft.push([Number(p.x.toFixed(2)),Number(p.y.toFixed(2))]);draftDisplay();});
+document.getElementById('pm-stage').addEventListener('pointerdown',ev=>{
+ if(!tagging||saving||ev.button!==0)return;
+ const p=position(ev);
+ if(!p||p.x<0||p.y<0||p.x>1000||p.y>1000)return;
+ ev.preventDefault();
+ ev.stopPropagation();
+ draft.push([Number(p.x.toFixed(2)),Number(p.y.toFixed(2))]);
+ draftDisplay();
+ if(draft.length>=3)msg('Boundary ready ('+draft.length+' corners). Click Save Boundary.');
+ else msg('Corner '+draft.length+' added. Select '+(3-draft.length)+' more.');
+},true);
 if(canEdit){
  const pick=document.getElementById('pm-plot'),tag=document.getElementById('pm-tag');
  pick.addEventListener('change',()=>{tagging=false;draft=[];render();});
