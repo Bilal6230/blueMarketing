@@ -49,7 +49,8 @@ final class ProjectMasterMapContractTest extends TestCase
         $this->assertStringContainsString("can('read lead')", $controller);
         $this->assertStringContainsString("'buyer_visible' => \$canBuyer", $controller);
         $this->assertStringContainsString("if(buyerAllowed&&document.getElementById('pm-buyer').checked", $view);
-        $this->assertStringContainsString('plot-map', $view);
+        $this->assertStringContainsString("route('project.plot.map.data')", $view);
+        $this->assertStringContainsString("route('project.plot.map.image')", $view);
         $this->assertStringContainsString("id=\"pm-shapes\"", $view);
     }
 
