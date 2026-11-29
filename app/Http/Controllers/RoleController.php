@@ -14,9 +14,25 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RoleController extends Controller
 {
+    /**
+     * Role permissions are archival pivot rows. Archived assignments must not
+     * be presented as active grants or silently restored when editing a role.
+     */
+    private function activePermissionNames(Role $role): array
+    {
+        return DB::table('role_has_permissions as rp')
+            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+            ->where('rp.role_id', $role->id)
+            ->where('p.guard_name', $role->guard_name)
+            ->when(Schema::hasColumn('role_has_permissions', 'deleted_at'),
+                fn ($query) => $query->whereNull('rp.deleted_at'))
+            ->orderBy('p.name')
+            ->pluck('p.name')->all();
+    }
+
     private function rows(): array
     {
-        $roles = Role::with('permissions:id,name,guard_name')->orderBy('id')->get();
+        $roles = Role::orderBy('id')->get();
         $actors = [];
         if (Schema::hasColumn('roles', 'updated_by')) {
             $ids = $roles->pluck('updated_by')->filter()->unique()->all();
@@ -29,7 +45,7 @@ class RoleController extends Controller
                 'guard' => (string) $role->guard_name,
                 'updated' => optional($role->updated_at)->format('Y-m-d H:i:s'),
                 'updated_by' => $actors[$role->updated_by ?? 0] ?? '—',
-                'permissions' => $role->permissions->pluck('name')->values()->all(),
+                'permissions' => $this->activePermissionNames($role),
                 'locked' => in_array(strtolower($role->name), ['superadmin','super-admin'], true),
             ];
         })->all();
@@ -104,7 +120,9 @@ class RoleController extends Controller
         // unexposed finance actions and historical generic grants, but never
         // allow adding them through the new role form.
         if ($role) {
-            $hidden = $role->permissions->filter(function ($permission): bool {
+            $hidden = Permission::where('guard_name',$guard)
+                ->whereIn('name',$this->activePermissionNames($role))->get()
+                ->filter(function ($permission): bool {
                 $name = (string)$permission->name;
                 if (RolePermissionCatalog::isLegacyVoucher($name) || RolePermissionCatalog::isUnusedModuleToggle($name)) return true;
                 if (!RolePermissionCatalog::isFinanceAction($name)) return false;
@@ -144,12 +162,7 @@ class RoleController extends Controller
         $role = Role::findOrFail($data['id']);
         // Always read directly from role_has_permissions when opening Edit.
         // Avoid reusing stale role listings or an already-loaded relation.
-        $grants = DB::table('role_has_permissions as rp')
-            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
-            ->where('rp.role_id', $role->id)
-            ->where('p.guard_name', $role->guard_name)
-            ->orderBy('p.name')
-            ->pluck('p.name')->all();
+        $grants = $this->activePermissionNames($role);
         return response()->json([
             'status' => Response::HTTP_OK,
             'message' => 'Role loaded',
