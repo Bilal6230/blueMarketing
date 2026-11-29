@@ -15,9 +15,15 @@ final class HikvisionIsapiReader
     public function read(AttendanceDevice $device, string $from, string $to): array
     {
         $host = trim((string) $device->host);
-        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false
-            || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
             throw new RuntimeException('For local sync, device host must be a private LAN IPv4 address.');
+        }
+        $octets = array_map('intval', explode('.', $host));
+        $onLan = $octets[0] === 10
+            || ($octets[0] === 172 && $octets[1] >= 16 && $octets[1] <= 31)
+            || ($octets[0] === 192 && $octets[1] === 168);
+        if (!$onLan) {
+            throw new RuntimeException('Device host must be in a private RFC1918 LAN range.');
         }
         if (strtoupper((string) $device->protocol) !== 'ISAPI' || $device->connection_type !== 'network') {
             throw new RuntimeException('Only local Hikvision ISAPI network devices are supported.');
@@ -60,6 +66,9 @@ final class HikvisionIsapiReader
                     'endTime' => $to.'T23:59:59+05:00',
                 ],
             ]);
+            if ($response->redirect()) {
+                throw new RuntimeException('Hikvision redirected the request (HTTP '.$response->status().'). If the login page uses HTTPS, edit the device to use port 443 and retry.');
+            }
             if (!$response->successful()) {
                 throw new RuntimeException('Hikvision event request failed (HTTP '.$response->status().'). Verify IP, port and ISAPI credentials.');
             }
