@@ -16,8 +16,8 @@
 </style>
 <div class="content-wrapper">
  <section class="content-header"><div class="container-fluid d-flex flex-wrap justify-content-between align-items-center">
-  <div><h1>Staff & Employees</h1><div class="text-muted">Independent staff records for the selected project — no ERP login required</div></div>
-  <div><a class="btn btn-outline-primary btn-sm" href="{{ route('employee-definitions.index') }}">Departments & Payroll Setup</a>
+  <div><h1>Staff &amp; Employees</h1><div class="text-muted">Single employee master · personal information, salary, duty schedule and attendance mapping · ERP login optional</div></div>
+  <div><a class="btn btn-outline-primary btn-sm" href="{{ route('employee-definitions.index') }}">Departments &amp; Roles</a>
    <a class="btn btn-outline-secondary btn-sm" href="{{ route('setting.index', ['tab'=>'attendance-machine']) }}">Attendance Machine</a></div>
  </div></section>
  <section class="content"><div class="container-fluid"><div class="staff-directory-card">
@@ -50,7 +50,7 @@
     <input type="hidden" name="employee_id">
     <h6 class="font-weight-bold border-bottom pb-2">Personal information</h6>
     <div class="form-row">
-     <div class="form-group col-md-3"><label>Employee Code *</label><input class="form-control" name="employee_code" required maxlength="40" placeholder="STF-001"></div>
+     <div class="form-group col-md-3"><label>Employee Code</label><input class="form-control" id="staff-code" readonly value="Generated on Save" aria-label="Generated employee code"><small class="text-muted">Assigned automatically. Cannot be changed.</small></div>
      <div class="form-group col-md-5"><label>Full Name *</label><input class="form-control" name="name" required maxlength="160"></div>
      <div class="form-group col-md-4"><label>Phone</label><input class="form-control" name="phone" maxlength="40"></div>
      <div class="form-group col-md-4"><label>Email</label><input class="form-control" type="email" name="email" maxlength="190"></div>
@@ -130,7 +130,8 @@ $(function(){
  function openForm(item){
     $form[0].reset();$('#staff-save-errors').addClass('d-none').empty();
     $form.find('[name=employee_id]').val(item?item.id:'');
-    if(item)$.each(['employee_code','name','phone','email','cnic','address','emergency_contact','joining_date','department_definition_id','designation_definition_id','employee_category_definition_id'],function(_,k){$form.find('[name='+k+']').val(item[k]||'');});
+    if(item)$.each(['name','phone','email','cnic','address','emergency_contact','joining_date','department_definition_id','designation_definition_id','employee_category_definition_id'],function(_,k){$form.find('[name='+k+']').val(item[k]||'');});
+    $('#staff-code').val(item?item.employee_code:'Generated on Save');
     $form.find('[name=is_active]').val(!item||item.is_active?'1':'0');
     $('#staff-terms-toggle').prop('checked',!item);
     if(item && item.latest_revision){
