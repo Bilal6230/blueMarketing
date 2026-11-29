@@ -88,22 +88,18 @@ final class EmployeeDefinitionController extends Controller
     {
         $this->requireSchema();
         $projectId = $this->projectId();
-        $request->merge(['code' => strtoupper(trim((string) $request->input('code')))]);
         $data = $request->validate([
             'kind' => ['required', Rule::in(self::KINDS)],
-            'code' => ['required', 'string', 'max:40', Rule::unique('employee_definitions')->where(fn ($q) => $q->where('project_id', $projectId)->where('kind', $request->input('kind')))],
+            'code' => ['prohibited'], // Generated server-side.
             'name' => ['required', 'string', 'max:120'],
         ]);
 
         DB::transaction(function () use ($projectId, $data, $request): void {
             abort_unless(DB::table('projects')->where('id', $projectId)->lockForUpdate()->first(), 404,
                 'Selected project was not found.');
-            abort_if(EmployeeDefinition::where('project_id', $projectId)->where('kind', $data['kind'])
-                ->whereRaw('LOWER(code) = ?', [mb_strtolower(trim($data['code']))])->exists(),
-                422, 'A definition with this code already exists in this project.');
-
+            $code = \App\Support\Employees\ProjectEmployeeCode::nextDefinition($projectId, $data['kind']);
             $definition = EmployeeDefinition::create([
-                'project_id' => $projectId, 'kind' => $data['kind'], 'code' => strtoupper(trim($data['code'])),
+                'project_id' => $projectId, 'kind' => $data['kind'], 'code' => $code,
                 'name' => trim($data['name']), 'is_active' => true, 'created_by' => $request->user()->id,
             ]);
             DB::table('employee_definition_audits')->insert([
