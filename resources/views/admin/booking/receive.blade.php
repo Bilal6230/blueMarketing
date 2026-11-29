@@ -387,9 +387,9 @@
                                                 <th>Status</th>
 
 
-                                                @canany(['read slip', 'delete slip', 'can approve'])
+                                                @if(auth()->user()?->can('read slip') || auth()->user()?->can('delete slip') || auth()->user()?->can('can approve') || auth()->user()?->can('finance cr edit') || auth()->user()?->can('finance ppr edit'))
                                                     <th>Action</th>
-                                                @endcanany
+                                                @endif
                                             </tr>
                                         </thead>
                                             <tbody>
@@ -520,10 +520,10 @@
                                                         </td>
 
 
-                                                    @canany(['read slip', 'update voucher', 'delete slip', 'can approve'])
+                                                    @if(auth()->user()?->can('read slip') || auth()->user()?->can('delete slip') || auth()->user()?->can('can approve') || auth()->user()?->can('finance cr edit') || auth()->user()?->can('finance ppr edit'))
                                                         <td>
                                                             <div class="btn-group">
-                                                                @can('update voucher')
+                                                                @if($customerLedger && auth()->user()?->can('finance '.(\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)$customerLedger->transaction_type) ?? 'unknown').' edit'))
                                                                     <button class="btn btn-sm btn-primary btn-edit"
                                                                         data-id="{{ $customerLedger->id ?? $i->customer_ledger_id }}"
                                                                         data-action-template="{{ route('payment_schedule.cash.update', ['id' => '__id__']) }}"
@@ -540,7 +540,7 @@
                                                                         data-plot="{{ $plotName }}">
                                                                         <i class="fas fa-pencil-alt"></i>
                                                                     </button>
-                                                                @endcan
+                                                                @endif
 
                                                                 <a href="{{ route('booking.customer.print', ['id' => $customerLedger->id ?? $i->customer_ledger_id]) }}"
                                                                     class="btn btn-sm btn-info" target="_blank"
@@ -584,7 +584,7 @@
                                                                 @endif
                                                             </div>
                                                         </td>
-                                                    @endcanany
+                                                    @endif
                                                 </tr>
                                             @endforeach
 
