@@ -44,7 +44,7 @@ final class HikvisionEmployeeDirectoryContractTest extends TestCase
         self::assertStringContainsString('id="as-fetch-users"', $view);
         self::assertStringContainsString("route('attendance.device.users'", $view);
         self::assertStringContainsString("on('click','#as-fetch-users'", $view);
-        self::assertStringContainsString('id="as-users-rows"', $view);
+        self::assertStringContainsString('id="as-report-tbody"', $view);
         self::assertStringContainsString('Not mapped', $view);
         self::assertMatchesRegularExpression('/attendance\\/device\\/\\{device\\}\\/users[^;]*permission:update setting[^;]*attendance.device.users/s', $routes);
     }
