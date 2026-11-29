@@ -15,13 +15,13 @@
                     <form data-ajax-form method="GET" class="form-row align-items-end mb-3">
                         <div class="form-group col-sm-4 col-lg-2"><label>From</label><input type="date" name="from" class="form-control" value="{{ $from }}" required></div>
                         <div class="form-group col-sm-4 col-lg-2"><label>To</label><input type="date" name="to" class="form-control" value="{{ $to }}" required></div>
-                        @if($canManage)<div class="form-group col-sm-8 col-lg-4"><label>Employee</label><select name="user_id" class="form-control"><option value="">All employees</option>@foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('user_id') === (string)$employee->id)>{{ $employee->name }}</option>@endforeach</select></div>@endif
+                        @if($canManage)<div class="form-group col-sm-8 col-lg-4"><label>Employee</label><select name="employee_profile_id" class="form-control"><option value="">All staff employees</option>@foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_profile_id') === (string)$employee->id)>{{ $employee->displayName() }} ({{ $employee->employee_code }})</option>@endforeach</select></div>@endif
                         <div class="form-group col-sm-4 col-lg-2"><button class="btn btn-primary btn-block"><i class="fas fa-filter mr-1"></i> Apply filter</button></div>
                     </form>
                     <div class="table-responsive"><table class="table table-hover table-bordered mb-0"><thead class="thead-light"><tr><th>Employee</th><th>Date</th><th>Punch in</th><th>Punch out</th><th>Hours</th></tr></thead><tbody>
                         @forelse($punches as $punch)
                             @php($minutes = $punch->punch_out ? max(0, \Carbon\Carbon::parse($punch->punch_in)->diffInMinutes(\Carbon\Carbon::parse($punch->punch_out))) : null)
-                            <tr><td>{{ $punch->user?->name ?? 'Employee unavailable' }}</td><td>{{ \Carbon\Carbon::parse($punch->punch_in)->format('d M Y') }}</td><td>{{ \Carbon\Carbon::parse($punch->punch_in)->format('h:i A') }}</td><td>{{ $punch->punch_out ? \Carbon\Carbon::parse($punch->punch_out)->format('h:i A') : '—' }}</td><td>{{ $minutes === null ? 'In progress' : number_format($minutes / 60, 2) }}</td></tr>
+                            <tr><td>{{ $punch->employee?->displayName() ?? $punch->user?->name ?? 'Employee unavailable' }}</td><td>{{ \Carbon\Carbon::parse($punch->punch_in)->format('d M Y') }}</td><td>{{ \Carbon\Carbon::parse($punch->punch_in)->format('h:i A') }}</td><td>{{ $punch->punch_out ? \Carbon\Carbon::parse($punch->punch_out)->format('h:i A') : '—' }}</td><td>{{ $minutes === null ? 'In progress' : number_format($minutes / 60, 2) }}</td></tr>
                         @empty<tr><td colspan="5" class="text-center text-muted py-4">No attendance records found for these filters.</td></tr>@endforelse
                     </tbody></table></div>
                     <div class="mt-3">{{ $punches->links() }}</div>
