@@ -71,11 +71,34 @@ final class SyncHikvisionAttendance extends Command
             )->all();
         $selected = [];
         $unmapped = [];
+        $eventCodes = [];
+        $deviceIds = [];
+        $unrecognized = 0;
+        $noIdentity = 0;
+        $noTimestamp = 0;
+        $recognizedBeforeMapping = 0;
         foreach ($events as $event) {
+            // Inspect only non-biometric attendance metadata. Never output
+            // raw event payloads, photographs, credentials or templates.
+            $major = (int) ($event['major'] ?? -1);
+            $minor = (int) ($event['minor'] ?? -1);
+            $code = $major.'/'.$minor;
+            $eventCodes[$code] = ($eventCodes[$code] ?? 0) + 1;
+            $rawId = trim((string) ($event['employeeNoString'] ?? $event['employeeNo'] ?? ''));
+            if ($rawId === '') {
+                $noIdentity++;
+            } else {
+                $deviceIds[$rawId] = ($deviceIds[$rawId] ?? 0) + 1;
+            }
+            if (trim((string) ($event['time'] ?? '')) === '') {
+                $noTimestamp++;
+            }
             $normal = HikvisionIsapiReader::normalize($event);
             if (!$normal) {
+                $unrecognized++;
                 continue;
             }
+            $recognizedBeforeMapping++;
             $number = $normal['device_user_id'];
             if (!isset($mappings[$number])) {
                 $unmapped[$number] = ($unmapped[$number] ?? 0) + 1;
@@ -87,6 +110,24 @@ final class SyncHikvisionAttendance extends Command
         $this->line('Device: '.$device->name.' | project '.$project.' | '.$from.' to '.$to);
         $this->line('Device events received: '.count($events));
         $this->line('Recognized mapped attendance events: '.count($selected));
+        $this->line('Events matching the current verification allowlist (before employee mapping): '.$recognizedBeforeMapping);
+        $this->line('Events not recognized by current rules: '.$unrecognized);
+        $this->line('Events missing device user ID: '.$noIdentity.'; missing timestamp: '.$noTimestamp);
+        arsort($eventCodes);
+        $this->line('Event types (major/minor = count, top 15): '.
+            (empty($eventCodes) ? 'none' : implode(', ', array_map(
+                fn ($code, $count) => $code.'='.$count,
+                array_keys(array_slice($eventCodes, 0, 15, true)),
+                array_values(array_slice($eventCodes, 0, 15, true))
+            ))));
+        arsort($deviceIds);
+        $this->line('Device user IDs found in raw events (ID=count, top 30): '.
+            (empty($deviceIds) ? 'none' : implode(', ', array_map(
+                fn ($id, $count) => $id.'='.$count,
+                array_keys(array_slice($deviceIds, 0, 30, true)),
+                array_values(array_slice($deviceIds, 0, 30, true))
+            ))));
+        $this->line('Mapped ERP user IDs configured for this device: '.count($mappings));
         $this->line('Unmapped device user IDs: '.(empty($unmapped) ? 'none' : implode(', ', array_keys($unmapped))));
         foreach (array_slice(array_values($selected), 0, 8) as $event) {
             $this->line('  '.$event['device_user_id'].' | '.$event['event_at'].' | minor '.$event['minor'].' | status '.($event['attendance_status'] ?: '-'));
