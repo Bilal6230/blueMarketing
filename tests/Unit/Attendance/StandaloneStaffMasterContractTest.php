@@ -51,7 +51,7 @@ final class StandaloneStaffMasterContractTest extends TestCase
         $setting=$this->src('app/Http/Controllers/SettingController.php');
         $view=$this->src('resources/views/admin/attendance/settings-tab.blade.php');
         self::assertStringContainsString("'employee_profile_id' => ['required','integer'", $controller);
-        self::assertStringContainsString("'employee_profile_id', $profile->id", $controller);
+        self::assertStringContainsString("->where('employee_profile_id',\$profile->id)", $controller);
         self::assertStringContainsString('$mapping->user_id = null', $controller);
         self::assertStringContainsString('EmployeeProfile::query()->with(', $setting);
         self::assertStringContainsString('name="employee_profile_id"', $view);
