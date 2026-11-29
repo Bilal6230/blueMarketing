@@ -200,7 +200,13 @@ final class FinanceActionPermission
         if ($name === 'finance.bank_source.linked_print') {
             return [(string)$route->parameter('method') === 'online' ? 'online' : 'cheque','print'];
         }
-        if ($name === 'finance.voucher.passed_sources') return ['directory','view'];
+        if ($name === 'finance.voucher.passed_sources') {
+            // A verified source picker belongs to the voucher currently being
+            // created. Never require an unselectable legacy global voucher grant.
+            $series = strtoupper(trim((string)$request->query('voucher_series','')));
+            $module = self::moduleForSeries($series);
+            return $module ? [$module,'create'] : ['directory','view'];
+        }
         if (in_array($name,['finance.voucher.approve','finance.voucher.reject'],true)) {
             $table = (string)$request->input('table');
             $record = (int)$route->parameter('id');
