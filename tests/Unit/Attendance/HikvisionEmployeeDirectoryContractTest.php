@@ -18,7 +18,7 @@ final class HikvisionEmployeeDirectoryContractTest extends TestCase
         self::assertStringContainsString('$this->validatedTarget($device)', $reader);
         self::assertStringContainsString("'/ISAPI/AccessControl/UserInfo/Search?format=json'", $reader);
         self::assertStringContainsString("'UserInfoSearchCond' => [", $reader);
-        self::assertStringContainsString("'searchResultPosition' => $position", $reader);
+        self::assertStringContainsString("'searchResultPosition' => \$position", $reader);
         self::assertStringContainsString('for ($page = 0; $page < 100; $page++)', $reader);
         self::assertStringContainsString('array_values($result)', $reader);
         self::assertStringContainsString("'digest'", $reader);
@@ -40,7 +40,7 @@ final class HikvisionEmployeeDirectoryContractTest extends TestCase
         self::assertStringContainsString("abort_unless(app()->environment('local'), 403)", $controller);
         self::assertStringContainsString('device->project_id === $this->projectId()', $controller);
         self::assertStringContainsString('$reader->users($device)', $controller);
-        self::assertStringContainsString("'attendance_device_id', $device->id", $controller);
+        self::assertStringContainsString("'attendance_device_id', \$device->id", $controller);
         self::assertStringContainsString('id="as-fetch-users"', $view);
         self::assertStringContainsString("route('attendance.device.users'", $view);
         self::assertStringContainsString("on('click','#as-fetch-users'", $view);
