@@ -423,10 +423,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
             ->middleware(['throttle:10,1'])->name('finance.voucher.plot-purchase.reverse');
         Route::get('finance/voucher/plot-purchase/{purchaseId}/print', 'printPlotPurchase')->whereNumber('purchaseId')->name('finance.voucher.plot-purchase.print');
         Route::get('finance/voucher/plot-purchase/{purchaseId}', 'plotPurchaseDetails')->whereNumber('purchaseId')->name('finance.voucher.plot-purchase.details');
-        Route::get('finance/voucher/data', 'cash_out_data')->middleware(['permission:read voucher'])->name('voucher.cash_out.data');
-        Route::get('finance/voucher/data/in', 'cash_in_data')->middleware(['permission:read voucher'])->name('voucher.cash_in.data');
-        Route::get('finance/voucher/data/in/{method}', 'cash_in_data')->where('method', 'cash|online|cheque')->middleware(['permission:read voucher'])->name('voucher.cash_in.method.data');
-        Route::get('finance/voucher/data/out/{method}', 'cash_out_data')->where('method', 'cash|online|cheque')->middleware(['permission:read voucher'])->name('voucher.cash_out.method.data');
+        Route::get('finance/voucher/data', 'cash_out_data')->name('voucher.cash_out.data');
+        Route::get('finance/voucher/data/in', 'cash_in_data')->name('voucher.cash_in.data');
+        Route::get('finance/voucher/data/in/{method}', 'cash_in_data')->where('method', 'cash|online|cheque')->name('voucher.cash_in.method.data');
+        Route::get('finance/voucher/data/out/{method}', 'cash_out_data')->where('method', 'cash|online|cheque')->name('voucher.cash_out.method.data');
         Route::get('finance/voucher/draft', 'cash_draft')->name('finance.voucher.draft');
         Route::post('finance/voucher/{id}/approve', 'approve')->name('finance.voucher.approve');
         Route::post('finance/voucher/{id}/reject', 'reject')->name('finance.voucher.reject');
