@@ -473,8 +473,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         });
 
     Route::controller(App\Http\Controllers\Finance\PaymentClearanceController::class)->group(function () {
-        Route::get('finance/payment-clearance', 'index')->middleware(['permission:read voucher'])->name('finance.payment_clearance.index');
-        Route::get('finance/payment-clearance/data', 'data')->middleware(['permission:read voucher'])->name('finance.payment_clearance.data');
+        Route::get('finance/payment-clearance', 'index')->name('finance.payment_clearance.index');
+        Route::get('finance/payment-clearance/data', 'data')->name('finance.payment_clearance.data');
     });
 
     Route::controller(DastiCashController::class)->prefix('dasticash')->name('dasticash.')->group(function () {
