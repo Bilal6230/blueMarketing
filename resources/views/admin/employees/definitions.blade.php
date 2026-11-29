@@ -5,7 +5,7 @@
 <div class="content-wrapper">
     <section class="content-header"><div class="container-fluid d-flex justify-content-between align-items-center">
         <div><h1>Employee Setup</h1><div class="text-muted">Project {{ getSelectedTown() }} · definitions and effective-dated employment settings</div></div>
-        <div>@can('read attendance')<a class="btn btn-outline-primary" href="{{ route('employee-attendance.index') }}">Attendance Review</a>@endcan <a class="btn btn-outline-primary" href="{{ route('user.index') }}">Employee Accounts</a></div>
+        <div>@can('read employee')<a class="btn btn-primary" href="{{ route('staff.index') }}">Staff &amp; Employees</a>@endcan @can('read attendance')<a class="btn btn-outline-primary" href="{{ route('employee-attendance.index') }}">Attendance Review</a>@endcan <a class="btn btn-outline-primary" href="{{ route('user.index') }}">ERP Login Accounts</a></div>
     </div></section>
     <section class="content"><div class="container-fluid">
         @if (session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
