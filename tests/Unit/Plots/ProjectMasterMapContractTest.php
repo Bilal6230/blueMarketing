@@ -63,6 +63,11 @@ final class ProjectMasterMapContractTest extends TestCase
         $this->assertStringContainsString("'pm-clear').disabled=saving||!selectedPlot||!Array.isArray(selectedPlot.polygon)", $view);
         $this->assertStringContainsString('function draftDisplay(){updateTagButtons();', $view);
         $this->assertStringContainsString('saving=true;updateTagButtons();', $view);
+        $this->assertStringContainsString('id="pm-corner-counter"', $view);
+        $this->assertStringContainsString("draft.length+'/3 minimum'", $view);
+        $this->assertStringContainsString("getElementById('pm-stage').addEventListener('pointerdown'", $view);
+        $this->assertStringContainsString("draft.push([Number(p.x.toFixed(2))", $view);
+        $this->assertStringContainsString("Boundary ready (", $view);
     }
 
     public function test_status_derives_from_existing_plot_hold_and_booking_records(): void
