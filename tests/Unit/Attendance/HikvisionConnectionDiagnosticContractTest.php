@@ -45,7 +45,7 @@ final class HikvisionConnectionDiagnosticContractTest extends TestCase
         self::assertStringContainsString("route('attendance.device.test'",$view);
         self::assertStringContainsString("on('click','#as-test-device'",$view);
         self::assertStringContainsString('read-only',$view);
-        self::assertStringContainsString("runSync(false)",$view);
-        self::assertStringContainsString("runSync(true)",$view);
+        self::assertStringContainsString("on('click','#as-sync-preview'",$view);
+        self::assertStringContainsString("on('click','#as-report-import'",$view);
     }
 }
