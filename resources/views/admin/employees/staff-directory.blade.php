@@ -65,7 +65,7 @@
      <div class="form-group col-md-3"><label>Designation</label><select class="form-control" name="designation_definition_id"><option value="">Select designation</option>@foreach($definitions->get('designation',collect()) as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</select></div>
      <div class="form-group col-md-3"><label>Category</label><select class="form-control" name="employee_category_definition_id"><option value="">Select category</option>@foreach($definitions->get('category',collect()) as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</select></div>
      <div class="form-group col-md-3"><label>Status</label><select class="form-control" name="is_active"><option value="1">Active</option><option value="0">Inactive</option></select></div>
-     <div class="form-group col-md-9"><label>Reason for update</label><input class="form-control" name="reason" maxlength="500" placeholder="Required when changing an existing employee"></div>
+     <div class="form-group col-md-9"><label>Reason for update</label><input class="form-control" name="reason" maxlength="500" placeholder="Optional — e.g. changed duty timing"></div>
     </div>
     <h6 class="font-weight-bold border-bottom pb-2">Salary &amp; attendance policy</h6>
     <div class="form-group"><label><input type="checkbox" id="staff-terms-toggle" name="save_employment_terms" value="1" checked> Save effective-dated employment terms</label>
@@ -166,7 +166,7 @@ $(function(){
         ['duty_start','duty_end'].forEach(function(field){
             var raw=rev[field];
             if(typeof raw==='string'){
-                var match=raw.match(/^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/);
+                var match=raw.match(/^([01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/);
                 if(match)$form.find('[name='+field+']').val(raw.slice(0,5));
             }
         });
@@ -195,7 +195,7 @@ $(function(){
     var payload=$form.serializeArray().filter(function(field){return field.name!=='employee_code';});
     ['duty_start','duty_end'].forEach(function(name){
         var item=payload.find(function(field){return field.name===name;});
-        if(item&&/^\\d{2}:\\d{2}:\\d{2}$/.test(item.value))item.value=item.value.slice(0,5);
+        if(item&&/^[0-9]{2}:[0-9]{2}:[0-9]{2}$/.test(item.value))item.value=item.value.slice(0,5);
     });
     $.ajax({url:$form.attr('action'),method:'POST',data:$.param(payload),dataType:'json',headers:{Accept:'application/json'}})
     .done(function(result){if(window.toastr)toastr.success(result.message||'Employee saved');window.location.reload();})
