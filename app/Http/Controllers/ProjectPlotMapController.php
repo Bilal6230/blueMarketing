@@ -51,7 +51,7 @@ final class ProjectPlotMapController extends Controller
     {
         $project = $this->project();
         $canBuyer = (bool) (auth()->user()?->can('read booking') && auth()->user()?->can('read lead'));
-        $plots = Plot::query()->where('project_id', $project->id)
+        $plots = Plot::query()->where('project_id', $project->id)->where('is_active', 1)
             ->with(['holdPlots' => fn ($q) => $q->select('id', 'plot_id'),
                 'bookings' => fn ($q) => $q->where(function ($query) {
                     $query->whereNull('cancel_status')->orWhere('cancel_status', 0);
@@ -111,6 +111,7 @@ final class ProjectPlotMapController extends Controller
         abort_unless($extension, 422, 'Unsupported image format.');
         $path = $file->storeAs('project-master-maps/'.$project->id,
             bin2hex(random_bytes(16)).'.'.$extension, 'local');
+        abort_unless(is_string($path) && $path !== '', 500, 'Failed to store the master plan.');
         try {
             DB::transaction(function () use ($project, $path) {
                 $locked = Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
