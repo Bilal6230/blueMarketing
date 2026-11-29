@@ -278,6 +278,14 @@ final class FinanceActionPermission
             return [str_contains($name,'plot-receipt')?'plot-receipt':'plot-purchase',$plot[$name]];
         }
 
+        // Voucher-number preview is part of the Create workflow, not the
+        // legacy global "read voucher" permission hidden from role editing.
+        if ($name === 'check_new_voucher_number') {
+            $series = strtoupper(trim((string)$request->input('type','')));
+            $module = self::moduleForSeries($series);
+            return $module ? [$module,'create'] : ['directory','create'];
+        }
+
         if (in_array($name,['ledger.store','ledger.store.fixed_method'],true)) {
             $prefix = strtoupper((string)strtok((string)$request->input('voucher',''),'-'));
             return [self::moduleForSeries($prefix) ?? 'directory','create'];
