@@ -104,10 +104,13 @@ final class HikvisionIsapiReader
             }
             $body = $response->json();
             $data = is_array($body) ? ($body['UserInfoSearch'] ?? null) : null;
-            if (!is_array($data) || !isset($data['UserInfo']) || !is_array($data['UserInfo'])) {
+            if (!is_array($data)) {
                 throw new RuntimeException('Device returned an unsupported employee-directory response. No ERP records were changed.');
             }
-            $items = $data['UserInfo'];
+            $items = $data['UserInfo'] ?? [];
+            if (!is_array($items)) {
+                throw new RuntimeException('Unexpected employee-directory records. No ERP records were changed.');
+            }
             foreach ($items as $person) {
                 if (!is_array($person)) {
                     continue;
