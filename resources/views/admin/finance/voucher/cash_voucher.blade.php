@@ -4061,7 +4061,7 @@
                             data: 'amount',
                             render: d => Number(d).toLocaleString()
                         },
-                        @canany(['update voucher', 'delete voucher', 'read voucher', 'print voucher'])
+                        @if(collect(['view','edit','delete','print'])->contains(fn($action)=>auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' '.$action)))
                             {
                                 data: null,
                                 orderable: false,
@@ -4076,39 +4076,39 @@
 
                                     let buttons = `<div class="btn-group">`;
 
-                                    @can('update voucher')
+                                    @if(auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' edit'))
                                         if (row.editable) buttons +=
                                             `
                                                                                                                             <button class="btn btn-sm btn-primary btn-edit" data-id="${row.id}" data-voucher-type="${row.type}" data-voucher-number="${row.voucher_number_raw}">
                                                                                                                                 <i class="fas fa-pencil-alt"></i>
                                                                                                                             </button>
                                                                                                                         `;
-                                    @endcan
+                                    @endif
 
-                                    @can('delete voucher')
+                                    @if(auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' delete'))
                                         buttons +=
                                             `
                                                                                                                             <button type="button" class="btn btn-sm btn-danger btn-delete" data-id="${row.id}" title="Deactivate voucher (no hard delete)" aria-label="Deactivate voucher">
                                                                                                                                 <i class="fas fa-trash" aria-hidden="true"></i>
                                                                                                                             </button>
                                                                                                                         `;
-                                    @endcan
+                                    @endif
 
-                                    @can('print voucher')
+                                    @if(auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' print'))
                                         buttons +=
                                             `
                                                                                                                             <a href="${printUrl}" target="_blank" class="btn btn-sm btn-info btn-print">
                                                                                                                                 <i class="fas fa-print"></i>
                                                                                                                             </a>
                                                                                                                         `;
-                                    @endcan
+                                    @endif
 
                                     buttons += `</div>`;
 
                                     return buttons;
                                 }
                             },
-                        @endcanany
+                        @endif
 
 
                     ]
