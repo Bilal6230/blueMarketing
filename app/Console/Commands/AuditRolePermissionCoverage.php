@@ -11,7 +11,7 @@ use Spatie\Permission\Models\Role;
 
 final class AuditRolePermissionCoverage extends Command
 {
-    protected $signature = 'permissions:audit-coverage {--role= : Existing role name to inspect} {--guard=web : Role guard}';
+    protected $signature = 'permissions:audit-coverage {--role= : Existing role name to inspect} {--guard=web : Role guard} {--list-roles : Show available role names for this guard}';
     protected $description = 'Read-only audit of existing role grants, finance permission definitions and obsolete voucher guards';
 
     public function handle(): int
@@ -23,6 +23,13 @@ final class AuditRolePermissionCoverage extends Command
 
         $guard = (string) $this->option('guard');
         $roleName = trim((string) $this->option('role'));
+        if ($this->option('list-roles')) {
+            $names = DB::table('roles')->where('guard_name', $guard)->orderBy('name')
+                ->get(['id','name']);
+            $this->table(['Role ID','Exact role name'], $names->map(fn ($row) => [
+                $row->id, $row->name,
+            ])->all());
+        }
         $defined = DB::table('permissions')->where('guard_name', $guard)->pluck('name')->all();
         $known = array_fill_keys($defined, true);
         $modules = [];
@@ -60,9 +67,10 @@ final class AuditRolePermissionCoverage extends Command
         }
 
         if ($roleName !== '') {
-            $role = Role::query()->where('name', $roleName)->where('guard_name', $guard)->first();
+            $role = Role::query()->where('guard_name', $guard)->get()
+                ->first(fn ($item) => strcasecmp(trim((string)$item->name), $roleName) === 0);
             if (!$role) {
-                $this->error('Role not found for the specified guard.');
+                $this->error('Role not found. Use --list-roles to see the exact saved role names.');
                 return self::FAILURE;
             }
             $actual = array_fill_keys($role->permissions()->pluck('name')->all(), true);
