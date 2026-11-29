@@ -109,7 +109,7 @@
                         <tr data-id="{{ $item->id }}">
                             <td><strong class="as-device-name">{{ $item->name }}</strong><div class="as-note">{{ $item->vendor }} {{ $item->model }}</div></td>
                             <td><span class="as-device-connection">{{ ucfirst($item->connection_type) }}</span><div class="as-note as-device-host">{{ $item->host ?: 'Not provided' }}</div></td>
-                            <td><span class="badge badge-warning">Not connected</span></td>
+                            <td><span class="badge {{ $item->enabled ? 'badge-success' : 'badge-warning' }}">{{ $item->enabled ? 'Sync verified' : 'Not verified' }}</span></td>
                             <td class="blue-actions-cell"><div class="as-actions">
                                 <button type="button" class="btn btn-sm btn-outline-primary as-edit-device" data-id="{{ $item->id }}" aria-label="Edit device"><i class="fas fa-pen" aria-hidden="true"></i>Edit</button>
                                 <button type="button" class="btn btn-sm btn-outline-info as-select-device" data-id="{{ $item->id }}"><i class="fas fa-users" aria-hidden="true"></i>Map IDs</button>
@@ -231,6 +231,10 @@ $(function(){
             data:{from:from,to:to,import:doImport?1:0}
         }).done(function(response){
             showSyncResult((response.message||'')+'\n\n'+(response.output||''),false);
+            if(doImport && /^IMPORTED:/m.test(response.output||'')){
+                $('#as-device-rows tr[data-id="'+selectedId+'"] td:eq(2) .badge')
+                  .removeClass('badge-warning').addClass('badge-success').text('Sync verified');
+            }
         }).fail(function(xhr){
             var response=xhr.responseJSON||{};
             showSyncResult((response.message||'Unable to reach the device.')+'\n\n'+(response.output||''),true);
@@ -364,7 +368,7 @@ $(function(){
                   $('<button>',{type:'button','class':'btn btn-sm btn-outline-danger as-delete-device'}).html('<i class="fas fa-trash-alt" aria-hidden="true"></i>Delete').attr('data-id',device.id));
         $new.append($('<td>').append($('<strong>',{'class':'as-device-name'}).text(device.name),$('<div>',{'class':'as-note'}).text((device.vendor||'')+' '+(device.model||''))),
             $('<td>').append($('<span>').text(device.connection_type),$('<div>',{'class':'as-note'}).text(device.host||'Not provided')),
-            $('<td>').append($('<span>',{'class':'badge badge-warning'}).text('Not connected')),
+            $('<td>').append($('<span>',{'class':'badge '+(device.enabled?'badge-success':'badge-warning')}).text(device.enabled?'Sync verified':'Not verified')),
             $('<td>',{'class':'blue-actions-cell'}).append($actions));
         $rows.find('.as-empty-device').remove();
         if($row.length)$row.replaceWith($new);else $rows.append($new);
