@@ -67,14 +67,10 @@ final class StaffDirectoryController extends Controller
         else abort_unless($request->user()->can('create employee'), 403);
         // Standalone staff records must never attach to an ERP login account.
         abort_if($request->filled('user_id'), 422, 'ERP login accounts are managed separately.');
-        $codeUnique = Rule::unique('employee_profiles','employee_code')->where('project_id',$projectId);
         $cnicUnique = Rule::unique('employee_profiles','cnic')->where('project_id',$projectId);
-        if ($existing) {
-            $codeUnique->ignore($existing->id);
-            $cnicUnique->ignore($existing->id);
-        }
+        if ($existing) $cnicUnique->ignore($existing->id);
         $data = $request->validate([
-            'employee_code' => ['required','string','max:40',$codeUnique],
+            'employee_code' => ['prohibited'],
             'name' => ['required','string','max:160'],
             'phone' => ['nullable','string','max:40'],
             'email' => ['nullable','email','max:190'],
@@ -103,7 +99,6 @@ final class StaffDirectoryController extends Controller
             'weekly_off_days.*' => ['integer','distinct','between:0,6'],
             'reason' => [$existing?'required':'nullable','string','max:500'],
         ]);
-        $data['employee_code'] = strtoupper(trim($data['employee_code']));
         $data['name'] = trim($data['name']);
         if ($existing && $existing->user_id && $data['name'] !== $existing->displayName()) {
             throw ValidationException::withMessages(['name' =>
@@ -111,7 +106,7 @@ final class StaffDirectoryController extends Controller
         }
 
         $profileFields = [
-            'employee_code','name','phone','email','cnic','address','emergency_contact',
+            'name','phone','email','cnic','address','emergency_contact',
             'joining_date','department_definition_id','designation_definition_id',
             'employee_category_definition_id','is_active',
         ];
@@ -122,9 +117,14 @@ final class StaffDirectoryController extends Controller
             ]);
         }
         DB::transaction(function () use ($existing,$projectId,$data,$request,$profileFields): void {
+            // Serialize code allocation within one project, including concurrent staff and machine imports.
+            DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
             $person = $existing
                 ? EmployeeProfile::where('project_id',$projectId)->lockForUpdate()->findOrFail($existing->id)
                 : new EmployeeProfile(['project_id'=>$projectId]);
+            if (!$person->exists) {
+                $person->employee_code = \App\Support\Employees\ProjectEmployeeCode::nextStaff($projectId);
+            }
             $old = $person->exists ? $person->only($profileFields) : null;
             $person->fill(collect($data)->only($profileFields)->all());
             $person->save();
