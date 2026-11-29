@@ -85,6 +85,7 @@
     data-sync-url="{{ route('attendance.device.sync',['device'=>987654321]) }}"
     data-test-url="{{ route('attendance.device.test',['device'=>987654321]) }}"
     data-users-url="{{ route('attendance.device.users',['device'=>987654321]) }}"
+    data-staff-import-url="{{ route('attendance.device.staff-import',['device'=>987654321]) }}"
     data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
@@ -229,6 +230,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button>
+                @can('create employee')<button type="button" id="as-report-create-staff" class="btn btn-primary d-none" disabled>Create Selected as Staff</button>@endcan
                 <button type="button" id="as-report-import" class="btn btn-success d-none">Confirm Attendance Import</button>
             </div>
         </div>
@@ -255,7 +257,7 @@ $(function(){
     var selectedId='',selectionRequest=0,busy=false;
     @if(app()->environment('local'))
     var $report=$('#as-report-modal').appendTo('body'),reportRows=[],reportFields=[],reportPage=0,
-        reportFilter='all',reportBusy=false,reportPageSize=25,reportSelectedDevice='';
+        reportFilter='all',reportBusy=false,reportPageSize=25,reportSelectedDevice='',reportMode='',selectedMachineIds=new Set();
     function updateSyncButtons(){
         $('#as-sync-preview,#as-sync-import,#as-test-device,#as-fetch-users')
           .prop('disabled',!selectedId||reportBusy);
@@ -265,13 +267,13 @@ $(function(){
           .addClass(error?'alert-danger':'alert-info').text(text);
     }
     function openReport(title,subtitle){
-        reportRows=[];reportFields=[];reportPage=0;reportFilter='all';
+        reportRows=[];reportFields=[];reportPage=0;reportFilter='all';reportMode='';selectedMachineIds.clear();
         reportSelectedDevice=selectedId;
         $('#as-report-title').text(title);
         $('#as-report-subtitle').text(subtitle||'');
         $('#as-report-search').val('');
         $('#as-report-filter').empty().append($('<option>').val('all').text('All records'));
-        $('#as-report-tools,#as-report-table-wrap,#as-report-pages,#as-report-import').addClass('d-none');
+        $('#as-report-tools,#as-report-table-wrap,#as-report-pages,#as-report-import,#as-report-create-staff').addClass('d-none');
         reportMessage('Loading from the selected device...',false);
         $report.modal('show');
     }
@@ -300,16 +302,30 @@ $(function(){
         var start=reportPage*reportPageSize,$body=$('#as-report-tbody').empty();
         $.each(filtered.slice(start,start+reportPageSize),function(_,row){
             var $tr=$('<tr>');
-            $.each(reportFields,function(_,field){$tr.append($('<td>').text(row[field[0]]===null||row[field[0]]===undefined?'—':row[field[0]]));});
+            $.each(reportFields,function(_,field){
+                if(field[0]==='_select'){
+                    var disabled=row.erp_state!=='Not mapped'||!row.name||!String(row.name).trim(),
+                        $box=$('<input>',{type:'checkbox','class':'as-staff-selection','aria-label':'Select '+row.name})
+                          .prop('disabled',disabled).prop('checked',selectedMachineIds.has(String(row.device_user_id)))
+                          .attr('data-machine-id',row.device_user_id);
+                    $tr.append($('<td>').append($box));
+                }else $tr.append($('<td>').text(row[field[0]]===null||row[field[0]]===undefined?'—':row[field[0]]));
+            });
             $body.append($tr);
         });
         if(!filtered.length)$body.append($('<tr>').append($('<td>').attr('colspan',reportFields.length).addClass('text-center text-muted py-3').text('No matching records.')));
-        $('#as-report-count').text(filtered.length+' of '+reportRows.length+' records');
+        $('#as-report-count').text(filtered.length+' of '+reportRows.length+' records'+(reportMode==='employees'?' · '+selectedMachineIds.size+' selected':''));
         $('#as-report-page-label').text('Page '+(reportPage+1)+' of '+pages);
         $('#as-report-prev').prop('disabled',reportPage===0);
         $('#as-report-next').prop('disabled',reportPage>=pages-1);
     }
     $('#as-report-search,#as-report-filter').on('input change',function(){reportPage=0;reportRender();});
+    $report.on('change','.as-staff-selection',function(){
+        var id=String($(this).attr('data-machine-id'));
+        if(this.checked)selectedMachineIds.add(id);else selectedMachineIds.delete(id);
+        $('#as-report-create-staff').prop('disabled',selectedMachineIds.size===0);
+        reportRender();
+    });
     $('#as-report-prev').on('click',function(){if(reportPage>0){reportPage--;reportRender();}});
     $('#as-report-next').on('click',function(){reportPage++;reportRender();});
     function dateRange(){
@@ -338,13 +354,45 @@ $(function(){
                 return {...u,erp_state:state,erp_user_name:u.erp_user_name||'Not mapped'};
             });
             var reviewCount=rows.filter(function(row){return row.erp_state==='Review name';}).length;
-            reportMessage((response.message||'Employees loaded.')+(reviewCount?' '+reviewCount+' mapping(s) have different machine and ERP names; verify identities before importing.':'')+' No ERP employees were created or changed.',false);
+            reportMode='employees';
+            reportMessage((response.message||'Employees loaded.')+(reviewCount?' '+reviewCount+' mapping(s) have different machine and staff names; review them.':'')+' Select only verified, unmapped people to create Staff Master records. No machine data will be modified.',false);
             reportTable([
-                ['device_user_id','Machine ID'],['name','Machine Name'],['phone','Phone'],
-                ['email','Email'],['erp_user_name','ERP Employee'],['erp_state','Mapping']
+                ['_select','Select'],['device_user_id','Machine ID'],['name','Machine Name'],['phone','Phone'],
+                ['email','Email'],['erp_user_name','Staff Employee'],['erp_state','Mapping']
             ],rows,['Mapped','Review name','Not mapped']);
+            $('#as-report-create-staff').removeClass('d-none').prop('disabled',true);
         }).fail(function(xhr){reportError(xhr,'Machine employee lookup failed.');})
           .always(function(){reportBusyState(false);});
+    });
+    $report.on('click','#as-report-create-staff',function(){
+        if(!selectedMachineIds.size||reportBusy||reportMode!=='employees')return;
+        var ids=Array.from(selectedMachineIds),deviceId=reportSelectedDevice;
+        function submitSelected(){
+            reportBusyState(true);
+            $('#as-report-create-staff').prop('disabled',true);
+            reportMessage('Creating only the selected employees in Staff Master. No machine records are being changed...',false);
+            $.ajax({
+                url:$workspace.attr('data-staff-import-url').replace('987654321',encodeURIComponent(deviceId)),
+                type:'POST',data:{device_user_ids:ids},
+                dataType:'json',timeout:120000,
+                headers:{'X-CSRF-TOKEN':@json(csrf_token()),Accept:'application/json'}
+            }).done(function(result){
+                var skipped=Object.keys(result.skipped||{}).map(function(k){return k+': '+result.skipped[k];});
+                reportMessage((result.message||'Staff created.')+(skipped.length?' Skipped: '+skipped.join('; '):'')+
+                    ' Close this dialog to refresh Staff Master and mappings.',false);
+                $('#as-report-create-staff').addClass('d-none');
+                $report.one('hidden.bs.modal',function(){window.location.reload();});
+            }).fail(function(xhr){
+                reportError(xhr,'Could not import staff. No machine data was modified.');
+                $('#as-report-create-staff').prop('disabled',false);
+            }).always(function(){reportBusyState(false);});
+        }
+        if(window.Swal){
+            Swal.fire({icon:'warning',title:'Create '+ids.length+' Staff Employee(s)?',
+                text:'Only the selected machine names/IDs will create new standalone Staff Master records and device mappings. ERP logins will not be created. Existing employees will not be merged. Review names before proceeding.',
+                showCancelButton:true,confirmButtonText:'Create Staff',cancelButtonText:'Cancel'
+            }).then(function(answer){if(answer.isConfirmed)submitSelected();});
+        }else if(window.confirm('Create '+ids.length+' selected machine employees as standalone Staff Master records, without ERP login?'))submitSelected();
     });
     $workspace.on('click','#as-test-device',function(){
         if(!selectedId||reportBusy)return;
