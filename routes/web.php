@@ -629,7 +629,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('booking/plot/schedule/{id}', 'scheduleForm')->middleware(['permission:read booking'])->name('booking.schedule.form');
         Route::post('booking/plot/schedule/store', 'storePaymentSchedule')->middleware(['permission:update booking'])->name('payment_schedule.store');
         Route::get('booking/plot/voucher/', 'cash_in')->middleware(['permission:read slip'])->name('payment_schedule.cash');
-        Route::any('booking/plot/voucher/update/{id}', 'updateCashIn')->middleware(['permission:read slip'])->name('payment_schedule.cash.update');
+        Route::any('booking/plot/voucher/update/{id}', 'updateCashIn')->name('payment_schedule.cash.update');
         Route::get('booking/plot/voucher/print/{id}', 'printCashIn')->name('booking.customer.print');
         Route::get('extra_charge/', 'extraCharge')->name('payment_schedule.extra_charge');
         Route::get('finance/extra-charge/cash/{source}', 'extraChargeCashDetails')
