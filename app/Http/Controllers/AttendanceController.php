@@ -171,6 +171,31 @@ class AttendanceController extends Controller
     }
 
     /**
+     * Read-only local diagnostic: no attendance import and no device mutation.
+     */
+    public function testDevice(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionIsapiReader $reader)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless(app()->environment('local'), 403,
+            'Device network diagnostics run only on the local ERP installation.');
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+
+        try {
+            return response()->json($reader->probe($device))
+                ->header('Cache-Control', 'no-store, private');
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'connected' => false,
+                'message' => $e instanceof \RuntimeException
+                    ? $e->getMessage()
+                    : 'Device connection failed. Check the configured address and local connection.',
+            ], 422)->header('Cache-Control', 'no-store, private');
+        }
+    }
+
+    /**
      * User-initiated local-LAN sync. Production/Hostinger cannot reach a private
      * 192.168.x.x terminal, so this endpoint is never enabled there.
      */
