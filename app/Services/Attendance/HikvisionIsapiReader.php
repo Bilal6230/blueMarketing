@@ -9,10 +9,42 @@ use RuntimeException;
 final class HikvisionIsapiReader
 {
     /**
-     * Read a bounded, paged event window from an explicitly registered LAN terminal.
-     * No biometric images, templates, or passwords are returned or stored.
+     * Non-mutating device connectivity check. Never returns biometric data or
+     * a credential, and never writes attendance or changes device state.
      */
-    public function read(AttendanceDevice $device, string $from, string $to): array
+    public function probe(AttendanceDevice $device): array
+    {
+        $target = $this->validatedTarget($device);
+        $response = Http::timeout(12)->connectTimeout(5)
+            ->withOptions([
+                'auth' => [(string) $device->username, (string) $device->password, 'digest'],
+                'allow_redirects' => false,
+                'verify' => $target['scheme'] === 'http',
+            ])
+            ->acceptJson()
+            ->get($target['base'].'/ISAPI/System/deviceInfo');
+
+        if (in_array($response->status(), [301, 302, 303, 307, 308], true)) {
+            throw new RuntimeException('The device redirected the request. Check its HTTPS/HTTP port.');
+        }
+        if ($response->status() === 401 || $response->status() === 403) {
+            throw new RuntimeException('Device authentication failed (HTTP '.$response->status().'). Check the device username, password and ISAPI access.');
+        }
+        if (!$response->successful()) {
+            throw new RuntimeException('Device diagnostic request failed (HTTP '.$response->status().'). Check connectivity, service and port.');
+        }
+        $body = trim((string) $response->body());
+        if ($body === '' || !str_contains(strtolower($body), 'deviceinfo')) {
+            throw new RuntimeException('The device returned an unexpected response to ISAPI deviceInfo.');
+        }
+
+        return [
+            'connected' => true,
+            'message' => 'Hikvision ISAPI connection and authentication verified. Preview events before importing.',
+        ];
+    }
+
+    private function validatedTarget(AttendanceDevice $device): array
     {
         $host = trim((string) $device->host);
         if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
@@ -32,11 +64,21 @@ final class HikvisionIsapiReader
             throw new RuntimeException('Use port 80 (HTTP) or 443 (HTTPS) for the verified Hikvision device.');
         }
         if (!$device->username || !$device->password) {
-            throw new RuntimeException('Save the device username and password before syncing.');
+            throw new RuntimeException('Save the device username and password before testing or syncing.');
         }
-
         $scheme = (int) $device->port === 443 ? 'https' : 'http';
-        $url = $scheme.'://'.$host.':'.$device->port.'/ISAPI/AccessControl/AcsEvent?format=json';
+        return ['scheme' => $scheme, 'base' => $scheme.'://'.$host.':'.$device->port];
+    }
+
+    /**
+     * Read a bounded, paged event window from an explicitly registered LAN terminal.
+     * No biometric images, templates, or passwords are returned or stored.
+     */
+    public function read(AttendanceDevice $device, string $from, string $to): array
+    {
+        $target = $this->validatedTarget($device);
+        $scheme = $target['scheme'];
+        $url = $target['base'].'/ISAPI/AccessControl/AcsEvent?format=json';
         $results = [];
         $position = 0;
         $limit = 30;
