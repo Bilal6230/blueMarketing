@@ -11,7 +11,9 @@ class EmployeeProfile extends Model
         'designation_definition_id', 'employee_category_definition_id',
     ];
 
-    protected $casts = ['joining_date' => 'date'];
+    protected $casts = ['joining_date' => 'date', 'is_active' => 'boolean'];
+
+    public function displayName(): string { return (string) ($this->name ?: $this->user?->name ?: $this->employee_code); }
 
     public function user() { return $this->belongsTo(User::class); }
     public function department() { return $this->belongsTo(EmployeeDefinition::class, 'department_definition_id'); }
