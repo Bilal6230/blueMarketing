@@ -68,13 +68,17 @@ final class StaffDirectoryController extends Controller
         // Standalone staff records must never attach to an ERP login account.
         abort_if($request->filled('user_id'), 422, 'ERP login accounts are managed separately.');
         $codeUnique = Rule::unique('employee_profiles','employee_code')->where('project_id',$projectId);
-        if ($existing) $codeUnique->ignore($existing->id);
+        $cnicUnique = Rule::unique('employee_profiles','cnic')->where('project_id',$projectId);
+        if ($existing) {
+            $codeUnique->ignore($existing->id);
+            $cnicUnique->ignore($existing->id);
+        }
         $data = $request->validate([
             'employee_code' => ['required','string','max:40',$codeUnique],
             'name' => ['required','string','max:160'],
             'phone' => ['nullable','string','max:40'],
             'email' => ['nullable','email','max:190'],
-            'cnic' => ['nullable','regex:/^\\d{5}-?\\d{7}-?\\d$/'],
+            'cnic' => ['nullable','regex:/^\\d{5}-?\\d{7}-?\\d$/',$cnicUnique],
             'address' => ['nullable','string','max:1500'],
             'emergency_contact' => ['nullable','string','max:40'],
             'joining_date' => ['nullable','date'],
