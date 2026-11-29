@@ -252,6 +252,16 @@ class AttendanceController extends Controller
         abort_if(!$start || !$end || $start->diffInDays($end) > 31, 422, 'Select at most 31 days.');
         try {
             $events = $reader->read($device, $data['from'], $data['to']);
+            // Directory lookup is optional: event preview should still work if
+            // this firmware exposes events but not employee search.
+            $machineNames = [];
+            try {
+                foreach ($reader->users($device) as $person) {
+                    $machineNames[(string) $person['device_user_id']] = (string) $person['name'];
+                }
+            } catch (\Throwable $directoryError) {
+                report($directoryError);
+            }
             $mappings = AttendanceDeviceUserMapping::query()
                 ->where('attendance_device_id', $device->id)->with('user:id,name')->get()
                 ->keyBy('device_user_id');
@@ -274,6 +284,7 @@ class AttendanceController extends Controller
                 $rows[] = [
                     'time' => substr((string) ($event['time'] ?? ''), 0, 40),
                     'device_user_id' => mb_substr($id, 0, 100),
+                    'machine_employee' => $machineNames[$id] ?? null,
                     'erp_employee' => $mapping?->user?->name,
                     'event_code' => $code,
                     'attendance_status' => mb_substr((string) ($event['attendanceStatus'] ?? ''), 0, 50),
