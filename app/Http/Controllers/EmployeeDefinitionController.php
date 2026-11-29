@@ -43,7 +43,7 @@ final class EmployeeDefinitionController extends Controller
         $projectId = $this->projectId();
         $definitions = EmployeeDefinition::where('project_id', $projectId)->orderBy('kind')->orderBy('name')->get()->groupBy('kind');
         $profiles = EmployeeProfile::with(['user', 'department', 'designation', 'category', 'revisions'])
-            ->where('project_id', $projectId)->orderBy('employee_code')->get();
+            ->where('project_id', $projectId)->whereNotNull('user_id')->orderBy('employee_code')->get();
         // Keep Blade templates simple: compiling an inline PHP closure inside
         // @json() breaks the Blade parser on supported Laravel versions.
         $profileFormData = $profiles->keyBy('user_id')->map(function ($profile) {
