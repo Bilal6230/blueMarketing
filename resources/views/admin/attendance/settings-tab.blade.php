@@ -14,6 +14,10 @@
 #attendance-machine .as-syncbar{display:flex;flex-wrap:wrap;align-items:end;gap:9px;padding:10px 12px;margin-bottom:10px;background:#f4f8fc;border:1px solid #bed2e3;border-radius:8px}
 #attendance-machine .as-syncbar label{display:block;font-weight:650;font-size:12px;margin:0 0 3px}
 #attendance-machine .as-syncbar input{max-width:175px}
+#attendance-machine .as-user-preview{max-height:260px;overflow:auto;border:1px solid #bdd0e2;border-radius:7px;margin-bottom:10px;background:white}
+#attendance-machine .as-user-preview table{width:100%;font-size:13px;margin:0}
+#attendance-machine .as-user-preview th{position:sticky;top:0;background:#eaf2fa;z-index:2}
+#attendance-machine .as-user-preview th,#attendance-machine .as-user-preview td{padding:8px;border-bottom:1px solid #dae3ec}
 #attendance-machine .as-sync-output{max-height:130px;overflow:auto;white-space:pre-wrap;background:#fff;border:1px solid #c9d5e1;border-radius:6px;padding:9px;font-size:12px;margin:0 0 10px}
 #attendance-machine .as-syncbar .btn{min-height:35px}
 #attendance-machine .as-toolbar h4{font-size:19px;font-weight:700;color:#204d78;margin:0}
@@ -79,7 +83,8 @@
     data-delete-url="{{ route('attendance.device.delete',['device'=>987654321]) }}"
     data-mapping-delete-url="{{ route('attendance.mapping.delete',['mapping'=>987654321]) }}"
     data-sync-url="{{ route('attendance.device.sync',['device'=>987654321]) }}"
-    data-test-url="{{ route('attendance.device.test',['device'=>987654321]) }}">
+    data-test-url="{{ route('attendance.device.test',['device'=>987654321]) }}"
+    data-users-url="{{ route('attendance.device.users',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
         <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
@@ -89,11 +94,16 @@
         <div><strong>Local Attendance Sync</strong><div class="as-note">Select device in Employee ID Mapping first</div></div>
         <div><label for="as-sync-from">From</label><input type="date" id="as-sync-from" class="form-control form-control-sm" value="{{ now()->startOfMonth()->toDateString() }}"></div>
         <div><label for="as-sync-to">To</label><input type="date" id="as-sync-to" class="form-control form-control-sm" value="{{ now()->toDateString() }}"></div>
+        <button type="button" id="as-fetch-users" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-users mr-1"></i> Fetch Machine Employees</button>
         <button type="button" id="as-test-device" class="btn btn-outline-info btn-sm" disabled><i class="fas fa-plug mr-1"></i> Test Connection</button>
         <button type="button" id="as-sync-preview" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-search mr-1"></i> Preview Attendance</button>
         <button type="button" id="as-sync-import" class="btn btn-success btn-sm" disabled><i class="fas fa-download mr-1"></i> Import Attendance</button>
     </div>
     <pre id="as-sync-output" class="as-sync-output d-none" role="status" aria-live="polite"></pre>
+    <div id="as-users-panel" class="as-user-preview d-none" role="region" aria-label="Machine employee preview">
+        <table><thead><tr><th>Machine ID</th><th>Machine Name</th><th>Phone</th><th>Email</th><th>ERP Mapping</th></tr></thead>
+        <tbody id="as-users-rows"></tbody></table>
+    </div>
     @endif
     <div class="as-layout">
         <section class="as-card settings-fill-card">
@@ -213,7 +223,7 @@ $(function(){
     var selectedId='',selectionRequest=0,busy=false;
     @if(app()->environment('local'))
     function updateSyncButtons(){
-        $('#as-sync-preview,#as-sync-import,#as-test-device').prop('disabled',!selectedId);
+        $('#as-sync-preview,#as-sync-import,#as-test-device,#as-fetch-users').prop('disabled',!selectedId);
     }
     function showSyncResult(message,error){
         $('#as-sync-output').removeClass('d-none').text(message);
@@ -242,6 +252,39 @@ $(function(){
             showSyncResult((response.message||'Unable to reach the device.')+'\n\n'+(response.output||''),true);
         }).always(updateSyncButtons);
     }
+    $workspace.on('click','#as-fetch-users',function(){
+        if(!selectedId){notify('Select a saved device first.',true);return;}
+        var deviceId=selectedId,$buttons=$('#as-sync-preview,#as-sync-import,#as-test-device,#as-fetch-users');
+        $buttons.prop('disabled',true);
+        $('#as-users-panel').addClass('d-none');
+        $('#as-sync-output').removeClass('d-none').text('Reading the device employee directory (preview only)...');
+        $.ajax({
+            url:$workspace.attr('data-users-url').replace('987654321',encodeURIComponent(deviceId)),
+            type:'GET',dataType:'json',timeout:120000,
+            headers:{Accept:'application/json'}
+        }).done(function(response){
+            if(selectedId!==deviceId)return;
+            var $rows=$('#as-users-rows').empty(),users=response.users||[];
+            if(!users.length)$rows.append($('<tr>').append($('<td>',{colspan:5}).text('No employees returned by the device.')));
+            $.each(users,function(_,item){
+                $rows.append($('<tr>').append(
+                    $('<td>').text(item.device_user_id||''),
+                    $('<td>').text(item.name||''),
+                    $('<td>').text(item.phone||'—'),
+                    $('<td>').text(item.email||'—'),
+                    $('<td>').text(item.erp_user_name||'Not mapped')
+                ));
+            });
+            $('#as-users-panel').removeClass('d-none');
+            $('#as-sync-output').removeClass('d-none')
+              .text((response.message||'Employee directory loaded.')+' Review unmatched employees before attendance import.');
+        }).fail(function(xhr){
+            if(selectedId!==deviceId)return;
+            var data=xhr.responseJSON||{};
+            $('#as-sync-output').removeClass('d-none').text(data.message||'Unable to fetch machine employees.');
+            notify('Machine employee lookup failed. Review the result above.',true);
+        }).always(updateSyncButtons);
+    });
     $workspace.on('click','#as-test-device',function(){
         if(!selectedId){notify('Select a saved device first.',true);return;}
         var id=selectedId,$buttons=$('#as-sync-preview,#as-sync-import,#as-test-device');
@@ -345,6 +388,7 @@ $(function(){
     }
     function chooseDevice(id){
         var token=++selectionRequest;
+        $('#as-users-panel').addClass('d-none');$('#as-users-rows').empty();
         if(!id){
             selectedId='';$mapSelect.val('');resetMappings('Select a saved device to view employee mappings.');
             @if(app()->environment('local'))
