@@ -234,6 +234,76 @@ class AttendanceController extends Controller
     }
 
     /**
+     * Read-only structured preview. Raw biometric payloads and credentials
+     * never leave the reader; only time, ID, event codes and mapping status.
+     */
+    public function previewDevice(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionIsapiReader $reader)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless(app()->environment('local'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        $data = $request->validate([
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+        $start = \Carbon\CarbonImmutable::createFromFormat('!Y-m-d', $data['from']);
+        $end = \Carbon\CarbonImmutable::createFromFormat('!Y-m-d', $data['to']);
+        abort_if(!$start || !$end || $start->diffInDays($end) > 31, 422, 'Select at most 31 days.');
+        try {
+            $events = $reader->read($device, $data['from'], $data['to']);
+            $mappings = AttendanceDeviceUserMapping::query()
+                ->where('attendance_device_id', $device->id)->with('user:id,name')->get()
+                ->keyBy('device_user_id');
+            $recognized = 0;
+            $mapped = 0;
+            $byCode = [];
+            $rows = [];
+            foreach ($events as $event) {
+                $major = (int) ($event['major'] ?? -1);
+                $minor = (int) ($event['minor'] ?? -1);
+                $code = $major.'/'.$minor;
+                $byCode[$code] = ($byCode[$code] ?? 0) + 1;
+                $id = trim((string) ($event['employeeNoString'] ?? $event['employeeNo'] ?? ''));
+                $normal = \App\Services\Attendance\HikvisionIsapiReader::normalize($event);
+                $mapping = $id !== '' ? $mappings->get($id) : null;
+                if ($normal) {
+                    $recognized++;
+                    if ($mapping) $mapped++;
+                }
+                $rows[] = [
+                    'time' => substr((string) ($event['time'] ?? ''), 0, 40),
+                    'device_user_id' => mb_substr($id, 0, 100),
+                    'erp_employee' => $mapping?->user?->name,
+                    'event_code' => $code,
+                    'attendance_status' => mb_substr((string) ($event['attendanceStatus'] ?? ''), 0, 50),
+                    'classification' => !$normal ? 'Not attendance' :
+                        ($mapping ? 'Ready for review' : 'Needs mapping'),
+                ];
+            }
+            usort($rows, fn ($a,$b) => strcmp($b['time'], $a['time']));
+            arsort($byCode);
+            return response()->json([
+                'success' => true,
+                'read_only' => true,
+                'total' => count($events),
+                'recognized' => $recognized,
+                'mapped' => $mapped,
+                'unrecognized' => count($events) - $recognized,
+                'event_codes' => $byCode,
+                'rows' => $rows,
+            ])->header('Cache-Control', 'private, no-store');
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'message' => $e instanceof \RuntimeException ? $e->getMessage()
+                    : 'Attendance preview failed. Check the local device connection.',
+            ], 422);
+        }
+    }
+
+    /**
      * User-initiated local-LAN sync. Production/Hostinger cannot reach a private
      * 192.168.x.x terminal, so this endpoint is never enabled there.
      */
