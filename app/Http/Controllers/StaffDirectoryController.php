@@ -80,9 +80,9 @@ final class StaffDirectoryController extends Controller
             $time = $request->input($field);
             if (!is_string($time) || trim($time) === '') continue;
             $time = trim($time);
-            if (preg_match('/^([01]\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?$/', $time, $matches)) {
+            if (preg_match('/^([01][0-9]|2[0-3]):([0-5][0-9])(?::[0-5][0-9])?$/', $time, $matches)) {
                 $request->merge([$field => $matches[1].':'.$matches[2]]);
-            } elseif (preg_match('/^(0?[1-9]|1[0-2]):([0-5]\\d)(?::[0-5]\\d)?\\s*(AM|PM)$/i', $time, $matches)) {
+            } elseif (preg_match('/^(0?[1-9]|1[0-2]):([0-5][0-9])(?::[0-5][0-9])?[[:space:]]*(AM|PM)$/i', $time, $matches)) {
                 $hour = (int) $matches[1] % 12;
                 if (strtoupper($matches[3]) === 'PM') $hour += 12;
                 $request->merge([$field => sprintf('%02d:%s', $hour, $matches[2])]);
@@ -95,7 +95,7 @@ final class StaffDirectoryController extends Controller
             'name' => ['required','string','max:160'],
             'phone' => ['nullable','string','max:40'],
             'email' => ['nullable','email','max:190'],
-            'cnic' => ['nullable','regex:/^\\d{5}-?\\d{7}-?\\d$/',$cnicUnique],
+            'cnic' => ['nullable','regex:/^[0-9]{5}-?[0-9]{7}-?[0-9]$/',$cnicUnique],
             'address' => ['nullable','string','max:1500'],
             'emergency_contact' => ['nullable','string','max:40'],
             'joining_date' => ['nullable','date'],
@@ -111,8 +111,8 @@ final class StaffDirectoryController extends Controller
             'basic_salary' => ['nullable','numeric','min:0','max:9999999999.99'],
             'payment_method' => ['nullable','string','max:40'],
             'salary_status' => ['nullable',Rule::in(['active','hold'])],
-            'duty_start' => ['nullable','regex:/^(?:[01]\\d|2[0-3]):[0-5]\\d$/'],
-            'duty_end' => ['nullable','regex:/^(?:[01]\\d|2[0-3]):[0-5]\\d$/','different:duty_start'],
+            'duty_start' => ['nullable','regex:/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/'],
+            'duty_end' => ['nullable','regex:/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/','different:duty_start'],
             'break_minutes' => ['nullable','integer','between:0,1440'],
             'daily_hours' => ['nullable','numeric','gt:0','max:24'],
             'working_days_per_week' => ['nullable','integer','between:1,7'],
