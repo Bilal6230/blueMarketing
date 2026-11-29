@@ -14,16 +14,30 @@ use Throwable;
 final class SyncHikvisionAttendance extends Command
 {
     protected $signature = 'attendance:hikvision-sync
-        {device : Attendance device database ID}
+        {device? : Attendance device database ID (omit with --list)}
         {--project= : Project database ID (required)}
         {--from= : First date YYYY-MM-DD (required)}
         {--to= : Last date YYYY-MM-DD (required)}
-        {--import : Actually import; otherwise show a read-only preview}';
+        {--import : Actually import; otherwise show a read-only preview}
+        {--list : List registered devices and project IDs without using credentials}';
 
     protected $description = 'Preview or import verified Hikvision ISAPI events into BlueMarketing attendance';
 
     public function handle(HikvisionIsapiReader $reader): int
     {
+        if ($this->option('list')) {
+            $devices = AttendanceDevice::query()
+                ->orderBy('project_id')->orderBy('id')
+                ->get(['id', 'project_id', 'name', 'host', 'port', 'model']);
+            $this->table(
+                ['Device ID', 'Project ID', 'Name', 'Host', 'Port', 'Model'],
+                $devices->map(fn ($device) => [
+                    $device->id, $device->project_id, $device->name,
+                    $device->host, $device->port, $device->model,
+                ])->all()
+            );
+            return self::SUCCESS;
+        }
         $project = filter_var($this->option('project'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $deviceId = filter_var($this->argument('device'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $from = $this->option('from');
