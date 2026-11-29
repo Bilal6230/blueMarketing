@@ -29,7 +29,7 @@ final class HikvisionIsapiReaderTest extends TestCase
     public function test_reader_fetches_access_events_without_a_real_device(): void
     {
         Http::fake([
-            '192.168.0.195/*' => Http::response([
+            'http://192.168.0.195:80/*' => Http::response([
                 'AcsEvent' => [
                     'totalMatches' => 1,
                     'numOfMatches' => 1,
