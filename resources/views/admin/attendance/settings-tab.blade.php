@@ -147,9 +147,9 @@
                 <form id="as-mapping-form" method="POST" action="{{ route('attendance.mapping.save') }}" data-ajax="off">
                     @csrf
                     <input type="hidden" name="device_id" value="">
-                    <div class="as-note mb-2">Employee list comes from active BlueMarketing ERP users of the selected project, not from the machine. Verify identities before linking.</div>
+                    <div class="as-note mb-2">This list comes from Staff &amp; Employees of the selected project, not ERP login users. <a href="{{ route('staff.index') }}">Manage staff records</a> before mapping. Verify machine identities carefully.</div>
                     <div class="as-mapping-grid">
-                        <div><label>Employee</label><select name="user_id" class="form-control" required disabled><option value="">Select employee</option>@foreach($attendanceEmployees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach</select></div>
+                        <div><label>Staff Employee</label><select name="employee_profile_id" class="form-control" required disabled><option value="">Select staff employee</option>@foreach($attendanceEmployees as $employee)<option value="{{ $employee->id }}">{{ $employee->displayName() }} ({{ $employee->employee_code }})</option>@endforeach</select></div>
                         <div><label>Device user ID</label><input name="device_user_id" class="form-control" maxlength="100" required disabled placeholder="e.g. 1205"></div>
                         <button type="submit" class="btn btn-info" disabled>Apply</button>
                     </div>
@@ -433,7 +433,7 @@ $(function(){
         $('#as-new-device').prop('disabled',value);
     }
     function mappingEnabled(value){
-        $mapForm.find('[name=user_id],[name=device_user_id],button[type=submit]').prop('disabled',!value);
+        $mapForm.find('[name=employee_profile_id],[name=device_user_id],button[type=submit]').prop('disabled',!value);
     }
     function resetMappings(message){
         $('#as-mapping-rows').empty().append($('<tr>').append($('<td>',{colspan:3,'class':'as-table-empty'}).text(message)));
@@ -473,10 +473,10 @@ $(function(){
         if(!items.length){$rows.append($('<tr>').append($('<td>',{colspan:3,'class':'as-table-empty'}).text('No employee mappings for this device.')));applyMappingFilters();$(document).trigger('attendance:tables-updated');return;}
         $.each(items,function(_,item){
             $rows.append($('<tr>').attr('data-mapping-id',item.id)
-                .append($('<td>').text(item.user_name),$('<td>').text(item.device_user_id),
+                .append($('<td>').text(item.user_name+(item.legacy_user_mapping?' (Legacy ERP user · re-map)':'')),$('<td>').text(item.device_user_id),
                     $('<td>',{'class':'blue-actions-cell'}).append(
                         $('<button>',{type:'button','class':'btn btn-sm btn-outline-primary as-edit-mapping'}).text('Edit')
-                            .attr('data-user-id',item.user_id).attr('data-device-user-id',item.device_user_id),
+                            .attr('data-employee-profile-id',item.employee_profile_id||'').attr('data-device-user-id',item.device_user_id),
                         $('<button>',{type:'button','class':'btn btn-sm btn-outline-danger ml-1 as-delete-mapping'}).text('Delete')
                             .attr('data-id',item.id))));
         });
@@ -613,7 +613,7 @@ $(function(){
         if(!this.checkValidity()){this.reportValidity();return;}
         function send(){
             setBusy(true);$mapForm.find('.as-input-error').text('');
-            $.ajax({url:$mapForm.attr('action'),method:'POST',data:$mapForm.serialize(),
+            $.ajax({url:$mapForm.attr('action'),method:'POST',data:$mapForm.serialize()+'&replace_existing=1',
                 headers:{Accept:'application/json'},dataType:'json'})
               .done(function(data){
                   if(selectedId===String(data.device.id))populateMappings(data.device.mappings||[],selectedId);
@@ -621,8 +621,11 @@ $(function(){
               }).fail(function(xhr){notify(errorMessage(xhr),true);})
               .always(function(){setBusy(false);});
         }
-        if(window.Swal)Swal.fire({icon:'question',title:'Apply Employee Mapping?',showCancelButton:true,confirmButtonText:'Yes, Apply',cancelButtonText:'No'}).then(function(result){if(result.isConfirmed)send();});
-        else send();
+        if(window.Swal)Swal.fire({icon:'warning',title:'Confirm Machine ID Mapping',
+            text:'This links the machine ID to the selected Staff Employee. Any previous link for this machine ID will be replaced; historical attendance remains unchanged. Verify the name before applying.',
+            showCancelButton:true,confirmButtonText:'Yes, Link Employee',cancelButtonText:'Cancel'
+        }).then(function(result){if(result.isConfirmed)send();});
+        else if(window.confirm('Link this machine ID to the selected Staff Employee? Any previous link will be replaced.'))send();
     });
     $workspace.on('click','.as-delete-mapping',function(){
         var mappingId=$(this).attr('data-id'),deviceId=selectedId;
@@ -644,7 +647,7 @@ $(function(){
         else if(window.confirm('Remove employee mapping?'))remove();
     });
     $workspace.on('click','.as-edit-mapping',function(){
-        $mapForm.find('[name=user_id]').val($(this).attr('data-user-id'));
+        $mapForm.find('[name=employee_profile_id]').val($(this).attr('data-employee-profile-id'));
         $mapForm.find('[name=device_user_id]').val($(this).attr('data-device-user-id')).trigger('focus');
     });
     // Load first saved device automatically; saved does not mean verified.
