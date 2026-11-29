@@ -38,7 +38,7 @@
             @forelse ($records as $record)
                 <tr>
                     <td>{{ $record->work_date->format('Y-m-d') }}</td>
-                    <td>{{ $record->user?->name ?? 'Unavailable user' }}<br><small>{{ $record->employee?->employee_code }}</small></td>
+                    <td>{{ $record->employee?->displayName() ?? $record->user?->name ?? 'Employee unavailable' }}<br><small>{{ $record->employee?->employee_code }}</small></td>
                     <td>{{ $record->employee?->department?->name ?? '—' }} / {{ $record->employee?->designation?->name ?? '—' }}</td>
                     <td>{{ $record->punch_in?->format('H:i:s') ?? '—' }}</td><td>{{ $record->punch_out?->format('H:i:s') ?? '—' }}</td>
                     <td>{{ count($record->source_punch_ids ?? []) }} punch(es)</td>
