@@ -78,7 +78,8 @@
     data-device-url="{{ route('attendance.device.settings',['device'=>987654321]) }}"
     data-delete-url="{{ route('attendance.device.delete',['device'=>987654321]) }}"
     data-mapping-delete-url="{{ route('attendance.mapping.delete',['mapping'=>987654321]) }}"
-    data-sync-url="{{ route('attendance.device.sync',['device'=>987654321]) }}">
+    data-sync-url="{{ route('attendance.device.sync',['device'=>987654321]) }}"
+    data-test-url="{{ route('attendance.device.test',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
         <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
@@ -88,6 +89,7 @@
         <div><strong>Local Attendance Sync</strong><div class="as-note">Select device in Employee ID Mapping first</div></div>
         <div><label for="as-sync-from">From</label><input type="date" id="as-sync-from" class="form-control form-control-sm" value="{{ now()->startOfMonth()->toDateString() }}"></div>
         <div><label for="as-sync-to">To</label><input type="date" id="as-sync-to" class="form-control form-control-sm" value="{{ now()->toDateString() }}"></div>
+        <button type="button" id="as-test-device" class="btn btn-outline-info btn-sm" disabled><i class="fas fa-plug mr-1"></i> Test Connection</button>
         <button type="button" id="as-sync-preview" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-search mr-1"></i> Preview Attendance</button>
         <button type="button" id="as-sync-import" class="btn btn-success btn-sm" disabled><i class="fas fa-download mr-1"></i> Import Attendance</button>
     </div>
@@ -211,7 +213,7 @@ $(function(){
     var selectedId='',selectionRequest=0,busy=false;
     @if(app()->environment('local'))
     function updateSyncButtons(){
-        $('#as-sync-preview,#as-sync-import').prop('disabled',!selectedId);
+        $('#as-sync-preview,#as-sync-import,#as-test-device').prop('disabled',!selectedId);
     }
     function showSyncResult(message,error){
         $('#as-sync-output').removeClass('d-none').text(message);
@@ -240,6 +242,22 @@ $(function(){
             showSyncResult((response.message||'Unable to reach the device.')+'\n\n'+(response.output||''),true);
         }).always(updateSyncButtons);
     }
+    $workspace.on('click','#as-test-device',function(){
+        if(!selectedId){notify('Select a saved device first.',true);return;}
+        var id=selectedId,$buttons=$('#as-sync-preview,#as-sync-import,#as-test-device');
+        $buttons.prop('disabled',true);
+        $('#as-sync-output').removeClass('d-none').text('Testing the saved local device connection (read-only)...');
+        $.ajax({
+            url:$workspace.attr('data-test-url').replace('987654321',encodeURIComponent(id)),
+            type:'POST',dataType:'json',timeout:25000,
+            headers:{'X-CSRF-TOKEN':@json(csrf_token()),Accept:'application/json'}
+        }).done(function(response){
+            showSyncResult(response.message||'Device connection verified.',false);
+        }).fail(function(xhr){
+            var response=xhr.responseJSON||{};
+            showSyncResult(response.message||'Connection test failed. Verify device network settings.',true);
+        }).always(updateSyncButtons);
+    });
     $workspace.on('click','#as-sync-preview',function(){runSync(false);});
     $workspace.on('click','#as-sync-import',function(){
         if(window.Swal){
