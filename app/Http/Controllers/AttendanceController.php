@@ -239,6 +239,97 @@ class AttendanceController extends Controller
     }
 
     /**
+     * Explicitly selected machine roster entries become standalone Staff Master
+     * records, not ERP logins. Existing staff/mappings are never auto-merged.
+     */
+    public function importDeviceStaff(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionIsapiReader $reader)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting')
+            && $request->user()->can('create employee'), 403);
+        abort_unless(app()->environment('local'), 403);
+        $projectId = $this->projectId();
+        abort_unless((int) $device->project_id === $projectId, 404);
+        $data = $request->validate([
+            'device_user_ids' => ['required','array','min:1','max:50'],
+            'device_user_ids.*' => ['required','string','max:100','distinct'],
+        ]);
+        try {
+            $directory = collect($reader->users($device))->keyBy('device_user_id');
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['success'=>false,
+                'message'=>'Unable to verify the current machine employee roster. No ERP staff was created.'], 422);
+        }
+        $created = [];
+        $skipped = [];
+        \Illuminate\Support\Facades\DB::transaction(function () use (
+            $data,$device,$projectId,$directory,$request,&$created,&$skipped
+        ) {
+            \Illuminate\Support\Facades\DB::table('projects')->where('id',$projectId)
+                ->lockForUpdate()->firstOrFail();
+            foreach ($data['device_user_ids'] as $machineId) {
+                $machine = $directory->get($machineId);
+                if (!$machine || trim((string)($machine['name'] ?? '')) === '') {
+                    $skipped[$machineId] = 'Not found or missing name on device';
+                    continue;
+                }
+                if (AttendanceDeviceUserMapping::where('attendance_device_id',$device->id)
+                    ->where('device_user_id',$machineId)->exists()) {
+                    $skipped[$machineId] = 'Already mapped; review it manually';
+                    continue;
+                }
+                $name = trim((string)$machine['name']);
+                if (EmployeeProfile::where('project_id',$projectId)->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->exists()
+                    || \App\Models\User::where('project_id',$projectId)
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->exists()) {
+                    $skipped[$machineId] = 'Same name exists; link to existing staff manually';
+                    continue;
+                }
+                $slug = preg_replace('/[^A-Z0-9_-]/','',strtoupper($machineId));
+                if ($slug === '') {
+                    $skipped[$machineId] = 'Invalid machine ID';
+                    continue;
+                }
+                $code = mb_substr('HK'.$device->id.'-'.$slug,0,40);
+                if (EmployeeProfile::where('project_id',$projectId)->where('employee_code',$code)->exists()) {
+                    $skipped[$machineId] = 'Employee code already exists';
+                    continue;
+                }
+                $email = $machine['email'] ?? '';
+                $person = EmployeeProfile::create([
+                    'project_id'=>$projectId, 'user_id'=>null,
+                    'employee_code'=>$code,'name'=>$name,
+                    'phone'=>$machine['phone'] ?? null,
+                    'email'=>filter_var($email,FILTER_VALIDATE_EMAIL) ? $email : null,
+                    'is_active'=>true,
+                ]);
+                \Illuminate\Support\Facades\DB::table('employee_profile_audits')->insert([
+                    'project_id'=>$projectId,'employee_profile_id'=>$person->id,
+                    'new_values'=>json_encode([
+                        'employee_code'=>$person->employee_code,'name'=>$name,'source_device_id'=>$device->id,
+                        'source_machine_id'=>$machineId,
+                    ],JSON_THROW_ON_ERROR),
+                    'reason'=>'Explicitly selected Hikvision roster import; salary policy requires review',
+                    'actor_id'=>$request->user()->id,'created_at'=>now(),
+                ]);
+                AttendanceDeviceUserMapping::create([
+                    'attendance_device_id'=>$device->id,
+                    'device_user_id'=>$machineId,
+                    'employee_profile_id'=>$person->id,
+                    'user_id'=>null,
+                ]);
+                $created[]=['id'=>$person->id,'machine_id'=>$machineId,'name'=>$name];
+            }
+        },3);
+        return response()->json([
+            'success'=>true,'created_count'=>count($created),'created'=>$created,
+            'skipped'=>$skipped,
+            'message'=>count($created).' standalone staff created and mapped. Review salary, department and duty terms in Staff & Employees before payroll.',
+        ])->header('Cache-Control','no-store, private');
+    }
+
+    /**
      * Read-only structured preview. Raw biometric payloads and credentials
      * never leave the reader; only time, ID, event codes and mapping status.
      */
@@ -285,7 +376,7 @@ class AttendanceController extends Controller
                 $mapping = $id !== '' ? $mappings->get($id) : null;
                 if ($normal) {
                     $recognized++;
-                    if ($mapping) $mapped++;
+                    if ($mapping?->employee_profile_id) $mapped++;
                 }
                 $rows[] = [
                     'time' => substr((string) ($event['time'] ?? ''), 0, 40),
