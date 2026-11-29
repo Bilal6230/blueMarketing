@@ -12,4 +12,9 @@ class AttendanceDeviceUserMapping extends Model
     {
         return $this->belongsTo(User::class)->withTrashed();
     }
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeProfile::class, 'employee_profile_id');
+    }
 }
