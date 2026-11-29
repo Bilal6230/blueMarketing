@@ -82,6 +82,7 @@ class AttendanceController extends Controller
             'protocol' => (string) ($device->protocol ?? ''),
             'username' => (string) ($device->username ?? ''),
             'has_password' => $device->password !== null && $device->password !== '',
+            'enabled' => (bool) $device->enabled,
             'mapping_count' => $device->mappings->count(),
             'mappings' => $device->mappings->map(fn ($mapping) => [
                 'id' => (int) $mapping->id,
