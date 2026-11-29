@@ -332,13 +332,17 @@ $(function(){
         }).done(function(response){
             if(reportSelectedDevice!==deviceId)return;
             var rows=(response.users||[]).map(function(u){
-                return {...u,erp_state:u.erp_user_name?'Mapped':'Not mapped',erp_user_name:u.erp_user_name||'Not mapped'};
+                var machineName=String(u.name||'').trim().toLowerCase(),
+                    erpName=String(u.erp_user_name||'').trim().toLowerCase(),
+                    state=!erpName?'Not mapped':(machineName&&machineName!==erpName?'Review name':'Mapped');
+                return {...u,erp_state:state,erp_user_name:u.erp_user_name||'Not mapped'};
             });
-            reportMessage((response.message||'Employees loaded.')+' No ERP employees were created or changed.',false);
+            var reviewCount=rows.filter(function(row){return row.erp_state==='Review name';}).length;
+            reportMessage((response.message||'Employees loaded.')+(reviewCount?' '+reviewCount+' mapping(s) have different machine and ERP names; verify identities before importing.':'')+' No ERP employees were created or changed.',false);
             reportTable([
                 ['device_user_id','Machine ID'],['name','Machine Name'],['phone','Phone'],
                 ['email','Email'],['erp_user_name','ERP Employee'],['erp_state','Mapping']
-            ],rows,['Mapped','Not mapped']);
+            ],rows,['Mapped','Review name','Not mapped']);
         }).fail(function(xhr){reportError(xhr,'Machine employee lookup failed.');})
           .always(function(){reportBusyState(false);});
     });
