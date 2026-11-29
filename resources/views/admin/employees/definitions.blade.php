@@ -68,6 +68,7 @@
   <form id="definitionEditorForm" method="POST">@csrf
    <input type="hidden" name="kind" id="definition-kind">
    <div class="modal-body">
+    <div class="alert alert-danger d-none" id="definition-errors" role="alert"></div>
     <div class="form-group"><label>Code</label><input class="form-control" type="text" value="Generated automatically on Save" readonly disabled></div>
     <div class="form-group"><label for="definition-name">Name *</label><input id="definition-name" class="form-control" name="name" required maxlength="120"></div>
     <div id="definition-edit-fields" class="d-none">
@@ -91,6 +92,7 @@ $(function(){
  function openDefinition(item){
    var edit=!!(item&&item.id);
    $form[0].reset();
+   $('#definition-errors').addClass('d-none').text('');
    $form.attr('action',edit?updateUrl.replace('987654321',item.id):createUrl);
    $form.find('input[name="_method"]').remove();
    if(edit)$form.append($('<input>',{type:'hidden',name:'_method',value:'PUT'}));
@@ -103,12 +105,43 @@ $(function(){
    $('#definitionEditorTitle').text(edit?'Edit '+item.code:'Add '+(item?.title||'Definition'));
    $modal.modal('show');
  }
- $('.definition-add').on('click',function(){openDefinition({kind:$(this).data('kind'),title:$(this).data('title')});});
- $('.definition-edit').on('click',function(){openDefinition({
+ $(document).on('click','.definition-add',function(){openDefinition({kind:$(this).data('kind'),title:$(this).data('title')});});
+ $(document).on('click','.definition-edit',function(){openDefinition({
     id:$(this).data('id'),kind:$(this).data('kind'),name:$(this).data('name'),
     active:$(this).data('active'),code:$(this).data('code')
  });$('#definition-status').val(String($(this).data('active')));});
- // Submit uses Laravel POST + PUT with normal redirect; no duplicate profile forms.
+ // AJAX save and refresh only the three definition tables and their history.
+ $form.on('submit',function(event){
+    event.preventDefault();
+    if(!this.checkValidity()){this.reportValidity();return;}
+    var $save=$('#definition-submit').prop('disabled',true);
+    $('#definition-errors').addClass('d-none').text('');
+    $.ajax({
+      url:$form.attr('action'),type:'POST',data:$form.serialize(),
+      dataType:'json',headers:{Accept:'application/json'}
+    }).done(function(result){
+       $.ajax({url:window.location.href,type:'GET',dataType:'html'})
+        .done(function(html){
+           var $page=$('<div>').append($.parseHTML(html));
+           var $old=$('.content-wrapper .employee-settings-card'),
+               $new=$page.find('.content-wrapper .employee-settings-card');
+           if($old.length===$new.length&&$old.length>0){
+              $old.each(function(index){$(this).replaceWith($new.eq(index));});
+              $modal.modal('hide');
+              if(window.toastr)toastr.success(result.message||'Saved successfully');
+           }else{
+              $('#definition-errors').removeClass('d-none').text('Saved, but page content could not refresh. Refresh the page to see the changes.');
+           }
+        }).fail(function(){
+           $('#definition-errors').removeClass('d-none').text('Saved, but listing refresh failed. Reload the page to see the changes.');
+        }).always(function(){$save.prop('disabled',false);});
+    }).fail(function(xhr){
+       var payload=xhr.responseJSON||{},errors=payload.errors||{};
+       var messages=Object.keys(errors).flatMap(k=>errors[k]);
+       $('#definition-errors').removeClass('d-none').text(messages.join(' ')||payload.message||'Unable to save changes.');
+       $save.prop('disabled',false);
+    });
+ });
 });
 </script>
 @endpush
