@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AttendanceDevice;
 use App\Models\AttendanceDeviceUserMapping;
+use App\Models\EmployeeProfile;
 use App\Models\Punch;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -61,7 +62,7 @@ class AttendanceController extends Controller
     {
         abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
         $projectId = $this->projectId();
-        $device = AttendanceDevice::with(['mappings.user:id,name'])
+        $device = AttendanceDevice::with(['mappings.user:id,name','mappings.employee:id,name,employee_code,user_id'])
             ->where('project_id', $projectId)->findOrFail($request->route('device'));
         return response()->json([
             'success' => true,
@@ -86,8 +87,10 @@ class AttendanceController extends Controller
             'mapping_count' => $device->mappings->count(),
             'mappings' => $device->mappings->map(fn ($mapping) => [
                 'id' => (int) $mapping->id,
-                'user_id' => (int) $mapping->user_id,
-                'user_name' => (string) ($mapping->user?->name ?? 'Employee unavailable'),
+                'user_id' => $mapping->user_id ? (int) $mapping->user_id : null,
+                'employee_profile_id' => $mapping->employee_profile_id ? (int) $mapping->employee_profile_id : null,
+                'user_name' => (string) ($mapping->employee?->displayName() ?? $mapping->user?->name ?? 'Employee unavailable'),
+                'legacy_user_mapping' => $mapping->employee_profile_id === null,
                 'device_user_id' => (string) $mapping->device_user_id,
             ])->values()->all(),
         ];
@@ -122,7 +125,7 @@ class AttendanceController extends Controller
         $device->save();
 
         if ($request->expectsJson()) {
-            $device->load(['mappings.user:id,name']);
+            $device->load(['mappings.user:id,name','mappings.employee:id,name,employee_code,user_id']);
             return response()->json([
                 'success' => true,
                 'message' => 'Device settings saved. Connection and sync are unavailable until verified.',
@@ -144,7 +147,7 @@ class AttendanceController extends Controller
         $device = AttendanceDevice::query()->where('project_id', $projectId)
             ->findOrFail($mapping->attendance_device_id);
         $mapping->delete();
-        $device->load(['mappings.user:id,name']);
+        $device->load(['mappings.user:id,name','mappings.employee:id,name,employee_code,user_id']);
 
         return response()->json([
             'success' => true,
@@ -386,7 +389,7 @@ class AttendanceController extends Controller
         );
 
         if ($request->expectsJson()) {
-            $device->load(['mappings.user:id,name']);
+            $device->load(['mappings.user:id,name','mappings.employee:id,name,employee_code,user_id']);
             return response()->json([
                 'success' => true,
                 'message' => 'Employee mapping saved.',
