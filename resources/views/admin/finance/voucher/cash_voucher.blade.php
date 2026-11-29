@@ -897,7 +897,7 @@
                                         <th>Sub Head Account</th>
                                         <th>Detail</th>
                                         <th>Amount</th>
-                                        @if(collect(['view','edit','delete','print'])->contains(fn($action)=>auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' '.$action)))
+                                        @if(collect(['edit','delete','print'])->contains(fn($action)=>auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' '.$action)))
                                             <th>Action</th>
                                         @endif
                                     </tr>
@@ -4061,13 +4061,17 @@
                             data: 'amount',
                             render: d => Number(d).toLocaleString()
                         },
-                        @if(collect(['view','edit','delete','print'])->contains(fn($action)=>auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' '.$action)))
+                        @if(collect(['edit','delete','print'])->contains(fn($action)=>auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' '.$action)))
                             {
                                 data: null,
                                 orderable: false,
                                 render: function(row) {
                                     if (row.scope === 'typed_v2_postings_only') {
-                                        return `<a href="${row.print_url}" target="_blank" class="btn btn-sm btn-info">Print</a>`;
+                                        @if(auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::moduleForSeries((string)($displaySeries ?: ($type ?? 'CR'))).' print'))
+                                        return row.print_url ? `<a href="${row.print_url}" target="_blank" class="btn btn-sm btn-info">Print</a>` : '';
+                                        @else
+                                        return '';
+                                        @endif
                                     }
 
                                     // Create dynamic print URL
