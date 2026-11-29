@@ -485,7 +485,7 @@ $(function(){
     }
     function chooseDevice(id){
         var token=++selectionRequest;
-        $('#as-users-panel').addClass('d-none');$('#as-users-rows').empty();
+        $('#as-report-modal').modal('hide');
         if(!id){
             selectedId='';$mapSelect.val('');resetMappings('Select a saved device to view employee mappings.');
             @if(app()->environment('local'))
