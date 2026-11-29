@@ -20,6 +20,11 @@ class Punch extends Model
         
     ];
 
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeProfile::class, 'employee_profile_id');
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class)->withTrashed();
