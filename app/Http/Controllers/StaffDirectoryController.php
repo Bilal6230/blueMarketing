@@ -73,11 +73,19 @@ final class StaffDirectoryController extends Controller
         // A stale open editor may still submit the old employee_code field.
         // Never trust it: immutable codes are allocated only by the server.
         $request->request->remove('employee_code');
-        // MySQL TIME values may include seconds; accept the full machine format.
+        // Native time controls display AM/PM in some locales; global UI
+        // plugins can also submit a formatted AM/PM value. Normalize only
+        // valid 12-hour / 24-hour clock times before validation or storage.
         foreach (['duty_start', 'duty_end'] as $field) {
             $time = $request->input($field);
-            if (is_string($time) && preg_match('/^([01]\\d|2[0-3]):[0-5]\\d:00$/', $time)) {
-                $request->merge([$field => substr($time, 0, 5)]);
+            if (!is_string($time) || trim($time) === '') continue;
+            $time = trim($time);
+            if (preg_match('/^([01]\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?$/', $time, $matches)) {
+                $request->merge([$field => $matches[1].':'.$matches[2]]);
+            } elseif (preg_match('/^(0?[1-9]|1[0-2]):([0-5]\\d)(?::[0-5]\\d)?\\s*(AM|PM)$/i', $time, $matches)) {
+                $hour = (int) $matches[1] % 12;
+                if (strtoupper($matches[3]) === 'PM') $hour += 12;
+                $request->merge([$field => sprintf('%02d:%s', $hour, $matches[2])]);
             }
         }
         $cnicUnique = Rule::unique('employee_profiles','cnic')->where('project_id',$projectId);
@@ -103,8 +111,8 @@ final class StaffDirectoryController extends Controller
             'basic_salary' => ['nullable','numeric','min:0','max:9999999999.99'],
             'payment_method' => ['nullable','string','max:40'],
             'salary_status' => ['nullable',Rule::in(['active','hold'])],
-            'duty_start' => ['nullable','date_format:H:i,H:i:s'],
-            'duty_end' => ['nullable','date_format:H:i,H:i:s','different:duty_start'],
+            'duty_start' => ['nullable','regex:/^(?:[01]\\d|2[0-3]):[0-5]\\d$/'],
+            'duty_end' => ['nullable','regex:/^(?:[01]\\d|2[0-3]):[0-5]\\d$/','different:duty_start'],
             'break_minutes' => ['nullable','integer','between:0,1440'],
             'daily_hours' => ['nullable','numeric','gt:0','max:24'],
             'working_days_per_week' => ['nullable','integer','between:1,7'],
@@ -124,7 +132,7 @@ final class StaffDirectoryController extends Controller
             'overtime_method' => ['nullable',Rule::in(['fixed','hourly','multiplier'])],
             'overtime_rate' => ['nullable','numeric','min:0'],
 
-            'reason' => [$existing?'required':'nullable','string','max:500'],
+            'reason' => ['nullable','string','max:500'],
         ]);
         $data['name'] = trim($data['name']);
         if ($existing && $existing->user_id && $data['name'] !== $existing->displayName()) {
@@ -159,7 +167,7 @@ final class StaffDirectoryController extends Controller
                 'project_id'=>$projectId, 'employee_profile_id'=>$person->id,
                 'old_values'=>$old ? json_encode($old, JSON_THROW_ON_ERROR) : null,
                 'new_values'=>json_encode($person->only(array_merge($profileFields,['employee_code'])),JSON_THROW_ON_ERROR),
-                'reason'=>$data['reason'] ?? 'Standalone staff registered',
+                'reason'=>trim((string)($data['reason'] ?? '')) ?: ($existing ? 'Employee details updated' : 'Standalone staff registered'),
                 'actor_id'=>$request->user()->id, 'created_at'=>now(),
             ]);
             if (!empty($data['save_employment_terms'])) {
@@ -202,7 +210,7 @@ final class StaffDirectoryController extends Controller
                     'early_departure_deduction'=>$data['early_departure_deduction'] ?? 0,
                     'overtime_method'=>$data['overtime_method'] ?? null,
                     'overtime_rate'=>$data['overtime_rate'] ?? 0,
-                    'reason'=>$data['reason'] ?? 'Initial staff employment terms; payroll requires review',
+                    'reason'=>trim((string)($data['reason'] ?? '')) ?: ($existing ? 'Employment terms updated' : 'Initial staff employment terms; payroll requires review'),
                     'changed_by'=>$request->user()->id,
                 ]);
             }
