@@ -56,6 +56,27 @@ final class GranularVoucherEntryPermissionContractTest extends TestCase
                 '/admin/finance/voucher/passed-sources'));
     }
 
+    public function test_legacy_cash_register_data_is_series_scoped_and_does_not_require_global_read_voucher(): void
+    {
+        foreach ([
+            'CR' => 'voucher.cash_in.data',
+            'CCR' => 'voucher.cash_in.data',
+            'BOR' => 'voucher.cash_in.data',
+            'DR' => 'voucher.cash_out.data',
+            'CDR' => 'voucher.cash_out.data',
+            'BOP' => 'voucher.cash_out.data',
+        ] as $series => $route) {
+            self::assertSame([strtolower($series),'view'],
+                $this->ability($route,'GET','/admin/finance/voucher/data',
+                    ['series'=>$series]),$series);
+        }
+        self::assertSame(['directory','view'],
+            $this->ability('voucher.cash_in.data','GET','/admin/finance/voucher/data'));
+        self::assertSame(['directory','create'],
+            $this->ability('voucher.cash_in.data','GET','/admin/finance/voucher/data',
+                ['series'=>'DR']));
+    }
+
     public function test_invalid_number_preview_type_fails_closed(): void
     {
         self::assertSame(['directory','create'],
