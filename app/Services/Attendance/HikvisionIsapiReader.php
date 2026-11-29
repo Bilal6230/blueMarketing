@@ -46,7 +46,6 @@ final class HikvisionIsapiReader
         for ($page = 0; $page < 200; $page++) {
             $request = Http::timeout(18)
                 ->connectTimeout(6)
-                ->withBasicAuth((string) $device->username, (string) $device->password)
                 ->withOptions([
                     'auth' => [(string) $device->username, (string) $device->password, 'digest'],
                     'allow_redirects' => false,
@@ -66,7 +65,7 @@ final class HikvisionIsapiReader
                     'endTime' => $to.'T23:59:59+05:00',
                 ],
             ]);
-            if ($response->redirect()) {
+            if (in_array($response->status(), [301, 302, 303, 307, 308], true)) {
                 throw new RuntimeException('Hikvision redirected the request (HTTP '.$response->status().'). If the login page uses HTTPS, edit the device to use port 443 and retry.');
             }
             if (!$response->successful()) {
