@@ -33,7 +33,7 @@ final class ProjectMasterMapContractTest extends TestCase
         }
         $this->assertStringContainsString("getSelectedTown()", $controller);
         $this->assertStringContainsString("plot->project_id", $controller);
-        $this->assertStringContainsString("where('project_id', $project->id)", $controller);
+        $this->assertStringContainsString("where('project_id', \$project->id)", $controller);
         $this->assertStringContainsString("whereNotNull('map_polygon')->exists()", $controller);
         $this->assertStringContainsString('Storage::disk(\'local\')', $controller);
         $this->assertStringContainsString("'points.*.*' => ['required','numeric','between:0,1000']", $controller);
@@ -45,7 +45,7 @@ final class ProjectMasterMapContractTest extends TestCase
         $view = $this->contents('resources/views/admin/plots/master-map.blade.php');
         $this->assertStringContainsString("can('read booking')", $controller);
         $this->assertStringContainsString("can('read lead')", $controller);
-        $this->assertStringContainsString("'buyer_visible' => $canBuyer", $controller);
+        $this->assertStringContainsString("'buyer_visible' => \$canBuyer", $controller);
         $this->assertStringContainsString("if(buyerAllowed&&document.getElementById('pm-buyer').checked", $view);
         $this->assertStringContainsString('plot-map', $view);
         $this->assertStringContainsString("id=\"pm-shapes\"", $view);
