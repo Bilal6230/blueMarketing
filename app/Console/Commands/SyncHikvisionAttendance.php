@@ -64,11 +64,15 @@ final class SyncHikvisionAttendance extends Command
             return self::FAILURE;
         }
 
-        $mappings = DB::table('attendance_device_user_mappings')
-            ->where('attendance_device_id', $deviceId)
-            ->pluck('user_id', 'device_user_id')->mapWithKeys(
-                fn ($id, $number) => [(string) $number => (int) $id]
-            )->all();
+        // Only staff-profile mappings are valid for import. Legacy ERP user
+        // mappings require deliberate re-mapping; they are not auto-converted.
+        $mappings = DB::table('attendance_device_user_mappings as map')
+            ->join('employee_profiles as staff','staff.id','=','map.employee_profile_id')
+            ->where('map.attendance_device_id',$deviceId)
+            ->where('staff.project_id',$project)
+            ->where('staff.is_active',1)
+            ->get(['map.device_user_id','staff.id as employee_profile_id','staff.user_id'])
+            ->keyBy('device_user_id');
         $selected = [];
         $unmapped = [];
         $eventCodes = [];
@@ -104,7 +108,9 @@ final class SyncHikvisionAttendance extends Command
                 $unmapped[$number] = ($unmapped[$number] ?? 0) + 1;
                 continue;
             }
-            $normal['user_id'] = $mappings[$number];
+            $normal['employee_profile_id'] = (int) $mappings[$number]->employee_profile_id;
+            $normal['user_id'] = $mappings[$number]->user_id
+                ? (int) $mappings[$number]->user_id : null;
             $selected[$normal['event_key']] = $normal;
         }
         $this->line('Device: '.$device->name.' | project '.$project.' | '.$from.' to '.$to);
@@ -127,7 +133,8 @@ final class SyncHikvisionAttendance extends Command
                 array_keys(array_slice($deviceIds, 0, 30, true)),
                 array_values(array_slice($deviceIds, 0, 30, true))
             ))));
-        $this->line('Mapped ERP user IDs configured for this device: '.count($mappings));
+        $this->line('Mapped staff employee IDs configured for this device: '.count($mappings));
+        $this->line('Legacy ERP-user-only mappings are excluded until manually linked to Staff Master.');
         $this->line('Unmapped device user IDs: '.(empty($unmapped) ? 'none' : implode(', ', array_keys($unmapped))));
         foreach (array_slice(array_values($selected), 0, 8) as $event) {
             $this->line('  '.$event['device_user_id'].' | '.$event['event_at'].' | minor '.$event['minor'].' | status '.($event['attendance_status'] ?: '-'));
@@ -161,6 +168,7 @@ final class SyncHikvisionAttendance extends Command
                         'project_id' => $project,
                         'attendance_device_id' => $deviceId,
                         'user_id' => $event['user_id'],
+                        'employee_profile_id' => $event['employee_profile_id'],
                         'device_user_id' => $event['device_user_id'],
                         'event_key' => $event['event_key'],
                         'event_at' => $event['event_at'],
@@ -171,7 +179,8 @@ final class SyncHikvisionAttendance extends Command
                         'updated_at' => $now,
                     ]);
                     $newEvents += $inserted;
-                    $days[$event['user_id'].'|'.substr($event['event_at'], 0, 10)] = [
+                    $days[$event['employee_profile_id'].'|'.substr($event['event_at'], 0, 10)] = [
+                        'employee_profile_id' => $event['employee_profile_id'],
                         'user_id' => $event['user_id'],
                         'day' => substr($event['event_at'], 0, 10),
                     ];
@@ -179,10 +188,11 @@ final class SyncHikvisionAttendance extends Command
 
                 foreach ($days as $day) {
                     $userId = $day['user_id'];
+                    $profileId = $day['employee_profile_id'];
                     $date = $day['day'];
                     $records = DB::table('attendance_device_events')
                         ->where('project_id', $project)
-                        ->where('user_id', $userId)
+                        ->where('employee_profile_id', $profileId)
                         ->whereDate('event_at', $date)
                         ->orderBy('event_at')
                         ->get(['id', 'event_at', 'punch_id']);
@@ -193,7 +203,7 @@ final class SyncHikvisionAttendance extends Command
                     if ($linkedPunch) {
                         $punch = Punch::query()
                             ->where('project_id', $project)
-                            ->where('user_id', $userId)->find($linkedPunch);
+                            ->where('employee_profile_id', $profileId)->find($linkedPunch);
                         if (!$punch) {
                             throw new \RuntimeException('Linked machine punch missing. Aborting without overwriting attendance.');
                         }
@@ -201,7 +211,14 @@ final class SyncHikvisionAttendance extends Command
                         // Never overwrite manually entered or legacy attendance.
                         $manualExists = Punch::query()
                             ->where('project_id', $project)
-                            ->where('user_id', $userId)
+                            ->where(function ($query) use ($profileId, $userId) {
+                                $query->where('employee_profile_id', $profileId);
+                                if ($userId) {
+                                    $query->orWhere(function ($legacy) use ($userId) {
+                                        $legacy->whereNull('employee_profile_id')->where('user_id', $userId);
+                                    });
+                                }
+                            })
                             ->whereDate('punch_in', $date)->exists();
                         if ($manualExists) {
                             $manualSkipped++;
@@ -209,8 +226,9 @@ final class SyncHikvisionAttendance extends Command
                         }
                         $punch = new Punch([
                             'project_id' => $project,
+                            'employee_profile_id' => $profileId,
                             'user_id' => $userId,
-                            'post_by' => $userId,
+                            'post_by' => null, // Device import is not a user punch.
                         ]);
                     }
                     $first = $records->first()->event_at;
