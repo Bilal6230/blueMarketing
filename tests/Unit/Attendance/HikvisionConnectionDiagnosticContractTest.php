@@ -33,7 +33,7 @@ final class HikvisionConnectionDiagnosticContractTest extends TestCase
         $routes=$this->source('routes/web.php');
         self::assertStringContainsString('public function testDevice(Request $request, AttendanceDevice $device,',$controller);
         self::assertStringContainsString("abort_unless(app()->environment('local'), 403",$controller);
-        self::assertStringContainsString("device->project_id === $this->projectId()",$controller);
+        self::assertStringContainsString('device->project_id === $this->projectId()',$controller);
         self::assertStringContainsString('$reader->probe($device)',$controller);
         self::assertMatchesRegularExpression("/attendance\\/device\\/\\{device\\}\\/test[^;]+permission:update setting[^;]+attendance.device.test/s",$routes);
     }
