@@ -121,6 +121,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         ->middleware('permission:read attendance')->name('employee-attendance.index');
     Route::post('employee-attendance/prepare', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'prepare'])
         ->middleware('permission:create attendance')->name('employee-attendance.prepare');
+    Route::post('employee-attendance/refresh-unreviewed', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'refreshUnreviewed'])
+        ->middleware(['permission:create attendance','permission:update attendance'])->name('employee-attendance.refresh-unreviewed');
     Route::patch('employee-attendance/{recordId}', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'review'])
         ->middleware('permission:update attendance')->name('employee-attendance.review');
     Route::get('employee-payroll/preview', [App\Http\Controllers\EmployeePayrollPreviewController::class, 'index'])
