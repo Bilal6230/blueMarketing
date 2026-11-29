@@ -55,9 +55,10 @@ final class ProjectPlotMapController extends Controller
             ->with(['holdPlots' => fn ($q) => $q->select('id', 'plot_id'),
                 'bookings' => fn ($q) => $q->where(function ($query) {
                     $query->whereNull('cancel_status')->orWhere('cancel_status', 0);
-                })->orderByDesc('id')->limit(200)])
+                })->orderByDesc('id')])
             ->orderBy('name')->get();
         // Eager-load buyer relations only for authorized back-office users.
+        $customers = collect();
         if ($canBuyer) {
             $customerIds = $plots->flatMap(fn ($plot) => $plot->bookings->pluck('customer_id'))
                 ->filter()->unique()->values();
@@ -65,7 +66,7 @@ final class ProjectPlotMapController extends Controller
                 ->whereIn('id', $customerIds)->get(['id','first_name','last_name'])
                 ->keyBy('id');
         }
-        $output = $plots->map(function ($plot) use ($canBuyer, &$customers) {
+        $output = $plots->map(function ($plot) use ($canBuyer, $customers) {
             $booking = $plot->bookings->first();
             $status = (bool) $plot->sold || (bool) $booking ? 'booked'
                 : ($plot->holdPlots ? 'hold' : 'available');
