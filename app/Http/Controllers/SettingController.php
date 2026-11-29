@@ -52,7 +52,9 @@ class SettingController extends Controller
                 ->first()
             : null;
         $x['attendanceEmployees'] = $isAttendanceAdmin && $projectId > 0
-            ? User::where('project_id', $projectId)->where('status_id', 1)->orderBy('name')->get(['id', 'name'])
+            ? \App\Models\EmployeeProfile::query()->with('user:id,name')
+                ->where('project_id', $projectId)->where('is_active', 1)
+                ->orderBy('employee_code')->get()
             : collect();
         $x['attendanceProjectId'] = $projectId;
         $x['canManageAttendanceDevice'] = $isAttendanceAdmin;
