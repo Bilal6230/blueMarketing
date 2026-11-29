@@ -448,8 +448,8 @@ class VoucherController extends Controller
         $projects = Project::where('id', $selectedProjectId)->get();
         $x['projects'] = $projects;
         $x['table_data_route'] = $fixedPaymentType === null
-            ? route('voucher.cash_in.data')
-            : route('voucher.cash_in.method.data', ['method' => $method]);
+            ? route('voucher.cash_in.data', ['series' => $displaySeries])
+            : route('voucher.cash_in.method.data', ['method' => $method, 'series' => $displaySeries]);
         $nextNumber = $this->previewCanonicalCashNumber((int) $selectedProjectId, $displaySeries === 'CCR' ? 'CCR' : ($displaySeries === 'BOR' ? 'BOR' : 'CR'));
 
         $x['latest_voucher_number'] = $nextNumber;
@@ -766,8 +766,8 @@ class VoucherController extends Controller
 
         $x['projects'] = Project::query()->select('id', 'project')->where('id', $selectedProjectId)->get();
         $x['table_data_route'] = $fixedPaymentType === null
-            ? route('voucher.cash_out.data')
-            : route('voucher.cash_out.method.data', ['method' => $method]);
+            ? route('voucher.cash_out.data', ['series' => $displaySeries])
+            : route('voucher.cash_out.method.data', ['method' => $method, 'series' => $displaySeries]);
         $nextNumber = $this->previewCanonicalCashNumber((int) $selectedProjectId, $displaySeries === 'CDR' ? 'CDR' : ($displaySeries === 'BOP' ? 'BOP' : 'DR'));
 
         $x['latest_voucher_number'] = $nextNumber;
@@ -791,6 +791,8 @@ class VoucherController extends Controller
 
     public function cash_out_data(Request $request, ?string $method = null)
     {
+        $series = strtoupper((string)$request->query('series',''));
+        abort_unless(in_array($series, ['', 'DR', 'CP', 'CDR', 'BOP'],true),403);
         $paymentType = $this->cashVoucherPaymentType($method);
         if (\App\Services\Finance\FinanceWorkflowAccess::selected()) { return $this->typedCashData($request, false, $paymentType); }
         $selectedProjectId = getSelectedTown();
@@ -818,7 +820,11 @@ class VoucherController extends Controller
             },
         ])
             ->where('is_active', 1)
-            ->whereIn('type', $paymentType === null ? ['CP','DR','CDR','BOP','BO'] : ['CP','DR','CDR','BOP'])
+            ->whereIn('type', match($series) {
+                'DR', 'CP' => ['CP','DR'], 'CDR' => ['CDR'],
+                'BOP' => ['BOP','BO'],
+                default => $paymentType === null ? ['CP','DR','CDR','BOP','BO'] : ['CP','DR','CDR','BOP'],
+            })
             ->whereHas('projectHeadSubhead', function ($q) use ($selectedProjectId) {
                 $q->where('project_id', $selectedProjectId);
             });
@@ -2432,6 +2438,8 @@ class VoucherController extends Controller
 
     public function cash_in_data(Request $request, ?string $method = null)
     {
+        $series = strtoupper((string)$request->query('series',''));
+        abort_unless(in_array($series, ['', 'CR', 'CCR', 'BOR'],true),403);
         $paymentType = $this->cashVoucherPaymentType($method);
         if (\App\Services\Finance\FinanceWorkflowAccess::selected()) { return $this->typedCashData($request, true, $paymentType); }
         $selectedProjectId = getSelectedTown();
@@ -2442,7 +2450,10 @@ class VoucherController extends Controller
             'projectHeadSubhead.project:id,project'
         ])
             ->where('is_active', 1)
-            ->whereIn('type', $paymentType === null ? ['CR','CCR','BOR','PPR'] : ['CR','CCR','BOR'])
+            ->whereIn('type', match($series) {
+                'CR' => ['CR'], 'CCR' => ['CCR'], 'BOR' => ['BOR'],
+                default => $paymentType === null ? ['CR','CCR','BOR','PPR'] : ['CR','CCR','BOR'],
+            })
             ->whereHas('projectHeadSubhead', fn($q) => $q->where('project_id', $selectedProjectId));
         if ($paymentType !== null) {
             $q->whereHas('customerLedger', fn ($source) => $source->where('payment_type', $paymentType));
