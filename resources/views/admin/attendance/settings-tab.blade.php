@@ -11,6 +11,11 @@
 @else
 <style>
 #attendance-machine .as-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+#attendance-machine .as-syncbar{display:flex;flex-wrap:wrap;align-items:end;gap:9px;padding:10px 12px;margin-bottom:10px;background:#f4f8fc;border:1px solid #bed2e3;border-radius:8px}
+#attendance-machine .as-syncbar label{display:block;font-weight:650;font-size:12px;margin:0 0 3px}
+#attendance-machine .as-syncbar input{max-width:175px}
+#attendance-machine .as-sync-output{max-height:130px;overflow:auto;white-space:pre-wrap;background:#fff;border:1px solid #c9d5e1;border-radius:6px;padding:9px;font-size:12px;margin:0 0 10px}
+#attendance-machine .as-syncbar .btn{min-height:35px}
 #attendance-machine .as-toolbar h4{font-size:19px;font-weight:700;color:#204d78;margin:0}
 #attendance-machine{height:100%;min-height:0;overflow:hidden}
 #attendance-machine #as-workspace{height:100%;min-height:0;display:flex;flex-direction:column}
@@ -72,11 +77,22 @@
 <div id="as-workspace"
     data-device-url="{{ route('attendance.device.settings',['device'=>987654321]) }}"
     data-delete-url="{{ route('attendance.device.delete',['device'=>987654321]) }}"
-    data-mapping-delete-url="{{ route('attendance.mapping.delete',['mapping'=>987654321]) }}">
+    data-mapping-delete-url="{{ route('attendance.mapping.delete',['mapping'=>987654321]) }}"
+    data-sync-url="{{ route('attendance.device.sync',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
         <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
     </div>
+    @if(app()->environment('local'))
+    <div class="as-syncbar" aria-label="Local Hikvision attendance synchronization">
+        <div><strong>Local Attendance Sync</strong><div class="as-note">Select device in Employee ID Mapping first</div></div>
+        <div><label for="as-sync-from">From</label><input type="date" id="as-sync-from" class="form-control form-control-sm" value="{{ now()->startOfMonth()->toDateString() }}"></div>
+        <div><label for="as-sync-to">To</label><input type="date" id="as-sync-to" class="form-control form-control-sm" value="{{ now()->toDateString() }}"></div>
+        <button type="button" id="as-sync-preview" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-search mr-1"></i> Preview Attendance</button>
+        <button type="button" id="as-sync-import" class="btn btn-success btn-sm" disabled><i class="fas fa-download mr-1"></i> Import Attendance</button>
+    </div>
+    <pre id="as-sync-output" class="as-sync-output d-none" role="status" aria-live="polite"></pre>
+    @endif
     <div class="as-layout">
         <section class="as-card settings-fill-card">
             <header class="as-card-head"><h5>Device Configuration</h5><small id="as-device-count" class="text-muted">{{ $attendanceDevices->count() }} devices</small></header>
@@ -107,7 +123,7 @@
                     </tbody>
                 </table>
             </div>
-            <div class="p-2 border-top as-note">Deletion is blocked when employee mappings exist. No attendance sync happens until integration is verified.</div>
+            <div class="p-2 border-top as-note">Device mappings are retained. Local Sync is available after testing credentials and mapping the employee IDs; the production server cannot access private LAN devices directly.</div>
         </section>
         <section class="as-card settings-fill-card">
             <header class="as-card-head"><h5>Employee ID Mapping</h5><small class="text-muted" id="as-mapping-count">0 mappings</small></header>
@@ -165,7 +181,7 @@
                         <div><label>Username / API Key Name</label><input name="username" class="form-control" maxlength="120" autocomplete="off"></div>
                         <div><label>Password / Secret</label><input name="password" type="password" class="form-control" maxlength="500" autocomplete="new-password" placeholder="Optional"></div>
                     </div>
-                    <p class="as-readonly-note mt-3 mb-0"><i class="fas fa-lock mr-1"></i> Secrets are encrypted. Saving does not connect to or synchronize the device. Test Connection and Sync remain unavailable until vendor integration is verified.</p>
+                    <p class="as-readonly-note mt-3 mb-0"><i class="fas fa-lock mr-1"></i> Secrets are encrypted. Saving registers device settings only. Use Local Attendance Sync after verifying the connection and employee IDs.</p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
@@ -193,6 +209,44 @@ $(function(){
     // The ERP's shared submit interceptor is registered on document. These
     // forms explicitly opt out so only this AJAX flow owns their response.
     var selectedId='',selectionRequest=0,busy=false;
+    @if(app()->environment('local'))
+    function updateSyncButtons(){
+        $('#as-sync-preview,#as-sync-import').prop('disabled',!selectedId);
+    }
+    function showSyncResult(message,error){
+        $('#as-sync-output').removeClass('d-none').text(message);
+        if(error) notify('Attendance sync failed. Review the result shown above.',true);
+    }
+    function runSync(doImport){
+        if(!selectedId){notify('Select a saved attendance device first.',true);return;}
+        var from=$('#as-sync-from').val(),to=$('#as-sync-to').val();
+        if(!from||!to||from>to){notify('Select a valid attendance date range.',true);return;}
+        var $buttons=$('#as-sync-preview,#as-sync-import');
+        $buttons.prop('disabled',true);
+        $('#as-sync-output').removeClass('d-none').text(doImport?'Importing attendance from local machine...':'Reading Hikvision events (preview only)...');
+        $.ajax({
+            url:$workspace.attr('data-sync-url').replace('987654321',encodeURIComponent(selectedId)),
+            type:'POST',dataType:'json',timeout:120000,
+            headers:{'X-CSRF-TOKEN':@json(csrf_token()),Accept:'application/json'},
+            data:{from:from,to:to,import:doImport?1:0}
+        }).done(function(response){
+            showSyncResult((response.message||'')+'\n\n'+(response.output||''),false);
+        }).fail(function(xhr){
+            var response=xhr.responseJSON||{};
+            showSyncResult((response.message||'Unable to reach the device.')+'\n\n'+(response.output||''),true);
+        }).always(updateSyncButtons);
+    }
+    $workspace.on('click','#as-sync-preview',function(){runSync(false);});
+    $workspace.on('click','#as-sync-import',function(){
+        if(window.Swal){
+            window.Swal.fire({
+                icon:'warning',title:'Import verified attendance?',
+                text:'Mapped device punches will create or update machine-owned daily attendance; manually entered punches will not be overwritten.',
+                showCancelButton:true,confirmButtonText:'Yes, Import'
+            }).then(function(answer){if(answer.isConfirmed)runSync(true);});
+        }else if(window.confirm('Import mapped machine attendance? Manual records will not be overwritten.')){runSync(true);}
+    });
+    @endif
     function notify(message,error){
         if(window.toastr){if(error)window.toastr.error(message);else window.toastr.success(message);}
         else if(window.Swal)window.Swal.fire({icon:error?'error':'success',text:message});
@@ -271,6 +325,9 @@ $(function(){
         var token=++selectionRequest;
         if(!id){
             selectedId='';$mapSelect.val('');resetMappings('Select a saved device to view employee mappings.');
+            @if(app()->environment('local'))
+            updateSyncButtons();
+            @endif
             return $.Deferred().resolve(null).promise();
         }
         $mapSelect.val(id);
@@ -278,6 +335,9 @@ $(function(){
             .done(function(data){
                 if(token!==selectionRequest)return;
                 selectedId=String(data.device.id);$mapSelect.val(selectedId);
+                @if(app()->environment('local'))
+                updateSyncButtons();
+                @endif
                 populateMappings(data.device.mappings||[],selectedId);
             }).fail(function(xhr){
                 if(token!==selectionRequest)return;
