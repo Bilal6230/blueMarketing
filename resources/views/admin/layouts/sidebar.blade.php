@@ -148,7 +148,7 @@
 
                         </ul>
                     </li>
-                @endcanany
+                @endif
 
                 @canany(['read project', 'read sector', 'read area'])
                     <li class="nav-item">
@@ -209,7 +209,7 @@
                     </li>
                 @endcanany
 
-                @canany(['read voucher', 'read slip', 'add slip', 'read jv'])
+                @if(auth()->user()?->can('read slip') || auth()->user()?->can('add slip') || collect(['finance online view','finance cheque view','finance directory view','finance directory approve','finance bank-deposit view','finance bank-withdrawal view','finance plot-receipt view','finance plot-purchase view','finance draft view','finance jv view','finance sv view','finance cv view'])->contains(fn($ability)=>auth()->user()?->can($ability)))
                     <li class="nav-item">
                         <a href="#" class="nav-link {{ request()->routeIs('finance.voucher*', 'finance.daily-vouchers.*', 'finance.cheques.*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-ticket-alt"></i>
@@ -219,14 +219,20 @@
                             style="display: {{ request()->routeIs('finance.voucher*', 'finance.daily-vouchers.*', 'finance.cheques.*', 'finance.online.*') ? 'block' : 'none' }};">
 
 
-                            @can('read voucher')
+
+                                @can('finance online view')
                                 <li class="nav-item"><a href="{{ route('finance.online.index') }}" class="nav-link {{ request()->routeIs('finance.online.*') ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Online Transactions</p></a></li>
+                                @endcan
+                                @can('finance cheque view')
                                 <li class="nav-item"><a href="{{ route('finance.cheques.index') }}" class="nav-link {{ request()->routeIs('finance.cheques.*') ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Cheque Management</p></a></li>
+                                @endcan
+                                @can('finance directory view')
                                 <li class="nav-item">
                                     <a href="{{ route('finance.daily-vouchers.index') }}" class="nav-link {{ request()->routeIs('finance.daily-vouchers.*') ? 'active' : '' }}">
                                         <i class="far fa-circle nav-icon"></i><p>Daily Voucher Directory</p>
                                     </a>
                                 </li>
+                                @endcan
                                 @if(\App\Http\Controllers\Finance\VoucherController::canAccessFinanceApprovalsForUser(auth()->user()))
                                 <li class="nav-item">
                                     <a href="{{ route('finance.daily-vouchers.approvals.index') }}" class="nav-link {{ request()->routeIs('finance.daily-vouchers.approvals.*') ? 'active' : '' }}">
@@ -234,18 +240,19 @@
                                     </a>
                                 </li>
                                 @endif
-                                @if(\App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'BD'))
+                                @if(auth()->user()?->can('finance bank-deposit view') && \App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'BD'))
                                 <li class="nav-item"><a href="{{ route('finance.voucher.transfer.workspace', ['kind' => 'deposit']) }}" class="nav-link {{ request()->routeIs('finance.voucher.transfer.workspace') && request()->route('kind') === 'deposit' ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Bank Deposit</p></a></li>
                                 @endif
-                                @if(\App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'BW'))
+                                @if(auth()->user()?->can('finance bank-withdrawal view') && \App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'BW'))
                                 <li class="nav-item"><a href="{{ route('finance.voucher.transfer.workspace', ['kind' => 'withdrawal']) }}" class="nav-link {{ request()->routeIs('finance.voucher.transfer.workspace') && request()->route('kind') === 'withdrawal' ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Bank Withdrawal</p></a></li>
                                 @endif
-                                @if(\App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'PPR'))
+                                @if(auth()->user()?->can('finance plot-receipt view') && \App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'PPR'))
                                 <li class="nav-item"><a href="{{ route('finance.voucher.plot-receipt.workspace') }}" class="nav-link {{ request()->routeIs('finance.voucher.plot-receipt.*') ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Plot Receive Payment</p></a></li>
                                 @endif
-                                @if(\App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'PP'))
+                                @if(auth()->user()?->can('finance plot-purchase view') && \App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'PP'))
                                 <li class="nav-item"><a href="{{ route('finance.voucher.plot-purchase.workspace') }}" class="nav-link {{ request()->routeIs('finance.voucher.plot-purchase.*') ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Plot Purchase Voucher</p></a></li>
                                 @endif
+                                @can('finance draft view')
                                 <li class="nav-item">
                                     <a href="{{ route('finance.voucher.draft') }}"
                                         class="nav-link {{ request()->routeIs('finance.voucher.draft') ? 'active' : '' }}">
@@ -253,6 +260,7 @@
                                         <p>Draft Voucher</p>
                                     </a>
                                 </li>
+                                @endcan
 
 
 
@@ -263,8 +271,8 @@
                                         <p>Cash Voucher</p>
                                     </a>
                                 </li> --}}
-                            @endcan
-                            @can('read jv')
+
+                            @can('finance jv view')
                                 @if(\App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'JV'))
                                 <li class="nav-item">
                                     <a href="{{ route('journal.voucher.index') }}"
@@ -275,7 +283,7 @@
                                 </li>
                                 @endif
                             @endcan
-                            @can('read jv')
+                            @can('finance sv view')
                                 @if(\App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'SV'))
                                 <li class="nav-item">
                                     <a href="{{ route('sales.voucher.index') }}"
@@ -286,7 +294,7 @@
                                 </li>
                                 @endif
                             @endcan
-                            @can('read jv')
+                            @can('finance cv view')
                                 @if(\App\Services\Finance\VoucherAvailability::enabled((int)getSelectedTown(),'CV'))
                                 <li class="nav-item">
                                     <a href="{{ route('commision.voucher.index') }}"
