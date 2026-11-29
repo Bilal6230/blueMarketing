@@ -16,7 +16,8 @@ final class PassedBankSourcePickerController extends Controller
      */
     public function index(Request $request)
     {
-        abort_unless($request->user()?->can('read voucher'), 403);
+        // The finance.action route guard already enforces the request's
+        // series-specific Create grant. Never require hidden legacy permissions.
         $project=(int)getSelectedTown();
         abort_unless($project>0 && DB::table('projects')->where('id',$project)->exists(),403);
         $input=$request->validate([
