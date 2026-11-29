@@ -12,6 +12,7 @@ class Punch extends Model
 
     protected $fillable = [
         'user_id',
+        'employee_profile_id',
         'project_id',
         'punch_in',
         'punch_out',
