@@ -71,6 +71,72 @@ final class HikvisionIsapiReader
     }
 
     /**
+     * Preview a restricted employee directory from the local device. Return
+     * only non-biometric contact fields; never include device passwords, card
+     * credentials, photos, fingerprint templates or entire raw API records.
+     */
+    public function users(AttendanceDevice $device): array
+    {
+        $target = $this->validatedTarget($device);
+        $result = [];
+        $position = 0;
+        $pageSize = 30;
+        $searchID = 'bluemarketing-'.bin2hex(random_bytes(6));
+        for ($page = 0; $page < 100; $page++) {
+            $response = Http::timeout(18)->connectTimeout(6)
+                ->withOptions([
+                    'auth' => [(string) $device->username, (string) $device->password, 'digest'],
+                    'allow_redirects' => false,
+                    'verify' => $target['scheme'] === 'http',
+                ])->acceptJson()->post(
+                    $target['base'].'/ISAPI/AccessControl/UserInfo/Search?format=json',
+                    ['UserInfoSearchCond' => [
+                        'searchID' => $searchID,
+                        'searchResultPosition' => $position,
+                        'maxResults' => $pageSize,
+                    ]]
+                );
+            if (in_array($response->status(), [301, 302, 303, 307, 308], true)) {
+                throw new RuntimeException('Hikvision user directory redirected. Check device HTTP/HTTPS port.');
+            }
+            if (!$response->successful()) {
+                throw new RuntimeException('Device employee directory request failed (HTTP '.$response->status().'). Check ISAPI user-search permissions.');
+            }
+            $body = $response->json();
+            $data = is_array($body) ? ($body['UserInfoSearch'] ?? null) : null;
+            if (!is_array($data) || !isset($data['UserInfo']) || !is_array($data['UserInfo'])) {
+                throw new RuntimeException('Device returned an unsupported employee-directory response. No ERP records were changed.');
+            }
+            $items = $data['UserInfo'];
+            foreach ($items as $person) {
+                if (!is_array($person)) {
+                    continue;
+                }
+                $id = trim((string) ($person['employeeNo'] ?? ''));
+                if ($id === '') {
+                    continue;
+                }
+                $result[$id] = [
+                    'device_user_id' => $id,
+                    'name' => mb_substr(trim((string) ($person['name'] ?? '')), 0, 150),
+                    'user_type' => mb_substr((string) ($person['userType'] ?? ''), 0, 40),
+                    'phone' => mb_substr((string) ($person['phoneNo'] ?? $person['phone'] ?? ''), 0, 50),
+                    'email' => mb_substr((string) ($person['email'] ?? ''), 0, 150),
+                ];
+            }
+            $count = count($items);
+            $position += $count;
+            $total = max(0, (int) ($data['totalMatches'] ?? 0));
+            $status = strtoupper((string) ($data['responseStatusStrg'] ?? ''));
+            if ($count === 0 || ($total > 0 && $position >= $total)
+                || ($count < $pageSize && $status !== 'MORE')) {
+                return array_values($result);
+            }
+        }
+        throw new RuntimeException('Device user directory exceeds the 3000-record safety limit. Use a narrower export.');
+    }
+
+    /**
      * Read a bounded, paged event window from an explicitly registered LAN terminal.
      * No biometric images, templates, or passwords are returned or stored.
      */
