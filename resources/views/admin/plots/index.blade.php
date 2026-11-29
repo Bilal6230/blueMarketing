@@ -74,6 +74,9 @@
                             {{-- Keep actions outside the replaceable placeholder. Old cached
                                  toolbar scripts must never delete an authorized Add button. --}}
                             <div class="bm-plot-toolbar-actions">
+                                <a href="{{ route('project.plot.map') }}" class="btn btn-sm btn-outline-primary">
+                                    <i class="fas fa-map-marked-alt mr-1"></i> Interactive Plot Map
+                                </a>
                                 @can('create plot')
                                 <a href="#" class="btn btn-sm btn-success btn-add-plot" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static" data-keyboard="false"><i class="fas fa-plus"></i> Add</a>
                                 @endcan
