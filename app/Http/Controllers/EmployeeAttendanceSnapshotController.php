@@ -149,6 +149,100 @@ final class EmployeeAttendanceSnapshotController extends Controller
             ->with('success', $created.' attendance day(s) added. Existing snapshots were preserved; missing workdays need review.');
     }
 
+    /**
+     * Reconcile newly imported device punches into existing, still-unreviewed
+     * snapshots. Never change a manually reviewed status or overwrite reviewed
+     * punch times. Every source update is audited.
+     */
+    public function refreshUnreviewed(Request $request)
+    {
+        abort_unless($request->user()->can('create attendance')
+            && $request->user()->can('update attendance'), 403);
+        $this->requireSchema();
+        $projectId = $this->projectId();
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m']]);
+        $start = CarbonImmutable::createFromFormat('!Y-m-d', $data['month'].'-01');
+        abort_if($start->startOfMonth()->gt(now()->startOfMonth()), 422,
+            'Future attendance periods are not available.');
+        $end = $start->endOfMonth()->min(now()->endOfDay());
+
+        $updated = DB::transaction(function () use ($projectId, $start, $end, $request): int {
+            DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
+
+            $records = EmployeeAttendanceRecord::query()
+                ->where('project_id', $projectId)
+                ->where('status', 'unreviewed')
+                ->whereNull('reviewed_at')
+                ->whereBetween('work_date', [$start->toDateString(), $end->toDateString()])
+                ->orderBy('id')->lockForUpdate()->get();
+            if ($records->isEmpty()) return 0;
+            $profileIds = $records->pluck('employee_profile_id')->unique()->all();
+            $profiles = EmployeeProfile::query()->where('project_id', $projectId)
+                ->whereIn('id', $profileIds)->get(['id','user_id'])->keyBy('id');
+            $punches = Punch::query()->where('project_id', $projectId)
+                ->whereBetween('punch_in', [$start->startOfDay()->toDateTimeString(), $end->endOfDay()->toDateTimeString()])
+                ->where(function ($query) use ($profileIds, $profiles) {
+                    $query->whereIn('employee_profile_id', $profileIds);
+                    $legacyIds = $profiles->pluck('user_id')->filter()->unique()->all();
+                    if ($legacyIds) {
+                        $query->orWhere(function ($legacy) use ($legacyIds) {
+                            $legacy->whereNull('employee_profile_id')->whereIn('user_id', $legacyIds);
+                        });
+                    }
+                })
+                ->orderBy('punch_in')->get(['id','employee_profile_id','user_id','punch_in','punch_out']);
+            $byProfile = $punches->filter(fn ($punch) => $punch->employee_profile_id !== null)
+                ->groupBy(fn ($punch) => (int)$punch->employee_profile_id.'|'.CarbonImmutable::parse($punch->punch_in)->toDateString());
+            $byLegacy = $punches->filter(fn ($punch) => $punch->employee_profile_id === null)
+                ->groupBy(fn ($punch) => (int)$punch->user_id.'|'.CarbonImmutable::parse($punch->punch_in)->toDateString());
+
+            $count = 0;
+            foreach ($records as $record) {
+                $profile = $profiles->get($record->employee_profile_id);
+                if (!$profile) continue;
+                $date = $record->work_date->toDateString();
+                $events = $byProfile->get($record->employee_profile_id.'|'.$date, collect());
+                if ($profile->user_id) {
+                    $events = $events->concat($byLegacy->get($profile->user_id.'|'.$date, collect()));
+                }
+                if ($events->isEmpty()) continue;
+                $in = $events->pluck('punch_in')->filter()->map(fn ($time) => CarbonImmutable::parse($time))
+                    ->min()?->toDateTimeString();
+                $out = $events->pluck('punch_out')->filter()->map(fn ($time) => CarbonImmutable::parse($time))
+                    ->max()?->toDateTimeString();
+                $sourceIds = $events->pluck('id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+                $before = [
+                    'punch_in' => $record->punch_in?->toDateTimeString(),
+                    'punch_out' => $record->punch_out?->toDateTimeString(),
+                    'source_punch_ids' => $record->source_punch_ids ?? [],
+                ];
+                if ($before['punch_in'] === $in && $before['punch_out'] === $out
+                    && collect($before['source_punch_ids'])->sort()->values()->all() === $sourceIds) continue;
+                $record->punch_in = $in;
+                $record->punch_out = $out;
+                $record->source_punch_ids = $sourceIds;
+                $record->save();
+                DB::table('employee_attendance_audits')->insert([
+                    'project_id' => $projectId,
+                    'employee_attendance_record_id' => $record->id,
+                    'action' => 'unreviewed_source_refreshed',
+                    'old_values' => json_encode($before, JSON_THROW_ON_ERROR),
+                    'new_values' => json_encode([
+                        'punch_in' => $in, 'punch_out' => $out,
+                        'source_punch_ids' => $sourceIds,
+                    ], JSON_THROW_ON_ERROR),
+                    'reason' => 'Explicit refresh from imported punches; status remains unreviewed',
+                    'actor_id' => $request->user()->id, 'created_at' => now(),
+                ]);
+                $count++;
+            }
+            return $count;
+        }, 3);
+
+        return redirect()->route('employee-attendance.index', ['month' => $data['month']])
+            ->with('success', $updated.' unreviewed attendance day(s) refreshed from imported punches. Reviewed records were not changed.');
+    }
+
     public function review(Request $request, int $recordId)
     {
         abort_unless(auth()->user()->can('update attendance'), 403);
