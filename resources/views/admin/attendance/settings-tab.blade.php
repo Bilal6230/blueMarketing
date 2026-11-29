@@ -148,7 +148,7 @@
                 <form id="as-mapping-form" method="POST" action="{{ route('attendance.mapping.save') }}" data-ajax="off">
                     @csrf
                     <input type="hidden" name="device_id" value="">
-                    <div class="as-note mb-2">This list comes from Staff &amp; Employees of the selected project, not ERP login users. <a href="{{ route('staff.index') }}">Manage staff records</a> before mapping. Verify machine identities carefully.</div>
+                    <div class="as-note mb-2">This list comes from Staff &amp; Employees of the selected project, not ERP login users. @can('read employee')<a href="{{ route('staff.index') }}">Manage staff records</a>@endcan Verify machine identities carefully.</div>
                     <div class="as-mapping-grid">
                         <div><label>Staff Employee</label><select name="employee_profile_id" class="form-control" required disabled><option value="">Select staff employee</option>@foreach($attendanceEmployees as $employee)<option value="{{ $employee->id }}">{{ $employee->displayName() }} ({{ $employee->employee_code }})</option>@endforeach</select></div>
                         <div><label>Device user ID</label><input name="device_user_id" class="form-control" maxlength="100" required disabled placeholder="e.g. 1205"></div>
