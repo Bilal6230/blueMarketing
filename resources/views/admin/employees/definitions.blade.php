@@ -89,17 +89,17 @@ $(function(){
   createUrl=@json(route('employee-definitions.store')),
   updateUrl=@json(route('employee-definitions.update',['definitionId'=>987654321]));
  function openDefinition(item){
-   var edit=!!item;
+   var edit=!!(item&&item.id);
    $form[0].reset();
    $form.attr('action',edit?updateUrl.replace('987654321',item.id):createUrl);
    $form.find('input[name="_method"]').remove();
    if(edit)$form.append($('<input>',{type:'hidden',name:'_method',value:'PUT'}));
-   $('#definition-kind').val(edit?item.kind:item?.kind||'');
+   $('#definition-kind').val(item?.kind||'');
    $('#definition-name').val(edit?item.name:'');
    $('#definition-edit-fields').toggleClass('d-none',!edit);
    $('#definition-status,#definition-reason').prop('disabled',!edit);
    $('#definition-reason').prop('required',edit);
-   $form.find('input[disabled][readonly]').val(edit?item.code:'Generated automatically on Save');
+   $form.find('input[readonly][disabled]').val(edit?item.code:'Generated automatically on Save');
    $('#definitionEditorTitle').text(edit?'Edit '+item.code:'Add '+(item?.title||'Definition'));
    $modal.modal('show');
  }
