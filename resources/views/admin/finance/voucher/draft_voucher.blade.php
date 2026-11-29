@@ -43,7 +43,7 @@
                                 <div class="mb-3 d-flex align-items-center justify-content-between">
                                     <h5 class="text-lg font-semibold">Draft Voucher List</h5>
                                 </div>
-                                @can('read voucher')
+                                @can('finance draft view')
                                     <div class="col-12 mb-4">
                                         <div class="custom_card h-100 shadow-sm">
                                             <div class="card-body">
@@ -155,7 +155,7 @@
                                                                 <th>Detail</th>
                                                                 <th>Amount</th>
                                                                 <th>Type</th>
-                                                                @canany(['update voucher', 'delete voucher'])
+                                                                @canany(['finance draft edit', 'finance draft delete'])
                                                                     <th>Action</th>
                                                                 @endcanany
                                                             </tr>
@@ -182,17 +182,17 @@
                                                                             <span class="badge bg-secondary">Other</span>
                                                                         @endif
                                                                     </td>
-                                                                    @canany(['update voucher', 'delete voucher'])
+                                                                    @canany(['finance draft edit', 'finance draft delete'])
                                                                         <td>
                                                                             <div class="btn-group">
-                                                                                @can('update voucher')
+                                                                                @can('finance draft edit')
                                                                                     <button class="btn btn-sm btn-info btn-edit"
                                                                                         vocherType="{{ $i->type }}"
                                                                                         data-id="{{ $i->id }}">
                                                                                         <i class="fas fa-pencil-alt"></i>
                                                                                     </button>
                                                                                 @endcan
-                                                                                @can('delete voucher')
+                                                                                @can('finance draft delete')
                                                                                     <button class="btn btn-sm btn-danger btn-delete"
                                                                                         data-id="{{ $i->id }}">
                                                                                         <i class="fas fa-trash"></i>
