@@ -292,16 +292,9 @@ class AttendanceController extends Controller
                     $skipped[$machineId] = 'Same name exists; link to existing staff manually';
                     continue;
                 }
-                $slug = preg_replace('/[^A-Z0-9_-]/','',strtoupper($machineId));
-                if ($slug === '') {
-                    $skipped[$machineId] = 'Invalid machine ID';
-                    continue;
-                }
-                $code = mb_substr('HK'.$device->id.'-'.$slug,0,40);
-                if (EmployeeProfile::where('project_id',$projectId)->where('employee_code',$code)->exists()) {
-                    $skipped[$machineId] = 'Employee code already exists';
-                    continue;
-                }
+                // The same project-locked Staff Master sequence is used for
+                // both manual staff creation and explicitly selected device imports.
+                $code = \App\Support\Employees\ProjectEmployeeCode::nextStaff($projectId);
                 $email = $machine['email'] ?? '';
                 $person = EmployeeProfile::create([
                     'project_id'=>$projectId, 'user_id'=>null,
