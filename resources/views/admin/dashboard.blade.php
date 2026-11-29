@@ -440,9 +440,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  <section class="bm-panel bm-module-panel bm-activity-panel">
   <div class="bm-panel-heading"><h5>Activity Notifications</h5><span>Action required</span></div>
   <div class="bm-panel-body bm-module-metrics">
-   @can('read voucher')
+   @if(\App\Http\Controllers\Finance\VoucherController::canAccessFinanceApprovalsForUser(auth()->user()))
    <a class="bm-module-metric" href="{{ route('approvals.finance.index') }}"><strong>{{ $approval_metrics['total'] }}</strong><span>Pending Approvals</span></a>
-   @endcan
+   @endif
    <a class="bm-module-metric" href="{{ route('report.lead.index') }}"><strong>{{ $pending_overdue_followups }}</strong><span>Pending + Overdue CRM</span></a>
    <a class="bm-module-metric" href="{{ route('employee-tasks.index',['status'=>'overdue']) }}"><strong>{{ $task_metrics['metrics']['overdue'] }}</strong><span>Overdue Tasks</span></a>
    <a class="bm-module-metric" href="{{ route('employee-tasks.index',['status'=>'rework']) }}"><strong>{{ $task_metrics['metrics']['rework'] }}</strong><span>Tasks Requiring Rework</span></a>
