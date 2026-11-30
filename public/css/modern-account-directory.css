@@ -1,5 +1,5 @@
 /* Shared Main / Party / Joint Account directory visual contract. No finance posting changes. */
-.bm-modern-accounts{--fvd-accent:#2563eb;--fvd-pop-accent:#2563eb;--voucher-accent:#2563eb;height:calc(100dvh - 171px)!important;max-height:calc(100dvh - 171px)!important;min-height:0!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;padding:14px 16px 10px!important;color:#253c56}
+.bm-modern-accounts{--fvd-accent:#2563eb;--fvd-pop-accent:#2563eb;--voucher-accent:#2563eb;height:calc(100dvh - 171px)!important;max-height:calc(100dvh - 171px)!important;min-height:0!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;padding:10px 0 10px!important;color:#253c56}
 .bm-modern-accounts .content-header{flex:0 0 auto;padding:0!important;margin:0 0 12px!important}
 .bm-modern-accounts .content-header h1{font-size:19px!important;font-weight:750;color:#173a75}
 .bm-modern-accounts .content{flex:1 1 auto!important;min-height:0;display:flex;flex-direction:column}
@@ -52,7 +52,7 @@
 .bm-modern-accounts .bm-account-creation-form .input-group-prepend+.form-control{width:1%!important;flex:1 1 0%!important}
 .bm-modern-accounts .bm-account-creation-form .input-group-prepend{display:flex}
 .bm-modern-accounts .bm-account-creation-form form>.mt-3{padding:0 4px 14px}
-@media(max-width:767px){.bm-modern-accounts{padding:10px 8px!important;height:calc(100dvh - 145px)!important;max-height:calc(100dvh - 145px)!important}.bm-modern-accounts .bm-account-table-wrap{overflow:auto!important}}
+@media(max-width:767px){.bm-modern-accounts{padding:10px 0!important;height:calc(100dvh - 145px)!important;max-height:calc(100dvh - 145px)!important}.bm-modern-accounts .bm-account-table-wrap{overflow:auto!important}}
 
 /* Legacy edit/delete modals live in the layout-level modal section, outside the page wrapper. */
 .bm-account-finance-modal .modal-dialog{max-width:710px;width:calc(100% - 32px);margin:24px auto}
