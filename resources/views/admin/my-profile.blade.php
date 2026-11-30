@@ -30,7 +30,7 @@
   <div class="profile-workspace">
    <header class="profile-head">
     @if($user->avatar)
-     <img id="my-profile-header-avatar" class="profile-photo" src="{{ asset('storage/'.ltrim($user->avatar,'/')) }}" alt="Your profile picture">
+     <img id="my-profile-header-avatar" class="profile-photo" src="{{ route('my-profile.avatar') }}" alt="Your profile picture">
     @else
      <span id="my-profile-header-placeholder" class="profile-photo profile-placeholder"><i class="fas fa-user"></i></span>
     @endif
@@ -44,7 +44,7 @@
      <div><label for="my-profile-phone">Phone *</label><input id="my-profile-phone" type="tel" class="form-control" name="phone_number" value="{{ $user->phone_number }}" maxlength="30" required autocomplete="tel"><div class="profile-error" data-error-for="phone_number"></div></div>
      <div><label>Email (read-only)</label><input type="email" class="form-control" value="{{ $user->email }}" disabled><small class="profile-help">Email, roles, project and account permissions cannot be changed here.</small></div>
      <div class="full"><label for="my-profile-avatar">Profile Image</label><div class="profile-image-box">
-      <img id="my-profile-image-preview" class="profile-preview" src="{{ $user->avatar ? asset('storage/'.ltrim($user->avatar,'/')) : asset('images/default-avatar.png') }}" alt="Profile image preview">
+      <img id="my-profile-image-preview" class="profile-preview" src="{{ $user->avatar ? route('my-profile.avatar') : asset('images/default-avatar.png') }}" alt="Profile image preview">
       <div><input type="file" id="my-profile-avatar" class="form-control-file" name="avatar" accept="image/jpeg,image/png,image/webp"><small class="profile-help">JPG, PNG or WebP, up to 2 MB. Leave empty to keep the existing picture.</small><div class="profile-error" data-error-for="avatar"></div></div>
      </div></div>
      <div class="profile-section"><h5>Change Password (optional)</h5><small class="profile-help">Leave these fields blank to keep your current password.</small></div>
