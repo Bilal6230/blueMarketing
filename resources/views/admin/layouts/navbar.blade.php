@@ -33,19 +33,6 @@
     <!-- Right navbar links -->
     <ul class="navbar-nav ml-auto">
         <li class="nav-item">
-                @php
-                    $id = getSelectedTown();
-                @endphp
-                <select id="actionDropdown" class="form-control" aria-label="Selected project" style="max-width:min(260px,34vw)">
-                    @foreach (getProjects() as $v)
-                        <option value="{{ $v->id }}" {{ $id == $v->id ? 'selected' : '' }}>{{ $v->project }}
-                        </option>
-                    @endforeach
-                </select>
-            </li>
-        @endcanany
-
-        <li class="nav-item">
             <a class="nav-link" id="btntheme" role="button">
                 <i id="icontheme" class="fas fa-sun"></i>
             </a>
