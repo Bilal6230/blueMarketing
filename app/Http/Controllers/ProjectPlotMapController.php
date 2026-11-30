@@ -268,7 +268,7 @@ final class ProjectPlotMapController extends Controller
         DB::transaction(function () use ($project, $plot, $points) {
             Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
             $others = Plot::query()->where('project_id', $project->id)
-                ->whereKeyNot($plot->id)->whereNotNull('map_polygon')
+                ->where('id', '!=', $plot->id)->whereNotNull('map_polygon')
                 ->get(['id','name','map_polygon']);
             foreach ($others as $other) {
                 $existing=$other->map_polygon;
