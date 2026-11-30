@@ -64,6 +64,7 @@
     <link rel="stylesheet" href="{{ asset('css/blue-design-system.css') }}?v=4">
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-compact.css') }}?v=1">
     <link rel="stylesheet" href="{{ asset('css/blue-action-menu.css') }}?v=2">
+    <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=1">
     {{-- Critical first-frame table rules MUST arrive in HEAD before initial HTML is painted. --}}
     <style>
       .bm-voucher-directory .bm-voucher-initial-pending {position:relative!important;min-height:420px!important}
@@ -183,7 +184,7 @@
     </style>
 </head>
 
-<body class="control-sidebar-slide-open sidebar-mini sidebar-collapse layout-fixed layout-navbar-fixed">
+<body class="control-sidebar-slide-open sidebar-mini sidebar-collapse layout-fixed layout-navbar-fixed bm-capsule-shell">
     @php
         if (!$errors->isEmpty()) {
             alert()
@@ -201,6 +202,20 @@
 
         <!-- Main Sidebar Container -->
         @include('admin.layouts.sidebar')
+        {{-- Floating capsule is a presentation of the authorized sidebar,
+             not a second menu with duplicate permission rules. --}}
+        <aside id="bm-capsule-flyout" class="bm-capsule-flyout" aria-label="Module navigation" aria-hidden="true">
+            <div class="bm-capsule-cap">
+                <span id="bm-capsule-symbol" class="bm-capsule-symbol"></span>
+                <div>
+                    <div id="bm-capsule-title" class="bm-capsule-title"></div>
+                    <div class="bm-capsule-caption">ERP navigation</div>
+                </div>
+                <span id="bm-capsule-pin" class="bm-capsule-pin">Hover preview</span>
+            </div>
+            <nav id="bm-capsule-items" class="bm-capsule-items" aria-label="Module links"></nav>
+        </aside>
+
 
         <!-- Content Wrapper. Contains page content -->
         <div class="main-content page-content">
@@ -289,6 +304,7 @@
     @unless($embeddedVoucher ?? false)
         <!-- AdminLTE App -->
         <script src="{{ asset('template/admin/dist/js/adminlte.js') }}"></script>
+        <script defer src="{{ asset('js/bm-capsule-navigation.js') }}?v=1"></script>
 
         <!-- AdminLTE dashboard demo (This is only for demo purposes) -->
         <script src="{{ asset('template/admin/dist/js/pages/dashboard2.js') }}"></script>
