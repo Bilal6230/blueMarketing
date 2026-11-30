@@ -2,12 +2,15 @@
     <!-- Left navbar links -->
     <ul class="navbar-nav">
         <li class="nav-item">
-            <a class="nav-link" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a>
+            <a class="nav-link" href="{{ route('dashboard') }}" role="button" aria-label="Go to Dashboard" title="Dashboard"><i class="fas fa-home"></i></a>
         </li>
         <li class="nav-item d-none d-sm-inline-block">
             <a href="{{ route('dashboard') }}" class="nav-link">{{ Setting::getValue('app_name') }}</a>
         </li>
     </ul>
+
+    {{-- Menu categories are constructed from the existing permission-filtered sidebar. --}}
+    <div id="bm-capsule-tabs" class="bm-capsule-tabs" role="toolbar" aria-label="ERP module navigation"></div>
 
     <!-- Right navbar links -->
     <ul class="navbar-nav ml-auto">
