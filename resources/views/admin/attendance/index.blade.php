@@ -21,8 +21,8 @@
 .attendance-page .at-toolrow select{width:auto;min-width:75px;height:32px;border:1px solid #bbcbdc;border-radius:5px;font-size:13px;background:#fff;margin:0 5px}
 .attendance-page .at-toolrow .at-range{font-size:12px;color:#63798c;font-weight:600}
 .attendance-page .at-machine-sync{display:flex;align-items:end;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
-.attendance-page .at-machine-sync label{font-size:11px;font-weight:700;color:#254561;white-space:nowrap;margin:0}
-.attendance-page .at-machine-sync label input{height:31px;width:127px;margin:2px 0 0;font-size:12px}
+.attendance-page .at-machine-sync label{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#254561;white-space:nowrap;margin:0}
+.attendance-page .at-machine-sync label input{height:31px;width:127px;margin:0;font-size:12px}
 .attendance-page .at-machine-sync #at-machine-device{height:32px;max-width:140px;min-width:116px;font-size:12px;margin:0}
 .attendance-page .at-machine-sync .btn{height:32px;padding:4px 7px;font-size:11px;font-weight:650;white-space:nowrap}
 @media(max-width:1350px){.attendance-page .at-toolrow{align-items:flex-start}.attendance-page .at-machine-sync{flex:1}}
