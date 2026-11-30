@@ -32,14 +32,27 @@ final class AttendancePushController extends Controller
         }
 
         // Deliberately bounded intake; no decoding of unverified vendor event data.
+        $type = strtolower((string) $request->header('Content-Type', ''));
+        if (!preg_match('~^(application/json|text/json|application/xml|text/xml|text/plain|application/octet-stream|multipart/form-data)(?:;|$)~', $type)) {
+            return response()->json(['message' => 'Unsupported payload format'], 415);
+        }
+        if ((int) $request->server('CONTENT_LENGTH', 0) > 65536) {
+            return response()->json(['message' => 'Unsupported payload size'], 413);
+        }
         $raw = (string) $request->getContent();
+        if (str_starts_with($type, 'multipart/form-data')) {
+            // PHP may consume multipart bodies before Laravel reads raw input.
+            // Capture only the textual Hikvision event part; discard photos/files.
+            $event = $request->input('event_log') ?? $request->input('event')
+                ?? $request->input('EventNotificationAlert');
+            if (!is_string($event) || trim($event) === '') {
+                return response()->json(['message' => 'Multipart event text was not found'], 422);
+            }
+            $raw = $event;
+        }
         $length = strlen($raw);
         if ($length === 0 || $length > 65536) {
             return response()->json(['message' => 'Unsupported payload size'], 413);
-        }
-        $type = strtolower((string) $request->header('Content-Type', ''));
-        if (!preg_match('~^(application/json|application/xml|text/xml|text/plain|application/octet-stream)(?:;|$)~', $type)) {
-            return response()->json(['message' => 'Unsupported payload format'], 415);
         }
 
         $fingerprint = hash('sha256', $raw);
