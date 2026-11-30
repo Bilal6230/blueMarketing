@@ -366,7 +366,7 @@ $(function(){
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
                 <div class="modal-body">
                     <p class="text-muted small">Five global default types are available in every project. Custom types belong only to the selected project.</p>
-                    @can('create accounting')
+                    @canany(['create accounting','update accounting'])
                     <form id="bm-type-form" class="border rounded p-3 mb-3" data-ajax="off">
                         <div class="font-weight-bold mb-2" id="bm-type-form-title">Add Project Type</div>
                         <input type="hidden" name="id" value="">
