@@ -27,6 +27,16 @@ use Illuminate\Validation\ValidationException;
 
 class AccountingController extends Controller
 {
+    private function accountTypeProjectId(): int
+    {
+        $id = (int) getSelectedTown();
+        abort_unless($id > 0, 400, 'Select a project first.');
+        if (!Auth::user()->hasRole('superadmin')) {
+            abort_unless((int) Auth::user()->project_id === $id, 403);
+        }
+        return $id;
+    }
+
 
 
     public function index(Request $request)
@@ -264,7 +274,7 @@ class AccountingController extends Controller
         $x['role'] = Role::get();
         $x['users'] = User::get();
         $x['power'] = $power;
-        $projectId = (int) getSelectedTown();
+        $projectId = $this->accountTypeProjectId();
         abort_unless($projectId > 0, 400, 'Select a project first.');
         $x['accountTypes'] = AccountType::query()
             ->where('status', 1)->where('name', '!=', 'Please Update')
@@ -285,7 +295,7 @@ class AccountingController extends Controller
             'name' => ['required', 'string', 'max:25'],
             'is_active' => ['required', 'boolean'],
             'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
-                $projectId=(int)getSelectedTown();
+                $projectId=$this->accountTypeProjectId();
                 $query->where('status',1)->where('name','!=','Please Update')
                     ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId));
             })],
@@ -300,7 +310,7 @@ class AccountingController extends Controller
 
         try {
             DB::beginTransaction();
-            $projectId=(int)getSelectedTown();
+            $projectId=$this->accountTypeProjectId();
             abort_unless($projectId > 0,400,'Select a project first.');
             $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
             $type=$chosenType ? AccountType::findOrFail($chosenType) : null;
@@ -328,7 +338,6 @@ class AccountingController extends Controller
                 report($th);
                 return response()->json(['message' => 'Account could not be created. Please try again.'], 422);
             }
-            DB::rollback();
             Alert::error('Notification', 'Data <b>' . $th->getMessage())->toToast()->toHtml();
         }
         return back();
@@ -337,7 +346,7 @@ class AccountingController extends Controller
     public function head_show(Request $request)
     {
         $data_list = HeadAccounting::where(['id' => $request->id])->firstOrFail();
-        $projectId = (int)getSelectedTown();
+        $projectId = $this->accountTypeProjectId();
         $override = DB::table('project_head_account_types')
             ->where('project_id',$projectId)->where('head_accounting_id',$data_list->id)->first();
         $data_list->acct_type = $override ? $override->account_type_id : $data_list->acct_type;
@@ -354,7 +363,7 @@ class AccountingController extends Controller
             'id' => ['required', 'integer', 'exists:head_accountings,id'],
             'name' => ['required', 'string', 'max:25'],
             'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
-                $projectId=(int)getSelectedTown();
+                $projectId=$this->accountTypeProjectId();
                 $query->where('status',1)->where('name','!=','Please Update')
                     ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId));
             })],
@@ -381,7 +390,7 @@ class AccountingController extends Controller
                 ])->validate();
             }
 
-            $projectId=(int)getSelectedTown();
+            $projectId=$this->accountTypeProjectId();
             abort_unless($projectId>0,400,'Select a project first.');
             $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
             $result->update([
