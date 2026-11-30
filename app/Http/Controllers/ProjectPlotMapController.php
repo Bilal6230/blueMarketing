@@ -35,7 +35,7 @@ final class ProjectPlotMapController extends Controller
         abort_unless(is_string($path) && str_starts_with($path, 'project-master-maps/')
             && Storage::disk('local')->exists($path), 404);
         $mime = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
-            'png' => 'image/png', 'jpg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp',
+            'png' => 'image/png', 'jpg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'svg' => 'image/svg+xml',
             default => null,
         };
         abort_unless($mime, 404);
@@ -44,7 +44,65 @@ final class ProjectPlotMapController extends Controller
             'Content-Disposition' => 'inline',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
         ]);
+    }
+
+    /**
+     * Read click-selectable, closed M/L/Z paths from the approved vector plan.
+     * Other paths remain visible in the background; they can be tagged manually.
+     */
+    public function shapes()
+    {
+        $project = $this->project();
+        $path = $project->master_map_path;
+        if (!$path || strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'svg') {
+            return response()->json(['shapes' => []]);
+        }
+        abort_unless(Storage::disk('local')->exists($path), 404);
+        $doc = new \\DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        try {
+            abort_unless($doc->loadXML(Storage::disk('local')->get($path), LIBXML_NONET), 422);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+        $viewbox = preg_split('/[\\s,]+/', trim($doc->documentElement->getAttribute('viewBox')));
+        abort_unless(count($viewbox) === 4 && (float)$viewbox[2] > 0 && (float)$viewbox[3] > 0, 422);
+        [$x0,$y0,$w,$h] = array_map('floatval',$viewbox);
+        $shapes = [];
+        foreach ($doc->getElementsByTagName('path') as $node) {
+            $d = trim($node->getAttribute('d'));
+            // A single straight-sided closed path, not decorative text or curves.
+            if (!preg_match('/^[\\s,0-9+\\-.eEMLlZz]+$/', $d) || !preg_match('/[zZ]\\s*$/',$d)) continue;
+            preg_match_all('/[MLmlZz]|[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?/', $d, $tokens);
+            $command = null; $points = []; $cx=0.0; $cy=0.0;
+            $parts=$tokens[0];
+            for ($i=0;$i<count($parts);) {
+                $value=$parts[$i];
+                if (preg_match('/^[MLmlZz]$/',$value)) { $command=$value; $i++; if ($value==='Z'||$value==='z') break; continue; }
+                if ($command === null || $i+1>=count($parts)) { $points=[]; break; }
+                $px=(float)$parts[$i++];$py=(float)$parts[$i++];
+                if (ctype_lower($command)) { $px+=$cx; $py+=$cy; }
+                $cx=$px;$cy=$py;
+                $points[]=[round(($px-$x0)*1000/$w,3),round(($py-$y0)*1000/$h,3)];
+                if ($command==='M') $command='L';
+                if ($command==='m') $command='l';
+            }
+            if (count($points)>3 && $points[0]===$points[count($points)-1]) array_pop($points);
+            if (count($points)<3 || count($points)>40) continue;
+            $area=0;
+            foreach ($points as $i=>$point) {
+                $next=$points[($i+1)%count($points)];
+                $area+=$point[0]*$next[1]-$next[0]*$point[1];
+            }
+            if (abs($area)<0.5) continue;
+            if (collect($points)->flatten()->contains(fn($v)=>$v<0||$v>1000)) continue;
+            $shapes[]=['id'=>'shape-'.count($shapes),'points'=>$points];
+            if(count($shapes)>=5000)break;
+        }
+        return response()->json(['shapes'=>$shapes])->header('Cache-Control','private, no-store');
     }
 
     public function data()
@@ -95,20 +153,50 @@ final class ProjectPlotMapController extends Controller
     {
         $project = $this->project();
         $data = $request->validate([
-            // Original DWG/DXF/PDF remains offline input; only safe raster map
-            // assets are accepted until the planner-provided file is reviewed.
-            'master_plan' => ['required','file','max:20480','mimes:png,jpg,jpeg,webp'],
+            'master_plan' => ['required','file','max:20480','mimes:png,jpg,jpeg,webp,svg,xml'],
         ]);
         $file = $data['master_plan'];
-        $image = @getimagesize($file->getRealPath());
-        abort_unless(is_array($image) && $image[0] > 0 && $image[1] > 0
-            && $image[0] <= 20000 && $image[1] <= 20000, 422, 'Invalid plan image.');
-        $mime = $image['mime'] ?? '';
-        $extension = match ($mime) {
-            'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp',
-            default => null,
-        };
-        abort_unless($extension, 422, 'Unsupported image format.');
+        $raw = file_get_contents($file->getRealPath());
+        $isSvg = preg_match('/^\\s*(?:<\\?xml[^>]*>\\s*)?<svg\\b/i', $raw) === 1;
+        if ($isSvg) {
+            // SVG is served only as an image, never embedded as executable markup.
+            // Reject active content, remote refs, foreign objects and XML entities.
+            abort_if(preg_match('/<!DOCTYPE|<!ENTITY|<script\\b|<foreignObject\\b|<iframe\\b|<image\\b|<use\\b|<animate|<set\\b|<a\\b|<textPath\\b|on[a-z]+\\s*=|javascript:|data:|url\\s*\\(|@import|expression\\s*\\(|<\\?xml-stylesheet/i', $raw), 422, 'SVG contains unsupported active or external content.');
+            $doc = new \\DOMDocument();
+            $previous = libxml_use_internal_errors(true);
+            try {
+                abort_unless($doc->loadXML($raw, LIBXML_NONET), 422, 'Invalid SVG document.');
+            } finally {
+                libxml_clear_errors();
+                libxml_use_internal_errors($previous);
+            }
+            abort_unless($doc->documentElement?->localName === 'svg'
+                && $doc->documentElement?->namespaceURI === 'http://www.w3.org/2000/svg', 422, 'Invalid SVG root.');
+            $allowed = ['svg','g','path','rect','line','polyline','polygon','circle','ellipse','defs','style','title','desc'];
+            $nodes = $doc->getElementsByTagName('*');
+            abort_if($nodes->length > 20000, 422, 'SVG is too complex.');
+            foreach ($nodes as $node) {
+                abort_unless($node->namespaceURI === 'http://www.w3.org/2000/svg'
+                    && in_array($node->localName, $allowed, true), 422, 'SVG contains unsupported elements.');
+                foreach ($node->attributes as $attr) {
+                    abort_if(str_starts_with(strtolower($attr->name),'on')
+                        || preg_match('/href|url\\s*\\(|javascript:|data:|@import|expression\\s*\\(/i',$attr->name.' '.$attr->value),422,'SVG contains unsafe attributes.');
+                }
+            }
+            $vb = preg_split('/[\\s,]+/', trim($doc->documentElement->getAttribute('viewBox')));
+            abort_unless(count($vb) === 4 && (float)$vb[2] > 0 && (float)$vb[3] > 0, 422, 'SVG requires a valid viewBox.');
+            $extension = 'svg';
+        } else {
+            $image = @getimagesize($file->getRealPath());
+            abort_unless(is_array($image) && $image[0] > 0 && $image[1] > 0
+                && $image[0] <= 20000 && $image[1] <= 20000, 422, 'Invalid plan image.');
+            $mime = $image['mime'] ?? '';
+            $extension = match ($mime) {
+                'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp',
+                default => null,
+            };
+            abort_unless($extension, 422, 'Unsupported image format.');
+        }
         $path = $file->storeAs('project-master-maps/'.$project->id,
             bin2hex(random_bytes(16)).'.'.$extension, 'local');
         abort_unless(is_string($path) && $path !== '', 500, 'Failed to store the master plan.');
