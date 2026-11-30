@@ -48,6 +48,26 @@ final class MyProfileSelfServiceContractTest extends TestCase
         $this->assertStringNotContainsString('$user->role =', $controller);
     }
 
+    public function test_hosting_profile_avatars_do_not_depend_on_public_storage_symlinks(): void
+    {
+        $routes = file_get_contents(base_path('routes/web.php'));
+        $controller = $this->controller();
+        $profile = file_get_contents(resource_path('views/admin/my-profile.blade.php'));
+        $navbar = file_get_contents(resource_path('views/admin/layouts/navbar.blade.php'));
+
+        $this->assertStringContainsString("Route::get('my-profile/avatar'", $routes);
+        $this->assertStringContainsString("->name('my-profile.avatar')", $routes);
+        $this->assertStringContainsString("public function avatar(Request \\$request)", $controller);
+        $this->assertStringContainsString("Storage::disk('public')->response", $controller);
+        $this->assertStringContainsString("'Cache-Control' => 'private, no-store, max-age=0'", $controller);
+        $this->assertStringContainsString("Storage::disk('public')->exists(\\$newAvatar)", $controller);
+        $this->assertStringContainsString('Image upload failed on server storage.', $controller);
+        $this->assertStringContainsString("route('my-profile.avatar')", $profile);
+        $this->assertStringContainsString("route('my-profile.avatar')", $navbar);
+        $this->assertStringNotContainsString("asset('storage/'.ltrim", $profile);
+        $this->assertStringNotContainsString("asset('storage/'.ltrim", $navbar);
+    }
+
     public function test_ui_uses_ajax_upload_without_global_form_interceptor_or_page_refresh(): void
     {
         $view = file_get_contents(resource_path('views/admin/my-profile.blade.php'));
