@@ -60,5 +60,13 @@ final class AttendanceAjaxFilterRegressionContractTest extends TestCase
         self::assertStringNotContainsString('Attendance Records</h4>', $view);
         self::assertStringContainsString("fetchAttendance(base,true)", $view);
         self::assertStringContainsString('pagination::bootstrap-4', $view);
+        self::assertStringContainsString('All dates', $view);
+
+        $controller=$this->source('app/Http/Controllers/AttendanceController.php');
+        self::assertStringContainsString("\$from = \$filters['from'] ?? null;", $controller);
+        self::assertStringContainsString("\$to = \$filters['to'] ?? null;", $controller);
+        self::assertStringContainsString("if (\$from !== null) \$query->whereDate('punch_in', '>=', \$from)", $controller);
+        self::assertStringContainsString("if (\$to !== null) \$query->whereDate('punch_in', '<=', \$to)", $controller);
+        self::assertStringContainsString("->where('project_id', \$projectId)", $controller);
     }
 }
