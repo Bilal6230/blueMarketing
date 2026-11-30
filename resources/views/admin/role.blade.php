@@ -11,7 +11,14 @@
 .bm-roles input,.bm-roles select{font-size:12px}.bm-roles .role-search{min-width:230px;flex:1 1 260px}
 .bm-roles .role-control{height:33px;border:1px solid #d5e0ec;border-radius:7px;background:white;padding:6px 10px;color:#314762}
 .bm-roles .role-control:focus{border-color:#3b82f6;box-shadow:0 0 0 2px #3b82f622;outline:none}
-.bm-roles .role-table-scroll{width:100%;overflow:auto;min-height:160px}
+/* Keep the directory frame within the application viewport; only rows scroll. */
+#rolesApp{display:flex;flex-direction:column;min-height:0!important;height:calc(100dvh - 124px);overflow:hidden}
+#rolesApp .role-heading{flex:0 0 auto}
+#rolesApp .role-card{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;max-height:100%;overflow:hidden}
+#rolesApp .role-toolbar,#rolesApp .role-foot{flex:0 0 auto}
+#rolesApp .role-table-scroll{width:100%;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+#rolesApp .role-table thead th{position:sticky;top:0;z-index:2}
+#rolesApp .role-table{border-collapse:separate;border-spacing:0;min-width:620px}
 .bm-roles .role-table{width:100%;margin:0;table-layout:fixed;font-size:12px}
 .bm-roles .role-table thead th{background:#f0f5fc;border-bottom:2px solid var(--voucher-accent);font-weight:700;color:#273e5e;font-size:11px;padding:10px 12px;white-space:nowrap}
 .bm-roles .role-table tbody td{padding:10px 12px!important;vertical-align:middle;border-top:1px solid #e9eff6;height:48px!important}
@@ -198,6 +205,7 @@ $(function(){
     page=Math.min(page,totalPages);
     var start=(page-1)*length,shown=matches.slice(start,start+length),$body=$('#roleRows').empty();
     if($.blueActionMenu)$.blueActionMenu.close();
+    $('#rolesApp .role-table-scroll').scrollTop(0);
     if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:6,'class':'text-center text-muted py-4',text:'No matching roles'})));
     $.each(shown,function(_,r){
       var $row=$('<tr>');
@@ -231,6 +239,7 @@ $(function(){
   $('.role-sort').on('click',function(){if(!filterField)return;sortColumn=filterField;sortDir=$(this).data('dir');page=1;closeFilter();render();});
   $('#roleFilterApply').on('click',function(){var q=$.trim($('#roleColumnSearch').val());if(q)columnFilters[filterField]=q;else delete columnFilters[filterField];page=1;closeFilter();render();});
   $('#roleFilterClear').on('click',function(){delete columnFilters[filterField];page=1;closeFilter();render();});
+  $('#rolesApp .role-table-scroll').on('scroll',function(){closeFilter();if($.blueActionMenu)$.blueActionMenu.close();});
   $(document).on('click.roleFilters',function(e){if(!$(e.target).closest('#roleColumnFilter,.role-filter-trigger').length)closeFilter();});
 
   function sectionList(){
