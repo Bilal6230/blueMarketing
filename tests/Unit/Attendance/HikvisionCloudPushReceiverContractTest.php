@@ -14,7 +14,7 @@ final class HikvisionCloudPushReceiverContractTest extends TestCase
         self::assertStringContainsString("Route::post('/v1/attendance/push/{device}/{token}'", $api);
         self::assertStringContainsString("->middleware('throttle:60,1')", $api);
         self::assertStringContainsString("hash_equals(", $controller);
-        self::assertStringContainsString("hash('sha256', $token)", $controller);
+        self::assertStringContainsString('hash(\'sha256\', $token)', $controller);
         self::assertStringContainsString('Crypt::encryptString($raw)', $controller);
         self::assertStringContainsString('insertOrIgnore', $controller);
         self::assertStringContainsString("'diagnostic_only'", $controller);
@@ -35,7 +35,7 @@ final class HikvisionCloudPushReceiverContractTest extends TestCase
         self::assertStringContainsString("attendance.device.push-status", $web);
         self::assertStringContainsString("(int) $".'device->project_id === $this->projectId()', $controller);
         self::assertStringContainsString('bin2hex(random_bytes(32))', $controller);
-        self::assertStringContainsString("hash('sha256', $token)", $controller);
+        self::assertStringContainsString('hash(\'sha256\', $token)', $controller);
         self::assertStringContainsString('push_last_seen_at', $controller);
         self::assertStringContainsString("data-push-register-url", $ui);
         self::assertStringContainsString("data-push-status-url", $ui);
