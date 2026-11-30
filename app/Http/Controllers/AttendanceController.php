@@ -88,6 +88,10 @@ class AttendanceController extends Controller
         abort_unless((int) $device->project_id === $this->projectId(), 404);
         abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('attendance_devices', 'push_token_hash'),
             503, 'Run pending attendance push migration first.');
+        $publicBase = rtrim((string) config('app.url'), '/');
+        abort_unless(parse_url($publicBase, PHP_URL_SCHEME) === 'https'
+            && (string) parse_url($publicBase, PHP_URL_HOST) !== '',
+            422, 'Set APP_URL to the public HTTPS ERP domain before generating the machine receiver.');
         $token = bin2hex(random_bytes(32));
         $device->forceFill([
             'push_token_hash' => hash('sha256', $token),
@@ -96,7 +100,7 @@ class AttendanceController extends Controller
 
         return response()->json([
             'message' => 'New receiver URL generated. Copy it now; the secret cannot be retrieved again. No attendance is imported until verification.',
-            'url' => route('api.attendance.push', ['device' => $device->id, 'token' => $token]),
+            'url' => $publicBase.route('api.attendance.push', ['device' => $device->id, 'token' => $token], false),
             'host' => parse_url(config('app.url'), PHP_URL_HOST),
             'path' => route('api.attendance.push', ['device' => $device->id, 'token' => $token], false),
             'protocol' => 'HTTPS',
