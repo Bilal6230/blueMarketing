@@ -35,6 +35,20 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringContainsString('width:100%;max-width:100%', $styles);
     }
 
+    public function test_directory_and_voucher_pages_have_no_legacy_sidebar_width_or_doubled_gutters(): void
+    {
+        $bank = file_get_contents(resource_path('views/admin/finance/voucher/bank_transfer_workspace.blade.php'));
+        $accounts = file_get_contents(public_path('css/modern-account-directory.css'));
+        $design = file_get_contents(public_path('css/blue-design-system.css'));
+
+        $this->assertStringNotContainsString('margin-left:250px', $bank);
+        $this->assertStringNotContainsString('margin-left:4.6rem', $bank);
+        $this->assertStringContainsString('width:100%;max-width:100%;padding:66px 10px 0', $bank);
+        $this->assertStringContainsString('padding:10px 0 10px!important', $accounts);
+        $this->assertStringNotContainsString('margin:8px 14px', $design);
+        $this->assertStringContainsString('bm-booking-vouchers .bm-voucher-table-card{margin:8px 0}', $design);
+    }
+
     public function test_dashboard_handles_deleted_attendance_users_without_crashing(): void
     {
         $dashboard = file_get_contents(resource_path('views/admin/dashboard.blade.php'));
