@@ -28,7 +28,8 @@ class CapsuleNavigationContractTest extends TestCase
     public function test_navbar_brand_uses_selected_project_name_with_safe_fallback(): void
     {
         $navbar = file_get_contents(resource_path('views/admin/layouts/navbar.blade.php'));
-        $this->assertStringContainsString('ProjectBranding::project()', $navbar);
+        $this->assertStringContainsString('ProjectBranding::project(', $navbar);
+        $this->assertStringContainsString('Auth::user()->project_id', $navbar);
         $this->assertStringContainsString('ProjectBranding::title($navbarProject)', $navbar);
         $this->assertStringContainsString('ProjectBranding::logoUrl($navbarProject)', $navbar);
         $this->assertStringContainsString("hasAnyRole(['superadmin', 'super-admin'])", $navbar);
