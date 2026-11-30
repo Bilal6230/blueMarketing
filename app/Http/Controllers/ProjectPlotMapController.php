@@ -171,7 +171,7 @@ final class ProjectPlotMapController extends Controller
         if ($isSvg) {
             // SVG is served only as an image, never embedded as executable markup.
             // Reject active content, remote refs, foreign objects and XML entities.
-            abort_if(preg_match('/<!DOCTYPE|<!ENTITY|<script\\b|<foreignObject\\b|<iframe\\b|<image\\b|<use\\b|<animate|<set\\b|<a\\b|<textPath\\b|on[a-z]+\\s*=|javascript:|data:|url\\s*\\(|@import|expression\\s*\\(|<\\?xml-stylesheet/i', $raw), 422, 'SVG contains unsupported active or external content.');
+            abort_if(preg_match('/<!DOCTYPE|<!ENTITY|<script\\b|<foreignObject\\b|<iframe\\b|<image\\b|<use\\b|<animate|<set\\b|<a\\b|<textPath\\b|javascript:|data:|url\\s*\\(|@import|expression\\s*\\(|<\\?xml-stylesheet/i', $raw), 422, 'SVG contains unsupported active or external content.');
             $doc = new \DOMDocument();
             $previous = libxml_use_internal_errors(true);
             try {
