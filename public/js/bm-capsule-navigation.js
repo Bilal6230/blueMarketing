@@ -195,9 +195,9 @@
     });
     pane.addEventListener('click', function (event) {
       var link = event.target.closest('a[href]');
-      if (link && link.getAttribute('href') !== '#') {
+      if (link && (link.getAttribute('href') !== '#' || link.hasAttribute('data-toggle'))) {
         clearTimers();
-        hide(); // navigational links keep their original authorization/route
+        hide(); // navigational links and dialog actions close the capsule
       }
     });
     document.addEventListener('pointerdown', function (event) {
