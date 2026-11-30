@@ -30,6 +30,21 @@ class ProjectAccountTypesContractTest extends TestCase
         $this->assertSame('Pending', getAccountTypeName(0));
     }
 
+    public function test_active_account_type_code_does_not_seed_or_display_legacy_placeholder(): void
+    {
+        $seeder = file_get_contents(database_path('seeders/AccountTypeSeeder.php'));
+        $helper = file_get_contents(app_path('Helpers/AppHelper.php'));
+        $controller = file_get_contents(app_path('Http/Controllers/AccountingController.php'));
+        $view = file_get_contents(resource_path('views/admin/finance/accounting/head_accounts.blade.php'));
+        $this->assertNotFalse($seeder);
+        $this->assertStringNotContainsString('Please Update', $seeder);
+        $this->assertStringNotContainsString('Please Update', $helper);
+        $this->assertStringNotContainsString('Please Update', $controller);
+        $this->assertStringContainsString('Pending', $view);
+        $this->assertSame(1, substr_count($view, 'id="bm-manage-account-types"'));
+        $this->assertLessThan(strpos($view, 'bm-account-card'), strpos($view, 'id="bm-manage-account-types"'));
+    }
+
     public function test_project_type_migration_preserves_global_defaults_and_cleans_legacy_placeholder(): void
     {
         $migration = file_get_contents(database_path('migrations/2026_11_30_140000_project_account_types_and_pending_assignments.php'));
