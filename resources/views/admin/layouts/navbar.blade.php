@@ -61,12 +61,12 @@
 
         <li class="nav-item dropdown user-menu">
             <a href="#" class="nav-link dropdown-toggle" data-toggle="dropdown">
-                <img src="{{ Auth::user()->avatar ? asset('storage/'.ltrim(Auth::user()->avatar, '/')) : asset('images/default-avatar.png') }}" class="user-image img-circle elevation-2" alt="profile">
+                <img src="{{ Auth::user()->avatar ? route('my-profile.avatar') : asset('images/default-avatar.png') }}" class="user-image img-circle elevation-2" alt="profile">
                 {{-- <span class="d-none d-md-inline">{{ Auth::user()->name }}</span> --}}
             </a>
             <ul class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
                 <li class="user-header bg-primary">
-                    <img src="{{ Auth::user()->avatar ? asset('storage/'.ltrim(Auth::user()->avatar, '/')) : asset('images/default-avatar.png') }}" class="img-circle elevation-2" alt="User Image">
+                    <img src="{{ Auth::user()->avatar ? route('my-profile.avatar') : asset('images/default-avatar.png') }}" class="img-circle elevation-2" alt="User Image">
                     <p>
                         {{ Auth::user()->name }} - {{ implode(',', Auth::user()->getRoleNames()->toArray()) }}
                         <small>Last updated {{ date('d-m-Y H:i:s', strtotime(Auth::user()->updated_at)) }}</small>
