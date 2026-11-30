@@ -3,6 +3,7 @@
   'use strict';
   function start() {
     const body = document.body;
+    const bar = document.querySelector('.main-header.navbar');
     const source = document.querySelector('#bm-menu-source > .nav-sidebar');
     const tabs = document.getElementById('bm-capsule-tabs');
     const sidebar = document.getElementById('bm-capsule-flyout');
@@ -54,6 +55,14 @@
     menus.sort((a,b) => order.indexOf(a.title) - order.indexOf(b.title));
     if (!menus.length) return;
 
+    function sizeSidebar() {
+      // Main header is fixed; use its actual viewport bottom, not a hardcoded
+      // 124px that includes the browser chrome shown in screenshots.
+      const bottom = bar ? bar.getBoundingClientRect().bottom : 50;
+      sidebar.style.setProperty('--bm-navbar-height', Math.max(0, Math.round(bottom)) + 'px');
+    }
+    sizeSidebar();
+    window.addEventListener('resize', sizeSidebar);
     const buttons = [];
     let pinned = -1;
     let active = -1;
