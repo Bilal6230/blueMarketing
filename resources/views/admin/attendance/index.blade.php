@@ -14,7 +14,7 @@
 .attendance-page .at-counter{font-weight:750;font-size:13px;color:#174c9d;background:#e4efff;border:1px solid #b8d0f4;padding:5px 11px;border-radius:6px}
 
 /* CR/DR-style screen height: panel stretches to the app footer while only rows scroll. */
-.attendance-page{height:calc(100dvh - 92px);min-height:360px;overflow:hidden}
+.attendance-page{height:calc(100dvh - 160px);min-height:350px;overflow:hidden}
 .attendance-page>.content{height:100%;min-height:0;padding-bottom:8px}
 .attendance-page>.content>.container-fluid{height:100%;min-height:0;display:flex;flex-direction:column}
 .attendance-page .at-heading{flex:none}
@@ -40,7 +40,7 @@
 .at-column-filter-popover input,.at-column-filter-popover select{display:block;width:100%;height:35px;font-size:13px;border:1px solid #b6c8d9;border-radius:5px;padding:5px 8px;background:#fff;margin-bottom:10px}
 .at-column-filter-popover .at-popup-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:7px}
 .at-column-filter-popover .at-popup-actions .btn{font-size:12px;padding:5px 11px}
-@media(max-width:850px){.attendance-page{height:calc(100dvh - 85px)}.attendance-page .at-toolrow{flex-wrap:wrap}.attendance-page .at-range{width:100%}}
+@media(max-width:850px){.attendance-page{height:calc(100dvh - 160px)}.attendance-page .at-toolrow{flex-wrap:wrap}.attendance-page .at-range{width:100%}}
 @media(max-width:520px){.attendance-page .at-panel-head{padding:10px}.attendance-page .at-table{min-width:690px}.attendance-page .at-heading{gap:6px;margin-bottom:8px}.attendance-page .at-heading h3{font-size:20px}.attendance-page .at-footer{align-items:center}}
 .attendance-page .at-table{margin:0;border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .attendance-page .at-table thead th{position:sticky;top:0;z-index:2;background:#e8f1fa!important;color:#173c61;font-size:13px;font-weight:750;letter-spacing:.1px;border-top:0;border-bottom:2px solid #2672da!important;border-right:1px solid var(--at-line);padding:11px 12px;white-space:nowrap}
@@ -231,6 +231,18 @@ $(function(){
     var $panel=$('.attendance-page');
     if(!$panel.length)return;
     var $form=$('#attendance-filters'),$buttons=$panel.find('[data-at-filter]');
+    function fitAttendanceCard(){
+        // Top navbar height can vary by viewport and layout settings.
+        // Measure the actual page top and visible app footer at runtime.
+        var element=$panel.get(0),footer=document.querySelector('.main-footer');
+        if(!element)return;
+        var top=element.getBoundingClientRect().top;
+        var footerHeight=footer?footer.getBoundingClientRect().height:38;
+        var available=Math.floor(window.innerHeight-top-footerHeight-7);
+        if(available>320)$panel.css('height',available+'px');
+        else $panel.css('height','350px');
+    }
+    fitAttendanceCard();
     var $date=$('#at-filter-date-popup').appendTo('body');
     var $employee=$('#at-filter-employee-popup').appendTo('body');
     function closeFilters(){
@@ -296,7 +308,9 @@ $(function(){
     $(document).on('click.atAttendanceFilters',function(){closeFilters();});
     $(document).on('keydown.atAttendanceFilters',function(event){if(event.key==='Escape')closeFilters();});
     $('.at-table-wrap').on('scroll',closeFilters);
-    $(window).on('resize.atAttendanceFilters scroll.atAttendanceFilters',closeFilters);
+    $(window).on('resize.atAttendanceFilters scroll.atAttendanceFilters',function(){
+        closeFilters();fitAttendanceCard();
+    });
 });
 </script>
 @endpush
