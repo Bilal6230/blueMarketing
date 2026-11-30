@@ -271,6 +271,8 @@ $(function(){
         var from=$form.find('[name=from]').val(),to=$form.find('[name=to]').val();
         if(from)p.set('from',from);
         if(to)p.set('to',to);
+        // Explicit blank dates must not be mistaken for a fresh page visit.
+        if(!from && !to)p.set('all_dates','1');
         var employee=$form.find('[name=employee_profile_id]').val();
         if(employee)p.set('employee_profile_id',employee);
         p.set('per_page',$page.find('#at-per-page').val()||'25');
@@ -363,9 +365,9 @@ $(function(){
     });
     $page.on('change','#at-per-page',applyFilters);
     $page.on('click','.at-reset-filters',function(){
-        // Reset every filter and page size while preserving the selected project.
+        // Reset all filters, including today's default date restriction.
         var base=$page.find('#attendance-filters').attr('action');
-        fetchAttendance(base,true);
+        fetchAttendance(base+'?all_dates=1',true);
     });
     $page.on('click','.at-pagination a',function(event){
         event.preventDefault();
