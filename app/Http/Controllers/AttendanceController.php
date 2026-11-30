@@ -78,6 +78,52 @@ class AttendanceController extends Controller
      * Return only the selected project's device metadata; never expose
      * the encrypted secret or the underlying stored credential value.
      */
+    /**
+     * Rotate the one-time cloud HTTP Listening URL for the current project device.
+     * Rotation invalidates the previous URL immediately. Never return the stored hash.
+     */
+    public function registerPush(Request $request, AttendanceDevice $device)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('attendance_devices', 'push_token_hash'),
+            503, 'Run pending attendance push migration first.');
+        $token = bin2hex(random_bytes(32));
+        $device->forceFill([
+            'push_token_hash' => hash('sha256', $token),
+            'push_last_seen_at' => null,
+        ])->save();
+
+        return response()->json([
+            'message' => 'New receiver URL generated. Copy it now; the secret cannot be retrieved again. No attendance is imported until verification.',
+            'url' => route('api.attendance.push', ['device' => $device->id, 'token' => $token]),
+            'host' => parse_url(config('app.url'), PHP_URL_HOST),
+            'path' => route('api.attendance.push', ['device' => $device->id, 'token' => $token], false),
+            'protocol' => 'HTTPS',
+            'port' => 443,
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * Safe receiver status: metadata only, no raw payload or sensitive token.
+     */
+    public function pushStatus(Request $request, AttendanceDevice $device)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        abort_unless(\Illuminate\Support\Facades\Schema::hasTable('attendance_device_push_receipts'),
+            503, 'Run pending attendance push migration first.');
+        return response()->json([
+            'registered' => (bool) $device->push_token_hash,
+            'last_seen_at' => $device->push_last_seen_at?->toIso8601String(),
+            'received_count' => \Illuminate\Support\Facades\DB::table('attendance_device_push_receipts')
+                ->where('attendance_device_id', $device->id)
+                ->where('project_id', $this->projectId())->count(),
+            'mode' => 'diagnostic_only',
+            'message' => 'Received payloads are encrypted for verification. Attendance import remains disabled.',
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
     public function deviceSettings(Request $request)
     {
         abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
