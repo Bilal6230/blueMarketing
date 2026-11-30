@@ -236,6 +236,8 @@ svg.addEventListener('pointermove',ev=>{if(!drag)return;let b=svg.getBoundingCli
 svg.addEventListener('pointerup',()=>drag=null);
 document.getElementById('pm-stage').addEventListener('pointerdown',ev=>{
  if(!tagging||saving||ev.button!==0)return;
+ // SVG shape clicks select a complete polygon; do not also add a corner.
+ if(ev.target.closest && ev.target.closest('#pm-geometry'))return;
  const p=position(ev);
  if(!p||p.x<0||p.y<0||p.x>1000||p.y>1000)return;
  ev.preventDefault();
