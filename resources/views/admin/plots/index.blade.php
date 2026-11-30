@@ -125,6 +125,13 @@
                                                 <td>{{ Setting::getStatus($i->is_active) }}</td>
                                                 @canany(['update plot', 'delete plot'])
                                                     <td>
+                                                        @can('update plot')
+                                                            <button type="button" class="btn btn-sm btn-outline-primary bm-assign-plot-map mb-1"
+                                                                data-plot-id="{{ $i->id }}" data-plot-name="{{ $i->name }}"
+                                                                title="{{ $i->map_polygon ? 'Edit map assignment' : 'Assign plot on map' }}">
+                                                                <i class="fas fa-map-marker-alt mr-1"></i>{{ $i->map_polygon ? 'Edit Tag' : 'Assign Plot' }}
+                                                            </button>
+                                                        @endcan
                                                         @if ($i->sold == 0)
                                                             <div class="btn-group">
                                                                 @can('update plot')
@@ -249,8 +256,59 @@
     </script>
 @endsection
 
+@push('script')
+<script>
+$(function(){
+    var $modal=$('#bm-plot-tag-modal'),$frame=$('#bm-plot-tag-frame');
+    if(!$modal.length)return;
+    var base=@json(route('project.plot.map'));
+    function openPlotTag(id,name){
+        if(!id)return;
+        $('#bm-plot-tag-title').text('Assign Plot on Map · '+(name||'Plot'));
+        $frame.attr('src',base+'?plot='+encodeURIComponent(id)+'&embed=1');
+        $modal.modal({backdrop:'static',keyboard:false,show:true});
+    }
+    $(document).on('click','.bm-assign-plot-map',function(){
+        openPlotTag($(this).attr('data-plot-id'),$(this).attr('data-plot-name'));
+    });
+    $modal.on('hidden.bs.modal',function(){$frame.attr('src','about:blank');});
+    window.addEventListener('message',function(event){
+        if(event.origin!==window.location.origin||event.source!==$frame[0].contentWindow)return;
+        if(event.data&&event.data.event==='plot-map-saved'){
+            $modal.modal('hide');
+            window.location.reload();
+        }
+    });
+    var query=new URLSearchParams(window.location.search),newPlot=query.get('tag_plot');
+    if(newPlot && /^\d+$/.test(newPlot)) {
+        var row=$('.bm-assign-plot-map').filter(function(){return $(this).attr('data-plot-id')===newPlot;}).first();
+        openPlotTag(newPlot,row.attr('data-plot-name')||'New Plot');
+        query.delete('tag_plot');
+        history.replaceState(null,'',window.location.pathname+(query.toString()?'?'+query.toString():''));
+    }
+});
+</script>
+@endpush
+
 @section('modal')
     {{-- Modal Add --}}
+    @can('update plot')
+    <div class="modal fade" id="bm-plot-tag-modal" tabindex="-1" role="dialog" aria-labelledby="bm-plot-tag-title" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width:96vw" role="document">
+            <div class="modal-content" style="height:min(91vh,920px);border-radius:11px;overflow:hidden">
+                <div class="modal-header py-2 bg-light">
+                    <h5 class="modal-title font-weight-bold" id="bm-plot-tag-title">Assign Plot on Master Map</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                </div>
+                <div class="modal-body p-0" style="min-height:0;flex:1">
+                    <iframe id="bm-plot-tag-frame" title="Interactive plot boundary assignment" style="width:100%;height:100%;border:0" loading="lazy"></iframe>
+                </div>
+                <div class="modal-footer py-2"><small class="text-muted mr-auto">Select the SVG boundary, then Save Boundary. Existing bookings remain unchanged.</small>
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
+            </div>
+        </div>
+    </div>
+    @endcan
     <div class="modal fade plot-editor" id="modal-tambah">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -412,6 +470,13 @@
 
                         </div>
 
+                        <div class="form-group border rounded p-2">
+                            <label class="mb-0" style="font-size:14px;font-weight:650">
+                                <input type="checkbox" name="tag_on_map" value="1">
+                                Tag this plot on the master map after saving
+                            </label>
+                            <div class="small text-muted">Save plot first; its map boundary is linked in the interactive map dialog.</div>
+                        </div>
                         <div class="row">
                             <div class="col-sm-12">
 
