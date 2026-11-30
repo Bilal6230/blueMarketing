@@ -11,7 +11,7 @@
                     ? \App\Models\Project::query()->whereKey($navbarProjectId)->value('project')
                     : null;
             @endphp
-            <a href="{{ route('dashboard') }}" class="nav-link" title="{{ $navbarProjectName ?: 'ERP System' }}">
+            <a href="{{ route('dashboard') }}" class="nav-link text-truncate" style="max-width:210px" title="{{ $navbarProjectName ?: 'ERP System' }}">
                 {{ $navbarProjectName ?: 'ERP System' }}
             </a>
         </li>
