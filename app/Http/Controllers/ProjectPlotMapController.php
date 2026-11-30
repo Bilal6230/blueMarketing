@@ -167,7 +167,7 @@ final class ProjectPlotMapController extends Controller
         ]);
         $file = $data['master_plan'];
         $raw = file_get_contents($file->getRealPath());
-        $isSvg = preg_match('/^\\s*(?:<\\?xml[^>]*>\\s*)?<svg\\b/i', $raw) === 1;
+        $isSvg = preg_match('/<svg\\b/i', substr($raw, 0, 4096)) === 1;
         if ($isSvg) {
             // SVG is served only as an image, never embedded as executable markup.
             // Reject active content, remote refs, foreign objects and XML entities.
