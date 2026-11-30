@@ -64,7 +64,7 @@
     <link rel="stylesheet" href="{{ asset('css/blue-design-system.css') }}?v=5">
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-compact.css') }}?v=1">
     <link rel="stylesheet" href="{{ asset('css/blue-action-menu.css') }}?v=2">
-    <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=4">
     {{-- Critical first-frame table rules MUST arrive in HEAD before initial HTML is painted. --}}
     <style>
       .bm-voucher-directory .bm-voucher-initial-pending {position:relative!important;min-height:420px!important}
@@ -209,6 +209,8 @@
             </ul>
         </nav>
         {{-- Floating capsule uses the same authorized links, not a second menu. --}}
+        {{-- Collapsed sidebar activation strip: inactive on Dashboard. --}}
+        <div id="bm-sidebar-edge" class="bm-sidebar-edge" aria-hidden="true"></div>
         <aside id="bm-capsule-flyout" class="bm-capsule-flyout" aria-label="Module navigation" aria-hidden="true">
             <div class="bm-capsule-cap">
                 <span id="bm-capsule-symbol" class="bm-capsule-symbol"></span>
@@ -309,7 +311,7 @@
     @unless($embeddedVoucher ?? false)
         <!-- AdminLTE App -->
         <script src="{{ asset('template/admin/dist/js/adminlte.js') }}"></script>
-        <script defer src="{{ asset('js/bm-capsule-navigation.js') }}?v=3"></script>
+        <script defer src="{{ asset('js/bm-capsule-navigation.js') }}?v=4"></script>
 
         <!-- AdminLTE dashboard demo (This is only for demo purposes) -->
         <script src="{{ asset('template/admin/dist/js/pages/dashboard2.js') }}"></script>
