@@ -56,6 +56,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::post('attendance/device', [AttendanceController::class, 'saveDevice'])->middleware('permission:update setting')->name('attendance.device.save');
     Route::get('attendance/device/{device}/settings', [AttendanceController::class, 'deviceSettings'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.settings');
     Route::post('attendance/device/{device}/test', [AttendanceController::class, 'testDevice'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.test');
+    Route::post('attendance/device/{device}/push-register', [AttendanceController::class, 'registerPush'])->whereNumber('device')->middleware(['permission:update setting', 'throttle:5,1'])->name('attendance.device.push-register');
+    Route::get('attendance/device/{device}/push-status', [AttendanceController::class, 'pushStatus'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.push-status');
     Route::get('attendance/device/{device}/users', [AttendanceController::class, 'deviceUsers'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.users');
     Route::post('attendance/device/{device}/staff-import', [AttendanceController::class, 'importDeviceStaff'])->whereNumber('device')->middleware(['permission:update setting','permission:create employee'])->name('attendance.device.staff-import');
     Route::post('attendance/device/{device}/preview', [AttendanceController::class, 'previewDevice'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.preview');
