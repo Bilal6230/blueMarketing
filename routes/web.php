@@ -208,6 +208,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         ->middleware('permission:read plot')->name('project.plot.map');
     Route::get('plot-map/data', [\App\Http\Controllers\ProjectPlotMapController::class,'data'])
         ->middleware('permission:read plot')->name('project.plot.map.data');
+    Route::get('plot-map/shapes', [\App\Http\Controllers\ProjectPlotMapController::class,'shapes'])
+        ->middleware('permission:read plot')->name('project.plot.map.shapes');
     Route::get('plot-map/image', [\App\Http\Controllers\ProjectPlotMapController::class,'mapImage'])
         ->middleware('permission:read plot')->name('project.plot.map.image');
     Route::post('plot-map/upload', [\App\Http\Controllers\ProjectPlotMapController::class,'upload'])
