@@ -59,6 +59,17 @@
 .attendance-page .at-footer .page-item.active .page-link{background:#176be5;border-color:#176be5;color:#fff}
 .attendance-page .at-footer .page-item.disabled .page-link{opacity:.6;color:#718399}
 
+.attendance-page .at-skeleton{position:absolute;inset:0;background:#fff;z-index:5;padding:12px;pointer-events:none;overflow:hidden}
+.attendance-page .at-table-wrap{position:relative}
+.attendance-page .at-skeleton-line{height:32px;border-radius:5px;margin:0 0 12px;background:linear-gradient(90deg,#e8eff7 25%,#f8fbff 48%,#e8eff7 75%);background-size:200% 100%;animation:at-skeleton-wave 1.15s linear infinite}
+.attendance-page .at-skeleton-line:nth-child(2n){width:88%}
+.attendance-page .at-skeleton-line:nth-child(3n){width:96%}
+@keyframes at-skeleton-wave{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.attendance-page .at-panel[aria-busy=true] .at-pagination{pointer-events:none;opacity:.55}
+.attendance-page .at-footer-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.attendance-page .at-reset-filters{font-size:12px;font-weight:650;padding:5px 10px;border:1px solid #aebfd2;border-radius:5px;background:#fff;color:#28639a}
+.attendance-page .at-reset-filters:hover{background:#e7f0f9}
+
 </style>
 
 <div class="content-wrapper attendance-page">
@@ -168,7 +179,10 @@
                 </div>
 
                 <div class="at-footer" id="attendance-list-status">
-                    <div class="at-footer-label">Showing <strong>{{ $showingFrom }}–{{ $showingTo }}</strong> of <strong>{{ number_format($punches->total()) }}</strong> records</div>
+                    <div class="at-footer-controls">
+                        <div class="at-footer-label">Showing <strong>{{ $showingFrom }}–{{ $showingTo }}</strong> of <strong>{{ number_format($punches->total()) }}</strong> records</div>
+                        <button type="button" class="at-reset-filters"><i class="fas fa-undo mr-1"></i> Reset Filters</button>
+                    </div>
                     @if($punches->hasPages())
                         <div class="at-pagination">{{ $punches->onEachSide(1)->links('pagination::bootstrap-4') }}</div>
                     @else
@@ -187,10 +201,7 @@
     <input id="at-date-from" type="date" value="{{ $from }}">
     <label for="at-date-to">To Date</label>
     <input id="at-date-to" type="date" value="{{ $to }}">
-    <div class="at-popup-actions">
-        <button class="btn btn-outline-secondary at-filter-clear" type="button" data-clear="date">Clear</button>
-        <button class="btn btn-success at-filter-apply" type="button" data-apply="date">Apply</button>
-    </div>
+    <p class="text-muted small mb-1">Dates update automatically when a valid range is selected.</p>
 </div>
 @if($canManage)
 <div id="at-filter-employee-popup" class="at-column-filter-popover" role="dialog" aria-label="Employee column filter" hidden>
@@ -206,10 +217,7 @@
             </option>
         @endforeach
     </select>
-    <div class="at-popup-actions">
-        <button class="btn btn-outline-secondary at-filter-clear" type="button" data-clear="employee">Clear</button>
-        <button class="btn btn-success at-filter-apply" type="button" data-apply="employee">Apply</button>
-    </div>
+    <p class="text-muted small mb-1">Employee selection applies automatically.</p>
 </div>
 @endif
 
@@ -217,89 +225,154 @@
 <script>
 $(function(){
     'use strict';
-    var $panel=$('.attendance-page');
-    if(!$panel.length)return;
-    var $form=$('#attendance-filters'),$buttons=$panel.find('[data-at-filter]');
+    var $page=$('.attendance-page');
+    if(!$page.length)return;
+    var activeRequest=null,filterTimer=null,isBusy=false;
+    var datePopover=$('#at-filter-date-popup').appendTo('body');
+    var employeePopover=$('#at-filter-employee-popup').appendTo('body');
+
     function fitAttendanceCard(){
-        // Top navbar height can vary by viewport and layout settings.
-        // Measure the actual page top and visible app footer at runtime.
-        var element=$panel.get(0),footer=document.querySelector('.main-footer');
+        var element=$page.get(0),footer=document.querySelector('.main-footer');
         if(!element)return;
         var top=element.getBoundingClientRect().top;
         var footerHeight=footer?footer.getBoundingClientRect().height:38;
         var available=Math.floor(window.innerHeight-top-footerHeight-7);
-        if(available>320)$panel.css('height',available+'px');
-        else $panel.css('height','350px');
+        $page.css('height',available>320?available+'px':'350px');
     }
-    fitAttendanceCard();
-    var $date=$('#at-filter-date-popup').appendTo('body');
-    var $employee=$('#at-filter-employee-popup').appendTo('body');
     function closeFilters(){
-        $date.add($employee).prop('hidden',true);
-        $buttons.attr('aria-expanded','false');
+        datePopover.add(employeePopover).prop('hidden',true);
+        $page.find('[data-at-filter]').attr('aria-expanded','false');
     }
-    function submitFilters(){
+    function skeleton(){
+        var $wrap=$page.find('.at-table-wrap');
+        var lines='';
+        for(var i=0;i<10;i++)lines+='<div class="at-skeleton-line"></div>';
+        $wrap.find('.at-skeleton').remove();
+        $wrap.append($('<div class="at-skeleton" role="status" aria-label="Loading attendance records"></div>').html(lines));
+        $page.find('.at-panel').attr('aria-busy','true');
+    }
+    function endLoading(){
+        isBusy=false;
+        $page.find('.at-skeleton').remove();
+        $page.find('.at-panel').removeAttr('aria-busy');
+    }
+    function notifyError(){
+        var message='Attendance records could not be loaded. Please try again.';
+        if(window.toastr)window.toastr.error(message);
+        else $page.find('.at-toolrow').append($('<span class="text-danger small at-load-error" role="alert"></span>').text(message));
+    }
+    function params(){
+        var p=new URLSearchParams();
+        var $form=$page.find('#attendance-filters');
+        p.set('from',$form.find('[name=from]').val());
+        p.set('to',$form.find('[name=to]').val());
+        var employee=$form.find('[name=employee_profile_id]').val();
+        if(employee)p.set('employee_profile_id',employee);
+        p.set('per_page',$page.find('#at-per-page').val()||'25');
+        return p;
+    }
+    function fetchAttendance(url,changeHistory){
         closeFilters();
-        // A normal GET preserves server-side project/employee permission checks.
-        // Use the existing AJAX form adapter if installed; otherwise GET navigation.
-        $form.find('input[name=from]').val($('#at-date-from').val());
-        $form.find('input[name=to]').val($('#at-date-to').val());
-        if($employee.length)$form.find('input[name=employee_profile_id]').val($('#at-employee-select').val());
-        var form=$form.get(0);
-        if(form && form.reportValidity())$form.trigger('submit');
+        if(activeRequest&&activeRequest.readyState!==4)activeRequest.abort();
+        isBusy=true;
+        $page.find('.at-load-error').remove();
+        skeleton();
+        activeRequest=$.ajax({
+            url:url,type:'GET',dataType:'html',cache:false,
+            headers:{'X-Requested-With':'XMLHttpRequest'},timeout:30000
+        }).done(function(markup){
+            var parsed=new DOMParser().parseFromString(markup,'text/html');
+            var updated=parsed.querySelector('.attendance-page .at-panel');
+            if(!updated){notifyError();return;}
+            // Only exchange table card markup. Existing header/filter event
+            // handlers are delegated and survive every AJAX refresh.
+            $page.find('.at-panel').replaceWith(updated);
+            var newDate=parsed.querySelector('#at-filter-date-popup');
+            var newEmployee=parsed.querySelector('#at-filter-employee-popup');
+            if(newDate)datePopover.replaceWith(newDate),datePopover=$(newDate);
+            if(newEmployee)employeePopover.replaceWith(newEmployee),employeePopover=$(newEmployee);
+            if(changeHistory)window.history.pushState({attendance:true},'',url);
+            fitAttendanceCard();
+        }).fail(function(xhr,status){
+            if(status!=='abort')notifyError();
+        }).always(function(){endLoading();});
     }
-    $buttons.on('click',function(event){
+    function applyFilters(){
+        var p=params(),from=p.get('from'),to=p.get('to');
+        if(!from||!to||from>to){
+            if(window.toastr)window.toastr.warning('Select a valid attendance date range.');
+            return;
+        }
+        // URL comes exclusively from our server-rendered attendance form.
+        var base=$page.find('#attendance-filters').attr('action');
+        fetchAttendance(base+'?'+p.toString(),true);
+    }
+    function applyDate(){
+        var from=datePopover.find('#at-date-from').val(),to=datePopover.find('#at-date-to').val();
+        if(!from||!to||from>to)return;
+        $page.find('#attendance-filters [name=from]').val(from);
+        $page.find('#attendance-filters [name=to]').val(to);
+        applyFilters();
+    }
+
+    $page.on('click','[data-at-filter]',function(event){
+        event.preventDefault();
         event.stopPropagation();
-        var $button=$(this),type=$button.data('at-filter');
-        var $popup=type==='date'?$date:$employee,open=$popup.prop('hidden');
+        var $button=$(this),kind=$button.attr('data-at-filter');
+        var $popup=kind==='date'?datePopover:employeePopover;
+        var wasOpen=!$popup.prop('hidden');
         closeFilters();
-        if(!open)return;
-        // Fixed coordinates anchored to the column header, kept inside viewport.
+        if(wasOpen)return;
         $popup.prop('hidden',false);
         var rect=this.getBoundingClientRect(),width=$popup.outerWidth();
         var left=Math.max(9,Math.min(rect.left,window.innerWidth-width-9));
-        var below=rect.bottom+6,available=window.innerHeight-below;
-        var top=available>$popup.outerHeight()+12?below:Math.max(9,rect.top-$popup.outerHeight()-6);
-        $popup.css({top:top+'px',left:left+'px'});
+        var below=rect.bottom+6;
+        var top=window.innerHeight-below>$popup.outerHeight()+12
+            ?below:Math.max(9,rect.top-$popup.outerHeight()-6);
+        $popup.css({left:left+'px',top:top+'px'});
         $button.attr('aria-expanded','true');
         $popup.find('input:visible').first().trigger('focus');
     });
-    $date.add($employee).on('click',function(event){event.stopPropagation();});
-    $date.add($employee).on('click','.at-filter-apply',function(){
-        var type=$(this).attr('data-apply');
-        if(type==='date'&&(!$('#at-date-from').val()||!$('#at-date-to').val()||$('#at-date-from').val()>$('#at-date-to').val())){
-            if(window.toastr)toastr.error('Select a valid date range.');
-            else alert('Select a valid date range.');
-            return;
-        }
-        submitFilters();
+    datePopover.add(employeePopover).on('click',function(event){event.stopPropagation();});
+    datePopover.on('change','#at-date-from,#at-date-to',function(){
+        clearTimeout(filterTimer);
+        filterTimer=setTimeout(applyDate,180);
     });
-    $date.add($employee).on('click','.at-filter-clear',function(){
-        if($(this).attr('data-clear')==='employee'){
-            $('#at-employee-select').val('');
-        }else{
-            // Reset date range to this month's beginning through today.
-            var now=new Date(),year=now.getFullYear(),month=String(now.getMonth()+1).padStart(2,'0');
-            var day=String(now.getDate()).padStart(2,'0');
-            $('#at-date-from').val(year+'-'+month+'-01');
-            $('#at-date-to').val(year+'-'+month+'-'+day);
-        }
-        submitFilters();
+    employeePopover.on('change','#at-employee-select',function(){
+        $page.find('#attendance-filters [name=employee_profile_id]').val($(this).val());
+        applyFilters();
     });
-    $('#at-employee-search').on('input',function(){
-        var query=$.trim($(this).val()||'').toLowerCase();
-        $('#at-employee-select option').each(function(){
-            if(!this.value)return;
-            $(this).prop('hidden',!$(this).text().toLowerCase().includes(query));
+    employeePopover.on('input','#at-employee-search',function(){
+        var q=$.trim($(this).val()||'').toLowerCase();
+        employeePopover.find('#at-employee-select option').each(function(){
+            $(this).prop('hidden',!!this.value&&!$(this).text().toLowerCase().includes(q));
         });
     });
-    $('#at-per-page').on('change',function(){submitFilters();});
-    $(document).on('click.atAttendanceFilters',function(){closeFilters();});
-    $(document).on('keydown.atAttendanceFilters',function(event){if(event.key==='Escape')closeFilters();});
-    $('.at-table-wrap').on('scroll',closeFilters);
+    $page.on('change','#at-per-page',applyFilters);
+    $page.on('click','.at-reset-filters',function(){
+        // Reset every filter and page size while preserving the selected project.
+        var base=$page.find('#attendance-filters').attr('action');
+        fetchAttendance(base,true);
+    });
+    $page.on('click','.at-pagination a',function(event){
+        event.preventDefault();
+        var href=$(this).attr('href');
+        if(href)fetchAttendance(href,true);
+    });
+    $(document).on('click.atAttendanceFilters',function(event){
+        if(!$(event.target).closest('.at-column-filter-popover').length)closeFilters();
+    });
+    $(document).on('keydown.atAttendanceFilters',function(event){
+        if(event.key==='Escape')closeFilters();
+    });
+    $page.on('scroll','.at-table-wrap',closeFilters);
     $(window).on('resize.atAttendanceFilters scroll.atAttendanceFilters',function(){
         closeFilters();fitAttendanceCard();
     });
+    $(window).on('popstate.atAttendanceFilters',function(){
+        fetchAttendance(window.location.href,false);
+    });
+    fitAttendanceCard();
 });
 </script>
 @endpush
