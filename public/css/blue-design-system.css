@@ -110,7 +110,7 @@
 .bm-ui.bm-plot-workspace .bm-voucher-table-card .pr-scroll,
 .bm-ui.bm-plot-workspace .bm-voucher-table-card .pp-scroll{max-width:100%;overflow:auto}
 .bm-ui.bm-voucher-directory.bm-booking-vouchers .bm-voucher-filter-card,
-.bm-ui.bm-voucher-directory.bm-booking-vouchers .bm-voucher-table-card{margin:8px 14px}
+.bm-ui.bm-voucher-directory.bm-booking-vouchers .bm-voucher-table-card{margin:8px 0}
 .bm-ui.bm-voucher-directory.bm-booking-vouchers .bm-voucher-table-card{padding:10px}
 .bm-ui.bm-voucher-directory.bm-booking-vouchers .bm-voucher-table-card .table-responsive{padding:0}
 
