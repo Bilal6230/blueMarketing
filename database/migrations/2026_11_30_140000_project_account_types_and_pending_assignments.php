@@ -15,7 +15,7 @@ return new class extends Migration {
         }
         // Existing default categories are shared across all projects.
         DB::table('account_types')->whereIn('name', ['Assets','Owner','Recovery','Expense','Amanat Payments'])
-            ->update(['project_id' => null]);
+            ->update(['project_id' => null, 'status' => 1]);
 
         if (!Schema::hasTable('project_head_account_types')) {
             Schema::create('project_head_account_types', function (Blueprint $table) {
