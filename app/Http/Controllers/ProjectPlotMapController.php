@@ -123,7 +123,63 @@ final class ProjectPlotMapController extends Controller
             $shapes[]=['id'=>'shape-'.count($shapes),'points'=>$points];
             if(count($shapes)>=5000)break;
         }
+        // CAD exports can include both individual plot outlines AND a
+        // larger block boundary covering many of those plots. Excluding those
+        // parents prevents them from swallowing clicks intended for plots.
+        $shapes = self::excludeAggregateBoundaries($shapes);
         return response()->json(['shapes'=>$shapes])->header('Cache-Control','private, no-store');
+    }
+
+    /**
+     * Remove broad SVG enclosure paths when several distinct, fully contained
+     * closed paths represent individual plots. Retain standalone larger shapes
+     * (such as Masjid/amenities) because they have no enclosed subdivisions.
+     */
+    private static function excludeAggregateBoundaries(array $shapes): array
+    {
+        $boxes = [];
+        foreach ($shapes as $i => $shape) {
+            $xs = array_column($shape['points'], 0);
+            $ys = array_column($shape['points'], 1);
+            $boxes[$i] = [
+                min($xs), min($ys), max($xs), max($ys),
+                (max($xs) - min($xs)) * (max($ys) - min($ys)),
+            ];
+        }
+
+        $kept = [];
+        foreach ($shapes as $i => $shape) {
+            $outer = $boxes[$i];
+            $contained = 0;
+            foreach ($shapes as $j => $candidate) {
+                if ($i === $j) continue;
+                $inner = $boxes[$j];
+                // Aggregate boundaries must be substantially larger, not two
+                // neighbouring plots touching a shared edge or duplicate art.
+                if ($outer[4] < $inner[4] * 1.5 || $inner[4] < 0.01) continue;
+                if ($inner[0] < $outer[0] - 0.05 || $inner[1] < $outer[1] - 0.05 ||
+                    $inner[2] > $outer[2] + 0.05 || $inner[3] > $outer[3] + 0.05) continue;
+                $mid = [($inner[0] + $inner[2]) / 2, ($inner[1] + $inner[3]) / 2];
+                if (!self::pointInMapPolygon($mid, $shape['points'])) continue;
+                if (++$contained >= 2) break;
+            }
+            if ($contained < 2) $kept[] = $shape;
+        }
+        return $kept;
+    }
+
+    private static function pointInMapPolygon(array $point, array $polygon): bool
+    {
+        $inside = false;
+        for ($i = 0, $j = count($polygon) - 1; $i < count($polygon); $j = $i++) {
+            $a = $polygon[$i];
+            $b = $polygon[$j];
+            if (($a[1] > $point[1]) !== ($b[1] > $point[1]) &&
+                $point[0] < ($b[0] - $a[0]) * ($point[1] - $a[1]) / ($b[1] - $a[1]) + $a[0]) {
+                $inside = !$inside;
+            }
+        }
+        return $inside;
     }
 
     public function data()
