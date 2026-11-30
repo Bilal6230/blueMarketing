@@ -1,6 +1,16 @@
 @extends('admin.layouts.master')
 @push('style')
 <style>
+@if(request()->boolean('embed'))
+html,body{overflow:hidden!important}
+.main-header,.main-sidebar,.main-footer,.control-sidebar{display:none!important}
+.content-wrapper{margin-left:0!important;min-height:0!important}
+.content-wrapper>.content-header{padding:8px 14px!important}
+.content-wrapper>.content-header h1{font-size:19px!important}
+.content-wrapper>.content-header a[href]{display:none!important}
+.pm-stage{height:calc(100dvh - 190px)!important;min-height:270px!important}
+.pm-side{max-height:calc(100dvh - 150px)!important}
+@endif
 .pm-shell{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
 .pm-card{border:1px solid #c4d3e2;border-radius:9px;background:#fff;overflow:hidden}
 .pm-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 13px;border-bottom:1px solid #ccd8e4;background:#f6f9fd}
