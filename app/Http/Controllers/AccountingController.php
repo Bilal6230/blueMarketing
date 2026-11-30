@@ -277,14 +277,14 @@ class AccountingController extends Controller
         $projectId = $this->accountTypeProjectId();
         abort_unless($projectId > 0, 400, 'Select a project first.');
         $x['accountTypes'] = AccountType::query()
-            ->where('status', 1)->where('name', '!=', 'Please Update')
+            ->where('status', 1)
             ->where(fn ($q) => $q->whereNull('project_id')->orWhere('project_id', $projectId))
             ->orderBy('name')->get();
         $x['accountTypeAssignments'] = DB::table('project_head_account_types')
             ->where('project_id', $projectId)->pluck('account_type_id', 'head_accounting_id');
         $x['typeNames'] = AccountType::query()
             ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId))
-            ->where('name','!=','Please Update')->pluck('name','id');
+            ->pluck('name','id');
         return view('admin.finance.accounting.head_accounts', $x);
     }
 
@@ -296,7 +296,7 @@ class AccountingController extends Controller
             'is_active' => ['required', 'boolean'],
             'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
                 $projectId=$this->accountTypeProjectId();
-                $query->where('status',1)->where('name','!=','Please Update')
+                $query->where('status',1)
                     ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId));
             })],
         ]);
@@ -364,7 +364,7 @@ class AccountingController extends Controller
             'name' => ['required', 'string', 'max:25'],
             'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
                 $projectId=$this->accountTypeProjectId();
-                $query->where('status',1)->where('name','!=','Please Update')
+                $query->where('status',1)
                     ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId));
             })],
             'is_active' => ['required', 'boolean'],
