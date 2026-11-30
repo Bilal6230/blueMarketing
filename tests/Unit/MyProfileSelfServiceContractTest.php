@@ -77,7 +77,13 @@ final class MyProfileSelfServiceContractTest extends TestCase
         $this->assertStringContainsString('enctype="multipart/form-data"', $view);
         $this->assertStringContainsString('autocomplete="current-password"', $view);
         $this->assertStringContainsString('autocomplete="new-password"', $view);
-        $this->assertStringContainsString('id="my-profile-image-preview"', $view);
+        $this->assertStringContainsString('id="my-profile-header-avatar"', $view);
+        $this->assertStringContainsString('id="my-profile-avatar-trigger"', $view);
+        $this->assertStringContainsString('id="my-profile-avatar"', $view);
+        $this->assertSame(1, substr_count($view, 'name="avatar"'));
+        $this->assertStringNotContainsString('id="my-profile-image-preview"', $view);
+        $this->assertStringContainsString("$('#my-profile-avatar-trigger').on('click'", $script);
+        $this->assertStringContainsString("if(!busy)\$avatar.trigger('click')", $script);
         $this->assertStringContainsString("new FormData(form)", $script);
         $this->assertStringContainsString('processData:false,contentType:false', $script);
         $this->assertStringContainsString('e.preventDefault()', $script);
