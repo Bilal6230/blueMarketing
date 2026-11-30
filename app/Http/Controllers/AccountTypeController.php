@@ -24,7 +24,7 @@ class AccountTypeController extends Controller
         $id = $this->projectId();
         return response()->json(['types' => AccountType::query()
             ->where(fn ($q) => $q->whereNull('project_id')->orWhere('project_id', $id))
-            ->where('name', '!=', 'Please Update')->orderByRaw('project_id IS NOT NULL')->orderBy('name')->get()
+            ->orderByRaw('project_id IS NOT NULL')->orderBy('name')->get()
             ->map(fn ($type) => [
                 'id' => $type->id, 'name' => $type->name, 'status' => (int) $type->status,
                 'global' => $type->project_id === null,
@@ -35,7 +35,7 @@ class AccountTypeController extends Controller
     {
         $projectId = $this->projectId();
         $data = $request->validate([
-            'name' => ['required','string','max:80','not_in:Please Update,Pending'],
+            'name' => ['required','string','max:80','not_in:Pending', 'not_regex:/^please\\s+update$/i'],
         ]);
         $name = trim($data['name']);
         abort_if($name === '', 422, 'Enter a type name.');
@@ -60,7 +60,7 @@ class AccountTypeController extends Controller
         $id = $this->projectId();
         abort_unless((int) $type->project_id === $id, 403, 'Global types cannot be edited.');
         $data = $request->validate([
-            'name' => ['required','string','max:80','not_in:Please Update,Pending'],
+            'name' => ['required','string','max:80','not_in:Pending', 'not_regex:/^please\\s+update$/i'],
             'status' => ['required','boolean'],
         ]);
         $name=trim($data['name']);
