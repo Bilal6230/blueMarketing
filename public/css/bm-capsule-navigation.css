@@ -22,6 +22,19 @@ body.bm-capsule-expanded .main-footer{
   margin-left:var(--bm-side-width)!important;
   width:calc(100% - var(--bm-side-width))!important;
 }
+/* Invisible activation rail spans the full content-side left edge. */
+.bm-sidebar-edge{
+  position:fixed;
+  top:var(--bm-sidebar-edge-top,50px);
+  left:0;
+  bottom:0;
+  width:9px;
+  z-index:1028;
+  background:transparent;
+  cursor:default;
+}
+body.bm-capsule-expanded .bm-sidebar-edge,
+.bm-sidebar-edge[hidden]{display:none}
 .bm-capsule-flyout{
   position:fixed;
   top:var(--bm-navbar-height,124px);
