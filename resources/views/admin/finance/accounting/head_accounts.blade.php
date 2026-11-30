@@ -220,8 +220,7 @@
                         $("#id").val(data.id);
                         $('#modal-edit [name="is_active"]').val(String(data.is_active));
                         $('#head_status_change_reason').val('');
-                        $("#acct_type").val(data
-                            .acct_type); // ✅ This sets the correct option selected
+                        $("#acct_type").val(data.acct_type == null ? '' : String(data.acct_type)); // ✅ This sets the correct option selected
                         $('#modal-loading').modal('hide');
                         $('#modal-edit').modal({
                             backdrop: 'static',
