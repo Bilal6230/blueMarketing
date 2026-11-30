@@ -165,29 +165,27 @@ function getMonthByNumber($month)
 function getAccountTypes($activeOnly = true)
 {
     static $cache = [];
-
-    $key = $activeOnly ? 'active' : 'all';
+    $projectId = (int) getSelectedTown();
+    $key = ($activeOnly ? 'active' : 'all').':'.$projectId;
     if (!isset($cache[$key])) {
-        $query = AccountType::query();
-        if ($activeOnly) {
-            $query->where('status', 1);
+        $query = AccountType::query()->where('name', '!=', 'Please Update');
+        if (\Illuminate\Support\Facades\Schema::hasColumn('account_types','project_id')) {
+            $query->where(function ($q) use ($projectId) {
+                $q->whereNull('project_id');
+                if ($projectId > 0) $q->orWhere('project_id', $projectId);
+            });
         }
+        if ($activeOnly) $query->where('status', 1);
         $cache[$key] = $query->orderBy('id')->get();
     }
-
     return $cache[$key];
 }
 
 function getAccountTypeName($id)
 {
-    if ($id === null || $id === '') {
-        return 'Please Update';
-    }
-
-    $types = getAccountTypes(false);
-    $type = $types->firstWhere('id', (int) $id);
-
-    return $type ? $type->name : 'Please Update';
+    if ($id === null || $id === '' || (int) $id <= 0) return 'Pending';
+    $type = getAccountTypes(false)->firstWhere('id', (int) $id);
+    return $type ? $type->name : 'Pending';
 }
 
 function getHead($id)
