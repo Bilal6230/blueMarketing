@@ -41,7 +41,10 @@ final class EmployeeAttendanceModernListingContractTest extends TestCase
         self::assertStringContainsString('$punch->employee->employee_code', $view);
         self::assertStringContainsString('Open Punch', $view);
         self::assertStringContainsString('Punch Out Recorded', $view);
-        self::assertStringContainsString('no punch-out has been recorded yet', $view);
+        self::assertStringContainsString('No punch-out has been recorded yet', $view);
+        self::assertStringNotContainsString('<h4><i class="fas fa-calendar-check mr-2 text-primary"></i>Attendance Records</h4>', $view);
+        self::assertStringNotContainsString('<span class="at-counter">', $view);
+        self::assertStringContainsString('Showing <strong>{{ $showingFrom }}–{{ $showingTo }}</strong> of <strong>{{ number_format($punches->total()) }}</strong> records', $view);
         self::assertStringContainsString("->where('project_id', \$projectId)", $controller);
         self::assertStringContainsString("->where('employee_profile_id', \$filters['employee_profile_id'])", $controller);
         self::assertStringContainsString("name('attendance.index')", $routes);
