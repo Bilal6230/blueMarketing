@@ -1,9 +1,13 @@
 <nav class="main-header navbar navbar-expand navbar-dark">
     <!-- Project branding at left; links and project rights unchanged -->
     @php
-        $navbarProject = \App\Support\ProjectBranding::project();
-        $navbarProjectName = \App\Support\ProjectBranding::title($navbarProject);
         $navbarIsSuperadmin = Auth::user()->hasAnyRole(['superadmin', 'super-admin']);
+        $navbarProject = \App\Support\ProjectBranding::project(
+            !$navbarIsSuperadmin && Auth::user()->project_id
+                ? Auth::user()->project_id
+                : null
+        );
+        $navbarProjectName = \App\Support\ProjectBranding::title($navbarProject);
     @endphp
     <ul class="navbar-nav bm-project-brand">
         <li class="nav-item">
