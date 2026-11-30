@@ -734,7 +734,8 @@ $(function(){
         $.getJSON(cloudEndpoint('status')).done(function(data){
             $('#as-cloud-push-status').text((data.registered?'Registered':'Not registered')+
               ' · '+data.received_count+' unique payload(s) received'+
-              (data.last_seen_at?' · Last seen '+data.last_seen_at:' · No events received yet'));
+              (data.last_seen_at?' · Last seen '+data.last_seen_at:' · No events received yet')+
+              (data.last_content_type?' · Format '+data.last_content_type+' ('+data.last_payload_bytes+' bytes)':''));
         }).fail(function(xhr){$('#as-cloud-push-status').text(errorMessage(xhr));});
     });
     $mapSelect.on('change',function(){chooseDevice($(this).val());});
