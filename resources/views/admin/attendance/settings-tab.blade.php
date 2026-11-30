@@ -14,6 +14,13 @@
 #attendance-machine .as-toolbar-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 #attendance-machine .as-toolbar-actions .btn{white-space:nowrap}
 #attendance-machine .as-diagnostics-label{font-size:12px;font-weight:700;color:#335875;white-space:nowrap}
+#attendance-machine .as-toolbar-device{margin:0;font-size:12px;font-weight:700;color:#325571;display:flex;align-items:center;gap:6px}
+#attendance-machine .as-toolbar-device select{width:175px;height:33px;font-size:13px;margin:0}
+#as-mapping-modal .modal-content{border-radius:12px;overflow:hidden}
+#as-mapping-modal .modal-header{background:#f3f8fd;border-bottom:1px solid #bfd0de}
+#as-mapping-modal .as-mapping-grid input,#as-mapping-modal .as-mapping-grid select{font-size:14px;min-height:38px}
+@media(max-width:600px){#as-mapping-modal .as-mapping-grid{grid-template-columns:1fr}}
+
 @media(max-width:900px){#attendance-machine .as-toolbar-actions{justify-content:flex-start}}
 
 #attendance-machine .as-syncbar{display:flex;flex-wrap:wrap;align-items:end;gap:9px;padding:10px 12px;margin-bottom:10px;background:#f4f8fc;border:1px solid #bed2e3;border-radius:8px}
@@ -69,9 +76,9 @@
 #attendance-machine .as-card .bm-account-table tbody tr:nth-child(even){background:#eaf1f8}
 #attendance-machine .as-card .bm-account-table tbody tr:nth-child(odd){background:#fff}
 #attendance-machine .as-note{font-size:12px;color:#65798b}
-#attendance-machine .as-mapping-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end}
-#attendance-machine .as-mapping-grid label,#as-device-modal label{font-weight:650;font-size:14px;display:block;margin-bottom:5px}
-#attendance-machine .as-input-error,#as-device-modal .as-input-error{color:#b42318;font-size:12px}
+#as-mapping-modal .as-mapping-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+#as-mapping-modal label,#as-device-modal label{font-weight:650;font-size:14px;display:block;margin-bottom:5px}
+#as-mapping-modal .as-input-error,#as-device-modal .as-input-error{color:#b42318;font-size:12px}
 #attendance-machine .as-table-empty{text-align:center;color:#698197;padding:22px!important}
 #attendance-machine .as-busy{opacity:.65;pointer-events:none}
 #as-device-modal .modal-content{border-radius:12px;overflow:hidden}
@@ -81,7 +88,7 @@
 #as-device-modal .as-form-grid input,#as-device-modal .as-form-grid select{width:100%;font-size:14px}
 #as-device-modal .as-readonly-note{font-size:12px;color:#697c90}
 @media(max-width:1100px){#attendance-machine{height:auto;overflow:visible}#attendance-machine #as-workspace{height:auto}#attendance-machine .as-layout{grid-template-columns:1fr;min-height:0}#attendance-machine .as-card{min-height:300px}#attendance-machine .as-table-scroll{min-height:140px;max-height:400px}}
-@media(max-width:650px){#attendance-machine .as-mapping-grid,#as-device-modal .as-form-grid{grid-template-columns:1fr}#as-device-modal .as-form-wide{grid-column:auto}}
+@media(max-width:650px){#as-mapping-modal .as-mapping-grid,#as-device-modal .as-form-grid{grid-template-columns:1fr}#as-device-modal .as-form-wide{grid-column:auto}}
 </style>
 <div id="as-workspace"
     data-device-url="{{ route('attendance.device.settings',['device'=>987654321]) }}"
@@ -95,6 +102,15 @@
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
         <div class="as-toolbar-actions">
+            <label class="as-toolbar-device" for="as-map-device">Select Device
+                <select id="as-map-device" class="form-control form-control-sm" aria-label="Select attendance device">
+                    <option value="">Select saved device</option>
+                    @foreach($attendanceDevices as $item)
+                        <option value="{{ $item->id }}">{{ $item->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button type="button" class="btn btn-outline-success btn-sm" id="as-new-mapping" disabled><i class="fas fa-user-plus mr-1"></i> Map Employee</button>
             @if(app()->environment('local'))
                 <span class="as-diagnostics-label" title="Select device in Employee ID Mapping first">Local Device Diagnostics</span>
                 <button type="button" id="as-fetch-users" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-users mr-1"></i> Fetch Machine Employees</button>
@@ -138,24 +154,6 @@
         <section class="as-card settings-fill-card">
             <header class="as-card-head"><h5>Employee ID Mapping</h5><small class="text-muted" id="as-mapping-count">0 mappings</small></header>
             <div class="as-card-body">
-                <label for="as-map-device" style="font-weight:650;font-size:14px">Select device</label>
-                <select id="as-map-device" class="form-control mb-3">
-                    <option value="">Select saved device</option>
-                    @foreach($attendanceDevices as $item)
-                        <option value="{{ $item->id }}">{{ $item->name }}</option>
-                    @endforeach
-                </select>
-                <form id="as-mapping-form" method="POST" action="{{ route('attendance.mapping.save') }}" data-ajax="off">
-                    @csrf
-                    <input type="hidden" name="device_id" value="">
-                    <div class="as-note mb-2">This list comes from Staff &amp; Employees of the selected project, not ERP login users. @can('read employee')<a href="{{ route('staff.index') }}">Manage staff records</a>@endcan Verify machine identities carefully.</div>
-                    <div class="as-mapping-grid">
-                        <div><label>Staff Employee</label><select name="employee_profile_id" class="form-control" required disabled><option value="">Select staff employee</option>@foreach($attendanceEmployees as $employee)<option value="{{ $employee->id }}">{{ $employee->displayName() }} ({{ $employee->employee_code }})</option>@endforeach</select></div>
-                        <div><label>Device user ID</label><input name="device_user_id" class="form-control" maxlength="100" required disabled placeholder="e.g. 1205"></div>
-                        <button type="submit" class="btn btn-info" disabled>Apply</button>
-                    </div>
-                    <small class="as-input-error" data-field="device_user_id"></small>
-                </form>
                 <div class="as-filters mt-3 d-none" aria-label="Employee mapping table filters">
                     <div class="as-search-wrap"><i class="fas fa-search" aria-hidden="true"></i><input type="search" class="form-control as-search" id="as-mapping-search" placeholder="Search employees or IDs..." aria-label="Search employee mappings"></div>
                     <span class="as-filter-count" id="as-mapping-visible-count"></span>
@@ -168,6 +166,29 @@
                 </div>
             </div>
         </section>
+    </div>
+</div>
+
+<div class="modal fade" id="as-mapping-modal" tabindex="-1" role="dialog" aria-labelledby="as-mapping-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div><h5 id="as-mapping-modal-title" class="modal-title font-weight-bold">Map Employee</h5><small class="text-muted" id="as-mapping-device-label"></small></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+            </div>
+            <form id="as-mapping-form" method="POST" action="{{ route('attendance.mapping.save') }}" data-ajax="off" class="p-3">
+                    @csrf
+                    <input type="hidden" name="device_id" value="">
+                    <div class="as-note mb-3">Select an existing Staff Employee and enter the matching machine user ID. ERP login users are not created.</div>
+                    <div class="as-mapping-grid">
+                        <div><label>Staff Employee</label><select name="employee_profile_id" class="form-control" required disabled><option value="">Select staff employee</option>@foreach($attendanceEmployees as $employee)<option value="{{ $employee->id }}">{{ $employee->displayName() }} ({{ $employee->employee_code }})</option>@endforeach</select></div>
+                        <div><label>Device user ID</label><input name="device_user_id" class="form-control" maxlength="100" required disabled placeholder="e.g. 1205"></div>
+                        
+                    </div>
+                    <small class="as-input-error" data-field="device_user_id"></small>
+                    <div class="mt-3 d-flex justify-content-end" style="gap:8px"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success" disabled>Save Mapping</button></div>
+                </form>
+        </div>
     </div>
 </div>
 <div class="modal fade" id="as-device-modal" tabindex="-1" role="dialog" aria-labelledby="as-device-modal-title" aria-hidden="true">
@@ -245,13 +266,14 @@
 $(function(){
     'use strict';
     var $workspace=$('#as-workspace'),$modal=$('#as-device-modal'),$deviceForm=$('#as-device-form'),
-        $mapForm=$('#as-mapping-form'),$mapSelect=$('#as-map-device');
+        $mapForm=$('#as-mapping-form'),$mapSelect=$('#as-map-device'),$mapModal=$('#as-mapping-modal');
     if(!$workspace.length || !$modal.length) return;
     // The Settings tab and its cards use overflow clipping for independent
     // scrolling. Bootstrap modals must live outside those containers or the
     // dialog can be hidden even though Bootstrap receives the show command.
     // Keep the same modal instance, its form and all existing AJAX handlers.
     $modal.appendTo('body');
+    $mapModal.appendTo('body');
     // The ERP's shared submit interceptor is registered on document. These
     // forms explicitly opt out so only this AJAX flow owns their response.
     var selectedId='',selectionRequest=0,busy=false;
@@ -479,6 +501,7 @@ $(function(){
         $workspace.toggleClass('as-busy',value);
         $modal.find('button[type=submit]').prop('disabled',value);
         $('#as-new-device').prop('disabled',value);
+        $('#as-new-mapping').prop('disabled',value||!selectedId);
     }
     function mappingEnabled(value){
         $mapForm.find('[name=employee_profile_id],[name=device_user_id],button[type=submit]').prop('disabled',!value);
@@ -489,6 +512,7 @@ $(function(){
         applyMappingFilters();
         $mapForm[0].reset();$mapForm.find('[name=device_id]').val('');
         mappingEnabled(false);
+        $('#as-new-mapping').prop('disabled',true);
         $(document).trigger('attendance:tables-updated');
     }
     function applyDeviceFilters(){
@@ -517,6 +541,7 @@ $(function(){
         var $rows=$('#as-mapping-rows').empty();
         $mapForm[0].reset();$mapForm.find('[name=device_id]').val(id);
         mappingEnabled(true);
+        $('#as-new-mapping').prop('disabled',false);
         $('#as-mapping-count').text(items.length+' mappings');
         if(!items.length){$rows.append($('<tr>').append($('<td>',{colspan:3,'class':'as-table-empty'}).text('No employee mappings for this device.')));applyMappingFilters();$(document).trigger('attendance:tables-updated');return;}
         $.each(items,function(_,item){
@@ -665,6 +690,7 @@ $(function(){
                 headers:{Accept:'application/json'},dataType:'json'})
               .done(function(data){
                   if(selectedId===String(data.device.id))populateMappings(data.device.mappings||[],selectedId);
+                  $mapModal.modal('hide');
                   notify(data.message||'Employee mapping saved.',false);
               }).fail(function(xhr){notify(errorMessage(xhr),true);})
               .always(function(){setBusy(false);});
@@ -694,9 +720,23 @@ $(function(){
             .then(function(result){if(result.isConfirmed)remove();});
         else if(window.confirm('Remove employee mapping?'))remove();
     });
+    $('#as-new-mapping').on('click',function(){
+        if(!selectedId||busy)return;
+        $mapForm[0].reset();
+        $mapForm.find('[name=device_id]').val(selectedId);
+        $mapForm.find('.as-input-error').text('');
+        $('#as-mapping-modal-title').text('Map Employee');
+        $('#as-mapping-device-label').text('Device: '+($mapSelect.find('option:selected').text()||''));
+        mappingEnabled(true);
+        $mapModal.modal('show');
+    });
     $workspace.on('click','.as-edit-mapping',function(){
+        $mapForm.find('.as-input-error').text('');
+        $('#as-mapping-modal-title').text('Edit Employee Mapping');
+        $('#as-mapping-device-label').text('Device: '+($mapSelect.find('option:selected').text()||''));
         $mapForm.find('[name=employee_profile_id]').val($(this).attr('data-employee-profile-id'));
-        $mapForm.find('[name=device_user_id]').val($(this).attr('data-device-user-id')).trigger('focus');
+        $mapForm.find('[name=device_user_id]').val($(this).attr('data-device-user-id'));
+        $mapModal.modal('show');
     });
     // Load first saved device automatically; saved does not mean verified.
     var firstSavedDevice=$mapSelect.find('option[value!=""]').first().val()||'';
