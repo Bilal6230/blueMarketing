@@ -11,6 +11,11 @@
 @else
 <style>
 #attendance-machine .as-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+#attendance-machine .as-toolbar-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+#attendance-machine .as-toolbar-actions .btn{white-space:nowrap}
+#attendance-machine .as-diagnostics-label{font-size:12px;font-weight:700;color:#335875;white-space:nowrap}
+@media(max-width:900px){#attendance-machine .as-toolbar-actions{justify-content:flex-start}}
+
 #attendance-machine .as-syncbar{display:flex;flex-wrap:wrap;align-items:end;gap:9px;padding:10px 12px;margin-bottom:10px;background:#f4f8fc;border:1px solid #bed2e3;border-radius:8px}
 #attendance-machine .as-syncbar label{display:block;font-weight:650;font-size:12px;margin:0 0 3px}
 #attendance-machine .as-syncbar input{max-width:175px}
@@ -89,15 +94,15 @@
     data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
-        <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
+        <div class="as-toolbar-actions">
+            @if(app()->environment('local'))
+                <span class="as-diagnostics-label" title="Select device in Employee ID Mapping first">Local Device Diagnostics</span>
+                <button type="button" id="as-fetch-users" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-users mr-1"></i> Fetch Machine Employees</button>
+                <button type="button" id="as-test-device" class="btn btn-outline-info btn-sm" disabled><i class="fas fa-plug mr-1"></i> Test Connection</button>
+            @endif
+            <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
+        </div>
     </div>
-    @if(app()->environment('local'))
-    <div class="as-syncbar" aria-label="Local Hikvision device diagnostics">
-        <div><strong>Local Device Diagnostics</strong><div class="as-note">Select device in Employee ID Mapping first</div></div>
-        <button type="button" id="as-fetch-users" class="btn btn-outline-primary btn-sm" disabled><i class="fas fa-users mr-1"></i> Fetch Machine Employees</button>
-        <button type="button" id="as-test-device" class="btn btn-outline-info btn-sm" disabled><i class="fas fa-plug mr-1"></i> Test Connection</button>
-    </div>
-    @endif
     <div class="as-layout">
         <section class="as-card settings-fill-card">
             <header class="as-card-head"><h5>Device Configuration</h5><small id="as-device-count" class="text-muted">{{ $attendanceDevices->count() }} devices</small></header>
