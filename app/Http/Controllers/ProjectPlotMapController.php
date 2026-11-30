@@ -195,6 +195,11 @@ final class ProjectPlotMapController extends Controller
             }
             $vb = preg_split('/[\\s,]+/', trim($doc->documentElement->getAttribute('viewBox')));
             abort_unless(count($vb) === 4 && (float)$vb[2] > 0 && (float)$vb[3] > 0, 422, 'SVG requires a valid viewBox.');
+            // CAD exports can declare enormous millimetre dimensions; keep the
+            // original viewBox but normalize intrinsic display size for browsers.
+            $doc->documentElement->setAttribute('width', '1000');
+            $doc->documentElement->setAttribute('height', (string) round(1000 * (float)$vb[3] / (float)$vb[2], 2));
+            $safeSvg = $doc->saveXML();
             $extension = 'svg';
         } else {
             $image = @getimagesize($file->getRealPath());
@@ -210,6 +215,10 @@ final class ProjectPlotMapController extends Controller
         $path = $file->storeAs('project-master-maps/'.$project->id,
             bin2hex(random_bytes(16)).'.'.$extension, 'local');
         abort_unless(is_string($path) && $path !== '', 500, 'Failed to store the master plan.');
+        if ($isSvg && !Storage::disk('local')->put($path, $safeSvg)) {
+            Storage::disk('local')->delete($path);
+            abort(500, 'Unable to store validated SVG master plan.');
+        }
         try {
             DB::transaction(function () use ($project, $path) {
                 $locked = Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
