@@ -238,7 +238,13 @@ final class ProjectPlotMapController extends Controller
         if ($isSvg) {
             // SVG is served only as an image, never embedded as executable markup.
             // Reject active content, remote refs, foreign objects and XML entities.
-            abort_if(preg_match('/<!DOCTYPE|<!ENTITY|<script\\b|<foreignObject\\b|<iframe\\b|<image\\b|<use\\b|<animate|<set\\b|<a\\b|<textPath\\b|javascript:|data:|url\\s*\\(|@import|expression\\s*\\(|<\\?xml-stylesheet/i', $raw), 422, 'SVG contains unsupported active or external content.');
+            // Local paint/clip references such as fill="url(#gradient1)" are
+            // standard SVG and safe. External URLs, scripts and entities are not.
+            $stripLocalPaintRefs = static fn (string $value): string => preg_replace(
+                '~url\\s*\\(\\s*["\\\']?\\s*\\#[A-Za-z_][A-Za-z0-9_.:-]*\\s*["\\\']?\\s*\\)~i', '', $value
+            );
+            $safeReferenceScan = $stripLocalPaintRefs($raw);
+            abort_if(preg_match('/<!DOCTYPE|<!ENTITY|<script\\b|<foreignObject\\b|<iframe\\b|<image\\b|<use\\b|<animate|<set\\b|<a\\b|<textPath\\b|javascript:|data:|url\\s*\\(|@import|@font-face|expression\\s*\\(|<\\?xml-stylesheet/i', $safeReferenceScan), 422, 'SVG contains active elements or external references. Only local SVG paint references are supported.');
             $doc = new \DOMDocument();
             $previous = libxml_use_internal_errors(true);
             try {
@@ -249,7 +255,7 @@ final class ProjectPlotMapController extends Controller
             }
             abort_unless($doc->documentElement?->localName === 'svg'
                 && $doc->documentElement?->namespaceURI === 'http://www.w3.org/2000/svg', 422, 'Invalid SVG root.');
-            $allowed = ['svg','g','path','rect','line','polyline','polygon','circle','ellipse','defs','style','title','desc'];
+            $allowed = ['svg','g','path','rect','line','polyline','polygon','circle','ellipse','defs','style','title','desc','text','tspan','clipPath','linearGradient','radialGradient','stop'];
             $nodes = $doc->getElementsByTagName('*');
             abort_if($nodes->length > 20000, 422, 'SVG is too complex.');
             foreach ($nodes as $node) {
@@ -257,7 +263,9 @@ final class ProjectPlotMapController extends Controller
                     && in_array($node->localName, $allowed, true), 422, 'SVG contains unsupported elements.');
                 foreach ($node->attributes as $attr) {
                     abort_if(str_starts_with(strtolower($attr->name),'on')
-                        || preg_match('/href|url\\s*\\(|javascript:|data:|@import|expression\\s*\\(/i',$attr->name.' '.$attr->value),422,'SVG contains unsafe attributes.');
+                        || preg_match('/href|url\\s*\\(|javascript:|data:|@import|@font-face|expression\\s*\\(/i',
+                            $attr->name.' '.$stripLocalPaintRefs($attr->value)), 422,
+                        'SVG contains external or unsafe attributes.');
                 }
             }
             $vb = preg_split('/[\\s,]+/', trim($doc->documentElement->getAttribute('viewBox')));
