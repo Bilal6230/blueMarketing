@@ -30,6 +30,13 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
 });
 
+// Hikvision HTTP Listening intake: device-specific credential, no user session/CSRF.
+// Rate-limited even for unauthenticated attempts; never expose through GET.
+Route::post('/v1/attendance/push/{device}/{token}', [\App\Http\Controllers\Api\AttendancePushController::class, 'receive'])
+    ->whereNumber('device')->where('token', '[a-f0-9]{64}')
+    ->middleware('throttle:60,1')
+    ->name('api.attendance.push');
+
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout']);
 Route::post('/project/booking/detail', [ProjectController::class, 'bookingByid']);
