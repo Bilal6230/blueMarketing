@@ -58,7 +58,10 @@ class AccountTypeController extends Controller
     public function update(Request $request, AccountType $type)
     {
         $id = $this->projectId();
-        abort_unless((int) $type->project_id === $id, 403, 'Global types cannot be edited.');
+        // Global defaults are editable from any authorized project; their scope
+        // stays NULL, so edits intentionally apply to all projects.
+        abort_unless($type->project_id === null || (int) $type->project_id === $id,
+            403, 'You cannot edit another project\'s account type.');
         $data = $request->validate([
             'name' => ['required','string','max:80','not_in:Pending', 'not_regex:/^please\\s+update$/i'],
             'status' => ['required','boolean'],
