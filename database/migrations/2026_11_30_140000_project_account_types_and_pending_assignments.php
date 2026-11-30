@@ -28,6 +28,14 @@ return new class extends Migration {
                 $table->index('account_type_id');
             });
         }
+        // Convert the legacy master field to nullable before clearing placeholder IDs.
+        if (Schema::hasColumn('head_accountings', 'acct_type')) {
+            Schema::table('head_accountings', function (Blueprint $table) {
+                $type = Schema::getColumnType('head_accountings', 'acct_type');
+                if ($type === 'bigint') $table->bigInteger('acct_type')->nullable()->change();
+                else $table->integer('acct_type')->nullable()->change();
+            });
+        }
         // Legacy "Please Update" and zero are placeholders, never real categories.
         $placeholderIds = DB::table('account_types')->where('name', 'Please Update')->pluck('id')->all();
         if (Schema::hasColumn('head_accountings','acct_type')) {
