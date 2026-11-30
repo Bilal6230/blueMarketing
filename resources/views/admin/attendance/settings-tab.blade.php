@@ -98,7 +98,9 @@
     data-test-url="{{ route('attendance.device.test',['device'=>987654321]) }}"
     data-users-url="{{ route('attendance.device.users',['device'=>987654321]) }}"
     data-staff-import-url="{{ route('attendance.device.staff-import',['device'=>987654321]) }}"
-    data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}">
+    data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}"
+    data-push-register-url="{{ route('attendance.device.push-register',['device'=>987654321]) }}"
+    data-push-status-url="{{ route('attendance.device.push-status',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
         <div class="as-toolbar-actions">
@@ -110,6 +112,7 @@
                     @endforeach
                 </select>
             </label>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="as-cloud-push" disabled><i class="fas fa-cloud-upload-alt mr-1"></i> Cloud Push Setup</button>
             <button type="button" class="btn btn-outline-success btn-sm" id="as-new-mapping" disabled><i class="fas fa-user-plus mr-1"></i> Map Employee</button>
             @if(app()->environment('local'))
                 <span class="as-diagnostics-label" title="Select device in Employee ID Mapping first">Local Device Diagnostics</span>
@@ -119,6 +122,30 @@
             <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
         </div>
     </div>
+    <section class="card border-primary mb-2 d-none" id="as-cloud-push-panel" aria-label="Cloud push setup">
+        <div class="card-body py-2">
+            <div class="d-flex justify-content-between align-items-center">
+                <strong>Hikvision HTTP Listening · Cloud Receiver</strong>
+                <button class="btn btn-sm btn-outline-secondary" id="as-cloud-push-close" type="button">Close</button>
+            </div>
+            <p class="small text-muted mb-2">Select the saved machine first. Generate a one-time HTTPS receiver address and copy its Domain, URL and Port into the machine's Network Service → HTTP Listening settings. This stage collects diagnostic events only; it does not mark attendance.</p>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px">
+                <button type="button" class="btn btn-sm btn-primary" id="as-cloud-push-generate">Generate / Rotate URL</button>
+                <button type="button" class="btn btn-sm btn-outline-info" id="as-cloud-push-check">Check Received Events</button>
+                <span id="as-cloud-push-status" class="small" role="status">Not checked</span>
+            </div>
+            <div id="as-cloud-push-credentials" class="d-none mt-2">
+                <div class="alert alert-warning small py-2">Copy these values now. Generating again invalidates the old URL. Keep the secret URL private; never share it in screenshots.</div>
+                <div class="row">
+                    <div class="col-md-4"><label class="small">Domain</label><input id="as-cloud-host" class="form-control form-control-sm" readonly></div>
+                    <div class="col-md-2"><label class="small">Port</label><input id="as-cloud-port" class="form-control form-control-sm" readonly></div>
+                    <div class="col-md-2"><label class="small">Protocol</label><input id="as-cloud-protocol" class="form-control form-control-sm" readonly></div>
+                    <div class="col-md-4"><label class="small">URL / Path</label><input id="as-cloud-path" class="form-control form-control-sm" readonly></div>
+                </div>
+                <p class="small text-muted mt-2 mb-0">The machine must reach this public HTTPS host and trust its certificate. If no events arrive, check its network DNS, gateway and HTTPS support.</p>
+            </div>
+        </div>
+    </section>
     <div class="as-layout">
         <section class="as-card settings-fill-card">
             <header class="as-card-head"><h5>Device Configuration</h5><small id="as-device-count" class="text-muted">{{ $attendanceDevices->count() }} devices</small></header>
@@ -565,12 +592,17 @@ $(function(){
         $('#as-report-modal').modal('hide');
         if(!id){
             selectedId='';$mapSelect.val('');resetMappings('Select a saved device to view employee mappings.');
+            $('#as-cloud-push').prop('disabled',true);
+            $('#as-cloud-push-panel,#as-cloud-push-credentials').addClass('d-none');
             @if(app()->environment('local'))
             updateSyncButtons();
             @endif
             return $.Deferred().resolve(null).promise();
         }
         $mapSelect.val(id);
+        $('#as-cloud-push').prop('disabled',false);
+        $('#as-cloud-push-panel').addClass('d-none');
+        $('#as-cloud-push-credentials').addClass('d-none');
         return $.ajax({url:deviceUrl(id),method:'GET',headers:{Accept:'application/json'},dataType:'json'})
             .done(function(data){
                 if(token!==selectionRequest)return;
@@ -661,6 +693,49 @@ $(function(){
         }
         if(window.Swal)Swal.fire({icon:'warning',title:'Delete Attendance Device?',text:'Deletion is blocked if employee mappings exist.',showCancelButton:true,confirmButtonText:'Yes, Delete',confirmButtonColor:'#d33'}).then(function(result){if(result.isConfirmed)remove();});
         else if(window.confirm('Delete this unused device?'))remove();
+    });
+    function cloudEndpoint(kind){
+        return $workspace.attr('data-push-'+kind+'-url').replace('987654321',encodeURIComponent(selectedId));
+    }
+    $('#as-cloud-push').on('click',function(){
+        if(!selectedId)return;
+        $('#as-cloud-push-panel').removeClass('d-none');
+        $('#as-cloud-push-credentials').addClass('d-none');
+        $('#as-cloud-push-check').trigger('click');
+    });
+    $('#as-cloud-push-close').on('click',function(){
+        $('#as-cloud-push-panel').addClass('d-none');
+        $('#as-cloud-push-credentials').addClass('d-none');
+        $('#as-cloud-path,#as-cloud-host').val('');
+    });
+    $('#as-cloud-push-generate').on('click',function(){
+        if(!selectedId)return;
+        if(!window.confirm('Generate a new secret URL? Any previous HTTP Listening URL for this device will stop working.'))return;
+        $('#as-cloud-push-status').text('Generating...');
+        $.ajax({url:cloudEndpoint('register'),type:'POST',data:{_token:$deviceForm.find('[name=_token]').val()},dataType:'json',
+            headers:{Accept:'application/json'}})
+            .done(function(data){
+                var url=new URL(data.url);
+                if(url.protocol!=='https:'){
+                    $('#as-cloud-push-status').text('APP_URL must use HTTPS before configuring the machine.');
+                    return;
+                }
+                $('#as-cloud-host').val(url.hostname);
+                $('#as-cloud-port').val(data.port);
+                $('#as-cloud-protocol').val(data.protocol);
+                $('#as-cloud-path').val(url.pathname);
+                $('#as-cloud-push-credentials').removeClass('d-none');
+                $('#as-cloud-push-status').text('Registered · Awaiting first machine event');
+            }).fail(function(xhr){$('#as-cloud-push-status').text(errorMessage(xhr));});
+    });
+    $('#as-cloud-push-check').on('click',function(){
+        if(!selectedId)return;
+        $('#as-cloud-push-status').text('Checking...');
+        $.getJSON(cloudEndpoint('status')).done(function(data){
+            $('#as-cloud-push-status').text((data.registered?'Registered':'Not registered')+
+              ' · '+data.received_count+' unique payload(s) received'+
+              (data.last_seen_at?' · Last seen '+data.last_seen_at:' · No events received yet'));
+        }).fail(function(xhr){$('#as-cloud-push-status').text(errorMessage(xhr));});
     });
     $mapSelect.on('change',function(){chooseDevice($(this).val());});
     $deviceForm.on('submit',function(e){
