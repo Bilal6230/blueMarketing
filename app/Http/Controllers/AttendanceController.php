@@ -58,6 +58,12 @@ class AttendanceController extends Controller
             // Preserve old employee attendance links for legacy ERP login staff.
             $query->where('user_id', $filters['user_id']);
         }
+        $machineSyncAvailable = app()->environment('local') && $this->canManage()
+            && $request->user()->can('update setting')
+            && Schema::hasTable('attendance_devices');
+        $attendanceDevices = $machineSyncAvailable
+            ? AttendanceDevice::query()->where('project_id', $projectId)->orderBy('name')->get(['id', 'name'])
+            : collect();
         $perPage = (int) ($filters['per_page'] ?? 25);
         $punches = $query->latest('punch_in')->paginate($perPage)->withQueryString();
         $employees = $this->canManage()
@@ -65,7 +71,7 @@ class AttendanceController extends Controller
                 ->where('project_id', $projectId)->where('is_active', true)
                 ->orderBy('employee_code')->get()
             : collect();
-        return view('admin.attendance.index', compact('punches', 'employees', 'from', 'to', 'projectId') + ['title' => 'Employee Attendance']);
+        return view('admin.attendance.index', compact('punches', 'employees', 'from', 'to', 'projectId', 'machineSyncAvailable', 'attendanceDevices') + ['title' => 'Employee Attendance']);
     }
 
     /**
