@@ -68,10 +68,7 @@
     const buttons = [];
     let pinned = -1;
     let active = -1;
-    let edgeHovered = false;
-    let panelHovered = false;
-    let closeTimer = null;
-    let navigating = false;
+     let navigating = false;
     const validHref = href => href && href !== '#' && !/^javascript:/i.test(href);
     function cloneLinks(menu) {
       const list = document.createElement('ul');
@@ -106,10 +103,6 @@
       return Array.from(template.querySelectorAll('a[href]'))
         .find(link => validHref(link.getAttribute('href')))?.href || null;
     }
-    function cancelTimers() {
-      clearTimeout(closeTimer);
-      closeTimer = null;
-    }
     function apply() {
       const expanded = active >= 0 && !isDashboard;
       body.classList.toggle('bm-capsule-expanded', expanded);
@@ -137,20 +130,9 @@
       apply();
     }
     function collapse() {
-      cancelTimers();
       active = pinned = -1;
-      panelHovered = false;
       sessionStorage.removeItem(stateKey);
       apply();
-    }
-    function scheduleClose() {
-      clearTimeout(closeTimer);
-      closeTimer = setTimeout(function () {
-        closeTimer = null;
-        if (edgeHovered || panelHovered) return;
-        if (pinned >= 0) open(pinned);
-        else { active = -1; apply(); }
-      }, 180);
     }
     menus.forEach(function (menu,index) {
       const button = document.createElement('button');
@@ -169,7 +151,6 @@
       buttons.push(button);
       button.addEventListener('click',function (event) {
         event.preventDefault();
-        cancelTimers();
         if (pinned === index) {
           // A second click collapses everything, even while pointer is here.
           collapse();
@@ -204,23 +185,14 @@
       // Submenu links navigate normally and close sidebar on the destination.
       sessionStorage.removeItem(stateKey);
     });
-    sidebar.addEventListener('pointerenter',function () {
-      panelHovered = true;
-      edgeHovered = false;
-      clearTimeout(closeTimer);
-    });
-    sidebar.addEventListener('pointerleave',function () {
-      panelHovered = false;
-      scheduleClose();
-    });
     tabs.addEventListener('wheel',function (event) {
       if (tabs.scrollWidth > tabs.clientWidth+2 && Math.abs(event.deltaY)>Math.abs(event.deltaX)) {
         event.preventDefault();
         tabs.scrollLeft += event.deltaY;
       }
     },{passive:false});
-    // An unobtrusive full-height 9px viewport edge reveals the current
-    // authorized category without navigation or pinning. Dashboard is excluded.
+    // A full-height 9px activation rail opens the current authorized menu
+    // persistently until page click, tab toggle, or sidebar handle click.
     const edge = document.getElementById('bm-sidebar-edge');
     function categoryForCurrentPage() {
       const matches = menus.findIndex(menu => Array.from(cloneLinks(menu).querySelectorAll('a[href]'))
@@ -240,16 +212,36 @@
     if (edge) {
       if (isDashboard) edge.hidden = true;
       edge.addEventListener('pointerenter', function (event) {
-        if (isDashboard || event.pointerType === 'touch') return;
-        edgeHovered = true;
-        cancelTimers();
-        if (pinned < 0) open(categoryForCurrentPage());
+        if (isDashboard || event.pointerType === 'touch' || active >= 0) return;
+        const index = categoryForCurrentPage();
+        // Edge reveal remains visible until an explicit click closes it.
+        pinned = index;
+        sessionStorage.setItem(stateKey, menus[index].title);
+        open(index);
+        apply();
       });
-      edge.addEventListener('pointerleave', function () {
-        edgeHovered = false;
-        scheduleClose();
+      edge.addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (active >= 0) collapse();
       });
     }
+
+    const sidebarToggle = document.getElementById('bm-sidebar-toggle');
+    if (sidebarToggle) {
+      sidebarToggle.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        collapse();
+      });
+    }
+    // Clicking page content closes sidebar; buttons/forms retain their normal
+    // behavior. Tabs and menu links use their own click handlers instead.
+    document.addEventListener('pointerdown', function (event) {
+      if (active < 0) return;
+      if (sidebar.contains(event.target) || tabs.contains(event.target) ||
+          edge?.contains(event.target) || bar?.contains(event.target)) return;
+      collapse();
+    });
     document.addEventListener('keydown',function (event) {
       if (event.key === 'Escape' && active >= 0) collapse();
     });
