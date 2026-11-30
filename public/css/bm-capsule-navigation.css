@@ -1,0 +1,35 @@
+/* BlueMarketing glass capsule navigation - global ERP shell */
+body.bm-capsule-shell .main-sidebar{display:none!important}
+body.bm-capsule-shell .main-header,
+body.bm-capsule-shell .main-footer,
+body.bm-capsule-shell .content-wrapper,
+body.bm-capsule-shell .main-content{margin-left:0!important}
+body.bm-capsule-shell .main-header{display:flex;align-items:center;gap:6px;min-width:0}
+body.bm-capsule-shell .main-header>.navbar-nav{flex:0 0 auto}
+body.bm-capsule-shell .main-header .bm-capsule-tabs{display:flex;flex:1 1 auto;align-items:center;gap:5px;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:3px 2px}
+.bm-capsule-tab{appearance:none;border:1px solid transparent;border-radius:999px;background:transparent;color:#c9d8ec;display:flex;align-items:center;gap:7px;padding:7px 11px;white-space:nowrap;font-size:12.5px;font-weight:650;line-height:1.2;transition:background .24s,border-color .24s,color .24s,box-shadow .24s;cursor:pointer}
+.bm-capsule-tab i{font-size:13px;opacity:.86}
+.bm-capsule-tab:hover,.bm-capsule-tab:focus-visible,.bm-capsule-tab[aria-expanded=true]{background:#ffffff1c;color:#fff;border-color:#c8e1ff42;outline:none}
+.bm-capsule-tab.bm-pinned{background:#e9f4ff;color:#16457f;border-color:#d7eaff;box-shadow:0 2px 9px #0002}
+.bm-capsule-flyout{position:fixed;top:var(--bm-nav-bottom,68px);left:14px;width:min(348px,calc(100vw - 28px));max-height:calc(100dvh - var(--bm-nav-bottom,68px) - 14px);z-index:1027;display:flex;flex-direction:column;overflow:hidden;border:1px solid #dceaff65;border-radius:24px 24px 27px 27px;color:#f2f7ff;background:linear-gradient(145deg,rgba(35,74,123,.88),rgba(9,27,55,.91));box-shadow:0 20px 50px #03132670,inset 0 1px 0 #ffffff40;backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%);opacity:0;visibility:hidden;pointer-events:none;transform:translate3d(-17px,-5px,0) scale(.87,.94);transform-origin:top left;transition:transform 390ms cubic-bezier(.2,1,.27,1),opacity 240ms ease,visibility 390ms}
+.bm-capsule-flyout.bm-is-open{opacity:1;visibility:visible;pointer-events:auto;transform:translate3d(0,0,0) scale(1)}
+.bm-capsule-cap{padding:17px 18px 13px;display:flex;align-items:center;gap:11px;flex-shrink:0;border-bottom:1px solid #ffffff24}
+.bm-capsule-symbol{height:36px;width:36px;border-radius:13px;display:grid;place-items:center;background:#ffffff22;border:1px solid #ffffff32;color:#f5faff}
+.bm-capsule-title{font-weight:750;font-size:15px;line-height:1.2}
+.bm-capsule-caption{font-size:11px;color:#d1e0f4;margin-top:3px}
+.bm-capsule-pin{margin-left:auto;border-radius:20px;color:#d4e8ff;background:#ffffff14;border:1px solid #ffffff24;font-size:11px;padding:5px 8px;white-space:nowrap}
+.bm-capsule-items{padding:10px 11px 15px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
+.bm-capsule-items .nav,.bm-capsule-items ul{display:flex!important;flex-direction:column;padding:0;margin:0;list-style:none}
+.bm-capsule-items .nav-item{width:100%;margin:2px 0}
+.bm-capsule-items .nav-header{color:#b8cdec;font-size:10px;text-transform:uppercase;letter-spacing:.08em;padding:11px 10px 3px}
+.bm-capsule-items .nav-link{display:flex;gap:10px;align-items:center;width:100%;border-radius:12px;padding:10px 11px;color:#e3eeff!important;font-size:13px;font-weight:550;transition:background .2s,transform .2s,color .2s}
+.bm-capsule-items .nav-link i{width:18px;text-align:center;flex:0 0 18px;opacity:.88}
+.bm-capsule-items .nav-link p{margin:0;flex:1;white-space:normal}
+.bm-capsule-items .nav-link:hover,.bm-capsule-items .nav-link:focus-visible{background:#e2f0ff2e!important;transform:translateX(3px);color:#fff!important;outline:1px solid #ffffff3b}
+.bm-capsule-items .nav-link.active{background:#deefff29!important;color:#fff!important;border-left:3px solid #8ad5ff}
+.bm-capsule-items .nav-treeview{padding-left:9px!important}
+.bm-capsule-items .nav-treeview .nav-treeview{padding-left:10px!important}
+.bm-capsule-items .nav-link .right{display:none}
+@media(max-width:1150px){.bm-capsule-tab{padding:7px 9px;font-size:12px}body.bm-capsule-shell .main-header .bm-capsule-tabs{gap:2px}}
+@media(max-width:780px){body.bm-capsule-shell .main-header .bm-capsule-tabs{max-width:52vw}.bm-capsule-flyout{left:9px;width:min(340px,calc(100vw - 18px))}}
+@media(prefers-reduced-motion:reduce){.bm-capsule-flyout,.bm-capsule-tab,.bm-capsule-items .nav-link{transition:none!important}}
