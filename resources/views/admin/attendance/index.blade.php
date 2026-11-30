@@ -9,9 +9,6 @@
 .attendance-page .at-heading h3{font-size:23px;font-weight:700;color:var(--at-dark);margin:0 0 4px}
 .attendance-page .at-heading .at-subtitle{color:#667b91;font-size:13px}
 .attendance-page .at-panel{border:1.5px solid var(--at-line);border-top:3px solid #1a73ea;border-radius:11px;background:#fff;box-shadow:0 4px 15px rgba(30,62,105,.07);overflow:hidden}
-.attendance-page .at-panel-head{background:#f5f9fe;border-bottom:1.5px solid var(--at-line);padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-.attendance-page .at-panel-head h4{font-size:16px;font-weight:750;color:var(--at-dark);margin:0}
-.attendance-page .at-counter{font-weight:750;font-size:13px;color:#174c9d;background:#e4efff;border:1px solid #b8d0f4;padding:5px 11px;border-radius:6px}
 
 /* CR/DR-style screen height: panel stretches to the app footer while only rows scroll. */
 .attendance-page{height:calc(100dvh - 160px);min-height:350px;overflow:hidden}
@@ -19,8 +16,6 @@
 .attendance-page>.content>.container-fluid{height:100%;min-height:0;display:flex;flex-direction:column}
 .attendance-page .at-heading{flex:none}
 .attendance-page .at-panel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-top-color:#088441}
-.attendance-page .at-panel-head{flex:none;background:#f0faf4;border-bottom-color:#9cbfb0}
-.attendance-page .at-counter{background:#e7f7ed;color:#086b37;border-color:#a8d5bc}
 .attendance-page .at-toolrow{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--at-line)}
 .attendance-page .at-toolrow-label{font-size:13px;font-weight:650;color:#244365}
 .attendance-page .at-toolrow select{width:auto;min-width:75px;height:32px;border:1px solid #bbcbdc;border-radius:5px;font-size:13px;background:#fff;margin:0 5px}
@@ -41,7 +36,6 @@
 .at-column-filter-popover .at-popup-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:7px}
 .at-column-filter-popover .at-popup-actions .btn{font-size:12px;padding:5px 11px}
 @media(max-width:850px){.attendance-page{height:calc(100dvh - 160px)}.attendance-page .at-toolrow{flex-wrap:wrap}.attendance-page .at-range{width:100%}}
-@media(max-width:520px){.attendance-page .at-panel-head{padding:10px}.attendance-page .at-table{min-width:690px}.attendance-page .at-heading{gap:6px;margin-bottom:8px}.attendance-page .at-heading h3{font-size:20px}.attendance-page .at-footer{align-items:center}}
 .attendance-page .at-table{margin:0;border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .attendance-page .at-table thead th{position:sticky;top:0;z-index:2;background:#e8f1fa!important;color:#173c61;font-size:13px;font-weight:750;letter-spacing:.1px;border-top:0;border-bottom:2px solid #2672da!important;border-right:1px solid var(--at-line);padding:11px 12px;white-space:nowrap}
 .attendance-page .at-table tbody td{vertical-align:middle;border-top:0;border-bottom:1px solid #c4d0de;border-right:1px solid #c4d0de;padding:10px 12px;color:#23384f}
@@ -88,11 +82,6 @@
             @endphp
 
             <div class="at-panel" data-ajax-panel="attendance-records-panel">
-                <div class="at-panel-head">
-                    <h4><i class="fas fa-calendar-check mr-2 text-primary"></i>Attendance Records</h4>
-                    <span class="at-counter">{{ number_format($punches->total()) }} records</span>
-                </div>
-
                 <div class="at-toolrow">
                     <label class="at-toolrow-label" for="at-per-page">Show
                         <select id="at-per-page" name="per_page" form="attendance-filters">
@@ -164,7 +153,7 @@
                                         @if($out)
                                             <span class="at-pill at-pill-complete"><i class="fas fa-check-circle mr-1"></i> Punch Out Recorded</span>
                                         @else
-                                            <span class="at-pill at-pill-open"><i class="far fa-clock mr-1"></i> Open Punch</span>
+                                            <span class="at-pill at-pill-open" title="No punch-out has been recorded yet; this does not confirm the employee is currently on duty."><i class="far fa-clock mr-1"></i> Open Punch</span>
                                         @endif
                                     </td>
                                 </tr>
