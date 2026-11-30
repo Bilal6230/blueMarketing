@@ -14,6 +14,31 @@ final class MyProfileController extends Controller
         return view('admin.my-profile', ['user' => $request->user(), 'title' => 'My Profile']);
     }
 
+    /**
+     * Serve the signed-in user's avatar through Laravel instead of relying on
+     * public/storage being a symlink (often different on shared hosting).
+     * Never accept a client-provided path or arbitrary user identifier.
+     */
+    public function avatar(Request $request)
+    {
+        $path = $request->user()->avatar;
+        if (!is_string($path)
+            || !preg_match('~^avatar/[A-Za-z0-9._-]+$~D', $path)
+            || !Storage::disk('public')->exists($path)) {
+            return redirect(asset('images/default-avatar.png'));
+        }
+
+        $mime = Storage::disk('public')->mimeType($path);
+        abort_unless(in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true),
+            404, 'Profile image is not a supported image.');
+
+        return Storage::disk('public')->response($path, null, [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+        ], 'inline');
+    }
+
     public function update(Request $request)
     {
         $user = $request->user();
@@ -31,7 +56,19 @@ final class MyProfileController extends Controller
         $newAvatar = null;
         $previousAvatar = $user->avatar;
         if ($request->hasFile('avatar')) {
-            $newAvatar = $request->file('avatar')->store('avatar', 'public');
+            try {
+                $newAvatar = $request->file('avatar')->store('avatar', 'public');
+                if (!is_string($newAvatar) || $newAvatar === ''
+                    || !Storage::disk('public')->exists($newAvatar)) {
+                    throw new \RuntimeException('Profile image upload did not persist on the configured public storage disk.');
+                }
+            } catch (\Throwable $exception) {
+                report($exception);
+                return response()->json([
+                    'message' => 'Profile image could not be saved on the server. Check storage/app/public permissions and available disk space.',
+                    'errors' => ['avatar' => ['Image upload failed on server storage.']],
+                ], 500);
+            }
         }
 
         try {
@@ -64,7 +101,7 @@ final class MyProfileController extends Controller
                 'name' => $user->name,
                 'gender' => $user->gender,
                 'phone_number' => $user->phone_number,
-                'avatar_url' => $user->avatar ? Storage::disk('public')->url($user->avatar) : null,
+                'avatar_url' => $user->avatar ? route('my-profile.avatar') : null,
             ],
         ]);
     }
