@@ -268,7 +268,7 @@ class AccountingController extends Controller
             ->where('project_id', $projectId)->pluck('account_type_id', 'head_accounting_id');
         $x['typeNames'] = AccountType::query()
             ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId))
-            ->pluck('name','id');
+            ->where('name','!=','Please Update')->pluck('name','id');
         return view('admin.finance.accounting.head_accounts', $x);
     }
 
