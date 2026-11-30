@@ -61,6 +61,7 @@
       // 124px that includes the browser chrome shown in screenshots.
       const bottom = bar ? bar.getBoundingClientRect().bottom : 50;
       sidebar.style.setProperty('--bm-navbar-height', Math.max(0, Math.round(bottom)) + 'px');
+      document.getElementById('bm-sidebar-edge')?.style.setProperty('--bm-sidebar-edge-top', Math.max(0, Math.round(bottom)) + 'px');
     }
     sizeSidebar();
     window.addEventListener('resize', sizeSidebar);
@@ -205,6 +206,7 @@
     });
     sidebar.addEventListener('pointerenter',function () {
       panelHovered = true;
+      edgeHovered = false;
       clearTimeout(closeTimer);
     });
     sidebar.addEventListener('pointerleave',function () {
@@ -221,7 +223,6 @@
     // authorized category without navigation or pinning. Dashboard is excluded.
     const edge = document.getElementById('bm-sidebar-edge');
     function categoryForCurrentPage() {
-      const current = location.pathname + location.search;
       const matches = menus.findIndex(menu => Array.from(cloneLinks(menu).querySelectorAll('a[href]'))
         .some(link => {
           try {
