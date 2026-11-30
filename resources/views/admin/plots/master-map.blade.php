@@ -22,6 +22,14 @@ html,body{overflow:hidden!important}
 #pm-map polygon{stroke:#123453;stroke-width:2;vector-effect:non-scaling-stroke;cursor:pointer;fill-opacity:.58}
 #pm-map polygon:hover{stroke:#051728;stroke-width:3;fill-opacity:.83}
 #pm-map polygon.pm-selected{stroke:#174cf4;stroke-width:4}
+/* Purely visual 2.5D hover treatment. Geometry and stored coordinates never change. */
+#pm-map #pm-shapes polygon{transform-box:fill-box;transform-origin:center center;transition:transform .3s cubic-bezier(.16,.84,.26,1),filter .3s ease,stroke-width .3s ease;will-change:transform}
+#pm-map #pm-shapes polygon.pm-hover-raised{transform:scale(1.115);filter:drop-shadow(0px 8px 5px rgba(15,36,73,.45));stroke:#0e3c78;stroke-width:3.4;fill-opacity:.9}
+.pm-stage{position:relative}
+.pm-hover-card{display:none;position:absolute;z-index:7;pointer-events:none;max-width:215px;min-width:128px;padding:9px 12px;border:1px solid #8eacc8;border-radius:9px;background:rgba(255,255,255,.97);color:#153a63;box-shadow:0 12px 28px #0e274840;font-size:12px;line-height:1.5;white-space:pre-line}
+.pm-hover-card.pm-visible{display:block}
+@media(prefers-reduced-motion:reduce){#pm-map #pm-shapes polygon{transition:none}#pm-map #pm-shapes polygon.pm-hover-raised{transform:none}}
+
 #pm-map .pm-draft{fill:#00a5ff33;stroke:#0666dd;stroke-width:3;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
 #pm-map .pm-point{fill:#fff;stroke:#075ab6;stroke-width:2}
 .pm-side{padding:14px;max-height:77vh;overflow-y:auto}
@@ -65,6 +73,7 @@ html,body{overflow:hidden!important}
   <div class="pm-shell">
    <div class="pm-card">
     <div class="pm-stage" id="pm-stage">
+      <div id="pm-hover-card" class="pm-hover-card" role="status" aria-live="off"></div>
       <svg id="pm-map" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Society interactive master plan" role="img">
        <image id="pm-background" x="0" y="0" width="1000" height="1000" preserveAspectRatio="none"></image>
        <g id="pm-geometry"></g><g id="pm-shapes"></g><g id="pm-drafting"></g>
@@ -124,6 +133,37 @@ const ns='http://www.w3.org/2000/svg',svg=document.getElementById('pm-map'),
  drafting=document.getElementById('pm-drafting'),details=document.getElementById('pm-details'),
  message=document.getElementById('pm-message');
 let plots=[],geometry=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1,saving=false;
+let hoverTimer=null,hoverShape=null;
+const hoverCard=document.getElementById('pm-hover-card'),hoverStage=document.getElementById('pm-stage');
+function leavePlotHover(){
+ if(hoverTimer!==null){clearTimeout(hoverTimer);hoverTimer=null;}
+ if(hoverShape){hoverShape.classList.remove('pm-hover-raised');hoverShape=null;}
+ hoverCard.classList.remove('pm-visible');
+}
+function locateHoverCard(ev){
+ const rect=hoverStage.getBoundingClientRect();
+ const width=hoverCard.offsetWidth||170,height=hoverCard.offsetHeight||65;
+ const x=Math.max(6,Math.min(rect.width-width-7,ev.clientX-rect.left+16));
+ const y=Math.max(6,Math.min(rect.height-height-7,ev.clientY-rect.top-height-10));
+ hoverCard.style.left=x+'px';hoverCard.style.top=y+'px';
+}
+function hoverPlot(shape,plot,ev){
+ if(tagging)return;
+ leavePlotHover();
+ const point={clientX:ev.clientX,clientY:ev.clientY};
+ hoverTimer=setTimeout(()=>{
+   if(!shape.isConnected||tagging)return;
+   hoverShape=shape;
+   shape.classList.add('pm-hover-raised');
+   shape.parentElement.appendChild(shape);
+   hoverCard.textContent='Plot '+plot.number+'  ·  '+(plot.status==='booked'?'Booked / Sold':plot.status==='hold'?'On Hold':'Available')
+     +'\nSize: '+safeText(plot.size)+' '+safeText(plot.unit)
+     +(buyerAllowed&&document.getElementById('pm-buyer').checked&&plot.buyer?'\nBuyer: '+plot.buyer:'');
+   hoverCard.classList.add('pm-visible');
+   locateHoverCard(point);
+ },300);
+}
+
 function updateTagButtons(){
  if(!canEdit)return;
  const pick=document.getElementById('pm-plot'),id=pick.value;
@@ -183,6 +223,7 @@ function polygonsMatch(a,b){
  return a.every(pt=>b.some(other=>Math.abs(Number(pt[0])-Number(other[0]))<.03&&Math.abs(Number(pt[1])-Number(other[1]))<.03));
 }
 function render(){
+ leavePlotHover();
  renderGeometry();
  shapes.replaceChildren();let filter=document.getElementById('pm-filter').value,query=document.getElementById('pm-search').value.trim().toLowerCase(),count=0;
  plots.forEach(p=>{
@@ -193,7 +234,15 @@ function render(){
   let color=p.status==='booked'?'#e24a55':p.status==='hold'?'#f4af35':'#22aa67';
   let shape=el('polygon',{points:p.polygon.map(pt=>pt.join(',')).join(' '),fill:color,class:selected===p.id?'pm-selected':''});
   shape.setAttribute('aria-label','Plot '+p.number+', '+p.status);
-  shape.addEventListener('click',ev=>{if(tagging)return;ev.stopPropagation();plotInfo(p);});
+  shape.setAttribute('tabindex','0');
+  shape.setAttribute('role','button');
+  shape.addEventListener('pointerenter',ev=>hoverPlot(shape,p,ev));
+  shape.addEventListener('pointerleave',leavePlotHover);
+  shape.addEventListener('pointercancel',leavePlotHover);
+  shape.addEventListener('focus',()=>{const rect=shape.getBoundingClientRect();hoverPlot(shape,p,{clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});});
+  shape.addEventListener('blur',leavePlotHover);
+  shape.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();plotInfo(p);}});
+  shape.addEventListener('click',ev=>{if(tagging)return;ev.stopPropagation();leavePlotHover();plotInfo(p);});
   shapes.appendChild(shape);
   const cx=p.polygon.reduce((sum,pt)=>sum+Number(pt[0]),0)/p.polygon.length;
   const cy=p.polygon.reduce((sum,pt)=>sum+Number(pt[1]),0)/p.polygon.length;
@@ -260,7 +309,7 @@ document.getElementById('pm-stage').addEventListener('pointerdown',ev=>{
 if(canEdit){
  const pick=document.getElementById('pm-plot'),tag=document.getElementById('pm-tag');
  pick.addEventListener('change',()=>{tagging=false;draft=[];render();});
- tag.addEventListener('click',()=>{if(!hasMap||!pick.value){msg('Upload a map and select an existing plot first.');return;}tagging=true;draft=[];msg('Click a highlighted SVG plot boundary once, or click its corners manually.');render();});
+ tag.addEventListener('click',()=>{if(!hasMap||!pick.value){msg('Upload a map and select an existing plot first.');return;}leavePlotHover();tagging=true;draft=[];msg('Click a highlighted SVG plot boundary once, or click its corners manually.');render();});
  document.getElementById('pm-undo').addEventListener('click',()=>{if(!tagging||saving)return;draft.pop();draftDisplay();});
  document.getElementById('pm-save').addEventListener('click',()=>{
    if(saving||!tagging||draft.length<3||!pick.value){msg('Select at least 3 corners first.');return;}
