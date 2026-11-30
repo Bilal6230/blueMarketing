@@ -25,6 +25,16 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringNotContainsString('sidebar-mini', preg_replace('/<!--.*?-->|{{--.*?--}}/s', '', $layout));
     }
 
+    public function test_navbar_brand_uses_selected_project_name_with_safe_fallback(): void
+    {
+        $navbar = file_get_contents(resource_path('views/admin/layouts/navbar.blade.php'));
+        $this->assertStringContainsString('$navbarProjectId = (int) getSelectedTown()', $navbar);
+        $this->assertStringContainsString("->value('project')", $navbar);
+        $this->assertStringContainsString("{{ $navbarProjectName ?: 'ERP System' }}", $navbar);
+        $this->assertStringNotContainsString("Setting::getValue('app_name')", $navbar);
+        $this->assertStringContainsString('text-truncate', $navbar);
+    }
+
     public function test_sidebar_width_is_not_reserved_by_layout_or_page_specific_styles(): void
     {
         $layout = file_get_contents(resource_path('views/admin/layouts/master.blade.php'));
