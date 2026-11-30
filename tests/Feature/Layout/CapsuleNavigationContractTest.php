@@ -89,13 +89,32 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringNotContainsString('position:fixed;top:var(--bm-nav-bottom', $css);
     }
 
+    public function test_tabs_do_not_open_on_hover_but_left_edge_reveals_collapsed_sidebar(): void
+    {
+        $script = file_get_contents(public_path('js/bm-capsule-navigation.js'));
+        $css = file_get_contents(public_path('css/bm-capsule-navigation.css'));
+        $layout = file_get_contents(resource_path('views/admin/layouts/master.blade.php'));
+
+        $this->assertStringNotContainsString("button.addEventListener('pointerenter'", $script);
+        $this->assertStringNotContainsString("button.addEventListener('focus'", $script);
+        $this->assertStringContainsString("button.addEventListener('click'", $script);
+        $this->assertStringContainsString("if (pinned === index)", $script);
+        $this->assertStringContainsString("edge.addEventListener('pointerenter'", $script);
+        $this->assertStringContainsString("if (isDashboard) edge.hidden = true", $script);
+        $this->assertStringContainsString("bm-sidebar-edge", $layout);
+        $this->assertStringContainsString("body.bm-capsule-expanded .bm-sidebar-edge", $css);
+        $this->assertStringContainsString("bottom:0", $css);
+    }
+
     public function test_animated_nav_uses_existing_authorized_sidebar_items_and_closes_on_navigation(): void
     {
         $script = file_get_contents(public_path('js/bm-capsule-navigation.js'));
         $css = file_get_contents(public_path('css/bm-capsule-navigation.css'));
         $this->assertStringContainsString('#bm-menu-source > .nav-sidebar', $script);
         $this->assertStringContainsString("cloneNode(true)", $script);
-        $this->assertStringContainsString("hoverTimer", $script);
+        $this->assertStringNotContainsString("hoverTimer", $script);
+        $this->assertStringContainsString("edge.addEventListener('pointerenter'", $script);
+        $this->assertStringContainsString("if (pinned < 0) open(categoryForCurrentPage())", $script);
         $this->assertStringContainsString("pinned = -1", $script);
         $this->assertStringContainsString("sessionStorage.removeItem(stateKey)", $script);
         $this->assertStringContainsString("firstLink(index)", $script);
