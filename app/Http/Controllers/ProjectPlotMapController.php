@@ -244,9 +244,61 @@ final class ProjectPlotMapController extends Controller
                 $points[$j][0] * $points[$i][1];
         }
         abort_if(abs($area) < 0.5, 422, 'Select a valid plot boundary.');
-        $plot->map_polygon = $points;
-        $plot->save();
+        // Serialize mappings within the project and reject any shape already
+        // occupied by another plot (including edits of sold legacy plots).
+        DB::transaction(function () use ($project, $plot, $points) {
+            Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
+            $others = Plot::query()->where('project_id', $project->id)
+                ->whereKeyNot($plot->id)->whereNotNull('map_polygon')
+                ->get(['id','name','map_polygon']);
+            foreach ($others as $other) {
+                $existing=$other->map_polygon;
+                if (is_array($existing) && count($existing)>=3 && self::intersectPolygons($points, $existing)) {
+                    throw ValidationException::withMessages([
+                        'points' => 'This map boundary is already assigned to plot '.$other->name.'. Clear or edit the existing tag first.',
+                    ]);
+                }
+            }
+            $locked = Plot::query()->where('project_id',$project->id)->whereKey($plot->id)
+                ->lockForUpdate()->firstOrFail();
+            $locked->map_polygon = $points;
+            $locked->save();
+        });
         return response()->json(['success' => true, 'message' => 'Plot boundary linked.']);
+    }
+
+    private static function intersectPolygons(array $a, array $b): bool
+    {
+        // Strict interior checks allow adjacent plots to share an edge.
+        $cross = static fn($p,$q,$r): float =>
+            ($q[0]-$p[0])*($r[1]-$p[1])-($q[1]-$p[1])*($r[0]-$p[0]);
+        $inside = static function ($p, $poly) use ($cross): bool {
+            $inside=false;$n=count($poly);
+            for ($i=0,$j=$n-1;$i<$n;$j=$i++) {
+                $a=$poly[$j];$b=$poly[$i];
+                if (abs($cross($a,$b,$p))<0.00001
+                    && $p[0]>=min($a[0],$b[0])-0.00001 && $p[0]<=max($a[0],$b[0])+0.00001
+                    && $p[1]>=min($a[1],$b[1])-0.00001 && $p[1]<=max($a[1],$b[1])+0.00001) return false;
+                if (($a[1]>$p[1])!==($b[1]>$p[1])
+                    && $p[0]<($b[0]-$a[0])*($p[1]-$a[1])/($b[1]-$a[1])+$a[0]) $inside=!$inside;
+            }
+            return $inside;
+        };
+        foreach ([$a,$b] as $p) {
+            $other=$p===$a?$b:$a;
+            $cx=array_sum(array_column($p,0))/count($p);
+            $cy=array_sum(array_column($p,1))/count($p);
+            if($inside([$cx,$cy],$other))return true;
+            foreach($p as $v)if($inside($v,$other))return true;
+        }
+        for($i=0;$i<count($a);$i++)for($j=0;$j<count($b);$j++){
+            $a1=$a[$i];$a2=$a[($i+1)%count($a)];
+            $b1=$b[$j];$b2=$b[($j+1)%count($b)];
+            $c1=$cross($a1,$a2,$b1);$c2=$cross($a1,$a2,$b2);
+            $c3=$cross($b1,$b2,$a1);$c4=$cross($b1,$b2,$a2);
+            if($c1*$c2 < -0.000001 && $c3*$c4 < -0.000001)return true;
+        }
+        return false;
     }
 
     public function clearPolygon(Plot $plot)
