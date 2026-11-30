@@ -19,6 +19,14 @@
 .bm-my-profile .profile-error{color:#b42318;font-size:12px;margin-top:4px;display:none}
 .bm-my-profile .profile-preview{width:95px;height:95px;border:2px dashed #a9bdd3;border-radius:10px;object-fit:cover;max-width:100%}
 .bm-my-profile .profile-image-box{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.bm-my-profile .profile-avatar-button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:82px;height:82px;flex:0 0 82px;border:0;padding:0;border-radius:50%;background:transparent;cursor:pointer;overflow:hidden}
+.bm-my-profile .profile-avatar-button .profile-photo{width:78px;height:78px;display:block}
+.bm-my-profile .profile-avatar-button .profile-camera{position:absolute;inset:auto 0 0;display:flex;align-items:center;justify-content:center;height:27px;color:white;background:rgba(13,40,78,.76);font-size:12px;transition:background .2s}
+.bm-my-profile .profile-avatar-button:hover .profile-camera,.bm-my-profile .profile-avatar-button:focus-visible .profile-camera{background:rgba(18,75,136,.95)}
+.bm-my-profile .profile-avatar-button:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+.bm-my-profile .profile-avatar-help{display:block;margin-top:4px}
+.bm-my-profile .profile-avatar-error{margin-left:97px}
+.bm-my-profile #my-profile-avatar{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 @media(max-width:850px){.bm-my-profile .profile-password-row{grid-template-columns:1fr}}@media(max-width:650px){.bm-my-profile .profile-fields{grid-template-columns:1fr;padding:14px}.bm-my-profile .profile-fields .full,.bm-my-profile .profile-section{grid-column:auto}}
 </style>
 @endpush
@@ -29,24 +37,24 @@
  <section class="content"><div class="container-fluid">
   <div class="profile-workspace">
    <header class="profile-head">
-    @if($user->avatar)
-     <img id="my-profile-header-avatar" class="profile-photo" src="{{ route('my-profile.avatar') }}" alt="Your profile picture">
-    @else
-     <span id="my-profile-header-placeholder" class="profile-photo profile-placeholder"><i class="fas fa-user"></i></span>
-    @endif
+    <button type="button" id="my-profile-avatar-trigger" class="profile-avatar-button"
+        aria-label="Change profile picture" title="Click to change profile picture">
+        <img id="my-profile-header-avatar" class="profile-photo"
+            src="{{ $user->avatar ? route('my-profile.avatar') : asset('images/default-avatar.png') }}"
+            alt="Your profile picture">
+        <span class="profile-camera"><i class="fas fa-camera mr-1"></i> Edit</span>
+    </button>
     <div><h4 id="my-profile-current-name" class="mb-1">{{ $user->name }}</h4><div class="text-muted">{{ $user->email }}</div><small class="profile-help">You can update your own contact details, photo and password.</small></div>
    </header>
    <form id="my-profile-form" method="POST" action="{{ route('my-profile.update') }}" enctype="multipart/form-data" data-ajax="off" novalidate>
     @csrf
+    <input type="file" id="my-profile-avatar" name="avatar" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-label="Choose profile picture">
+    <div class="profile-avatar-error"><div class="profile-error" data-error-for="avatar"></div><small class="profile-help profile-avatar-help">Click the picture above to change it (JPG, PNG or WebP, max 2 MB). Save Changes to upload.</small></div>
     <div class="profile-fields">
      <div><label for="my-profile-name">Full Name *</label><input id="my-profile-name" type="text" class="form-control" name="name" value="{{ $user->name }}" maxlength="255" required><div class="profile-error" data-error-for="name"></div></div>
      <div><label for="my-profile-gender">Gender *</label><select id="my-profile-gender" class="form-control" name="gender" required><option value="">Select gender</option><option value="male" @selected($user->gender==='male')>Male</option><option value="female" @selected($user->gender==='female')>Female</option><option value="other" @selected($user->gender==='other')>Other</option></select><div class="profile-error" data-error-for="gender"></div></div>
      <div><label for="my-profile-phone">Phone *</label><input id="my-profile-phone" type="tel" class="form-control" name="phone_number" value="{{ $user->phone_number }}" maxlength="30" required autocomplete="tel"><div class="profile-error" data-error-for="phone_number"></div></div>
      <div><label>Email (read-only)</label><input type="email" class="form-control" value="{{ $user->email }}" disabled><small class="profile-help">Email, roles, project and account permissions cannot be changed here.</small></div>
-     <div class="full"><label for="my-profile-avatar">Profile Image</label><div class="profile-image-box">
-      <img id="my-profile-image-preview" class="profile-preview" src="{{ $user->avatar ? route('my-profile.avatar') : asset('images/default-avatar.png') }}" alt="Profile image preview">
-      <div><input type="file" id="my-profile-avatar" class="form-control-file" name="avatar" accept="image/jpeg,image/png,image/webp"><small class="profile-help">JPG, PNG or WebP, up to 2 MB. Leave empty to keep the existing picture.</small><div class="profile-error" data-error-for="avatar"></div></div>
-     </div></div>
      <div class="profile-section"><h5>Change Password (optional)</h5><small class="profile-help">Leave these fields blank to keep your current password.</small></div>
      <div class="profile-password-row">
       <div><label for="my-profile-current-password">Current Password</label><input id="my-profile-current-password" type="password" class="form-control" name="current_password" autocomplete="current-password"><div class="profile-error" data-error-for="current_password"></div></div>
@@ -62,5 +70,5 @@
 @endsection
 
 @push('script')
-<script src="{{ asset('js/my-profile.js') }}?v=1"></script>
+<script src="{{ asset('js/my-profile.js') }}?v=2"></script>
 @endpush
