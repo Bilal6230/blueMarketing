@@ -63,7 +63,7 @@ final class ProjectPlotMapController extends Controller
             return response()->json(['shapes' => []]);
         }
         abort_unless(Storage::disk('local')->exists($path), 404);
-        $doc = new \\DOMDocument();
+        $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
         try {
             abort_unless($doc->loadXML(Storage::disk('local')->get($path), LIBXML_NONET), 422);
@@ -172,7 +172,7 @@ final class ProjectPlotMapController extends Controller
             // SVG is served only as an image, never embedded as executable markup.
             // Reject active content, remote refs, foreign objects and XML entities.
             abort_if(preg_match('/<!DOCTYPE|<!ENTITY|<script\\b|<foreignObject\\b|<iframe\\b|<image\\b|<use\\b|<animate|<set\\b|<a\\b|<textPath\\b|on[a-z]+\\s*=|javascript:|data:|url\\s*\\(|@import|expression\\s*\\(|<\\?xml-stylesheet/i', $raw), 422, 'SVG contains unsupported active or external content.');
-            $doc = new \\DOMDocument();
+            $doc = new \DOMDocument();
             $previous = libxml_use_internal_errors(true);
             try {
                 abort_unless($doc->loadXML($raw, LIBXML_NONET), 422, 'Invalid SVG document.');
