@@ -104,7 +104,11 @@
                     </label>
                     <span class="at-range">
                         <i class="far fa-calendar-alt mr-1"></i>
-                        {{ \Carbon\Carbon::parse($from)->format('d M Y') }} – {{ \Carbon\Carbon::parse($to)->format('d M Y') }}
+                        @if($from || $to)
+                            {{ $from ? \Carbon\Carbon::parse($from)->format('d M Y') : 'Any start' }} – {{ $to ? \Carbon\Carbon::parse($to)->format('d M Y') : 'Any end' }}
+                        @else
+                            All dates
+                        @endif
                         @if(request()->filled('employee_profile_id')) · Staff filtered @endif
                     </span>
                 </div>
@@ -264,8 +268,9 @@ $(function(){
     function params(){
         var p=new URLSearchParams();
         var $form=$page.find('#attendance-filters');
-        p.set('from',$form.find('[name=from]').val());
-        p.set('to',$form.find('[name=to]').val());
+        var from=$form.find('[name=from]').val(),to=$form.find('[name=to]').val();
+        if(from)p.set('from',from);
+        if(to)p.set('to',to);
         var employee=$form.find('[name=employee_profile_id]').val();
         if(employee)p.set('employee_profile_id',employee);
         p.set('per_page',$page.find('#at-per-page').val()||'25');
@@ -307,8 +312,8 @@ $(function(){
     }
     function applyFilters(){
         var p=params(),from=p.get('from'),to=p.get('to');
-        if(!from||!to||from>to){
-            if(window.toastr)window.toastr.warning('Select a valid attendance date range.');
+        if(from && to && from>to){
+            if(window.toastr)window.toastr.warning('From Date cannot be after To Date.');
             return;
         }
         // URL comes exclusively from our server-rendered attendance form.
@@ -317,7 +322,7 @@ $(function(){
     }
     function applyDate(){
         var from=datePopover.find('#at-date-from').val(),to=datePopover.find('#at-date-to').val();
-        if(!from||!to||from>to)return;
+        if(from && to && from>to)return;
         $page.find('#attendance-filters [name=from]').val(from);
         $page.find('#attendance-filters [name=to]').val(to);
         applyFilters();
