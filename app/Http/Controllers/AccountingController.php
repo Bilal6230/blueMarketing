@@ -258,7 +258,17 @@ class AccountingController extends Controller
         $x['role'] = Role::get();
         $x['users'] = User::get();
         $x['power'] = $power;
-        $x['accountTypes'] = AccountType::where('status', 1)->orderBy('id')->get();
+        $projectId = (int) getSelectedTown();
+        abort_unless($projectId > 0, 400, 'Select a project first.');
+        $x['accountTypes'] = AccountType::query()
+            ->where('status', 1)->where('name', '!=', 'Please Update')
+            ->where(fn ($q) => $q->whereNull('project_id')->orWhere('project_id', $projectId))
+            ->orderBy('name')->get();
+        $x['accountTypeAssignments'] = DB::table('project_head_account_types')
+            ->where('project_id', $projectId)->pluck('account_type_id', 'head_accounting_id');
+        $x['typeNames'] = AccountType::query()
+            ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId))
+            ->pluck('name','id');
         return view('admin.finance.accounting.head_accounts', $x);
     }
 
@@ -268,7 +278,11 @@ class AccountingController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:25'],
             'is_active' => ['required', 'boolean'],
-            'acct_type' => ['required', 'integer', 'exists:account_types,id'],
+            'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
+                $projectId=(int)getSelectedTown();
+                $query->where('status',1)->where('name','!=','Please Update')
+                    ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId));
+            })],
         ]);
         if ($validator->fails()) {
             if ($request->expectsJson()) {
@@ -279,20 +293,31 @@ class AccountingController extends Controller
 
 
         try {
+            DB::beginTransaction();
+            $projectId=(int)getSelectedTown();
+            abort_unless($projectId > 0,400,'Select a project first.');
+            $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
+            $type=$chosenType ? AccountType::findOrFail($chosenType) : null;
             $data = HeadAccounting::create([
 
                 'name' => $request->name,
                 'is_active' => $request->is_active,
-                'acct_type' => $request->acct_type,
+                'acct_type' => $type && $type->project_id === null ? $chosenType : null,
                 'create_by' => Auth::user()->id
 
             ]);
 
+            DB::table('project_head_account_types')->updateOrInsert(
+                ['project_id'=>$projectId,'head_accounting_id'=>$data->id],
+                ['account_type_id'=>$chosenType,'updated_at'=>now(),'created_at'=>now()]
+            );
+            DB::commit();
             if ($request->expectsJson()) {
                 return response()->json(['status' => 'success', 'message' => 'Account created successfully.', 'id' => $data->id], 201);
             }
             Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
         } catch (\Throwable $th) {
+            DB::rollBack();
             if ($request->expectsJson()) {
                 report($th);
                 return response()->json(['message' => 'Account could not be created. Please try again.'], 422);
@@ -305,9 +330,11 @@ class AccountingController extends Controller
 
     public function head_show(Request $request)
     {
-        $data_list = HeadAccounting::where(['id' => $request->id])->first();
-
-
+        $data_list = HeadAccounting::where(['id' => $request->id])->firstOrFail();
+        $projectId = (int)getSelectedTown();
+        $override = DB::table('project_head_account_types')
+            ->where('project_id',$projectId)->where('head_accounting_id',$data_list->id)->first();
+        $data_list->acct_type = $override ? $override->account_type_id : $data_list->acct_type;
         return response()->json([
             'status' => Response::HTTP_OK,
             'message' => 'Data Project by id',
@@ -320,7 +347,11 @@ class AccountingController extends Controller
         $rules = [
             'id' => ['required', 'integer', 'exists:head_accountings,id'],
             'name' => ['required', 'string', 'max:25'],
-            'acct_type' => ['required', 'integer', 'exists:account_types,id'],
+            'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
+                $projectId=(int)getSelectedTown();
+                $query->where('status',1)->where('name','!=','Please Update')
+                    ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$projectId));
+            })],
             'is_active' => ['required', 'boolean'],
             'status_change_reason' => ['nullable', 'string', 'max:500'],
         ];
@@ -344,11 +375,17 @@ class AccountingController extends Controller
                 ])->validate();
             }
 
+            $projectId=(int)getSelectedTown();
+            abort_unless($projectId>0,400,'Select a project first.');
+            $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
             $result->update([
                 'name' => $request->name,
                 'is_active' => $request->is_active,
-                'acct_type' => $request->acct_type, // ✅ added this
             ]);
+            DB::table('project_head_account_types')->updateOrInsert(
+                ['project_id'=>$projectId,'head_accounting_id'=>$result->id],
+                ['account_type_id'=>$chosenType,'updated_at'=>now(),'created_at'=>now()]
+            );
             if ($oldStatus !== $newStatus) {
                 app(\App\Services\Finance\AccountDefinitionStatusAudit::class)->record(
                     'head', (int) $result->id, $oldStatus, $newStatus,
