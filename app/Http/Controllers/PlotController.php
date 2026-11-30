@@ -101,7 +101,10 @@ class PlotController extends Controller
                 'is_active'     => $request->is_active,
                 'create_by'     => Auth::user()->id,
             ]);
-            Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
+            Alert::success('Notification', 'Plot saved successfully')->toToast()->toHtml();
+            if ($request->boolean('tag_on_map') && Auth::user()->can('update plot')) {
+                return redirect()->route('project.plot.index', ['tag_plot' => $data->id]);
+            }
         } catch (\Throwable $th) {
             DB::rollback();
             Alert::error('Notification', 'Data <b>' .  $th->getMessage())->toToast()->toHtml();
