@@ -1,19 +1,29 @@
 <nav class="main-header navbar navbar-expand navbar-dark">
-    <!-- Left navbar links -->
-    <ul class="navbar-nav">
+    <!-- Project branding at left; links and project rights unchanged -->
+    @php
+        $navbarProject = \App\Support\ProjectBranding::project();
+        $navbarProjectName = \App\Support\ProjectBranding::title($navbarProject);
+        $navbarIsSuperadmin = Auth::user()->hasAnyRole(['superadmin', 'super-admin']);
+    @endphp
+    <ul class="navbar-nav bm-project-brand">
         <li class="nav-item">
-            <a class="nav-link" href="{{ route('dashboard') }}" role="button" aria-label="Go to Dashboard" title="Dashboard"><i class="fas fa-home"></i></a>
-        </li>
-        <li class="nav-item d-none d-sm-inline-block">
-            @php
-                $navbarProjectId = (int) getSelectedTown();
-                $navbarProjectName = $navbarProjectId > 0
-                    ? \App\Models\Project::query()->whereKey($navbarProjectId)->value('project')
-                    : null;
-            @endphp
-            <a href="{{ route('dashboard') }}" class="nav-link text-truncate" style="max-width:210px" title="{{ $navbarProjectName ?: 'ERP System' }}">
-                {{ $navbarProjectName ?: 'ERP System' }}
+            <a class="nav-link bm-project-logo-link" href="{{ route('dashboard') }}"
+                role="button" aria-label="Go to Dashboard" title="Dashboard">
+                <img class="bm-project-nav-logo" src="{{ \App\Support\ProjectBranding::logoUrl($navbarProject) }}"
+                    alt="{{ $navbarProjectName }} logo">
             </a>
+        </li>
+        <li class="nav-item bm-project-nav-name">
+            @if($navbarIsSuperadmin && Auth::user()->can('can project shift'))
+                <select id="actionDropdown" class="form-control bm-project-nav-select"
+                    aria-label="Switch selected project" title="Switch project">
+                    @foreach (getProjects() as $v)
+                        <option value="{{ $v->id }}" @selected((int) getSelectedTown() === (int) $v->id)>{{ $v->project }}</option>
+                    @endforeach
+                </select>
+            @else
+                <span class="bm-project-nav-text" title="{{ $navbarProjectName }}">{{ $navbarProjectName }}</span>
+            @endif
         </li>
     </ul>
 
@@ -22,8 +32,7 @@
 
     <!-- Right navbar links -->
     <ul class="navbar-nav ml-auto">
-        @canany(['can project shift'])
-            <li class="nav-item">
+        <li class="nav-item">
                 @php
                     $id = getSelectedTown();
                 @endphp
