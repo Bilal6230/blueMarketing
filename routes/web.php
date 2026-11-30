@@ -279,6 +279,16 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('get_account', 'get_account')->middleware(\App\Http\Middleware\AuthorizeSharedFinanceAccountLookup::class)->name('get_account');
 
 
+        // Project-owned types and shared default categories.
+        Route::get('finance/accounting/account-types', [\\App\\Http\\Controllers\\AccountTypeController::class, 'index'])
+            ->middleware('permission:read accounting')->name('accounting.types.index');
+        Route::post('finance/accounting/account-types', [\\App\\Http\\Controllers\\AccountTypeController::class, 'store'])
+            ->middleware('permission:create accounting')->name('accounting.types.store');
+        Route::put('finance/accounting/account-types/{type}', [\\App\\Http\\Controllers\\AccountTypeController::class, 'update'])
+            ->middleware('permission:update accounting')->name('accounting.types.update');
+        Route::delete('finance/accounting/account-types/{type}', [\\App\\Http\\Controllers\\AccountTypeController::class, 'destroy'])
+            ->middleware('permission:delete accounting')->name('accounting.types.destroy');
+
         //head accounts routes
 
         Route::get('finance/accounting/head_account', 'head_index')->middleware(['permission:read accounting'])->name('accounting.head_index');
