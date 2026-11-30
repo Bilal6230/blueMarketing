@@ -75,7 +75,7 @@ final class ProjectPlotMapController extends Controller
         foreach ($doc->getElementsByTagName('path') as $node) {
             $d = trim($node->getAttribute('d'));
             // A single straight-sided closed path, not decorative text or curves.
-            if (!preg_match('/^[\\s,0-9+\\-.eEMLlZz]+$/', $d) || !preg_match('/[zZ]\\s*$/',$d)) continue;
+            if (!preg_match('/^[\\s,0-9+\\-.eEMLlZz]+$/', $d)) continue;
             preg_match_all('/[MLmlZz]|[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?/', $d, $tokens);
             $command = null; $points = []; $cx=0.0; $cy=0.0;
             $parts=$tokens[0];
@@ -90,8 +90,15 @@ final class ProjectPlotMapController extends Controller
                 if ($command==='M') $command='L';
                 if ($command==='m') $command='l';
             }
-            if (count($points)>3 && $points[0]===$points[count($points)-1]) array_pop($points);
-            if (count($points)<3 || count($points)>40) continue;
+            $closed = preg_match('/[zZ]\\s*$/', $d) === 1;
+            if (count($points)>3) {
+                $first=$points[0];$last=$points[count($points)-1];
+                if (abs($first[0]-$last[0])<0.02 && abs($first[1]-$last[1])<0.02) {
+                    $closed=true;
+                    array_pop($points);
+                }
+            }
+            if (!$closed || count($points)<3 || count($points)>40) continue;
             $area=0;
             foreach ($points as $i=>$point) {
                 $next=$points[($i+1)%count($points)];
