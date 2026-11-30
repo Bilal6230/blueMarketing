@@ -5,8 +5,11 @@ $(function(){
  var $form=$('#my-profile-form');
  if(!$form.length)return;
  var $save=$('#my-profile-save'),$avatar=$('#my-profile-avatar'),
-     $preview=$('#my-profile-image-preview'),oldPreview=$preview.attr('src'),
+     $preview=$('#my-profile-header-avatar'),oldPreview=$preview.attr('src'),
      busy=false;
+ $('#my-profile-avatar-trigger').on('click',function(){
+  if(!busy)$avatar.trigger('click');
+ });
  function message(text,failed){
   if(window.toastr){failed?toastr.error(text):toastr.success(text);}
   else{
@@ -57,15 +60,9 @@ $(function(){
     $form.find('[name=current_password],[name=password],[name=password_confirmation]').val('');
     $avatar.val('');
     if(data.profile.avatar_url){
-     oldPreview=data.profile.avatar_url;
+     // Prevent stale avatar caches after replacing a file on production.
+     oldPreview=data.profile.avatar_url+(data.profile.avatar_url.includes('?')?'&':'?')+'v='+Date.now();
      $preview.attr('src',oldPreview);
-     var $header=$('#my-profile-header-avatar');
-     if($header.length)$header.attr('src',oldPreview);
-     else{
-      $('#my-profile-header-placeholder').replaceWith(
-       $('<img>',{id:'my-profile-header-avatar','class':'profile-photo',src:oldPreview,alt:'Your profile picture'})
-      );
-     }
      $('.navbar .user-menu img.user-image,.navbar .user-header img').attr('src',oldPreview);
     }
     message(data.message||'Profile updated.',false);
