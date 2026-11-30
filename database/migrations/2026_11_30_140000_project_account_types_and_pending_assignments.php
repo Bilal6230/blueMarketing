@@ -37,7 +37,8 @@ return new class extends Migration {
             });
         }
         // Legacy "Please Update" and zero are placeholders, never real categories.
-        $placeholderIds = DB::table('account_types')->where('name', 'Please Update')->pluck('id')->all();
+        $placeholderIds = DB::table('account_types')
+            ->where('name', 'Please Update')->orWhere('id', 0)->pluck('id')->all();
         if (Schema::hasColumn('head_accountings','acct_type')) {
             DB::table('head_accountings')->where(function ($q) use ($placeholderIds) {
                 $q->where('acct_type', 0);
