@@ -36,6 +36,36 @@
     });
     if (!menus.length) return;
 
+    // Dashboard already has the permanent home icon in the navbar.
+    // Group staff-related links in one permission-preserving category.
+    var employeeLabels = [
+      'Store & Inventory', 'Labour Management', 'Employee Task Management',
+      'Employee Attendance', 'Attendance Review'
+    ];
+    var employeeItems = [];
+    menus = menus.filter(function (menu) {
+      if (menu.title === 'Dashboard' || menu.title === 'Sign Out') return false;
+      if (employeeLabels.indexOf(menu.title) >= 0) {
+        employeeItems.push(menu);
+        return false;
+      }
+      return true;
+    });
+    menus.forEach(function (menu) {
+      if (menu.title === 'Definitions & Settings') menu.title = 'Definition';
+      if (menu.title === 'Sales & Plot Management') menu.title = 'Plot Management';
+    });
+    if (employeeItems.length) {
+      // Use only source links that the authorized user was already allowed to see.
+      var employeeMenu = {
+        title: 'Employee Management', icon: 'fas fa-users-cog',
+        children: null, href: '#', direct: null, grouped: employeeItems
+      };
+      var plotIndex = menus.findIndex(function (menu) {return menu.title === 'Plot Management';});
+      menus.splice(plotIndex >= 0 ? plotIndex + 1 : menus.length, 0, employeeMenu);
+    }
+    if (!menus.length) return;
+
     var buttons = [], active = -1, pinned = -1, pointerTab = -1,
       overPanel = false, closeTimer = null, hoverTimer = null;
     var small = window.matchMedia('(hover: none)');
@@ -64,7 +94,16 @@
       pane.replaceChildren();
       var list = document.createElement('ul');
       list.className = 'nav nav-pills flex-column';
-      if (item.children && item.children.children.length) {
+      if (item.grouped) {
+        item.grouped.forEach(function (grouped) {
+          var li = document.createElement('li');
+          li.className = 'nav-item';
+          var a = grouped.direct.cloneNode(true);
+          a.removeAttribute('data-widget');
+          li.appendChild(a);
+          list.appendChild(li);
+        });
+      } else if (item.children && item.children.children.length) {
         Array.from(item.children.children).forEach(function (child) {
           var clone = child.cloneNode(true);
           // Clone only markup already authorized and rendered by the server.
