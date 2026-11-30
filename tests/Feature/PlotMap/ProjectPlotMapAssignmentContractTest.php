@@ -33,6 +33,21 @@ class ProjectPlotMapAssignmentContractTest extends TestCase
         $this->assertStringContainsString("boolean('tag_on_map')", $controller);
     }
 
+    public function test_safe_local_svg_paint_references_and_3d_hover_are_supported(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/ProjectPlotMapController.php'));
+        $this->assertStringContainsString('stripLocalPaintRefs', $controller);
+        $this->assertStringContainsString('@font-face', $controller);
+        $this->assertStringContainsString('LIBXML_NONET', $controller);
+
+        $view = file_get_contents(resource_path('views/admin/plots/master-map.blade.php'));
+        $this->assertStringContainsString('pm-hover-raised', $view);
+        $this->assertStringContainsString('pm-hover-card', $view);
+        $this->assertStringContainsString('hoverTimer=setTimeout', $view);
+        $this->assertStringContainsString('leavePlotHover', $view);
+        $this->assertStringContainsString('prefers-reduced-motion', $view);
+    }
+
     public function test_uploaded_svg_is_handled_without_executable_inline_markup(): void
     {
         $controller = file_get_contents(app_path('Http/Controllers/ProjectPlotMapController.php'));
