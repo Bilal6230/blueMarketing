@@ -56,7 +56,7 @@
                                                         <label>Type</label>
                                                         <div class="input-group">
                                                             <select class="form-control" name="acct_type">
-                                                                <option value="">Select Account Type</option>
+                                                                <option value="">Pending — Assign Later</option>
                                                                 @foreach ($accountTypes as $type)
                                                                     <option value="{{ $type->id }}"
                                                                         {{ old('acct_type') == $type->id ? 'selected' : '' }}>
@@ -93,6 +93,11 @@
                                         </form>
                                     </div>
                                 </div>
+                            @endcan
+                            @can('read accounting')
+                            <div class="px-3 py-2 d-flex justify-content-end border-bottom">
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="bm-manage-account-types"><i class="fas fa-tags mr-1"></i> Manage Types</button>
+                            </div>
                             @endcan
                             <!-- /.card-header -->
                             <div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table export toolbar loading">
@@ -135,7 +140,12 @@
                                                     {{ $i->name }}
                                                 </td>
                                                 <td>
-                                                    {{ getHead($i->acct_type) }}
+                                                    @php $effectiveType = $accountTypeAssignments->has($i->id) ? $accountTypeAssignments->get($i->id) : $i->acct_type; @endphp
+                                                    @if($effectiveType && isset($typeNames[$effectiveType]))
+                                                        {{ $typeNames[$effectiveType] }}
+                                                    @else
+                                                        <span class="badge badge-warning px-2 py-1">Pending</span>
+                                                    @endif
                                                 </td>
                                                 <td><span class="bm-account-status {{ (int) $i->is_active === 1 ? '' : 'inactive' }}">{{ (int) $i->is_active === 1 ? 'Active' : 'Inactive' }}</span></td>
                                                 <td>{{ optional($i->created_at)->format('Y-m-d H:i:s') }}</td>
@@ -238,7 +248,147 @@
     <script src="{{ asset('js/modern-account-directory.js') }}"></script>
 @endsection
 
+@push('style')
+<style>
+#bm-types-modal .modal-content{border:1.5px solid #aabed4;border-radius:11px;overflow:hidden}
+#bm-types-modal .modal-header{background:#f0f6ff;border-bottom:1.5px solid #b4c9df}
+#bm-types-modal .bm-types-list{max-height:42vh;overflow-y:auto}
+#bm-types-modal .bm-types-list td,#bm-types-modal .bm-types-list th{padding:10px;border-color:#b9cbdc;vertical-align:middle;font-size:14px}
+#bm-types-modal .bm-types-list tr:nth-child(even){background:#edf4fa}
+#bm-types-modal .bm-type-btns{white-space:nowrap}
+#bm-types-modal .bm-type-btns .btn{margin-left:4px}
+</style>
+@endpush
+@push('script')
+<script>
+$(function(){
+    var $modal=$('#bm-types-modal'),$tbody=$('#bm-types-rows'),$form=$('#bm-type-form');
+    if(!$modal.length)return;
+    var listingUrl=@json(route('accounting.types.index')),
+        createUrl=@json(route('accounting.types.store')),
+        actionBase=@json(url('admin/finance/accounting/account-types')),
+        csrf=@json(csrf_token()),
+        busy=false;
+    function toast(msg,error){
+        if(window.toastr){if(error)toastr.error(msg);else toastr.success(msg);}
+        else if(window.Swal)Swal.fire({icon:error?'error':'success',text:msg});
+    }
+    function err(xhr){return xhr.responseJSON?.message||'Unable to complete the request.';}
+    function render(types){
+        $tbody.empty();
+        $.each(types,function(_,t){
+            var $tr=$('<tr>'),
+                $name=$('<td>').text(t.name),
+                $scope=$('<td>').text(t.global?'Global · All Projects':'Current Project'),
+                $status=$('<td>').text(t.status?'Active':'Inactive'),
+                $actions=$('<td>',{'class':'bm-type-btns text-right'});
+            if(t.global){
+                $actions.append($('<span>',{'class':'text-muted small'}).text('Protected'));
+            }else{
+                @can('update accounting')
+                $actions.append($('<button>',{type:'button','class':'btn btn-sm btn-outline-primary bm-edit-type'}).text('Edit').data('type',t));
+                @endcan
+                @can('delete accounting')
+                $actions.append($('<button>',{type:'button','class':'btn btn-sm btn-outline-danger bm-delete-type'}).text('Delete').data('type',t));
+                @endcan
+            }
+            $tr.append($name,$scope,$status,$actions);
+            $tbody.append($tr);
+        });
+        if(!types.length)$tbody.append($('<tr>').append($('<td>',{colspan:4,'class':'text-center py-3'}).text('No account types found.')));
+        var active=types.filter(function(t){return !!t.status;});
+        $('select[name=acct_type]').each(function(){
+            var chosen=$(this).val(),$select=$(this);
+            $select.empty().append($('<option>',{value:''}).text('Pending — Assign Later'));
+            $.each(active,function(_,t){$select.append($('<option>').val(t.id).text(t.name));});
+            if($select.find('option[value="'+chosen+'"]').length)$select.val(chosen);
+        });
+    }
+    function refresh(){
+        return $.getJSON(listingUrl).done(function(data){render(data.types||[]);})
+          .fail(function(xhr){toast(err(xhr),true);});
+    }
+    $('#bm-manage-account-types').on('click',function(){
+        $form[0].reset();$form.find('[name=id]').val('');
+        $form.find('[name=status]').val('1');
+        $('#bm-type-form-title').text('Add Project Type');
+        $modal.modal('show');refresh();
+    });
+    $tbody.on('click','.bm-edit-type',function(){
+        var t=$(this).data('type');
+        $form.find('[name=id]').val(t.id);
+        $form.find('[name=name]').val(t.name);
+        $form.find('[name=status]').val(String(t.status));
+        $('#bm-type-form-title').text('Edit Project Type');
+        $form.find('[name=name]').trigger('focus');
+    });
+    $form.on('submit',function(e){
+        e.preventDefault();e.stopImmediatePropagation();
+        if(busy)return;
+        var id=$form.find('[name=id]').val(),name=$.trim($form.find('[name=name]').val());
+        if(!name)return;
+        busy=true;$form.find('button[type=submit]').prop('disabled',true);
+        $.ajax({url:id?actionBase+'/'+encodeURIComponent(id):createUrl,
+            method:id?'PUT':'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf},
+            data:{name:name,status:$form.find('[name=status]').val()},dataType:'json'
+        }).done(function(res){
+            toast(res.message||'Type saved.',false);
+            $form[0].reset();$form.find('[name=id]').val('');
+            $('#bm-type-form-title').text('Add Project Type');
+            refresh().done(function(){
+                if(res.type && res.type.status && $modal.is(':visible')) {
+                    $('select[name=acct_type]').filter(':visible').val(String(res.type.id));
+                }
+            });
+        }).fail(function(xhr){toast(err(xhr),true);})
+          .always(function(){busy=false;$form.find('button[type=submit]').prop('disabled',false);});
+    });
+    $tbody.on('click','.bm-delete-type',function(){
+        var t=$(this).data('type');
+        function remove(){
+            $.ajax({url:actionBase+'/'+encodeURIComponent(t.id),method:'DELETE',
+                headers:{Accept:'application/json','X-CSRF-TOKEN':csrf}
+            }).done(function(res){toast(res.message||'Type deleted.',false);refresh();})
+              .fail(function(xhr){toast(err(xhr),true);});
+        }
+        if(window.Swal)Swal.fire({title:'Delete unused type?',text:t.name,icon:'warning',
+            showCancelButton:true,confirmButtonText:'Delete'}).then(function(result){if(result.isConfirmed)remove();});
+        else if(window.confirm('Delete unused type '+t.name+'?'))remove();
+    });
+});
+</script>
+@endpush
 @section('modal')
+    <div class="modal fade" id="bm-types-modal" tabindex="-1" role="dialog" aria-labelledby="bm-types-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title font-weight-bold" id="bm-types-title">Manage Account Types</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+                <div class="modal-body">
+                    <p class="text-muted small">Five global default types are available in every project. Custom types belong only to the selected project.</p>
+                    @can('create accounting')
+                    <form id="bm-type-form" class="border rounded p-3 mb-3" data-ajax="off">
+                        <div class="font-weight-bold mb-2" id="bm-type-form-title">Add Project Type</div>
+                        <input type="hidden" name="id" value="">
+                        <div class="row align-items-end">
+                            <div class="col-md-6"><label for="bm-type-name">Type Name</label>
+                                <input id="bm-type-name" name="name" type="text" maxlength="80" required class="form-control" placeholder="e.g. Contractor"></div>
+                            <div class="col-md-3"><label for="bm-type-status">Status</label>
+                                <select id="bm-type-status" name="status" class="form-control"><option value="1">Active</option><option value="0">Inactive</option></select></div>
+                            <div class="col-md-3"><button type="submit" class="btn btn-primary btn-block">Save Type</button></div>
+                        </div>
+                    </form>
+                    @endcan
+                    <div class="bm-types-list">
+                        <table class="table table-bordered mb-0"><thead><tr><th>Name</th><th>Scope</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody id="bm-types-rows"><tr><td colspan="4" class="text-center">Loading...</td></tr></tbody></table>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
+            </div>
+        </div>
+    </div>
+
     {{-- Modal Add --}}
     {{-- <div class="modal fade" id="modal-tambah">
         <div class="modal-dialog modal-lg">
@@ -330,7 +480,7 @@
                                     <label>Type</label>
                                     <div class="input-group">
                                         <select class="form-control" id="acct_type" name="acct_type">
-                                            <option value="">Select Account Type</option>
+                                            <option value="">Pending — Assign Later</option>
                                             @foreach ($accountTypes as $type)
                                                 <option value="{{ $type->id }}">{{ $type->name }}</option>
                                             @endforeach
