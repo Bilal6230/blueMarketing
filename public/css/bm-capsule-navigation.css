@@ -1,32 +1,5 @@
 /* BlueMarketing glass capsule navigation - global ERP shell */
-body.bm-capsule-shell .main-sidebar{display:none!important}
-body.bm-capsule-shell .main-header,
-body.bm-capsule-shell .main-footer,
-body.bm-capsule-shell .content-wrapper,
-body.bm-capsule-shell .main-content{margin-left:0!important}
 
-/* Account for older view-specific sidebars (plot/voucher workspaces) and
-   AdminLTE sidebar-collapse offsets: the glass flyout never reserves space. */
-html body.bm-capsule-shell .wrapper,
-html body.bm-capsule-shell .content-wrapper,
-html body.bm-capsule-shell .main-content.page-content,
-html body.bm-capsule-shell .main-content.page-content:has(> .bm-plot-workspace),
-html body.bm-capsule-shell .main-content.page-content:has(> .bm-voucher-workspace),
-html body.bm-capsule-shell.sidebar-collapse .main-content.page-content:has(> .bm-plot-workspace),
-html body.bm-capsule-shell.sidebar-collapse .main-content.page-content:has(> .bm-voucher-workspace){
-  margin-left:0!important;margin-right:0!important;width:100%!important;
-  max-width:100%!important;min-width:0!important;box-sizing:border-box
-}
-html body.bm-capsule-shell .main-content.page-content{
-  padding-left:12px!important;padding-right:12px!important;
-}
-html body.bm-capsule-shell .main-footer{
-  margin-left:0!important;width:100%!important;box-sizing:border-box;
-}
-html body.bm-capsule-shell .main-header{
-  margin-left:0!important;right:0!important;width:100%!important;
-  max-width:100%!important;box-sizing:border-box
-}
 body.bm-capsule-shell .main-header{display:flex;align-items:center;gap:6px;min-width:0}
 body.bm-capsule-shell .main-header>.navbar-nav{flex:0 0 auto}
 body.bm-capsule-shell .main-header .bm-capsule-tabs{display:flex;flex:1 1 auto;align-items:center;gap:5px;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:3px 2px}
