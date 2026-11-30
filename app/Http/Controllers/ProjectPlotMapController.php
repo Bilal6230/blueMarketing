@@ -15,6 +15,9 @@ final class ProjectPlotMapController extends Controller
     {
         $id = (int) getSelectedTown();
         abort_if($id < 1, 404, 'Select a project first.');
+        if (!auth()->user()->hasRole('superadmin')) {
+            abort_unless((int) auth()->user()->project_id === $id, 403);
+        }
         return Project::query()->findOrFail($id);
     }
 
