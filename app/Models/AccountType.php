@@ -9,12 +9,13 @@ class AccountType extends Model
 {
     use HasFactory;
 
-    public $incrementing = false;
+    public $incrementing = true;
     protected $keyType = 'int';
 
     protected $fillable = [
         'id',
         'name',
         'status',
+        'project_id',
     ];
 }
