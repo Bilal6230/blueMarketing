@@ -46,6 +46,7 @@
     menus = menus.filter(function (menu) {
       if (menu.title === 'Dashboard' || menu.title === 'Sign Out') return false;
       if (employeeLabels.indexOf(menu.title) >= 0) {
+        if (menu.title === 'Store & Inventory') menu.title = 'Inventory';
         employeeItems.push(menu);
         return false;
       }
@@ -100,6 +101,10 @@
           li.className = 'nav-item';
           var a = grouped.direct.cloneNode(true);
           a.removeAttribute('data-widget');
+          if (grouped.title === 'Inventory') {
+            var label = a.querySelector('p');
+            if (label) label.textContent = 'Inventory';
+          }
           li.appendChild(a);
           list.appendChild(li);
         });
