@@ -124,8 +124,6 @@
                         </select>
                         <label for="as-sync-from">From <input type="date" id="as-sync-from" class="form-control form-control-sm" value="{{ now()->startOfMonth()->toDateString() }}"></label>
                         <label for="as-sync-to">To <input type="date" id="as-sync-to" class="form-control form-control-sm" value="{{ now()->toDateString() }}"></label>
-                        <button type="button" id="as-fetch-users" class="btn btn-sm btn-outline-primary" disabled><i class="fas fa-users mr-1"></i> Fetch Machine Employees</button>
-                        <button type="button" id="as-test-device" class="btn btn-sm btn-outline-info" disabled><i class="fas fa-plug mr-1"></i> Test Connection</button>
                         <button type="button" id="as-sync-preview" class="btn btn-sm btn-outline-primary" disabled><i class="fas fa-search mr-1"></i> Preview Attendance</button>
                         <button type="button" id="as-sync-import" class="btn btn-sm btn-success" disabled><i class="fas fa-download mr-1"></i> Import Attendance</button>
                     </div>
