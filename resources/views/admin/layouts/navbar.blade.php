@@ -5,7 +5,15 @@
             <a class="nav-link" href="{{ route('dashboard') }}" role="button" aria-label="Go to Dashboard" title="Dashboard"><i class="fas fa-home"></i></a>
         </li>
         <li class="nav-item d-none d-sm-inline-block">
-            <a href="{{ route('dashboard') }}" class="nav-link">{{ Setting::getValue('app_name') }}</a>
+            @php
+                $navbarProjectId = (int) getSelectedTown();
+                $navbarProjectName = $navbarProjectId > 0
+                    ? \App\Models\Project::query()->whereKey($navbarProjectId)->value('project')
+                    : null;
+            @endphp
+            <a href="{{ route('dashboard') }}" class="nav-link" title="{{ $navbarProjectName ?: 'ERP System' }}">
+                {{ $navbarProjectName ?: 'ERP System' }}
+            </a>
         </li>
     </ul>
 
