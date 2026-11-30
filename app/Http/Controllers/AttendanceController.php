@@ -40,10 +40,13 @@ class AttendanceController extends Controller
             'per_page' => ['nullable', 'integer', 'in:25,50,100'],
             'device_id' => ['nullable', 'integer', 'min:1'],
         ]);
-        $from = $filters['from'] ?? now()->toDateString();
-        $to = $filters['to'] ?? now()->toDateString();
-        $query = Punch::with(['user:id,name','employee:id,name,employee_code,user_id'])->where('project_id', $projectId)
-            ->whereDate('punch_in', '>=', $from)->whereDate('punch_in', '<=', $to);
+        // Empty date filters mean all dates. Resetting the list must not
+        // silently replace filters with a one-day restriction.
+        $from = $filters['from'] ?? null;
+        $to = $filters['to'] ?? null;
+        $query = Punch::with(['user:id,name','employee:id,name,employee_code,user_id'])->where('project_id', $projectId);
+        if ($from !== null) $query->whereDate('punch_in', '>=', $from);
+        if ($to !== null) $query->whereDate('punch_in', '<=', $to);
         if (!$this->canManage()) {
             $query->where('user_id', auth()->id());
         } elseif (!empty($filters['employee_profile_id'])) {
