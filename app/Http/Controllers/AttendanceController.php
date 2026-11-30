@@ -40,10 +40,13 @@ class AttendanceController extends Controller
             'per_page' => ['nullable', 'integer', 'in:25,50,100'],
             'device_id' => ['nullable', 'integer', 'min:1'],
         ]);
-        // Empty date filters mean all dates. Resetting the list must not
-        // silently replace filters with a one-day restriction.
-        $from = $filters['from'] ?? null;
-        $to = $filters['to'] ?? null;
+        // First visit defaults to today's attendance. Explicitly cleared
+        // date filters (including Reset Filters) still show all dates.
+        $showAllDates = $request->boolean('all_dates');
+        $hasDateFilter = $request->filled('from') || $request->filled('to');
+        $today = now()->toDateString();
+        $from = $hasDateFilter ? ($filters['from'] ?? null) : ($showAllDates ? null : $today);
+        $to = $hasDateFilter ? ($filters['to'] ?? null) : ($showAllDates ? null : $today);
         $query = Punch::with(['user:id,name','employee:id,name,employee_code,user_id'])->where('project_id', $projectId);
         if ($from !== null) $query->whereDate('punch_in', '>=', $from);
         if ($to !== null) $query->whereDate('punch_in', '<=', $to);
