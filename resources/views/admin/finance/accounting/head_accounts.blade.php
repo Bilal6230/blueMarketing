@@ -10,6 +10,9 @@
                         <h1 class="m-0">{{ $title }}</h1>
                     </div><!-- /.col -->
                     <div class="col-sm-6">
+                        @can('read accounting')
+                        <button type="button" class="btn btn-sm btn-outline-primary mr-2" id="bm-manage-account-types"><i class="fas fa-tags mr-1"></i> Manage Types</button>
+                        @endcan
                         <ol class="breadcrumb float-sm-right">
                             <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
                             <li class="breadcrumb-item active">{{ $title }}</li>
@@ -93,11 +96,6 @@
                                         </form>
                                     </div>
                                 </div>
-                            @endcan
-                            @can('read accounting')
-                            <div class="px-3 py-2 d-flex justify-content-end border-bottom">
-                                <button type="button" class="btn btn-sm btn-outline-primary" id="bm-manage-account-types"><i class="fas fa-tags mr-1"></i> Manage Types</button>
-                            </div>
                             @endcan
                             <!-- /.card-header -->
                             <div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table export toolbar loading">
