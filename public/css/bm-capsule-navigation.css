@@ -1,5 +1,17 @@
 /* BlueMarketing glass capsule navigation - global ERP shell */
 
+/* Match navbar with the glass sidebar palette instead of AdminLTE black. */
+body.bm-capsule-shell .main-header.navbar{
+  background:linear-gradient(145deg,#234a7b 0%,#132f56 47%,#091b37 100%)!important;
+  border-bottom:1px solid rgba(210,233,255,.24);
+}
+.bm-project-brand{align-items:center;min-width:0;gap:3px}
+.bm-project-logo-link{padding:5px 7px!important;display:flex;align-items:center}
+.bm-project-nav-logo{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.36);object-fit:contain;background:rgba(255,255,255,.14)}
+.bm-project-nav-name{display:flex;align-items:center;min-width:0;max-width:220px}
+.bm-project-nav-text{color:#f3f8ff;font-size:13px;font-weight:650;max-width:195px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bm-project-nav-select{width:min(210px,23vw);max-width:210px;min-width:120px;height:33px!important;font-size:12px!important;background:rgba(255,255,255,.95)!important;border-radius:9px!important;padding:4px 24px 4px 9px!important}
+@media(max-width:940px){.bm-project-nav-name{max-width:150px}.bm-project-nav-select{width:140px;min-width:100px}.bm-project-nav-text{max-width:130px}}
 body.bm-capsule-shell .main-header{display:flex;align-items:center;gap:6px;min-width:0}
 body.bm-capsule-shell .main-header>.navbar-nav{flex:0 0 auto}
 body.bm-capsule-shell .main-header .bm-capsule-tabs{display:flex;flex:1 1 auto;align-items:center;gap:5px;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:3px 2px}
