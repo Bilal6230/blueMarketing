@@ -197,11 +197,17 @@ class AccountingController extends Controller
                 case 'get_head':
 
                     $query = ProjectHeadSubhead::availableForPosting();
+                    $typeId = (int) $request->acct_type;
+                    $headIdsForType = DB::table('head_accountings as heads')
+                        ->leftJoin('project_head_account_types as assigned', function ($join) use ($selectedProjectId) {
+                            $join->on('assigned.head_accounting_id', '=', 'heads.id')
+                                ->where('assigned.project_id', '=', (int) $selectedProjectId);
+                        })
+                        ->whereRaw('CASE WHEN assigned.id IS NOT NULL THEN assigned.account_type_id ELSE heads.acct_type END = ?', [$typeId])
+                        ->select('heads.id');
                     $data_list = $query->select('project_id', 'head_accounting_id')
                         ->distinct()
-                        ->whereHas('headAccounting', function ($query) use ($request) {
-                            $query->where('acct_type', $request->acct_type);
-                        })
+                        ->whereIn('head_accounting_id', $headIdsForType)
                         ->where(['project_id' => $selectedProjectId])
                         ->with('headAccounting')
                         ->get();
