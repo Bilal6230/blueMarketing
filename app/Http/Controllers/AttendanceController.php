@@ -117,12 +117,16 @@ class AttendanceController extends Controller
         abort_unless((int) $device->project_id === $this->projectId(), 404);
         abort_unless(\Illuminate\Support\Facades\Schema::hasTable('attendance_device_push_receipts'),
             503, 'Run pending attendance push migration first.');
+        $receipts = \Illuminate\Support\Facades\DB::table('attendance_device_push_receipts')
+            ->where('attendance_device_id', $device->id)
+            ->where('project_id', $this->projectId());
+        $last = (clone $receipts)->orderByDesc('id')->first(['content_type', 'payload_bytes']);
         return response()->json([
             'registered' => (bool) $device->push_token_hash,
             'last_seen_at' => $device->push_last_seen_at?->toIso8601String(),
-            'received_count' => \Illuminate\Support\Facades\DB::table('attendance_device_push_receipts')
-                ->where('attendance_device_id', $device->id)
-                ->where('project_id', $this->projectId())->count(),
+            'received_count' => (clone $receipts)->count(),
+            'last_content_type' => $last?->content_type,
+            'last_payload_bytes' => $last?->payload_bytes,
             'mode' => 'diagnostic_only',
             'message' => 'Received payloads are encrypted for verification. Attendance import remains disabled.',
         ])->header('Cache-Control', 'no-store, private');
