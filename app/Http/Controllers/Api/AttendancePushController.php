@@ -36,7 +36,10 @@ final class AttendancePushController extends Controller
         if (!preg_match('~^(application/json|text/json|application/xml|text/xml|text/plain|application/octet-stream|multipart/form-data)(?:;|$)~', $type)) {
             return response()->json(['message' => 'Unsupported payload format'], 415);
         }
-        if ((int) $request->server('CONTENT_LENGTH', 0) > 65536) {
+        // Some terminals attach a photo to multipart notifications. Permit a
+        // bounded transport body but retain ONLY the small text event part.
+        $transportLimit = str_starts_with($type, 'multipart/form-data') ? 2097152 : 65536;
+        if ((int) $request->server('CONTENT_LENGTH', 0) > $transportLimit) {
             return response()->json(['message' => 'Unsupported payload size'], 413);
         }
         $raw = (string) $request->getContent();
