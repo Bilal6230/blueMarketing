@@ -43,7 +43,15 @@ class AccountTypeController extends Controller
             ->where(fn ($q) => $q->whereNull('project_id')->orWhere('project_id', $projectId))
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->exists();
         abort_if($exists, 422, 'This type already exists for the project.');
-        $type = AccountType::create(['name' => $name,'status'=>1,'project_id'=>$projectId]);
+        $type = DB::transaction(function () use ($name, $projectId) {
+            // Legacy account_types uses explicit numeric IDs; serialize allocation
+            // against the highest row, without altering existing primary keys.
+            $last = AccountType::query()->orderByDesc('id')->lockForUpdate()->first(['id']);
+            return AccountType::create([
+                'id' => (int) ($last?->id ?? 0) + 1,
+                'name' => $name, 'status'=>1, 'project_id'=>$projectId,
+            ]);
+        });
         return response()->json(['message'=>'Type created.','type'=>$type],201);
     }
 
