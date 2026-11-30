@@ -184,7 +184,7 @@
     </style>
 </head>
 
-<body class="control-sidebar-slide-open sidebar-mini sidebar-collapse layout-fixed layout-navbar-fixed bm-capsule-shell">
+<body class="sidebar-collapse layout-fixed layout-navbar-fixed bm-capsule-shell">
     @php
         if (!$errors->isEmpty()) {
             alert()
@@ -200,10 +200,15 @@
         @include('admin.layouts.navbar')
         <!-- /.navbar -->
 
-        <!-- Main Sidebar Container -->
-        @include('admin.layouts.sidebar')
-        {{-- Floating capsule is a presentation of the authorized sidebar,
-             not a second menu with duplicate permission rules. --}}
+        {{-- Keep exactly one permission-filtered navigation source. The legacy
+             AdminLTE sidebar container is deliberately not rendered: it would
+             reserve 4.6rem in sidebar-mini / sidebar-collapse mode. --}}
+        <nav id="bm-menu-source" hidden aria-hidden="true">
+            <ul class="nav nav-pills nav-sidebar flex-column">
+                @include('admin.layouts.sidebar-menu')
+            </ul>
+        </nav>
+        {{-- Floating capsule uses the same authorized links, not a second menu. --}}
         <aside id="bm-capsule-flyout" class="bm-capsule-flyout" aria-label="Module navigation" aria-hidden="true">
             <div class="bm-capsule-cap">
                 <span id="bm-capsule-symbol" class="bm-capsule-symbol"></span>
