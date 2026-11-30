@@ -37,6 +37,7 @@ class AttendanceController extends Controller
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'user_id' => ['nullable', 'integer', 'min:1'],
             'employee_profile_id' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'in:25,50,100'],
             'device_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $from = $filters['from'] ?? now()->toDateString();
@@ -51,7 +52,8 @@ class AttendanceController extends Controller
             // Preserve old employee attendance links for legacy ERP login staff.
             $query->where('user_id', $filters['user_id']);
         }
-        $punches = $query->latest('punch_in')->paginate(30)->withQueryString();
+        $perPage = (int) ($filters['per_page'] ?? 25);
+        $punches = $query->latest('punch_in')->paginate($perPage)->withQueryString();
         $employees = $this->canManage()
             ? EmployeeProfile::query()->with('user:id,name')
                 ->where('project_id', $projectId)->where('is_active', true)
