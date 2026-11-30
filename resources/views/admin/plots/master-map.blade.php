@@ -22,6 +22,10 @@
 .pm-dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px 0 10px}
 .pm-notice{padding:10px;border:1px solid #b9cde2;background:#f1f7ff;border-radius:6px;font-size:13px}
 .pm-map-empty{text-align:center;color:#385875;padding:35px}
+#pm-geometry polygon{pointer-events:none;fill:#00b2ff;fill-opacity:0;stroke:#1586c9;stroke-opacity:0;stroke-width:2;vector-effect:non-scaling-stroke}
+#pm-map.pm-tagging #pm-geometry polygon{pointer-events:all;fill-opacity:.10;stroke-opacity:.55;cursor:crosshair}
+#pm-map.pm-tagging #pm-geometry polygon:hover{fill-opacity:.34;stroke:#004bc9;stroke-width:3}
+
 .pm-info{padding:9px;border:1px solid #d3e1ee;border-radius:6px;background:#f9fbfd;font-size:13px;white-space:pre-wrap;min-height:72px}
 .pm-chip{font-weight:700;font-size:12px}
 @media(max-width:950px){.pm-shell{grid-template-columns:1fr}.pm-side{max-height:none}.pm-stage{height:58vh;min-height:340px}}
@@ -53,7 +57,7 @@
     <div class="pm-stage" id="pm-stage">
       <svg id="pm-map" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Society interactive master plan" role="img">
        <image id="pm-background" x="0" y="0" width="1000" height="1000" preserveAspectRatio="none"></image>
-       <g id="pm-shapes"></g><g id="pm-drafting"></g>
+       <g id="pm-geometry"></g><g id="pm-shapes"></g><g id="pm-drafting"></g>
       </svg>
     </div>
     <div class="pm-bar"><span id="pm-count">Loading plots...</span><span class="text-muted ml-auto">Scroll to zoom, drag to pan. Select a plot to view details.</span></div>
@@ -64,16 +68,16 @@
     @if($canEditMap)
       <hr>
       <h5 style="font-weight:750">Map Administration</h5>
-      <div class="pm-notice">Upload the project-approved map (PNG / JPG / WebP, max 20MB). DWG/PDF must first be converted to a reviewed image. Uploading a different image is blocked while plot tags exist.</div>
+      <div class="pm-notice">Upload the project-approved SVG vector map or PNG / JPG / WebP (max 20MB). DXF/DWG must first be converted to SVG. Uploading a different image is blocked while plot tags exist.</div>
       <form id="pm-upload-form" class="mt-2">
         <label for="pm-file">Master Plan Image</label>
-        <input class="form-control-file" type="file" id="pm-file" name="master_plan" accept=".png,.jpg,.jpeg,.webp" required>
+        <input class="form-control-file" type="file" id="pm-file" name="master_plan" accept=".svg,.png,.jpg,.jpeg,.webp" required>
         <button class="btn btn-primary btn-sm mt-2" type="submit">Upload Master Plan</button>
       </form>
       <hr>
       <label for="pm-plot">Tag an Existing Plot</label>
       <select id="pm-plot" class="form-control"><option value="">Select Plot Number</option></select>
-      <p class="text-muted mt-2 mb-2" style="font-size:12px">Select a plot, then click its boundary corners on the map (at least 3). Press Save Boundary. This links geometry only—no booking or sale record is changed.</p>
+      <p class="text-muted mt-2 mb-2" style="font-size:12px">Select a plot and Start Tagging, then click its SVG boundary once. For unrecognized shapes or raster plans, click at least 3 boundary corners manually. Press Save Boundary. This links geometry only—no booking or sale record is changed.</p>
       <div id="pm-corner-counter" class="pm-notice mb-2" aria-live="polite">Select a plot, then Start Tagging. Selected corners: 0/3 minimum.</div>
       <div class="d-flex flex-wrap" style="gap:5px">
        <button class="btn btn-outline-primary btn-sm" id="pm-tag" disabled type="button">Start Tagging</button>
@@ -95,18 +99,21 @@
 'use strict';
 const endpoints={
  data:@json(route('project.plot.map.data')),
+ shapes:@json(route('project.plot.map.shapes')),
  image:@json(route('project.plot.map.image')),
  upload:@json(route('project.plot.map.upload')),
  tag:@json(route('project.plot.map.tag',['plot'=>987654321])),
  clear:@json(route('project.plot.map.clear',['plot'=>987654321]))
 };
 const canEdit=@json($canEditMap);
+const preselectedPlot=new URLSearchParams(location.search).get('plot');
+const embedded=new URLSearchParams(location.search).get('embed')==='1';
 const token=@json(csrf_token());
 const ns='http://www.w3.org/2000/svg',svg=document.getElementById('pm-map'),
  background=document.getElementById('pm-background'),shapes=document.getElementById('pm-shapes'),
  drafting=document.getElementById('pm-drafting'),details=document.getElementById('pm-details'),
  message=document.getElementById('pm-message');
-let plots=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1,saving=false;
+let plots=[],geometry=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1,saving=false;
 function updateTagButtons(){
  if(!canEdit)return;
  const pick=document.getElementById('pm-plot'),id=pick.value;
@@ -118,6 +125,7 @@ function updateTagButtons(){
  document.getElementById('pm-tag').disabled=saving||!hasMap||!selectedPlot;
  document.getElementById('pm-undo').disabled=saving||!tagging||draft.length===0;
  document.getElementById('pm-save').disabled=saving||!tagging||!selectedPlot||draft.length<3;
+ svg.classList.toggle('pm-tagging',tagging);
  document.getElementById('pm-clear').disabled=saving||!selectedPlot||!Array.isArray(selectedPlot.polygon)||selectedPlot.polygon.length<3;
 }
 function el(name,attrs){let node=document.createElementNS(ns,name);Object.entries(attrs||{}).forEach(([k,v])=>node.setAttribute(k,String(v)));return node;}
@@ -142,7 +150,30 @@ function position(ev){
 function safeText(s){return String(s==null?'':s);}
 function plotInfo(p){selected=p.id;details.textContent='Plot: '+p.number+'\nSize: '+safeText(p.size)+' '+safeText(p.unit)+'\nStatus: '+(p.status==='booked'?'Booked / Sold':p.status==='hold'?'Hold':'Available')+(buyerAllowed && p.buyer?'\nBuyer: '+p.buyer:'');render();}
 function draftDisplay(){updateTagButtons();drafting.replaceChildren();if(!draft.length)return;drafting.appendChild(el('polyline',{points:draft.map(p=>p.join(',')).join(' '),class:'pm-draft'}));draft.forEach(p=>drafting.appendChild(el('circle',{cx:p[0],cy:p[1],r:4,class:'pm-point'})));}
+function renderGeometry(){
+ const group=document.getElementById('pm-geometry');group.replaceChildren();
+ if(!canEdit)return;
+ geometry.forEach(g=>{
+    const occupied=plots.some(p=>Array.isArray(p.polygon)&&p.polygon.length>=3
+        && polygonsMatch(p.polygon,g.points) && String(p.id)!==String(document.getElementById('pm-plot')?.value));
+    if(occupied)return;
+    const node=el('polygon',{points:g.points.map(pt=>pt.join(',')).join(' '),'aria-label':'Selectable map shape'});
+    node.addEventListener('pointerdown',ev=>{
+        if(!tagging||saving)return;
+        ev.preventDefault();ev.stopPropagation();
+        draft=g.points.map(pt=>pt.slice());
+        msg('SVG boundary selected. Verify it matches the plot, then Save Boundary.');
+        draftDisplay();
+    });
+    group.appendChild(node);
+ });
+}
+function polygonsMatch(a,b){
+ if(a.length!==b.length)return false;
+ return a.every(pt=>b.some(other=>Math.abs(Number(pt[0])-Number(other[0]))<.03&&Math.abs(Number(pt[1])-Number(other[1]))<.03));
+}
 function render(){
+ renderGeometry();
  shapes.replaceChildren();let filter=document.getElementById('pm-filter').value,query=document.getElementById('pm-search').value.trim().toLowerCase(),count=0;
  plots.forEach(p=>{
   if(!Array.isArray(p.polygon)||p.polygon.length<3)return;
@@ -180,11 +211,14 @@ function load(){
      probe.src=url;
    }else{background.removeAttribute('href');imageRatio=1;fitMapAspect();}
    const selector=document.getElementById('pm-plot');
-   if(selector){let current=selector.value;selector.replaceChildren(new Option('Select Plot Number',''));plots.forEach(p=>selector.add(new Option(p.number+(p.polygon?' [Tagged]':''),p.id)));selector.value=current;}
+   if(selector){let current=selector.value||preselectedPlot;selector.replaceChildren(new Option('Select Plot Number',''));plots.forEach(p=>selector.add(new Option(p.number+(p.polygon?' [Tagged]':''),p.id)));selector.value=current;}
    if(selected){let now=plots.find(p=>p.id===selected);if(now)details.textContent='Plot: '+now.number+'\nSize: '+safeText(now.size)+' '+safeText(now.unit)+'\nStatus: '+now.status+(buyerAllowed&&now.buyer?'\nBuyer: '+now.buyer:'');}
    if(!hasMap)msg('No master plan uploaded yet. Upload the project-approved plan to begin.');
    else msg('Map loaded. Colors reflect current project plot/hold/booking records.');
-   render();updateTagButtons();
+   return fetch(endpoints.shapes,{credentials:'same-origin',headers:{Accept:'application/json'}})
+      .then(res=>res.ok?res.json():{shapes:[]})
+      .then(result=>{geometry=result.shapes||[];render();updateTagButtons();})
+      .catch(()=>{geometry=[];render();updateTagButtons();});
  }).catch(e=>msg(e.message));
 }
 function request(url,method,body){
@@ -214,13 +248,13 @@ document.getElementById('pm-stage').addEventListener('pointerdown',ev=>{
 if(canEdit){
  const pick=document.getElementById('pm-plot'),tag=document.getElementById('pm-tag');
  pick.addEventListener('change',()=>{tagging=false;draft=[];render();});
- tag.addEventListener('click',()=>{if(!hasMap||!pick.value){msg('Upload a map and select an existing plot first.');return;}tagging=true;draft=[];msg('Click each plot corner. Save once the polygon covers the correct plot.');render();});
+ tag.addEventListener('click',()=>{if(!hasMap||!pick.value){msg('Upload a map and select an existing plot first.');return;}tagging=true;draft=[];msg('Click a highlighted SVG plot boundary once, or click its corners manually.');render();});
  document.getElementById('pm-undo').addEventListener('click',()=>{if(!tagging||saving)return;draft.pop();draftDisplay();});
  document.getElementById('pm-save').addEventListener('click',()=>{
    if(saving||!tagging||draft.length<3||!pick.value){msg('Select at least 3 corners first.');return;}
    saving=true;updateTagButtons();
    request(endpoints.tag.replace('987654321',pick.value),'PUT',JSON.stringify({points:draft}))
-     .then(()=>{tagging=false;draft=[];return load();})
+     .then(()=>{tagging=false;draft=[];if(embedded&&window.parent!==window)window.parent.postMessage({event:'plot-map-saved',plotId:pick.value},window.location.origin);return load();})
      .catch(e=>msg(e.message))
      .finally(()=>{saving=false;updateTagButtons();});
  });
