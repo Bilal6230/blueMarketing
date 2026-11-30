@@ -20,6 +20,13 @@
 .attendance-page .at-toolrow-label{font-size:13px;font-weight:650;color:#244365}
 .attendance-page .at-toolrow select{width:auto;min-width:75px;height:32px;border:1px solid #bbcbdc;border-radius:5px;font-size:13px;background:#fff;margin:0 5px}
 .attendance-page .at-toolrow .at-range{font-size:12px;color:#63798c;font-weight:600}
+.attendance-page .at-machine-sync{display:flex;align-items:end;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
+.attendance-page .at-machine-sync label{font-size:11px;font-weight:700;color:#254561;white-space:nowrap;margin:0}
+.attendance-page .at-machine-sync label input{height:31px;width:127px;margin:2px 0 0;font-size:12px}
+.attendance-page .at-machine-sync #at-machine-device{height:32px;max-width:140px;min-width:116px;font-size:12px;margin:0}
+.attendance-page .at-machine-sync .btn{height:32px;padding:4px 7px;font-size:11px;font-weight:650;white-space:nowrap}
+@media(max-width:1350px){.attendance-page .at-toolrow{align-items:flex-start}.attendance-page .at-machine-sync{flex:1}}
+
 .attendance-page .at-filter-hidden{display:none!important}
 .attendance-page .at-table-wrap{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
 .attendance-page .at-header-filter{width:100%;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:space-between;gap:7px;font:inherit;color:inherit;font-weight:inherit;text-align:left;cursor:pointer}
@@ -102,6 +109,27 @@
                         </select>
                         entries
                     </label>
+                    @if($machineSyncAvailable)
+                    <div id="at-machine-sync" class="at-machine-sync"
+                        data-sync-url="{{ route('attendance.device.sync',['device'=>987654321]) }}"
+                        data-test-url="{{ route('attendance.device.test',['device'=>987654321]) }}"
+                        data-users-url="{{ route('attendance.device.users',['device'=>987654321]) }}"
+                        data-staff-import-url="{{ route('attendance.device.staff-import',['device'=>987654321]) }}"
+                        data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}">
+                        <select id="at-machine-device" class="form-control form-control-sm" aria-label="Attendance machine">
+                            <option value="">Select machine</option>
+                            @foreach($attendanceDevices as $device)
+                                <option value="{{ $device->id }}" @selected($attendanceDevices->count() === 1)>{{ $device->name }}</option>
+                            @endforeach
+                        </select>
+                        <label for="as-sync-from">From <input type="date" id="as-sync-from" class="form-control form-control-sm" value="{{ now()->startOfMonth()->toDateString() }}"></label>
+                        <label for="as-sync-to">To <input type="date" id="as-sync-to" class="form-control form-control-sm" value="{{ now()->toDateString() }}"></label>
+                        <button type="button" id="as-fetch-users" class="btn btn-sm btn-outline-primary" disabled><i class="fas fa-users mr-1"></i> Fetch Machine Employees</button>
+                        <button type="button" id="as-test-device" class="btn btn-sm btn-outline-info" disabled><i class="fas fa-plug mr-1"></i> Test Connection</button>
+                        <button type="button" id="as-sync-preview" class="btn btn-sm btn-outline-primary" disabled><i class="fas fa-search mr-1"></i> Preview Attendance</button>
+                        <button type="button" id="as-sync-import" class="btn btn-sm btn-success" disabled><i class="fas fa-download mr-1"></i> Import Attendance</button>
+                    </div>
+                    @else
                     <span class="at-range">
                         <i class="far fa-calendar-alt mr-1"></i>
                         @if($from || $to)
@@ -111,6 +139,7 @@
                         @endif
                         @if(request()->filled('employee_profile_id')) · Staff filtered @endif
                     </span>
+                    @endif
                 </div>
                 <form method="GET" action="{{ route('attendance.index') }}" data-ajax-form id="attendance-filters" class="at-filter-hidden">
                     <input type="hidden" name="from" value="{{ $from }}">
@@ -225,6 +254,10 @@
 </div>
 @endif
 
+@if($machineSyncAvailable)
+@include('admin.attendance.machine-sync-report')
+@endif
+
 @push('script')
 <script>
 $(function(){
@@ -293,6 +326,9 @@ $(function(){
             if(!updated){notifyError();return;}
             // Only exchange table card markup. Existing header/filter event
             // handlers are delegated and survive every AJAX refresh.
+            // Keep machine controls and chosen dates/device during AJAX filters.
+            var machineToolbar=$page.find('#at-machine-sync').detach();
+            if(machineToolbar.length)$(updated).find('#at-machine-sync').replaceWith(machineToolbar);
             $page.find('.at-panel').replaceWith(updated);
             // Keep the original popup nodes so their delegated handlers remain
             // bound after every table refresh. Sync only field values/options.
