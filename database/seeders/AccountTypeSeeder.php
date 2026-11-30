@@ -16,7 +16,6 @@ class AccountTypeSeeder extends Seeder
     {
         $timestamp = now();
         $types = [
-            ['id' => 0, 'name' => 'Please Update', 'status' => 1],
             ['id' => 1, 'name' => 'Assets', 'status' => 1],
             ['id' => 2, 'name' => 'Owner', 'status' => 1],
             ['id' => 3, 'name' => 'Recovery', 'status' => 1],
