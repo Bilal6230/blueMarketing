@@ -10,7 +10,7 @@ class CapsuleNavigationContractTest extends TestCase
     {
         $layout = file_get_contents(resource_path('views/admin/layouts/master.blade.php'));
         $navbar = file_get_contents(resource_path('views/admin/layouts/navbar.blade.php'));
-        $sidebar = file_get_contents(resource_path('views/admin/layouts/sidebar.blade.php'));
+        $source = file_get_contents(resource_path('views/admin/layouts/sidebar-menu.blade.php'));
 
         $this->assertStringContainsString('bm-capsule-shell', $layout);
         $this->assertStringContainsString('bm-capsule-flyout', $layout);
@@ -18,7 +18,21 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringContainsString('bm-capsule-navigation.js', $layout);
         $this->assertStringContainsString('bm-capsule-tabs', $navbar);
         $this->assertStringNotContainsString('data-widget="pushmenu"', $navbar);
-        $this->assertStringContainsString("sidebar-menu", $sidebar);
+        $this->assertStringContainsString("sidebar-menu", $layout);
+        $this->assertStringContainsString('bm-menu-source', $layout);
+        $this->assertStringContainsString('nav-treeview', $source);
+        $this->assertStringNotContainsString("@include('admin.layouts.sidebar')", $layout);
+        $this->assertStringNotContainsString('sidebar-mini', preg_replace('/<!--.*?-->|{{--.*?--}}/s', '', $layout));
+    }
+
+    public function test_sidebar_width_is_not_reserved_by_layout_or_page_specific_styles(): void
+    {
+        $layout = file_get_contents(resource_path('views/admin/layouts/master.blade.php'));
+        $styles = file_get_contents(public_path('css/blue-design-system.css'));
+        $this->assertStringContainsString('class="sidebar-collapse layout-fixed layout-navbar-fixed bm-capsule-shell"', $layout);
+        $this->assertStringNotContainsString('margin-left:250px', $styles);
+        $this->assertStringNotContainsString('margin-left:4.6rem', $styles);
+        $this->assertStringContainsString('width:100%;max-width:100%', $styles);
     }
 
     public function test_dashboard_handles_deleted_attendance_users_without_crashing(): void
@@ -40,15 +54,15 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringContainsString("menu.title = 'Definition'", $js);
         $this->assertStringContainsString("menu.title = 'Plot Management'", $js);
         $this->assertStringContainsString("menu.title = 'Inventory'", $js);
-        $this->assertStringContainsString('bm-capsule-shell.sidebar-collapse', $css);
-        $this->assertStringContainsString('width:100%!important', $css);
+        $this->assertStringNotContainsString('main-content.page-content:has(', $css);
+        $this->assertStringNotContainsString('4.6rem', $css);
     }
 
     public function test_animated_nav_uses_existing_authorized_sidebar_items_and_closes_on_navigation(): void
     {
         $script = file_get_contents(public_path('js/bm-capsule-navigation.js'));
         $css = file_get_contents(public_path('css/bm-capsule-navigation.css'));
-        $this->assertStringContainsString('.main-sidebar .nav-sidebar', $script);
+        $this->assertStringContainsString('#bm-menu-source > .nav-sidebar', $script);
         $this->assertStringContainsString("cloneNode(true)", $script);
         $this->assertStringContainsString("hoverTimer", $script);
         $this->assertStringContainsString("pinned = -1", $script);
@@ -56,6 +70,6 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringContainsString("Escape", $script);
         $this->assertStringContainsString('backdrop-filter:blur', $css);
         $this->assertStringContainsString('prefers-reduced-motion', $css);
-        $this->assertStringContainsString('.main-sidebar{display:none!important}', $css);
+        $this->assertStringNotContainsString('.main-sidebar{display:none!important}', $css);
     }
 }
