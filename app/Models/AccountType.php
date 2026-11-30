@@ -9,7 +9,7 @@ class AccountType extends Model
 {
     use HasFactory;
 
-    public $incrementing = true;
+    public $incrementing = false;
     protected $keyType = 'int';
 
     protected $fillable = [
