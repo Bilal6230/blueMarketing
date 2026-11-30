@@ -45,6 +45,19 @@ class ProjectAccountTypesContractTest extends TestCase
         $this->assertLessThan(strpos($view, 'bm-account-card'), strpos($view, 'id="bm-manage-account-types"'));
     }
 
+    public function test_global_default_types_are_editable_but_cannot_be_deleted(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/AccountTypeController.php'));
+        $view = file_get_contents(resource_path('views/admin/finance/accounting/head_accounts.blade.php'));
+
+        $this->assertStringContainsString('$type->project_id === null ||', $controller);
+        $this->assertStringContainsString('Global types cannot be deleted.', $controller);
+        $this->assertStringContainsString("if(t.global){", $view);
+        $this->assertStringContainsString('bm-edit-type', $view);
+        $this->assertStringContainsString("t.global?'Edit Global Type · All Projects':'Edit Project Type'", $view);
+        $this->assertStringContainsString("title:'Global type cannot be deleted'", $view);
+    }
+
     public function test_project_type_migration_preserves_global_defaults_and_cleans_legacy_placeholder(): void
     {
         $migration = file_get_contents(database_path('migrations/2026_11_30_140000_project_account_types_and_pending_assignments.php'));
