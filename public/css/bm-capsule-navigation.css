@@ -63,6 +63,15 @@ body.bm-capsule-expanded .bm-sidebar-edge,
 .bm-capsule-flyout.bm-is-open{
   opacity:1;visibility:visible;pointer-events:auto;transform:translateX(0)
 }
+.bm-sidebar-toggle{
+  position:absolute;right:0;top:50%;transform:translateY(-50%);
+  width:18px;height:92px;z-index:2;display:flex;align-items:center;justify-content:center;
+  color:#e6f2ff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);
+  border-right:0;border-radius:12px 0 0 12px;cursor:pointer;
+  transition:background .2s;
+}
+.bm-sidebar-toggle:hover,.bm-sidebar-toggle:focus-visible{background:rgba(255,255,255,.28);outline:2px solid #8acaff;outline-offset:-2px}
+.bm-sidebar-toggle i{font-size:12px}
 .bm-capsule-cap{padding:17px 18px 13px;display:flex;align-items:center;gap:11px;flex-shrink:0;border-bottom:1px solid #ffffff24}
 .bm-capsule-symbol{height:36px;width:36px;border-radius:13px;display:grid;place-items:center;background:#ffffff22;border:1px solid #ffffff32;color:#f5faff}
 .bm-capsule-title{font-weight:750;font-size:15px;line-height:1.2}
