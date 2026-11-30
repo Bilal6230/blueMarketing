@@ -76,6 +76,17 @@ final class ProjectPlotMapController extends Controller
         [$x0,$y0,$w,$h] = array_map('floatval',$viewbox);
         $shapes = [];
         foreach ($doc->getElementsByTagName('path') as $node) {
+            // Decorative text paths in layered SVG plans must never become
+            // click-to-tag plot boundaries.
+            $parent=$node->parentNode;
+            $isLabel=false;
+            while ($parent instanceof \DOMElement) {
+                if ($parent->getAttribute('data-map-layer') === 'labels') {
+                    $isLabel=true;break;
+                }
+                $parent=$parent->parentNode;
+            }
+            if ($isLabel) continue;
             $d = trim($node->getAttribute('d'));
             // A single straight-sided closed path, not decorative text or curves.
             if (!preg_match('/^[\\s,0-9+\\-.eEMLlZz]+$/', $d)) continue;
