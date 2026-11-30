@@ -57,10 +57,10 @@ final class MyProfileSelfServiceContractTest extends TestCase
 
         $this->assertStringContainsString("Route::get('my-profile/avatar'", $routes);
         $this->assertStringContainsString("->name('my-profile.avatar')", $routes);
-        $this->assertStringContainsString("public function avatar(Request \\$request)", $controller);
+        $this->assertStringContainsString('public function avatar(Request $request)', $controller);
         $this->assertStringContainsString("Storage::disk('public')->response", $controller);
         $this->assertStringContainsString("'Cache-Control' => 'private, no-store, max-age=0'", $controller);
-        $this->assertStringContainsString("Storage::disk('public')->exists(\\$newAvatar)", $controller);
+        $this->assertStringContainsString("Storage::disk('public')->exists(" . '$newAvatar' . ")", $controller);
         $this->assertStringContainsString('Image upload failed on server storage.', $controller);
         $this->assertStringContainsString("route('my-profile.avatar')", $profile);
         $this->assertStringContainsString("route('my-profile.avatar')", $navbar);
