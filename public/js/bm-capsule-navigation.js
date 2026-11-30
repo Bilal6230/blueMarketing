@@ -13,6 +13,7 @@
     const stateLabel = document.getElementById('bm-capsule-pin');
     if (!source || !tabs || !sidebar || !pane) return;
     const stateKey = 'bm-active-menu-v3';
+    const lastCategoryKey = 'bm-last-menu-v3';
     const dashboardPath = new URL(document.querySelector('a[aria-label="Go to Dashboard"]')?.href || '/admin/dashboard', location.origin).pathname;
     const isDashboard = location.pathname.replace(/\/$/, '') === dashboardPath.replace(/\/$/, '');
     if (isDashboard) sessionStorage.removeItem(stateKey);
@@ -66,9 +67,8 @@
     const buttons = [];
     let pinned = -1;
     let active = -1;
-    let hovered = -1;
+    let edgeHovered = false;
     let panelHovered = false;
-    let hoverTimer = null;
     let closeTimer = null;
     let navigating = false;
     const validHref = href => href && href !== '#' && !/^javascript:/i.test(href);
@@ -106,9 +106,8 @@
         .find(link => validHref(link.getAttribute('href')))?.href || null;
     }
     function cancelTimers() {
-      clearTimeout(hoverTimer);
       clearTimeout(closeTimer);
-      hoverTimer = closeTimer = null;
+      closeTimer = null;
     }
     function apply() {
       const expanded = active >= 0 && !isDashboard;
@@ -138,7 +137,7 @@
     }
     function collapse() {
       cancelTimers();
-      active = pinned = hovered = -1;
+      active = pinned = -1;
       panelHovered = false;
       sessionStorage.removeItem(stateKey);
       apply();
@@ -147,7 +146,7 @@
       clearTimeout(closeTimer);
       closeTimer = setTimeout(function () {
         closeTimer = null;
-        if (hovered >= 0 || panelHovered) return;
+        if (edgeHovered || panelHovered) return;
         if (pinned >= 0) open(pinned);
         else { active = -1; apply(); }
       }, 180);
@@ -167,20 +166,6 @@
       button.append(glyph,label);
       tabs.appendChild(button);
       buttons.push(button);
-      button.addEventListener('pointerenter',function (ev) {
-        if (ev.pointerType === 'touch') return;
-        hovered = index;
-        clearTimeout(closeTimer);
-        clearTimeout(hoverTimer);
-        hoverTimer = setTimeout(() => {
-          if (hovered === index) open(index);
-        },85);
-      });
-      button.addEventListener('pointerleave',function () {
-        if (hovered === index) hovered = -1;
-        clearTimeout(hoverTimer);
-        scheduleClose();
-      });
       button.addEventListener('click',function (event) {
         event.preventDefault();
         cancelTimers();
@@ -191,6 +176,7 @@
         }
         pinned = index;
         sessionStorage.setItem(stateKey,menu.title);
+        sessionStorage.setItem(lastCategoryKey,menu.title);
         open(index);
         apply();
         const url = firstLink(index);
@@ -199,7 +185,6 @@
           location.assign(url);
         }
       });
-      button.addEventListener('focus',function () { if (!isDashboard) open(index); });
       button.addEventListener('keydown',function (event) {
         if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
           event.preventDefault();
@@ -226,16 +211,44 @@
       panelHovered = false;
       scheduleClose();
     });
-    tabs.addEventListener('pointerleave',function () {
-      hovered = -1;
-      scheduleClose();
-    });
     tabs.addEventListener('wheel',function (event) {
       if (tabs.scrollWidth > tabs.clientWidth+2 && Math.abs(event.deltaY)>Math.abs(event.deltaX)) {
         event.preventDefault();
         tabs.scrollLeft += event.deltaY;
       }
     },{passive:false});
+    // An unobtrusive full-height 9px viewport edge reveals the current
+    // authorized category without navigation or pinning. Dashboard is excluded.
+    const edge = document.getElementById('bm-sidebar-edge');
+    function categoryForCurrentPage() {
+      const current = location.pathname + location.search;
+      const matches = menus.findIndex(menu => Array.from(cloneLinks(menu).querySelectorAll('a[href]'))
+        .some(link => {
+          try {
+            const url = new URL(link.href, location.origin);
+            return url.origin === location.origin
+              && url.pathname === location.pathname
+              && (!url.search || url.search === location.search);
+          } catch (_) { return false; }
+        }));
+      if (matches >= 0) return matches;
+      const last = sessionStorage.getItem(lastCategoryKey);
+      const remembered = menus.findIndex(menu => menu.title === last);
+      return remembered >= 0 ? remembered : 0;
+    }
+    if (edge) {
+      if (isDashboard) edge.hidden = true;
+      edge.addEventListener('pointerenter', function (event) {
+        if (isDashboard || event.pointerType === 'touch') return;
+        edgeHovered = true;
+        cancelTimers();
+        if (pinned < 0) open(categoryForCurrentPage());
+      });
+      edge.addEventListener('pointerleave', function () {
+        edgeHovered = false;
+        scheduleClose();
+      });
+    }
     document.addEventListener('keydown',function (event) {
       if (event.key === 'Escape' && active >= 0) collapse();
     });
