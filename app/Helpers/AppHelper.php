@@ -168,7 +168,7 @@ function getAccountTypes($activeOnly = true)
     $projectId = (int) getSelectedTown();
     $key = ($activeOnly ? 'active' : 'all').':'.$projectId;
     if (!isset($cache[$key])) {
-        $query = AccountType::query()->where('name', '!=', 'Please Update');
+        $query = AccountType::query();
         if (\Illuminate\Support\Facades\Schema::hasColumn('account_types','project_id')) {
             $query->where(function ($q) use ($projectId) {
                 $q->whereNull('project_id');
