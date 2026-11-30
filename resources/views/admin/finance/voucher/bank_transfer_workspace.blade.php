@@ -3,8 +3,7 @@
 @section('content')
 <style>
 /* Use the same dashboard chrome, density, and credit/debit palettes as daily_directory. */
-body:has(#bankTransferApp) .main-content.page-content {margin-left:250px!important;width:calc(100% - 250px)!important;max-width:calc(100% - 250px);padding:66px 7px 0!important;box-sizing:border-box;overflow:hidden}
-body.sidebar-collapse:has(#bankTransferApp) .main-content.page-content {margin-left:4.6rem!important;width:calc(100% - 4.6rem)!important;max-width:calc(100% - 4.6rem)}
+body:has(#bankTransferApp) .main-content.page-content {width:100%;max-width:100%;padding:66px 10px 0;box-sizing:border-box;overflow:hidden}
 body:has(#bankTransferApp) .main-footer{display:none!important}
 #bankTransferApp {--dv-accent:#128044;--dv-pale:#e9f8ef;display:flex;flex-direction:column;height:calc(100dvh - 124px);min-height:350px;padding:.3rem .15rem!important;overflow:hidden}
 #bankTransferApp.bt-debit {--dv-accent:#bd3140;--dv-pale:#fff0f1}
@@ -53,7 +52,7 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
 #bankTransferCreateModal .modal-body .ts-dropdown{z-index:11000!important}
 
 @media(max-width:1150px){#bankTransferApp .bt-filter-row{grid-template-columns:repeat(2,minmax(120px,1fr))}#bankTransferApp .bt-filter-actions{grid-column:1/-1;justify-content:flex-end}}
-@media(max-width:991.98px){body:has(#bankTransferApp) .main-content.page-content,body.sidebar-collapse:has(#bankTransferApp) .main-content.page-content{margin-left:0!important;width:100%!important;max-width:100%;padding:66px 6px 0!important}}
+@media(max-width:991.98px){body:has(#bankTransferApp) .main-content.page-content{padding:66px 6px 0}}
 @media(max-width:520px){#bankTransferApp .bt-filter-row{grid-template-columns:1fr}#bankTransferApp .bt-footer{flex-wrap:wrap}}
 #bankTransferCreateForm #btAmountWords:disabled {background:#f1f5f9;color:#20364d;font-size:15px;font-weight:600;opacity:1}
 </style>
