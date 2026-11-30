@@ -279,12 +279,12 @@ $(function(){
                 $scope=$('<td>').text(t.global?'Global · All Projects':'Current Project'),
                 $status=$('<td>').text(t.status?'Active':'Inactive'),
                 $actions=$('<td>',{'class':'bm-type-btns text-right'});
+            @can('update accounting')
+            $actions.append($('<button>',{type:'button','class':'btn btn-sm btn-outline-primary bm-edit-type'}).text('Edit').data('type',t));
+            @endcan
             if(t.global){
-                $actions.append($('<span>',{'class':'text-muted small'}).text('Protected'));
+                $actions.append($('<span>',{'class':'text-muted small ml-2',title:'Global type cannot be deleted'}).text('No Delete'));
             }else{
-                @can('update accounting')
-                $actions.append($('<button>',{type:'button','class':'btn btn-sm btn-outline-primary bm-edit-type'}).text('Edit').data('type',t));
-                @endcan
                 @can('delete accounting')
                 $actions.append($('<button>',{type:'button','class':'btn btn-sm btn-outline-danger bm-delete-type'}).text('Delete').data('type',t));
                 @endcan
@@ -316,7 +316,7 @@ $(function(){
         $form.find('[name=id]').val(t.id);
         $form.find('[name=name]').val(t.name);
         $form.find('[name=status]').val(String(t.status));
-        $('#bm-type-form-title').text('Edit Project Type');
+        $('#bm-type-form-title').text(t.global?'Edit Global Type · All Projects':'Edit Project Type');
         $form.find('[name=name]').trigger('focus');
     });
     $form.on('submit',function(e){
@@ -362,7 +362,7 @@ $(function(){
                 <div class="modal-header"><h5 class="modal-title font-weight-bold" id="bm-types-title">Manage Account Types</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
                 <div class="modal-body">
-                    <p class="text-muted small">Five global default types are available in every project. Custom types belong only to the selected project.</p>
+                    <p class="text-muted small">Five global default types are shared across projects. They can be edited but never deleted; changes to their name or status affect all projects. Custom types belong only to the selected project.</p>
                     @canany(['create accounting','update accounting'])
                     <form id="bm-type-form" class="border rounded p-3 mb-3" data-ajax="off">
                         <div class="font-weight-bold mb-2" id="bm-type-form-title">Add Project Type</div>
