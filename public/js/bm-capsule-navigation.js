@@ -181,6 +181,13 @@
         }
       });
     });
+    tabs.addEventListener('wheel', function (event) {
+      // Keep overflowing module categories reachable with ordinary mouse wheels.
+      if (tabs.scrollWidth > tabs.clientWidth + 2 && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        tabs.scrollLeft += event.deltaY;
+      }
+    }, {passive:false});
     tabs.addEventListener('pointerleave', function () {
       pointerTab = -1;
       scheduleClose();
