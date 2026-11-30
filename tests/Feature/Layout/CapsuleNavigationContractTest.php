@@ -30,7 +30,7 @@ class CapsuleNavigationContractTest extends TestCase
         $navbar = file_get_contents(resource_path('views/admin/layouts/navbar.blade.php'));
         $this->assertStringContainsString('$navbarProjectId = (int) getSelectedTown()', $navbar);
         $this->assertStringContainsString("->value('project')", $navbar);
-        $this->assertStringContainsString("{{ $navbarProjectName ?: 'ERP System' }}", $navbar);
+        $this->assertStringContainsString('{{ $navbarProjectName ?: \'ERP System\' }}', $navbar);
         $this->assertStringNotContainsString("Setting::getValue('app_name')", $navbar);
         $this->assertStringContainsString('text-truncate', $navbar);
     }
