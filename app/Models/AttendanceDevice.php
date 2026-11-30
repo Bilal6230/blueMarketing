@@ -11,6 +11,7 @@ class AttendanceDevice extends Model
     protected $casts = [
         'password' => 'encrypted',
         'enabled' => 'boolean',
+        'push_last_seen_at' => 'datetime',
     ];
 
     public function mappings()
