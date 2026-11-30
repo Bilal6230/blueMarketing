@@ -65,7 +65,7 @@ class AccountTypeController extends Controller
         ]);
         $name=trim($data['name']);
         abort_if($name === '',422,'Enter a type name.');
-        abort_if(AccountType::query()->whereKeyNot($type->id)
+        abort_if(AccountType::query()->where('id', '!=', $type->id)
             ->where(fn($q)=>$q->whereNull('project_id')->orWhere('project_id',$id))
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->exists(),422,'This type already exists.');
         $type->update(['name'=>$name,'status'=>$data['status']]);
