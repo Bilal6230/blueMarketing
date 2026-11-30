@@ -287,10 +287,18 @@ $(function(){
             // Only exchange table card markup. Existing header/filter event
             // handlers are delegated and survive every AJAX refresh.
             $page.find('.at-panel').replaceWith(updated);
+            // Keep the original popup nodes so their delegated handlers remain
+            // bound after every table refresh. Sync only field values/options.
             var newDate=parsed.querySelector('#at-filter-date-popup');
             var newEmployee=parsed.querySelector('#at-filter-employee-popup');
-            if(newDate)datePopover.replaceWith(newDate),datePopover=$(newDate);
-            if(newEmployee)employeePopover.replaceWith(newEmployee),employeePopover=$(newEmployee);
+            if(newDate){
+                datePopover.find('#at-date-from').val($(newDate).find('#at-date-from').val());
+                datePopover.find('#at-date-to').val($(newDate).find('#at-date-to').val());
+            }
+            if(newEmployee){
+                employeePopover.find('#at-employee-select').html($(newEmployee).find('#at-employee-select').html());
+                employeePopover.find('#at-employee-search').val('');
+            }
             if(changeHistory)window.history.pushState({attendance:true},'',url);
             fitAttendanceCard();
         }).fail(function(xhr,status){
