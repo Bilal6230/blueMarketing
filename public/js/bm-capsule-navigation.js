@@ -4,7 +4,7 @@
   function start() {
     var body = document.body;
     var bar = document.querySelector('.main-header.navbar');
-    var source = document.querySelector('.main-sidebar .nav-sidebar');
+    var source = document.querySelector('#bm-menu-source > .nav-sidebar');
     var tabs = document.getElementById('bm-capsule-tabs');
     var flyout = document.getElementById('bm-capsule-flyout');
     var pane = document.getElementById('bm-capsule-items');
