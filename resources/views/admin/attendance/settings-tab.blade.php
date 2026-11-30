@@ -634,7 +634,9 @@ $(function(){
             .fail(function(xhr){notify(errorMessage(xhr),true);})
             .always(function(){setBusy(false);});
     }).on('click','.as-select-device',function(){
-        chooseDevice($(this).attr('data-id'));
+        chooseDevice($(this).attr('data-id')).done(function(){
+            $('#as-new-mapping').trigger('click');
+        });
     }).on('click','.as-delete-device',function(){
         var id=$(this).attr('data-id'),$row=$(this).closest('tr');
         function remove(){
@@ -731,6 +733,9 @@ $(function(){
         $mapModal.modal('show');
     });
     $workspace.on('click','.as-edit-mapping',function(){
+        if(!selectedId||busy)return;
+        $mapForm.find('[name=device_id]').val(selectedId);
+        mappingEnabled(true);
         $mapForm.find('.as-input-error').text('');
         $('#as-mapping-modal-title').text('Edit Employee Mapping');
         $('#as-mapping-device-label').text('Device: '+($mapSelect.find('option:selected').text()||''));
