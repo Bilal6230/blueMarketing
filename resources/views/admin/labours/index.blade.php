@@ -1743,6 +1743,11 @@
                 // Show the target section
                 $('#' + target).removeClass('hid');
             });
+            // Definition shortcuts open the correct existing Labour page.
+            const definitionTab = new URLSearchParams(window.location.search).get('definition');
+            if (['sites','addLabour'].includes(definitionTab)) {
+                $('.tab[data-tab="' + definitionTab + '"]').trigger('click');
+            }
 
 	            function debounce(func, delay) {
 	                let timer;
