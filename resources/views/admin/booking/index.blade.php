@@ -61,6 +61,39 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-directory .bm-booking-toolbar .bm-booking-actions{margin-right:auto}
 .bm-booking-directory .bm-booking-top{flex:0 0 auto}
 .bm-booking-directory .bm-booking-summary{flex:0 0 auto}
+
+/* Strict User-directory parity for exports, sorting, and action colours. */
+.bm-booking-directory .bm-booking-toolbar .dt-buttons{gap:5px!important}
+.bm-booking-directory .bm-booking-toolbar .dt-buttons .dt-button,
+.bm-booking-directory .bm-booking-toolbar .dt-buttons .btn{
+  appearance:none!important;display:inline-flex!important;align-items:center!important;
+  background:#fff!important;color:#17477d!important;border:1px solid #bed0e8!important;
+  box-shadow:none!important;border-radius:5px!important;min-height:29px!important;height:29px!important;
+  font-size:12px!important;font-weight:700!important;padding:4px 9px!important;margin:0!important
+}
+.bm-booking-directory .bm-booking-toolbar .dt-buttons .dt-button:hover{background:#e6f1ff!important}
+.bm-booking-directory .bm-booking-table thead th.sorting,
+.bm-booking-directory .bm-booking-table thead th.sorting_asc,
+.bm-booking-directory .bm-booking-table thead th.sorting_desc{background-image:none!important}
+.bm-booking-directory .bm-booking-table thead th.sorting:before,
+.bm-booking-directory .bm-booking-table thead th.sorting:after,
+.bm-booking-directory .bm-booking-table thead th.sorting_asc:before,
+.bm-booking-directory .bm-booking-table thead th.sorting_asc:after,
+.bm-booking-directory .bm-booking-table thead th.sorting_desc:before,
+.bm-booking-directory .bm-booking-table thead th.sorting_desc:after{display:none!important;content:none!important}
+.bm-booking-directory .bm-booking-summary{margin-bottom:9px!important}
+.bm-booking-directory .bm-booking-summary-amount{font-size:19px!important}
+.bm-booking-directory .bm-booking-table-scroll{position:relative}
+.bm-booking-directory .bm-booking-toolbar{background:#f5f8fe}
+.bm-booking-directory .bm-booking-table th{background:#e9f1fc!important}
+.bm-booking-directory .bm-booking-table .blue-actions-cell{min-width:76px!important}
+.bm-booking-directory .bm-booking-table .blue-actions-source{display:none!important}
+.bm-booking-directory .bm-booking-table .bm-booking-plot-link{border:1px solid #adc9ec;border-radius:6px;background:#eaf3ff;color:#1759aa;font-weight:700}
+.bm-booking-editor-modal .modal-dialog{max-width:1050px;width:calc(100% - 24px);margin:16px auto}
+.bm-booking-editor-modal .modal-content{height:calc(100dvh - 32px);border:1px solid #c3d5eb;border-radius:12px;overflow:hidden}
+.bm-booking-editor-modal .modal-header{background:#f3f8ff;border-bottom:1px solid #c3d5eb;padding:11px 16px}
+.bm-booking-editor-modal .modal-body{padding:0!important;min-height:0;flex:1 1 0;overflow:hidden}
+.bm-booking-editor-frame{display:block;width:100%;height:100%;border:0;background:#f6f9fd}
 </style>
 @endpush
 
@@ -78,7 +111,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 <div><div class="bm-booking-summary-label">TOTAL SALE AMOUNT</div>
                     <div class="bm-booking-summary-amount">{{ Setting::formatAmount($totalSaleAmount) }}</div></div>
                 @can('create booking')
-                    <a href="{{ route('booking.plot.sale') }}" class="btn btn-primary btn-sm font-weight-bold"><i class="fas fa-plus mr-1"></i> New Booking</a>
+                    <a href="{{ route('booking.plot.sale') }}" class="btn btn-primary btn-sm font-weight-bold bm-booking-modal-launch" data-booking-modal-title="New Booking"><i class="fas fa-plus mr-1"></i> New Booking</a>
                 @endcan
             </div>
             <div class="bm-booking-card" id="bmBookingCard">
@@ -142,7 +175,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                 <td data-order="{{ $i->total_price }}">
                                                     @can('update booking price')
                                                         <a href="{{ route('booking.edit', ['id' => $i->id]) }}#pricing"
-                                                            class="bm-booking-price-link">
+                                                            class="bm-booking-price-link bm-booking-modal-launch" data-booking-modal-title="Edit Booking Pricing">
                                                             {{ Setting::formatAmount($i->total_price) }}
                                                         </a>
                                                     @else
@@ -154,8 +187,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                         <div class="btn-group">
                                                             @can('update booking')
                                                                 <a href="{{ route('booking.edit', ['id' => $i->id]) }}"
-                                                                    class="btn btn-xs ml-1 btn-outline-primary"
-                                                                    title="Edit Booking" aria-label="Edit Booking">
+                                                                    class="btn btn-xs ml-1 btn-outline-primary bm-booking-modal-launch"
+                                                                    data-booking-modal-title="Edit Booking" title="Edit Booking" aria-label="Edit Booking">
                                                                     <i class="fas fa-pen fa-xs"></i>
                                                                 </a>
                                                                 @if (Setting::is_schedule($i->id) < 2)
@@ -217,6 +250,16 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 @endsection
 
 @section('modal')
+    <div class="modal fade bm-booking-editor-modal" id="bmBookingEditorModal" tabindex="-1" role="dialog" aria-labelledby="bmBookingEditorTitle" aria-hidden="true" data-backdrop="static">
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title" id="bmBookingEditorTitle">Booking</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body"><iframe id="bmBookingEditorFrame" class="bm-booking-editor-frame" title="Booking editor" loading="eager"></iframe></div>
+            </div>
+        </div>
+    </div>
     <!-- Delete Confirmation Modal -->
     <div class="modal fade" id="deleteBookingModal" tabindex="-1" role="dialog" aria-labelledby="deleteBookingModalLabel"
         aria-hidden="true">
@@ -381,9 +424,9 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             dom: 't', autoWidth: false, responsive: false, pageLength: 25, lengthChange: false,
             order: [[1, 'desc']], deferRender: true,
             buttons: [
-                {extend:'copy',text:'Copy'}, {extend:'csv',text:'CSV'},
-                {extend:'excel',text:'Excel'}, {extend:'pdf',text:'PDF'},
-                {extend:'print',text:'Print'}, {extend:'colvis',text:'Columns'}
+                {extend:'copyHtml5',text:'Copy',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'csvHtml5',text:'CSV',exportOptions:{columns:':visible:not(:last-child)'}},
+                {extend:'excelHtml5',text:'Excel',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'pdfHtml5',text:'PDF',exportOptions:{columns:':visible:not(:last-child)'}},
+                {extend:'print',text:'Print',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'colvis',text:'Column Visibility',columns:':not(:last-child)'}
             ],
             language: {emptyTable:'No bookings found',zeroRecords:'No matching bookings found'}
         });
@@ -429,6 +472,34 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             for(let n=first;n<Math.min(info.pages,first+3);n++)add(String(n+1),n,false,n===info.page);
             add('Next','next',info.page>=info.pages-1);
         }
+        // Use the existing create/edit lifecycle in a contained modal.
+        $(document).on('click','.bm-booking-modal-launch',function(event){
+            event.preventDefault();
+            const $link=$(this),url=new URL($link.attr('href'),window.location.href);
+            url.searchParams.set('booking_modal','1');
+            $('#bmBookingEditorTitle').text($link.attr('data-booking-modal-title')||'Booking');
+            $('#bmBookingEditorFrame').attr('src',url.toString());
+            $('#bmBookingEditorModal').modal('show');
+        });
+        $('#bmBookingEditorModal').on('hidden.bs.modal',function(){
+            $('#bmBookingEditorFrame').removeAttr('src');
+        });
+        window.addEventListener('message',function(event){
+            if(event.origin!==window.location.origin || !event.data || event.data.type!=='bm-booking-saved')return;
+            $('#bmBookingEditorModal').modal('hide');
+            if(window.toastr)toastr.success(event.data.message||'Booking saved successfully.');
+            // Requery just the listing after AJAX save; preserve page shell.
+            $.ajax({url:window.location.href,method:'GET',dataType:'html'})
+              .done(function(html){
+                  const fresh=$('<div>').append($.parseHTML(html,document,true));
+                  const $newRows=fresh.find('#bmBookingTable tbody tr');
+                  if(!$newRows.length){window.location.reload();return;}
+                  if($.blueActionMenu)$.blueActionMenu.close();
+                  table.clear().rows.add($newRows).draw();
+                  const $summary=fresh.find('.bm-booking-summary-amount').first();
+                  if($summary.length) $('.bm-booking-summary-amount').text($summary.text());
+              }).fail(function(){window.location.reload();});
+        });
         // Match Users directory: one floating + action button per row.
         function enhanceBookingActions(){
             $('#bmBookingTable tbody td').filter(function(){
@@ -442,7 +513,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     const $item=$(this);
                     $item.attr('data-blue-action-label',$item.attr('title')||$item.attr('aria-label')||'Booking action');
                     const label=($item.attr('data-blue-action-label')||'').toLowerCase();
-                    $item.attr('data-blue-action-type',label.includes('delete')||label.includes('cancel')?'delete':label.includes('transfer')?'edit':'edit');
+                    $item.attr('data-blue-action-type',label.includes('delete')||label.includes('cancel')?'delete':label.includes('transfer')?'history':label.includes('schedule')?'approve':'edit');
                 });
                 $cell.addClass('blue-actions-cell');
             });
@@ -453,6 +524,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
         let $filterMenu=null;
         const columnLabels=['#','Date','Broker','Plot','Customer','Phone','Sale Amount','Actions'];
         const actionColumn=$('#bmBookingTable thead th').length-1;
+        $('#bmBookingTable thead th').removeClass('sorting sorting_asc sorting_desc').off('click.DT keypress.DT');
         function closeColumnFilter(){
             if($filterMenu){$filterMenu.remove();$filterMenu=null;}
             $('#bmBookingTable .bm-booking-column-btn').attr('aria-expanded','false');
@@ -465,7 +537,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 title:'Sort and filter '+label,html:'<i class="fas fa-caret-down"></i>'});
             $th.append($button);
             $button.on('click',function(ev){
-                ev.preventDefault();ev.stopPropagation();
+                ev.preventDefault();ev.stopImmediatePropagation();
                 if($filterMenu && $filterMenu.data('column')===i){closeColumnFilter();return;}
                 closeColumnFilter();
                 $filterMenu=$('<div>',{'class':'bm-booking-filter-menu',role:'dialog','aria-label':'Filter '+label}).data('column',i);
@@ -474,7 +546,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 const $sortDesc=$('<button>',{'class':'btn btn-light btn-block text-left',type:'button',text:'Sort Z to A / Large to Small'});
                 $sortAsc.on('click',function(){table.order([i,'asc']).draw();closeColumnFilter();});
                 $sortDesc.on('click',function(){table.order([i,'desc']).draw();closeColumnFilter();});
-                $filterMenu.append($sortAsc,$sortDesc);
+                $filterMenu.append($sortAsc,$sortDesc,$('<hr>').css('margin','7px 0'));
                 const $input=$('<input>',{'class':'form-control',type:'search',placeholder:'Search '+label+'...',value:columnFilters[i]||''});
                 $input.on('input',function(){
                     if(this.value)columnFilters[i]=this.value;else delete columnFilters[i];
