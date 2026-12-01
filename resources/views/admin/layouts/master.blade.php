@@ -315,7 +315,7 @@
     @unless($embeddedVoucher ?? false)
         <!-- AdminLTE App -->
         <script src="{{ asset('template/admin/dist/js/adminlte.js') }}"></script>
-        <script defer src="{{ asset('js/bm-capsule-navigation.js') }}?v=6"></script>
+        <script defer src="{{ asset('js/bm-capsule-navigation.js') }}?v=7"></script>
 
         <!-- AdminLTE dashboard demo (This is only for demo purposes) -->
         <script src="{{ asset('template/admin/dist/js/pages/dashboard2.js') }}"></script>
