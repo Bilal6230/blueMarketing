@@ -11,9 +11,10 @@ class EmployeeTask extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = ['project_id','assigned_to','created_by','title','description','priority','status',
-        'start_date','due_date','completed_at','completion_note'];
-    protected $casts = ['start_date'=>'date','due_date'=>'date','completed_at'=>'datetime'];
+        'start_date','due_date','completed_at','completion_note','recurrence_id','scheduled_for'];
+    protected $casts = ['start_date'=>'date','due_date'=>'date','completed_at'=>'datetime','scheduled_for'=>'datetime'];
     public function assignee() { return $this->belongsTo(User::class, 'assigned_to')->withTrashed(); }
     public function creator() { return $this->belongsTo(User::class, 'created_by')->withTrashed(); }
+    public function recurrence() { return $this->belongsTo(EmployeeTaskRecurrence::class,'recurrence_id'); }
     public function project() { return $this->belongsTo(Project::class); }
 }
