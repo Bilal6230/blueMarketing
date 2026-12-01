@@ -64,6 +64,7 @@ final class ChequeIntakeController extends Controller
             'received_from' => ['nullable', 'string', 'max:150'],
             'purpose' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'string', 'in:received,issued,pending_clearing,cleared,returned,rejected,withdrawn'],
+            'voucher_status'=>['nullable',Rule::in(['pending','partial','completed'])],
             'direction' => ['nullable', Rule::in(['in','out'])],
             'received_date' => ['nullable','date_format:Y-m-d'],
             'column_date_from' => ['nullable','date_format:Y-m-d'],
@@ -114,6 +115,12 @@ final class ChequeIntakeController extends Controller
                         ->whereColumn('a.source_id', 'c.id');
                 });
             }
+        }
+        if (!empty($filters['voucher_status'])) {
+            app(\App\Services\Finance\BankSourceVoucherCompletion::class)->filterByStatus(
+                $query, $project, 'cheque', $filters['voucher_status'],
+                'c.status', 'c.amount', 'c.id'
+            );
         }
         // Phase 09: aggregate the complete filtered project set, not just this page.
         // Read-only: no ledger or cheque lifecycle side effects.
