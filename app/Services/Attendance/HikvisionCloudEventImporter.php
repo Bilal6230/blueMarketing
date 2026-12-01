@@ -114,6 +114,59 @@ final class HikvisionCloudEventImporter
     }
 
     /**
+     * Cloud mode cannot query a private LAN ISAPI directory. Instead, build an
+     * observed user roster from real device notifications already received.
+     * Names are optional hints from the device event, never invented.
+     */
+    public function observedUsers(AttendanceDevice $device): array
+    {
+        $mappings = DB::table('attendance_device_user_mappings')
+            ->where('attendance_device_id', $device->id)
+            ->whereNotNull('employee_profile_id')
+            ->pluck('employee_profile_id', 'device_user_id');
+        $roster = [];
+        $receipts = DB::table('attendance_device_push_receipts')
+            ->where('attendance_device_id', $device->id)
+            ->where('project_id', $device->project_id)
+            ->orderByDesc('id')->limit(5000)
+            ->get(['encrypted_payload']);
+        foreach ($receipts as $receipt) {
+            try {
+                $body = json_decode(Crypt::decryptString($receipt->encrypted_payload), true);
+            } catch (\Throwable) {
+                continue;
+            }
+            if (!is_array($body) || !is_array($body['AccessControllerEvent'] ?? null)) continue;
+            $detail = $body['AccessControllerEvent'];
+            $id = trim((string) ($detail['employeeNoString'] ?? $detail['employeeNo']
+                ?? $body['employeeNoString'] ?? ''));
+            if ($id === '' || mb_strlen($id) > 100) continue;
+            // A terminal might send name in the event; this is optional and
+            // must be reviewed by the operator before creating a Staff record.
+            $name = trim((string) ($detail['name'] ?? $detail['employeeName'] ?? ''));
+            if (mb_strlen($name) > 150) $name = mb_substr($name, 0, 150);
+            if (!isset($roster[$id])) {
+                $roster[$id] = [
+                    'device_user_id' => $id,
+                    'name' => $name,
+                    'mapped' => isset($mappings[$id]),
+                    'events' => 0,
+                ];
+            } elseif ($roster[$id]['name'] === '' && $name !== '') {
+                $roster[$id]['name'] = $name;
+            }
+            $roster[$id]['events']++;
+        }
+        uksort($roster, 'strnatcmp');
+        return [
+            'source' => 'cloud_observed_events',
+            'users' => array_values($roster),
+            'total' => count($roster),
+            'scan_capped' => $receipts->count() === 5000,
+        ];
+    }
+
+    /**
      * Explicit backfill; only pre-approved staff mappings are imported.
      * Manual attendance is not overwritten and duplicates are ignored.
      */
