@@ -140,6 +140,30 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-modal-skeleton-panel .bm-booking-skeleton-line:last-child{width:55%}
 @media(prefers-reduced-motion:reduce){.bm-booking-skeleton-line{animation:none}}
 @media(max-width:700px){.bm-booking-modal-skeleton-grid{grid-template-columns:1fr}.bm-booking-skeleton-row{min-width:1000px}}
+
+/* Centre every booking dialog within the available viewport. */
+#bmBookingEditorModal.show,#actionBookingModal.show,#deleteBookingModal.show{
+  display:flex!important;align-items:center;justify-content:center;
+  padding:12px!important
+}
+#bmBookingEditorModal .modal-dialog,#actionBookingModal .modal-dialog,
+#deleteBookingModal .modal-dialog{margin:0 auto!important;flex:0 1 auto}
+#bmBookingEditorModal .modal-dialog{max-height:calc(100dvh - 24px)}
+#bmBookingEditorModal .modal-content{max-height:calc(100dvh - 24px)}
+#bmBookingEditorModal .modal-body{max-height:calc(100dvh - 84px)}
+/* Identical plot-number badge dimensions, regardless of plot number length. */
+.bm-booking-directory .bm-booking-table .bm-booking-plot-link{
+  display:inline-flex!important;align-items:center;justify-content:center;
+  box-sizing:border-box;width:74px!important;min-width:74px!important;
+  max-width:74px!important;height:33px!important;padding:5px 6px!important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle
+}
+.bm-booking-directory .bm-booking-table tbody td:nth-child(4){
+  min-width:140px;white-space:nowrap
+}
+@media(max-width:767px){
+  #bmBookingEditorModal.show,#actionBookingModal.show,#deleteBookingModal.show{padding:7px!important}
+}
 </style>
 @endpush
 
