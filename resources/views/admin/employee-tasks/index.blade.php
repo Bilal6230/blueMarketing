@@ -33,7 +33,7 @@
   </tbody></table></div>{{ $tasks->links() }}
  </div></div>
 </div></section></div>
-@push('scripts')
+@push('script')
 <script>document.addEventListener('DOMContentLoaded',function(){var toggle=document.getElementById('task-repeat-enabled'),panel=document.getElementById('task-repeat-fields');if(!toggle||!panel)return;function render(){panel.style.display=toggle.checked?'flex':'none';panel.querySelectorAll('input[name=repeat_every],select[name=repeat_unit],input[name=next_run_at]').forEach(function(e){e.required=toggle.checked;});}toggle.addEventListener('change',render);render();});</script>
 @endpush
 @endsection
