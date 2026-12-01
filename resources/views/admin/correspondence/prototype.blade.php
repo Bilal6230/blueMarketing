@@ -10,7 +10,7 @@
         <div><h1>Letterhead Editor</h1><span>Compose official letters and notices in Urdu or English.</span></div>
         <div class="bm-correspondence-actions">
             <span class="bm-correspondence-state">Draft · Not issued</span>
-            <button type="button" class="btn btn-outline-primary" id="corManage">Templates</button><button type="button" class="btn btn-outline-primary" id="corSaveTemplate">Save as template</button><button type="button" class="btn btn-outline-primary" id="corReset"><i class="fas fa-redo mr-1"></i> Reset sample</button>
+            <button type="button" class="btn btn-outline-primary" id="corManage">Templates</button><button type="button" class="btn btn-outline-primary" id="corSaveTemplate">Save as template</button><button type="button" class="btn btn-outline-primary" id="corReset"><i class="fas fa-redo mr-1"></i> New document</button>
             <button type="button" class="btn btn-primary" id="corPreview" disabled><i class="fas fa-print mr-1"></i> Print preview</button>
         </div>
     </div>
@@ -83,5 +83,5 @@
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
 <script src="{{ asset('js/correspondence-editor.js') }}?v=3"></script>
-<script src="{{ asset('js/correspondence-templates.js') }}?v=1"></script>
+<script src="{{ asset('js/correspondence-templates.js') }}?v=2"></script>
 @endpush
