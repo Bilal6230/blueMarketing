@@ -195,16 +195,21 @@
     // persistently until page click, tab toggle, or sidebar handle click.
     const edge = document.getElementById('bm-sidebar-edge');
     function categoryForCurrentPage() {
-      const matches = menus.findIndex(menu => Array.from(cloneLinks(menu).querySelectorAll('a[href]'))
-        .some(link => {
+      function matches(menu, exactQuery) {
+        return Array.from(cloneLinks(menu).querySelectorAll('a[href]')).some(link => {
           try {
             const url = new URL(link.href, location.origin);
-            return url.origin === location.origin
-              && url.pathname === location.pathname
-              && (!url.search || url.search === location.search);
+            if (url.origin !== location.origin || url.pathname !== location.pathname) return false;
+            return exactQuery ? url.search === location.search : (!url.search || url.search === location.search);
           } catch (_) { return false; }
-        }));
-      if (matches >= 0) return matches;
+        });
+      }
+      // Direct definition shortcuts may share a controller/path with their
+      // operational module. Prefer an exact URL+query match over a broad path.
+      let index = menus.findIndex(menu => matches(menu, true));
+      if (index >= 0) return index;
+      index = menus.findIndex(menu => matches(menu, false));
+      if (index >= 0) return index;
       const last = sessionStorage.getItem(lastCategoryKey);
       const remembered = menus.findIndex(menu => menu.title === last);
       return remembered >= 0 ? remembered : 0;
