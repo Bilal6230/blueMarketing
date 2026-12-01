@@ -27,19 +27,33 @@
       </select>@endif
       <input class="form-control" type="date" name="from_date" value="{{ request('from_date') }}" title="Due from" aria-label="Due date from">
       <input class="form-control" type="date" name="to_date" value="{{ request('to_date') }}" title="Due until" aria-label="Due date to">
+<div class="dropdown">
+        <button type="button" class="btn btn-outline-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-columns mr-1"></i> Columns</button>
+        <div class="dropdown-menu dropdown-menu-right p-2" style="min-width:195px">
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="id" checked class="mr-2"> ID</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="task" checked class="mr-2"> Task</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="employee" checked class="mr-2"> Employee</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="priority" checked class="mr-2"> Priority</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="status" checked class="mr-2"> Status</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="start" checked class="mr-2"> Start</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="due" checked class="mr-2"> Due</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="created" checked class="mr-2"> Created by</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="actions" checked class="mr-2"> Actions</label>
+        </div>
+      </div>
       <button class="btn btn-outline-secondary bm-task-filter-clear" type="button" data-task-reset><i class="fas fa-undo-alt mr-1"></i> Reset</button>
     </form>
     <div class="bm-task-table-scroll" data-task-table-wrap>
       <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
       <table class="bm-task-table"><thead><tr>
-        <th>#</th><th>Task / Description</th><th>Employee</th><th>Priority</th><th>Status</th><th>Start</th><th>Due</th><th>Created By</th><th>Actions</th>
+        <th data-task-col="id">#</th><th data-task-col="task">Task / Description</th><th data-task-col="employee">Employee</th><th data-task-col="priority">Priority</th><th data-task-col="status">Status</th><th data-task-col="start">Start</th><th data-task-col="due">Due</th><th data-task-col="created">Created By</th><th data-task-col="actions">Actions</th>
       </tr></thead><tbody data-task-rows>
       @forelse($tasks as $task)
       <tr data-edit-url="{{ route('employee-tasks.update',$task) }}"
           data-status-url="{{ route('employee-tasks.status',$task) }}"
           data-status="{{ $task->status }}">
-        <td>{{ $task->id }}</td>
-        <td>
+        <td data-task-col="id">{{ $task->id }}</td>
+        <td data-task-col="task">
           <strong>{{ $task->title }}</strong>
           <span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($task->description,105) }}</span>
           @if($task->completion_note)<span class="bm-task-muted text-danger">{{ \Illuminate\Support\Str::limit($task->completion_note,100) }}</span>@endif
@@ -50,13 +64,13 @@
           <span class="d-none" data-field="start_date">{{ $task->start_date?->format('Y-m-d') }}</span>
           <span class="d-none" data-field="due_date">{{ $task->due_date?->format('Y-m-d') }}</span>
         </td>
-        <td>{{ $task->assignee?->name ?? '—' }}</td>
-        <td><span class="bm-task-tag">{{ ucfirst($task->priority) }}</span></td>
-        <td><span class="bm-task-tag bm-task-status-{{ $task->status }}">{{ ucwords(str_replace('_',' ',$task->status)) }}</span></td>
-        <td>{{ $task->start_date?->format('d M Y') ?? '—' }}</td>
-        <td class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
-        <td>{{ $task->creator?->name ?? '—' }}</td>
-        <td>
+        <td data-task-col="employee">{{ $task->assignee?->name ?? '—' }}</td>
+        <td data-task-col="priority"><span class="bm-task-tag">{{ ucfirst($task->priority) }}</span></td>
+        <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $task->status }}">{{ ucwords(str_replace('_',' ',$task->status)) }}</span></td>
+        <td data-task-col="start">{{ $task->start_date?->format('d M Y') ?? '—' }}</td>
+        <td data-task-col="due" class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
+        <td data-task-col="created">{{ $task->creator?->name ?? '—' }}</td>
+        <td data-task-col="actions">
           <div class="d-flex" style="gap:5px">
             @if($canUpdate)<button class="bm-task-action" title="Edit task" type="button" data-task-edit><i class="fas fa-edit"></i></button>@endif
             @if($canUpdate || $task->assigned_to===auth()->id())<button class="bm-task-action" title="Update task status" type="button" data-task-status><i class="fas fa-check-circle"></i></button>@endif
