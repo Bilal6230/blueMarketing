@@ -71,6 +71,7 @@ final class OnlineIntakeController extends Controller
             'column_purpose'=>['nullable','string','max:150'],
             'column_amount'=>['nullable','numeric','decimal:0,2','min:0'],
             'column_status'=>['nullable',Rule::in(['pending','confirmed'])],
+            'column_voucher_status'=>['nullable',Rule::in(['pending','partial','completed'])],
             'per_page'=>['nullable','integer','in:10,25,50,100'],
             'page'=>['nullable','integer','min:1'],
         ]);
@@ -128,6 +129,12 @@ final class OnlineIntakeController extends Controller
                         ->whereColumn('a.source_id','finance_online_intakes.id');
                 });
             }
+        }
+        if (!empty($input['column_voucher_status'])) {
+            app(\App\Services\Finance\BankSourceVoucherCompletion::class)->filterByStatus(
+                $query, $project, 'online', $input['column_voucher_status'],
+                'status', 'amount', 'id'
+            );
         }
         // Phase 09.2: aggregate the complete filtered selected-project result before pagination.
         // This is a read-only source summary; it must never imply accounting was posted.
