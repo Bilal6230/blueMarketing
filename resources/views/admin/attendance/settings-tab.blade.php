@@ -1112,18 +1112,45 @@ $(function(){
         openCloudMapping($(this).attr('data-machine-id'));
     });
     $('#as-cloud-import-history').on('click',function(){
-        if(!selectedId||!window.confirm('Import verified mapped cloud events into employee attendance? Existing manual punches will not be overwritten.'))return;
+        if(!selectedId||!window.confirm('Import recognized mapped cloud events into employee attendance? Existing manual attendance will be preserved.'))return;
         var $button=$(this).prop('disabled',true);
-        $('#as-cloud-attendance-status').text('Importing...');
-        $.ajax({url:cloudAttendanceUrl('backfill'),type:'POST',
-            data:{_token:$deviceForm.find('[name=_token]').val(),confirm:1},
-            headers:{Accept:'application/json'},dataType:'json'})
-          .done(function(data){
-              var x=data.stats||{};
-              $('#as-cloud-attendance-status').text('Imported '+(x.imported||0)+' events · '+(x.created_punches||0)+' new daily punches · '+(x.updated_punches||0)+' updated · '+(x.manual_skipped||0)+' manual days preserved.');
-              notify(data.message||'Cloud attendance import completed.',false);
-          }).fail(function(xhr){$('#as-cloud-attendance-status').text(errorMessage(xhr));notify(errorMessage(xhr),true);})
-          .always(function(){$button.prop('disabled',false);});
+        var cursor=0, batch=0, totals={scanned:0,imported:0,created_punches:0,updated_punches:0,manual_skipped:0};
+        var importDevice=String(selectedId);
+        function nextBatch(){
+            if(importDevice!==String(selectedId)){
+                $('#as-cloud-attendance-status').text('Selected device changed. Import stopped.');$button.prop('disabled',false);return;
+            }
+            $('#as-cloud-attendance-status').text('Importing history · '+totals.scanned+' events scanned...');
+            $.ajax({url:cloudAttendanceUrl('backfill'),type:'POST',
+                data:{_token:$deviceForm.find('[name=_token]').val(),confirm:1,after_id:cursor},
+                headers:{Accept:'application/json'},dataType:'json'})
+            .done(function(data){
+                var stats=data.stats||{};
+                ['scanned','imported','created_punches','updated_punches','manual_skipped'].forEach(function(key){
+                    totals[key]+=(Number(stats[key])||0);
+                });
+                batch++;
+                if(stats.has_more&&Number(stats.next_cursor)>cursor){
+                    cursor=Number(stats.next_cursor);
+                    nextBatch();
+                    return;
+                }
+                $('#as-cloud-attendance-status').text(
+                    'History completed · '+totals.scanned+' checked · '+totals.imported+
+                    ' unique events · '+totals.created_punches+' daily punches created · '+
+                    totals.updated_punches+' updated · '+totals.manual_skipped+' manual days preserved.');
+                $button.prop('disabled',false);
+                notify('Attendance history imported successfully.',false);
+                refreshCloudAttendance();
+            }).fail(function(xhr){
+                $('#as-cloud-attendance-status').text(
+                    'Import stopped after '+totals.scanned+' events. '+errorMessage(xhr)+
+                    (cursor?' Press Import Attendance History to safely retry from the beginning.':''));
+                notify(errorMessage(xhr),true);
+                $button.prop('disabled',false);
+            });
+        }
+        nextBatch();
     });
     $('#as-cloud-auto-import').on('change',function(){
         if(!selectedId)return;
