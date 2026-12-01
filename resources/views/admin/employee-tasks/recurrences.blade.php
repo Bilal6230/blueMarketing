@@ -104,7 +104,7 @@
         <div class="col-md-3 form-group"><label>Unit *</label><select name="repeat_unit" class="form-control"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></div>
         <div class="col-md-3 form-group"><label>Next Assignment *</label><input type="datetime-local" name="next_run_at" class="form-control" required></div>
         <div class="col-md-3 form-group"><label>End Date (Optional)</label><input type="datetime-local" name="ends_at" class="form-control"></div>
-        <div class="col-md-4 form-group"><label>Due Within (Days) *</label><input type="number" name="due_after_days" class="form-control" min="0" max="365" value="1" required></div>
+        <div class="col-md-4 form-group"><label>Due within (days) *</label><input type="number" name="due_after_days" class="form-control" min="0" max="365" value="1" required></div>
       </div>
     </div>
     <div class="modal-footer"><button type="button" data-dismiss="modal" class="btn btn-outline-secondary">Cancel</button>
