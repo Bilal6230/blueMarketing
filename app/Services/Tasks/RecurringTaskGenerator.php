@@ -76,7 +76,7 @@ final class RecurringTaskGenerator
             },3);
             if($notification) {
                 try { $notification[0]->notify(new EmployeeTaskNotification(
-                    $notification[1],'A new task was assigned to you.'
+                    $notification[1],'A new task was assigned to you.','task.assigned'
                 )); } catch (\Throwable $e) { report($e); }
             }
         }
