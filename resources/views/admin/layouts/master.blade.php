@@ -94,6 +94,16 @@
       body .content-wrapper .form-control{font-size:13px;border-radius:6px}
       body .content-wrapper label{font-size:13px;font-weight:650}
       body .content-wrapper button[type=submit]{font-weight:700}
+      /* Shared modal footer remains outside all booking form cards. */
+      body .content-wrapper .bm-booking-editor-footer{
+        width:100%;display:flex;align-items:center;justify-content:flex-end;
+        gap:9px;padding:0 19px 12px;margin:0;min-height:48px
+      }
+      body .content-wrapper .bm-booking-editor-footer .bm-booking-modal-submit{
+        min-width:110px;min-height:35px;border-radius:6px;
+        font-size:13px;font-weight:750;padding:7px 16px
+      }
+      body .content-wrapper .card{margin-bottom:10px!important}
     </style>
     @endif
     @stack('style')
