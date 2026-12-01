@@ -728,7 +728,8 @@ $(function(){
             var inputName=name==='id'?'device_id':name;
             $deviceForm.find('[name="'+inputName+'"]').val(device[inputName]===undefined ? (name==='id'?device.id:'') : device[inputName]);
         });
-        $deviceForm.find('[name=password]').val('').attr('placeholder',device.has_password?'Saved secret · leave blank to keep':'Optional secret');
+        $deviceForm.find('[name=password]').val('').attr('placeholder',device.password_reentry_required?'Re-enter device password':device.has_password?'Saved secret · leave blank to keep':'Optional secret');
+        $('#as-device-secret-note').toggleClass('d-none',!device.password_reentry_required);
         $('#as-device-modal-title').text('Edit Attendance Device');
         $modal.modal('show');
     }
@@ -763,6 +764,7 @@ $(function(){
         $deviceForm.find('[name=device_id]').val('');
         $deviceForm.find('[name=port]').val('80');
         $deviceForm.find('.as-input-error').text('');
+        $('#as-device-secret-note').addClass('d-none');
         $('#as-device-modal-title').text('Add Attendance Device');
         $modal.modal('show');
     });
@@ -816,7 +818,9 @@ $(function(){
         });
     }
     $('#as-cloud-push-modal').on('click','[data-cloud-tab]',function(){
-        cloudTab($(this).attr('data-cloud-tab'));
+        var tab=$(this).attr('data-cloud-tab');
+        cloudTab(tab);
+        if(tab==='staff'&&!$('#as-cloud-users-rows .as-cloud-user-pick').length)loadCloudStaff();
     });
     $('#as-cloud-push').on('click',function(){
         if(!selectedId)return;
@@ -924,6 +928,84 @@ $(function(){
         }).always(function(){$('#as-cloud-preview').prop('disabled',false);});
     }
     $('#as-cloud-preview').on('click',refreshCloudAttendance);
+
+    function cloudSelectedStaff(){
+        var selected=[];
+        $('#as-cloud-users-rows .as-cloud-user-pick:checked').each(function(){
+            var $r=$(this).closest('tr');
+            selected.push({device_user_id:$(this).attr('data-id'),
+                name:$.trim($r.find('.as-cloud-user-name').val()||'')});
+        });
+        return selected;
+    }
+    function cloudUpdateSelected(){
+        var n=cloudSelectedStaff().length;
+        $('#as-cloud-users-selected').text(n+' selected');
+        $('#as-cloud-users-create').prop('disabled',n===0||n>50);
+    }
+    function loadCloudStaff(){
+        if(!selectedId)return;
+        $('#as-cloud-users-load').prop('disabled',true);
+        $('#as-cloud-users-status').text('Loading...');
+        return $.getJSON(cloudAttendanceUrl('users')).done(function(data){
+            var $body=$('#as-cloud-users-rows').empty(), users=data.users||[];
+            users.forEach(function(user){
+                var id=String(user.device_user_id||'');
+                var $pick=$('<input>',{type:'checkbox','class':'as-cloud-user-pick',
+                    'aria-label':'Select machine ID '+id}).attr('data-id',id).prop('disabled',!!user.mapped);
+                var $name=$('<input>',{type:'text','class':'form-control form-control-sm as-cloud-user-name',
+                    maxlength:150,placeholder:'Enter verified employee name'}).val(user.name||'').prop('disabled',!!user.mapped);
+                var $row=$('<tr>').append(
+                    $('<td>').append($pick),
+                    $('<td>').append($('<strong>').text(id)),
+                    $('<td>').append($name),
+                    $('<td>').text(user.events||0),
+                    $('<td>').text(user.mapped?'Mapped':'Not mapped')
+                );
+                $body.append($row);
+            });
+            if(!users.length)$body.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted'})
+               .text('No machine IDs received yet.')));
+            $('#as-cloud-users-status').text(users.length+' IDs found'+(data.scan_capped?' (latest 5,000 events)':''));
+            $('#as-cloud-users-all').prop('checked',false);
+            cloudUpdateSelected();
+        }).fail(function(xhr){$('#as-cloud-users-status').text(errorMessage(xhr));})
+          .always(function(){$('#as-cloud-users-load').prop('disabled',false);});
+    }
+    $('#as-cloud-users-load').on('click',loadCloudStaff);
+    $('#as-cloud-users-rows').on('change','.as-cloud-user-pick',cloudUpdateSelected);
+    $('#as-cloud-users-all').on('change',function(){
+        $('#as-cloud-users-rows .as-cloud-user-pick:not(:disabled)').slice(0,50)
+            .prop('checked',$(this).is(':checked'));
+        cloudUpdateSelected();
+    });
+    $('#as-cloud-users-create').on('click',function(){
+        var entries=cloudSelectedStaff();
+        if(!entries.length)return;
+        if(entries.length>50){$('#as-cloud-users-status').text('Select at most 50 employees per batch.');return;}
+        if(entries.some(function(e){return e.name.length<2;})){
+            $('#as-cloud-users-status').text('Enter each selected employee name first.');
+            return;
+        }
+        if(!window.confirm('Create '+entries.length+' Staff employees and map machine IDs? Existing staff names will be skipped.'))return;
+        $('#as-cloud-users-create').prop('disabled',true);
+        $('#as-cloud-users-status').text('Creating...');
+        $.ajax({url:cloudAttendanceUrl('create-staff'),type:'POST',
+            data:JSON.stringify({employees:entries}),
+            contentType:'application/json',dataType:'json',
+            headers:{Accept:'application/json','X-CSRF-TOKEN':$deviceForm.find('[name=_token]').val()}})
+          .done(function(data){
+             var n=Object.keys(data.skipped||{}).length;
+             $('#as-cloud-users-status').text((data.created_count||0)+' created and mapped'+(n?' · '+n+' skipped':''));
+             notify(data.message||'Staff created and mapped.',false);
+             loadCloudStaff();
+             refreshCloudAttendance();
+          }).fail(function(xhr){
+             $('#as-cloud-users-status').text(errorMessage(xhr));
+             notify(errorMessage(xhr),true);
+          }).always(function(){cloudUpdateSelected();});
+    });
+
     $('#as-cloud-attendance-rows').on('click','.as-cloud-map-id',function(){
         var machineId=$(this).attr('data-machine-id');
         $('#as-cloud-push-modal').one('hidden.bs.modal',function(){
