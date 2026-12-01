@@ -18,7 +18,7 @@
       <input type="search" name="search" class="form-control bm-task-search-right" placeholder="Search repeat task..." value="{{ request('search') }}">
       <select name="employee_id" class="form-control bm-task-toolbar-hidden" aria-label="Employee">
         <option value="">All employees</option>
-        @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name }}</option>@endforeach
+        @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name ?: $employee->employee_code }} ({{ $employee->employee_code }})</option>@endforeach
       </select>
       <select name="status" class="form-control bm-task-toolbar-hidden" aria-label="Schedule status">
         <option value="">All statuses</option><option value="active" @selected(request('status')==='active')>Active</option><option value="paused" @selected(request('status')==='paused')>Paused</option>
@@ -36,7 +36,7 @@
           <td data-task-col="task"><strong>{{ $rule->title }}</strong><span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($rule->description,115) }}</span>
             <span class="d-none" data-field="title">{{ $rule->title }}</span>
             <span class="d-none" data-field="description">{{ $rule->description }}</span>
-            <span class="d-none" data-field="assigned_to">{{ $rule->assigned_to }}</span>
+            <span class="d-none" data-field="employee_profile_id">{{ $rule->employee_profile_id }}</span>
             <span class="d-none" data-field="priority">{{ $rule->priority }}</span>
             <span class="d-none" data-field="repeat_every">{{ $rule->repeat_every }}</span>
             <span class="d-none" data-field="repeat_unit">{{ $rule->repeat_unit }}</span>
@@ -44,7 +44,7 @@
             <span class="d-none" data-field="ends_at">{{ $rule->ends_at?->format('Y-m-d\TH:i') }}</span>
             <span class="d-none" data-field="due_after_days">{{ $rule->due_after_days }}</span>
           </td>
-          <td data-task-col="employee">{{ $rule->assignee?->name ?? 'Unavailable' }}</td>
+          <td data-task-col="employee">{{ $rule->staffAssignee?->displayName() ?? $rule->assignee?->name ?? 'Unavailable' }}</td>
           <td data-task-col="frequency">Every {{ $rule->repeat_every }} {{ ucfirst($rule->repeat_unit) }}</td>
           <td data-task-col="next">{{ $rule->next_run_at?->format('d M Y, h:i A') ?? '—' }}</td>
           <td data-task-col="end">{{ $rule->ends_at?->format('d M Y') ?? 'Never' }}</td>
@@ -85,8 +85,8 @@
     <div class="modal-body">
       <div class="bm-task-error" role="alert"></div>
       <div class="row" data-editor-section="create edit">
-        <div class="col-md-6 form-group"><label>Assigned Employee *</label><select name="assigned_to" required class="form-control">
-          <option value="">Select employee</option>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach
+        <div class="col-md-6 form-group"><label>Assigned Employee *</label><select name="employee_profile_id" required class="form-control">
+          <option value="">Select employee</option>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name ?: $employee->employee_code }} ({{ $employee->employee_code }})</option>@endforeach
         </select></div>
         <div class="col-md-6 form-group"><label>Task Name *</label><input name="title" required maxlength="255" class="form-control"></div>
         <div class="col-md-4 form-group"><label>Priority</label><select name="priority" class="form-control">
