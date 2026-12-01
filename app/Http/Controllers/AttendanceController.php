@@ -211,6 +211,105 @@ class AttendanceController extends Controller
         ])->header('Cache-Control', 'no-store, private');
     }
 
+    /**
+     * Production: list only user IDs observed in authenticated cloud events.
+     * This is not the full ISAPI user directory; full LAN directory remains
+     * available exclusively via the local reader.
+     */
+    public function cloudUsers(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionCloudEventImporter $importer)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        return response()->json($importer->observedUsers($device))
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * Explicit selection + verified name: create standalone Staff employees
+     * and link their machine IDs atomically, without creating ERP logins.
+     */
+    public function cloudCreateStaff(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionCloudEventImporter $importer)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting')
+            && $request->user()->can('create employee'), 403);
+        $projectId = $this->projectId();
+        abort_unless((int) $device->project_id === $projectId, 404);
+        $data = $request->validate([
+            'employees' => ['required', 'array', 'min:1', 'max:50'],
+            'employees.*.device_user_id' => ['required', 'string', 'max:100', 'distinct'],
+            'employees.*.name' => ['required', 'string', 'min:2', 'max:150'],
+        ]);
+        $seen = collect($importer->observedUsers($device)['users'])->keyBy('device_user_id');
+        $created = [];
+        $skipped = [];
+        \Illuminate\Support\Facades\DB::transaction(function () use ($data, $device, $projectId, $request, $seen, &$created, &$skipped) {
+            \Illuminate\Support\Facades\DB::table('projects')
+                ->where('id', $projectId)->lockForUpdate()->firstOrFail();
+            foreach ($data['employees'] as $entry) {
+                $id = trim((string) $entry['device_user_id']);
+                $name = trim((string) $entry['name']);
+                if (!$seen->has($id)) {
+                    $skipped[$id] = 'Machine ID not observed in authenticated events';
+                    continue;
+                }
+                if (mb_strlen($name) < 2) {
+                    $skipped[$id] = 'Employee name required';
+                    continue;
+                }
+                if (AttendanceDeviceUserMapping::where('attendance_device_id', $device->id)
+                    ->where('device_user_id', $id)->exists()) {
+                    $skipped[$id] = 'Already mapped';
+                    continue;
+                }
+                $lower = mb_strtolower($name);
+                if (EmployeeProfile::where('project_id', $projectId)
+                        ->whereRaw('LOWER(name) = ?', [$lower])->exists()
+                    || User::where('project_id', $projectId)
+                        ->whereRaw('LOWER(name) = ?', [$lower])->exists()) {
+                    $skipped[$id] = 'Name already exists; map to existing Staff manually';
+                    continue;
+                }
+                $code = \App\Support\Employees\ProjectEmployeeCode::nextStaff($projectId);
+                $employee = EmployeeProfile::create([
+                    'project_id' => $projectId,
+                    'user_id' => null,
+                    'employee_code' => $code,
+                    'name' => $name,
+                    'is_active' => true,
+                ]);
+                \Illuminate\Support\Facades\DB::table('employee_profile_audits')->insert([
+                    'project_id' => $projectId,
+                    'employee_profile_id' => $employee->id,
+                    'new_values' => json_encode([
+                        'employee_code' => $code,
+                        'name' => $name,
+                        'source_device_id' => $device->id,
+                        'source_machine_id' => $id,
+                    ], JSON_THROW_ON_ERROR),
+                    'reason' => 'Explicit cloud-observed machine roster selection; salary policy requires review',
+                    'actor_id' => $request->user()->id,
+                    'created_at' => now(),
+                ]);
+                AttendanceDeviceUserMapping::create([
+                    'attendance_device_id' => $device->id,
+                    'device_user_id' => $id,
+                    'employee_profile_id' => $employee->id,
+                    'user_id' => null,
+                ]);
+                $created[] = ['id' => $employee->id, 'device_user_id' => $id, 'name' => $name];
+            }
+        }, 3);
+        return response()->json([
+            'success' => true,
+            'created_count' => count($created),
+            'created' => $created,
+            'skipped' => $skipped,
+            'message' => count($created).' Staff employees created and mapped. Review their employment terms before payroll.',
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
     public function cloudAutoImport(Request $request, AttendanceDevice $device)
     {
         abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
