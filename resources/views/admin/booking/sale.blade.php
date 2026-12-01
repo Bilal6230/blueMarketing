@@ -537,3 +537,9 @@
 
 
 @endsection
+
+@if(request()->boolean('booking_modal'))
+    @push('script')
+        <script src="{{ asset('js/booking-modal-bridge.js') }}?v=1"></script>
+    @endpush
+@endif
