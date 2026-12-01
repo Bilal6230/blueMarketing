@@ -16,6 +16,20 @@ final class HikvisionCloudRosterAndEnvironmentContractTest extends TestCase
         self::assertStringContainsString("'password_reentry_required'", $controller);
     }
 
+    public function test_corrupted_imported_device_credential_is_flagged_without_throwing(): void
+    {
+        $device = new \App\Models\AttendanceDevice();
+        $device->setRawAttributes(['password' => 'ciphertext-from-another-app-key']);
+        $method = new \ReflectionMethod(\App\Http\Controllers\AttendanceController::class, 'devicePasswordNeedsReentry');
+        self::assertTrue($method->invoke(new \App\Http\Controllers\AttendanceController(), $device));
+
+        $device->setRawAttributes(['password' => \Illuminate\Support\Facades\Crypt::encryptString('valid-local-secret')]);
+        self::assertFalse($method->invoke(new \App\Http\Controllers\AttendanceController(), $device));
+
+        $device->setRawAttributes(['password' => null]);
+        self::assertFalse($method->invoke(new \App\Http\Controllers\AttendanceController(), $device));
+    }
+
     public function test_live_machine_roster_requires_an_observed_id_and_explicit_staff_name(): void
     {
         $controller = file_get_contents(app_path('Http/Controllers/AttendanceController.php'));
