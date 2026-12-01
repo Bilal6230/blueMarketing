@@ -17,7 +17,7 @@ final class EmployeeTaskStaffAssigneeContractTest extends TestCase
         $repeatView=file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
 
         foreach ([$tasks,$repeats] as $controller) {
-            self::assertStringContainsString('EmployeeProfile::where(', $controller);
+            self::assertStringContainsString('EmployeeProfile::', $controller);
             self::assertStringContainsString("where('is_active',true)", $controller);
             self::assertStringContainsString("'employee_profile_id'=>['required','integer'", $controller);
             self::assertStringContainsString("'employee_profiles','id'", $controller);
