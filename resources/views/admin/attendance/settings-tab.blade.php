@@ -233,7 +233,7 @@
                     <div class="small mt-2" id="as-cloud-event-types"></div>
                     <div class="small mt-1" id="as-cloud-missing-ids"></div>
                     <div class="as-user-preview mt-2" style="max-height:220px">
-                        <table class="table table-sm mb-0"><thead><tr><th>Punch time</th><th>Machine user ID</th><th>Event code</th><th>Status</th><th>Mapping</th></tr></thead>
+                        <table class="table table-sm mb-0"><thead><tr><th>Punch time</th><th>Machine user ID</th><th>Event code</th><th>Status</th><th>Mapping</th><th>Action</th></tr></thead>
                         <tbody id="as-cloud-attendance-rows"></tbody></table>
                     </div>
                     <div class="small text-muted my-2">Import uses only verified Hikvision attendance codes and active mapped Staff employees. Existing manual attendance is preserved; duplicate device events are ignored.</div>
@@ -843,13 +843,18 @@ $(function(){
             $('#as-cloud-event-types').text('Event types: '+Object.entries(p.types||{}).map(function(t){return t[0]+': '+t[1];}).join(' · '));
             $('#as-cloud-missing-ids').text('Unmapped machine IDs: '+(Object.keys(p.unmapped_ids||{}).join(', ')||'None'));
             (p.recent||[]).forEach(function(item){
+                var $action=$('<td>');
+                if(item.mapping==='Needs mapping'&&item.device_user_id){
+                    $action.append($('<button>',{type:'button','class':'btn btn-outline-primary btn-sm as-cloud-map-id'})
+                      .text('Map ID').attr('data-machine-id',item.device_user_id));
+                }
                 $('<tr>').append(
                     $('<td>').text(item.time||'—'),$('<td>').text(item.device_user_id||'—'),
                     $('<td>').text(item.code||'—'),$('<td>').text(item.attendance_status||'—'),
-                    $('<td>').text(item.mapping||'—')
+                    $('<td>').text(item.mapping||'—'),$action
                 ).appendTo($rows);
             });
-            if(!(p.recent||[]).length)$rows.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted'}).text('No recognized mapped punch events in this scan.')));
+            if(!(p.recent||[]).length)$rows.append($('<tr>').append($('<td>',{colspan:6,'class':'text-center text-muted'}).text('No recognized mapped punch events in this scan.')));
             $('#as-cloud-import-history').prop('disabled',!(p.mapped>0)||!!p.capped);
             $('#as-cloud-auto-import').prop('checked',!!data.auto_import).prop('disabled',!(p.mapped>0)&&!data.auto_import);
             $('#as-cloud-attendance-status').text((p.mapped||0)+' mapped events eligible for review. Import is manual until auto-import is enabled.');
@@ -858,6 +863,13 @@ $(function(){
         }).always(function(){$('#as-cloud-preview').prop('disabled',false);});
     }
     $('#as-cloud-preview').on('click',refreshCloudAttendance);
+    $('#as-cloud-attendance-rows').on('click','.as-cloud-map-id',function(){
+        var machineId=$(this).attr('data-machine-id');
+        $('#as-cloud-push-modal').one('hidden.bs.modal',function(){
+            $('#as-new-mapping').trigger('click');
+            $mapForm.find('[name=device_user_id]').val(machineId);
+        }).modal('hide');
+    });
     $('#as-cloud-import-history').on('click',function(){
         if(!selectedId||!window.confirm('Import verified mapped cloud events into employee attendance? Existing manual punches will not be overwritten.'))return;
         var $button=$(this).prop('disabled',true);
