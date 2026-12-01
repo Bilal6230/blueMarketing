@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 4/45 completed tasks, 0/7 accepted phases. P01: 4/5; financial reconciliation open. Live hosting verification explicitly deferred by owner to deployment.
+Progress: 8/45 accepted tasks, 0/7 fully accepted phases. P02: 4/6 accepted, all implementation and owner browser tests complete; automated content-security and variable validation fixtures pending. P01: 4/5; financial reconciliation open. Live hosting verification explicitly deferred by owner to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -13,13 +13,13 @@ Tick tasks only after acceptance evidence; record commit, tests, browser approva
 - [x] P01-05 Editor and PDF feasibility in development — owner browser PASS, prior isolated Chromium/Playwright PDF proof reported PASS; live hosting and production dependency/font checks deferred explicitly to deployment.
 Gate: source review, sample reconciliation, agreed schema/policies and working editor/PDF feasibility.
 
-## P02 Shared editor and templates (0/6)
-- [ ] P02-01 Rich text editor, tables, lists, formatting, undo/redo, Word paste.
-- [ ] P02-02 Urdu RTL/Nastaleeq, English LTR, mixed paragraphs and alignment.
-- [ ] P02-03 Template CRUD, categories, save as template and picker.
-- [ ] P02-04 All 14 notice tags, insertion, validation and preview.
+## P02 Shared editor and templates (4/6)
+- [x] P02-01 Rich text editor, tables, lists, formatting, undo/redo, Word paste.
+- [x] P02-02 Urdu RTL/Nastaleeq, English LTR, mixed paragraphs and alignment.
+- [x] P02-03 Template CRUD, categories, save as template and picker.
+- [ ] P02-04 All 15 notice tags, insertion, validation and preview.
 - [ ] P02-05 HTML sanitization and unsafe paste protection.
-- [ ] P02-06 Seed both default Urdu notices and test.
+- [x] P02-06 Seed both default Urdu notices and test.
 Gate: Word paste, mixed language, tag insertion and template persistence.
 
 ## P03 Letterhead, PDF and QR (0/7)
@@ -158,3 +158,9 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Owner supplied six detailed Customer Recovery Report screenshots. Existing statement balances confirmed for bookings 188 (250000), 191 (276572), 192 (-59000), 196 (65000), 197 (-35000), 239 (150839). Prior booking 121 due 1647677, received 850000, balance 797677 also confirmed. This verifies report parity, not independent receipt certification or candidate notice balance correctness.
 - PPR debit rows visible in 188 (62500, CP Clear narrative) and 239 (10000); other candidate differences remain subject to clearance/source verification. No finance data changed.
 - Owner explicitly requested moving to P02 and ending repetitive browser testing. P01 transition authorized with P01-02 still open (4/5 tasks accepted); carry financial reconciliation, schedule completeness, fine classification and actual block mapping as mandatory P05 release gates. Live hosting checks remain P07. Do not issue financial notices with unresolved evidence. P02 authorized, implementation not yet started in this tracker update.
+
+## P02 batch 01 — implementation and owner browser acceptance
+- Implementation through 654f631: one shared correspondence_templates migration, project-scoped CRUD with existing update setting permission and local/testing restriction, soft archive, default Urdu templates, native editor, variable insertion and synthetic preview, AJAX manager, search/pagination, server and client HTML allowlists. All 15 requested variables included (original tracker count corrected).
+- Owner reports all 8 browser checklist items PASS. Screenshots show installed default templates, saved custom templates, Urdu content loading, insertion at cursor, and resolved sample preview. No repeat browser test requested.
+- P02-01/02/03/06 accepted for development; P02-04/05 remain open until executable phase02_fixture_check.php results verify unknown/split tags and unsafe HTML. Local PHP runtime available to assistant lacks DOM extension; no automated PASS claimed. Production dependency/security, dedicated permissions and cross-project integration verification remain mandatory before release.
+- No finance changes. P01-02 remains open as P05 release gate. P03 not started.
