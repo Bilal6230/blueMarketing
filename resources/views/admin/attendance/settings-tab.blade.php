@@ -259,7 +259,11 @@
         <section class="as-cloud-tab-pane p-3 d-none" data-cloud-pane="staff">
           <div class="d-flex justify-content-between flex-wrap align-items-center" style="gap:8px">
             <h6 class="font-weight-bold mb-0">Machine Employee IDs</h6>
-            <button type="button" class="btn btn-outline-primary btn-sm" id="as-cloud-users-load">Load IDs</button>
+            <div class="d-flex align-items-center flex-wrap" style="gap:7px">
+              <label class="btn btn-outline-secondary btn-sm mb-0" for="as-cloud-roster-import">Import Local Roster</label>
+              <input id="as-cloud-roster-import" type="file" accept=".json,application/json" class="d-none">
+              <button type="button" class="btn btn-outline-primary btn-sm" id="as-cloud-users-load">Load IDs</button>
+            </div>
           </div>
           <div class="small text-muted mt-2" id="as-cloud-users-status"></div>
           <div class="as-user-preview mt-2" style="max-height:330px">
@@ -386,6 +390,7 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button>
                 @can('create employee')<button type="button" id="as-report-create-staff" class="btn btn-primary d-none" disabled>Create Selected as Staff</button>@endcan
+                <button type="button" id="as-report-export-roster" class="btn btn-outline-primary d-none">Export Full Roster for Live ERP</button>
                 <button type="button" id="as-report-import" class="btn btn-success d-none">Confirm Attendance Import</button>
             </div>
         </div>
@@ -429,7 +434,7 @@ $(function(){
         $('#as-report-subtitle').text(subtitle||'');
         $('#as-report-search').val('');
         $('#as-report-filter').empty().append($('<option>').val('all').text('All records'));
-        $('#as-report-tools,#as-report-table-wrap,#as-report-pages,#as-report-import,#as-report-create-staff').addClass('d-none');
+        $('#as-report-tools,#as-report-table-wrap,#as-report-pages,#as-report-import,#as-report-create-staff,#as-report-export-roster').addClass('d-none');
         reportMessage('Loading from the selected device...',false);
         $report.modal('show');
     }
@@ -517,8 +522,28 @@ $(function(){
                 ['email','Email'],['erp_user_name','Staff Employee'],['erp_state','Mapping']
             ],rows,['Mapped','Review name','Not mapped']);
             $('#as-report-create-staff').removeClass('d-none').prop('disabled',true);
+            $('#as-report-export-roster').removeClass('d-none');
         }).fail(function(xhr){reportError(xhr,'Machine employee lookup failed.');})
           .always(function(){reportBusyState(false);});
+    });
+    $report.on('click','#as-report-export-roster',function(){
+        if(reportMode!=='employees'||!reportRows.length||!reportSelectedDevice)return;
+        $.getJSON(deviceUrl(reportSelectedDevice)).done(function(response){
+            var device=response.device||{};
+            var data={format:'bluemarketing-hikvision-roster-v1',
+                device_host:device.host,device_model:device.model,
+                users:reportRows.map(function(u){return {
+                    device_user_id:String(u.device_user_id||''),
+                    name:String(u.name||'').trim().slice(0,150)
+                };}).filter(function(u){return u.device_user_id;})};
+            var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+            var link=document.createElement('a');
+            link.href=URL.createObjectURL(blob);
+            link.download='hikvision-roster-'+reportSelectedDevice+'.json';
+            document.body.appendChild(link);link.click();link.remove();
+            setTimeout(function(){URL.revokeObjectURL(link.href);},1000);
+            notify(data.users.length+' machine employees exported for live ERP.',false);
+        }).fail(function(xhr){notify(errorMessage(xhr),true);});
     });
     $report.on('click','#as-report-create-staff',function(){
         if(!selectedMachineIds.size||reportBusy||reportMode!=='employees')return;
