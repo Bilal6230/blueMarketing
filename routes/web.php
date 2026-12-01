@@ -31,6 +31,7 @@ use Spatie\Permission\Models\Role;
 Route::get('/', function () {
     return view('welcome');
 })->name('index');
+Route::get('correspondence/verify/{token}', [\App\Http\Controllers\CorrespondencePrintController::class, 'verify'])->middleware('throttle:30,1')->name('correspondence.print.verify');
 Auth::routes([
     'register' => false,
     'reset' => false,
@@ -64,6 +65,18 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('{id}', 'show')->whereNumber('id');
         Route::put('{id}', 'update')->whereNumber('id');
         Route::delete('{id}', 'destroy')->whereNumber('id');
+    });
+
+    Route::prefix('correspondence/profiles')->middleware('permission:update setting')->controller(\App\Http\Controllers\LetterheadProfileController::class)->group(function () {
+        Route::get('/', 'index')->name('correspondence.profiles.index');
+        Route::post('/', 'store');
+        Route::put('{id}', 'update')->whereNumber('id');
+        Route::delete('{id}', 'destroy')->whereNumber('id');
+    });
+    Route::prefix('correspondence/print')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondencePrintController::class)->group(function () {
+        Route::post('preview', 'preview')->middleware('throttle:30,1')->name('correspondence.print.preview');
+        Route::post('generate', 'generate')->middleware('throttle:6,1')->name('correspondence.print.generate');
+        Route::get('snapshot/{id}', 'snapshot')->name('correspondence.print.snapshot');
     });
 
     // Every authenticated user may edit only their own basic profile. No
