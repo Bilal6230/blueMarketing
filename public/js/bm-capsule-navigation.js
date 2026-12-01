@@ -144,7 +144,7 @@
         try {
           const url = new URL(link.href, location.origin);
           const samePath = url.origin === current.origin &&
-            url.pathname.replace(/\\/$/,'') === current.pathname.replace(/\\/$/,'');
+            url.pathname.replace(/\/$/,'') === current.pathname.replace(/\/$/,'');
           if (!samePath) return false;
           return strict ? url.search === current.search :
             (!url.search && !current.search);
