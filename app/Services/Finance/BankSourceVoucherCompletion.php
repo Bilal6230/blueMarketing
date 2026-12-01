@@ -75,6 +75,40 @@ final class BankSourceVoucherCompletion
      * Filter across the full verified source set BEFORE aggregation/pagination.
      * Reuses the same active-allocation semantics as forRows and the KPI.
      */
+    /**
+     * Sort by the exact same active amount completion bands used in filtering.
+     * The correlated aggregate avoids changing selected columns or row cardinality.
+     */
+    public function orderByStatus(
+        Builder $query,
+        int $projectId,
+        string $method,
+        string $direction,
+        string $statusColumn,
+        string $amountColumn,
+        string $idColumn
+    ): void {
+        if (!in_array($direction, ['asc', 'desc'], true)) {
+            throw new \InvalidArgumentException('Invalid voucher status sort direction.');
+        }
+        $ready = $method === 'online' ? 'confirmed' : 'cleared';
+        $bindings = [$ready];
+        $total = '0';
+        $allocationBindings = [];
+        if (Schema::hasTable('finance_bank_voucher_allocations')) {
+            $release = Schema::hasTable('finance_bank_voucher_allocation_releases')
+                ? ' AND NOT EXISTS (SELECT 1 FROM finance_bank_voucher_allocation_releases rel WHERE rel.project_id = a.project_id AND rel.allocation_id = a.id)'
+                : '';
+            $total = '(SELECT COALESCE(SUM(a.amount),0) FROM finance_bank_voucher_allocations a WHERE a.project_id = ? AND a.source_method = ? AND a.source_id = '.$idColumn.$release.')';
+            $allocationBindings = [$projectId, $method];
+        }
+        $expression = 'CASE WHEN '.$statusColumn.' <> ? THEN 0'
+            .' WHEN '.$total.' >= '.$amountColumn.' THEN 3'
+            .' WHEN '.$total.' > 0 THEN 2 ELSE 1 END';
+        $bindings = array_merge($bindings, $allocationBindings, $allocationBindings);
+        $query->orderByRaw($expression.' '.$direction, $bindings);
+    }
+
     public function filterByStatus(
         Builder $query,
         int $projectId,
