@@ -114,6 +114,12 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 #deleteBookingModal .modal-footer,#actionBookingModal .modal-footer{border-top:1px solid #d4e1f0;padding:12px 17px}
 #deleteBookingModal .form-control,#actionBookingModal .form-control{font-size:13px;border:1px solid #c2d4e8;border-radius:6px}
  .bm-booking-directory .bm-booking-table-scroll.bm-booking-refreshing{opacity:.55;pointer-events:none;transition:opacity .16s}
+
+.bm-booking-directory .bm-booking-toolbar .bm-booking-new{margin-left:auto;height:30px!important;
+  display:inline-flex;align-items:center;font-weight:750!important;white-space:nowrap}
+.bm-booking-directory .bm-booking-toolbar{min-height:47px}
+.bm-booking-filter-menu label{display:block;font-weight:700;margin-top:6px;margin-bottom:2px}
+.bm-booking-filter-menu input[type=date]{width:100%;font-size:12px}
 </style>
 @endpush
 
@@ -130,19 +136,14 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             <div class="bm-booking-summary">
                 <div><div class="bm-booking-summary-label">TOTAL SALE AMOUNT</div>
                     <div class="bm-booking-summary-amount">{{ Setting::formatAmount($totalSaleAmount) }}</div></div>
-                @can('create booking')
-                    <a href="{{ route('booking.plot.sale') }}" class="btn btn-primary btn-sm font-weight-bold bm-booking-modal-launch" data-booking-modal-title="New Booking"><i class="fas fa-plus mr-1"></i> New Booking</a>
-                @endcan
+
             </div>
             <div class="bm-booking-card" id="bmBookingCard">
                 <div class="bm-booking-toolbar">
                     <div id="bmBookingExports" class="bm-booking-actions"></div>
-                    <select id="bmBookingBroker" class="form-control bm-booking-filter" aria-label="Filter broker">
-                        <option value="">All Brokers</option>
-                    </select>
-                    <input id="bmBookingFrom" class="form-control bm-booking-filter" type="date" aria-label="From date" title="From date">
-                    <input id="bmBookingTo" class="form-control bm-booking-filter" type="date" aria-label="To date" title="To date">
-                    <input id="bmBookingSearch" class="form-control bm-booking-search" type="search" placeholder="Search records..." aria-label="Search bookings">
+                    @can('create booking')
+                        <a href="{{ route('booking.plot.sale') }}" class="btn btn-success btn-sm font-weight-bold bm-booking-modal-launch bm-booking-new" data-booking-modal-title="New Booking"><i class="fas fa-plus mr-1"></i> New Booking</a>
+                    @endcan
                 </div>
                 <div class="bm-booking-table-scroll" id="bmBookingScroll">
                                 <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table">
@@ -488,14 +489,6 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             }
         });
 
-        const brokerChoices = new Set();
-        table.column(2).data().each(function (name) {
-            const plain = $('<div>').html(name).text().trim();
-            if (plain) brokerChoices.add(plain);
-        });
-        [...brokerChoices].sort().forEach(function (broker) {
-            $('#bmBookingBroker').append($('<option>').val(broker).text(broker));
-        });
         const clean = str => $('<div>').html(String(str || '')).text().trim();
         const parseDate = str => {
             const value = clean(str).replace(/<[^>]+>/g,'');
@@ -504,11 +497,10 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             const month = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].indexOf(match[2]);
             return month < 0 ? '' : match[3] + '-' + String(month + 1).padStart(2,'0') + '-' + match[1].padStart(2,'0');
         };
+        let bookingDateStart='',bookingDateEnd='';
         const scopedFilter = function(settings, data, index) {
             if (settings.nTable.id !== 'bmBookingTable') return true;
-            const wanted = $('#bmBookingBroker').val();
-            if (wanted && clean(data[2]) !== wanted) return false;
-            const from = $('#bmBookingFrom').val(), to = $('#bmBookingTo').val();
+            const from = bookingDateStart, to = bookingDateEnd;
             if (!from && !to) return true;
             const node = table.row(index).node();
             const date = $(node).find('td:eq(1)').attr('data-order') || parseDate(data[1]);
@@ -621,6 +613,15 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 $sortAsc.on('click',function(){table.order([i,'asc']).draw();closeColumnFilter();});
                 $sortDesc.on('click',function(){table.order([i,'desc']).draw();closeColumnFilter();});
                 $filterMenu.append($sortAsc,$sortDesc,$('<hr>').css('margin','7px 0'));
+                if(i===1){
+                    const $from=$('<input>',{type:'date','class':'form-control','aria-label':'Booking date from',value:bookingDateStart});
+                    const $to=$('<input>',{type:'date','class':'form-control','aria-label':'Booking date to',value:bookingDateEnd});
+                    $filterMenu.append($('<label>',{text:'From date'}),$from,$('<label>',{text:'To date'}),$to);
+                    $from.add($to).on('change',function(){
+                        bookingDateStart=$from.val();bookingDateEnd=$to.val();
+                        table.draw();$button.toggleClass('is-filtered',!!bookingDateStart||!!bookingDateEnd);
+                    });
+                }
                 const $input=$('<input>',{'class':'form-control',type:'search',placeholder:'Search '+label+'...',value:columnFilters[i]||''});
                 $input.on('input',function(){
                     if(this.value)columnFilters[i]=this.value;else delete columnFilters[i];
@@ -656,14 +657,11 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
         $(window).on('resize.bmBooking',syncBookingHeight);
         enhanceBookingActions();
         table.on('draw',function(){renderFooter();enhanceBookingActions();if($.blueActionMenu)$.blueActionMenu.close();});
-        $('#bmBookingSearch').on('input',function(){table.search(this.value).draw()});
-        $('#bmBookingBroker,#bmBookingFrom,#bmBookingTo').on('change input',function(){table.draw()});
         $('#bmBookingLength').on('change',function(){table.page.len(Number(this.value)).draw()});
         $('#bmBookingReset').on('click',function(){
-            $('#bmBookingSearch,#bmBookingFrom,#bmBookingTo').val('');
+            bookingDateStart='';bookingDateEnd='';
             closeColumnFilter();Object.keys(columnFilters).forEach(key=>delete columnFilters[key]);
             $('.bm-booking-column-btn').removeClass('is-filtered');
-            $('#bmBookingBroker').val('');
             table.search('').columns().search('').page.len(25).draw();
             $('#bmBookingLength').val('25');
         });
