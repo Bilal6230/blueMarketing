@@ -109,7 +109,10 @@
     data-staff-import-url="{{ route('attendance.device.staff-import',['device'=>987654321]) }}"
     data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}"
     data-push-register-url="{{ route('attendance.device.push-register',['device'=>987654321]) }}"
-    data-push-status-url="{{ route('attendance.device.push-status',['device'=>987654321]) }}">
+    data-push-status-url="{{ route('attendance.device.push-status',['device'=>987654321]) }}"
+    data-cloud-preview-url="{{ route('attendance.device.cloud-preview',['device'=>987654321]) }}"
+    data-cloud-backfill-url="{{ route('attendance.device.cloud-backfill',['device'=>987654321]) }}"
+    data-cloud-auto-import-url="{{ route('attendance.device.cloud-auto-import',['device'=>987654321]) }}">
     <div class="as-toolbar">
         <div><h4>Attendance Machine</h4><small class="text-muted">Manage devices and employee mappings for the selected project</small></div>
         <div class="as-toolbar-actions">
@@ -213,6 +216,33 @@
                 </div>
                 <small class="text-muted">Payload contents, user IDs and personal data are hidden. Cloud receipt is not the same as an attendance punch.</small>
             </div>
+            <section class="mt-3 pt-3 border-top" id="as-cloud-import-section">
+                <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap:8px">
+                    <div><strong>Employee Attendance · Cloud Import</strong>
+                        <div class="text-muted small">Existing cloud payloads will be inspected before any staff attendance changes.</div></div>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="as-cloud-preview">Preview Attendance Events</button>
+                </div>
+                <div id="as-cloud-attendance-status" class="small text-muted mt-2" role="status">Preview received events to see recognized punches and unmapped machine IDs.</div>
+                <div id="as-cloud-attendance-preview" class="d-none mt-2">
+                    <div class="d-flex flex-wrap mt-2" style="gap:8px">
+                        <span class="badge badge-secondary p-2" id="as-cloud-scanned">Scanned: 0</span>
+                        <span class="badge badge-info p-2" id="as-cloud-eligible">Recognized: 0</span>
+                        <span class="badge badge-success p-2" id="as-cloud-mapped">Mapped: 0</span>
+                        <span class="badge badge-warning p-2" id="as-cloud-unmapped">Unmapped: 0</span>
+                    </div>
+                    <div class="small mt-2" id="as-cloud-event-types"></div>
+                    <div class="small mt-1" id="as-cloud-missing-ids"></div>
+                    <div class="as-user-preview mt-2" style="max-height:220px">
+                        <table class="table table-sm mb-0"><thead><tr><th>Punch time</th><th>Machine user ID</th><th>Event code</th><th>Status</th><th>Mapping</th></tr></thead>
+                        <tbody id="as-cloud-attendance-rows"></tbody></table>
+                    </div>
+                    <div class="small text-muted my-2">Import uses only verified Hikvision attendance codes and active mapped Staff employees. Existing manual attendance is preserved; duplicate device events are ignored.</div>
+                    <div class="d-flex flex-wrap align-items-center" style="gap:10px">
+                        <button type="button" class="btn btn-success btn-sm" id="as-cloud-import-history" disabled>Import Recognized History</button>
+                        <label class="mb-0 small font-weight-bold"><input type="checkbox" id="as-cloud-auto-import"> Auto-import future recognized events</label>
+                    </div>
+                </div>
+            </section>
             <div id="as-cloud-push-credentials" class="d-none mt-3">
                 <div class="alert alert-warning small py-2">Copy these values now. Generating again invalidates the old URL. Keep the secret URL private; never share it in screenshots.</div>
                 <div class="row">
@@ -736,7 +766,8 @@ $(function(){
     $('#as-cloud-push').on('click',function(){
         if(!selectedId)return;
         $('#as-cloud-push-device-name').text($mapSelect.find('option:selected').text());
-        $('#as-cloud-push-credentials,#as-cloud-push-samples').addClass('d-none');
+        $('#as-cloud-push-credentials,#as-cloud-push-samples,#as-cloud-attendance-preview').addClass('d-none');
+        $('#as-cloud-attendance-status').text('Preview received events to inspect eligible staff punches.');
         $('#as-cloud-push-modal').modal('show');
         $('#as-cloud-push-check').trigger('click');
     });
@@ -744,7 +775,8 @@ $(function(){
         // A generated secret URL must not remain visible after closing the modal.
         $('#as-cloud-path,#as-cloud-host,#as-cloud-port,#as-cloud-protocol').val('');
         $('#as-cloud-push-credentials,#as-cloud-push-samples').addClass('d-none');
-        $('#as-cloud-push-sample-rows').empty();
+        $('#as-cloud-push-sample-rows,#as-cloud-attendance-rows').empty();
+        $('#as-cloud-import-history').prop('disabled',true);
     });
     $('#as-cloud-push-generate').on('click',function(){
         if(!selectedId)return;
@@ -793,6 +825,66 @@ $(function(){
                     .text(data.last_seen_at?'Receiving':data.registered?'Registered / waiting':'Not configured');
             }
         }).fail(function(xhr){$('#as-cloud-push-status').text(errorMessage(xhr));});
+    });
+    function cloudAttendanceUrl(kind){
+        return $workspace.attr('data-cloud-'+kind+'-url').replace('987654321',encodeURIComponent(selectedId));
+    }
+    function refreshCloudAttendance(){
+        if(!selectedId)return;
+        $('#as-cloud-preview').prop('disabled',true);
+        $('#as-cloud-attendance-status').text('Inspecting stored events...');
+        return $.getJSON(cloudAttendanceUrl('preview')).done(function(data){
+            var p=data.preview||{}, $rows=$('#as-cloud-attendance-rows').empty();
+            $('#as-cloud-attendance-preview').removeClass('d-none');
+            $('#as-cloud-scanned').text('Scanned: '+(p.scanned||0)+(p.capped?' (first 5000)':''));
+            $('#as-cloud-eligible').text('Recognized: '+(p.eligible||0));
+            $('#as-cloud-mapped').text('Mapped: '+(p.mapped||0));
+            $('#as-cloud-unmapped').text('Unmapped: '+(p.unmapped||0));
+            $('#as-cloud-event-types').text('Event types: '+Object.entries(p.types||{}).map(function(t){return t[0]+': '+t[1];}).join(' · '));
+            $('#as-cloud-missing-ids').text('Unmapped machine IDs: '+(Object.keys(p.unmapped_ids||{}).join(', ')||'None'));
+            (p.recent||[]).forEach(function(item){
+                $('<tr>').append(
+                    $('<td>').text(item.time||'—'),$('<td>').text(item.device_user_id||'—'),
+                    $('<td>').text(item.code||'—'),$('<td>').text(item.attendance_status||'—'),
+                    $('<td>').text(item.mapping||'—')
+                ).appendTo($rows);
+            });
+            if(!(p.recent||[]).length)$rows.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted'}).text('No recognized mapped punch events in this scan.')));
+            $('#as-cloud-import-history').prop('disabled',!(p.mapped>0)||!!p.capped);
+            $('#as-cloud-auto-import').prop('checked',!!data.auto_import).prop('disabled',!(p.mapped>0)&&!data.auto_import);
+            $('#as-cloud-attendance-status').text((p.mapped||0)+' mapped events eligible for review. Import is manual until auto-import is enabled.');
+        }).fail(function(xhr){
+            $('#as-cloud-attendance-status').text(errorMessage(xhr));
+        }).always(function(){$('#as-cloud-preview').prop('disabled',false);});
+    }
+    $('#as-cloud-preview').on('click',refreshCloudAttendance);
+    $('#as-cloud-import-history').on('click',function(){
+        if(!selectedId||!window.confirm('Import verified mapped cloud events into employee attendance? Existing manual punches will not be overwritten.'))return;
+        var $button=$(this).prop('disabled',true);
+        $('#as-cloud-attendance-status').text('Importing verified attendance history...');
+        $.ajax({url:cloudAttendanceUrl('backfill'),type:'POST',
+            data:{_token:$deviceForm.find('[name=_token]').val(),confirm:1},
+            headers:{Accept:'application/json'},dataType:'json'})
+          .done(function(data){
+              var x=data.stats||{};
+              $('#as-cloud-attendance-status').text('Imported '+(x.imported||0)+' events · '+(x.created_punches||0)+' new daily punches · '+(x.updated_punches||0)+' updated · '+(x.manual_skipped||0)+' manual days preserved.');
+              notify(data.message||'Cloud attendance import completed.',false);
+          }).fail(function(xhr){$('#as-cloud-attendance-status').text(errorMessage(xhr));notify(errorMessage(xhr),true);})
+          .always(function(){$button.prop('disabled',false);});
+    });
+    $('#as-cloud-auto-import').on('change',function(){
+        if(!selectedId)return;
+        var $input=$(this),enabled=$input.is(':checked');
+        if(enabled&&!window.confirm('Enable automatic attendance for future verified and mapped Hikvision events?')){
+            $input.prop('checked',false);return;
+        }
+        $input.prop('disabled',true);
+        $.ajax({url:cloudAttendanceUrl('auto-import'),type:'POST',
+            data:{_token:$deviceForm.find('[name=_token]').val(),enabled:enabled?1:0},
+            headers:{Accept:'application/json'},dataType:'json'})
+          .done(function(data){$('#as-cloud-attendance-status').text(data.message||'Cloud import updated.');notify(data.message||'Cloud import updated.',false);})
+          .fail(function(xhr){$input.prop('checked',!enabled);$('#as-cloud-attendance-status').text(errorMessage(xhr));notify(errorMessage(xhr),true);})
+          .always(function(){$input.prop('disabled',false);});
     });
     $mapSelect.on('change',function(){chooseDevice($(this).val());});
     $deviceForm.on('submit',function(e){
