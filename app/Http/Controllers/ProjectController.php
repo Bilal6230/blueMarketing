@@ -110,27 +110,10 @@ class ProjectController extends Controller
                     $project->project_code = sprintf('PRJ-%06d', $project->id);
                     $project->save();
                 }
-                $defaultHead = HeadAccounting::query()->whereKey(16)->where('is_active', 1)->firstOrFail();
-                $defaultSubhead = SubheadAccounting::query()->whereKey(123)->where('is_active', 1)->firstOrFail();
-                $defaultMapping = ProjectHeadSubhead::firstOrCreate([
-                    'project_id' => $project->id,
-                    'head_accounting_id' => $defaultHead->id,
-                    'subhead_accounting_id' => $defaultSubhead->id,
-                    'plot_id' => null,
-                    'customer_id' => null,
-                ]);
-                if (!ProjectHeadSubhead::availableForPosting()->whereKey($defaultMapping->id)->exists()) {
-                    throw new \DomainException('PROJECT_SYSTEM_ACCOUNT_INACTIVE');
-                }
-                foreach ([
-                    ['Labour', 'Labour Party'],
-                    ['Project Sale', 'Deduction'],
-                    ['Project Sale', 'Resale Profit'],
-                    ['Project Sale', 'Party Profit'],
-                    ['Old Project Sale', null],
-                ] as [$head, $subhead]) {
-                    if ($subhead !== null) $this->systemHeadSubheadAccountId($project->id, $head, $subhead, true);
-                }
+                // Install standard account categories and project mappings.
+                // No hardcoded ledger IDs; all entries are resolved by name.
+                app(\App\Services\Finance\DefaultChartOfAccountsService::class)
+                    ->installForProject((int) $project->id, Auth::id());
                 if (Schema::hasTable('project_charge_revisions')) {
                     DB::table('project_charge_revisions')->insert([
                         'project_id' => $project->id,
