@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Services\Tasks;
+
+use App\Models\EmployeeTask;
+use App\Models\EmployeeTaskRecurrence;
+use App\Models\User;
+use App\Notifications\EmployeeTaskNotification;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+final class RecurringTaskGenerator
+{
+    public function generateDue(int $limit = 100): array
+    {
+        if (!Schema::hasTable('employee_task_recurrences')) {
+            throw new \RuntimeException('Run the recurring employee tasks migration first.');
+        }
+        $stats=['generated'=>0,'skipped'=>0,'processed'=>0];
+        $ids=EmployeeTaskRecurrence::query()->where('is_active',true)
+            ->where('next_run_at','<=',now())
+            ->where(fn($q)=>$q->whereNull('ends_at')->orWhere('ends_at','>=',now()))
+            ->orderBy('next_run_at')->limit(max(1,min(500,$limit)))->pluck('id');
+
+        foreach ($ids as $id) {
+            $notification=null;
+            DB::transaction(function () use ($id,&$stats,&$notification) {
+                $rule=EmployeeTaskRecurrence::query()->whereKey($id)->lockForUpdate()->first();
+                if (!$rule || !$rule->is_active || $rule->next_run_at->isFuture()) return;
+                $time=CarbonImmutable::instance($rule->next_run_at);
+                if ($rule->ends_at && $time->greaterThan($rule->ends_at)) {
+                    $rule->update(['is_active'=>false]);
+                    return;
+                }
+                $assignee=User::query()->whereKey($rule->assigned_to)
+                    ->where('project_id',$rule->project_id)->where('status_id',1)->first();
+                if (!$assignee) {
+                    $rule->update(['is_active'=>false]);
+                    $stats['skipped']++;
+                    return;
+                }
+                $newId=DB::table('employee_tasks')->insertOrIgnore([
+                    'project_id'=>$rule->project_id,
+                    'assigned_to'=>$rule->assigned_to,
+                    'created_by'=>$rule->created_by,
+                    'title'=>$rule->title,
+                    'description'=>$rule->description,
+                    'priority'=>$rule->priority,
+                    'status'=>'new',
+                    'start_date'=>$time->toDateString(),
+                    'due_date'=>$time->addDays($rule->due_after_days)->toDateString(),
+                    'recurrence_id'=>$rule->id,
+                    'scheduled_for'=>$time->format('Y-m-d H:i:s'),
+                    'created_at'=>now(),'updated_at'=>now(),
+                ]);
+                $next=$this->nextOccurrence($time,(int)$rule->repeat_every,$rule->repeat_unit);
+                // If cron was down, do not flood assignees with all missed
+                // occurrences. Create the oldest one and advance to next future slot.
+                $now=CarbonImmutable::now();
+                $steps=0;
+                while ($next->lessThanOrEqualTo($now) && ++$steps < 10000) {
+                    $next=$this->nextOccurrence($next,(int)$rule->repeat_every,$rule->repeat_unit);
+                }
+                $rule->last_run_at=$time;
+                $rule->next_run_at=$next;
+                if ($rule->ends_at && $next->greaterThan($rule->ends_at)) $rule->is_active=false;
+                $rule->save();
+                $stats['processed']++;
+                if ($newId) {
+                    $stats['generated']++;
+                    $task=EmployeeTask::query()->where('recurrence_id',$rule->id)
+                        ->where('scheduled_for',$time->format('Y-m-d H:i:s'))->first();
+                    $notification=[$assignee,$task];
+                }
+            },3);
+            if($notification) {
+                try { $notification[0]->notify(new EmployeeTaskNotification(
+                    $notification[1],'A new task was assigned to you.'
+                )); } catch (\Throwable $e) { report($e); }
+            }
+        }
+        return $stats;
+    }
+
+    public function nextOccurrence(CarbonImmutable $from,int $every,string $unit): CarbonImmutable
+    {
+        if($every<1||$every>365)throw new \InvalidArgumentException('Invalid repeat interval.');
+        return match($unit) {
+            'days'=>$from->addDays($every),
+            'weeks'=>$from->addWeeks($every),
+            'months'=>$from->addMonthsNoOverflow($every),
+            default=>throw new \InvalidArgumentException('Invalid repeat unit.'),
+        };
+    }
+}
