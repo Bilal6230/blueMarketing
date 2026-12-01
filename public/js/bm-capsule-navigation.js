@@ -98,6 +98,35 @@
       return list;
     }
 
+    function markCurrentMenuPage(list) {
+      const current = new URL(location.href);
+      const normalize = path => path.replace(/\/$/, '') || '/';
+      const links = Array.from(list.querySelectorAll('a[href]')).filter(link =>
+        validHref(link.getAttribute('href')));
+      const candidates = links.map(link => {
+        try { return {link, url:new URL(link.href,location.origin)}; }
+        catch (_) { return null; }
+      }).filter(x => x && x.url.origin === current.origin &&
+        normalize(x.url.pathname) === normalize(current.pathname));
+      // Exact path + query first; then only a single query-free entry.
+      const chosen = candidates.find(x => x.url.search === current.search) ||
+        (candidates.filter(x => !x.url.search).length === 1
+          ? candidates.find(x => !x.url.search) : null);
+      list.querySelectorAll('a.nav-link.active').forEach(link => {
+        link.classList.remove('active');
+        link.removeAttribute('aria-current');
+      });
+      if (!chosen) return;
+      chosen.link.classList.add('active');
+      chosen.link.setAttribute('aria-current','page');
+      // Keep any underlying nested menu visible for the active route.
+      let parent = chosen.link.closest('ul.nav-treeview');
+      while (parent && list.contains(parent)) {
+        parent.hidden = false;
+        parent.closest('li.nav-item')?.classList.add('menu-open');
+        parent = parent.parentElement?.closest('ul.nav-treeview');
+      }
+    }
     // Definition master data is an accordion: one category open at a time.
     // Build it from the *already authorized* Blade links, never from a
     // hard-coded list that might expose pages to the wrong role.
@@ -205,6 +234,7 @@
       const links = cloneLinks(menu);
       if (menu.title === 'Definition') definitionAccordion(links);
       pane.replaceChildren(links);
+      if (menu.title !== 'Definition') markCurrentMenuPage(links);
       stateLabel.textContent = pinned === active ? 'Pinned' : 'Preview';
     }
     function open(index) {
