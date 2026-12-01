@@ -6,7 +6,7 @@
     body.cheque-register-active .main-footer {position:fixed!important;bottom:0;left:0;right:0;z-index:10;margin-bottom:0!important}
     .main-content.page-content:has(> .cheque-register-page) {height:auto!important;min-height:0!important;max-height:none!important;overflow:hidden!important;padding:0!important;margin-bottom:0!important}
     .cheque-register-page .cheque-table-panel{margin-bottom:0!important}
-    .cheque-live-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex-shrink:0;margin:0 0 9px}
+    .cheque-live-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;flex-shrink:0;margin:0 0 9px}
     .cheque-live-summary .cheque-kpi{background:#fff;border:1px solid #b9e1c6;border-left:3px solid #168348;border-radius:8px;padding:6px 10px;min-width:0}
     .cheque-live-summary .cheque-kpi-title{display:block;font-size:12px;color:#536271;font-weight:700}
     .cheque-live-summary .cheque-kpi-value{display:block;font-size:15px;font-weight:700;color:#174b31;overflow-wrap:anywhere}
@@ -83,6 +83,17 @@
     #cheque-create-modal label { font-size:var(--bm-font-sm); font-weight: 700; }
     #cheque-create-modal .modal-body { max-height: 75vh; overflow-y: auto; }
     #cheque-toast { position: fixed; top: 90px; right: 20px; z-index: 2100; min-width: 260px; max-width: 400px; display: none; }
+
+.cheque-live-summary .cheque-kpi-voucher-incomplete.is-incomplete{background:#fff0f0;border-color:#ec9999;border-left-color:#cf2737}
+.cheque-live-summary .cheque-kpi-voucher-incomplete.is-incomplete .cheque-kpi-value{color:#a31e2b}
+.cheque-live-summary .cheque-kpi-voucher-incomplete.is-complete{background:#e8f7ed;border-color:#93d4a6;border-left-color:#18854b}
+.cheque-live-summary .cheque-kpi-voucher-incomplete.is-complete .cheque-kpi-value{color:#12663b}
+.bm-bank-voucher-status{display:inline-block;min-width:76px;text-align:center;padding:4px 7px;border-radius:6px;font-size:12px;font-weight:750}
+.bm-bank-voucher-pending{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.bm-bank-voucher-partial{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+.bm-bank-voucher-completed{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.bm-bank-voucher-not_ready{background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0}
+@media(max-width:1100px){.cheque-live-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <div class="content-wrapper bm-ui cheque-register-page">
     <div class="container-fluid px-2 pt-2">
@@ -118,7 +129,8 @@
             <div class="cheque-kpi"><span class="cheque-kpi-title">Filtered Cheques</span><span class="cheque-kpi-value" id="cheque-kpi-total">—</span><span class="cheque-kpi-count" id="cheque-kpi-total-count">Loading...</span></div>
             <div class="cheque-kpi"><span class="cheque-kpi-title">Cleared</span><span class="cheque-kpi-value" id="cheque-kpi-cleared">—</span><span class="cheque-kpi-count" id="cheque-kpi-cleared-count">Loading...</span></div>
             <div class="cheque-kpi"><span class="cheque-kpi-title">Pending Clearing</span><span class="cheque-kpi-value" id="cheque-kpi-pending">—</span><span class="cheque-kpi-count" id="cheque-kpi-pending-count">Loading...</span></div>
-            <div class="cheque-kpi"><span class="cheque-kpi-title">Returned / Rejected</span><span class="cheque-kpi-value" id="cheque-kpi-exception">—</span><span class="cheque-kpi-count" id="cheque-kpi-exception-count">Loading...</span></div>
+            <div class="cheque-kpi cheque-kpi-voucher-incomplete is-incomplete" id="cheque-kpi-voucher-box" title="Verified sources with incomplete active voucher allocations"><span class="cheque-kpi-title">Partial / Pending</span><span class="cheque-kpi-value" id="cheque-kpi-voucher-incomplete">—</span><span class="cheque-kpi-count" id="cheque-kpi-voucher-incomplete-count">Loading...</span></div>
+    <div class="cheque-kpi"><span class="cheque-kpi-title">Returned / Rejected</span><span class="cheque-kpi-value" id="cheque-kpi-exception">—</span><span class="cheque-kpi-count" id="cheque-kpi-exception-count">Loading...</span></div>
         </div>
         <div class="cheque-table-panel bm-card">
             <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap">
@@ -128,7 +140,7 @@
             <div class="table-responsive">
                 <table class="table bm-table table-sm table-bordered table-hover" id="cheque-register-table">
                     <thead>
-                        <tr><th>#</th><th>Received Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Slip</th><th>Actions</th></tr>
+                        <tr><th>#</th><th>Received Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th>Slip</th><th>Actions</th></tr>
                         <tr class="cheque-column-filters">
                             <th></th>
                             <th><input type="date" class="form-control form-control-sm" data-column="received_date" aria-label="Filter received date"></th>
@@ -138,11 +150,11 @@
                             <th><input class="form-control form-control-sm" data-column="received_from" placeholder="Party"></th>
                             <th><input class="form-control form-control-sm" data-column="purpose" placeholder="Purpose"></th>
                             <th><input type="number" min="0" step="0.01" class="form-control form-control-sm" data-column="amount" placeholder="Exact amount"></th>
-                            <th><select class="form-control form-control-sm" data-column="status" aria-label="Filter cheque status"><option value="">All statuses</option><option value="received">Received</option><option value="issued">Issued</option><option value="pending_clearing">Pending Clearing</option><option value="cleared">Cleared</option><option value="returned">Returned</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></th>
+                            <th><select class="form-control form-control-sm" data-column="status" aria-label="Filter cheque status"><option value="">All statuses</option><option value="received">Received</option><option value="issued">Issued</option><option value="pending_clearing">Pending Clearing</option><option value="cleared">Cleared</option><option value="returned">Returned</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></th><th></th>
                             <th></th><th></th>
                         </tr>
                     </thead>
-                    <tbody id="cheque-table-body"><tr><td colspan="11" class="text-center text-muted py-4">Loading cheques...</td></tr></tbody>
+                    <tbody id="cheque-table-body"><tr><td colspan="12" class="text-center text-muted py-4">Loading cheques...</td></tr></tbody>
                 </table>
             </div>
             <div class="d-flex justify-content-between align-items-center flex-wrap mt-2">
@@ -467,6 +479,11 @@ $(function () {
                 .text((r.status||'received').replace(/_/g,' ')).appendTo($statusCell);
         }
         $statusCell.appendTo($tr);
+  var voucherStatus=String(r.voucher_status||'not_ready');
+  $('<td>').append($('<span>').addClass('bm-bank-voucher-status bm-bank-voucher-'+voucherStatus)
+    .text(voucherStatus==='not_ready'?'—':voucherStatus.charAt(0).toUpperCase()+voucherStatus.slice(1))
+    .attr('title',voucherStatus==='not_ready'?'Bank source not verified':'Voucher allocation: '+voucherStatus))
+    .appendTo($tr);
         var $slip=$('<td>').addClass('text-nowrap');
         if(@json(auth()->user()->can('finance cheque print'))) {
         $('<a>').addClass('btn btn-sm btn-outline-success mr-1').attr({
@@ -548,12 +565,16 @@ $(function () {
             $('#cheque-kpi-'+entry[0]).text(fmt(entry[1]));
             $('#cheque-kpi-'+entry[0]+'-count').text(Number(entry[2]||0).toLocaleString('en-PK')+' records');
         });
+   var incomplete=Number(summary.voucher_incomplete_count||0);
+   $('#cheque-kpi-voucher-incomplete').text(incomplete.toLocaleString('en-PK'));
+   $('#cheque-kpi-voucher-incomplete-count').text('Pending '+Number(summary.voucher_pending_count||0)+' · Partial '+Number(summary.voucher_partial_count||0));
+   $('#cheque-kpi-voucher-box').toggleClass('is-incomplete',incomplete>0).toggleClass('is-complete',incomplete===0);
     }
     function load(page) {
         currentPage=page;
         var seq=++listSeq;
         if(listRequest)listRequest.abort();
-        $.blueTableSkeleton.show($('#cheque-table-body'),{rows:10,columns:11,tone:'credit'});
+        $.blueTableSkeleton.show($('#cheque-table-body'),{rows:10,columns:12,tone:'credit'});
         $('#cheque-count').text('Loading records...');
         $('#cheque-live-summary .cheque-kpi-count').text('Updating...');
         $('#cheque-pagination').empty();
@@ -565,13 +586,13 @@ $(function () {
             $.blueActionMenu.close();
             var $body=$('#cheque-table-body').empty();
             $.each(data.data||[],function(i,r){$body.append(row(r,((data.current_page-1)*data.per_page)+i+1));});
-            if(!(data.data||[]).length)$body.append($('<tr>').append($('<td colspan="11" class="text-center text-muted py-4">').text('No matching cheques found.')));
+            if(!(data.data||[]).length)$body.append($('<tr>').append($('<td colspan="12" class="text-center text-muted py-4">').text('No matching cheques found.')));
             $.blueActionMenu.enhance($('#cheque-table-body > tr > td.blue-actions-cell'));
             pagination(data);
         }).fail(function(xhr,status){
             if(status==='abort'||seq!==listSeq)return;
             $.blueTableSkeleton.clear($('#cheque-table-body'));
-            $('#cheque-table-body').empty().append($('<tr>').append($('<td colspan="11" class="text-center text-danger py-4">').text('Unable to load cheque records.')));
+            $('#cheque-table-body').empty().append($('<tr>').append($('<td colspan="12" class="text-center text-danger py-4">').text('Unable to load cheque records.')));
             $('#cheque-count').text('Could not load records');
             showChequeSummary(null);
             toast('Cheque list could not be loaded.',true);
