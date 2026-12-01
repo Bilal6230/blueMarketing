@@ -265,7 +265,7 @@
           <div class="as-user-preview mt-2" style="max-height:330px">
             <table class="table table-sm mb-0">
               <thead><tr><th style="width:36px"><input type="checkbox" id="as-cloud-users-all" aria-label="Select all unmapped employees"></th>
-              <th>Machine ID</th><th>Employee name</th><th>Events</th><th>Status</th></tr></thead>
+              <th>Machine ID</th><th>Employee name</th><th>Events</th><th>Status</th><th>Action</th></tr></thead>
               <tbody id="as-cloud-users-rows"><tr><td colspan="5" class="text-center text-muted">Load machine IDs to begin.</td></tr></tbody>
             </table>
           </div>
@@ -962,11 +962,14 @@ $(function(){
                     $('<td>').append($('<strong>').text(id)),
                     $('<td>').append($name),
                     $('<td>').text(user.events||0),
-                    $('<td>').text(user.mapped?'Mapped':'Not mapped')
+                    $('<td>').text(user.mapped?'Mapped':'Not mapped'),
+                    $('<td>').append(user.mapped?'':
+                      $('<button>',{type:'button','class':'btn btn-sm btn-outline-primary as-cloud-map-existing'})
+                        .text('Map Existing').attr('data-machine-id',id))
                 );
                 $body.append($row);
             });
-            if(!users.length)$body.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted'})
+            if(!users.length)$body.append($('<tr>').append($('<td>',{colspan:6,'class':'text-center text-muted'})
                .text('No machine IDs received yet.')));
             $('#as-cloud-users-status').text(users.length+' observed machine IDs'+(data.scan_capped?' (latest 5,000 events)':'')+' · Full device directory is available via local LAN only.');
             $('#as-cloud-users-all').prop('checked',false);
@@ -1011,12 +1014,17 @@ $(function(){
           }).always(function(){cloudUpdateSelected();});
     });
 
-    $('#as-cloud-attendance-rows').on('click','.as-cloud-map-id',function(){
-        var machineId=$(this).attr('data-machine-id');
+    function openCloudMapping(machineId){
         $('#as-cloud-push-modal').one('hidden.bs.modal',function(){
             $('#as-new-mapping').trigger('click');
             $mapForm.find('[name=device_user_id]').val(machineId);
         }).modal('hide');
+    }
+    $('#as-cloud-attendance-rows').on('click','.as-cloud-map-id',function(){
+        openCloudMapping($(this).attr('data-machine-id'));
+    });
+    $('#as-cloud-users-rows').on('click','.as-cloud-map-existing',function(){
+        openCloudMapping($(this).attr('data-machine-id'));
     });
     $('#as-cloud-import-history').on('click',function(){
         if(!selectedId||!window.confirm('Import verified mapped cloud events into employee attendance? Existing manual punches will not be overwritten.'))return;
