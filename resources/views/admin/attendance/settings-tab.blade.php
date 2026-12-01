@@ -828,6 +828,11 @@ $(function(){
         if(!selectedId)return;
         $('#as-cloud-push-device-name').text($mapSelect.find('option:selected').text());
         $('#as-cloud-push-credentials,#as-cloud-push-samples,#as-cloud-attendance-preview').addClass('d-none');
+        $('#as-cloud-users-rows').empty().append($('<tr>').append($('<td>',{colspan:6,'class':'text-center text-muted'}).text('Load machine IDs to begin.')));
+        $('#as-cloud-users-selected').text('0 selected');
+        $('#as-cloud-users-status').text('');
+        $('#as-cloud-users-create').prop('disabled',true);
+        $('#as-cloud-users-all').prop('checked',false);
         $('#as-cloud-attendance-status').text('');
         cloudTab('attendance');
         $('#as-cloud-push-modal').modal('show');
