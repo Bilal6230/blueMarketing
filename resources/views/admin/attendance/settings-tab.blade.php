@@ -17,6 +17,15 @@
 #attendance-machine .as-toolbar-device{margin:0;font-size:12px;font-weight:700;color:#325571;display:flex;align-items:center;gap:6px}
 #attendance-machine .as-toolbar-device select{width:175px;height:33px;font-size:13px;margin:0}
 #as-mapping-modal .modal-content{border-radius:12px;overflow:hidden}
+#as-cloud-push-modal .modal-content{border-radius:12px;overflow:hidden}
+#as-cloud-push-modal .modal-header{background:#f3f8fd;border-bottom:1px solid #bfd0de}
+#as-cloud-push-modal .modal-body{min-height:0;overflow-y:auto}
+#as-cloud-push-modal .as-user-preview{max-height:290px;overflow:auto;border:1px solid #bdd0e2;border-radius:7px}
+#as-cloud-push-modal .as-user-preview table{width:100%;font-size:13px;margin:0}
+#as-cloud-push-modal .as-user-preview th{position:sticky;top:0;background:#eaf2fa;z-index:2}
+#as-cloud-push-modal .as-user-preview td,#as-cloud-push-modal .as-user-preview th{padding:8px;border-bottom:1px solid #dae3ec}
+#as-cloud-push-modal input[readonly]{font-size:13px}
+@media(max-width:768px){#as-cloud-push-modal .modal-dialog{margin:10px}#as-cloud-push-modal .modal-content{max-height:calc(100vh - 20px)}}
 #as-mapping-modal .modal-header{background:#f3f8fd;border-bottom:1px solid #bfd0de}
 #as-mapping-modal .as-mapping-grid input,#as-mapping-modal .as-mapping-grid select{font-size:14px;min-height:38px}
 @media(max-width:600px){#as-mapping-modal .as-mapping-grid{grid-template-columns:1fr}}
@@ -122,38 +131,6 @@
             <button type="button" class="btn btn-primary" id="as-new-device"><i class="fas fa-plus mr-1"></i> Add Device</button>
         </div>
     </div>
-    <section class="card border-primary mb-2 d-none" id="as-cloud-push-panel" aria-label="Cloud push setup">
-        <div class="card-body py-2">
-            <div class="d-flex justify-content-between align-items-center">
-                <strong>Hikvision HTTP Listening · Cloud Receiver</strong>
-                <button class="btn btn-sm btn-outline-secondary" id="as-cloud-push-close" type="button">Close</button>
-            </div>
-            <p class="small text-muted mb-2">Select the saved machine first. Generate a one-time HTTPS receiver address and copy its Domain, URL and Port into the machine's Network Service → HTTP Listening settings. This stage collects diagnostic events only; it does not mark attendance.</p>
-            <div class="d-flex flex-wrap align-items-center" style="gap:8px">
-                <button type="button" class="btn btn-sm btn-primary" id="as-cloud-push-generate">Generate / Rotate URL</button>
-                <button type="button" class="btn btn-sm btn-outline-info" id="as-cloud-push-check">Check Received Events</button>
-                <span id="as-cloud-push-status" class="small" role="status">Not checked</span>
-            </div>
-            <div id="as-cloud-push-samples" class="mt-2 d-none" aria-live="polite">
-                <strong class="small">Recent received payloads · safe metadata only</strong>
-                <div class="as-user-preview mt-1" style="max-height:180px">
-                    <table class="table table-sm mb-0"><thead><tr><th>Received</th><th>Type</th><th>Format</th><th>Bytes</th><th>Recognized fields</th></tr></thead>
-                    <tbody id="as-cloud-push-sample-rows"></tbody></table>
-                </div>
-                <small class="text-muted">Payload contents, user IDs and personal data are hidden. Cloud receipt is not the same as an attendance punch.</small>
-            </div>
-            <div id="as-cloud-push-credentials" class="d-none mt-2">
-                <div class="alert alert-warning small py-2">Copy these values now. Generating again invalidates the old URL. Keep the secret URL private; never share it in screenshots.</div>
-                <div class="row">
-                    <div class="col-md-4"><label class="small">Domain</label><input id="as-cloud-host" class="form-control form-control-sm" readonly></div>
-                    <div class="col-md-2"><label class="small">Port</label><input id="as-cloud-port" class="form-control form-control-sm" readonly></div>
-                    <div class="col-md-2"><label class="small">Protocol</label><input id="as-cloud-protocol" class="form-control form-control-sm" readonly></div>
-                    <div class="col-md-4"><label class="small">URL / Path</label><input id="as-cloud-path" class="form-control form-control-sm" readonly></div>
-                </div>
-                <p class="small text-muted mt-2 mb-0">The machine must reach this public HTTPS host and trust its certificate. If no events arrive, check its network DNS, gateway and HTTPS support.</p>
-            </div>
-        </div>
-    </section>
     <div class="as-layout">
         <section class="as-card settings-fill-card">
             <header class="as-card-head"><h5>Device Configuration</h5><small id="as-device-count" class="text-muted">{{ $attendanceDevices->count() }} devices</small></header>
@@ -212,6 +189,45 @@
     </div>
 </div>
 
+    <div class="modal fade" id="as-cloud-push-modal" tabindex="-1" role="dialog" aria-labelledby="as-cloud-push-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div><h5 class="modal-title font-weight-bold" id="as-cloud-push-modal-title">Hikvision Cloud Push Setup</h5><small class="text-muted" id="as-cloud-push-device-name"></small></div>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="card-body py-2">
+            <h6 class="font-weight-bold mb-2">HTTP Listening · Cloud Receiver</h6>
+            <p class="small text-muted mb-2">Select the saved machine first. Generate a one-time HTTPS receiver address and copy its Domain, URL and Port into the machine's Network Service → HTTP Listening settings. This stage collects diagnostic events only; it does not mark attendance.</p>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px">
+                <button type="button" class="btn btn-sm btn-primary" id="as-cloud-push-generate">Generate / Rotate URL</button>
+                <button type="button" class="btn btn-sm btn-outline-info" id="as-cloud-push-check">Check Received Events</button>
+                <span id="as-cloud-push-status" class="small" role="status">Not checked</span>
+            </div>
+            <div id="as-cloud-push-samples" class="mt-2 d-none" aria-live="polite">
+                <strong class="small">Recent received payloads · safe metadata only</strong>
+                <div class="as-user-preview mt-1" style="max-height:280px">
+                    <table class="table table-sm mb-0"><thead><tr><th>Received</th><th>Type</th><th>Format</th><th>Bytes</th><th>Recognized fields</th></tr></thead>
+                    <tbody id="as-cloud-push-sample-rows"></tbody></table>
+                </div>
+                <small class="text-muted">Payload contents, user IDs and personal data are hidden. Cloud receipt is not the same as an attendance punch.</small>
+            </div>
+            <div id="as-cloud-push-credentials" class="d-none mt-3">
+                <div class="alert alert-warning small py-2">Copy these values now. Generating again invalidates the old URL. Keep the secret URL private; never share it in screenshots.</div>
+                <div class="row">
+                    <div class="col-md-4"><label class="small">Domain</label><input id="as-cloud-host" class="form-control form-control-sm" readonly></div>
+                    <div class="col-md-2"><label class="small">Port</label><input id="as-cloud-port" class="form-control form-control-sm" readonly></div>
+                    <div class="col-md-2"><label class="small">Protocol</label><input id="as-cloud-protocol" class="form-control form-control-sm" readonly></div>
+                    <div class="col-md-4"><label class="small">URL / Path</label><input id="as-cloud-path" class="form-control form-control-sm" readonly></div>
+                </div>
+                <p class="small text-muted mt-2 mb-0">The machine must reach this public HTTPS host and trust its certificate. If no events arrive, check its network DNS, gateway and HTTPS support.</p>
+            </div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
+    </div>
+  </div>
+</div>
 <div class="modal fade" id="as-mapping-modal" tabindex="-1" role="dialog" aria-labelledby="as-mapping-modal-title" aria-hidden="true">
     <div class="modal-dialog modal-md modal-dialog-centered" role="document">
         <div class="modal-content">
@@ -609,7 +625,7 @@ $(function(){
         if(!id){
             selectedId='';$mapSelect.val('');resetMappings('Select a saved device to view employee mappings.');
             $('#as-cloud-push').prop('disabled',true);
-            $('#as-cloud-push-panel,#as-cloud-push-credentials').addClass('d-none');
+            $('#as-cloud-push-modal').modal('hide');
             @if(app()->environment('local'))
             updateSyncButtons();
             @endif
@@ -617,9 +633,8 @@ $(function(){
         }
         $mapSelect.val(id);
         $('#as-cloud-push').prop('disabled',false);
-        $('#as-cloud-push-panel').addClass('d-none');
-        $('#as-cloud-push-samples').addClass('d-none');
-        $('#as-cloud-push-credentials').addClass('d-none');
+        $('#as-cloud-push-modal').modal('hide');
+        $('#as-cloud-push-samples,#as-cloud-push-credentials').addClass('d-none');
         return $.ajax({url:deviceUrl(id),method:'GET',headers:{Accept:'application/json'},dataType:'json'})
             .done(function(data){
                 if(token!==selectionRequest)return;
@@ -720,14 +735,16 @@ $(function(){
     }
     $('#as-cloud-push').on('click',function(){
         if(!selectedId)return;
-        $('#as-cloud-push-panel').removeClass('d-none');
-        $('#as-cloud-push-credentials').addClass('d-none');
+        $('#as-cloud-push-device-name').text($mapSelect.find('option:selected').text());
+        $('#as-cloud-push-credentials,#as-cloud-push-samples').addClass('d-none');
+        $('#as-cloud-push-modal').modal('show');
         $('#as-cloud-push-check').trigger('click');
     });
-    $('#as-cloud-push-close').on('click',function(){
-        $('#as-cloud-push-panel').addClass('d-none');
-        $('#as-cloud-push-credentials').addClass('d-none');
-        $('#as-cloud-path,#as-cloud-host').val('');
+    $('#as-cloud-push-modal').on('hidden.bs.modal',function(){
+        // A generated secret URL must not remain visible after closing the modal.
+        $('#as-cloud-path,#as-cloud-host,#as-cloud-port,#as-cloud-protocol').val('');
+        $('#as-cloud-push-credentials,#as-cloud-push-samples').addClass('d-none');
+        $('#as-cloud-push-sample-rows').empty();
     });
     $('#as-cloud-push-generate').on('click',function(){
         if(!selectedId)return;
