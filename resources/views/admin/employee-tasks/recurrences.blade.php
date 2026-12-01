@@ -64,16 +64,22 @@
           <td data-task-col="end">{{ $rule->ends_at?->format('d M Y') ?? 'Never' }}</td>
           <td data-task-col="deadline">{{ $rule->due_after_days }} day(s)</td>
           <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
-          <td data-task-col="actions"><div class="d-flex" style="gap:5px">
+          <td data-task-col="actions">
             @if(auth()->user()->can('update employee task') || auth()->user()->hasAnyRole(['superadmin','super-admin']))
-              <button type="button" class="bm-task-action" data-task-edit title="Edit repeat task"><i class="fas fa-edit"></i></button>
-              <form method="POST" action="{{ route('employee-task-recurrences.toggle',$rule) }}">@csrf @method('PATCH')
-                <input type="hidden" name="is_active" value="{{ $rule->is_active?0:1 }}">
-                <button type="button" class="bm-task-action" data-task-toggle title="{{ $rule->is_active?'Pause schedule':'Resume schedule' }}">
-                  <i class="fas {{ $rule->is_active?'fa-pause':'fa-play' }}"></i></button>
-              </form>
+            <div class="dropdown bm-task-row-menu">
+              <button type="button" class="bm-task-action" title="Schedule actions" data-toggle="dropdown" aria-expanded="false"><i class="fas fa-plus"></i></button>
+              <div class="dropdown-menu dropdown-menu-right bm-task-row-dropdown">
+                <button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit schedule</button>
+                <form method="POST" action="{{ route('employee-task-recurrences.toggle',$rule) }}">@csrf @method('PATCH')
+                  <input type="hidden" name="is_active" value="{{ $rule->is_active?0:1 }}">
+                  <button type="button" class="dropdown-item" data-task-toggle>
+                    <i class="fas {{ $rule->is_active?'fa-pause':'fa-play' }} mr-2"></i> {{ $rule->is_active?'Pause schedule':'Resume schedule' }}
+                  </button>
+                </form>
+              </div>
+            </div>
             @endif
-          </div></td>
+          </td>
         </tr>
         @empty<tr><td colspan="9" class="text-center text-muted p-4">No repeat schedules found.</td></tr>@endforelse
       </tbody></table>
