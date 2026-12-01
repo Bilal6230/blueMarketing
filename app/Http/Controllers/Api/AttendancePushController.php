@@ -75,10 +75,12 @@ final class AttendancePushController extends Controller
         // Only opted-in devices may create punches. Never fail HTTP delivery
         // acknowledgement for a parsing/import error: the encrypted receipt
         // remains available for inspection and explicit historical replay.
+        $imported = false;
         if ($machine->cloud_auto_import) {
             try {
-                app(\App\Services\Attendance\HikvisionCloudEventImporter::class)
+                $result = app(\App\Services\Attendance\HikvisionCloudEventImporter::class)
                     ->importRaw($machine, $raw);
+                $imported = ($result['imported'] ?? 0) > 0;
             } catch (\Throwable $e) {
                 report($e);
             }
@@ -86,7 +88,9 @@ final class AttendancePushController extends Controller
 
         return response()->json([
             'accepted' => true,
-            'message' => 'Event received for diagnostic review; no attendance records changed.',
+            'mode' => $machine->cloud_auto_import ? 'auto_import' : 'diagnostic_only',
+            'message' => $imported ? 'Event received and attendance updated.'
+                : 'Event received and stored.',
         ], 200)->header('Cache-Control', 'no-store');
     }
 }
