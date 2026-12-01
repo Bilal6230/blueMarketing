@@ -5,7 +5,7 @@
 (function(){
  'use strict';
  if(new URLSearchParams(location.search).get('booking_modal')!=='1' || window.parent===window)return;
- var form=document.querySelector('#booking-edit-form,form[action*="booking/plot/sale"]');
+ var form=document.querySelector('#booking-edit-form,form[action*="booking/plot/sale"],form[action*="booking/plot/transfer"],form[action*="booking/plot/schedule/store"]');
  if(!form)return;
  var busy=false;
  function message(text,isError){
