@@ -25,6 +25,14 @@
 #as-cloud-push-modal .as-user-preview th{position:sticky;top:0;background:#eaf2fa;z-index:2}
 #as-cloud-push-modal .as-user-preview td,#as-cloud-push-modal .as-user-preview th{padding:8px;border-bottom:1px solid #dae3ec}
 #as-cloud-push-modal input[readonly]{font-size:13px}
+#as-cloud-push-modal .as-cloud-tabs .nav-link{border:0;border-bottom:2px solid transparent;border-radius:0;color:#345672;font-weight:700;font-size:13px;padding:10px 15px;background:transparent}
+#as-cloud-push-modal .as-cloud-tabs .nav-link.active{color:#1463bd;border-bottom-color:#1976d2}
+#as-cloud-push-modal .as-cloud-tab-pane{min-height:265px}
+#as-cloud-push-modal .as-user-preview{max-height:330px;overflow:auto}
+#as-cloud-push-modal .as-user-preview th{position:sticky;top:0;z-index:3;background:#eaf2fa}
+#as-cloud-push-modal .as-user-preview tbody tr:nth-child(even){background:#f4f8fc}
+#as-cloud-push-modal .as-cloud-user-name{min-width:175px;width:100%;max-width:320px}
+
 @media(max-width:768px){#as-cloud-push-modal .modal-dialog{margin:10px}#as-cloud-push-modal .modal-content{max-height:calc(100vh - 20px)}}
 #as-mapping-modal .modal-header{background:#f3f8fd;border-bottom:1px solid #bfd0de}
 #as-mapping-modal .as-mapping-grid input,#as-mapping-modal .as-mapping-grid select{font-size:14px;min-height:38px}
@@ -110,6 +118,8 @@
     data-preview-url="{{ route('attendance.device.preview',['device'=>987654321]) }}"
     data-push-register-url="{{ route('attendance.device.push-register',['device'=>987654321]) }}"
     data-push-status-url="{{ route('attendance.device.push-status',['device'=>987654321]) }}"
+    data-cloud-users-url="{{ route('attendance.device.cloud-users',['device'=>987654321]) }}"
+    data-cloud-create-staff-url="{{ route('attendance.device.cloud-create-staff',['device'=>987654321]) }}"
     data-cloud-preview-url="{{ route('attendance.device.cloud-preview',['device'=>987654321]) }}"
     data-cloud-backfill-url="{{ route('attendance.device.cloud-backfill',['device'=>987654321]) }}"
     data-cloud-auto-import-url="{{ route('attendance.device.cloud-auto-import',['device'=>987654321]) }}">
@@ -199,61 +209,93 @@
         <div><h5 class="modal-title font-weight-bold" id="as-cloud-push-modal-title">Hikvision Cloud Push Setup</h5><small class="text-muted" id="as-cloud-push-device-name"></small></div>
         <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
       </div>
-      <div class="modal-body">
-        <div class="card-body py-2">
-            <h6 class="font-weight-bold mb-2">HTTP Listening · Cloud Receiver</h6>
-            <p class="small text-muted mb-2">Select the saved machine first. Generate a one-time HTTPS receiver address and copy its Domain, URL and Port into the machine's Network Service → HTTP Listening settings. This stage collects diagnostic events only; it does not mark attendance.</p>
-            <div class="d-flex flex-wrap align-items-center" style="gap:8px">
-                <button type="button" class="btn btn-sm btn-primary" id="as-cloud-push-generate">Generate / Rotate URL</button>
-                <button type="button" class="btn btn-sm btn-outline-info" id="as-cloud-push-check">Check Received Events</button>
-                <span id="as-cloud-push-status" class="small" role="status">Not checked</span>
+
+      <div class="modal-body p-0">
+        <div class="as-cloud-topbar p-3 border-bottom d-flex align-items-center justify-content-between flex-wrap" style="gap:10px">
+          <div class="d-flex align-items-center flex-wrap" style="gap:9px">
+            <span class="badge badge-secondary px-2 py-2" id="as-cloud-connection">Not checked</span>
+            <span class="font-weight-bold" id="as-cloud-received">0 events</span>
+            <small class="text-muted" id="as-cloud-last-seen"></small>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="as-cloud-push-check"><i class="fas fa-sync-alt mr-1"></i> Refresh</button>
+          <span class="sr-only" id="as-cloud-push-status" role="status">Not checked</span>
+        </div>
+        <nav class="nav nav-tabs px-3 pt-2 as-cloud-tabs" aria-label="Cloud attendance sections">
+          <button type="button" class="nav-link active" data-cloud-tab="attendance">Attendance</button>
+          <button type="button" class="nav-link" data-cloud-tab="staff">Machine Employees</button>
+          <button type="button" class="nav-link" data-cloud-tab="receiver">Connection Settings</button>
+        </nav>
+        <section class="as-cloud-tab-pane p-3" data-cloud-pane="attendance">
+          <div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:8px">
+            <h6 class="font-weight-bold mb-0">Attendance Events</h6>
+            <button type="button" class="btn btn-primary btn-sm" id="as-cloud-preview"><i class="fas fa-search mr-1"></i> Preview Events</button>
+          </div>
+          <div id="as-cloud-attendance-status" class="small text-muted mt-2" role="status"></div>
+          <div id="as-cloud-attendance-preview" class="d-none mt-2">
+            <div class="d-flex flex-wrap mb-2" style="gap:7px">
+              <span class="badge badge-secondary px-2 py-2" id="as-cloud-scanned">Scanned: 0</span>
+              <span class="badge badge-info px-2 py-2" id="as-cloud-eligible">Recognized: 0</span>
+              <span class="badge badge-success px-2 py-2" id="as-cloud-mapped">Mapped: 0</span>
+              <span class="badge badge-warning px-2 py-2" id="as-cloud-unmapped">Unmapped: 0</span>
             </div>
-            <div id="as-cloud-push-samples" class="mt-2 d-none" aria-live="polite">
-                <strong class="small">Recent received payloads · safe metadata only</strong>
-                <div class="as-user-preview mt-1" style="max-height:280px">
-                    <table class="table table-sm mb-0"><thead><tr><th>Received</th><th>Type</th><th>Format</th><th>Bytes</th><th>Recognized fields</th></tr></thead>
-                    <tbody id="as-cloud-push-sample-rows"></tbody></table>
-                </div>
-                <small class="text-muted">Payload contents, user IDs and personal data are hidden. Cloud receipt is not the same as an attendance punch.</small>
+            <div class="as-user-preview mt-2" style="max-height:310px">
+              <table class="table table-sm mb-0"><thead><tr><th>Punch time</th><th>Machine ID</th><th>Event</th><th>Mapping</th><th>Action</th></tr></thead>
+                <tbody id="as-cloud-attendance-rows"></tbody></table>
             </div>
-            <section class="mt-3 pt-3 border-top" id="as-cloud-import-section">
-                <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap:8px">
-                    <div><strong>Employee Attendance · Cloud Import</strong>
-                        <div class="text-muted small">Existing cloud payloads will be inspected before any staff attendance changes.</div></div>
-                    <button type="button" class="btn btn-outline-primary btn-sm" id="as-cloud-preview">Preview Attendance Events</button>
-                </div>
-                <div id="as-cloud-attendance-status" class="small text-muted mt-2" role="status">Preview received events to see recognized punches and unmapped machine IDs.</div>
-                <div id="as-cloud-attendance-preview" class="d-none mt-2">
-                    <div class="d-flex flex-wrap mt-2" style="gap:8px">
-                        <span class="badge badge-secondary p-2" id="as-cloud-scanned">Scanned: 0</span>
-                        <span class="badge badge-info p-2" id="as-cloud-eligible">Recognized: 0</span>
-                        <span class="badge badge-success p-2" id="as-cloud-mapped">Mapped: 0</span>
-                        <span class="badge badge-warning p-2" id="as-cloud-unmapped">Unmapped: 0</span>
-                    </div>
-                    <div class="small mt-2" id="as-cloud-event-types"></div>
-                    <div class="small mt-1" id="as-cloud-event-codes"></div>
-                    <div class="small mt-1" id="as-cloud-missing-ids"></div>
-                    <div class="as-user-preview mt-2" style="max-height:220px">
-                        <table class="table table-sm mb-0"><thead><tr><th>Punch time</th><th>Machine user ID</th><th>Event code</th><th>Status</th><th>Mapping</th><th>Action</th></tr></thead>
-                        <tbody id="as-cloud-attendance-rows"></tbody></table>
-                    </div>
-                    <div class="small text-muted my-2">Import uses only verified Hikvision attendance codes and active mapped Staff employees. Existing manual attendance is preserved; duplicate device events are ignored.</div>
-                    <div class="d-flex flex-wrap align-items-center" style="gap:10px">
-                        <button type="button" class="btn btn-success btn-sm" id="as-cloud-import-history" disabled>Import Recognized History</button>
-                        <label class="mb-0 small font-weight-bold"><input type="checkbox" id="as-cloud-auto-import"> Auto-import future recognized events</label>
-                    </div>
-                </div>
-            </section>
-            <div id="as-cloud-push-credentials" class="d-none mt-3">
-                <div class="alert alert-warning small py-2">Copy these values now. Generating again invalidates the old URL. Keep the secret URL private; never share it in screenshots.</div>
-                <div class="row">
-                    <div class="col-md-4"><label class="small">Domain</label><input id="as-cloud-host" class="form-control form-control-sm" readonly></div>
-                    <div class="col-md-2"><label class="small">Port</label><input id="as-cloud-port" class="form-control form-control-sm" readonly></div>
-                    <div class="col-md-2"><label class="small">Protocol</label><input id="as-cloud-protocol" class="form-control form-control-sm" readonly></div>
-                    <div class="col-md-4"><label class="small">URL / Path</label><input id="as-cloud-path" class="form-control form-control-sm" readonly></div>
-                </div>
-                <p class="small text-muted mt-2 mb-0">The machine must reach this public HTTPS host and trust its certificate. If no events arrive, check its network DNS, gateway and HTTPS support.</p>
+            <details class="mt-2 small text-muted">
+              <summary class="font-weight-bold" style="cursor:pointer">Event diagnostics</summary>
+              <div class="mt-2" id="as-cloud-event-types"></div>
+              <div class="mt-1" id="as-cloud-event-codes"></div>
+              <div class="mt-1" id="as-cloud-missing-ids"></div>
+            </details>
+            <div class="d-flex flex-wrap align-items-center border-top pt-3 mt-3" style="gap:12px">
+              <button type="button" class="btn btn-success btn-sm" id="as-cloud-import-history" disabled>Import Attendance History</button>
+              <label class="mb-0 small font-weight-bold"><input type="checkbox" id="as-cloud-auto-import"> Auto-sync new punches</label>
             </div>
+          </div>
+        </section>
+        <section class="as-cloud-tab-pane p-3 d-none" data-cloud-pane="staff">
+          <div class="d-flex justify-content-between flex-wrap align-items-center" style="gap:8px">
+            <h6 class="font-weight-bold mb-0">Machine Employee IDs</h6>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="as-cloud-users-load">Load IDs</button>
+          </div>
+          <div class="small text-muted mt-2" id="as-cloud-users-status"></div>
+          <div class="as-user-preview mt-2" style="max-height:330px">
+            <table class="table table-sm mb-0">
+              <thead><tr><th style="width:36px"><input type="checkbox" id="as-cloud-users-all" aria-label="Select all unmapped employees"></th>
+              <th>Machine ID</th><th>Employee name</th><th>Events</th><th>Status</th></tr></thead>
+              <tbody id="as-cloud-users-rows"><tr><td colspan="5" class="text-center text-muted">Load machine IDs to begin.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-end align-items-center mt-2 flex-wrap" style="gap:8px">
+            <span class="small text-muted" id="as-cloud-users-selected">0 selected</span>
+            <button type="button" class="btn btn-success btn-sm" id="as-cloud-users-create" disabled>Create Selected Staff & Map IDs</button>
+          </div>
+        </section>
+        <section class="as-cloud-tab-pane p-3 d-none" data-cloud-pane="receiver">
+          <div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:8px">
+            <h6 class="font-weight-bold mb-0">Hikvision HTTP Listening</h6>
+            <button type="button" class="btn btn-sm btn-outline-danger" id="as-cloud-push-generate">Generate / Rotate URL</button>
+          </div>
+          <div id="as-cloud-push-credentials" class="d-none mt-3">
+            <div class="alert alert-warning py-2 small">Copy the new URL now and update Hikvision HTTP Listening. The previous URL stops working.</div>
+            <div class="row">
+              <div class="col-md-4 mb-2"><label class="small font-weight-bold">Domain</label><input id="as-cloud-host" class="form-control form-control-sm" readonly></div>
+              <div class="col-md-2 mb-2"><label class="small font-weight-bold">Port</label><input id="as-cloud-port" class="form-control form-control-sm" readonly></div>
+              <div class="col-md-2 mb-2"><label class="small font-weight-bold">Protocol</label><input id="as-cloud-protocol" class="form-control form-control-sm" readonly></div>
+              <div class="col-md-4 mb-2"><label class="small font-weight-bold">URL / Path</label><input id="as-cloud-path" class="form-control form-control-sm" readonly></div>
+            </div>
+          </div>
+          <details class="mt-3" id="as-cloud-receiver-details">
+            <summary class="small font-weight-bold" style="cursor:pointer">Recent receiver diagnostics</summary>
+            <div id="as-cloud-push-samples" class="mt-2 d-none">
+              <div class="as-user-preview" style="max-height:240px">
+                <table class="table table-sm mb-0"><thead><tr><th>Received</th><th>Type</th><th>Format</th><th>Bytes</th><th>Fields</th></tr></thead>
+                  <tbody id="as-cloud-push-sample-rows"></tbody></table>
+              </div>
+            </div>
+          </details>
+        </section>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
     </div>
