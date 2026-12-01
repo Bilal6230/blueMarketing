@@ -93,6 +93,39 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString("if (menu.title === 'Definition') definitionAccordion(links)", $script);
     }
 
+    public function test_both_task_directories_have_cr_style_ajax_tables_and_modals(): void
+    {
+        $tasks = file_get_contents(resource_path('views/admin/employee-tasks/index.blade.php'));
+        $repeats = file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
+        $style = file_get_contents(public_path('css/employee-task-modern.css'));
+        $script = file_get_contents(public_path('js/employee-task-modern.js'));
+        $taskController = file_get_contents(app_path('Http/Controllers/EmployeeTaskController.php'));
+        $repeatController = file_get_contents(app_path('Http/Controllers/TaskRecurrenceController.php'));
+        foreach ([$tasks, $repeats] as $view) {
+            self::assertStringContainsString('bm-task-shell', $view);
+            self::assertStringContainsString('bm-task-table-scroll', $view);
+            self::assertStringContainsString('data-task-filters', $view);
+            self::assertStringContainsString('data-task-column', $view);
+            self::assertStringContainsString('data-task-edit', $view);
+            self::assertStringContainsString('data-task-editor-form', $view);
+            self::assertStringContainsString('bm-task-skeleton', $view);
+            self::assertStringContainsString('data-task-footer', $view);
+            self::assertStringContainsString('employee-task-modern.js', $view);
+            self::assertStringContainsString('employee-task-modern.css', $view);
+        }
+        self::assertStringContainsString('data-task-status', $tasks);
+        self::assertStringContainsString('data-task-toggle', $repeats);
+        self::assertStringContainsString('.bm-task-skeleton', $style);
+        self::assertStringContainsString('var(--task-accent)', $style);
+        self::assertStringContainsString('function applyPage(url,push)', $script);
+        self::assertStringContainsString('new FormData(filters)', $script);
+        self::assertStringContainsString('AbortController', $script);
+        self::assertStringContainsString('window.toastr', $script);
+        self::assertStringContainsString('window.Swal.fire', $script);
+        self::assertStringContainsString('$request->expectsJson()', $taskController);
+        self::assertStringContainsString('$request->expectsJson()', $repeatController);
+    }
+
     public function test_task_assignment_and_completion_notifications_are_typed(): void
     {
         $notification = file_get_contents(app_path('Notifications/EmployeeTaskNotification.php'));
