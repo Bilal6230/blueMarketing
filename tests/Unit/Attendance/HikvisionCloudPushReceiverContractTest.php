@@ -56,7 +56,8 @@ final class HikvisionCloudPushReceiverContractTest extends TestCase
         self::assertStringContainsString('Local:', $ui);
         self::assertStringContainsString('Cloud:', $ui);
         self::assertStringContainsString('as-cloud-push-sample-rows', $ui);
-        self::assertStringContainsString('safe metadata only', $ui);
+        self::assertStringContainsString('Recent receiver diagnostics', $ui);
+        self::assertStringContainsString('as-cloud-push-sample-rows', $ui);
         self::assertStringNotContainsString("'raw_payload' =>", $controller);
         self::assertStringNotContainsString("'employee_id' => $".'decoded', $controller);
     }
