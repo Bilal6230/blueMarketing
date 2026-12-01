@@ -1,55 +1,75 @@
 @extends('admin.layouts.master')
+@push('style')
+<style>
+/* Plots Sale List: isolated modern directory shell. */
+.bm-booking-directory{--bm-booking-blue:#2369e8;font-size:14px;color:#263b55}
+.bm-booking-directory .bm-booking-top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px}
+.bm-booking-directory .bm-booking-top h1{margin:0;font-size:22px;font-weight:750;color:#1a355b}
+.bm-booking-directory .bm-booking-summary{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:10px 15px;margin-bottom:12px;border:1px solid #d5e4f8;border-left:4px solid #2369e8;border-radius:10px;background:#fff;box-shadow:0 2px 9px #17375a0b}
+.bm-booking-directory .bm-booking-summary-label{font-size:12px;font-weight:700;color:#647892}
+.bm-booking-directory .bm-booking-summary-amount{font-size:21px;font-weight:800;color:#174f9a}
+.bm-booking-directory .bm-booking-card{height:calc(100vh - 258px);min-height:350px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #bed3ed;border-top:3px solid #2878f0;border-radius:10px;background:#fff;box-shadow:0 2px 10px #17375a12}
+.bm-booking-directory .bm-booking-toolbar{flex:none;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid #c7d7eb;background:#f7faff}
+.bm-booking-directory .bm-booking-toolbar .btn,.bm-booking-directory .bm-booking-toolbar .form-control{height:34px;border-radius:6px;font-size:12.5px}
+.bm-booking-directory .bm-booking-toolbar .bm-booking-filter{max-width:165px;min-width:115px;background:#fff}
+.bm-booking-directory .bm-booking-toolbar .bm-booking-search{width:190px;max-width:100%}
+.bm-booking-directory .bm-booking-toolbar .bm-booking-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.bm-booking-directory .bm-booking-table-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.bm-booking-directory .bm-booking-table{width:100%!important;min-width:1070px;margin:0!important;border-collapse:separate;border-spacing:0;font-size:13.5px}
+.bm-booking-directory .bm-booking-table th{position:sticky;top:0;z-index:2;background:#e8f1fc;color:#153c69;border-top:0!important;border-bottom:2px solid #2878f0!important;font-weight:750;white-space:nowrap;padding:12px 10px!important}
+.bm-booking-directory .bm-booking-table td{padding:9px 10px!important;vertical-align:middle!important;color:#243a56;border-color:#c5d3e4!important;line-height:1.35}
+.bm-booking-directory .bm-booking-table th{border-color:#b9cce3!important}
+.bm-booking-directory .bm-booking-table tbody tr:nth-child(odd){background:#fff}
+.bm-booking-directory .bm-booking-table tbody tr:nth-child(even){background:#edf3fa}
+.bm-booking-directory .bm-booking-table tbody tr:hover{background:#e4efff}
+.bm-booking-directory .bm-booking-plot-link{display:inline-block;padding:7px 12px;border:1px solid #93b8ec;background:#e6f0ff;border-radius:6px;color:#1559ac;font-weight:750;cursor:pointer}
+.bm-booking-directory .bm-booking-price-link{color:#1261d8;font-weight:750;text-decoration:none}
+.bm-booking-directory .bm-booking-table .btn-group{display:inline-flex;gap:4px;white-space:nowrap}
+.bm-booking-directory .bm-booking-table .btn-group .btn{margin:0!important;min-width:26px;min-height:27px;border-radius:5px}
+.bm-booking-directory .bm-booking-bottom{flex:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #c7d7eb;padding:9px 12px;background:#fff;font-size:12.5px}
+.bm-booking-directory .bm-booking-pager{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.bm-booking-directory .bm-booking-pager button{min-width:30px;padding:5px 8px;border:1px solid #c6d8f2;border-radius:5px;color:#245da7;background:#fff}
+.bm-booking-directory .bm-booking-pager button.active{background:#2569dd;color:#fff;border-color:#2569dd}
+.bm-booking-directory .bm-booking-pager button:disabled{opacity:.4;cursor:default}
+.bm-booking-directory .bm-booking-table-scroll .dataTables_wrapper{margin:0}
+.bm-booking-directory .bm-booking-toolbar .dt-buttons{display:flex;gap:4px;flex-wrap:wrap}
+.bm-booking-directory .bm-booking-toolbar .dt-buttons .btn{border:1px solid #b8cfee;background:#fff;color:#20518d;padding:5px 9px;font-size:12px}
+.bm-booking-directory .bm-booking-toolbar .dt-buttons .buttons-colvis{background:#e8f1fc}
+.bm-booking-directory .bm-booking-table .dataTables_empty{padding:25px!important;text-align:center}
+@media(max-width:900px){.bm-booking-directory .bm-booking-card{height:calc(100vh - 280px)}.bm-booking-directory .bm-booking-summary-amount{font-size:17px}.bm-booking-directory .bm-booking-toolbar .bm-booking-search{width:150px}}
+</style>
+@endpush
 
 @section('content')
-    <div class="content-wrapper">
-        <!-- Content Header (Page header) -->
-        <div class="content-header">
-            <div class="container-fluid">
-                <div class="row mb-2">
-                    <div class="col-sm-6">
-                        <h1 class="m-0">{{ $title }}</h1>
-                    </div><!-- /.col -->
-                    <div class="col-sm-6">
-                        <ol class="breadcrumb float-sm-right">
-                            <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
-                            <li class="breadcrumb-item active">{{ $title }}</li>
-                        </ol>
-                    </div><!-- /.col -->
-                </div><!-- /.row -->
+<div class="content-wrapper bm-booking-directory">
+    <section class="content pt-2">
+        <div class="container-fluid">
+            <div class="bm-booking-top">
+                <h1>{{ $title }}</h1>
+                <div class="d-none d-md-block">
+                    <a href="{{ route('dashboard') }}">Dashboard</a> <span class="text-muted mx-1">/</span> {{ $title }}
+                </div>
             </div>
-        </div>
-        <!-- /.content-header -->
-
-        <!-- Main content -->
-        <section class="content">
-            <div class="container-fluid">
-                <div class="row">
-                    <!-- Total Sale Amount Card -->
-                    <div class="col-md-4">
-                        <div class="card" style="background-color: #fd7e14; color: #fff; border-radius: 10px;">
-                            <div class="card-body">
-                                <h5 class="card-title">Total Sale Amount</h5>
-                                <p class="card-text">
-                                    <strong>{{ Setting::formatAmount($totalSaleAmount) }}</strong>
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Plots List Card -->
-                    <div class="col-12">
-                        <div class="card">
-                            @can('create booking')
-                                <div class="card-header">
-                                    <h3 class="card-title">
-                                        <a href="{{ route('booking.plot.sale') }}" class="btn btn-sm btn-success"><i
-                                                class="fas fa-plus"></i> New Booking</a>
-                                    </h3>
-                                </div>
-                            @endcan
-                            <!-- /.card-header -->
-                            <div class="card-body table-responsive">
-                                <table id="example1" class="table table-bordered table-striped">
+            <div class="bm-booking-summary">
+                <div><div class="bm-booking-summary-label">TOTAL SALE AMOUNT</div>
+                    <div class="bm-booking-summary-amount">{{ Setting::formatAmount($totalSaleAmount) }}</div></div>
+                @can('create booking')
+                    <a href="{{ route('booking.plot.sale') }}" class="btn btn-primary btn-sm font-weight-bold"><i class="fas fa-plus mr-1"></i> New Booking</a>
+                @endcan
+            </div>
+            <div class="bm-booking-card">
+                <div class="bm-booking-toolbar">
+                    <div id="bmBookingExports" class="bm-booking-actions"></div>
+                    <select id="bmBookingBroker" class="form-control bm-booking-filter" aria-label="Filter broker">
+                        <option value="">All Brokers</option>
+                    </select>
+                    <input id="bmBookingFrom" class="form-control bm-booking-filter" type="date" aria-label="From date" title="From date">
+                    <input id="bmBookingTo" class="form-control bm-booking-filter" type="date" aria-label="To date" title="To date">
+                    <input id="bmBookingSearch" class="form-control bm-booking-search" type="search" placeholder="Search records..." aria-label="Search bookings">
+                    <button id="bmBookingReset" class="btn btn-outline-secondary btn-sm" type="button"><i class="fas fa-undo-alt mr-1"></i> Reset</button>
+                </div>
+                <div class="bm-booking-table-scroll">
+                                <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table">
                                     <thead>
                                         <tr>
                                             <th>#</th>
@@ -68,7 +88,7 @@
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
-                                                <td>{{ Setting::getShortDate($i->booking_date) }}</td>
+                                                <td data-order="{{ \Illuminate\Support\Carbon::parse($i->booking_date)->format('Y-m-d') }}">{{ Setting::getShortDate($i->booking_date) }}</td>
                                                 <td>{{ $i->broker->name ?? "" }}</td>
                                                 {{-- <td>{{ Setting::getPlotTypeShort($i->plot_type) }} - <a href="#"> {{
                                                         $i->plot->name }}</a></td> --}}
@@ -83,8 +103,8 @@
                                                         <input type="hidden" name="customer_id" value="{{ $i->customer->id }}">
                                                         <input type="hidden" name="action" value="booking_file">
 
-                                                        <button type="submit" class="btn btn-card"
-                                                            style="padding: 10px 15px; border: 1px solid #ddd; border-radius: 5px; background: linear-gradient(135deg, #6c5ce7, #00b894); color: white; font-size: 14px; text-align: center; cursor: pointer; transition: transform 0.2s ease;">
+                                                        <button type="submit" class="bm-booking-plot-link"
+                                                            >
                                                             {{ $i->plot->name }}
                                                         </button>
                                                     </form>
@@ -96,10 +116,10 @@
                                                 <td>{{ $i->customer->first_name . ' ' . $i->customer->last_name . ' ' . $i->customer->relate . ' ' . $i->customer->father_name }}
                                                 </td>
                                                 <td>{{ $i->customer->phone_number }}</td>
-                                                <td>
+                                                <td data-order="{{ $i->total_price }}">
                                                     @can('update booking price')
                                                         <a href="{{ route('booking.edit', ['id' => $i->id]) }}#pricing"
-                                                            class="btn btn-link">
+                                                            class="bm-booking-price-link">
                                                             {{ Setting::formatAmount($i->total_price) }}
                                                         </a>
                                                     @else
@@ -158,14 +178,18 @@
                                         @endforeach
                                     </tbody>
                                 </table>
-                            </div>
-                            <!-- /.card-body -->
-                        </div>
+                </div>
+                <div class="bm-booking-bottom">
+                    <div class="d-flex align-items-center flex-wrap" style="gap:8px">
+                        <span id="bmBookingInfo" aria-live="polite">Loading records...</span>
+                        <select id="bmBookingLength" class="form-control form-control-sm" style="width:72px" aria-label="Rows per page"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
                     </div>
+                    <div id="bmBookingPager" class="bm-booking-pager" aria-label="Booking pagination"></div>
                 </div>
             </div>
-        </section>
-    </div>
+        </div>
+    </section>
+</div>
 @endsection
 
 @section('modal')
@@ -326,6 +350,74 @@
 @endsection
 
 @section('js')
+    <script>
+    $(function () {
+        if (!$.fn.DataTable || !$('#bmBookingTable').length) return;
+        const table = $('#bmBookingTable').DataTable({
+            dom: 't', autoWidth: false, responsive: false, pageLength: 25, lengthChange: false,
+            order: [[1, 'desc']], deferRender: true,
+            buttons: [
+                {extend:'copy',text:'Copy'}, {extend:'csv',text:'CSV'},
+                {extend:'excel',text:'Excel'}, {extend:'pdf',text:'PDF'},
+                {extend:'print',text:'Print'}, {extend:'colvis',text:'Columns'}
+            ],
+            language: {emptyTable:'No bookings found',zeroRecords:'No matching bookings found'}
+        });
+        table.buttons().container().appendTo('#bmBookingExports');
+        const brokerChoices = new Set();
+        table.column(2).data().each(function (name) {
+            const plain = $('<div>').html(name).text().trim();
+            if (plain) brokerChoices.add(plain);
+        });
+        [...brokerChoices].sort().forEach(function (broker) {
+            $('#bmBookingBroker').append($('<option>').val(broker).text(broker));
+        });
+        const clean = str => $('<div>').html(String(str || '')).text().trim();
+        const parseDate = str => {
+            const value = clean(str).replace(/<[^>]+>/g,'');
+            const match = value.match(/(\d{1,2})-([A-Za-z]{3})-(\d{4})/);
+            if (!match) return '';
+            const month = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].indexOf(match[2]);
+            return month < 0 ? '' : match[3] + '-' + String(month + 1).padStart(2,'0') + '-' + match[1].padStart(2,'0');
+        };
+        const scopedFilter = function(settings, data, index) {
+            if (settings.nTable.id !== 'bmBookingTable') return true;
+            const wanted = $('#bmBookingBroker').val();
+            if (wanted && clean(data[2]) !== wanted) return false;
+            const from = $('#bmBookingFrom').val(), to = $('#bmBookingTo').val();
+            if (!from && !to) return true;
+            const node = table.row(index).node();
+            const date = $(node).find('td:eq(1)').attr('data-order') || parseDate(data[1]);
+            return (!from || date >= from) && (!to || date <= to);
+        };
+        $.fn.dataTable.ext.search.push(scopedFilter);
+        function renderFooter() {
+            const info=table.page.info();
+            $('#bmBookingInfo').text('Showing '+(info.recordsDisplay ? info.start + 1 : 0)+'–'+info.end+' of '+info.recordsDisplay+' records'+(info.recordsTotal !== info.recordsDisplay ? ' (filtered from '+info.recordsTotal+')' : ''));
+            const $pager=$('#bmBookingPager').empty();
+            function add(label,page,disabled,active) {
+                const $btn=$('<button type="button">').text(label).prop('disabled',disabled).toggleClass('active',!!active);
+                $btn.on('click',function(){table.page(page).draw('page')});
+                $pager.append($btn);
+            }
+            add('Previous','previous',info.page===0);
+            const first=Math.max(0,Math.min(info.page-2,info.pages-5));
+            for(let n=first;n<Math.min(info.pages,first+5);n++)add(String(n+1),n,false,n===info.page);
+            add('Next','next',info.page>=info.pages-1);
+        }
+        table.on('draw',renderFooter);
+        $('#bmBookingSearch').on('input',function(){table.search(this.value).draw()});
+        $('#bmBookingBroker,#bmBookingFrom,#bmBookingTo').on('change input',function(){table.draw()});
+        $('#bmBookingLength').on('change',function(){table.page.len(Number(this.value)).draw()});
+        $('#bmBookingReset').on('click',function(){
+            $('#bmBookingSearch,#bmBookingFrom,#bmBookingTo').val('');
+            $('#bmBookingBroker').val('');
+            table.search('').columns().search('').page.len(25).draw();
+            $('#bmBookingLength').val('25');
+        });
+        renderFooter();
+    });
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
 
