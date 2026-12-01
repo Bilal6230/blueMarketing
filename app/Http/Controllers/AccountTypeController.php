@@ -25,6 +25,15 @@ class AccountTypeController extends Controller
         return response()->json(['types' => AccountType::query()
             ->where(fn ($q) => $q->whereNull('project_id')->orWhere('project_id', $id))
             ->orderByRaw('project_id IS NOT NULL')->orderBy('name')->get()
+            // Retained obsolete baseline types remain in DB for historical
+            // compatibility but must not clutter the new client chart UI.
+            ->filter(fn ($type) => !(
+                $type->project_id === null && !$type->default_code
+                && (int)$type->status === 0
+                && in_array($type->name,
+                    ['Assets','Owner','Recovery','Expense','Amanat Payments'], true)
+            ))
+            ->values()
             ->map(fn ($type) => [
                 'id' => $type->id, 'name' => $type->name, 'status' => (int) $type->status,
                 'global' => $type->project_id === null,
