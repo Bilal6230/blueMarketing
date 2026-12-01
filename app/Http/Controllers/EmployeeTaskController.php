@@ -30,13 +30,23 @@ class EmployeeTaskController extends Controller
     public function index(Request $request)
     {
         $data = $request->validate(['status'=>['nullable','in:new,pending,in_progress,completed,rework,cancelled,overdue,due_today'],
-            'employee_id'=>['nullable','integer','min:1']]);
+            'employee_id'=>['nullable','integer','min:1'],
+            'search'=>['nullable','string','max:150'],
+            'from_date'=>['nullable','date'],'to_date'=>['nullable','date','after_or_equal:from_date'],
+            'per_page'=>['nullable','integer','in:10,25,50,100']]);
         $q = $this->scope();
         if (($data['status'] ?? null) === 'overdue') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date','<',now());
         elseif (($data['status'] ?? null) === 'due_today') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date',now());
         elseif (!empty($data['status'])) $q->where('status',$data['status']);
         if ($this->manager() && !empty($data['employee_id'])) $q->where('assigned_to',$data['employee_id']);
-        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->latest()->paginate(20)->withQueryString(),
+        if (!empty($data['search'])) {
+            $keyword = $data['search'];
+            $q->where(fn($builder) => $builder->where('title','like','%'.$keyword.'%')
+                ->orWhere('description','like','%'.$keyword.'%'));
+        }
+        if (!empty($data['from_date'])) $q->whereDate('due_date','>=',$data['from_date']);
+        if (!empty($data['to_date'])) $q->whereDate('due_date','<=',$data['to_date']);
+        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->latest()->paginate($data['per_page'] ?? 25)->withQueryString(),
             'employees'=>User::where('project_id',getSelectedTown())->where('status_id',1)->orderBy('name')->get(['id','name']),
             'canManage'=>$this->manager(),
             'canCreate'=>$this->canTask('create'),
@@ -75,14 +85,17 @@ class EmployeeTaskController extends Controller
             return $task;
         });
         $this->notify($task->assignee,$task,'A new task was assigned to you.','task.assigned');
-        return back()->with('success',$repeat?'Task created and repeat schedule enabled.':'Task created successfully.');
+        $message=$repeat?'Task created and repeat schedule enabled.':'Task created successfully.';
+        return $request->expectsJson()?response()->json(['success'=>true,'message'=>$message]):back()->with('success',$message);
     }
     public function update(Request $request, EmployeeTask $employeeTask)
     {
         abort_unless($this->canTask('update') && $employeeTask->project_id==(int)getSelectedTown(),403);
         $oldAssignee=$employeeTask->assigned_to; $employeeTask->update($this->validated($request));
         $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
-        return back()->with('success','Task updated successfully.');
+        return $request->expectsJson()
+            ? response()->json(['success'=>true,'message'=>'Task updated successfully.'])
+            : back()->with('success','Task updated successfully.');
     }
     public function status(Request $request, EmployeeTask $employeeTask)
     {
@@ -116,12 +129,15 @@ class EmployeeTaskController extends Controller
             $this->notify($employeeTask->creator,$employeeTask,
                 auth()->user()->name.' changed task status to '.$statusText.'.');
         }
-        return back()->with('success','Task status updated.');
+        return $request->expectsJson()
+            ? response()->json(['success'=>true,'message'=>'Task status updated.'])
+            : back()->with('success','Task status updated.');
     }
-    public function destroy(EmployeeTask $employeeTask)
+    public function destroy(Request $request, EmployeeTask $employeeTask)
     {
         abort_unless($this->canTask('delete') && $employeeTask->project_id==(int)getSelectedTown(),403);
-        $employeeTask->delete(); return back()->with('success','Task archived.');
+        $employeeTask->delete();
+        return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task archived.']):back()->with('success','Task archived.');
     }
     public function readNotification(string $notification)
     {
