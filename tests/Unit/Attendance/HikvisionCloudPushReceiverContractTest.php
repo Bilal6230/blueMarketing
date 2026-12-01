@@ -44,6 +44,23 @@ final class HikvisionCloudPushReceiverContractTest extends TestCase
         self::assertStringContainsString('Generate / Rotate URL', $ui);
     }
 
+    public function test_cloud_push_status_is_separate_from_local_sync_and_only_shares_safe_metadata(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/AttendanceController.php'));
+        $ui = file_get_contents(resource_path('views/admin/attendance/settings-tab.blade.php'));
+
+        self::assertStringContainsString("'local_verified' => (bool) $".'device->enabled', $controller);
+        self::assertStringContainsString("'recent_samples' => $".'samples', $controller);
+        self::assertStringContainsString('Crypt::decryptString', $controller);
+        self::assertStringContainsString("'known_fields'", $controller);
+        self::assertStringContainsString('Local:', $ui);
+        self::assertStringContainsString('Cloud:', $ui);
+        self::assertStringContainsString('as-cloud-push-sample-rows', $ui);
+        self::assertStringContainsString('safe metadata only', $ui);
+        self::assertStringNotContainsString("'raw_payload' =>", $controller);
+        self::assertStringNotContainsString("'employee_id' => $".'decoded', $controller);
+    }
+
     public function test_push_inbox_adds_one_table_and_does_not_touch_accounting_or_postings(): void
     {
         $migration = file_get_contents(database_path('migrations/2026_11_30_210000_add_attendance_device_push_inbox.php'));
