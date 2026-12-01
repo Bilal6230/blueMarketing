@@ -64,7 +64,7 @@
     <link rel="stylesheet" href="{{ asset('css/blue-design-system.css') }}?v=5">
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-compact.css') }}?v=1">
     <link rel="stylesheet" href="{{ asset('css/blue-action-menu.css') }}?v=2">
-    <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=8">
+    <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=9">
     {{-- Critical first-frame table rules MUST arrive in HEAD before initial HTML is painted. --}}
     <style>
       .bm-voucher-directory .bm-voucher-initial-pending {position:relative!important;min-height:420px!important}
