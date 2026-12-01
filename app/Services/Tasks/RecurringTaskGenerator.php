@@ -4,6 +4,7 @@ namespace App\Services\Tasks;
 
 use App\Models\EmployeeTask;
 use App\Models\EmployeeTaskRecurrence;
+use App\Models\EmployeeProfile;
 use App\Models\User;
 use App\Notifications\EmployeeTaskNotification;
 use Carbon\CarbonImmutable;
@@ -33,9 +34,24 @@ final class RecurringTaskGenerator
                     $rule->update(['is_active'=>false]);
                     return;
                 }
-                $assignee=User::query()->whereKey($rule->assigned_to)
-                    ->where('project_id',$rule->project_id)->where('status_id',1)->first();
-                if (!$assignee) {
+                $staff=$rule->employee_profile_id
+                    ? EmployeeProfile::query()->whereKey($rule->employee_profile_id)
+                        ->where('project_id',$rule->project_id)->where('is_active',true)->first()
+                    : null;
+                if ($rule->employee_profile_id && !$staff) {
+                    $rule->update(['is_active'=>false]);
+                    $stats['skipped']++;
+                    return;
+                }
+                // Legacy schedules continue to support assigned_to. Standalone
+                // staff don't need an ERP user account to receive a task.
+                $assignee=$staff?->user_id
+                    ? User::query()->whereKey($staff->user_id)
+                        ->where('project_id',$rule->project_id)->where('status_id',1)->first()
+                    : ($rule->employee_profile_id ? null : User::query()
+                        ->whereKey($rule->assigned_to)->where('project_id',$rule->project_id)
+                        ->where('status_id',1)->first());
+                if (!$staff && !$assignee) {
                     $rule->update(['is_active'=>false]);
                     $stats['skipped']++;
                     return;
@@ -56,7 +72,8 @@ final class RecurringTaskGenerator
                 }
                 $newId=DB::table('employee_tasks')->insertOrIgnore([
                     'project_id'=>$rule->project_id,
-                    'assigned_to'=>$rule->assigned_to,
+                    'assigned_to'=>$assignee?->id,
+                    'employee_profile_id'=>$staff?->id,
                     'created_by'=>$rule->created_by,
                     'title'=>$rule->title,
                     'description'=>$rule->description,
@@ -78,7 +95,7 @@ final class RecurringTaskGenerator
                     $stats['generated']++;
                     $task=EmployeeTask::query()->where('recurrence_id',$rule->id)
                         ->where('scheduled_for',$time->format('Y-m-d H:i:s'))->first();
-                    $notification=[$assignee,$task];
+                    if ($assignee && $task) $notification=[$assignee,$task];
                 }
             },3);
             if($notification) {
