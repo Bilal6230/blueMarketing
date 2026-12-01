@@ -2,6 +2,27 @@
 'use strict';
 const root=document.getElementById('bmCorrespondence');
 if(!root)return;
+document.body.classList.add('bm-correspondence-page');
+const footer=document.querySelector('.main-footer'), header=document.querySelector('.main-header');
+let fitFrame=0;
+function fitWorkspace(){
+ cancelAnimationFrame(fitFrame);
+ fitFrame=requestAnimationFrame(()=>{
+  const viewport=window.innerHeight;
+  const top=root.getBoundingClientRect().top;
+  const footerHeight=footer?footer.getBoundingClientRect().height:0;
+  root.style.setProperty('--cor-available-height',Math.max(0,Math.floor(viewport-top-footerHeight-2))+'px');
+ });
+}
+window.addEventListener('resize',fitWorkspace);
+if(window.ResizeObserver){
+ const observer=new ResizeObserver(fitWorkspace);
+ if(header)observer.observe(header);
+ if(footer)observer.observe(footer);
+}
+window.addEventListener('load',fitWorkspace);
+fitWorkspace();
+
 const get=id=>document.getElementById(id), $editor=window.jQuery&&window.jQuery('#corEditor');
 const status=get('corEditorState');
 if(!$editor||typeof $editor.summernote!=='function'){status.textContent='Editor failed to load';return;}
