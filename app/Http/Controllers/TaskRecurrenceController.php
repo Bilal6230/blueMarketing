@@ -67,6 +67,10 @@ final class TaskRecurrenceController extends Controller
             || auth()->user()->can('update employee task'),403);
         $data=$request->validate(['is_active'=>['required','boolean']]);
         if($data['is_active'] && $recurrence->next_run_at->isPast()) {
+            if($request->expectsJson()){
+                return response()->json(['message'=>'Set a future next-run date before resuming this schedule.',
+                    'errors'=>['next_run_at'=>['Set a future next-run date before resuming this schedule.']]],422);
+            }
             return back()->withErrors(['next_run_at'=>'Set a future next-run date before resuming this schedule.']);
         }
         $recurrence->update(['is_active'=>(bool)$data['is_active']]);
