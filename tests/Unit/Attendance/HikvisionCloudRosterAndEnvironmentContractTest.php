@@ -19,14 +19,14 @@ final class HikvisionCloudRosterAndEnvironmentContractTest extends TestCase
     public function test_corrupted_imported_device_credential_is_flagged_without_throwing(): void
     {
         $device = new \App\Models\AttendanceDevice();
-        $device->setRawAttributes(['password' => 'ciphertext-from-another-app-key']);
+        $device->setRawAttributes(['password' => 'ciphertext-from-another-app-key'], true);
         $method = new \ReflectionMethod(\App\Http\Controllers\AttendanceController::class, 'devicePasswordNeedsReentry');
         self::assertTrue($method->invoke(new \App\Http\Controllers\AttendanceController(), $device));
 
-        $device->setRawAttributes(['password' => \Illuminate\Support\Facades\Crypt::encryptString('valid-local-secret')]);
+        $device->setRawAttributes(['password' => \Illuminate\Support\Facades\Crypt::encryptString('valid-local-secret')], true);
         self::assertFalse($method->invoke(new \App\Http\Controllers\AttendanceController(), $device));
 
-        $device->setRawAttributes(['password' => null]);
+        $device->setRawAttributes(['password' => null], true);
         self::assertFalse($method->invoke(new \App\Http\Controllers\AttendanceController(), $device));
     }
 
