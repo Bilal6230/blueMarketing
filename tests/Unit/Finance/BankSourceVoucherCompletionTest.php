@@ -67,4 +67,33 @@ final class BankSourceVoucherCompletionTest extends TestCase
             }
         }
     }
+
+    public function test_voucher_status_uses_shared_heading_filter_not_a_separate_popup(): void
+    {
+        $shared = file_get_contents(__DIR__.'/../../../public/js/finance-voucher-heading-columns.js');
+        self::assertStringContainsString("9:'voucher_status'", $shared);
+        self::assertStringContainsString("10:'voucher_status'", $shared);
+
+        foreach ([
+            'online/intake.blade.php',
+            'cheque/intake.blade.php',
+        ] as $view) {
+            $template = file_get_contents(__DIR__.'/../../../resources/views/admin/finance/'.$view);
+            self::assertStringContainsString('<th>Voucher Status</th>', $template);
+            self::assertStringContainsString('data-column="voucher_status"', $template);
+            self::assertStringNotContainsString('bm-voucher-status-trigger', $template);
+            self::assertStringNotContainsString('bm-voucher-status-visible', $template);
+        }
+    }
+
+    public function test_voucher_status_sorting_uses_active_allocation_contract(): void
+    {
+        $service = file_get_contents(__DIR__.'/../../../app/Services/Finance/BankSourceVoucherCompletion.php');
+        self::assertStringContainsString('function orderByStatus(', $service);
+        self::assertStringContainsString('finance_bank_voucher_allocation_releases', $service);
+        foreach (['OnlineIntakeController.php', 'ChequeIntakeController.php'] as $controller) {
+            $source = file_get_contents(__DIR__.'/../../../app/Http/Controllers/Finance/'.$controller);
+            self::assertStringContainsString('->orderByStatus(', $source);
+        }
+    }
 }
