@@ -3,10 +3,9 @@
 /**
  * BlueMarketing standard Chart of Accounts.
  *
- * The six requested top-level categories are global. The client's complete
- * Main Head / Child Account PDF is not stored in this repository; do not
- * invent account names. Populate 'heads' from the approved list only.
- * Head definitions are shared; project links are in existing mapping tables.
+ * Exact rows transcribed from the client's one-page
+ * "Basic Chart Of Account.pdf": 6 categories, 29 heads, 12 children.
+ * Head definitions are shared; project links live in existing mapping tables.
  */
 return [
     // Names intentionally match the client's "Basic Chart Of Account.pdf".
@@ -61,7 +60,7 @@ return [
     // Existing ERP finance modules require these system accounts independently
     // of the client's PDF. They are deliberately NOT all assumed to be in it.
     'system_accounts' => [
-                ['head' => 'Labour', 'child' => 'Labour Party', 'category' => 'PURCHASES & DIRECT PROJECT COSTS'],
+        ['head' => 'Labour', 'child' => 'Labour Party', 'category' => 'PURCHASES & DIRECT PROJECT COSTS'],
         ['head' => 'Project Sale', 'child' => 'Deduction', 'category' => 'SALES & OTHER INCOME'],
         ['head' => 'Project Sale', 'child' => 'Resale Profit', 'category' => 'SALES & OTHER INCOME'],
         ['head' => 'Project Sale', 'child' => 'Party Profit', 'category' => 'SALES & OTHER INCOME'],
