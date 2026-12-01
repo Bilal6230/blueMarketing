@@ -82,10 +82,11 @@ const number=(id,min,max)=>{const el=get(id);const n=Number(el.value);if(!el.val
 function setup(){
  const custom=get('corSize').value==='custom';get('corCustom').hidden=!custom;
  const [w,h]=custom?[number('corWidth',100,500),number('corHeight',100,500)]:sizes[get('corSize').value];
- const top=number('corTop',0,100),right=number('corRight',0,100),bottom=number('corBottom',0,100),left=number('corLeft',0,100);
+ const factor=get('corUnit')?.value==='in'?25.4:1;
+ const top=number('corTop',0,100/factor)*factor,right=number('corRight',0,100/factor)*factor,bottom=number('corBottom',0,100/factor)*factor,left=number('corLeft',0,100/factor)*factor;
  const font=number('corFont',8,36),line=number('corLine',1,3);
  if(w-left-right<30||h-top-bottom<30)throw Error('Margins leave too little printable area.');
- return {w,h,top,right,bottom,left,font,line,margins:[top,right,bottom,left].map(x=>x+'mm').join(' ')};
+ return {size:get('corSize').value,w,h,top,right,bottom,left,font,line,serial:!!get('corSerial')?.checked,date:!!get('corDate')?.checked,qr:!!get('corQr')?.checked,margins:[top,right,bottom,left].map(x=>x+'mm').join(' ')};
 }
 function refresh(){
  try{
@@ -108,5 +109,5 @@ get('corPreview').onclick=()=>{
 get('corClosePreview').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>{frame.removeAttribute('srcdoc');});
 get('corFontStatus').textContent='Urdu uses installed Nastaleeq fonts; verify PDF on this device.';
-status.textContent='Ready';refresh();count();
+root.corLayout=setup;root.corRefresh=refresh;status.textContent='Ready';refresh();count();
 })();
