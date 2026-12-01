@@ -75,7 +75,7 @@ final class DefaultChartOfAccountsService
                     ]);
                 }
 
-                foreach (array_unique($definition['children'] ?? ($definition['child'] ? [$definition['child']] : [])) as $childName) {
+                foreach (array_unique($definition['children'] ?? []) as $childName) {
                     $childName = trim((string) $childName);
                     if ($childName === '') continue; // PDF blank means no child.
                     $childCode = $this->defaultCode('child', $childName);
