@@ -140,7 +140,7 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
        <th><input type="text" class="form-control form-control-sm" data-column="party" placeholder="Filter" aria-label="Filter sender or receiver" maxlength="150"></th>
        <th><input type="text" class="form-control form-control-sm" data-column="purpose" placeholder="Filter" aria-label="Filter purpose" maxlength="150"></th>
        <th><input type="number" class="form-control form-control-sm" data-column="amount" placeholder="Amount" aria-label="Filter exact amount" min="0" step="0.01"></th>
-       <th><select class="form-control form-control-sm online-native-column-select" data-column="status" aria-label="Filter status"><option value="">All</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option></select></th><th></th>
+       <th><select class="form-control form-control-sm online-native-column-select" data-column="status" aria-label="Filter status"><option value="">All</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option></select></th><th><select class="form-control form-control-sm online-native-column-select" data-column="voucher_status" aria-label="Filter voucher status"><option value="">All Voucher Statuses</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="completed">Completed</option></select></th>
        <th></th><th></th>
       </tr>
      </thead>
