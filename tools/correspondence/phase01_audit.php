@@ -48,8 +48,34 @@ foreach ($bookings as $b) {
         $receipts = [];
         $links = DB::table('booking_vouchers')->where('booking_id',$b->id)->where('voucher_series','PPR')->get();
         $ids = $links->pluck('customer_ledger_id')->filter()->all();
-        if (DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','>=',$b->booking_date)->whereNotIn('id',$ids)->exists())
+        $unlinked = DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)
+            ->where('transaction_type','PPR')->where('is_active',1)
+            ->whereDate('date','>=',substr((string)$b->booking_date,0,10))->whereNotIn('id',$ids)->get();
+        if ($unlinked->isNotEmpty()) {
+            foreach ($unlinked as $receipt) {
+                $owners = DB::table('bookings')->where('project_id',$project)->where('plot_id',$b->plot_id)
+                    ->where('customer_id',$receipt->customer_id)->whereDate('booking_date','<=',$receipt->date)->pluck('id')->all();
+                $existing = DB::table('booking_vouchers')->where('customer_ledger_id',$receipt->id)
+                    ->get(['id','booking_id','project_id','plot_id','voucher_series']);
+                $physical = DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
+                    ->where('l.customer_ledger_id',$receipt->id)->get(['l.id','l.type','l.is_active','l.amount_in','l.amount_out','a.project_id','a.plot_id','a.customer_id']);
+                $typed = array_keys($groups[$receipt->id] ?? []);
+                $reason = $existing->isNotEmpty() ? 'EXISTING_LINK_REVIEW' :
+                    ((int)$receipt->customer_id !== (int)$b->customer_id ? 'OWNER_MISMATCH' :
+                    (count($owners)!==1 || (int)($owners[0]??0)!==(int)$b->id ? 'AMBIGUOUS_BOOKING_HISTORY' :
+                    ($physical->isEmpty() && !$typed ? 'NO_POSTING_EVIDENCE' : 'LEGACY_LINK_CANDIDATE')));
+                echo "PPR EVIDENCE ".json_encode(['booking_id'=>$b->id,'receipt_id'=>$receipt->id,
+                    'reason'=>$reason,'amount'=>(string)$receipt->amount_out,'date'=>$receipt->date,
+                    'payment_type'=>$receipt->payment_type,'approved'=>$receipt->is_approve,
+                    'passing_status'=>$receipt->passing_status,'bank_posted'=>!empty($receipt->bank_post_at),
+                    'candidate_booking_ids'=>$owners,'existing_links'=>$existing,'physical_legs'=>$physical->map(fn($leg)=>[
+                        'id'=>$leg->id,'type'=>$leg->type,'active'=>$leg->is_active,'debit'=>$leg->amount_in,'credit'=>$leg->amount_out,
+                        'project_match'=>(int)$leg->project_id===$project,'plot_match'=>(int)$leg->plot_id===(int)$b->plot_id,
+                        'customer_match'=>(int)$leg->customer_id===(int)$b->customer_id]),
+                    'typed_batches'=>$typed])."\n";
+            }
             throw new DomainException('UNATTRIBUTED_PPR');
+        }
         foreach ($links as $link) {
             $r = DB::table('customer_ledger')->where('id',$link->customer_ledger_id)->first();
             if (!$r || (int)$r->project_id !== $project || (int)$r->plot_id !== (int)$b->plot_id || (int)$r->customer_id !== (int)$b->customer_id || $r->transaction_type !== 'PPR')
