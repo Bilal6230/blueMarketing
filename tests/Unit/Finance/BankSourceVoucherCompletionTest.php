@@ -43,4 +43,28 @@ final class BankSourceVoucherCompletionTest extends TestCase
             self::assertStringContainsString($method, $source);
         }
     }
+
+    public function test_both_registers_filter_voucher_status_before_paginating(): void
+    {
+        $source = file_get_contents(__DIR__.'/../../../app/Services/Finance/BankSourceVoucherCompletion.php');
+        foreach (["'pending'", "'partial'", "'completed'", 'whereIn($idColumn', 'whereNotExists'] as $fragment) {
+            self::assertStringContainsString($fragment, $source);
+        }
+
+        foreach ([
+            ['OnlineIntakeController.php', 'online/intake.blade.php', 'column_voucher_status'],
+            ['ChequeIntakeController.php', 'cheque/intake.blade.php', 'voucher_status'],
+        ] as [$controller, $view, $field]) {
+            $backend = file_get_contents(__DIR__.'/../../../app/Http/Controllers/Finance/'.$controller);
+            $template = file_get_contents(__DIR__.'/../../../resources/views/admin/finance/'.$view);
+
+            self::assertStringContainsString("'".$field."'", $backend);
+            self::assertStringContainsString('->filterByStatus(', $backend);
+            self::assertLessThan(strpos($backend, '->paginate('), strpos($backend, '->filterByStatus('));
+            self::assertStringContainsString('data-column="voucher_status"', $template);
+            foreach (['pending', 'partial', 'completed'] as $status) {
+                self::assertStringContainsString('<option value="'.$status.'">', $template);
+            }
+        }
+    }
 }
