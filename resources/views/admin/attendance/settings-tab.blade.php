@@ -806,11 +806,24 @@ $(function(){
     function cloudEndpoint(kind){
         return $workspace.attr('data-push-'+kind+'-url').replace('987654321',encodeURIComponent(selectedId));
     }
+    function cloudTab(tab){
+        $('#as-cloud-push-modal [data-cloud-tab]').each(function(){
+            $(this).toggleClass('active',$(this).attr('data-cloud-tab')===tab)
+              .attr('aria-selected',$(this).attr('data-cloud-tab')===tab?'true':'false');
+        });
+        $('#as-cloud-push-modal [data-cloud-pane]').each(function(){
+            $(this).toggleClass('d-none',$(this).attr('data-cloud-pane')!==tab);
+        });
+    }
+    $('#as-cloud-push-modal').on('click','[data-cloud-tab]',function(){
+        cloudTab($(this).attr('data-cloud-tab'));
+    });
     $('#as-cloud-push').on('click',function(){
         if(!selectedId)return;
         $('#as-cloud-push-device-name').text($mapSelect.find('option:selected').text());
         $('#as-cloud-push-credentials,#as-cloud-push-samples,#as-cloud-attendance-preview').addClass('d-none');
-        $('#as-cloud-attendance-status').text('Preview received events to inspect eligible staff punches.');
+        $('#as-cloud-attendance-status').text('');
+        cloudTab('attendance');
         $('#as-cloud-push-modal').modal('show');
         $('#as-cloud-push-check').trigger('click');
     });
@@ -838,17 +851,21 @@ $(function(){
                 $('#as-cloud-protocol').val(data.protocol);
                 $('#as-cloud-path').val(url.pathname);
                 $('#as-cloud-push-credentials').removeClass('d-none');
-                $('#as-cloud-push-status').text('Registered · Awaiting first machine event');
+                $('#as-cloud-connection').removeClass('badge-secondary badge-success').addClass('badge-info').text('Registered');
+                $('#as-cloud-push-status').text('URL generated');
             }).fail(function(xhr){$('#as-cloud-push-status').text(errorMessage(xhr));});
     });
     $('#as-cloud-push-check').on('click',function(){
         if(!selectedId)return;
         $('#as-cloud-push-status').text('Checking...');
         $.getJSON(cloudEndpoint('status')).done(function(data){
-            $('#as-cloud-push-status').text((data.registered?'Registered':'Not registered')+
-              ' · '+data.received_count+' unique payload(s) received'+
-              (data.last_seen_at?' · Last seen '+data.last_seen_at:' · No events received yet')+
-              (data.last_content_type?' · Format '+data.last_content_type+' ('+data.last_payload_bytes+' bytes)':''));
+            var connected=!!data.last_seen_at;
+            $('#as-cloud-connection').removeClass('badge-success badge-info badge-secondary')
+                .addClass(connected?'badge-success':data.registered?'badge-info':'badge-secondary')
+                .text(connected?'Receiving':data.registered?'Registered':'Not configured');
+            $('#as-cloud-received').text((data.received_count||0)+' events');
+            $('#as-cloud-last-seen').text(connected?'Last received '+data.last_seen_at:'');
+            $('#as-cloud-push-status').text(connected?'Receiving events':data.registered?'Registered, no events yet':'Not configured');
             var $body=$('#as-cloud-push-sample-rows').empty(), samples=data.recent_samples||[];
             $('#as-cloud-push-samples').toggleClass('d-none',!samples.length);
             samples.forEach(function(item){
@@ -875,7 +892,7 @@ $(function(){
     function refreshCloudAttendance(){
         if(!selectedId)return;
         $('#as-cloud-preview').prop('disabled',true);
-        $('#as-cloud-attendance-status').text('Inspecting stored events...');
+        $('#as-cloud-attendance-status').text('Loading...');
         return $.getJSON(cloudAttendanceUrl('preview')).done(function(data){
             var p=data.preview||{}, $rows=$('#as-cloud-attendance-rows').empty();
             $('#as-cloud-attendance-preview').removeClass('d-none');
@@ -894,14 +911,14 @@ $(function(){
                 }
                 $('<tr>').append(
                     $('<td>').text(item.time||'—'),$('<td>').text(item.device_user_id||'—'),
-                    $('<td>').text(item.code||'—'),$('<td>').text(item.attendance_status||'—'),
+                    $('<td>').text(item.code||'—'),
                     $('<td>').text(item.mapping||'—'),$action
                 ).appendTo($rows);
             });
-            if(!(p.recent||[]).length)$rows.append($('<tr>').append($('<td>',{colspan:6,'class':'text-center text-muted'}).text('No recognized mapped punch events in this scan.')));
+            if(!(p.recent||[]).length)$rows.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted'}).text('No recognized mapped punch events in this scan.')));
             $('#as-cloud-import-history').prop('disabled',!(p.mapped>0)||!!p.capped);
             $('#as-cloud-auto-import').prop('checked',!!data.auto_import).prop('disabled',!(p.mapped>0)&&!data.auto_import);
-            $('#as-cloud-attendance-status').text((p.mapped||0)+' mapped events eligible for review. Import is manual until auto-import is enabled.');
+            $('#as-cloud-attendance-status').text('');
         }).fail(function(xhr){
             $('#as-cloud-attendance-status').text(errorMessage(xhr));
         }).always(function(){$('#as-cloud-preview').prop('disabled',false);});
@@ -917,7 +934,7 @@ $(function(){
     $('#as-cloud-import-history').on('click',function(){
         if(!selectedId||!window.confirm('Import verified mapped cloud events into employee attendance? Existing manual punches will not be overwritten.'))return;
         var $button=$(this).prop('disabled',true);
-        $('#as-cloud-attendance-status').text('Importing verified attendance history...');
+        $('#as-cloud-attendance-status').text('Importing...');
         $.ajax({url:cloudAttendanceUrl('backfill'),type:'POST',
             data:{_token:$deviceForm.find('[name=_token]').val(),confirm:1},
             headers:{Accept:'application/json'},dataType:'json'})
