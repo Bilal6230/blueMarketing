@@ -11,7 +11,7 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
 .online-heading h4{font-size:var(--bm-font-lg);font-weight:700;color:#087a38}
 .online-filter,.online-table{border:1px solid var(--online-border);border-top:3px solid var(--online-green);border-radius:12px;background:white;padding:12px;margin-bottom:9px}
 .online-filter{flex-shrink:0}
-.online-live-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex-shrink:0;margin-bottom:9px}
+.online-live-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;flex-shrink:0;margin-bottom:9px}
 .online-live-summary .online-kpi{min-width:0;background:#fff;border:1px solid var(--online-border);border-left:3px solid var(--bm-success);border-radius:8px;padding:6px 10px}
 .online-live-summary .online-kpi-title{display:block;font-size:12px;color:#536271;font-weight:700}
 .online-live-summary .online-kpi-value{display:block;font-size:15px;color:#174b31;font-weight:700;overflow-wrap:anywhere}
@@ -71,6 +71,17 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
 .swal2-container{z-index:20000!important}
 @media(max-width:1199px){.online-filter-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.online-filter-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.online-live-summary .online-kpi-voucher-incomplete.is-incomplete{background:#fff0f0;border-color:#ec9999;border-left-color:#cf2737}
+.online-live-summary .online-kpi-voucher-incomplete.is-incomplete .online-kpi-value{color:#a31e2b}
+.online-live-summary .online-kpi-voucher-incomplete.is-complete{background:#e8f7ed;border-color:#93d4a6;border-left-color:#18854b}
+.online-live-summary .online-kpi-voucher-incomplete.is-complete .online-kpi-value{color:#12663b}
+.bm-bank-voucher-status{display:inline-block;min-width:76px;text-align:center;padding:4px 7px;border-radius:6px;font-size:12px;font-weight:750}
+.bm-bank-voucher-pending{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.bm-bank-voucher-partial{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+.bm-bank-voucher-completed{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.bm-bank-voucher-not_ready{background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0}
+@media(max-width:1100px){.online-live-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <div class="content-wrapper bm-ui online-register-page">
  <div class="container-fluid px-2 pt-2">
@@ -104,7 +115,8 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
    <div class="online-kpi"><span class="online-kpi-title">Filtered Transactions</span><span class="online-kpi-value" id="online-kpi-total">—</span><span class="online-kpi-count" id="online-kpi-total-count">Loading...</span></div>
    <div class="online-kpi"><span class="online-kpi-title">Confirmed</span><span class="online-kpi-value" id="online-kpi-confirmed">—</span><span class="online-kpi-count" id="online-kpi-confirmed-count">Loading...</span></div>
    <div class="online-kpi"><span class="online-kpi-title">Pending</span><span class="online-kpi-value" id="online-kpi-pending">—</span><span class="online-kpi-count" id="online-kpi-pending-count">Loading...</span></div>
-   <div class="online-kpi"><span class="online-kpi-title">Receipt IN / Payment OUT</span><span class="online-kpi-value" id="online-kpi-direction">—</span><span class="online-kpi-count" id="online-kpi-direction-count">Loading...</span></div>
+   <div class="online-kpi online-kpi-voucher-incomplete is-incomplete" id="online-kpi-voucher-box" title="Verified sources with incomplete active voucher allocations"><span class="online-kpi-title">Partial / Pending</span><span class="online-kpi-value" id="online-kpi-voucher-incomplete">—</span><span class="online-kpi-count" id="online-kpi-voucher-incomplete-count">Loading...</span></div>
+    <div class="online-kpi"><span class="online-kpi-title">Receipt IN / Payment OUT</span><span class="online-kpi-value" id="online-kpi-direction">—</span><span class="online-kpi-count" id="online-kpi-direction-count">Loading...</span></div>
   </div>
   <div class="online-table bm-card">
    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">
@@ -114,7 +126,7 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
    <div class="table-responsive">
     <table class="table bm-table table-bordered table-hover table-sm">
      <thead>
-      <tr><th>#</th><th>Date</th><th>Transaction Ref</th><th>Type</th><th>Sending Bank</th><th>Receiving Bank</th><th>Sender / Receiver</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Proof</th><th>Actions</th></tr>
+      <tr><th>#</th><th>Date</th><th>Transaction Ref</th><th>Type</th><th>Sending Bank</th><th>Receiving Bank</th><th>Sender / Receiver</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th>Proof</th><th>Actions</th></tr>
       <tr class="online-column-filters">
        <th></th>
        <th><input type="date" class="form-control form-control-sm" data-column="transaction_date" aria-label="Filter by transaction date"></th>
@@ -125,11 +137,11 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
        <th><input type="text" class="form-control form-control-sm" data-column="party" placeholder="Filter" aria-label="Filter sender or receiver" maxlength="150"></th>
        <th><input type="text" class="form-control form-control-sm" data-column="purpose" placeholder="Filter" aria-label="Filter purpose" maxlength="150"></th>
        <th><input type="number" class="form-control form-control-sm" data-column="amount" placeholder="Amount" aria-label="Filter exact amount" min="0" step="0.01"></th>
-       <th><select class="form-control form-control-sm online-native-column-select" data-column="status" aria-label="Filter status"><option value="">All</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option></select></th>
+       <th><select class="form-control form-control-sm online-native-column-select" data-column="status" aria-label="Filter status"><option value="">All</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option></select></th><th></th>
        <th></th><th></th>
       </tr>
      </thead>
-     <tbody id="online-rows"><tr><td colspan="12" class="text-muted text-center">Loading transactions...</td></tr></tbody>
+     <tbody id="online-rows"><tr><td colspan="13" class="text-muted text-center">Loading transactions...</td></tr></tbody>
     </table>
    </div>
    <div class="d-flex justify-content-between align-items-center mt-2"><small class="text-muted" id="online-count">Loading...</small><div id="online-pages" class="btn-group btn-group-sm"></div></div>
@@ -385,6 +397,11 @@ $(function(){
    $('<span>').addClass('online-badge online-'+x.status).text(x.status||'pending').appendTo($statusCell);
   }
   $statusCell.appendTo($r);
+  var voucherStatus=String(x.voucher_status||'not_ready');
+  $('<td>').append($('<span>').addClass('bm-bank-voucher-status bm-bank-voucher-'+voucherStatus)
+    .text(voucherStatus==='not_ready'?'—':voucherStatus.charAt(0).toUpperCase()+voucherStatus.slice(1))
+    .attr('title',voucherStatus==='not_ready'?'Bank source not verified':'Voucher allocation: '+voucherStatus))
+    .appendTo($r);
   var $proof=$('<td>');
   if(@json(auth()->user()->can('finance online print')) && x.has_proof && x.proof_url)$('<a>').attr({href:x.proof_url,target:'_blank',rel:'noopener'}).text('Download').addClass('btn btn-outline-primary btn-sm').appendTo($proof);
   else $proof.addClass('text-muted').text('—');
@@ -454,11 +471,15 @@ $(function(){
   });
   $('#online-kpi-direction').text('IN '+money(summary.receipt_amount)+' / OUT '+money(summary.payment_amount));
   $('#online-kpi-direction-count').text('IN '+count(summary.receipt_count)+' · OUT '+count(summary.payment_count));
- }
+    var incomplete=Number(summary.voucher_incomplete_count||0);
+   $('#online-kpi-voucher-incomplete').text(incomplete.toLocaleString('en-PK'));
+   $('#online-kpi-voucher-incomplete-count').text('Pending '+Number(summary.voucher_pending_count||0)+' · Partial '+Number(summary.voucher_partial_count||0));
+   $('#online-kpi-voucher-box').toggleClass('is-incomplete',incomplete>0).toggleClass('is-complete',incomplete===0);
+}
  function load(page){
   var seq=++sequence;
   if(request)request.abort();
-  $.blueTableSkeleton.show($rows,{rows:10,columns:12,tone:'credit'});
+  $.blueTableSkeleton.show($rows,{rows:10,columns:13,tone:'credit'});
   $('#online-count').text('Loading records...');$('#online-pages').empty();
   $('#online-live-summary .online-kpi-count').text('Updating...');
   request=$.ajax({url:@json(route('finance.online.data')),dataType:'json',data:filters(page)})
@@ -469,13 +490,13 @@ $(function(){
     $.blueActionMenu.close();
     $rows.empty();
     $.each(data.data||[],function(i,x){$rows.append(renderRow(x,(data.current_page-1)*data.per_page+i+1));});
-    if(!(data.data||[]).length)$rows.append($('<tr>').append($('<td colspan="12" class="text-center text-muted py-4">').text('No matching online transactions.')));
+    if(!(data.data||[]).length)$rows.append($('<tr>').append($('<td colspan="13" class="text-center text-muted py-4">').text('No matching online transactions.')));
     $.blueActionMenu.enhance($rows.find('> tr > td.blue-actions-cell'));
     pageLinks(data);
    }).fail(function(xhr,status){
     if(status==='abort'||seq!==sequence)return;
     $.blueTableSkeleton.clear($rows);
-    $rows.empty().append($('<tr>').append($('<td colspan="12" class="text-danger text-center py-4">').text('Unable to load online transactions.')));
+    $rows.empty().append($('<tr>').append($('<td colspan="13" class="text-danger text-center py-4">').text('Unable to load online transactions.')));
     $('#online-count').text('Could not load records.');
     showOnlineSummary(null);
     toast('Online register could not be loaded.',true);
