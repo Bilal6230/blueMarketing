@@ -19,12 +19,15 @@
         </li>
         <li class="nav-item bm-project-nav-name">
             @if($navbarIsSuperadmin && Auth::user()->can('can project shift'))
-                <select id="actionDropdown" class="form-control bm-project-nav-select"
-                    aria-label="Switch selected project" title="Switch project">
-                    @foreach (getProjects() as $v)
-                        <option value="{{ $v->id }}" @selected((int) getSelectedTown() === (int) $v->id)>{{ $v->project }}</option>
-                    @endforeach
-                </select>
+                <span class="bm-project-switcher">
+                    <select id="actionDropdown" class="form-control bm-project-nav-select"
+                        aria-label="Switch selected project" title="Switch project">
+                        @foreach (getProjects() as $v)
+                            <option value="{{ $v->id }}" @selected((int) getSelectedTown() === (int) $v->id)>{{ $v->project }}</option>
+                        @endforeach
+                    </select>
+                    <span class="bm-project-switcher-arrow" aria-hidden="true"><i class="fas fa-chevron-down"></i></span>
+                </span>
             @else
                 <span class="bm-project-nav-text" title="{{ $navbarProjectName }}">{{ $navbarProjectName }}</span>
             @endif
