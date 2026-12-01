@@ -23,7 +23,7 @@
       @if($canManage)
       <select class="form-control bm-task-toolbar-hidden" name="employee_id" aria-label="Filter employee">
         <option value="">All employees</option>
-        @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name }}</option>@endforeach
+        @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name ?: $employee->employee_code }} ({{ $employee->employee_code }})</option>@endforeach
       </select>@endif
       <input class="form-control bm-task-toolbar-hidden" type="date" name="from_date" value="{{ request('from_date') }}" title="Due from" aria-label="Due date from">
       <input class="form-control bm-task-toolbar-hidden" type="date" name="to_date" value="{{ request('to_date') }}" title="Due until" aria-label="Due date to">
@@ -45,24 +45,24 @@
           @if($task->completion_note)<span class="bm-task-muted text-danger">{{ \Illuminate\Support\Str::limit($task->completion_note,100) }}</span>@endif
           <span class="d-none" data-field="title">{{ $task->title }}</span>
           <span class="d-none" data-field="description">{{ $task->description }}</span>
-          <span class="d-none" data-field="assigned_to">{{ $task->assigned_to }}</span>
+          <span class="d-none" data-field="employee_profile_id">{{ $task->employee_profile_id }}</span>
           <span class="d-none" data-field="priority">{{ $task->priority }}</span>
           <span class="d-none" data-field="start_date">{{ $task->start_date?->format('Y-m-d') }}</span>
           <span class="d-none" data-field="due_date">{{ $task->due_date?->format('Y-m-d') }}</span>
         </td>
-        <td data-task-col="employee">{{ $task->assignee?->name ?? '—' }}</td>
+        <td data-task-col="employee">{{ $task->staffAssignee?->displayName() ?? $task->assignee?->name ?? '—' }}</td>
         <td data-task-col="priority"><span class="bm-task-tag">{{ ucfirst($task->priority) }}</span></td>
         <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $task->status }}">{{ ucwords(str_replace('_',' ',$task->status)) }}</span></td>
         <td data-task-col="start">{{ $task->start_date?->format('d M Y') ?? '—' }}</td>
         <td data-task-col="due" class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
         <td data-task-col="created">{{ $task->creator?->name ?? '—' }}</td>
         <td data-task-col="actions">
-          @if($canUpdate || ($task->assigned_to===auth()->id()) || $canDelete)
+          @if($canUpdate || (($task->assigned_to===auth()->id() || $task->staffAssignee?->user_id===auth()->id())) || $canDelete)
           <div class="dropdown bm-task-row-menu">
             <button type="button" class="bm-task-action" title="Task actions" data-toggle="dropdown" aria-expanded="false"><i class="fas fa-plus"></i></button>
             <div class="dropdown-menu dropdown-menu-right bm-task-row-dropdown">
               @if($canUpdate)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
-              @if($canUpdate || $task->assigned_to===auth()->id())<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
+              @if($canUpdate || ($task->assigned_to===auth()->id() || $task->staffAssignee?->user_id===auth()->id()))<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
               @if($canDelete)
               <form action="{{ route('employee-tasks.destroy',$task) }}" method="POST">@csrf @method('DELETE')
                 <button type="button" class="dropdown-item text-danger" data-task-archive><i class="fas fa-trash-alt mr-2"></i> Archive task</button>
@@ -90,8 +90,8 @@
     <div class="modal-body">
       <div class="bm-task-error" role="alert"></div>
       <div class="row" data-editor-section="create edit">
-        <div class="form-group col-md-6"><label>Employee *</label><select class="form-control" name="assigned_to" required>
-          <option value="">Select employee</option>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach
+        <div class="form-group col-md-6"><label>Employee *</label><select class="form-control" name="employee_profile_id" required>
+          <option value="">Select employee</option>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name ?: $employee->employee_code }} ({{ $employee->employee_code }})</option>@endforeach
         </select></div>
         <div class="form-group col-md-6"><label>Title *</label><input class="form-control" name="title" required maxlength="255"></div>
         <div class="form-group col-md-4"><label>Priority</label><select class="form-control" name="priority">
