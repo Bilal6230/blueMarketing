@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmployeeTask;
+use App\Models\EmployeeProfile;
 use App\Models\EmployeeTaskRecurrence;
 use Illuminate\Support\Facades\DB;
 use Carbon\CarbonImmutable;
@@ -24,8 +25,11 @@ class EmployeeTaskController extends Controller
     }
     private function scope()
     {
-        $q = EmployeeTask::with(['assignee:id,name','creator:id,name'])->where('project_id', (int) getSelectedTown());
-        return $this->manager() ? $q : $q->where('assigned_to', auth()->id());
+        $q = EmployeeTask::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id','creator:id,name'])->where('project_id', (int) getSelectedTown());
+        return $this->manager() ? $q : $q->where(function ($query) {
+            $query->where('assigned_to', auth()->id())
+                ->orWhereHas('staffAssignee',fn ($staff) => $staff->where('user_id',auth()->id()));
+        });
     }
     public function index(Request $request)
     {
@@ -41,7 +45,7 @@ class EmployeeTaskController extends Controller
         if (($data['status'] ?? null) === 'overdue') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date','<',now());
         elseif (($data['status'] ?? null) === 'due_today') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date',now());
         elseif (!empty($data['status'])) $q->where('status',$data['status']);
-        if ($this->manager() && !empty($data['employee_id'])) $q->where('assigned_to',$data['employee_id']);
+        if ($this->manager() && !empty($data['employee_id'])) $q->where('employee_profile_id',$data['employee_id']);
         if(!empty($data['priority'])) $q->where('priority',$data['priority']);
         if (!empty($data['search'])) {
             $keyword = $data['search'];
@@ -53,7 +57,8 @@ class EmployeeTaskController extends Controller
         $sort=$data['sort']??'id';
         $direction=$data['direction']??'desc';
         return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->orderBy($sort,$direction)->paginate($data['per_page'] ?? 25)->withQueryString(),
-            'employees'=>User::where('project_id',getSelectedTown())->where('status_id',1)->orderBy('name')->get(['id','name']),
+            'employees'=>EmployeeProfile::where('project_id',getSelectedTown())->where('is_active',true)
+                ->orderBy('name')->get(['id','name','employee_code','user_id']),
             'canManage'=>$this->manager(),
             'canCreate'=>$this->canTask('create'),
             'canUpdate'=>$this->canTask('update'),
@@ -70,6 +75,9 @@ class EmployeeTaskController extends Controller
             'next_run_at'=>['required','date','after:now'],
             'repeat_ends_at'=>['nullable','date','after_or_equal:next_run_at'],
         ]):[];
+        $staff=EmployeeProfile::query()->where('project_id',(int)getSelectedTown())
+            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=$staff->user_id;
         $data['project_id']=(int)getSelectedTown();
         $data['created_by']=auth()->id();
         $task=DB::transaction(function () use ($data,$repeat,$repeatData) {
@@ -81,6 +89,7 @@ class EmployeeTaskController extends Controller
                 $dueDays=max(0,min(365,(int)$start->diffInDays($due,false)));
                 EmployeeTaskRecurrence::create([
                     'project_id'=>$task->project_id,'assigned_to'=>$task->assigned_to,
+                    'employee_profile_id'=>$task->employee_profile_id,
                     'created_by'=>$task->created_by,'title'=>$task->title,
                     'description'=>$task->description,'priority'=>$task->priority,
                     'repeat_every'=>$repeatData['repeat_every'],'repeat_unit'=>$repeatData['repeat_unit'],
@@ -97,7 +106,12 @@ class EmployeeTaskController extends Controller
     public function update(Request $request, EmployeeTask $employeeTask)
     {
         abort_unless($this->canTask('update') && $employeeTask->project_id==(int)getSelectedTown(),403);
-        $oldAssignee=$employeeTask->assigned_to; $employeeTask->update($this->validated($request));
+        $oldAssignee=$employeeTask->assigned_to;
+        $data=$this->validated($request);
+        $staff=EmployeeProfile::query()->where('project_id',(int)getSelectedTown())
+            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=$staff->user_id;
+        $employeeTask->update($data);
         $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
         return $request->expectsJson()
             ? response()->json(['success'=>true,'message'=>'Task updated successfully.'])
@@ -105,7 +119,8 @@ class EmployeeTaskController extends Controller
     }
     public function status(Request $request, EmployeeTask $employeeTask)
     {
-        abort_unless($employeeTask->project_id==(int)getSelectedTown() && ($this->canTask('update') || ($this->canTask('read') && $employeeTask->assigned_to===auth()->id())),403);
+        abort_unless($employeeTask->project_id==(int)getSelectedTown() && ($this->canTask('update') || ($this->canTask('read') && ($employeeTask->assigned_to===auth()->id()
+            || $employeeTask->staffAssignee?->user_id===auth()->id()))),403);
         $allowed=$this->canTask('update')?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'];
         $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>[Rule::requiredIf($request->input('status')==='rework'),'nullable','string','max:2000']]);
         $previousStatus = $employeeTask->status;
@@ -124,7 +139,7 @@ class EmployeeTaskController extends Controller
             if ($employeeTask->creator) $recipients->push($employeeTask->creator);
             $recipients->unique('id')->each(fn($user)=>
                 $this->notify($user,$employeeTask,$message,'task.completed'));
-            if ($employeeTask->assigned_to!==auth()->id()
+            if ($employeeTask->assigned_to && $employeeTask->assigned_to!==auth()->id()
                 && !$recipients->contains('id',$employeeTask->assigned_to))
                 $this->notify($employeeTask->assignee,$employeeTask,'Task marked completed.','task.completed');
         } elseif ($data['status']==='completed') {
@@ -154,7 +169,7 @@ class EmployeeTaskController extends Controller
     }
     private function validated(Request $request): array
     {
-        return $request->validate(['assigned_to'=>['required','integer',Rule::exists('users','id')->where(fn($q)=>$q->where('project_id',(int)getSelectedTown())->where('status_id',1))],'title'=>['required','string','max:255'],
+        return $request->validate(['employee_profile_id'=>['required','integer',Rule::exists('employee_profiles','id')->where(fn($q)=>$q->where('project_id',(int)getSelectedTown())->where('is_active',true))],'title'=>['required','string','max:255'],
             'description'=>['nullable','string','max:5000'],'priority'=>['required','in:low,medium,high,urgent'],
             'status'=>['required','in:new,pending,in_progress,completed,rework,cancelled'],'start_date'=>['nullable','date'],
             'due_date'=>['nullable','date','after_or_equal:start_date']]);
