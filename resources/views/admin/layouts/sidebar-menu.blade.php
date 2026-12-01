@@ -130,4 +130,8 @@
 @can('read employee task')<li class="nav-item"><a href="{{ route('employee-tasks.index') }}" class="nav-link {{ request()->routeIs('employee-tasks.*')?'active':'' }}"><i class="nav-icon fas fa-tasks"></i><p>Employee Task Management</p></a></li>@endcan
 @can('read attendance')<li class="nav-item"><a href="{{ route('attendance.index') }}" class="nav-link {{ request()->routeIs('attendance.*','employee-attendance.*','employee-payroll.*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>Employee Attendance</p></a></li><li class="nav-item"><a href="{{ route('employee-attendance.index') }}" class="nav-link {{ request()->routeIs('employee-attendance.*')?'active':'' }}"><i class="nav-icon fas fa-clipboard-check"></i><p>Attendance Review</p></a></li>@endcan
 
+@if(app()->environment('local','testing') && auth()->user()->can('update setting'))
+<li class="nav-item {{ request()->routeIs('correspondence.*')?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-envelope-open-text"></i><p>Correspondence<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview"><li class="nav-item"><a href="{{ route('correspondence.prototype') }}" class="nav-link {{ request()->routeIs('correspondence.prototype')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Letterhead Editor</p></a></li></ul></li>
+@endif
+
 <li class="nav-header"></li><li class="nav-item"><a href="#" class="nav-link bg-danger" data-toggle="modal" data-target="#modal-logout" data-backdrop="static" data-keyboard="false"><i class="fas fa-sign-out-alt nav-icon"></i><p>Sign Out</p></a></li>
