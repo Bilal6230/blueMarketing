@@ -19,14 +19,22 @@
         </li>
         <li class="nav-item bm-project-nav-name">
             @if($navbarIsSuperadmin && Auth::user()->can('can project shift'))
+                @php
+                    $navbarSwitchProjects = getProjects();
+                    $navbarSelectedProject = collect($navbarSwitchProjects)->firstWhere('id', getSelectedTown());
+                @endphp
                 <span class="bm-project-switcher">
-                    <select id="actionDropdown" class="form-control bm-project-nav-select"
-                        aria-label="Switch selected project" title="Switch project">
-                        @foreach (getProjects() as $v)
-                            <option value="{{ $v->id }}" @selected((int) getSelectedTown() === (int) $v->id)>{{ $v->project }}</option>
-                        @endforeach
-                    </select>
-                    <span class="bm-project-switcher-arrow" aria-hidden="true"><i class="fas fa-chevron-down"></i></span>
+                    <span class="bm-project-nav-text bm-project-switcher-title"
+                        title="{{ $navbarSelectedProject->project ?? $navbarProjectName }}">{{ $navbarSelectedProject->project ?? $navbarProjectName }}</span>
+                    <span class="bm-project-switcher-control">
+                        <span class="bm-project-switcher-arrow" aria-hidden="true"><i class="fas fa-chevron-down"></i></span>
+                        <select id="actionDropdown" class="bm-project-nav-select"
+                            aria-label="Switch selected project" title="Switch project">
+                            @foreach ($navbarSwitchProjects as $v)
+                                <option value="{{ $v->id }}" @selected((int) getSelectedTown() === (int) $v->id)>{{ $v->project }}</option>
+                            @endforeach
+                        </select>
+                    </span>
                 </span>
             @else
                 <span class="bm-project-nav-text" title="{{ $navbarProjectName }}">{{ $navbarProjectName }}</span>
