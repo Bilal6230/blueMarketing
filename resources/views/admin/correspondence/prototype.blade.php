@@ -2,21 +2,22 @@
 @section('title','Letterhead Editor')
 @push('style')
 <link rel="stylesheet" href="{{ asset('template/admin/plugins/summernote/summernote-lite.min.css') }}">
-<link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=3">
 @endpush
 @section('content')
-<div class="content-wrapper bm-correspondence-workspace" id="bmCorrespondence">
+<div class="content-wrapper bm-correspondence-workspace" id="bmCorrespondence" data-template-url="{{ route('correspondence.templates.index') }}" data-csrf="{{ csrf_token() }}">
     <div class="bm-correspondence-heading">
         <div><h1>Letterhead Editor</h1><span>Compose official letters and notices in Urdu or English.</span></div>
         <div class="bm-correspondence-actions">
-            <span class="bm-correspondence-state">Sample · Not saved</span>
-            <button type="button" class="btn btn-outline-primary" id="corReset"><i class="fas fa-redo mr-1"></i> Reset sample</button>
+            <span class="bm-correspondence-state">Draft · Not issued</span>
+            <button type="button" class="btn btn-outline-primary" id="corManage">Templates</button><button type="button" class="btn btn-outline-primary" id="corSaveTemplate">Save as template</button><button type="button" class="btn btn-outline-primary" id="corReset"><i class="fas fa-redo mr-1"></i> Reset sample</button>
             <button type="button" class="btn btn-primary" id="corPreview" disabled><i class="fas fa-print mr-1"></i> Print preview</button>
         </div>
     </div>
     <div class="bm-correspondence-grid">
         <section class="card bm-card bm-correspondence-editor-card">
             <div class="bm-correspondence-card-title"><strong><i class="fas fa-edit mr-2"></i> Document</strong><span id="corEditorState" role="status">Loading editor…</span></div>
+            <div class="cor-tags"><label for="corTag">Dynamic variables</label><select id="corTag" class="form-control form-control-sm"><option value="">Choose variable</option>@foreach(\App\Services\Correspondence\TemplateContent::TAGS as $tag)<option value="{{ $tag }}">{{ $tag }}</option>@endforeach</select><button type="button" class="btn btn-sm btn-outline-primary" id="corInsertTag">Insert</button><button type="button" class="btn btn-sm btn-outline-primary" id="corSamplePreview">Sample preview</button></div>
             <div class="bm-correspondence-editor-scroll">
                 <div id="corEditor"><p><strong>Reference:</strong> SYS-2026-0001 — sample only</p>
                     <p dir="rtl" lang="ur" style="font-family:Jameel Noori Nastaleeq;font-size:24px;line-height:2">محترم جناب، آپ کو مطلع کیا جاتا ہے کہ بقایا جات کی ادائیگی مقررہ تاریخ تک کر دیں۔</p>
@@ -57,6 +58,22 @@
             </div>
         </aside>
     </div>
+    <dialog id="corTemplateDialog" class="cor-template-dialog">
+        <div class="bm-correspondence-dialog-header"><strong>Template Manager</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corTemplateDialog">Close</button></div>
+        <div class="cor-template-tools"><input id="corSearch" class="form-control" placeholder="Search name or category"><button id="corNew" class="btn btn-primary" type="button">Add template</button><button id="corDefaults" class="btn btn-outline-primary" type="button">Install default notices</button></div>
+        <div class="cor-template-scroll"><table class="table table-striped table-bordered"><thead><tr><th>Name</th><th>Category</th><th>Language</th><th>Actions</th></tr></thead><tbody id="corTemplateRows"></tbody></table></div>
+        <div class="cor-template-tools"><span id="corPageInfo"></span><button id="corPrev" type="button" class="btn btn-sm btn-outline-primary">Previous</button><button id="corNext" type="button" class="btn btn-sm btn-outline-primary">Next</button></div>
+    </dialog>
+    <dialog id="corSaveDialog" class="cor-template-dialog cor-save-dialog">
+        <form id="corTemplateForm">
+        <div class="bm-correspondence-dialog-header"><strong id="corSaveTitle">Save template</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corSaveDialog">Close</button></div>
+        <div class="p-3"><label for="corTemplateName">Template name</label><input id="corTemplateName" class="form-control mb-3" maxlength="150" required>
+        <label for="corCategory">Category (select or type new)</label><input id="corCategory" class="form-control mb-3" list="corCategories" maxlength="100" required><datalist id="corCategories">@foreach(['First Notice','Final Notice','Circular','Job Letter','Warning Notice','Experience Letter','Quotation','Billing Letter','Reminder','Office Order'] as $category)<option value="{{ $category }}">@endforeach</datalist>
+        <label for="corLanguage">Language</label><select id="corLanguage" class="form-control"><option value="ur">Urdu</option><option value="en">English</option><option value="mixed">Mixed</option></select></div>
+        <div class="cor-template-tools"><button type="submit" class="btn btn-primary" id="corCommitTemplate">Save</button></div>
+        </form>
+    </dialog>
+    <div id="corToast" role="status" aria-live="polite" hidden></div>
     <dialog id="corPrintDialog" class="bm-correspondence-dialog">
         <div class="bm-correspondence-dialog-header"><strong>Print preview</strong><button type="button" class="btn btn-sm btn-outline-secondary" id="corClosePreview">Close</button></div>
         <iframe id="corPrintFrame" title="Document print preview" sandbox="allow-scripts allow-modals"></iframe>
@@ -65,5 +82,6 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-editor.js') }}?v=2"></script>
+<script src="{{ asset('js/correspondence-editor.js') }}?v=3"></script>
+<script src="{{ asset('js/correspondence-templates.js') }}?v=1"></script>
 @endpush
