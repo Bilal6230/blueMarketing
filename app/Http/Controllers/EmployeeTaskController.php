@@ -74,14 +74,14 @@ class EmployeeTaskController extends Controller
             }
             return $task;
         });
-        $this->notify($task->assignee,$task,'A new task was assigned to you.');
+        $this->notify($task->assignee,$task,'A new task was assigned to you.','task.assigned');
         return back()->with('success',$repeat?'Task created and repeat schedule enabled.':'Task created successfully.');
     }
     public function update(Request $request, EmployeeTask $employeeTask)
     {
         abort_unless($this->canTask('update') && $employeeTask->project_id==(int)getSelectedTown(),403);
         $oldAssignee=$employeeTask->assigned_to; $employeeTask->update($this->validated($request));
-        $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.');
+        $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
         return back()->with('success','Task updated successfully.');
     }
     public function status(Request $request, EmployeeTask $employeeTask)
@@ -95,9 +95,9 @@ class EmployeeTaskController extends Controller
             // The task's creator/administrator needs a completion alert even
             // when the operator who marks it complete can manage tasks.
             $this->notify($employeeTask->creator,$employeeTask,
-                auth()->user()->name.' completed the assigned task.');
+                auth()->user()->name.' completed the assigned task.','task.completed');
             if ($employeeTask->assigned_to!==auth()->id())
-                $this->notify($employeeTask->assignee,$employeeTask,'Task marked completed.');
+                $this->notify($employeeTask->assignee,$employeeTask,'Task marked completed.','task.completed');
         } elseif ($this->canTask('update')) {
             $this->notify($employeeTask->assignee,$employeeTask,'Task status changed to '.$statusText.'.');
         } else {
@@ -125,8 +125,8 @@ class EmployeeTaskController extends Controller
             'status'=>['required','in:new,pending,in_progress,completed,rework,cancelled'],'start_date'=>['nullable','date'],
             'due_date'=>['nullable','date','after_or_equal:start_date']]);
     }
-    private function notify(?User $user, EmployeeTask $task, string $message): void
+    private function notify(?User $user, EmployeeTask $task, string $message, string $type = 'task.updated'): void
     {
-        if ($user && $user->id!==auth()->id()) $user->notify(new EmployeeTaskNotification($task,$message));
+        if ($user && $user->id!==auth()->id()) $user->notify(new EmployeeTaskNotification($task,$message,$type));
     }
 }
