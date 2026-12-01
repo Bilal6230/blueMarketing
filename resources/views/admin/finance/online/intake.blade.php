@@ -82,6 +82,9 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
 .bm-bank-voucher-completed{background:#dcfce7;color:#166534;border:1px solid #86efac}
 .bm-bank-voucher-not_ready{background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0}
 @media(max-width:1100px){.online-live-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:850px){.online-live-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.online-live-summary{grid-template-columns:1fr}}
+
 </style>
 <div class="content-wrapper bm-ui online-register-page">
  <div class="container-fluid px-2 pt-2">
