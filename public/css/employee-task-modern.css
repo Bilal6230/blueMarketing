@@ -105,3 +105,18 @@
  .bm-task-content .bm-task-heading h2{font-size:18px!important}
  .bm-task-content .bm-task-toolbar{padding:8px;gap:5px}
 }
+
+/* Row actions match the single-plus voucher action pattern. */
+.bm-task-content .bm-task-row-menu{display:inline-block}
+.bm-task-content .bm-task-row-dropdown{
+ min-width:170px;padding:5px;border:1px solid var(--task-border);
+ border-radius:9px;box-shadow:0 9px 24px #263c5b29;z-index:1070
+}
+.bm-task-content .bm-task-row-dropdown .dropdown-item{
+ background:transparent;border:0;display:block;width:100%;
+ text-align:left;white-space:nowrap;border-radius:5px;
+ padding:9px 11px;font-weight:650;font-size:12px;color:#2a4865
+}
+.bm-task-content .bm-task-row-dropdown .dropdown-item:hover{background:var(--task-soft)}
+.bm-task-content .bm-task-row-dropdown .dropdown-item.text-danger{color:#b33240}
+.bm-task-content .bm-task-row-dropdown form{margin:0}
