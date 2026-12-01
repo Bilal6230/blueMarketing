@@ -15,7 +15,9 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        // $schedule->command('inspire')->hourly();
+        // Run by the server's standard * * * * * php artisan schedule:run cron.
+        // withoutOverlapping prevents a slow run from launching duplicate jobs.
+        $schedule->command('tasks:generate-recurring')->everyMinute()->withoutOverlapping(5);
     }
 
     /**
