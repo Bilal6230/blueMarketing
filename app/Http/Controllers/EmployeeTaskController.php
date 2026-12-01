@@ -48,7 +48,7 @@ class EmployeeTaskController extends Controller
             $q->where(fn($builder) => $builder->where('title','like','%'.$keyword.'%')
                 ->orWhere('description','like','%'.$keyword.'%'));
         }
-        if (!empty($data['from_date'])) $q->whereDate('due_date','>=',$data['from_date']);
+        if (!empty($data['from_date'])) $q->whereDate('start_date','>=',$data['from_date']);
         if (!empty($data['to_date'])) $q->whereDate('due_date','<=',$data['to_date']);
         $sort=$data['sort']??'id';
         $direction=$data['direction']??'desc';
