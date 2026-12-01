@@ -1,0 +1,24 @@
+(() => {
+'use strict';
+const root=document.getElementById('bmCorrespondence');if(!root||!root.corLayout)return;
+const e=id=>document.getElementById(id), select=e('corProfile'), dialog=e('corProfileDialog'), pdfDialog=e('corPdfDialog');
+let profiles=[],editing=null,unit='mm',busy=false;
+function toast(message,error=false){const t=e('corToast');t.textContent=message;t.classList.toggle('cor-error',error);t.hidden=false;setTimeout(()=>t.hidden=true,6000);}
+async function api(url,method='GET',data){const r=await fetch(url,{method,credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':root.dataset.csrf},...(data?{body:JSON.stringify(data)}:{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(Object.values(j.errors||{}).flat()[0]||j.message||'Request failed');return j;}
+async function load(id=''){profiles=await api(root.dataset.profileUrl);select.replaceChildren(new Option('Custom / unsaved',''));for(const p of profiles)select.add(new Option(p.name,p.id));select.value=id;buttons();}
+function buttons(){e('corProfileUpdate').disabled=e('corProfileDelete').disabled=!select.value;}
+function apply(s){e('corSize').value=s.size;e('corWidth').value=s.w;e('corHeight').value=s.h;for(const k of ['Top','Right','Bottom','Left'])e('cor'+k).value=Number((s[k.toLowerCase()]/(unit==='in'?25.4:1)).toFixed(4));e('corFont').value=s.font;e('corLine').value=s.line;for(const k of ['Serial','Date','Qr'])e('cor'+k).checked=!!s[k.toLowerCase()];root.corRefresh();}
+select.onchange=()=>{buttons();const p=profiles.find(x=>String(x.id)===select.value);if(p)apply(p.layout);};
+e('corUnit').onchange=()=>{const next=e('corUnit').value;for(const k of ['Top','Right','Bottom','Left']){const f=e('cor'+k);f.value=Number((Number(f.value)*(unit==='in'?25.4:1)/(next==='in'?25.4:1)).toFixed(4));f.max=100/(next==='in'?25.4:1);f.step='any';}unit=next;root.corRefresh();};
+function openProfile(update){try{root.corLayout();editing=update?profiles.find(x=>String(x.id)===select.value):null;e('corProfileName').value=editing?.name||'';e('corProfileTitle').textContent=editing?'Update letterhead':'Save letterhead';dialog.showModal();}catch(err){toast(err.message,true);}}
+e('corProfileSave').onclick=()=>openProfile(false);e('corProfileUpdate').onclick=()=>openProfile(true);
+e('corProfileForm').onsubmit=async ev=>{ev.preventDefault();if(busy)return;busy=true;const b=ev.target.querySelector('[type=submit]');b.disabled=true;try{const p=await api(root.dataset.profileUrl+(editing?'/'+editing.id:''),editing?'PUT':'POST',{name:e('corProfileName').value,layout:root.corLayout()});await load(String(p.id));dialog.close();toast('Letterhead saved.');}catch(err){toast(err.message,true);}finally{busy=false;b.disabled=false;}};
+e('corProfileDelete').onclick=async()=>{if(!select.value||!confirm('Archive this profile? Saved PDFs are unchanged.'))return;try{await api(root.dataset.profileUrl+'/'+select.value,'DELETE');await load();toast('Profile archived.');}catch(err){toast(err.message,true);}};
+function payload(copies=1,test=false){return {layout:root.corLayout(),body_html:window.jQuery('#corEditor').summernote('code')||'<p>Sample</p>',copies,test};}
+async function preview(test){try{const r=await api(root.dataset.printPreviewUrl,'POST',payload(1,test));const html=r.html.replace('</body>','<div class="cor-print-action"><button id="print">Print / Save PDF</button></div><style>.cor-print-action{position:fixed;top:0;right:0;padding:8px;background:white}@media print{.cor-print-action{display:none}}@media screen{body{padding:24px}}</style><script>document.getElementById("print").onclick=()=>window.print();<\/script></body>').replace("img-src data:","img-src data:; script-src &apos;unsafe-inline&apos;");e('corPrintFrame').srcdoc=html;e('corPrintDialog').showModal();}catch(err){toast(err.message,true);}}
+e('corPreview').onclick=()=>preview(false);e('corTestPrint').onclick=()=>preview(true);
+function openPdf(copies){e('corCopies').value=copies;e('corPdfStatus').textContent='Synthetic sample recipients only. No official documents issued.';e('corPdfLink').hidden=true;pdfDialog.showModal();}
+e('corGeneratePdf').onclick=()=>openPdf(1);e('corBulkPdf').onclick=()=>openPdf(100);
+e('corRunPdf').onclick=async()=>{if(busy)return;busy=true;e('corRunPdf').disabled=true;e('corPdfLink').hidden=true;e('corPdfStatus').textContent='Generating PDF…';try{const r=await api(root.dataset.printUrl,'POST',payload(Number(e('corCopies').value)));e('corPdfStatus').textContent='Saved snapshot '+r.id+' · SHA-256 '+r.sha256;e('corPdfLink').href=r.url;e('corPdfLink').hidden=false;}catch(err){e('corPdfStatus').textContent=err.message;}finally{busy=false;e('corRunPdf').disabled=false;}};
+load().catch(err=>toast(err.message,true));
+})();
