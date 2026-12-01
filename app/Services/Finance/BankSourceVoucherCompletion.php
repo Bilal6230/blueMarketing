@@ -71,6 +71,52 @@ final class BankSourceVoucherCompletion
         return $statuses;
     }
 
+    /**
+     * Filter across the full verified source set BEFORE aggregation/pagination.
+     * Reuses the same active-allocation semantics as forRows and the KPI.
+     */
+    public function filterByStatus(
+        Builder $query,
+        int $projectId,
+        string $method,
+        string $selected,
+        string $statusColumn,
+        string $amountColumn,
+        string $idColumn
+    ): void {
+        if (!in_array($selected, ['pending', 'partial', 'completed'], true)) {
+            throw new \InvalidArgumentException('Invalid voucher completion filter.');
+        }
+
+        $query->where($statusColumn, $method === 'online' ? 'confirmed' : 'cleared');
+        $sourceRows = (clone $query)->selectRaw(
+            $idColumn.' as source_id, '.$amountColumn.' as source_amount'
+        );
+        $subquery = DB::query()->fromSub($sourceRows, 'voucher_sources');
+        if (Schema::hasTable('finance_bank_voucher_allocations')) {
+            $subquery->leftJoinSub(
+                $this->activeAllocations($projectId, $method),
+                'voucher_totals',
+                'voucher_totals.source_id',
+                '=',
+                'voucher_sources.source_id'
+            );
+            $allocated = 'COALESCE(voucher_totals.allocated_total, 0)';
+        } else {
+            $allocated = '0';
+        }
+
+        if ($selected === 'pending') {
+            $subquery->whereRaw($allocated.' <= 0');
+        } elseif ($selected === 'partial') {
+            $subquery->whereRaw($allocated.' > 0 AND '.$allocated.' < voucher_sources.source_amount');
+        } else {
+            $subquery->whereRaw($allocated.' >= voucher_sources.source_amount');
+        }
+
+        $query->whereIn($idColumn, $subquery->select('voucher_sources.source_id'));
+    }
+
     public function incompleteSummary(
         Builder $filtered,
         int $projectId,
