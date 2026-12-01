@@ -66,6 +66,22 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString('URLSearchParams(window.location.search)', $stock);
     }
 
+    public function test_definition_accordion_is_single_open_and_marks_current_page_active(): void
+    {
+        $navigation = file_get_contents(public_path('js/bm-capsule-navigation.js'));
+        $css = file_get_contents(public_path('css/bm-capsule-navigation.css'));
+        $layout = file_get_contents(resource_path('views/admin/layouts/master.blade.php'));
+        self::assertStringContainsString('function definitionAccordion(list)', $navigation);
+        self::assertStringContainsString("menu.title === 'Definition'", $navigation);
+        self::assertStringContainsString("g.items.hidden = !open", $navigation);
+        self::assertStringContainsString("g.button.setAttribute('aria-expanded', String(open))", $navigation);
+        self::assertStringContainsString("activeLink.link.setAttribute('aria-current', 'page')", $navigation);
+        self::assertStringContainsString("url.search === current.search", $navigation);
+        self::assertStringContainsString('.bm-definition-links[hidden]{display:none!important}', $css);
+        self::assertStringContainsString('bm-capsule-navigation.css', $layout);
+        self::assertStringContainsString('bm-capsule-navigation.js', $layout);
+    }
+
     public function test_task_assignment_and_completion_notifications_are_typed(): void
     {
         $notification = file_get_contents(app_path('Notifications/EmployeeTaskNotification.php'));
