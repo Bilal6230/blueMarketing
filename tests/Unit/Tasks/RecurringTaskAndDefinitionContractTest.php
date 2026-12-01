@@ -40,7 +40,94 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         $tasks = file_get_contents(app_path('Http/Controllers/EmployeeTaskController.php'));
         $routes = file_get_contents(base_path('routes/web.php'));
         $view = file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
-        self::assertStringContainsString("where('project_id',$project)", $controller);
+        self::assertStringContainsString("where('project_id',".', $controller);
+        self::assertStringContainsString('getSelectedTown()', $controller);
+        self::assertStringContainsString("Rule::in(['days','weeks','months'])", $controller);
+        self::assertStringContainsString("repeat_enabled", $tasks);
+        self::assertStringContainsString("DB::transaction(", $tasks);
+        self::assertStringContainsString('employee-task-recurrences.index', $routes);
+        self::assertStringContainsString("permission:update employee task", $routes);
+        self::assertStringContainsString('Pause', $view);
+        self::assertStringContainsString('Resume', $view);
+        self::assertStringContainsString('Due within', $view);
+    }
+
+    public function test_definition_navigation_has_client_categories_and_deep_links(): void
+    {
+        $menu = file_get_contents(resource_path('views/admin/layouts/sidebar-menu.blade.php'));
+        $labour = file_get_contents(resource_path('views/admin/labours/index.blade.php'));
+        $stock = file_get_contents(resource_path('views/admin/stocks/index.blade.php'));
+        foreach (['PROJECTS','PLOTS &amp; INVENTORY','ACCOUNTS','VOUCHER','LABOUR',
+            'MATERIAL &amp; SUPPLY','ATTENDANCE','TASK MANAGEMENT'] as $label) {
+            self::assertStringContainsString($label, $menu);
+        }
+        self::assertStringContainsString('Task Name &amp; Repeat Setting', $menu);
+        self::assertStringContainsString('route(\'labours.index\',[\'definition\'=>\'sites\'])', $menu);
+        self::assertStringContainsString('route(\'stocks.index\',[\'definition\'=>\'items\'])', $menu);
+        self::assertStringContainsString('URLSearchParams(window.location.search)', $labour);
+        self::assertStringContainsString('URLSearchParams(window.location.search)', $stock);
+        self::assertStringContainsString("@can('read labour')", $menu);
+    }
+
+    public function test_task_notification_has_stable_mobile_friendly_metadata(): void
+    {
+        $notification = file_get_contents(app_path('Notifications/EmployeeTaskNotification.php'));
+        $controller = file_get_contents(app_path('Http/Controllers/EmployeeTaskController.php'));
+        self::assertStringContainsString("'type'=>".', $notification);
+        self::assertStringContainsString("'channel'=>'tasks'", $notification);
+        self::assertStringContainsString("'task.completed'", $controller);
+        self::assertStringContainsString("'task.assigned'", $controller);
+        self::assertStringContainsString('EmployeeTaskNotification', $controller);
+    }
+}
+."project)", $controller);
+        self::assertStringContainsString('getSelectedTown()', $controller);
+        self::assertStringContainsString("Rule::in(['days','weeks','months'])", $controller);
+        self::assertStringContainsString("repeat_enabled", $tasks);
+        self::assertStringContainsString("DB::transaction(", $tasks);
+        self::assertStringContainsString('employee-task-recurrences.index', $routes);
+        self::assertStringContainsString("permission:update employee task", $routes);
+        self::assertStringContainsString('Pause', $view);
+        self::assertStringContainsString('Resume', $view);
+        self::assertStringContainsString('Due within', $view);
+    }
+
+    public function test_definition_navigation_has_client_categories_and_deep_links(): void
+    {
+        $menu = file_get_contents(resource_path('views/admin/layouts/sidebar-menu.blade.php'));
+        $labour = file_get_contents(resource_path('views/admin/labours/index.blade.php'));
+        $stock = file_get_contents(resource_path('views/admin/stocks/index.blade.php'));
+        foreach (['PROJECTS','PLOTS &amp; INVENTORY','ACCOUNTS','VOUCHER','LABOUR',
+            'MATERIAL &amp; SUPPLY','ATTENDANCE','TASK MANAGEMENT'] as $label) {
+            self::assertStringContainsString($label, $menu);
+        }
+        self::assertStringContainsString('Task Name &amp; Repeat Setting', $menu);
+        self::assertStringContainsString('route(\'labours.index\',[\'definition\'=>\'sites\'])', $menu);
+        self::assertStringContainsString('route(\'stocks.index\',[\'definition\'=>\'items\'])', $menu);
+        self::assertStringContainsString('URLSearchParams(window.location.search)', $labour);
+        self::assertStringContainsString('URLSearchParams(window.location.search)', $stock);
+        self::assertStringContainsString("@can('read labour')", $menu);
+    }
+
+    public function test_task_notification_has_stable_mobile_friendly_metadata(): void
+    {
+        $notification = file_get_contents(app_path('Notifications/EmployeeTaskNotification.php'));
+        $controller = file_get_contents(app_path('Http/Controllers/EmployeeTaskController.php'));
+        self::assertStringContainsString("'type'=>$this->event", $notification);
+        self::assertStringContainsString("'channel'=>'tasks'", $notification);
+        self::assertStringContainsString("'task.completed'", $controller);
+        self::assertStringContainsString("'task.assigned'", $controller);
+        self::assertStringContainsString('EmployeeTaskNotification', $controller);
+    }
+}
+."this->event", $notification);
+        self::assertStringContainsString("'channel'=>'tasks'", $notification);
+        self::assertStringContainsString("'task.completed'", $controller);
+        self::assertStringContainsString("'task.assigned'", $controller);
+        self::assertStringContainsString('EmployeeTaskNotification', $controller);
+    }
+}
+."project)", $controller);
         self::assertStringContainsString('getSelectedTown()', $controller);
         self::assertStringContainsString("Rule::in(['days','weeks','months'])", $controller);
         self::assertStringContainsString("repeat_enabled", $tasks);
