@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmployeeTask;
+use App\Models\EmployeeTaskRecurrence;
+use Illuminate\Support\Facades\DB;
+use Carbon\CarbonImmutable;
 use App\Models\User;
 use App\Notifications\EmployeeTaskNotification;
 use Illuminate\Http\Request;
@@ -43,9 +46,36 @@ class EmployeeTaskController extends Controller
     public function store(Request $request)
     {
         abort_unless($this->canTask('create'),403);
-        $data=$this->validated($request); $data['project_id']=(int)getSelectedTown(); $data['created_by']=auth()->id();
-        $task=EmployeeTask::create($data); $this->notify($task->assignee,$task,'A new task was assigned to you.');
-        return back()->with('success','Task created successfully.');
+        $data=$this->validated($request);
+        $repeat=$request->boolean('repeat_enabled');
+        $repeatData=$repeat?$request->validate([
+            'repeat_every'=>['required','integer','between:1,365'],
+            'repeat_unit'=>['required',Rule::in(['days','weeks','months'])],
+            'next_run_at'=>['required','date','after:now'],
+            'repeat_ends_at'=>['nullable','date','after_or_equal:next_run_at'],
+        ]):[];
+        $data['project_id']=(int)getSelectedTown();
+        $data['created_by']=auth()->id();
+        $task=DB::transaction(function () use ($data,$repeat,$repeatData) {
+            $task=EmployeeTask::create($data);
+            if ($repeat) {
+                $first=CarbonImmutable::parse($repeatData['next_run_at'],'Asia/Karachi');
+                $start=$task->start_date?CarbonImmutable::parse($task->start_date):CarbonImmutable::today('Asia/Karachi');
+                $due=$task->due_date?CarbonImmutable::parse($task->due_date):$start;
+                $dueDays=max(0,min(365,(int)$start->diffInDays($due,false)));
+                EmployeeTaskRecurrence::create([
+                    'project_id'=>$task->project_id,'assigned_to'=>$task->assigned_to,
+                    'created_by'=>$task->created_by,'title'=>$task->title,
+                    'description'=>$task->description,'priority'=>$task->priority,
+                    'repeat_every'=>$repeatData['repeat_every'],'repeat_unit'=>$repeatData['repeat_unit'],
+                    'next_run_at'=>$first,'ends_at'=>$repeatData['repeat_ends_at']??null,
+                    'due_after_days'=>$dueDays,'is_active'=>true,
+                ]);
+            }
+            return $task;
+        });
+        $this->notify($task->assignee,$task,'A new task was assigned to you.');
+        return back()->with('success',$repeat?'Task created and repeat schedule enabled.':'Task created successfully.');
     }
     public function update(Request $request, EmployeeTask $employeeTask)
     {
