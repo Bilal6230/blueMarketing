@@ -17,6 +17,7 @@ with sync_playwright() as pw:
         page=browser.new_page(java_script_enabled=False)
         page.route("**/*",lambda route: route.abort())
         page.set_content(src.read_text(encoding="utf-8"),timeout=20000)
+        page.evaluate("document.fonts.ready")
         page.pdf(path=str(dst),prefer_css_page_size=True,print_background=True)
     finally:
         browser.close()
