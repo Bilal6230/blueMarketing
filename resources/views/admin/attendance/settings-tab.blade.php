@@ -134,7 +134,9 @@
                     @endforeach
                 </select>
             </label>
+            @unless(app()->environment('local'))
             <button type="button" class="btn btn-outline-primary btn-sm" id="as-cloud-push" disabled><i class="fas fa-cloud-upload-alt mr-1"></i> Cloud Push Setup</button>
+            @endunless
             <button type="button" class="btn btn-outline-success btn-sm" id="as-new-mapping" disabled><i class="fas fa-user-plus mr-1"></i> Map Employee</button>
             @if(app()->environment('local'))
                 <span class="as-diagnostics-label" title="Select device in Employee ID Mapping first">Local Device Diagnostics</span>
@@ -1000,6 +1002,9 @@ $(function(){
              notify(data.message||'Staff created and mapped.',false);
              loadCloudStaff();
              refreshCloudAttendance();
+             $.getJSON(deviceUrl(selectedId)).done(function(deviceData){
+                 if(deviceData.device)populateMappings(deviceData.device.mappings||[],selectedId);
+             });
           }).fail(function(xhr){
              $('#as-cloud-users-status').text(errorMessage(xhr));
              notify(errorMessage(xhr),true);
