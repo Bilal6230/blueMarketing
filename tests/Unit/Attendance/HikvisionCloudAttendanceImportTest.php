@@ -59,6 +59,9 @@ final class HikvisionCloudAttendanceImportTest extends TestCase
         $event['AccessControllerEvent']['minor'] = 75;
         unset($event['AccessControllerEvent']['employeeNoString']);
         self::assertSame('unrecognized_access_event', $importer->parse(json_encode($event))['classification']);
+        $event['AccessControllerEvent']['employeeNoString'] = '1003';
+        unset($event['AccessControllerEvent']['major']);
+        self::assertSame('unrecognized_access_event', $importer->parse(json_encode($event))['classification']);
     }
 
     public function test_import_switch_is_opt_in_and_existing_human_attendance_is_preserved_by_code(): void
