@@ -97,6 +97,88 @@
       });
       return list;
     }
+
+    // Definition master data is an accordion: one category open at a time.
+    // Build it from the *already authorized* Blade links, never from a
+    // hard-coded list that might expose pages to the wrong role.
+    function definitionAccordion(list) {
+      list.classList.add('bm-definition-accordion');
+      const nodes = Array.from(list.children);
+      const groups = [];
+      let group = null;
+      nodes.forEach(node => {
+        if (node.classList.contains('bm-definition-heading')) {
+          const container = document.createElement('li');
+          container.className = 'bm-definition-group';
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'bm-definition-toggle';
+          button.setAttribute('aria-expanded', 'false');
+          button.textContent = node.textContent.trim();
+          const chevron = document.createElement('i');
+          chevron.className = 'fas fa-chevron-down';
+          chevron.setAttribute('aria-hidden','true');
+          button.appendChild(chevron);
+          const items = document.createElement('ul');
+          items.className = 'nav nav-treeview bm-definition-links';
+          items.hidden = true;
+          const id = 'bm-definition-panel-' + groups.length;
+          items.id = id;
+          button.setAttribute('aria-controls', id);
+          container.append(button, items);
+          list.appendChild(container);
+          node.remove();
+          group = {container, button, items};
+          groups.push(group);
+        } else if (group) {
+          group.items.appendChild(node);
+        }
+      });
+      if (!groups.length) return;
+
+      // Distinguish deep links using query parameters first (e.g. bank
+      // accounts vs settings, site list vs labour), then path alone.
+      const current = new URL(location.href);
+      const matches = (link, strict) => {
+        if (!validHref(link.getAttribute('href'))) return false;
+        try {
+          const url = new URL(link.href, location.origin);
+          const samePath = url.origin === current.origin &&
+            url.pathname.replace(/\\/$/,'') === current.pathname.replace(/\\/$/,'');
+          if (!samePath) return false;
+          return strict ? url.search === current.search :
+            (!url.search && !current.search);
+        } catch (_) { return false; }
+      };
+      const links = groups.flatMap((g,i) =>
+        Array.from(g.items.querySelectorAll('a[href]')).map(link => ({link, i})));
+      let activeLink = links.find(x => matches(x.link, true));
+      // Route query variations that aren't explicit Definition destinations
+      // should not select a different link accidentally.
+      if (!activeLink && !current.search) {
+        activeLink = links.find(x => matches(x.link, false));
+      }
+
+      function select(index) {
+        groups.forEach((g,i) => {
+          const open = i === index;
+          g.items.hidden = !open;
+          g.container.classList.toggle('bm-definition-open', open);
+          g.button.setAttribute('aria-expanded', String(open));
+        });
+      }
+      groups.forEach((g,i) => g.button.addEventListener('click', () => {
+        select(g.items.hidden ? i : -1);
+      }));
+      if (activeLink) {
+        activeLink.link.classList.add('active');
+        activeLink.link.setAttribute('aria-current', 'page');
+        select(activeLink.i);
+      } else {
+        // Fresh Definition menu: show the first authorized category.
+        select(0);
+      }
+    }
     function firstLink(index) {
       // Resolve only a server-rendered, permission-authorized leaf URL.
       const template = cloneLinks(menus[index]);
@@ -120,7 +202,9 @@
       glyph.className = menu.icon;
       glyph.setAttribute('aria-hidden','true');
       symbol.appendChild(glyph);
-      pane.replaceChildren(cloneLinks(menu));
+      const links = cloneLinks(menu);
+      if (menu.title === 'Definition') definitionAccordion(links);
+      pane.replaceChildren(links);
       stateLabel.textContent = pinned === active ? 'Pinned' : 'Preview';
     }
     function open(index) {
