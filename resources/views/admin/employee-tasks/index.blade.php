@@ -143,5 +143,5 @@
   </form>
 </div></div></div>
 @endsection
-@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=1">@endpush
-@push('script')<script defer src="{{ asset('js/employee-task-modern.js') }}?v=1"></script>@endpush
+@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=2">@endpush
+@push('script')<script defer src="{{ asset('js/employee-task-modern.js') }}?v=2"></script>@endpush
