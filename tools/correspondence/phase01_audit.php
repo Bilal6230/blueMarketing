@@ -21,10 +21,19 @@ $today = now()->toDateString();
 echo "PROJECT $project DATE $today\n";
 echo "Charge types: ".json_encode(DB::table('charge_types')->get(['id','name']))."\n";
 echo "Roads (not confirmed blocks): ".json_encode(DB::table('plots as p')->join('roads as r','r.id','=','p.road_id')->where('p.project_id',$project)->where('p.sold',1)->whereNull('p.deleted_at')->groupBy('r.id','r.name')->selectRaw('r.id,r.name,count(*) as sold')->get())."\n";
+// MySQL ENUM('0','1') must be compared as strings, not numeric indexes.
+echo "Project booking states: ".json_encode(DB::table('bookings')->where('project_id',$project)
+    ->groupBy('status','cancel_status')->selectRaw('status,cancel_status,count(*) as total,sum(case when deleted_at is null then 1 else 0 end) as non_archived')->get())."\n";
+echo "Projects with bookings: ".json_encode(DB::table('bookings')->whereNull('deleted_at')->groupBy('project_id')->selectRaw('project_id,count(*) as total')->get())."\n";
 $bookings = DB::table('bookings as b')->join('plots as p','p.id','=','b.plot_id')
     ->where('b.project_id',$project)->where('p.project_id',$project)
-    ->where('b.cancel_status',0)->whereNull('b.deleted_at')->whereNull('p.deleted_at')
+    ->where('b.cancel_status','0')->where('b.status','active')->whereNull('b.deleted_at')->whereNull('p.deleted_at')
     ->where('p.sold',1)->orderBy('b.id')->limit($limit)->get(['b.*']);
+echo "Eligible sample bookings: ".$bookings->count()."\n";
+if ($bookings->isEmpty()) {
+    echo "NO_ELIGIBLE_BOOKINGS: check project, sold flag, booking state and archive status; no calculation verified.\n";
+    exit(2);
+}
 $lines = (new PostingGateway())->postingLines($project,null,$today);
 $groups = [];
 foreach ($lines as $line) {
@@ -33,7 +42,7 @@ foreach ($lines as $line) {
 $fail = 0; $pass = 0;
 foreach ($bookings as $b) {
     try {
-        if (DB::table('bookings')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('cancel_status',0)->whereNull('deleted_at')->count() !== 1)
+        if (DB::table('bookings')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('cancel_status','0')->where('status','active')->whereNull('deleted_at')->count() !== 1)
             throw new DomainException('AMBIGUOUS_CURRENT_OWNER');
         $schedule = DB::table('booking_details')->where('booking_id',$b->id)->whereNull('deleted_at')->get(['id','due_date','amount'])->map(fn($r)=>(array)$r)->all();
         $receipts = [];
