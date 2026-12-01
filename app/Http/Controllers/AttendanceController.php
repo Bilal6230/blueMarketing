@@ -129,7 +129,7 @@ class AttendanceController extends Controller
                 $keys = [];
                 $classification = 'unclassified';
                 try {
-                    $raw = \\Illuminate\\Support\\Facades\\Crypt::decryptString($receipt->encrypted_payload);
+                    $raw = \Illuminate\Support\Facades\Crypt::decryptString($receipt->encrypted_payload);
                     $decoded = json_decode($raw, true);
                     if (is_array($decoded)) {
                         $keys = array_slice(array_keys($decoded), 0, 20);
@@ -140,7 +140,7 @@ class AttendanceController extends Controller
                     } else {
                         $classification = 'text_event';
                     }
-                } catch (\\Throwable $e) {
+                } catch (\Throwable $e) {
                     $classification = 'unreadable';
                 }
                 // A strict allowlist ensures dynamic/untrusted event keys are
