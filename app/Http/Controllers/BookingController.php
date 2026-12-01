@@ -761,6 +761,9 @@ class BookingController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Please review file transfer details.', 'errors' => $validator->errors()], 422);
+            }
             return back()->withErrors($validator)->withInput();
         }
 
@@ -889,9 +892,15 @@ class BookingController extends Controller
                 'customer_id' => $request->customer_id ?? null,
                 'error' => $th->getMessage(),
             ]);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'File transfer could not be completed. The changes were not saved.'], 422);
+            }
             Alert::error('Notification', 'Something went wrong. Please try again.')->toToast()->toHtml();
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'File transfer completed successfully.']);
+        }
         return back();
     }
 
@@ -2299,6 +2308,9 @@ class BookingController extends Controller
         });
 
         // Redirect back with success message
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Payment schedule saved successfully.']);
+        }
         return redirect()->route('booking.plot.index')->with('success', 'Booking details created successfully.');
 
         // return back()->with('success', 'Booking details created successfully.');
