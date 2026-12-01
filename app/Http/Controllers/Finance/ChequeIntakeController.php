@@ -139,6 +139,11 @@ final class ChequeIntakeController extends Controller
                 $summary['exception_amount'] += $amount;
             }
         }
+        // Cleared sources with incomplete active voucher allocations only.
+        $voucherCompletion = app(\App\Services\Finance\BankSourceVoucherCompletion::class);
+        $summary = array_merge($summary, $voucherCompletion->incompleteSummary(
+            $query, $project, 'cheque', 'c.status', 'c.amount', 'c.id'
+        ));
         $sort = $filters['sort_column'] ?? 'id';
         $direction = $filters['sort_direction'] ?? 'desc';
         $query->orderBy('c.'.$sort, $direction);
@@ -166,8 +171,10 @@ final class ChequeIntakeController extends Controller
             $item->correction_pending=$pendingCorrections->has($item->id);
             $item->correction_request_id=$pendingCorrections->get($item->id);
         }
+        $voucherStatuses = $voucherCompletion->forRows($project, 'cheque', $items);
         foreach ($items as $item) {
             $item->linked_voucher_count = (int) ($linkedCounts->get($item->id) ?? 0);
+            $item->voucher_status = $voucherStatuses[$item->id] ?? 'not_ready';
         }
         return response()->json([
             'summary' => $summary,
