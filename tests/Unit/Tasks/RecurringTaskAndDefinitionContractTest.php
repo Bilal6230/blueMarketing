@@ -164,10 +164,29 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString('data-task-reset', $page);
         self::assertGreaterThan(strpos($page,'data-task-footer'),strpos($page,'data-task-reset'));
         self::assertGreaterThan(strpos($page,'name="due_after_days"'),strrpos($page,'name="description"'));
-        self::assertStringContainsString('body.bm-repeat-viewport{overflow:hidden!important}', $css);
-        self::assertStringContainsString('bm-repeat-page .bm-task-table-scroll', $css);
-        self::assertStringContainsString("document.body.classList.add('bm-repeat-viewport')", $script);
-        self::assertStringContainsString('fitRepeatPage()', $script);
+        self::assertStringContainsString('body.bm-task-viewport{overflow:hidden!important}', $css);
+        self::assertStringContainsString('bm-task-page .bm-task-table-scroll', $css);
+        self::assertStringContainsString("document.body.classList.add('bm-task-viewport')", $script);
+        self::assertStringContainsString('fitTaskPage()', $script);
+    }
+
+    public function test_employee_and_repeat_pages_share_footer_reset_search_alignment_and_card_scroll(): void
+    {
+        $css=file_get_contents(public_path('css/employee-task-modern.css'));
+        $js=file_get_contents(public_path('js/employee-task-modern.js'));
+        foreach (['index','recurrences'] as $pageName) {
+            $view=file_get_contents(resource_path('views/admin/employee-tasks/'.$pageName.'.blade.php'));
+            self::assertStringNotContainsString('data-task-column', $view);
+            self::assertStringContainsString('bm-task-search-right', $view);
+            self::assertGreaterThan(strpos($view,'data-task-footer'),strpos($view,'data-task-reset'));
+            self::assertStringContainsString('data-task-header-filter=', $view);
+            self::assertStringContainsString('data-task-add', $view);
+            self::assertStringContainsString('employee-task-modern.js', $view);
+        }
+        self::assertStringContainsString('body.bm-task-viewport{overflow:hidden!important}', $css);
+        self::assertStringContainsString('bm-task-page .bm-task-table-scroll', $css);
+        self::assertStringContainsString("document.body.classList.add('bm-task-viewport')", $js);
+        self::assertStringContainsString('fitTaskPage()', $js);
     }
 
     public function test_task_assignment_and_completion_notifications_are_typed(): void
