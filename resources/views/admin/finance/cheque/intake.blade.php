@@ -97,6 +97,16 @@
 @media(max-width:850px){.cheque-live-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.cheque-live-summary{grid-template-columns:1fr}}
 
+
+.cheque-register-page .bm-voucher-status-toolbar{display:inline-flex;align-items:center;gap:7px;margin-right:12px}
+.cheque-register-page .bm-voucher-status-toolbar label{font-size:12px;font-weight:700;margin:0;white-space:nowrap}
+.cheque-register-page select.bm-voucher-status-visible{display:inline-block!important;width:142px!important;min-width:130px;height:31px!important;background:#fff;cursor:pointer}
+.cheque-register-page .bm-voucher-status-heading{min-width:145px}
+.cheque-register-page .bm-voucher-status-trigger{border:1px solid #afd4bd;border-radius:5px;padding:3px 6px;margin-left:5px;background:#f1faf4;color:#168348;cursor:pointer}
+.cheque-register-page .bm-voucher-status-trigger:hover,.cheque-register-page .bm-voucher-status-trigger[aria-expanded="true"]{background:#d9f2e1}
+.bm-voucher-status-popup{position:fixed;z-index:12000;width:205px;background:white;border:1px solid #b9d7c7;box-shadow:0 9px 27px #17382a33;border-radius:8px;padding:12px}
+.bm-voucher-status-popup label{display:block;font-size:12px;font-weight:700;margin-bottom:7px}
+.bm-voucher-status-popup select{width:100%;height:34px;border:1px solid #aecdbd;border-radius:5px;background:white;font-size:12px}
 </style>
 <div class="content-wrapper bm-ui cheque-register-page">
     <div class="container-fluid px-2 pt-2">
@@ -138,12 +148,12 @@
         <div class="cheque-table-panel bm-card">
             <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap">
                 <div class="d-flex align-items-center"><strong class="mr-2">Show</strong><select id="cheque-per-page" class="js-tomselect form-select form-select-sm mr-2" style="width:80px"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select><span>entries</span></div>
-                <div><label class="mb-0" for="cheque-quick-search">Search: </label><input id="cheque-quick-search" class="form-control form-control-sm d-inline-block ml-1" style="width:190px" placeholder="Search cheques"></div>
+                <div class="bm-voucher-status-toolbar"><label for="cheque-voucher-status-visible">Voucher Status</label><select id="cheque-voucher-status-visible" class="form-control form-control-sm bm-voucher-status-visible" aria-label="Filter Voucher Status"><option value="">All</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="completed">Completed</option></select></div><div><label class="mb-0" for="cheque-quick-search">Search: </label><input id="cheque-quick-search" class="form-control form-control-sm d-inline-block ml-1" style="width:190px" placeholder="Search cheques"></div>
             </div>
             <div class="table-responsive">
                 <table class="table bm-table table-sm table-bordered table-hover" id="cheque-register-table">
                     <thead>
-                        <tr><th>#</th><th>Received Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th>Slip</th><th>Actions</th></tr>
+                        <tr><th>#</th><th>Received Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th class="bm-voucher-status-heading">Voucher Status <button type="button" id="cheque-voucher-status-trigger" class="bm-voucher-status-trigger" title="Filter Voucher Status" aria-label="Filter Voucher Status" aria-expanded="false"><i class="fas fa-filter"></i></button></th><th>Slip</th><th>Actions</th></tr>
                         <tr class="cheque-column-filters">
                             <th></th>
                             <th><input type="date" class="form-control form-control-sm" data-column="received_date" aria-label="Filter received date"></th>
@@ -602,7 +612,35 @@ $(function () {
         });
     }
     $('#cheque-add-btn').on('click',function(){resetForm();$('#bank-linked-correct-button').remove();$create.modal('show');});
-    $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
+    
+  (function(){
+    var $canonical=$('.cheque-column-filters [data-column="voucher_status"]');
+    var $visible=$('#cheque-voucher-status-visible');
+    var $trigger=$('#cheque-voucher-status-trigger');
+    var $popup=null;
+    $visible.on('change',function(){
+      $canonical.val(this.value).trigger('change');
+      if($popup)$popup.find('select').val(this.value);
+      $trigger.toggleClass('is-active',!!this.value);
+    });
+    function closePopup(){if($popup){$popup.remove();$popup=null;}$trigger.attr('aria-expanded','false');}
+    $trigger.on('click',function(event){
+      event.preventDefault();event.stopPropagation();
+      if($popup){closePopup();return;}
+      $popup=$('<div>',{'class':'bm-voucher-status-popup',role:'dialog','aria-label':'Filter Voucher Status'}).append($('<label>',{text:'Voucher Status'}));
+      var $select=$('<select>',{'aria-label':'Voucher Status options','class':'form-control form-control-sm'});
+      $.each([['','All'],['pending','Pending'],['partial','Partial'],['completed','Completed']],function(_,entry){$select.append($('<option>',{value:entry[0],text:entry[1]}));});
+      $select.val($visible.val()).on('change',function(){$visible.val(this.value).trigger('change');closePopup();});
+      $popup.append($select).appendTo('body');
+      var rect=$trigger[0].getBoundingClientRect();
+      $popup.css({top:Math.max(8,Math.min(rect.bottom+4,window.innerHeight-100))+'px',left:Math.max(8,Math.min(rect.left,window.innerWidth-214))+'px'});
+      $trigger.attr('aria-expanded','true');$select.trigger('focus');
+    });
+    $(document).on('mousedown.bmchequeVoucherFilter',function(e){if(!$(e.target).closest('.bm-voucher-status-popup,#cheque-voucher-status-trigger').length)closePopup();})
+      .on('keydown.bmchequeVoucherFilter',function(e){if(e.key==='Escape')closePopup();});
+    $canonical.on('change',function(){$visible.val(this.value);$trigger.toggleClass('is-active',!!this.value);});
+  })();
+$('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
     $('#cheque-reset').on('click',function(){
         $('#cheque-filter-form').trigger('reset');
         setTs($('#cheque-customer'),'');
@@ -611,6 +649,7 @@ $(function () {
         $('#cheque-link-filter').val('');
         $('#cheque-quick-search').val('');
         $('.cheque-column-filters [data-column]').val('');
+   $('#cheque-voucher-status-visible').val('');
         load(1);
     });
     $('#cheque-per-page').on('change',function(){load(1);});
