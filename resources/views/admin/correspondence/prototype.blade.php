@@ -5,13 +5,13 @@
 <link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=3">
 @endpush
 @section('content')
-<div class="content-wrapper bm-correspondence-workspace" id="bmCorrespondence" data-template-url="{{ route('correspondence.templates.index') }}" data-csrf="{{ csrf_token() }}">
+<div class="content-wrapper bm-correspondence-workspace" id="bmCorrespondence" data-template-url="{{ route('correspondence.templates.index') }}" data-csrf="{{ csrf_token() }}" data-profile-url="{{ route('correspondence.profiles.index') }}" data-print-url="{{ route('correspondence.print.generate') }}" data-print-preview-url="{{ route('correspondence.print.preview') }}">
     <div class="bm-correspondence-heading">
         <div><h1>Letterhead Editor</h1><span>Compose official letters and notices in Urdu or English.</span></div>
         <div class="bm-correspondence-actions">
             <span class="bm-correspondence-state">Draft · Not issued</span>
             <button type="button" class="btn btn-outline-primary" id="corManage">Templates</button><button type="button" class="btn btn-outline-primary" id="corSaveTemplate">Save as template</button><button type="button" class="btn btn-outline-primary" id="corReset"><i class="fas fa-redo mr-1"></i> New document</button>
-            <button type="button" class="btn btn-primary" id="corPreview" disabled><i class="fas fa-print mr-1"></i> Print preview</button>
+            <button type="button" class="btn btn-outline-primary" id="corTestPrint">Test print</button><button type="button" class="btn btn-outline-primary" id="corGeneratePdf">Generate PDF</button><button type="button" class="btn btn-outline-primary" id="corBulkPdf">Bulk test</button><button type="button" class="btn btn-primary" id="corPreview" disabled><i class="fas fa-print mr-1"></i> Print preview</button>
         </div>
     </div>
     <div class="bm-correspondence-grid">
@@ -30,6 +30,7 @@
         <aside class="card bm-card bm-correspondence-settings">
             <div class="bm-correspondence-card-title"><strong><i class="fas fa-sliders-h mr-2"></i> Page setup</strong></div>
             <div class="bm-correspondence-settings-scroll">
+                <label for="corProfile">Saved letterhead</label><select id="corProfile" class="form-control"><option value="">Custom / unsaved</option></select><div class="d-flex flex-wrap mt-2 mb-2" style="gap:5px"><button type="button" id="corProfileSave" class="btn btn-sm btn-outline-primary">Save new</button><button type="button" id="corProfileUpdate" class="btn btn-sm btn-outline-primary">Update</button><button type="button" id="corProfileDelete" class="btn btn-sm btn-outline-danger">Delete</button></div>
                 <label for="corSize">Paper size</label>
                 <select id="corSize" class="form-control"><option value="a4">A4 — 210 × 297 mm</option><option value="legal">Legal — 216 × 356 mm</option><option value="letter">Letter — 216 × 279 mm</option><option value="executive">Executive — 184 × 267 mm</option><option value="custom">Custom size</option></select>
                 <div id="corCustom" class="bm-correspondence-fields mt-2" hidden>
@@ -37,7 +38,7 @@
                     <div><label for="corHeight">Height (mm)</label><input class="form-control" id="corHeight" type="number" min="100" max="500" value="297"></div>
                 </div>
                 <div class="bm-correspondence-rule"></div>
-                <strong>Margins (mm)</strong><small class="d-block text-muted mb-2">Leave room for your pre-printed header and footer.</small>
+                <strong>Margins</strong> <select id="corUnit" aria-label="Margin unit"><option value="mm">mm</option><option value="in">inches</option></select><small class="d-block text-muted mb-2">Leave room for your pre-printed header and footer.</small>
                 <div class="bm-correspondence-fields">
                     @foreach(['Top'=>35,'Bottom'=>25,'Left'=>20,'Right'=>20] as $side=>$value)
                     <div><label for="cor{{ $side }}">{{ $side }}</label><input class="form-control" id="cor{{ $side }}" type="number" min="0" max="100" value="{{ $value }}"></div>
@@ -51,7 +52,7 @@
                 </div>
                 <small id="corFontStatus" class="d-block mt-3 text-muted"></small>
                 <div class="bm-correspondence-rule"></div>
-                <strong>Printable area</strong>
+                <strong>Print options</strong><div class="mt-2"><label><input type="checkbox" id="corSerial"> System serial</label> <label><input type="checkbox" id="corDate"> Date</label> <label><input type="checkbox" id="corQr"> QR code</label></div><small class="text-muted">Sample only, no official serial issued.</small><div class="bm-correspondence-rule"></div><strong>Printable area</strong>
                 <div class="bm-correspondence-paper-diagram" aria-hidden="true"><div id="corPaperDiagram"><div id="corPaperArea"></div></div></div>
                 <div id="corAreaText" class="text-center text-muted small"></div>
                 <div id="corSetupError" class="text-danger small mt-2" role="alert"></div>
@@ -73,6 +74,8 @@
         <div class="cor-template-tools"><button type="submit" class="btn btn-primary" id="corCommitTemplate">Save</button></div>
         </form>
     </dialog>
+    <dialog id="corProfileDialog" class="cor-template-dialog cor-save-dialog"><form id="corProfileForm"><div class="bm-correspondence-dialog-header"><strong id="corProfileTitle">Save letterhead</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corProfileDialog">Close</button></div><div class="p-3"><label for="corProfileName">Profile name</label><input id="corProfileName" class="form-control" maxlength="150" required></div><div class="cor-template-tools"><button class="btn btn-primary" type="submit">Save profile</button></div></form></dialog>
+    <dialog id="corPdfDialog" class="cor-template-dialog cor-save-dialog"><div class="bm-correspondence-dialog-header"><strong>PDF generation</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corPdfDialog">Close</button></div><div class="p-3"><label for="corCopies">Sample recipients (1–150)</label><input id="corCopies" class="form-control" type="number" min="1" max="150" value="100"><p id="corPdfStatus" class="mt-2" role="status"></p><button type="button" id="corRunPdf" class="btn btn-primary">Generate</button><a id="corPdfLink" class="btn btn-outline-primary" target="_blank" rel="noopener" hidden>Open saved PDF</a></div></dialog>
     <div id="corToast" role="status" aria-live="polite" hidden></div>
     <dialog id="corPrintDialog" class="bm-correspondence-dialog">
         <div class="bm-correspondence-dialog-header"><strong>Print preview</strong><button type="button" class="btn btn-sm btn-outline-secondary" id="corClosePreview">Close</button></div>
@@ -82,6 +85,7 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-editor.js') }}?v=3"></script>
+<script src="{{ asset('js/correspondence-editor.js') }}?v=4"></script>
 <script src="{{ asset('js/correspondence-templates.js') }}?v=2"></script>
+<script src="{{ asset('js/correspondence-print.js') }}?v=1"></script>
 @endpush
