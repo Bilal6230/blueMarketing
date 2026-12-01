@@ -56,6 +56,16 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         ]);
     })->middleware('permission:update setting')->name('correspondence.prototype.frame');
 
+    Route::prefix('correspondence/templates')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondenceTemplateController::class)->group(function () {
+        Route::get('/', 'index')->name('correspondence.templates.index');
+        Route::post('/', 'store')->name('correspondence.templates.store');
+        Route::post('defaults', 'defaults')->name('correspondence.templates.defaults');
+        Route::post('preview', 'preview')->name('correspondence.templates.preview');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::put('{id}', 'update')->whereNumber('id');
+        Route::delete('{id}', 'destroy')->whereNumber('id');
+    });
+
     // Every authenticated user may edit only their own basic profile. No
     // user-management permission, role assignment or project change involved.
     Route::get('my-profile', [\App\Http\Controllers\MyProfileController::class, 'edit'])->name('my-profile.edit');
