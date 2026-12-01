@@ -1133,6 +1133,9 @@
 
             // tab switching
             tabBtns.forEach((btn) => $(btn).on("click", () => setView(btn.dataset.view)));
+            // Definition shortcuts reuse the existing secured stock workspace.
+            const defView = new URLSearchParams(window.location.search).get('definition');
+            if (['items','parties'].includes(defView)) setView(defView);
         });
 
         // Print/JV demo buttons keep
