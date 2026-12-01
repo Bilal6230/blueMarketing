@@ -73,7 +73,7 @@ final class DefaultChartOfAccountsContractTest extends TestCase
         self::assertStringContainsString('defaultCode(', $source);
         self::assertStringContainsString("whereNull('plot_id')->whereNull('customer_id')", $source);
         self::assertStringNotContainsString("DB::table('ledgers')->insert", $source);
-        self::assertStringContainsString("if (!$mapped)", $source);
+        self::assertStringContainsString('if (!$mapped)', $source);
     }
 
     public function test_existing_project_backfill_supports_project_dry_run_and_safe_rerun(): void
