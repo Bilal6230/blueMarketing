@@ -58,6 +58,7 @@ document.addEventListener('DOMContentLoaded',function(){
  });
  function refresh(){applyPage(location.pathname+'?'+new URLSearchParams(new FormData(filters)).toString(),true);}
  if(filters){
+   filters.addEventListener('submit',e=>{e.preventDefault();refresh();});
    filters.addEventListener('change',refresh);
    const search=filters.querySelector('input[name=search]');
    if(search)search.addEventListener('input',debounce(refresh,320));
