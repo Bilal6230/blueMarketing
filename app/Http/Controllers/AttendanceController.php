@@ -121,14 +121,53 @@ class AttendanceController extends Controller
             ->where('attendance_device_id', $device->id)
             ->where('project_id', $this->projectId());
         $last = (clone $receipts)->orderByDesc('id')->first(['content_type', 'payload_bytes']);
+        // Only schema information is exposed: never send employee identifiers,
+        // names, times, raw payloads or encryption secrets to the browser.
+        $samples = (clone $receipts)->orderByDesc('id')->limit(5)
+            ->get(['id', 'content_type', 'payload_bytes', 'encrypted_payload', 'received_at'])
+            ->map(function ($receipt) {
+                $keys = [];
+                $classification = 'unclassified';
+                try {
+                    $raw = \\Illuminate\\Support\\Facades\\Crypt::decryptString($receipt->encrypted_payload);
+                    $decoded = json_decode($raw, true);
+                    if (is_array($decoded)) {
+                        $keys = array_slice(array_keys($decoded), 0, 20);
+                        $classification = ($decoded['eventType'] ?? null) === 'connectivity_test'
+                            ? 'connectivity_test' : 'json_event';
+                    } elseif (str_starts_with(ltrim($raw), '<')) {
+                        $classification = 'xml_event';
+                    } else {
+                        $classification = 'text_event';
+                    }
+                } catch (\\Throwable $e) {
+                    $classification = 'unreadable';
+                }
+                // A strict allowlist ensures dynamic/untrusted event keys are
+                // not inadvertently displayed as personal information.
+                $allowlist = ['eventType', 'eventState', 'eventDescription', 'dateTime',
+                    'employeeNoString', 'employeeNo', 'serialNo', 'deviceID',
+                    'AccessControllerEvent', 'EventNotificationAlert', 'ipAddress',
+                    'channelID', 'majorEventType', 'subEventType', 'attendanceStatus',
+                    'currentVerifyMode', 'userType', 'method', 'status'];
+                return [
+                    'type' => $classification,
+                    'content_type' => $receipt->content_type,
+                    'bytes' => $receipt->payload_bytes,
+                    'received_at' => $receipt->received_at,
+                    'known_fields' => array_values(array_intersect($allowlist, $keys)),
+                ];
+            })->values();
         return response()->json([
             'registered' => (bool) $device->push_token_hash,
+            'local_verified' => (bool) $device->enabled,
             'last_seen_at' => $device->push_last_seen_at?->toIso8601String(),
             'received_count' => (clone $receipts)->count(),
             'last_content_type' => $last?->content_type,
             'last_payload_bytes' => $last?->payload_bytes,
+            'recent_samples' => $samples,
             'mode' => 'diagnostic_only',
-            'message' => 'Received payloads are encrypted for verification. Attendance import remains disabled.',
+            'message' => 'Only safe structural metadata is displayed. Attendance import remains disabled.',
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -158,6 +197,8 @@ class AttendanceController extends Controller
             'username' => (string) ($device->username ?? ''),
             'has_password' => $device->password !== null && $device->password !== '',
             'enabled' => (bool) $device->enabled,
+            'cloud_registered' => (bool) $device->push_token_hash,
+            'cloud_last_seen_at' => $device->push_last_seen_at?->toIso8601String(),
             'mapping_count' => $device->mappings->count(),
             'mappings' => $device->mappings->map(fn ($mapping) => [
                 'id' => (int) $mapping->id,
