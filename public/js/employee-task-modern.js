@@ -59,6 +59,21 @@ document.addEventListener('DOMContentLoaded',function(){
  });
 
  const isRepeats=root.classList.contains('bm-repeat-page');
+ if(isRepeats){
+   document.body.classList.add('bm-repeat-viewport');
+   // Measure actual header and footer rather than guessing from screen size.
+   function fitRepeatPage(){
+     const foot=document.querySelector('footer.main-footer, .main-footer, footer');
+     const bottom=foot&&foot.offsetHeight?foot.offsetHeight:38;
+     const top=root.getBoundingClientRect().top;
+     const height=Math.max(300,Math.floor(window.innerHeight-top-bottom-10));
+     root.style.setProperty('--bm-repeat-height',height+'px');
+   }
+   fitRepeatPage();
+   window.addEventListener('resize',fitRepeatPage);
+   // Layout may settle after the navigation/sidebar initializes.
+   requestAnimationFrame(fitRepeatPage);
+ }
  const columnFilters=isRepeats?{
    task:{name:'search',label:'Search task name',type:'text'},
    employee:{name:'employee_id',label:'Employee',type:'select'},
