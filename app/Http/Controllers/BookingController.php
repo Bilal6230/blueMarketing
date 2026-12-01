@@ -221,7 +221,7 @@ class BookingController extends Controller
                 'project_id' => $projectId,
                 'reason' => $exception->getMessage(),
             ]);
-            return back()->withErrors(['booking' => match ($exception->getMessage()) {
+            $errorMessage = match ($exception->getMessage()) {
                 'PAYMENT_ATTRIBUTION_REQUIRED' => 'Some historical payments cannot be linked safely to this booking. Please review payment attribution before changing the sale price.',
                 'STALE_BOOKING' => 'This booking was changed after you opened the page. Refresh and review the latest information before saving.',
                 'BROKER_NOT_IN_PROJECT', 'BROKER_NOT_AVAILABLE_IN_PROJECT' => 'The selected broker is inactive or is not available for this project.',
@@ -234,7 +234,11 @@ class BookingController extends Controller
                 'BOOKING_SV_UNBALANCED' => 'The resulting Sales Voucher would be unbalanced. No Booking or ledger change was saved.',
                 'BOOKING_NOT_ACTIVE' => 'Only an active booking can be amended.',
                 default => 'Booking amendment could not be completed. Reference: '.preg_replace('/[^A-Z0-9_]/','',strtoupper($exception->getMessage())),
-            }])->withInput();
+            };
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $errorMessage, 'errors' => ['booking' => [$errorMessage]]], 422);
+            }
+            return back()->withErrors(['booking' => $errorMessage])->withInput();
         } catch (\InvalidArgumentException $exception) {
             // Calculator errors are user-correctable validation failures, not
             // unexpected HTTP 500s. Do not leak SQL or internal stack traces.
@@ -247,6 +251,9 @@ class BookingController extends Controller
                     => 'The calculated amount exceeds the allowed sale-price limit.',
                 default => 'The amended pricing contains an invalid amount. Review rate, charges and discount.',
             };
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message, 'errors' => ['pricing' => [$message]]], 422);
+            }
             return back()->withErrors(['pricing' => $message])->withInput();
         } catch (ValidationException $exception) {
             throw $exception;
@@ -260,6 +267,9 @@ class BookingController extends Controller
                 'exception' => $exception,
             ]);
 
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'The booking could not be updated. Please try again.'], 422);
+            }
             return back()->withErrors(['booking' => 'The booking could not be updated. Please try again.'])->withInput();
         }
 
@@ -270,6 +280,9 @@ class BookingController extends Controller
         $redirect = redirect()->route('booking.plot.index')->with('success', $message);
         if (bccomp($result['refund_due'], '0.00', 2) === 1) {
             $redirect->with('warning', 'Refund due: Rs ' . $result['refund_due'] . '. Accountant action is required.');
+        }
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => $message, 'refund_due' => $result['refund_due']]);
         }
         return $redirect;
     }
@@ -366,6 +379,12 @@ class BookingController extends Controller
             'status' => 'required|string|in:active,inactive',
         ]);
         if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Please review the booking fields.', 'errors' => $validator->errors()], 422);
+            }
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Please review the booking fields.', 'errors' => $validator->errors()], 422);
+            }
             return back()->withErrors($validator)->withInput();
         }
 
@@ -524,6 +543,9 @@ class BookingController extends Controller
             DB::commit();
 
             Alert::success('Notification', 'Data saved successfully')->toToast()->toHtml();
+            if ($request->expectsJson()) {
+                return response()->json(['success' => true, 'message' => 'Booking created successfully.']);
+            }
             return redirect()->route('booking.plot.index');
         } catch (\Throwable $th) {
             if (DB::transactionLevel() > 0) {
@@ -538,9 +560,11 @@ class BookingController extends Controller
                 'plot_id' => $request->input('plot_id'),
             ]);
 
-            return back()->withErrors([
-                'booking' => 'Booking could not be saved. Check the selected plot, active project accounts and sale price; review the server error log if it persists.'
-            ])->withInput();
+            $safeMessage = 'Booking could not be saved. Check the selected plot, active project accounts and sale price; review the server error log if it persists.';
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $safeMessage, 'errors' => ['booking' => [$safeMessage]]], 422);
+            }
+            return back()->withErrors(['booking' => $safeMessage])->withInput();
         }
 
         return back();
