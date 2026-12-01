@@ -134,6 +134,14 @@
                 <button type="button" class="btn btn-sm btn-outline-info" id="as-cloud-push-check">Check Received Events</button>
                 <span id="as-cloud-push-status" class="small" role="status">Not checked</span>
             </div>
+            <div id="as-cloud-push-samples" class="mt-2 d-none" aria-live="polite">
+                <strong class="small">Recent received payloads · safe metadata only</strong>
+                <div class="as-user-preview mt-1" style="max-height:180px">
+                    <table class="table table-sm mb-0"><thead><tr><th>Received</th><th>Type</th><th>Format</th><th>Bytes</th><th>Recognized fields</th></tr></thead>
+                    <tbody id="as-cloud-push-sample-rows"></tbody></table>
+                </div>
+                <small class="text-muted">Payload contents, user IDs and personal data are hidden. Cloud receipt is not the same as an attendance punch.</small>
+            </div>
             <div id="as-cloud-push-credentials" class="d-none mt-2">
                 <div class="alert alert-warning small py-2">Copy these values now. Generating again invalidates the old URL. Keep the secret URL private; never share it in screenshots.</div>
                 <div class="row">
@@ -162,7 +170,15 @@
                         <tr data-id="{{ $item->id }}">
                             <td><strong class="as-device-name">{{ $item->name }}</strong><div class="as-note">{{ $item->vendor }} {{ $item->model }}</div></td>
                             <td><span class="as-device-connection">{{ ucfirst($item->connection_type) }}</span><div class="as-note as-device-host">{{ $item->host ?: 'Not provided' }}</div></td>
-                            <td><span class="badge {{ $item->enabled ? 'badge-success' : 'badge-warning' }}">{{ $item->enabled ? 'Sync verified' : 'Not verified' }}</span></td>
+                            <td><div><small class="text-muted">Local:</small> <span class="badge {{ $item->enabled ? 'badge-success' : 'badge-warning' }}">{{ $item->enabled ? 'Verified' : 'Not verified' }}</span></div>
+                                <div class="mt-1"><small class="text-muted">Cloud:</small>
+                                @if($item->push_last_seen_at)
+                                    <span class="badge badge-success" title="Last event: {{ $item->push_last_seen_at }}">Receiving</span>
+                                @elseif($item->push_token_hash)
+                                    <span class="badge badge-info">Registered / waiting</span>
+                                @else
+                                    <span class="badge badge-secondary">Not configured</span>
+                                @endif</div></td>
                             <td class="blue-actions-cell"><div class="as-actions">
                                 <button type="button" class="btn btn-sm btn-outline-primary as-edit-device" data-id="{{ $item->id }}" aria-label="Edit device"><i class="fas fa-pen" aria-hidden="true"></i>Edit</button>
                                 <button type="button" class="btn btn-sm btn-outline-info as-select-device" data-id="{{ $item->id }}"><i class="fas fa-users" aria-hidden="true"></i>Map IDs</button>
@@ -602,6 +618,7 @@ $(function(){
         $mapSelect.val(id);
         $('#as-cloud-push').prop('disabled',false);
         $('#as-cloud-push-panel').addClass('d-none');
+        $('#as-cloud-push-samples').addClass('d-none');
         $('#as-cloud-push-credentials').addClass('d-none');
         return $.ajax({url:deviceUrl(id),method:'GET',headers:{Accept:'application/json'},dataType:'json'})
             .done(function(data){
@@ -636,7 +653,11 @@ $(function(){
                   $('<button>',{type:'button','class':'btn btn-sm btn-outline-danger as-delete-device'}).html('<i class="fas fa-trash-alt" aria-hidden="true"></i>Delete').attr('data-id',device.id));
         $new.append($('<td>').append($('<strong>',{'class':'as-device-name'}).text(device.name),$('<div>',{'class':'as-note'}).text((device.vendor||'')+' '+(device.model||''))),
             $('<td>').append($('<span>').text(device.connection_type),$('<div>',{'class':'as-note'}).text(device.host||'Not provided')),
-            $('<td>').append($('<span>',{'class':'badge '+(device.enabled?'badge-success':'badge-warning')}).text(device.enabled?'Sync verified':'Not verified')),
+            $('<td>').append(
+                $('<div>').append($('<small>',{'class':'text-muted'}).text('Local: '),$('<span>',{'class':'badge '+(device.enabled?'badge-success':'badge-warning')}).text(device.enabled?'Verified':'Not verified')),
+                $('<div>',{'class':'mt-1'}).append($('<small>',{'class':'text-muted'}).text('Cloud: '),
+                    $('<span>',{'class':'badge '+(device.cloud_last_seen_at?'badge-success':device.cloud_registered?'badge-info':'badge-secondary')})
+                    .text(device.cloud_last_seen_at?'Receiving':device.cloud_registered?'Registered / waiting':'Not configured'))),
             $('<td>',{'class':'blue-actions-cell'}).append($actions));
         $rows.find('.as-empty-device').remove();
         if($row.length)$row.replaceWith($new);else $rows.append($new);
@@ -736,6 +757,24 @@ $(function(){
               ' · '+data.received_count+' unique payload(s) received'+
               (data.last_seen_at?' · Last seen '+data.last_seen_at:' · No events received yet')+
               (data.last_content_type?' · Format '+data.last_content_type+' ('+data.last_payload_bytes+' bytes)':''));
+            var $body=$('#as-cloud-push-sample-rows').empty(), samples=data.recent_samples||[];
+            $('#as-cloud-push-samples').toggleClass('d-none',!samples.length);
+            samples.forEach(function(item){
+                $('<tr>').append(
+                    $('<td>').text(item.received_at||'—'),
+                    $('<td>').text(item.type||'unknown'),
+                    $('<td>').text(item.content_type||'—'),
+                    $('<td>').text(item.bytes||0),
+                    $('<td>').text((item.known_fields||[]).join(', ')||'No recognized keys')
+                ).appendTo($body);
+            });
+            var $statusRow=$('#as-device-rows tr[data-id="'+selectedId+'"] td').eq(2);
+            if($statusRow.length){
+                var $cloud=$statusRow.find('.badge').eq(1);
+                $cloud.removeClass('badge-success badge-info badge-secondary')
+                    .addClass(data.last_seen_at?'badge-success':data.registered?'badge-info':'badge-secondary')
+                    .text(data.last_seen_at?'Receiving':data.registered?'Registered / waiting':'Not configured');
+            }
         }).fail(function(xhr){$('#as-cloud-push-status').text(errorMessage(xhr));});
     });
     $mapSelect.on('change',function(){chooseDevice($(this).val());});
