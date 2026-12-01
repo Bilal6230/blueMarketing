@@ -48,10 +48,11 @@ final class TemplateContent
         foreach($matches[1] as $tag)if(!in_array($tag,self::TAGS,true)||!str_contains($html,'{'.$tag.'}'))throw new \InvalidArgumentException('Unknown or split variable: '.$tag);
         if(preg_match('/[{}]/',preg_replace('/\{[^{}]*\}/u','',$plain)))throw new \InvalidArgumentException('Incomplete variable.');
     }
-    public static function preview(string $html): string
+    public static function preview(string $html, ?int $sampleIndex=null): string
     {
         $html=self::sanitize($html);self::validateTags($html);
         $values=['NTC-2026-0001','01-12-2026','Sample Customer','Sample Father','00000-0000000-0','03000000000','Sample Address','A-01','A','5 Marla','2,000,000','450,000','150,000','15-12-2026','10,000'];
+        if($sampleIndex!==null){if($sampleIndex<1||$sampleIndex>150)throw new \InvalidArgumentException('Invalid sample number.');$values[0]='SAMPLE-'.str_pad((string)$sampleIndex,4,'0',STR_PAD_LEFT);$values[2]='Sample Customer '.$sampleIndex;$values[7]='SAMPLE-PLOT-'.$sampleIndex;}
         return strtr($html,array_combine(array_map(fn($t)=>'{'.$t.'}',self::TAGS),array_map(fn($v)=>htmlspecialchars($v,ENT_QUOTES,'UTF-8'),$values)));
     }
     public static function defaults(): array
