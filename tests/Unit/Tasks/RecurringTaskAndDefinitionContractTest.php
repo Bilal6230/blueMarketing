@@ -126,6 +126,32 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString('$request->expectsJson()', $repeatController);
     }
 
+    public function test_task_pages_have_visible_heading_locked_footer_and_voucher_column_filters(): void
+    {
+        $tasks = file_get_contents(resource_path('views/admin/employee-tasks/index.blade.php'));
+        $repeat = file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
+        $css = file_get_contents(public_path('css/employee-task-modern.css'));
+        $js = file_get_contents(public_path('js/employee-task-modern.js'));
+        foreach ([$tasks, $repeat] as $page) {
+            self::assertStringContainsString('content-wrapper bm-task-content', $page);
+            self::assertStringContainsString('bm-task-heading', $page);
+            self::assertStringContainsString('data-task-add', $page);
+            self::assertStringContainsString('data-task-header-filter=', $page);
+            self::assertStringContainsString('bm-task-table-scroll', $page);
+            self::assertStringContainsString('data-task-footer', $page);
+            self::assertStringContainsString('bm-task-row-dropdown', $page);
+            self::assertStringContainsString('data-task-column', $page);
+            self::assertStringContainsString('data-task-edit', $page);
+        }
+        self::assertStringContainsString('height:calc(100dvh - 122px)', $css);
+        self::assertStringContainsString('flex:1 1 auto;min-height:0', $css);
+        self::assertStringContainsString('bm-task-col-filter-btn', $css);
+        self::assertStringContainsString('function openColumnFilter(trigger)', $js);
+        self::assertStringContainsString('function applyColumnVisibility()', $js);
+        self::assertStringContainsString('function applyPage(url,push)', $js);
+        self::assertStringContainsString('function closePopover()', $js);
+    }
+
     public function test_task_assignment_and_completion_notifications_are_typed(): void
     {
         $notification = file_get_contents(app_path('Notifications/EmployeeTaskNotification.php'));
