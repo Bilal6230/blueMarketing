@@ -678,7 +678,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             let plotName = ""; // Store correct plot name for validation
 
             // Open modal and set values
-            $(".btn-delete-booking").click(function () {
+            $(document).on('click', '.btn-delete-booking', function () {
                 let bookingId = $(this).data("id");
                 plotName = $(this).data("plot"); // Store correct plot name
 
@@ -686,7 +686,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 $("#confirm_plot_number").val(""); // Clear input field
                 $("#deleteError").hide(); // Hide error message
             });
-            $(".btn-cancel-booking").click(function () {
+            $(document).on('click', '.btn-cancel-booking', function () {
                 let bookingId = $(this).data("id");
                 $("#cancel_booking_id").val(bookingId);
                 let total = $(this).data("total");
