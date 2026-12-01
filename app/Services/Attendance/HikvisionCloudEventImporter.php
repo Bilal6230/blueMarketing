@@ -34,7 +34,7 @@ final class HikvisionCloudEventImporter
         $event = [
             'employeeNoString' => $id,
             'time' => (string) ($body['dateTime'] ?? $body['time'] ?? ''),
-            'major' => $detail['major'] ?? $detail['majorEventType'] ?? 5,
+            'major' => $detail['major'] ?? $detail['majorEventType'] ?? -1,
             'minor' => $detail['minor'] ?? $detail['subEventType'] ?? -1,
             'serialNo' => $detail['serialNo'] ?? $body['serialNo'] ?? '',
             'attendanceStatus' => $status,
