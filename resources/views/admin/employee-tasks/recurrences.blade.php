@@ -23,17 +23,31 @@
       <select name="status" class="form-control" aria-label="Schedule status">
         <option value="">All statuses</option><option value="active" @selected(request('status')==='active')>Active</option><option value="paused" @selected(request('status')==='paused')>Paused</option>
       </select>
+<div class="dropdown">
+        <button type="button" class="btn btn-outline-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-columns mr-1"></i> Columns</button>
+        <div class="dropdown-menu dropdown-menu-right p-2" style="min-width:195px">
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="id" checked class="mr-2"> ID</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="task" checked class="mr-2"> Task</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="employee" checked class="mr-2"> Employee</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="frequency" checked class="mr-2"> Frequency</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="next" checked class="mr-2"> Next assignment</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="end" checked class="mr-2"> End date</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="deadline" checked class="mr-2"> Deadline</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="status" checked class="mr-2"> Status</label>
+          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="actions" checked class="mr-2"> Actions</label>
+        </div>
+      </div>
       <button type="button" data-task-reset class="btn btn-outline-secondary bm-task-filter-clear"><i class="fas fa-undo-alt mr-1"></i> Reset</button>
     </form>
     <div class="bm-task-table-scroll" data-task-table-wrap>
       <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
       <table class="bm-task-table"><thead><tr>
-        <th>#</th><th>Task Name</th><th>Assigned Employee</th><th>Frequency</th><th>Next Assignment</th><th>End Date</th><th>Deadline</th><th>Status</th><th>Actions</th>
+        <th data-task-col="id">#</th><th data-task-col="task">Task Name</th><th data-task-col="employee">Assigned Employee</th><th data-task-col="frequency">Frequency</th><th data-task-col="next">Next Assignment</th><th data-task-col="end">End Date</th><th data-task-col="deadline">Deadline</th><th data-task-col="status">Status</th><th data-task-col="actions">Actions</th>
       </tr></thead><tbody data-task-rows>
         @forelse($rules as $rule)
         <tr data-edit-url="{{ route('employee-task-recurrences.update',$rule) }}">
-          <td>{{ $rule->id }}</td>
-          <td><strong>{{ $rule->title }}</strong><span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($rule->description,115) }}</span>
+          <td data-task-col="id">{{ $rule->id }}</td>
+          <td data-task-col="task"><strong>{{ $rule->title }}</strong><span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($rule->description,115) }}</span>
             <span class="d-none" data-field="title">{{ $rule->title }}</span>
             <span class="d-none" data-field="description">{{ $rule->description }}</span>
             <span class="d-none" data-field="assigned_to">{{ $rule->assigned_to }}</span>
@@ -44,13 +58,13 @@
             <span class="d-none" data-field="ends_at">{{ $rule->ends_at?->format('Y-m-d\TH:i') }}</span>
             <span class="d-none" data-field="due_after_days">{{ $rule->due_after_days }}</span>
           </td>
-          <td>{{ $rule->assignee?->name ?? 'Unavailable' }}</td>
-          <td>Every {{ $rule->repeat_every }} {{ ucfirst($rule->repeat_unit) }}</td>
-          <td>{{ $rule->next_run_at?->format('d M Y, h:i A') ?? '—' }}</td>
-          <td>{{ $rule->ends_at?->format('d M Y') ?? 'Never' }}</td>
-          <td>{{ $rule->due_after_days }} day(s)</td>
-          <td><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
-          <td><div class="d-flex" style="gap:5px">
+          <td data-task-col="employee">{{ $rule->assignee?->name ?? 'Unavailable' }}</td>
+          <td data-task-col="frequency">Every {{ $rule->repeat_every }} {{ ucfirst($rule->repeat_unit) }}</td>
+          <td data-task-col="next">{{ $rule->next_run_at?->format('d M Y, h:i A') ?? '—' }}</td>
+          <td data-task-col="end">{{ $rule->ends_at?->format('d M Y') ?? 'Never' }}</td>
+          <td data-task-col="deadline">{{ $rule->due_after_days }} day(s)</td>
+          <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
+          <td data-task-col="actions"><div class="d-flex" style="gap:5px">
             @if(auth()->user()->can('update employee task') || auth()->user()->hasAnyRole(['superadmin','super-admin']))
               <button type="button" class="bm-task-action" data-task-edit title="Edit repeat task"><i class="fas fa-edit"></i></button>
               <form method="POST" action="{{ route('employee-task-recurrences.toggle',$rule) }}">@csrf @method('PATCH')
