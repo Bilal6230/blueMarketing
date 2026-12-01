@@ -260,7 +260,8 @@ class AttendanceController extends Controller
             'port' => (int) $device->port,
             'protocol' => (string) ($device->protocol ?? ''),
             'username' => (string) ($device->username ?? ''),
-            'has_password' => $device->password !== null && $device->password !== '',
+            'has_password' => $this->devicePasswordIsReadable($device),
+            'password_reentry_required' => $this->devicePasswordNeedsReentry($device),
             'enabled' => (bool) $device->enabled,
             'cloud_registered' => (bool) $device->push_token_hash,
             'cloud_auto_import' => (bool) $device->cloud_auto_import,
@@ -275,6 +276,28 @@ class AttendanceController extends Controller
                 'device_user_id' => (string) $mapping->device_user_id,
             ])->values()->all(),
         ];
+    }
+
+    /**
+     * Imported databases can contain locally encrypted passwords created with a
+     * different APP_KEY. Never decrypt a credential merely to render a list.
+     */
+    private function devicePasswordNeedsReentry(AttendanceDevice $device): bool
+    {
+        $ciphertext = $device->getRawOriginal('password');
+        if (!is_string($ciphertext) || $ciphertext === '') return false;
+        try {
+            \Illuminate\Support\Facades\Crypt::decryptString($ciphertext);
+            return false;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+            return true;
+        }
+    }
+
+    private function devicePasswordIsReadable(AttendanceDevice $device): bool
+    {
+        $ciphertext = $device->getRawOriginal('password');
+        return is_string($ciphertext) && $ciphertext !== '' && !$this->devicePasswordNeedsReentry($device);
     }
 
     public function saveDevice(Request $request)
