@@ -5,13 +5,13 @@
 <link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=3">
 @endpush
 @section('content')
-<div class="content-wrapper bm-correspondence-workspace" id="bmCorrespondence" data-template-url="{{ route('correspondence.templates.index') }}" data-csrf="{{ csrf_token() }}" data-profile-url="{{ route('correspondence.profiles.index') }}" data-print-url="{{ route('correspondence.print.generate') }}" data-print-preview-url="{{ route('correspondence.print.preview') }}">
+<div class="content-wrapper bm-correspondence-workspace" id="bmCorrespondence" data-template-url="{{ route('correspondence.templates.index') }}" data-csrf="{{ csrf_token() }}" data-profile-url="{{ route('correspondence.profiles.index') }}" data-print-url="{{ route('correspondence.print.generate') }}" data-snapshots-url="{{ route('correspondence.print.snapshots') }}" data-print-preview-url="{{ route('correspondence.print.preview') }}">
     <div class="bm-correspondence-heading">
         <div><h1>Letterhead Editor</h1><span>Compose official letters and notices in Urdu or English.</span></div>
         <div class="bm-correspondence-actions">
             <span class="bm-correspondence-state">Draft · Not issued</span>
             <button type="button" class="btn btn-outline-primary" id="corManage">Templates</button><button type="button" class="btn btn-outline-primary" id="corSaveTemplate">Save as template</button><button type="button" class="btn btn-outline-primary" id="corReset"><i class="fas fa-redo mr-1"></i> New document</button>
-            <button type="button" class="btn btn-outline-primary" id="corTestPrint">Test print</button><button type="button" class="btn btn-outline-primary" id="corGeneratePdf">Generate PDF</button><button type="button" class="btn btn-outline-primary" id="corBulkPdf">Bulk test</button><button type="button" class="btn btn-primary" id="corPreview" disabled><i class="fas fa-print mr-1"></i> Print preview</button>
+            <button type="button" class="btn btn-outline-primary" id="corTestPrint">Test print</button><button type="button" class="btn btn-outline-primary" id="corGeneratePdf">Generate PDF</button><button type="button" class="btn btn-outline-primary" id="corBulkPdf">Bulk test</button><button type="button" class="btn btn-outline-primary" id="corSavedPdfs">Saved PDFs</button><button type="button" class="btn btn-primary" id="corPreview" disabled><i class="fas fa-print mr-1"></i> Print preview</button>
         </div>
     </div>
     <div class="bm-correspondence-grid">
@@ -52,7 +52,7 @@
                 </div>
                 <small id="corFontStatus" class="d-block mt-3 text-muted"></small>
                 <div class="bm-correspondence-rule"></div>
-                <strong>Print options</strong><div class="mt-2"><label><input type="checkbox" id="corSerial"> System serial</label> <label><input type="checkbox" id="corDate"> Date</label> <label><input type="checkbox" id="corQr"> QR code</label></div><small class="text-muted">Sample only, no official serial issued.</small><div class="bm-correspondence-rule"></div><strong>Printable area</strong>
+                <strong>Print options</strong><div class="mt-2"><label><input type="checkbox" id="corSerial"> System serial</label> <label><input type="checkbox" id="corDate"> Date</label> <label><input type="checkbox" id="corQr"> QR code</label></div><div id="corPlotQrFields" hidden><label for="corPlotQr">Plot database ID (optional)</label><input id="corPlotQr" class="form-control" type="number" min="1" step="1" placeholder="Empty = sample verification QR"><small class="text-muted">Plot QR opens the protected customer ledger.</small></div><small class="text-muted">Sample only, no official serial issued.</small><div class="bm-correspondence-rule"></div><strong>Printable area</strong>
                 <div class="bm-correspondence-paper-diagram" aria-hidden="true"><div id="corPaperDiagram"><div id="corPaperArea"></div></div></div>
                 <div id="corAreaText" class="text-center text-muted small"></div>
                 <div id="corSetupError" class="text-danger small mt-2" role="alert"></div>
@@ -75,7 +75,8 @@
         </form>
     </dialog>
     <dialog id="corProfileDialog" class="cor-template-dialog cor-save-dialog"><form id="corProfileForm"><div class="bm-correspondence-dialog-header"><strong id="corProfileTitle">Save letterhead</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corProfileDialog">Close</button></div><div class="p-3"><label for="corProfileName">Profile name</label><input id="corProfileName" class="form-control" maxlength="150" required></div><div class="cor-template-tools"><button class="btn btn-primary" type="submit">Save profile</button></div></form></dialog>
-    <dialog id="corPdfDialog" class="cor-template-dialog cor-save-dialog"><div class="bm-correspondence-dialog-header"><strong>PDF generation</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corPdfDialog">Close</button></div><div class="p-3"><label for="corCopies">Sample recipients (1–150)</label><input id="corCopies" class="form-control" type="number" min="1" max="150" value="100"><p id="corPdfStatus" class="mt-2" role="status"></p><button type="button" id="corRunPdf" class="btn btn-primary">Generate</button><a id="corPdfLink" class="btn btn-outline-primary" target="_blank" rel="noopener" hidden>Open saved PDF</a></div></dialog>
+    <dialog id="corPdfDialog" class="cor-template-dialog cor-save-dialog"><div class="bm-correspondence-dialog-header"><strong>PDF generation</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corPdfDialog">Close</button></div><div class="p-3"><label for="corCopies">Sample recipients (1–150)</label><input id="corCopies" class="form-control" type="number" min="1" max="150" value="100"><p id="corPdfStatus" class="mt-2" role="status"></p><button type="button" id="corRunPdf" class="btn btn-primary">Generate</button><a id="corPdfLink" class="btn btn-outline-primary" target="_blank" rel="noopener" hidden>Open saved PDF</a><a id="corVerifyLink" class="btn btn-outline-primary mt-2" target="_blank" rel="noopener" hidden>Verify sample QR</a></div></dialog>
+    <dialog id="corSnapshotsDialog" class="cor-template-dialog"><div class="bm-correspondence-dialog-header"><strong>Saved sample PDFs</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corSnapshotsDialog">Close</button></div><div class="cor-template-scroll"><table class="table table-striped table-bordered"><thead><tr><th>Snapshot</th><th>Created</th><th>Action</th></tr></thead><tbody id="corSnapshotRows"></tbody></table></div></dialog>
     <div id="corToast" role="status" aria-live="polite" hidden></div>
     <dialog id="corPrintDialog" class="bm-correspondence-dialog">
         <div class="bm-correspondence-dialog-header"><strong>Print preview</strong><button type="button" class="btn btn-sm btn-outline-secondary" id="corClosePreview">Close</button></div>
@@ -87,5 +88,5 @@
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
 <script src="{{ asset('js/correspondence-editor.js') }}?v=4"></script>
 <script src="{{ asset('js/correspondence-templates.js') }}?v=2"></script>
-<script src="{{ asset('js/correspondence-print.js') }}?v=1"></script>
+<script src="{{ asset('js/correspondence-print.js') }}?v=2"></script>
 @endpush
