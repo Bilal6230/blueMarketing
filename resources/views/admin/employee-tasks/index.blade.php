@@ -1,39 +1,128 @@
 @extends('admin.layouts.master')
 @section('content')
-<div class="content-wrapper"><section class="content pt-3"><div class="container-fluid">
- <div class="d-flex justify-content-between align-items-center mb-3"><h3>Employee Task Management</h3><div>@if($canCreate || $canUpdate)<a href="{{ route('employee-task-recurrences.index') }}" class="btn btn-outline-primary mr-2">Task Name & Repeat Setting</a>@endif<a href="{{ route('dashboard') }}" class="btn btn-light">Dashboard</a></div></div>
- @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
- @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
- @if($canCreate)
- <div class="card"><div class="card-body"><form method="POST" action="{{ route('employee-tasks.store') }}" class="row">@csrf
-  <div class="col-md-3 form-group"><label>Employee</label><select name="assigned_to" class="form-control" required>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach</select></div>
-  <div class="col-md-3 form-group"><label>Title</label><input name="title" class="form-control" required maxlength="255"></div>
-  <div class="col-md-2 form-group"><label>Priority</label><select name="priority" class="form-control"><option>low</option><option selected>medium</option><option>high</option><option>urgent</option></select></div>
-  <div class="col-md-2 form-group"><label>Start</label><input type="date" name="start_date" class="form-control"></div>
-  <div class="col-md-2 form-group"><label>Due</label><input type="date" name="due_date" class="form-control"></div>
-  <input type="hidden" name="status" value="new"><div class="col-md-10 form-group"><label>Description</label><input name="description" class="form-control"></div>
-  <div class="col-md-12 mb-2">
-     <label class="mb-1"><input type="checkbox" name="repeat_enabled" value="1" id="task-repeat-enabled" @checked(old('repeat_enabled'))> Repeat this task automatically</label>
-     <div id="task-repeat-fields" class="row mx-0 p-2 border rounded" style="display:none;background:#f5f9fd">
-       <div class="col-md-2 form-group mb-1"><label>Every</label><input type="number" name="repeat_every" value="{{ old('repeat_every',1) }}" min="1" max="365" class="form-control"></div>
-       <div class="col-md-2 form-group mb-1"><label>Interval</label><select name="repeat_unit" class="form-control"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></div>
-       <div class="col-md-3 form-group mb-1"><label>Next assignment</label><input type="datetime-local" name="next_run_at" class="form-control" value="{{ old('next_run_at') }}"></div>
-       <div class="col-md-3 form-group mb-1"><label>Stop repeating (optional)</label><input type="datetime-local" name="repeat_ends_at" class="form-control" value="{{ old('repeat_ends_at') }}"></div>
-       <div class="col-md-2 form-group mb-1 d-flex align-items-end"><a href="{{ route('employee-task-recurrences.index') }}" class="btn btn-outline-secondary btn-block">Repeat Settings</a></div>
-     </div>
-   </div>
-  <div class="col-md-2 form-group d-flex align-items-end"><button class="btn btn-primary btn-block">Create Task</button></div>
- </form></div></div>
- @endif
- <div class="card"><div class="card-body">
-  <form method="GET" class="form-inline mb-3"><select name="status" class="form-control mr-2"><option value="">All statuses</option>@foreach(['new','pending','in_progress','completed','rework','cancelled','due_today','overdue'] as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucwords(str_replace('_',' ',$status)) }}</option>@endforeach</select>@if($canManage)<select name="employee_id" class="form-control mr-2"><option value="">All employees</option>@foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name }}</option>@endforeach</select>@endif<button class="btn btn-outline-primary">Filter</button></form>
-  <div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>#</th><th>Task</th><th>Employee</th><th>Priority</th><th>Status</th><th>Due</th><th>Created By</th><th>Action</th></tr></thead><tbody>
-  @forelse($tasks as $task)<tr><td>{{ $task->id }}</td><td><strong>{{ $task->title }}</strong><br><small>{{ $task->description }}</small>@if($task->completion_note)<br><small class="text-danger"><b>Note:</b> {{ $task->completion_note }}</small>@endif @if($canUpdate)<details class="mt-1"><summary class="text-primary">Edit task</summary><form method="POST" action="{{ route('employee-tasks.update',$task) }}" class="mt-1">@csrf @method('PUT')<select name="assigned_to" class="form-control form-control-sm mb-1">@foreach($employees as $employee)<option value="{{ $employee->id }}" @selected($task->assigned_to===$employee->id)>{{ $employee->name }}</option>@endforeach</select><input name="title" value="{{ $task->title }}" class="form-control form-control-sm mb-1" required><input name="description" value="{{ $task->description }}" class="form-control form-control-sm mb-1"><select name="priority" class="form-control form-control-sm mb-1">@foreach(['low','medium','high','urgent'] as $priority)<option @selected($task->priority===$priority)>{{ $priority }}</option>@endforeach</select><input type="hidden" name="status" value="{{ $task->status }}"><input type="date" name="start_date" value="{{ optional($task->start_date)->format('Y-m-d') }}" class="form-control form-control-sm mb-1"><input type="date" name="due_date" value="{{ optional($task->due_date)->format('Y-m-d') }}" class="form-control form-control-sm mb-1"><button class="btn btn-sm btn-primary">Update</button></form></details>@endif</td><td>{{ $task->assignee?->name }}</td><td>{{ ucfirst($task->priority) }}</td><td>{{ ucwords(str_replace('_',' ',$task->status)) }}</td><td class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled']) ? 'text-danger font-weight-bold':'' }}">{{ optional($task->due_date)->format('Y-m-d') }}</td><td>{{ $task->creator?->name }}</td><td>@if($canUpdate || $task->assigned_to===auth()->id())<form method="POST" action="{{ route('employee-tasks.status',$task) }}">@csrf @method('PATCH')<div class="d-flex"><select name="status" class="form-control form-control-sm mr-1">@foreach($canUpdate?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'] as $status)<option value="{{ $status }}" @selected($task->status===$status)>{{ ucwords(str_replace('_',' ',$status)) }}</option>@endforeach</select><button class="btn btn-sm btn-success">Save</button></div>@if($canUpdate)<input name="completion_note" class="form-control form-control-sm mt-1" maxlength="2000" placeholder="Rework reason (required for rework)">@endif</form>@endif @if($canDelete)<form method="POST" action="{{ route('employee-tasks.destroy',$task) }}" class="mt-1" onsubmit="return confirm('Archive this task?')">@csrf @method('DELETE')<button class="btn btn-sm btn-danger">Archive</button></form>@endif</td></tr>
-  @empty<tr><td colspan="8" class="text-center">No tasks found.</td></tr>@endforelse
-  </tbody></table></div>{{ $tasks->links() }}
- </div></div>
-</div></section></div>
-@push('script')
-<script>document.addEventListener('DOMContentLoaded',function(){var toggle=document.getElementById('task-repeat-enabled'),panel=document.getElementById('task-repeat-fields');if(!toggle||!panel)return;function render(){panel.style.display=toggle.checked?'flex':'none';panel.querySelectorAll('input[name=repeat_every],select[name=repeat_unit],input[name=next_run_at]').forEach(function(e){e.required=toggle.checked;});}toggle.addEventListener('change',render);render();});</script>
-@endpush
+<div class="bm-task-page" data-store-url="{{ route('employee-tasks.store') }}" data-create-label="New Employee Task" data-edit-label="Edit Employee Task">
+  <div class="bm-task-heading">
+    <div><h2>Employee Task Management</h2><p>Assign, track and complete employee tasks for the selected project</p></div>
+    <div class="d-flex align-items-center flex-wrap" style="gap:7px">
+      @if($canCreate || $canUpdate)<a class="btn btn-outline-primary btn-sm" href="{{ route('employee-task-recurrences.index') }}">Repeat Settings</a>@endif
+      @if($canCreate)<button type="button" class="btn btn-primary btn-sm" data-task-add><i class="fas fa-plus mr-1"></i> New Task</button>@endif
+    </div>
+  </div>
+  <div class="bm-task-shell">
+    <form class="bm-task-toolbar" method="GET" data-task-filters>
+      <label for="task-per-page">Show</label><select id="task-per-page" class="form-control" name="per_page">
+        @foreach([10,25,50,100] as $count)<option value="{{ $count }}" @selected((int)request('per_page',25)===$count)>{{ $count }} records</option>@endforeach
+      </select>
+      <input class="form-control" type="search" name="search" value="{{ request('search') }}" placeholder="Search task or description..." aria-label="Search tasks">
+      <select class="form-control" name="status" aria-label="Task status">
+        <option value="">All statuses</option>
+        @foreach(['new','pending','in_progress','completed','rework','cancelled','due_today','overdue'] as $state)
+          <option value="{{ $state }}" @selected(request('status')===$state)>{{ ucwords(str_replace('_',' ',$state)) }}</option>
+        @endforeach
+      </select>
+      @if($canManage)
+      <select class="form-control" name="employee_id" aria-label="Filter employee">
+        <option value="">All employees</option>
+        @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name }}</option>@endforeach
+      </select>@endif
+      <input class="form-control" type="date" name="from_date" value="{{ request('from_date') }}" title="Due from" aria-label="Due date from">
+      <input class="form-control" type="date" name="to_date" value="{{ request('to_date') }}" title="Due until" aria-label="Due date to">
+      <button class="btn btn-outline-secondary bm-task-filter-clear" type="button" data-task-reset><i class="fas fa-undo-alt mr-1"></i> Reset</button>
+    </form>
+    <div class="bm-task-table-scroll" data-task-table-wrap>
+      <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
+      <table class="bm-task-table"><thead><tr>
+        <th>#</th><th>Task / Description</th><th>Employee</th><th>Priority</th><th>Status</th><th>Start</th><th>Due</th><th>Created By</th><th>Actions</th>
+      </tr></thead><tbody data-task-rows>
+      @forelse($tasks as $task)
+      <tr data-edit-url="{{ route('employee-tasks.update',$task) }}"
+          data-status-url="{{ route('employee-tasks.status',$task) }}"
+          data-status="{{ $task->status }}">
+        <td>{{ $task->id }}</td>
+        <td>
+          <strong>{{ $task->title }}</strong>
+          <span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($task->description,105) }}</span>
+          @if($task->completion_note)<span class="bm-task-muted text-danger">{{ \Illuminate\Support\Str::limit($task->completion_note,100) }}</span>@endif
+          <span class="d-none" data-field="title">{{ $task->title }}</span>
+          <span class="d-none" data-field="description">{{ $task->description }}</span>
+          <span class="d-none" data-field="assigned_to">{{ $task->assigned_to }}</span>
+          <span class="d-none" data-field="priority">{{ $task->priority }}</span>
+          <span class="d-none" data-field="start_date">{{ $task->start_date?->format('Y-m-d') }}</span>
+          <span class="d-none" data-field="due_date">{{ $task->due_date?->format('Y-m-d') }}</span>
+        </td>
+        <td>{{ $task->assignee?->name ?? '—' }}</td>
+        <td><span class="bm-task-tag">{{ ucfirst($task->priority) }}</span></td>
+        <td><span class="bm-task-tag bm-task-status-{{ $task->status }}">{{ ucwords(str_replace('_',' ',$task->status)) }}</span></td>
+        <td>{{ $task->start_date?->format('d M Y') ?? '—' }}</td>
+        <td class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
+        <td>{{ $task->creator?->name ?? '—' }}</td>
+        <td>
+          <div class="d-flex" style="gap:5px">
+            @if($canUpdate)<button class="bm-task-action" title="Edit task" type="button" data-task-edit><i class="fas fa-edit"></i></button>@endif
+            @if($canUpdate || $task->assigned_to===auth()->id())<button class="bm-task-action" title="Update task status" type="button" data-task-status><i class="fas fa-check-circle"></i></button>@endif
+            @if($canDelete)
+            <form action="{{ route('employee-tasks.destroy',$task) }}" method="POST">@csrf @method('DELETE')
+              <button type="button" class="bm-task-action text-danger" title="Archive task" data-task-archive><i class="fas fa-trash-alt"></i></button>
+            </form>@endif
+          </div>
+        </td>
+      </tr>
+      @empty<tr><td colspan="9" class="text-center text-muted p-4">No tasks found for the selected filters.</td></tr>@endforelse
+      </tbody></table>
+    </div>
+    <div class="bm-task-foot" data-task-footer>
+      <div><strong>Showing {{ $tasks->firstItem()??0 }}–{{ $tasks->lastItem()??0 }}</strong> of {{ $tasks->total() }} tasks</div>
+      <div>{{ $tasks->onEachSide(1)->links('pagination::bootstrap-4') }}</div>
+    </div>
+  </div>
+</div>
+<div class="modal fade bm-task-editor" id="bm-task-editor" tabindex="-1" role="dialog" aria-labelledby="bm-task-editor-title" aria-hidden="true">
+<div class="modal-dialog modal-dialog-centered modal-lg" role="document"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title" id="bm-task-editor-title" data-editor-title>New Employee Task</h5>
+    <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+  <form action="{{ route('employee-tasks.store') }}" method="POST" data-task-editor-form>@csrf
+    <input type="hidden" name="_method" value="POST">
+    <div class="modal-body">
+      <div class="bm-task-error" role="alert"></div>
+      <div class="row" data-editor-section="create edit">
+        <div class="form-group col-md-6"><label>Employee *</label><select class="form-control" name="assigned_to" required>
+          <option value="">Select employee</option>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach
+        </select></div>
+        <div class="form-group col-md-6"><label>Title *</label><input class="form-control" name="title" required maxlength="255"></div>
+        <div class="form-group col-md-4"><label>Priority</label><select class="form-control" name="priority">
+          @foreach(['low','medium','high','urgent'] as $priority)<option value="{{ $priority }}" @selected($priority==='medium')>{{ ucfirst($priority) }}</option>@endforeach
+        </select></div>
+        <div class="form-group col-md-4"><label>Start date</label><input type="date" name="start_date" class="form-control"></div>
+        <div class="form-group col-md-4"><label>Due date</label><input type="date" name="due_date" class="form-control"></div>
+        <div class="form-group col-12"><label>Description</label><textarea name="description" class="form-control" rows="3" maxlength="5000"></textarea></div>
+      </div>
+      <div data-editor-section="create" class="mb-2">
+        <label><input type="checkbox" name="repeat_enabled" value="1"> Repeat this task automatically</label>
+        <div data-task-repeat-fields hidden class="border rounded p-3" style="background:#f4f7fc">
+          <div class="row">
+            <div class="form-group col-md-3"><label>Repeat every</label><input type="number" min="1" max="365" value="1" name="repeat_every" class="form-control" data-required-repeat></div>
+            <div class="form-group col-md-3"><label>Interval</label><select name="repeat_unit" class="form-control" data-required-repeat>
+              <option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option>
+            </select></div>
+            <div class="form-group col-md-3"><label>Next assignment</label><input name="next_run_at" type="datetime-local" class="form-control" data-required-repeat></div>
+            <div class="form-group col-md-3"><label>Stop repeating</label><input name="repeat_ends_at" type="datetime-local" class="form-control"></div>
+          </div>
+        </div>
+      </div>
+      <div data-editor-section="status" hidden>
+        <div class="form-group"><label>New status *</label><select name="status" class="form-control" required>
+          @foreach(['new','pending','in_progress','completed','rework','cancelled'] as $value)
+            <option value="{{ $value }}">{{ ucwords(str_replace('_',' ',$value)) }}</option>
+          @endforeach
+        </select></div>
+        <div class="form-group"><label>Completion / Rework note</label><textarea name="completion_note" class="form-control" rows="3" maxlength="2000" placeholder="Required for rework"></textarea></div>
+      </div>
+      <input type="hidden" name="status" value="new" data-create-task-status>
+    </div>
+    <div class="modal-footer"><button type="button" data-dismiss="modal" class="btn btn-outline-secondary">Cancel</button>
+      <button class="btn btn-primary bm-task-submit" type="submit"><i class="fas fa-save mr-1"></i> Save Task</button></div>
+  </form>
+</div></div></div>
 @endsection
+@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=1">@endpush
+@push('script')<script defer src="{{ asset('js/employee-task-modern.js') }}?v=1"></script>@endpush
