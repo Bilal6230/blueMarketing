@@ -68,7 +68,6 @@
     const buttons = [];
     let pinned = -1;
     let active = -1;
-     let navigating = false;
     const validHref = href => href && href !== '#' && !/^javascript:/i.test(href);
     function cloneLinks(menu) {
       const list = document.createElement('ul');
@@ -208,12 +207,6 @@
         select(0);
       }
     }
-    function firstLink(index) {
-      // Resolve only a server-rendered, permission-authorized leaf URL.
-      const template = cloneLinks(menus[index]);
-      return Array.from(template.querySelectorAll('a[href]'))
-        .find(link => validHref(link.getAttribute('href')))?.href || null;
-    }
     function apply() {
       const expanded = active >= 0 && !isDashboard;
       body.classList.toggle('bm-capsule-expanded', expanded);
@@ -275,11 +268,6 @@
         sessionStorage.setItem(lastCategoryKey,menu.title);
         open(index);
         apply();
-        const url = firstLink(index);
-        if (url && location.href !== url && !navigating) {
-          navigating = true;
-          location.assign(url);
-        }
       });
       button.addEventListener('keydown',function (event) {
         if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
