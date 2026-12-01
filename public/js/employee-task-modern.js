@@ -119,7 +119,12 @@ document.addEventListener('DOMContentLoaded',function(){
    const archive=e.target.closest('[data-task-archive]');
    if(archive){
       e.preventDefault();
-      if(confirm('Archive this task?'))submit(archive.closest('form'),()=>applyPage(location.href,false));
+      const go=()=>submit(archive.closest('form'),()=>applyPage(location.href,false));
+      if(window.Swal && typeof window.Swal.fire==='function'){
+        window.Swal.fire({title:'Archive task?',text:'The task will be archived.',
+          icon:'warning',showCancelButton:true,confirmButtonText:'Yes, archive',
+          confirmButtonColor:'#385b9c'}).then(result=>{if(result.isConfirmed)go();});
+      }else if(confirm('Archive this task?'))go();
    }
  });
  function submit(source,done){
