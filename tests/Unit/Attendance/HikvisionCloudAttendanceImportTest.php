@@ -80,4 +80,26 @@ final class HikvisionCloudAttendanceImportTest extends TestCase
         self::assertStringContainsString('as-cloud-import-history', $ui);
         self::assertStringContainsString('as-cloud-auto-import', $ui);
     }
+    public function test_historical_backfill_uses_bounded_resumable_cursor_and_safe_repeatable_writes(): void
+    {
+        $importer = file_get_contents(app_path('Services/Attendance/HikvisionCloudEventImporter.php'));
+        $controller = file_get_contents(app_path('Http/Controllers/AttendanceController.php'));
+        $routes = file_get_contents(base_path('routes/web.php'));
+        $ui = file_get_contents(resource_path('views/admin/attendance/settings-tab.blade.php'));
+
+        self::assertStringContainsString('int $afterId = 0, int $batchSize = 400', $importer);
+        self::assertStringContainsString("->where('id', '>', $".'afterId)', $importer);
+        self::assertStringContainsString('->limit($batchSize + 1)', $importer);
+        self::assertStringContainsString("'next_cursor' => $nextId", $importer);
+        self::assertStringContainsString("'has_more' => $hasMore", $importer);
+        self::assertStringContainsString('insertOrIgnore', $importer);
+        self::assertStringContainsString('if ($manual)', $importer);
+        self::assertStringNotContainsString('More than 5000 cloud receipts', $importer);
+        self::assertStringContainsString("'after_id' => ['sometimes', 'integer', 'min:0']", $controller);
+        self::assertStringContainsString("throttle:30,1", $routes);
+        self::assertStringContainsString("after_id:cursor", $ui);
+        self::assertStringContainsString('nextBatch();', $ui);
+        self::assertStringContainsString("if(stats.has_more&&Number(stats.next_cursor)>cursor)", $ui);
+    }
+
 }
