@@ -197,9 +197,12 @@ class AttendanceController extends Controller
     {
         abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
         abort_unless((int) $device->project_id === $this->projectId(), 404);
-        $request->validate(['confirm' => ['required', 'accepted']]);
+        $params = $request->validate([
+            'confirm' => ['required', 'accepted'],
+            'after_id' => ['sometimes', 'integer', 'min:0'],
+        ]);
         try {
-            $stats = $importer->backfill($device);
+            $stats = $importer->backfill($device, (int) ($params['after_id'] ?? 0));
         } catch (\Throwable $e) {
             report($e);
             return response()->json(['message' => 'Cloud import was not completed. Inspect server logs; no unverified events were posted.'], 422);
@@ -207,7 +210,9 @@ class AttendanceController extends Controller
         return response()->json([
             'success' => true,
             'stats' => $stats,
-            'message' => 'Cloud attendance backfill completed for recognized, mapped events only.',
+            'message' => $stats['has_more']
+                ? 'Attendance import batch completed; continue with the next batch.'
+                : 'Attendance history import complete.',
         ])->header('Cache-Control', 'no-store, private');
     }
 
