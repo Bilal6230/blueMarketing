@@ -42,6 +42,20 @@ Auth::routes([
 Route::middleware(['auth'])->get('/home', [DashboardController::class, 'index'])->name('home');
 
 Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action', \App\Http\Middleware\EnforceVoucherAvailability::class, \App\Http\Middleware\RecordActivityAudit::class])->group(function () {
+    // Temporary local-only correspondence feasibility workspace; never exposes customer data.
+    Route::get('correspondence/editor', function () {
+        abort_unless(app()->environment('local', 'testing'), 404);
+        return view('admin.correspondence.prototype');
+    })->middleware('permission:update setting')->name('correspondence.prototype');
+    Route::get('correspondence/editor/frame', function () {
+        abort_unless(app()->environment('local', 'testing'), 404);
+        return response(file_get_contents(base_path('tools/correspondence/phase01_editor_print.html')), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'no-store',
+            'Content-Security-Policy' => "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+        ]);
+    })->middleware('permission:update setting')->name('correspondence.prototype.frame');
+
     // Every authenticated user may edit only their own basic profile. No
     // user-management permission, role assignment or project change involved.
     Route::get('my-profile', [\App\Http\Controllers\MyProfileController::class, 'edit'])->name('my-profile.edit');
