@@ -420,8 +420,24 @@ class AttendanceController extends Controller
             ? AttendanceDevice::where('project_id', $projectId)->findOrFail($data['device_id'])
             : new AttendanceDevice(['project_id' => $projectId]);
         unset($data['device_id']);
-        if (($data['password'] ?? '') === '') {
+        $newPassword = trim((string) ($data['password'] ?? ''));
+        if ($device->exists && $this->devicePasswordNeedsReentry($device)) {
+            // Laravel's encrypted-cast dirty comparison attempts to decrypt
+            // the OLD ciphertext during save(). Replacing only the field is
+            // not enough: reset the invalid original *before* filling it.
+            if ($newPassword === '') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'password' => 'Enter the Hikvision device password to replace the unreadable saved credential.',
+                ]);
+            }
+            $attributes = $device->getAttributes();
+            $attributes['password'] = null;
+            $device->setRawAttributes($attributes, true);
+        }
+        if ($newPassword === '') {
             unset($data['password']);
+        } else {
+            $data['password'] = $newPassword;
         }
         $device->fill($data);
         $device->enabled = false; // No device is considered connected until an adapter verifies it.
