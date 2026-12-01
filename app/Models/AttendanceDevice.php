@@ -11,6 +11,7 @@ class AttendanceDevice extends Model
     protected $casts = [
         'password' => 'encrypted',
         'enabled' => 'boolean',
+        'cloud_auto_import' => 'boolean',
         'push_last_seen_at' => 'datetime',
     ];
 
