@@ -15,7 +15,7 @@
       <label for="repeat-per-page">Show</label><select id="repeat-per-page" name="per_page" class="form-control">
         @foreach([10,25,50,100] as $count)<option value="{{ $count }}" @selected((int)request('per_page',25)===$count)>{{ $count }} records</option>@endforeach
       </select>
-      <input type="search" name="search" class="form-control" placeholder="Search repeat task..." value="{{ request('search') }}">
+      <input type="search" name="search" class="form-control bm-task-search-right" placeholder="Search repeat task..." value="{{ request('search') }}">
       <select name="employee_id" class="form-control bm-task-toolbar-hidden" aria-label="Employee">
         <option value="">All employees</option>
         @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name }}</option>@endforeach
@@ -23,21 +23,7 @@
       <select name="status" class="form-control bm-task-toolbar-hidden" aria-label="Schedule status">
         <option value="">All statuses</option><option value="active" @selected(request('status')==='active')>Active</option><option value="paused" @selected(request('status')==='paused')>Paused</option>
       </select>
-<div class="dropdown">
-        <button type="button" class="btn btn-outline-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-columns mr-1"></i> Columns</button>
-        <div class="dropdown-menu dropdown-menu-right p-2" style="min-width:195px">
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="id" checked class="mr-2"> ID</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="task" checked class="mr-2"> Task</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="employee" checked class="mr-2"> Employee</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="frequency" checked class="mr-2"> Frequency</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="next" checked class="mr-2"> Next assignment</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="end" checked class="mr-2"> End date</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="deadline" checked class="mr-2"> Deadline</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="status" checked class="mr-2"> Status</label>
-          <label class="dropdown-item mb-0" style="font-size:12px"><input type="checkbox" data-task-column value="actions" checked class="mr-2"> Actions</label>
-        </div>
-      </div>
-      <button type="button" data-task-reset class="btn btn-outline-secondary bm-task-filter-clear"><i class="fas fa-undo-alt mr-1"></i> Reset</button>
+
     </form>
     <div class="bm-task-table-scroll" data-task-table-wrap>
       <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
@@ -85,7 +71,7 @@
       </tbody></table>
     </div>
     <div class="bm-task-foot" data-task-footer>
-      <div><strong>Showing {{ $rules->firstItem()??0 }}–{{ $rules->lastItem()??0 }}</strong> of {{ $rules->total() }} schedules</div>
+      <div class="d-flex align-items-center flex-wrap" style="gap:10px"><div><strong>Showing {{ $rules->firstItem()??0 }}–{{ $rules->lastItem()??0 }}</strong> of {{ $rules->total() }} schedules</div><button type="button" data-task-reset class="btn btn-outline-secondary btn-sm bm-task-filter-clear"><i class="fas fa-undo-alt mr-1"></i> Reset Filters</button></div>
       <div>{{ $rules->onEachSide(1)->links('pagination::bootstrap-4') }}</div>
     </div>
   </div>
@@ -105,12 +91,13 @@
         <div class="col-md-6 form-group"><label>Task Name *</label><input name="title" required maxlength="255" class="form-control"></div>
         <div class="col-md-4 form-group"><label>Priority</label><select name="priority" class="form-control">
           @foreach(['low','medium','high','urgent'] as $priority)<option value="{{ $priority }}" @selected($priority==='medium')>{{ ucfirst($priority) }}</option>@endforeach</select></div>
-        <div class="col-md-8 form-group"><label>Description</label><textarea name="description" rows="2" class="form-control" maxlength="5000"></textarea></div>
+
         <div class="col-md-3 form-group"><label>Repeat Every *</label><input type="number" name="repeat_every" class="form-control" value="1" min="1" max="365" required></div>
         <div class="col-md-3 form-group"><label>Unit *</label><select name="repeat_unit" class="form-control"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></div>
         <div class="col-md-3 form-group"><label>Next Assignment *</label><input type="datetime-local" name="next_run_at" class="form-control" required></div>
         <div class="col-md-3 form-group"><label>End Date (Optional)</label><input type="datetime-local" name="ends_at" class="form-control"></div>
         <div class="col-md-4 form-group"><label>Due within (days) *</label><input type="number" name="due_after_days" class="form-control" min="0" max="365" value="1" required></div>
+        <div class="col-12 form-group"><label>Description</label><textarea name="description" rows="3" class="form-control" maxlength="5000" placeholder="Task details or instructions (optional)"></textarea></div>
       </div>
     </div>
     <div class="modal-footer"><button type="button" data-dismiss="modal" class="btn btn-outline-secondary">Cancel</button>
@@ -118,5 +105,5 @@
   </form>
 </div></div></div>
 @endsection
-@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=2">@endpush
-@push('script')<script defer src="{{ asset('js/employee-task-modern.js') }}?v=2"></script>@endpush
+@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=3">@endpush
+@push('script')<script defer src="{{ asset('js/employee-task-modern.js') }}?v=3"></script>@endpush
