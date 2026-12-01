@@ -61,6 +61,17 @@ final class HikvisionCloudPushReceiverContractTest extends TestCase
         self::assertStringNotContainsString("'employee_id' => $".'decoded', $controller);
     }
 
+    public function test_cloud_setup_uses_a_modal_not_an_inline_panel(): void
+    {
+        $ui = file_get_contents(resource_path('views/admin/attendance/settings-tab.blade.php'));
+        self::assertStringContainsString('id="as-cloud-push-modal"', $ui);
+        self::assertStringContainsString('modal-dialog-scrollable', $ui);
+        self::assertStringContainsString("$('#as-cloud-push-modal').modal('show')", $ui);
+        self::assertStringContainsString("hidden.bs.modal", $ui);
+        self::assertStringContainsString('id="as-cloud-push-sample-rows"', $ui);
+        self::assertStringNotContainsString('id="as-cloud-push-panel"', $ui);
+    }
+
     public function test_push_inbox_adds_one_table_and_does_not_touch_accounting_or_postings(): void
     {
         $migration = file_get_contents(database_path('migrations/2026_11_30_210000_add_attendance_device_push_inbox.php'));
