@@ -156,9 +156,8 @@ final class DefaultChartOfAccountsService
                 if ($existing->default_code === null) {
                     DB::table('account_types')->where('id', $id)->update(['default_code' => $code]);
                 }
-                if ((int)$existing->status !== 1) {
-                    DB::table('account_types')->where('id', $id)->update(['status' => 1]);
-                }
+                // Default global types are editable: never undo the user's
+                // chosen status when installing another project.
             }
             $categories[$name] = (int) $id;
         }
