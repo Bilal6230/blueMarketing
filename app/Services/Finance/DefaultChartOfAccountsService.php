@@ -162,6 +162,20 @@ final class DefaultChartOfAccountsService
             }
             $categories[$name] = (int) $id;
         }
+        // Retire obsolete legacy names only when they have no master or
+        // project references. Existing historical accounting is untouched.
+        foreach (['Assets','Owner','Recovery','Expense','Amanat Payments'] as $legacyName) {
+            $old = DB::table('account_types')->whereNull('project_id')
+                ->where('name', $legacyName)->first();
+            if (!$old || $old->default_code !== null) continue;
+            $used = DB::table('head_accountings')->where('acct_type', $old->id)->exists()
+                || DB::table('project_head_account_types')
+                    ->where('account_type_id', $old->id)->exists();
+            if (!$used) {
+                DB::table('account_types')->where('id', $old->id)
+                    ->update(['status'=>0, 'updated_at'=>now()]);
+            }
+        }
         return $categories;
     }
 
