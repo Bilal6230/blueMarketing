@@ -37,11 +37,35 @@
 .bm-booking-directory .bm-booking-toolbar .dt-buttons .buttons-colvis{background:#e8f1fc}
 .bm-booking-directory .bm-booking-table .dataTables_empty{padding:25px!important;text-align:center}
 @media(max-width:900px){.bm-booking-directory .bm-booking-card{height:calc(100vh - 280px)}.bm-booking-directory .bm-booking-summary-amount{font-size:17px}.bm-booking-directory .bm-booking-toolbar .bm-booking-search{width:150px}}
+
+/* Keep the document stationary, matching the Users directory. */
+body.bm-booking-list-page{overflow:hidden!important}
+body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-booking-available-height,calc(100dvh - 166px))!important;max-height:var(--bm-booking-available-height,calc(100dvh - 166px))!important;min-height:0!important;overflow:hidden!important;display:flex;flex-direction:column;padding:10px 0 8px!important}
+.bm-booking-directory>.content{flex:1 1 0!important;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.bm-booking-directory>.content>.container-fluid{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.bm-booking-directory .bm-booking-card{height:auto!important;max-height:100%;min-height:0!important;flex:1 1 0!important;overflow:hidden}
+.bm-booking-directory .bm-booking-table-scroll{flex:1 1 0!important;height:0!important;min-height:0!important;overflow-y:auto!important;overflow-x:auto!important;scrollbar-gutter:stable}
+.bm-booking-directory .bm-booking-table th{z-index:3!important}
+.bm-booking-directory .bm-booking-bottom{flex:0 0 auto!important;min-height:48px}
+.bm-booking-directory .bm-booking-table tbody td{height:50px!important;font-size:14px!important;border-right:1.5px solid #becfe0!important;border-top:1.5px solid #becfe0!important}
+.bm-booking-directory .bm-booking-table thead th{font-size:13px!important;border-right:1.5px solid #aebfd3!important}
+.bm-booking-directory .bm-booking-table td.blue-actions-cell{width:75px;min-width:75px;text-align:center}
+.bm-booking-directory .bm-booking-table td.blue-actions-cell .blue-actions-toggle{margin:auto}
+.bm-booking-directory .bm-booking-table thead th{cursor:default}
+.bm-booking-directory .bm-booking-column-btn{float:right;background:transparent;border:0;padding:2px 5px;border-radius:5px;color:#456a92;cursor:pointer}
+.bm-booking-directory .bm-booking-column-btn:hover,.bm-booking-directory .bm-booking-column-btn.is-filtered{background:#d0e4ff;color:#175bb5}
+.bm-booking-filter-menu{position:fixed;z-index:1100;width:245px;border:1px solid #b8cee9;border-radius:8px;padding:10px;background:#fff;box-shadow:0 12px 30px #102b4a30;font-size:12px;color:#1a355a}
+.bm-booking-filter-menu .bm-filter-title{font-weight:750;margin-bottom:7px}
+.bm-booking-filter-menu .form-control{font-size:12px;height:34px;margin:7px 0}
+.bm-booking-filter-menu button{font-size:12px}
+.bm-booking-directory .bm-booking-toolbar .bm-booking-actions{margin-right:auto}
+.bm-booking-directory .bm-booking-top{flex:0 0 auto}
+.bm-booking-directory .bm-booking-summary{flex:0 0 auto}
 </style>
 @endpush
 
 @section('content')
-<div class="content-wrapper bm-booking-directory">
+<div class="content-wrapper bm-booking-directory" id="bmBookingDirectory">
     <section class="content pt-2">
         <div class="container-fluid">
             <div class="bm-booking-top">
@@ -57,7 +81,7 @@
                     <a href="{{ route('booking.plot.sale') }}" class="btn btn-primary btn-sm font-weight-bold"><i class="fas fa-plus mr-1"></i> New Booking</a>
                 @endcan
             </div>
-            <div class="bm-booking-card">
+            <div class="bm-booking-card" id="bmBookingCard">
                 <div class="bm-booking-toolbar">
                     <div id="bmBookingExports" class="bm-booking-actions"></div>
                     <select id="bmBookingBroker" class="form-control bm-booking-filter" aria-label="Filter broker">
@@ -68,7 +92,7 @@
                     <input id="bmBookingSearch" class="form-control bm-booking-search" type="search" placeholder="Search records..." aria-label="Search bookings">
                     <button id="bmBookingReset" class="btn btn-outline-secondary btn-sm" type="button"><i class="fas fa-undo-alt mr-1"></i> Reset</button>
                 </div>
-                <div class="bm-booking-table-scroll">
+                <div class="bm-booking-table-scroll" id="bmBookingScroll">
                                 <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table">
                                     <thead>
                                         <tr>
@@ -405,12 +429,94 @@
             for(let n=first;n<Math.min(info.pages,first+5);n++)add(String(n+1),n,false,n===info.page);
             add('Next','next',info.page>=info.pages-1);
         }
-        table.on('draw',renderFooter);
+        // Match Users directory: one floating + action button per row.
+        function enhanceBookingActions(){
+            $('#bmBookingTable tbody td').filter(function(){
+                return $(this).find('.btn-group').length > 0;
+            }).each(function(){
+                const $cell=$(this);
+                const $actions=$cell.children('.btn-group');
+                $actions.children().detach().appendTo($cell);
+                $actions.remove();
+                $cell.children('a,button').each(function(){
+                    const $item=$(this);
+                    $item.attr('data-blue-action-label',$item.attr('title')||$item.attr('aria-label')||'Booking action');
+                    const label=($item.attr('data-blue-action-label')||'').toLowerCase();
+                    $item.attr('data-blue-action-type',label.includes('delete')||label.includes('cancel')?'delete':label.includes('transfer')?'edit':'edit');
+                });
+                $cell.addClass('blue-actions-cell');
+            });
+            if($.blueActionMenu)$.blueActionMenu.enhance($('#bmBookingTable tbody td.blue-actions-cell'));
+        }
+        // All column filters stay in the heading, never in a separate filter row.
+        const columnFilters={};
+        let $filterMenu=null;
+        const columnLabels=['#','Date','Broker','Plot','Customer','Phone','Sale Amount','Actions'];
+        const actionColumn=$('#bmBookingTable thead th').length-1;
+        function closeColumnFilter(){
+            if($filterMenu){$filterMenu.remove();$filterMenu=null;}
+            $('#bmBookingTable .bm-booking-column-btn').attr('aria-expanded','false');
+        }
+        $('#bmBookingTable thead th').each(function(i){
+            if(i===0 || i===actionColumn)return;
+            const $th=$(this),label=$th.text().trim();
+            const $button=$('<button>',{type:'button','class':'bm-booking-column-btn',
+                'aria-label':'Filter '+label,'aria-haspopup':'dialog','aria-expanded':'false',
+                title:'Sort and filter '+label,html:'<i class="fas fa-caret-down"></i>'});
+            $th.append($button);
+            $button.on('click',function(ev){
+                ev.preventDefault();ev.stopPropagation();
+                if($filterMenu && $filterMenu.data('column')===i){closeColumnFilter();return;}
+                closeColumnFilter();
+                $filterMenu=$('<div>',{'class':'bm-booking-filter-menu',role:'dialog','aria-label':'Filter '+label}).data('column',i);
+                $filterMenu.append($('<div>',{'class':'bm-filter-title',text:label}));
+                const $sortAsc=$('<button>',{'class':'btn btn-light btn-block text-left',type:'button',text:'Sort A to Z / Small to Large'});
+                const $sortDesc=$('<button>',{'class':'btn btn-light btn-block text-left',type:'button',text:'Sort Z to A / Large to Small'});
+                $sortAsc.on('click',function(){table.order([i,'asc']).draw();closeColumnFilter();});
+                $sortDesc.on('click',function(){table.order([i,'desc']).draw();closeColumnFilter();});
+                $filterMenu.append($sortAsc,$sortDesc);
+                const $input=$('<input>',{'class':'form-control',type:'search',placeholder:'Search '+label+'...',value:columnFilters[i]||''});
+                $input.on('input',function(){
+                    if(this.value)columnFilters[i]=this.value;else delete columnFilters[i];
+                    table.column(i).search(this.value).draw();
+                    $button.toggleClass('is-filtered',!!this.value);
+                });
+                const $clear=$('<button>',{'class':'btn btn-outline-secondary btn-sm float-right',type:'button',text:'Clear'});
+                $clear.on('click',function(){delete columnFilters[i];table.column(i).search('').draw();$button.removeClass('is-filtered');closeColumnFilter();});
+                $filterMenu.append($input,$clear);
+                $('body').append($filterMenu);
+                const offset=$button.offset();
+                const left=Math.max(8,Math.min(window.innerWidth-260,offset.left-210));
+                const top=Math.min(window.innerHeight-190,offset.top-$(window).scrollTop()+27);
+                $filterMenu.css({left:left+'px',top:Math.max(8,top)+'px'});
+                $button.attr('aria-expanded','true');
+                $input.trigger('focus');
+            });
+        });
+        $(document).on('mousedown.bmBookingFilters',function(e){
+            if(!$(e.target).closest('.bm-booking-filter-menu,.bm-booking-column-btn').length)closeColumnFilter();
+        }).on('keydown.bmBookingFilters',function(e){if(e.key==='Escape')closeColumnFilter();});
+        $('#bmBookingScroll').on('scroll',function(){closeColumnFilter();if($.blueActionMenu)$.blueActionMenu.close();});
+        function syncBookingHeight(){
+            const root=document.getElementById('bmBookingDirectory');
+            if(!root)return;
+            const footer=document.querySelector('.main-footer');
+            const footerHeight=footer?footer.getBoundingClientRect().height:0;
+            const available=Math.max(350,window.innerHeight-root.getBoundingClientRect().top-footerHeight-8);
+            root.style.setProperty('--bm-booking-available-height',available+'px');
+        }
+        $('body').addClass('bm-booking-list-page');
+        syncBookingHeight();
+        $(window).on('resize.bmBooking',syncBookingHeight);
+        enhanceBookingActions();
+        table.on('draw',function(){renderFooter();enhanceBookingActions();if($.blueActionMenu)$.blueActionMenu.close();});
         $('#bmBookingSearch').on('input',function(){table.search(this.value).draw()});
         $('#bmBookingBroker,#bmBookingFrom,#bmBookingTo').on('change input',function(){table.draw()});
         $('#bmBookingLength').on('change',function(){table.page.len(Number(this.value)).draw()});
         $('#bmBookingReset').on('click',function(){
             $('#bmBookingSearch,#bmBookingFrom,#bmBookingTo').val('');
+            closeColumnFilter();Object.keys(columnFilters).forEach(key=>delete columnFilters[key]);
+            $('.bm-booking-column-btn').removeClass('is-filtered');
             $('#bmBookingBroker').val('');
             table.search('').columns().search('').page.len(25).draw();
             $('#bmBookingLength').val('25');
