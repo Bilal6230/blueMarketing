@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Correspondence Phase 01 — local prototype</title>
+<style>
+body{font:16px Arial,sans-serif;margin:24px;background:#eee;color:#222}
+.controls{max-width:900px;margin:auto auto 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input{font:inherit;padding:6px}input[type=number]{width:65px}
+#paper{box-sizing:border-box;width:210mm;min-height:297mm;margin:auto;background:white;padding:35mm 20mm 25mm;overflow-wrap:anywhere}
+#editor{min-height:100mm;outline:none;line-height:2}
+.urdu{font-family:"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Noto Naskh Arabic",serif;font-size:19px}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:6px}
+@page{size:A4;margin:35mm 20mm 25mm}
+@media print{body{margin:0;background:white}.controls{display:none}#paper{width:auto;min-height:0;padding:0;margin:0}#editor{min-height:0}tr{break-inside:avoid}}
+</style><style id="layout"></style></head><body>
+<div class="controls"><strong>Local test only — sample data</strong>
+<button data-cmd="bold">Bold</button><button data-cmd="italic">Italic</button><button data-cmd="insertUnorderedList">Bullets</button>
+<button data-dir="rtl">Urdu RTL</button><button data-dir="ltr">English LTR</button>
+<label>Top <input id="top" type="number" min="0" max="80" value="35"></label>
+<label>Right <input id="right" type="number" min="0" max="50" value="20"></label>
+<label>Bottom <input id="bottom" type="number" min="0" max="80" value="25"></label>
+<label>Left <input id="left" type="number" min="0" max="50" value="20"></label>
+<button id="print">Print / Save PDF</button>
+<span id="fontStatus"></span></div>
+<main id="paper"><div id="editor" contenteditable="true" spellcheck="false">
+<p>Reference: SYS-2026-0001 — sample only</p>
+<p dir="rtl" class="urdu" lang="ur">محترم جناب، آپ کو مطلع کیا جاتا ہے کہ بقایا جات کی ادائیگی مقررہ تاریخ تک کر دیں۔</p>
+<table><thead><tr><th>Plot</th><th>Due</th><th>Paid</th></tr></thead><tbody><tr><td>A-01</td><td>600,000</td><td>450,000</td></tr></tbody></table>
+<p dir="rtl" class="urdu" lang="ur">واجب الادا رقم: 150,000 روپے۔</p>
+<p>Paste a non-confidential Word table and formatted paragraph here.</p></div></main>
+<script>
+const ed=document.getElementById('editor');
+document.querySelectorAll('[data-cmd],[data-dir]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{if(b.dataset.cmd){document.execCommand(b.dataset.cmd,false,null);return}const s=getSelection();if(!s.rangeCount||!ed.contains(s.anchorNode))return;let n=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement;let p=n.closest('p,div,li,td,th');if(p&&p!==ed){p.dir=b.dataset.dir;p.classList.toggle('urdu',p.dir==='rtl');p.lang=p.dir==='rtl'?'ur':'en'}}});
+function layout(){let m=['top','right','bottom','left'].map(id=>{const e=document.getElementById(id);return Math.max(0,Math.min(Number(e.max),Number(e.value)||0))+'mm'}).join(' ');document.getElementById('layout').textContent='@media screen{#paper{padding:'+m+'}} @page{size:A4;margin:'+m+'}'}
+document.querySelectorAll('input').forEach(e=>e.oninput=layout);layout();
+document.getElementById('print').onclick=async()=>{await document.fonts.ready;window.print()};
+const fonts=['Noto Nastaliq Urdu','Jameel Noori Nastaleeq'];const canvas=document.createElement('canvas').getContext('2d');const sample='محترم جناب بقایا جات';canvas.font='30px monospace';const base=canvas.measureText(sample).width;const detected=fonts.filter(f=>{canvas.font='30px "'+f+'", monospace';return canvas.measureText(sample).width!==base});document.getElementById('fontStatus').textContent=detected.length?'Font candidate: '+detected.join(', '):'Nastaleeq not detected: install locally before acceptance';
+// Native browser clipboard HTML: whitelist structure and selected formatting only.
+// This is not a production sanitizer; no content is saved or sent.
+ed.addEventListener('paste',e=>{e.preventDefault();const html=e.clipboardData.getData('text/html');if(!html){document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));return}const src=new DOMParser().parseFromString(html,'text/html');const allowed=new Set(['P','DIV','SPAN','B','STRONG','I','EM','U','S','BR','UL','OL','LI','TABLE','THEAD','TBODY','TFOOT','TR','TD','TH','H1','H2','H3','SUB','SUP']);const drop=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','IMG','LINK','META','FORM']);const props=['font-weight','font-style','font-size','font-family','text-decoration','text-align','color','background-color','direction','vertical-align','border','border-collapse','width','line-height'];function clean(n){if(n.nodeType===3)return document.createTextNode(n.textContent);if(n.nodeType!==1||drop.has(n.tagName))return document.createDocumentFragment();const out=allowed.has(n.tagName)?document.createElement(n.tagName):document.createDocumentFragment();if(out.nodeType===1){for(const a of ['dir','lang','colspan','rowspan']){const v=n.getAttribute(a);if(v&&(/^(rtl|ltr|auto)$/.test(v)&&a==='dir'||a==='lang'&&/^[a-zA-Z-]{1,20}$/.test(v)||['colspan','rowspan'].includes(a)&&/^\d{1,2}$/.test(v)))out.setAttribute(a,v)}for(const p of props){const v=n.style.getPropertyValue(p);if(v&&!/url\s*\(|expression\s*\(|var\s*\(/i.test(v))out.style.setProperty(p,v)}}for(const child of n.childNodes)out.append(clean(child));return out}const holder=document.createElement('div');for(const n of src.body.childNodes)holder.append(clean(n));document.execCommand('insertHTML',false,holder.innerHTML)});
+</script></body></html>
