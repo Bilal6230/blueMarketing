@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Correspondence Phase 01 — local prototype</title>
 <style>
-body{font:16px Arial,sans-serif;margin:24px;background:#eee;color:#222}
-.controls{max-width:900px;margin:auto auto 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button,input{font:inherit;padding:6px}input[type=number]{width:65px}
+body{font:16px Arial,sans-serif;margin:16px;background:#eee;color:#222}
+.controls{position:sticky;top:0;z-index:2;max-width:1100px;margin:auto auto 16px;padding:12px;background:#fff;border:1px solid #c6d7eb;border-radius:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input{font:inherit;padding:6px 10px;border:1px solid #b8cde6;border-radius:5px;background:#fff}button{cursor:pointer;color:#20518d;font-weight:600}#print{background:#2369e8;color:white}input[type=number]{width:65px}
 #paper{box-sizing:border-box;width:210mm;min-height:297mm;margin:auto;background:white;padding:35mm 20mm 25mm;overflow-wrap:anywhere}
 #editor{min-height:100mm;outline:none;line-height:2}
-.urdu{font-family:"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Noto Naskh Arabic",serif;font-size:19px}
+.urdu{font-family:"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Noto Naskh Arabic",serif;font-size:24px}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:6px}
 @page{size:A4;margin:35mm 20mm 25mm}
 @media print{body{margin:0;background:white}.controls{display:none}#paper{width:auto;min-height:0;padding:0;margin:0}#editor{min-height:0}tr{break-inside:avoid}}
