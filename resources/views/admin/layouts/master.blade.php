@@ -75,6 +75,27 @@
       .bm-voucher-directory .bm-skeleton-neutral .bm-skeleton-bar {display:block;height:12px;border-radius:5px;background:linear-gradient(90deg,color-mix(in srgb,var(--voucher-accent,#1769e0) 13%,white) 22%,color-mix(in srgb,var(--voucher-accent,#1769e0) 5%,white) 42%,color-mix(in srgb,var(--voucher-accent,#1769e0) 13%,white) 67%);background-size:220% 100%;animation:bm-skeleton-pulse 1.3s ease-in-out infinite}
       @media(prefers-reduced-motion:reduce){.bm-voucher-directory .bm-skeleton-neutral .bm-skeleton-bar{animation:none}}
     </style>
+    @if(request()->boolean('booking_modal') && request()->is('admin/booking/*'))
+    <style>
+      /* Only the booking editor iframe: suppress the application chrome. */
+      html,body{height:100%;overflow:auto!important;background:#f6f9fd!important}
+      body .main-header,body .main-footer,body .main-sidebar,body .control-sidebar,
+      body .bm-capsule-flyout,body .bm-sidebar-edge,
+      body .content-wrapper .content-header{display:none!important}
+      body .main-content.page-content,body .content-wrapper{
+        margin:0!important;width:100%!important;max-width:100%!important;
+        min-height:0!important;height:auto!important;padding:4px 2px!important;
+        background:#f6f9fd!important
+      }
+      body .content-wrapper .content{padding:0!important}
+      body .content-wrapper .container-fluid{padding:8px 12px!important}
+      body .content-wrapper .card{border:1px solid #c6d7eb!important;border-radius:9px!important}
+      body .content-wrapper .card-header{background:#f4f9ff!important}
+      body .content-wrapper .form-control{font-size:13px;border-radius:6px}
+      body .content-wrapper label{font-size:13px;font-weight:650}
+      body .content-wrapper button[type=submit]{font-weight:700}
+    </style>
+    @endif
     @stack('style')
     <link rel="stylesheet" href="{{ asset('css/blue-modern-directory-tools.css') }}?v=1">
     <style>
