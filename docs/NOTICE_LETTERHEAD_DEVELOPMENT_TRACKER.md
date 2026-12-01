@@ -117,3 +117,9 @@ Compare several booking IDs to actual ledger (cash, bank cleared/pending, return
 - Project 3: 33 sold plots grouped by roads (3 Main Front Road, 30 55ft Road); charge type list empty; zero selected bookings, no actual ledger verified.
 - Source inspection confirms bookings.cancel_status is MySQL ENUM('0','1'). Audit incorrectly compared numeric 0, which can select enum index zero rather than string '0'. Fixed both filters to string '0', also require active status, added booking-state and project counts, explicit no-eligible-booking failure. Commit 21c945e. Runtime retest required; other data discrepancies may remain.
 - No migrations or data writes. Phase 01 remains in progress, 0/5 fully accepted tasks (20/20 fixture checks independently passed).
+
+## P01 batch 04 — booking selection retest (2026-12-01)
+- Owner confirmed 20/20 fixture checks again. Project 3: 34 non-archived active bookings, 33 sold plots; ten selected, all blocked by UNATTRIBUTED_PPR. No actual balance verified.
+- Existing BookingController::syncBookingVoucherRecord links current receipt to booking; BookingPaidAmountResolver explicitly blocks unlinked legacy receipts. Do not bypass or rewrite ownership automatically.
+- Commit 6b013f9 adds read-only per-receipt evidence: existing voucher links, historical candidate booking IDs, exact physical ledger links, approval/clearance, typed cash posting batches. Labels are diagnostic candidates, not verified attributions. No DB writes. Next use evidence output to determine safe legacy handling and verify real amounts.
+- Editor did not open because last command block omitted Start-Process. Reopen offline prototype separately. Word paste and PDF still pending.
