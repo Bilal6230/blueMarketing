@@ -82,6 +82,17 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString('bm-capsule-navigation.js', $layout);
     }
 
+    public function test_all_navigation_tabs_mark_current_link_with_exact_query(): void
+    {
+        $script = file_get_contents(public_path('js/bm-capsule-navigation.js'));
+        self::assertStringContainsString('function markCurrentMenuPage(list)', $script);
+        self::assertStringContainsString("x.url.search === current.search", $script);
+        self::assertStringContainsString("chosen.link.classList.add('active')", $script);
+        self::assertStringContainsString("chosen.link.setAttribute('aria-current','page')", $script);
+        self::assertStringContainsString("menu.title !== 'Definition'", $script);
+        self::assertStringContainsString("if (menu.title === 'Definition') definitionAccordion(links)", $script);
+    }
+
     public function test_task_assignment_and_completion_notifications_are_typed(): void
     {
         $notification = file_get_contents(app_path('Notifications/EmployeeTaskNotification.php'));
