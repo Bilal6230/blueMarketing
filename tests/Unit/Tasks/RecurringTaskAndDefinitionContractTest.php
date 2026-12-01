@@ -105,7 +105,7 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
             self::assertStringContainsString('bm-task-shell', $view);
             self::assertStringContainsString('bm-task-table-scroll', $view);
             self::assertStringContainsString('data-task-filters', $view);
-            self::assertStringContainsString('data-task-column', $view);
+
             self::assertStringContainsString('data-task-edit', $view);
             self::assertStringContainsString('data-task-editor-form', $view);
             self::assertStringContainsString('bm-task-skeleton', $view);
@@ -113,6 +113,8 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
             self::assertStringContainsString('employee-task-modern.js', $view);
             self::assertStringContainsString('employee-task-modern.css', $view);
         }
+        self::assertStringContainsString('data-task-column', $tasks);
+        self::assertStringNotContainsString('data-task-column', $repeats);
         self::assertStringContainsString('data-task-status', $tasks);
         self::assertStringContainsString('data-task-toggle', $repeats);
         self::assertStringContainsString('.bm-task-skeleton', $style);
@@ -140,7 +142,7 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
             self::assertStringContainsString('bm-task-table-scroll', $page);
             self::assertStringContainsString('data-task-footer', $page);
             self::assertStringContainsString('bm-task-row-dropdown', $page);
-            self::assertStringContainsString('data-task-column', $page);
+
             self::assertStringContainsString('data-task-edit', $page);
         }
         self::assertStringContainsString('height:calc(100dvh - 122px)', $css);
@@ -150,6 +152,22 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString('function applyColumnVisibility()', $js);
         self::assertStringContainsString('function applyPage(url,push)', $js);
         self::assertStringContainsString('function closePopover()', $js);
+    }
+
+    public function test_repeat_page_uses_bottom_reset_right_search_and_last_description(): void
+    {
+        $page=file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
+        $css=file_get_contents(public_path('css/employee-task-modern.css'));
+        $script=file_get_contents(public_path('js/employee-task-modern.js'));
+        self::assertStringNotContainsString('data-task-column', $page);
+        self::assertStringContainsString('bm-task-search-right', $page);
+        self::assertStringContainsString('data-task-reset', $page);
+        self::assertGreaterThan(strpos($page,'data-task-footer'),strpos($page,'data-task-reset'));
+        self::assertGreaterThan(strpos($page,'name="due_after_days"'),strpos($page,'name="description"'));
+        self::assertStringContainsString('body.bm-repeat-viewport{overflow:hidden!important}', $css);
+        self::assertStringContainsString('bm-repeat-page .bm-task-table-scroll', $css);
+        self::assertStringContainsString("document.body.classList.add('bm-repeat-viewport')", $script);
+        self::assertStringContainsString('fitRepeatPage()', $script);
     }
 
     public function test_task_assignment_and_completion_notifications_are_typed(): void
