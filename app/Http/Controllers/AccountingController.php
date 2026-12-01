@@ -292,7 +292,7 @@ class AccountingController extends Controller
     {
         //dd($request->all());
         $validator = Validator::make($request->all(), [
-            'name' => ['required', 'string', 'max:25'],
+            'name' => ['required', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
             'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
                 $projectId=$this->accountTypeProjectId();
@@ -361,7 +361,7 @@ class AccountingController extends Controller
     {
         $rules = [
             'id' => ['required', 'integer', 'exists:head_accountings,id'],
-            'name' => ['required', 'string', 'max:25'],
+            'name' => ['required', 'string', 'max:255'],
             'acct_type' => ['nullable', 'integer', Rule::exists('account_types','id')->where(function ($query) {
                 $projectId=$this->accountTypeProjectId();
                 $query->where('status',1)
@@ -464,7 +464,7 @@ class AccountingController extends Controller
     public function subhead_store(Request $request)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:25'],
+            'name' => ['required', 'string', 'max:255'],
             'urdu_name' => ['nullable', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
             'cnic' => ['nullable', 'regex:/^\d{13}$/'],
@@ -547,7 +547,7 @@ class AccountingController extends Controller
     {
         $rules = [
             'id' => ['required', 'integer', 'exists:subhead_accountings,id'],
-            'name' => ['required', 'string', 'max:25'],
+            'name' => ['required', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
             'cnic' => ['nullable', 'regex:/^\d{13}$/'],
             'phone' => ['required', 'string', 'min:1', 'max:30'],
