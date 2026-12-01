@@ -17,14 +17,22 @@ final class TaskRecurrenceController extends Controller
         abort_unless((int)getSelectedTown()>0,400);
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $this->authorizeManager();
         $project=(int)getSelectedTown();
+        $filters=$request->validate(['search'=>['nullable','string','max:150'],
+            'employee_id'=>['nullable','integer','min:1'],
+            'status'=>['nullable','in:active,paused'],
+            'per_page'=>['nullable','integer','in:10,25,50,100']]);
+        $query=EmployeeTaskRecurrence::with('assignee:id,name')->where('project_id',$project);
+        if(!empty($filters['search']))$query->where('title','like','%'.$filters['search'].'%');
+        if(!empty($filters['employee_id']))$query->where('assigned_to',$filters['employee_id']);
+        if(($filters['status']??'')==='active')$query->where('is_active',true);
+        if(($filters['status']??'')==='paused')$query->where('is_active',false);
         return view('admin.employee-tasks.recurrences',[
             'title'=>'Task Name & Repeat Setting',
-            'rules'=>EmployeeTaskRecurrence::with('assignee:id,name')
-                ->where('project_id',$project)->orderByDesc('id')->paginate(25),
+            'rules'=>$query->orderByDesc('id')->paginate($filters['per_page']??25)->withQueryString(),
             'employees'=>User::where('project_id',$project)->where('status_id',1)
                 ->orderBy('name')->get(['id','name']),
         ]);
@@ -38,7 +46,7 @@ final class TaskRecurrenceController extends Controller
         $data['created_by']=auth()->id();
         $data['is_active']=true;
         EmployeeTaskRecurrence::create($data);
-        return redirect()->route('employee-task-recurrences.index')->with('success','Repeat task schedule created.');
+        return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Repeat task schedule created.']):redirect()->route('employee-task-recurrences.index')->with('success','Repeat task schedule created.');
     }
 
     public function update(Request $request, EmployeeTaskRecurrence $recurrence)
@@ -48,7 +56,7 @@ final class TaskRecurrenceController extends Controller
         abort_unless(auth()->user()->hasAnyRole(['superadmin','super-admin'])
             || auth()->user()->can('update employee task'),403);
         $recurrence->update($this->validateRule($request));
-        return back()->with('success','Repeat task schedule updated.');
+        return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Repeat task schedule updated.']):back()->with('success','Repeat task schedule updated.');
     }
 
     public function toggle(Request $request, EmployeeTaskRecurrence $recurrence)
@@ -62,7 +70,8 @@ final class TaskRecurrenceController extends Controller
             return back()->withErrors(['next_run_at'=>'Set a future next-run date before resuming this schedule.']);
         }
         $recurrence->update(['is_active'=>(bool)$data['is_active']]);
-        return back()->with('success',$data['is_active']?'Schedule resumed.':'Schedule paused.');
+        $message=$data['is_active']?'Schedule resumed.':'Schedule paused.';
+        return $request->expectsJson()?response()->json(['success'=>true,'message'=>$message]):back()->with('success',$message);
     }
 
     private function validateRule(Request $request): array
