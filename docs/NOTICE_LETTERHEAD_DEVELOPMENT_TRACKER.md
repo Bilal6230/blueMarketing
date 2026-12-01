@@ -1,16 +1,16 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 3/45 completed design/source tasks, 0/7 accepted phases. P01: 3/5; runtime gates pending.
+Progress: 4/45 completed tasks, 0/7 accepted phases. P01: 4/5; financial reconciliation open. Live hosting verification explicitly deferred by owner to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
-## P01 Architecture and ledger analysis (3/5)
+## P01 Architecture and ledger analysis (4/5)
 - [x] P01-01 Inspect routes, controllers, models, migrations, UI, permissions and print libraries — source inspection complete for planning.
 - [ ] P01-02 Reconcile sold ownership, schedule, payments, aging and fine against sample ledgers — source findings below; runtime reconciliation pending.
 - [x] P01-03 Finalize minimal shared schema, project isolation, indexes, FKs and archives — design baseline documented; physical schema verification in implementation.
 - [x] P01-04 Finalize serial/year, manual reference, locking, due date and QR disclosure policy — design baseline documented; implementation tests pending.
-- [ ] P01-05 Verify Word paste licensing, Urdu shaping/embedding and hosting-compatible PDF proof of concept.
+- [x] P01-05 Editor and PDF feasibility in development — owner browser PASS, prior isolated Chromium/Playwright PDF proof reported PASS; live hosting and production dependency/font checks deferred explicitly to deployment.
 Gate: source review, sample reconciliation, agreed schema/policies and working editor/PDF feasibility.
 
 ## P02 Shared editor and templates (0/6)
@@ -68,7 +68,7 @@ Gate: automated tests and existing module regressions verified.
 - [ ] P07-02 Notice audience and generation browser workflow.
 - [ ] P07-03 Physical letterhead alignment, Urdu/English and QR scan.
 - [ ] P07-04 Permission, history and delivery browser verification.
-- [ ] P07-05 Fix remaining defects, final regression and owner acceptance.
+- [ ] P07-05 Fix remaining defects, final regression and owner acceptance; verify actual hosting renderer, sandbox, font licensing/embedding, production editor security and deployment compatibility.
 Gate: owner acceptance and all required tests pass.
 
 ## P01 batch 01 — verified source findings
@@ -147,3 +147,9 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Owner reports all browser checklist tests PASS, including Word paste, RTL/LTR, margins, preview and browser PDF. This is owner-reported acceptance; server-side PDF hosting feasibility and font deployment/embedding licensing remain open.
 - Local pull/lint successful, calculation fixtures 20/20 PASS, legacy comparison emitted 33 provisional booking rows for project 3. All issue_allowed=false. Some receipts precede booking dates; some active PPR totals exceed cleared/cash candidates (e.g. bookings 191, 192, 196, 197). Actual statement and source reconciliation remains unverified. No finance writes or migrations.
 - P01 remains 3/5 fully accepted planning tasks; P01-05 browser sub-gate passed but server renderer feasibility open; P01-02 remains blocked. Independent P02 editor/template work may proceed without enabling financial notices or bypassing these release gates.
+
+## P01 batch 10 — deployment deferral and financial reconciliation
+- Owner explicitly deferred live server testing until all modules are complete. Record it as a mandatory P07 deployment gate, not as a passed hosting test. Prior isolated PDF proof and owner browser acceptance cover development feasibility; owner latest PHP CLI lint and 20/20 fixture tests PASS. The PHP renderer itself has not been executed on owner's system.
+- Strict audit correction fa4a8b4: include pre-booking active receipt candidates through cutoff, check typed PPR series, do not classify unapproved cash as merely pending, fail closed on uncertain inactive receipts. No finance writes.
+- New statement reconciliation aa728ff: exact decimal comparison against existing report's due + active PPR debits - active PPR credits formula; separate cash/cleared candidate totals, date and evidence discrepancies, sector definitions, ambiguous ownership and charge flags. Project-scoped, read-only, all issue_allowed=false. Run php tools/correspondence/phase01_statement_reconciliation.php 3. Matching totals are not independent proof of payment. No actual sector assignments inferred.
+- P01 is 4/5 after owner-approved deferral; P01-02 remains open until actual ledger reconciliation, including historical evidence and fine classification, is verified. Phase 02 not started. No migrations or data modifications.
