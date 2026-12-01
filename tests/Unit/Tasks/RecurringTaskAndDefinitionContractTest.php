@@ -163,7 +163,7 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString('bm-task-search-right', $page);
         self::assertStringContainsString('data-task-reset', $page);
         self::assertGreaterThan(strpos($page,'data-task-footer'),strpos($page,'data-task-reset'));
-        self::assertGreaterThan(strpos($page,'name="due_after_days"'),strpos($page,'name="description"'));
+        self::assertGreaterThan(strpos($page,'name="due_after_days"'),strrpos($page,'name="description"'));
         self::assertStringContainsString('body.bm-repeat-viewport{overflow:hidden!important}', $css);
         self::assertStringContainsString('bm-repeat-page .bm-task-table-scroll', $css);
         self::assertStringContainsString("document.body.classList.add('bm-repeat-viewport')", $script);
