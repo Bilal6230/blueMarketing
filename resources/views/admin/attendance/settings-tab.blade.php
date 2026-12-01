@@ -231,6 +231,7 @@
                         <span class="badge badge-warning p-2" id="as-cloud-unmapped">Unmapped: 0</span>
                     </div>
                     <div class="small mt-2" id="as-cloud-event-types"></div>
+                    <div class="small mt-1" id="as-cloud-event-codes"></div>
                     <div class="small mt-1" id="as-cloud-missing-ids"></div>
                     <div class="as-user-preview mt-2" style="max-height:220px">
                         <table class="table table-sm mb-0"><thead><tr><th>Punch time</th><th>Machine user ID</th><th>Event code</th><th>Status</th><th>Mapping</th><th>Action</th></tr></thead>
@@ -841,6 +842,7 @@ $(function(){
             $('#as-cloud-mapped').text('Mapped: '+(p.mapped||0));
             $('#as-cloud-unmapped').text('Unmapped: '+(p.unmapped||0));
             $('#as-cloud-event-types').text('Event types: '+Object.entries(p.types||{}).map(function(t){return t[0]+': '+t[1];}).join(' · '));
+            $('#as-cloud-event-codes').text('Hikvision major/minor codes: '+(Object.entries(p.event_codes||{}).map(function(t){return t[0]+' ('+t[1]+')';}).join(', ')||'None'));
             $('#as-cloud-missing-ids').text('Unmapped machine IDs: '+(Object.keys(p.unmapped_ids||{}).join(', ')||'None'));
             (p.recent||[]).forEach(function(item){
                 var $action=$('<td>');
