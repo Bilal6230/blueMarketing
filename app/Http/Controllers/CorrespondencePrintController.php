@@ -30,6 +30,7 @@ final class CorrespondencePrintController extends Controller {
    return response()->json(['id'=>$id,'url'=>route('correspondence.print.snapshot',['id'=>$id]),'sha256'=>hash('sha256',$pdf),'verification_url'=>$layout['qr']&&$token!==null?route('correspondence.print.verify',['token'=>$token]):null]);
   }catch(\RuntimeException $e){report($e);return response()->json(['message'=>'PDF generation failed. Check configured Python, Chromium and local renderer dependencies.'],503);}
  }
+ public function snapshots(){ $project=$this->project();$disk=Storage::disk('local');$rows=[];foreach($disk->directories('correspondence/'.$project) as $dir){$id=basename($dir);if(!preg_match('/^[a-f0-9]{32}$/D',$id)||!$disk->exists($dir.'/snapshot.json')||!$disk->exists($dir.'/document.pdf'))continue;$rows[]=['id'=>$id,'created'=>$disk->lastModified($dir.'/snapshot.json'),'url'=>route('correspondence.print.snapshot',['id'=>$id])];}usort($rows,fn($a,$b)=>$b['created']<=>$a['created']);return response()->json(array_slice($rows,0,50));}
  public function snapshot(string $id){$project=$this->project();try{$pdf=PrintSnapshot::read($project,$id);}catch(\RuntimeException|\InvalidArgumentException $e){abort(404);}return response($pdf,200,['Content-Type'=>'application/pdf','Content-Disposition'=>'inline; filename="letterhead-sample.pdf"','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function plot(int $id){
   $project=$this->project();abort_unless(auth()->user()->can('read plot')&&auth()->user()->can('view booking report'),403);
