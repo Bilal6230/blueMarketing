@@ -90,7 +90,6 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     <input id="bmBookingFrom" class="form-control bm-booking-filter" type="date" aria-label="From date" title="From date">
                     <input id="bmBookingTo" class="form-control bm-booking-filter" type="date" aria-label="To date" title="To date">
                     <input id="bmBookingSearch" class="form-control bm-booking-search" type="search" placeholder="Search records..." aria-label="Search bookings">
-                    <button id="bmBookingReset" class="btn btn-outline-secondary btn-sm" type="button"><i class="fas fa-undo-alt mr-1"></i> Reset</button>
                 </div>
                 <div class="bm-booking-table-scroll" id="bmBookingScroll">
                                 <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table">
@@ -207,6 +206,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     <div class="d-flex align-items-center flex-wrap" style="gap:8px">
                         <span id="bmBookingInfo" aria-live="polite">Loading records...</span>
                         <select id="bmBookingLength" class="form-control form-control-sm" style="width:72px" aria-label="Rows per page"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+                        <button id="bmBookingReset" class="btn btn-outline-secondary btn-sm" type="button">Reset filters</button>
                     </div>
                     <div id="bmBookingPager" class="bm-booking-pager" aria-label="Booking pagination"></div>
                 </div>
@@ -425,8 +425,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 $pager.append($btn);
             }
             add('Previous','previous',info.page===0);
-            const first=Math.max(0,Math.min(info.page-2,info.pages-5));
-            for(let n=first;n<Math.min(info.pages,first+5);n++)add(String(n+1),n,false,n===info.page);
+            const first=Math.max(0,Math.min(info.page-1,info.pages-3));
+            for(let n=first;n<Math.min(info.pages,first+3);n++)add(String(n+1),n,false,n===info.page);
             add('Next','next',info.page>=info.pages-1);
         }
         // Match Users directory: one floating + action button per row.
