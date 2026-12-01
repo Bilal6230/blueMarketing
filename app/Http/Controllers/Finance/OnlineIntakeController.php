@@ -157,6 +157,11 @@ final class OnlineIntakeController extends Controller
                 $summary['payment_amount']+=$amount;
             }
         }
+        // Voucher completion is independent from the bank confirmation status.
+        $voucherCompletion = app(\App\Services\Finance\BankSourceVoucherCompletion::class);
+        $summary = array_merge($summary, $voucherCompletion->incompleteSummary(
+            $query, $project, 'online', 'status', 'amount', 'id'
+        ));
         $sort=$input['sort_column']??'id';
         $direction=$input['sort_direction']??'desc';
         $query->orderBy($sort,$direction);
@@ -181,7 +186,9 @@ final class OnlineIntakeController extends Controller
                 ->where('status','pending')->whereIn('source_id',collect($page->items())->pluck('id'))
                 ->pluck('id','source_id');
         }
-        $rows=collect($page->items())->map(function($row)use($linkedCounts,$pendingCorrections){
+        $voucherStatuses = $voucherCompletion->forRows($project, 'online', $page->items());
+        $rows=collect($page->items())->map(function($row)use($linkedCounts,$pendingCorrections,$voucherStatuses){
+            $row->voucher_status = $voucherStatuses[$row->id] ?? 'not_ready';
             $row->correction_pending=$pendingCorrections->has($row->id);
             $row->correction_request_id=$pendingCorrections->get($row->id);
             $row->linked_voucher_count=(int)($linkedCounts->get($row->id)??0);
