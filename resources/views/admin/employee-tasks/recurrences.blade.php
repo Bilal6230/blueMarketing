@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 @section('content')
-<div class="bm-task-page bm-repeat-page" data-store-url="{{ route('employee-task-recurrences.store') }}" data-create-label="New Repeat Schedule" data-edit-label="Edit Repeat Schedule">
+<div class="content-wrapper bm-task-content"><section class="content bm-task-section"><div class="bm-task-page bm-repeat-page" data-store-url="{{ route('employee-task-recurrences.store') }}" data-create-label="New Repeat Schedule" data-edit-label="Edit Repeat Schedule">
   <div class="bm-task-heading">
     <div><h2>Task Name &amp; Repeat Setting</h2><p>Manage task frequencies, assignees, deadlines and active schedules</p></div>
     <div class="d-flex align-items-center flex-wrap" style="gap:7px">
@@ -16,11 +16,11 @@
         @foreach([10,25,50,100] as $count)<option value="{{ $count }}" @selected((int)request('per_page',25)===$count)>{{ $count }} records</option>@endforeach
       </select>
       <input type="search" name="search" class="form-control" placeholder="Search repeat task..." value="{{ request('search') }}">
-      <select name="employee_id" class="form-control" aria-label="Employee">
+      <select name="employee_id" class="form-control bm-task-toolbar-hidden" aria-label="Employee">
         <option value="">All employees</option>
         @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name }}</option>@endforeach
       </select>
-      <select name="status" class="form-control" aria-label="Schedule status">
+      <select name="status" class="form-control bm-task-toolbar-hidden" aria-label="Schedule status">
         <option value="">All statuses</option><option value="active" @selected(request('status')==='active')>Active</option><option value="paused" @selected(request('status')==='paused')>Paused</option>
       </select>
 <div class="dropdown">
@@ -42,7 +42,7 @@
     <div class="bm-task-table-scroll" data-task-table-wrap>
       <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
       <table class="bm-task-table"><thead><tr>
-        <th data-task-col="id">#</th><th data-task-col="task">Task Name</th><th data-task-col="employee">Assigned Employee</th><th data-task-col="frequency">Frequency</th><th data-task-col="next">Next Assignment</th><th data-task-col="end">End Date</th><th data-task-col="deadline">Deadline</th><th data-task-col="status">Status</th><th data-task-col="actions">Actions</th>
+        <th data-task-col="id">#</th><th data-task-col="task"><span class="bm-task-th-inline">Task Name<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="task" title="Filter / sort Task Name" aria-label="Filter / sort Task Name"><i class="fas fa-filter"></i></button></span></th><th data-task-col="employee"><span class="bm-task-th-inline">Assigned Employee<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="employee" title="Filter / sort Assigned Employee" aria-label="Filter / sort Assigned Employee"><i class="fas fa-filter"></i></button></span></th><th data-task-col="frequency"><span class="bm-task-th-inline">Frequency<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="frequency" title="Filter / sort Frequency" aria-label="Filter / sort Frequency"><i class="fas fa-filter"></i></button></span></th><th data-task-col="next"><span class="bm-task-th-inline">Next Assignment<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="next" title="Filter / sort Next Assignment" aria-label="Filter / sort Next Assignment"><i class="fas fa-filter"></i></button></span></th><th data-task-col="end"><span class="bm-task-th-inline">End Date<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="end" title="Filter / sort End Date" aria-label="Filter / sort End Date"><i class="fas fa-filter"></i></button></span></th><th data-task-col="deadline"><span class="bm-task-th-inline">Deadline<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="deadline" title="Filter / sort Deadline" aria-label="Filter / sort Deadline"><i class="fas fa-filter"></i></button></span></th><th data-task-col="status"><span class="bm-task-th-inline">Status<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="status" title="Filter / sort Status" aria-label="Filter / sort Status"><i class="fas fa-filter"></i></button></span></th><th data-task-col="actions">Actions</th>
       </tr></thead><tbody data-task-rows>
         @forelse($rules as $rule)
         <tr data-edit-url="{{ route('employee-task-recurrences.update',$rule) }}">
@@ -83,7 +83,7 @@
       <div>{{ $rules->onEachSide(1)->links('pagination::bootstrap-4') }}</div>
     </div>
   </div>
-</div>
+</div></section></div>
 <div class="modal fade bm-task-editor" id="bm-task-editor" tabindex="-1" role="dialog" aria-labelledby="bm-task-editor-title" aria-hidden="true" style="--task-accent:#8054a3;--task-soft:#faf5fc">
 <div class="modal-dialog modal-dialog-centered modal-lg" role="document"><div class="modal-content">
   <div class="modal-header"><h5 class="modal-title" id="bm-task-editor-title" data-editor-title>New Repeat Schedule</h5>
