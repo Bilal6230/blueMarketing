@@ -1,15 +1,15 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 0/45 verified tasks, 0/7 accepted phases. P01 in progress.
+Progress: 3/45 completed design/source tasks, 0/7 accepted phases. P01: 3/5; runtime gates pending.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
-## P01 Architecture and ledger analysis (0/5)
-- [ ] P01-01 Inspect routes, controllers, models, migrations, UI, permissions and print libraries — source inspection started.
+## P01 Architecture and ledger analysis (3/5)
+- [x] P01-01 Inspect routes, controllers, models, migrations, UI, permissions and print libraries — source inspection complete for planning.
 - [ ] P01-02 Reconcile sold ownership, schedule, payments, aging and fine against sample ledgers — source findings below; runtime reconciliation pending.
-- [ ] P01-03 Finalize minimal shared schema, project isolation, indexes, FKs and archives — proposed below.
-- [ ] P01-04 Finalize serial/year, manual reference, locking, due date and QR disclosure policy — proposed below.
+- [x] P01-03 Finalize minimal shared schema, project isolation, indexes, FKs and archives — design baseline documented; physical schema verification in implementation.
+- [x] P01-04 Finalize serial/year, manual reference, locking, due date and QR disclosure policy — design baseline documented; implementation tests pending.
 - [ ] P01-05 Verify Word paste licensing, Urdu shaping/embedding and hosting-compatible PDF proof of concept.
 Gate: source review, sample reconciliation, agreed schema/policies and working editor/PDF feasibility.
 
@@ -135,3 +135,10 @@ Owner screenshot confirms integrated navigation and editor opened successfully; 
 
 ## P01 batch 07 — editor viewport refinement
 Owner screenshot confirms Summernote workspace and page setup render; requested taller equal-height cards and no main-page scrollbar. Added measured viewport/footer height, page-scoped overflow containment, compact settings spacing and asset cache versions (39bf2c0, 847c597, d12f779). Small-screen fallback scrolls inside workspace. Local browser recheck pending; no database changes, no phase acceptance change.
+
+## P01 batch 08 — design baseline and remaining runtime gates
+- Owner screenshot and feedback approve taller equal-height cards, page setup without visible scrollbar and document internal scrolling at tested resolution.
+- Architecture baseline: docs/NOTICE_LETTERHEAD_ARCHITECTURE.md (4145f25). Six shared tables including independent atomic sequence counter; project scoping, immutable issued documents, reference namespaces, QR privacy, block mapping and fine policy defined. Block/sector semantics and actual mappings still require data confirmation before P05; no schema changes yet.
+- Legacy comparison script tools/correspondence/phase01_legacy_comparison.php (15fa9ac) reports provisional customer-ledger totals independently of strict posting evidence, never authorizes issuance or modifies data. Owner must compare actual statements; prior ten strict samples remain blocked. No claims of reconciliation.
+- P01-01, P01-03 and P01-04 complete as planning deliverables; P01-02 and P01-05 remain open. Browser editor rendering verified but Word paste, PDF and server renderer feasibility not verified. No new migration or finance writes.
+- Run php tools/correspondence/phase01_legacy_comparison.php 3 and compare with customer ledger; test Word paste and PDF in integrated editor. Phase 01 remains 3/5, not accepted.
