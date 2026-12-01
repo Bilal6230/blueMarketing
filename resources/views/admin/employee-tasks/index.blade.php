@@ -1,7 +1,7 @@
 @extends('admin.layouts.master')
 @section('content')
 <div class="content-wrapper"><section class="content pt-3"><div class="container-fluid">
- <div class="d-flex justify-content-between align-items-center mb-3"><h3>Employee Task Management</h3><a href="{{ route('dashboard') }}" class="btn btn-light">Dashboard</a></div>
+ <div class="d-flex justify-content-between align-items-center mb-3"><h3>Employee Task Management</h3><div>@if($canManage)<a href="{{ route('employee-task-recurrences.index') }}" class="btn btn-outline-primary mr-2">Task Name & Repeat Setting</a>@endif<a href="{{ route('dashboard') }}" class="btn btn-light">Dashboard</a></div></div>
  @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
  @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
  @if($canCreate)
@@ -12,6 +12,16 @@
   <div class="col-md-2 form-group"><label>Start</label><input type="date" name="start_date" class="form-control"></div>
   <div class="col-md-2 form-group"><label>Due</label><input type="date" name="due_date" class="form-control"></div>
   <input type="hidden" name="status" value="new"><div class="col-md-10 form-group"><label>Description</label><input name="description" class="form-control"></div>
+  <div class="col-md-12 mb-2">
+     <label class="mb-1"><input type="checkbox" name="repeat_enabled" value="1" id="task-repeat-enabled" @checked(old('repeat_enabled'))> Repeat this task automatically</label>
+     <div id="task-repeat-fields" class="row mx-0 p-2 border rounded" style="display:none;background:#f5f9fd">
+       <div class="col-md-2 form-group mb-1"><label>Every</label><input type="number" name="repeat_every" value="{{ old('repeat_every',1) }}" min="1" max="365" class="form-control"></div>
+       <div class="col-md-2 form-group mb-1"><label>Interval</label><select name="repeat_unit" class="form-control"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></div>
+       <div class="col-md-3 form-group mb-1"><label>Next assignment</label><input type="datetime-local" name="next_run_at" class="form-control" value="{{ old('next_run_at') }}"></div>
+       <div class="col-md-3 form-group mb-1"><label>Stop repeating (optional)</label><input type="datetime-local" name="repeat_ends_at" class="form-control" value="{{ old('repeat_ends_at') }}"></div>
+       <div class="col-md-2 form-group mb-1 d-flex align-items-end"><a href="{{ route('employee-task-recurrences.index') }}" class="btn btn-outline-secondary btn-block">Repeat Settings</a></div>
+     </div>
+   </div>
   <div class="col-md-2 form-group d-flex align-items-end"><button class="btn btn-primary btn-block">Create Task</button></div>
  </form></div></div>
  @endif
@@ -23,4 +33,7 @@
   </tbody></table></div>{{ $tasks->links() }}
  </div></div>
 </div></section></div>
+@push('scripts')
+<script>document.addEventListener('DOMContentLoaded',function(){var toggle=document.getElementById('task-repeat-enabled'),panel=document.getElementById('task-repeat-fields');if(!toggle||!panel)return;function render(){panel.style.display=toggle.checked?'flex':'none';panel.querySelectorAll('input[name=repeat_every],select[name=repeat_unit],input[name=next_run_at]').forEach(function(e){e.required=toggle.checked;});}toggle.addEventListener('change',render);render();});</script>
+@endpush
 @endsection
