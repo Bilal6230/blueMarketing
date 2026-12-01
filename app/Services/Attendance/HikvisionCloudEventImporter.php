@@ -61,7 +61,7 @@ final class HikvisionCloudEventImporter
     {
         $mappings = $this->mappings($device);
         $result = ['scanned' => 0, 'eligible' => 0, 'mapped' => 0, 'unmapped' => 0,
-            'non_attendance' => 0, 'types' => [], 'unmapped_ids' => [], 'recent' => []];
+            'non_attendance' => 0, 'types' => [], 'event_codes' => [], 'unmapped_ids' => [], 'recent' => []];
         $receipts = DB::table('attendance_device_push_receipts')
             ->where('attendance_device_id', $device->id)
             ->where('project_id', $device->project_id)
@@ -76,6 +76,10 @@ final class HikvisionCloudEventImporter
             }
             $kind = $item['classification'];
             $result['types'][$kind] = ($result['types'][$kind] ?? 0) + 1;
+            if (!empty($item['event_code'])) {
+                $code = $item['event_code'];
+                $result['event_codes'][$code] = ($result['event_codes'][$code] ?? 0) + 1;
+            }
             $event = $item['event'];
             if (!$event) {
                 $result['non_attendance']++;
@@ -101,6 +105,8 @@ final class HikvisionCloudEventImporter
             }
         }
         arsort($result['types']);
+        arsort($result['event_codes']);
+        $result['event_codes'] = array_slice($result['event_codes'], 0, 20, true);
         arsort($result['unmapped_ids']);
         $result['unmapped_ids'] = array_slice($result['unmapped_ids'], 0, 40, true);
         $result['capped'] = $receipts->count() === 5000;
