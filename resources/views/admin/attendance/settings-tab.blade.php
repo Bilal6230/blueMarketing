@@ -345,7 +345,7 @@
                         <div><label>Port *</label><input name="port" class="form-control" type="number" min="1" max="65535" required value="80"><small class="as-input-error" data-field="port"></small></div>
                         <div><label>Protocol / API Version</label><input name="protocol" class="form-control" maxlength="80" placeholder="ISAPI"></div>
                         <div><label>Username / API Key Name</label><input name="username" class="form-control" maxlength="120" autocomplete="off"></div>
-                        <div><label>Password / Secret</label><input name="password" type="password" class="form-control" maxlength="500" autocomplete="new-password" placeholder="Optional"></div>
+                        <div><label>Password / Secret</label><input name="password" type="password" class="form-control" maxlength="500" autocomplete="new-password" placeholder="Optional"><small id="as-device-secret-note" class="text-danger d-none">Stored password uses another APP_KEY. Re-enter the device password to restore local access.</small></div>
                     </div>
                     <p class="as-readonly-note mt-3 mb-0"><i class="fas fa-lock mr-1"></i> Secrets are encrypted. Saving registers device settings only. Use Local Attendance Sync after verifying the connection and employee IDs.</p>
                 </div>
@@ -968,7 +968,7 @@ $(function(){
             });
             if(!users.length)$body.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted'})
                .text('No machine IDs received yet.')));
-            $('#as-cloud-users-status').text(users.length+' IDs found'+(data.scan_capped?' (latest 5,000 events)':''));
+            $('#as-cloud-users-status').text(users.length+' observed machine IDs'+(data.scan_capped?' (latest 5,000 events)':'')+' · Full device directory is available via local LAN only.');
             $('#as-cloud-users-all').prop('checked',false);
             cloudUpdateSelected();
         }).fail(function(xhr){$('#as-cloud-users-status').text(errorMessage(xhr));})
