@@ -24,15 +24,25 @@ final class TaskRecurrenceController extends Controller
         $filters=$request->validate(['search'=>['nullable','string','max:150'],
             'employee_id'=>['nullable','integer','min:1'],
             'status'=>['nullable','in:active,paused'],
-            'per_page'=>['nullable','integer','in:10,25,50,100']]);
+            'per_page'=>['nullable','integer','in:10,25,50,100'],
+            'repeat_unit'=>['nullable','in:days,weeks,months'],
+            'next_from'=>['nullable','date'],
+            'ends_before'=>['nullable','date'],
+            'sort'=>['nullable','in:id,title,assigned_to,repeat_every,next_run_at,ends_at,due_after_days,is_active'],
+            'direction'=>['nullable','in:asc,desc']]);
         $query=EmployeeTaskRecurrence::with('assignee:id,name')->where('project_id',$project);
         if(!empty($filters['search']))$query->where('title','like','%'.$filters['search'].'%');
         if(!empty($filters['employee_id']))$query->where('assigned_to',$filters['employee_id']);
         if(($filters['status']??'')==='active')$query->where('is_active',true);
         if(($filters['status']??'')==='paused')$query->where('is_active',false);
+        if(!empty($filters['repeat_unit']))$query->where('repeat_unit',$filters['repeat_unit']);
+        if(!empty($filters['next_from']))$query->whereDate('next_run_at','>=',$filters['next_from']);
+        if(!empty($filters['ends_before']))$query->whereDate('ends_at','<=',$filters['ends_before']);
+        $sort=$filters['sort']??'id';
+        $direction=$filters['direction']??'desc';
         return view('admin.employee-tasks.recurrences',[
             'title'=>'Task Name & Repeat Setting',
-            'rules'=>$query->orderByDesc('id')->paginate($filters['per_page']??25)->withQueryString(),
+            'rules'=>$query->orderBy($sort,$direction)->paginate($filters['per_page']??25)->withQueryString(),
             'employees'=>User::where('project_id',$project)->where('status_id',1)
                 ->orderBy('name')->get(['id','name']),
         ]);
