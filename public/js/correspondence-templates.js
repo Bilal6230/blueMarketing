@@ -22,7 +22,7 @@ async function load(){
  for(const item of result.data){
  const tr=document.createElement('tr');for(const key of ['name','category','language']){const td=document.createElement('td');td.textContent=item[key];tr.append(td);}
  const actions=document.createElement('td');
- actions.append(button('Use',async()=>{if(!confirm('Replace the current editor content?'))return;const r=await api('/'+item.id);replace(r.body_html);editing=null;manager.close();toast('Template loaded.');}),
+ actions.append(button('Use',async()=>{if(!confirm('Replace the current editor content?'))return;const r=await api('/'+item.id);replace(r.body_html);editing=null;el('corSaveTemplate').textContent='Save as template';manager.close();toast('Template loaded.');}),
  button('Edit',async()=>{if(!confirm('Replace the current editor content?'))return;const r=await api('/'+item.id);replace(r.body_html);editing=r;manager.close();toast('Edit the document, then choose Update template.');el('corSaveTemplate').textContent='Update template';}),
  button('Preview',async()=>{const r=await api('/'+item.id);const p=await api('/preview','POST',{body_html:r.body_html});const d=el('corPrintDialog');el('corPrintFrame').srcdoc='<meta charset="utf-8"><style>body{padding:32px;font:16px/1.7 Arial}table{border-collapse:collapse}td,th{border:1px solid #aaa;padding:5px}[lang=ur]{font-family:Noto Nastaliq Urdu,Jameel Noori Nastaleeq,serif}</style><p>Sample data only — not issued</p>'+p.html;d.showModal();}),
  button('Delete',async()=>{if(!confirm('Archive this template?'))return;await api('/'+item.id,'DELETE');if(editing?.id===item.id){editing=null;el('corSaveTemplate').textContent='Save as template';}toast('Template archived.');page=1;await load();}));
@@ -44,8 +44,9 @@ el('corTemplateForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=
  const payload={name:el('corTemplateName').value,category:el('corCategory').value,language:el('corLanguage').value,body_html:code()};
  await api(editing?'/'+editing.id:'',editing?'PUT':'POST',payload);save.close();editing=null;el('corSaveTemplate').textContent='Save as template';toast('Template saved.');
  }catch(err){toast(err.message,true);}finally{busy=false;el('corCommitTemplate').disabled=false;}};
+el('corTag').addEventListener('pointerdown',()=>editor.summernote('saveRange'));
 el('corInsertTag').onmousedown=e=>e.preventDefault();
 el('corInsertTag').onclick=()=>{const tag=el('corTag').value;if(!tag)return;editor.summernote('restoreRange');editor.summernote('focus');editor.summernote('insertText','{'+tag+'}');editor.summernote('saveRange');};
 el('corSamplePreview').onclick=async()=>{try{const p=await api('/preview','POST',{body_html:code()});el('corPrintFrame').srcdoc='<meta charset="utf-8"><style>body{padding:32px;font:16px/1.7 Arial}table{border-collapse:collapse}td,th{border:1px solid #aaa;padding:5px}</style><p>Sample data only — not issued</p>'+p.html;el('corPrintDialog').showModal();}catch(e){toast(e.message,true);}};
-el('corReset').addEventListener('click',()=>{editing=null;el('corSaveTemplate').textContent='Save as template';});
+el('corReset').onclick=()=>{if(confirm('Discard edits and start a blank document?')){startNew();toast('New document.');}};
 })();
