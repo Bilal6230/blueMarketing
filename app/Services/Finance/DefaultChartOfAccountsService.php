@@ -16,6 +16,8 @@ final class DefaultChartOfAccountsService
     public function installForProject(int $projectId, ?int $actorId = null): array
     {
         return DB::transaction(function () use ($projectId, $actorId): array {
+            $actorId ??= (int) DB::table('users')->orderBy('id')->value('id');
+            if (!$actorId) throw new \RuntimeException('A valid ERP user is required to create account definitions.');
             Project::query()->whereKey($projectId)->lockForUpdate()->firstOrFail();
             $categories = $this->installCategories();
             $stats = ['categories' => count($categories), 'heads' => 0, 'children' => 0, 'mappings' => 0];
@@ -164,7 +166,7 @@ final class DefaultChartOfAccountsService
     private function ensureHeadOnly(int $projectId, string $name, ?int $actorId): void
     {
         $head = DB::table('head_accountings')->where('name', $name)->whereNull('deleted_at')->first();
-        $categoryId = DB::table('account_types')->where('name', 'Sales & Other Income')
+        $categoryId = DB::table('account_types')->where('name', 'SALES & OTHER INCOME')
             ->whereNull('project_id')->value('id');
         if (!$head) {
             $headId = DB::table('head_accountings')->insertGetId([
