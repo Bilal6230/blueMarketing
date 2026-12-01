@@ -240,8 +240,27 @@ class AttendanceController extends Controller
             'employees' => ['required', 'array', 'min:1', 'max:50'],
             'employees.*.device_user_id' => ['required', 'string', 'max:100', 'distinct'],
             'employees.*.name' => ['required', 'string', 'min:2', 'max:150'],
+            'local_roster' => ['sometimes', 'array', 'max:3000'],
+            'local_roster.*.device_user_id' => ['required', 'string', 'max:100', 'distinct'],
+            'local_roster.*.name' => ['nullable', 'string', 'max:150'],
+            'local_device_host' => ['required_with:local_roster', 'string', 'max:255'],
+            'local_device_model' => ['required_with:local_roster', 'string', 'max:120'],
         ]);
         $seen = collect($importer->observedUsers($device)['users'])->keyBy('device_user_id');
+        // Offline roster is explicitly supplied by an authorized administrator,
+        // exported from the LAN machine directory. It never grants auth or
+        // writes data until names/IDs are selected and confirmed in this form.
+        if (isset($data['local_roster'])) {
+            abort_unless(hash_equals((string) $device->host, (string) $data['local_device_host'])
+                && hash_equals((string) $device->model, (string) $data['local_device_model']),
+                422, 'Roster export belongs to a different device host or model.');
+            foreach ($data['local_roster'] as $entry) {
+                $id = trim((string) $entry['device_user_id']);
+                if ($id !== '') {
+                    $seen->put($id, ['device_user_id' => $id]);
+                }
+            }
+        }
         $created = [];
         $skipped = [];
         \Illuminate\Support\Facades\DB::transaction(function () use ($data, $device, $projectId, $request, $seen, &$created, &$skipped) {
@@ -251,7 +270,7 @@ class AttendanceController extends Controller
                 $id = trim((string) $entry['device_user_id']);
                 $name = trim((string) $entry['name']);
                 if (!$seen->has($id)) {
-                    $skipped[$id] = 'Machine ID not observed in authenticated events';
+                    $skipped[$id] = 'Machine ID not found in cloud events or selected local device roster';
                     continue;
                 }
                 if (mb_strlen($name) < 2) {
