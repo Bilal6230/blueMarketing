@@ -160,6 +160,7 @@ class AttendanceController extends Controller
             })->values();
         return response()->json([
             'registered' => (bool) $device->push_token_hash,
+            'auto_import' => (bool) $device->cloud_auto_import,
             'local_verified' => (bool) $device->enabled,
             'last_seen_at' => $device->push_last_seen_at?->toIso8601String(),
             'received_count' => (clone $receipts)->count(),
@@ -168,6 +169,70 @@ class AttendanceController extends Controller
             'recent_samples' => $samples,
             'mode' => 'diagnostic_only',
             'message' => 'Only safe structural metadata is displayed. Attendance import remains disabled.',
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * Analyze already-encrypted cloud notifications without changing attendance.
+     */
+    public function cloudPreview(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionCloudEventImporter $importer)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        return response()->json([
+            'success' => true,
+            'preview' => $importer->preview($device),
+            'auto_import' => (bool) $device->cloud_auto_import,
+            'message' => 'Read-only inspection. Only verified event codes and active mapped Staff IDs are eligible.',
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * Historical replay is explicit, scoped to the selected project and safe to
+     * repeat. Existing human-entered punch days are never overwritten.
+     */
+    public function cloudBackfill(Request $request, AttendanceDevice $device,
+        \App\Services\Attendance\HikvisionCloudEventImporter $importer)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        $request->validate(['confirm' => ['required', 'accepted']]);
+        try {
+            $stats = $importer->backfill($device);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['message' => 'Cloud import was not completed. Inspect server logs; no unverified events were posted.'], 422);
+        }
+        return response()->json([
+            'success' => true,
+            'stats' => $stats,
+            'message' => 'Cloud attendance backfill completed for recognized, mapped events only.',
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function cloudAutoImport(Request $request, AttendanceDevice $device)
+    {
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
+        abort_unless((int) $device->project_id === $this->projectId(), 404);
+        $input = $request->validate(['enabled' => ['required', 'boolean']]);
+        $enabled = (bool) $input['enabled'];
+        if ($enabled) {
+            abort_unless($device->push_token_hash && $device->push_last_seen_at, 422,
+                'Receive a real cloud push event before enabling automatic imports.');
+            abort_unless(\Illuminate\Support\Facades\Schema::hasTable('attendance_device_events'), 503,
+                'Attendance device events table is missing.');
+            abort_unless(\App\Models\AttendanceDeviceUserMapping::query()
+                ->where('attendance_device_id', $device->id)->whereNotNull('employee_profile_id')->exists(),
+                422, 'Map at least one machine ID to an ERP Staff Employee first.');
+        }
+        $device->forceFill(['cloud_auto_import' => $enabled])->save();
+        return response()->json([
+            'success' => true,
+            'auto_import' => $enabled,
+            'message' => $enabled
+                ? 'Automatic import enabled for recognized and mapped cloud attendance events.'
+                : 'Automatic cloud import disabled. Cloud diagnostics will continue.',
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -198,6 +263,7 @@ class AttendanceController extends Controller
             'has_password' => $device->password !== null && $device->password !== '',
             'enabled' => (bool) $device->enabled,
             'cloud_registered' => (bool) $device->push_token_hash,
+            'cloud_auto_import' => (bool) $device->cloud_auto_import,
             'cloud_last_seen_at' => $device->push_last_seen_at?->toIso8601String(),
             'mapping_count' => $device->mappings->count(),
             'mappings' => $device->mappings->map(fn ($mapping) => [
