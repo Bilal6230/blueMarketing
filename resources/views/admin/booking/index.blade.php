@@ -587,6 +587,9 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
         window.addEventListener('message',function(event){
             if(event.origin!==window.location.origin || event.source!==document.getElementById('bmBookingEditorFrame').contentWindow)return;
             if(event.data && event.data.type==='bm-booking-editor-size')resizeBookingEditor();
+            if(event.data && event.data.type==='bm-booking-editor-saving'){
+                $('#bmBookingModalSkeleton').prop('hidden',!event.data.saving);
+            }
         });
         $('#bmBookingEditorModal').on('hidden.bs.modal',function(){
             $('#bmBookingEditorFrame').removeAttr('src').css('height','440px');
