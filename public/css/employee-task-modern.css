@@ -121,40 +121,40 @@
 .bm-task-content .bm-task-row-dropdown .dropdown-item.text-danger{color:#b33240}
 .bm-task-content .bm-task-row-dropdown form{margin:0}
 
-/* Recurrence directory only: the viewport never scrolls; table owns scrolling. */
-body.bm-repeat-viewport{overflow:hidden!important}
-body.bm-repeat-viewport .main-content:has(.bm-repeat-page){
+/* Unified Employee Tasks and Repeat Settings viewport: only the card table scrolls. */
+body.bm-task-viewport{overflow:hidden!important}
+body.bm-task-viewport .main-content:has(.bm-task-page){
   height:auto!important;min-height:0!important;overflow:hidden!important
 }
-body.bm-repeat-viewport .bm-task-content:has(.bm-repeat-page){
+body.bm-task-viewport .bm-task-content:has(.bm-task-page){
   height:auto!important;min-height:0!important;max-height:none!important;
   overflow:hidden!important
 }
-body.bm-repeat-viewport .bm-task-content .bm-repeat-page{
-  height:var(--bm-repeat-height,calc(100dvh - 165px))!important;
+body.bm-task-viewport .bm-task-content .bm-task-page{
+  height:var(--bm-task-height,calc(100dvh - 165px))!important;
   min-height:0!important;max-height:none!important;
   overflow:hidden!important;display:flex;flex-direction:column
 }
-body.bm-repeat-viewport .bm-repeat-page .bm-task-heading{flex-shrink:0}
-body.bm-repeat-viewport .bm-repeat-page .bm-task-shell{
+body.bm-task-viewport .bm-task-page .bm-task-heading{flex-shrink:0}
+body.bm-task-viewport .bm-task-page .bm-task-shell{
   flex:1 1 auto;min-height:0!important;height:0!important
 }
-body.bm-repeat-viewport .bm-repeat-page .bm-task-table-scroll{
+body.bm-task-viewport .bm-task-page .bm-task-table-scroll{
   min-height:0!important;height:0!important;overflow:auto!important
 }
-body.bm-repeat-viewport .bm-repeat-page .bm-task-toolbar{
+body.bm-task-viewport .bm-task-page .bm-task-toolbar{
   display:flex;align-items:center;gap:8px
 }
-body.bm-repeat-viewport .bm-repeat-page .bm-task-toolbar .bm-task-search-right{
+body.bm-task-viewport .bm-task-page .bm-task-toolbar .bm-task-search-right{
   margin-left:auto!important;flex:0 1 320px!important;
   min-width:175px;max-width:350px!important
 }
-body.bm-repeat-viewport .bm-repeat-page .bm-task-foot{
+body.bm-task-viewport .bm-task-page .bm-task-foot{
   display:flex;align-items:center;justify-content:space-between;
   flex-shrink:0;min-height:48px
 }
 @media(max-width:650px){
- body.bm-repeat-viewport .bm-repeat-page .bm-task-toolbar .bm-task-search-right{
+ body.bm-task-viewport .bm-task-page .bm-task-toolbar .bm-task-search-right{
    flex:1 1 100%!important;max-width:none!important
  }
 }
