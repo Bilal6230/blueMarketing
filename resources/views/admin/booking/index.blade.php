@@ -569,7 +569,10 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     const $item=$(this);
                     $item.attr('data-blue-action-label',$item.attr('title')||$item.attr('aria-label')||'Booking action');
                     const label=($item.attr('data-blue-action-label')||'').toLowerCase();
-                    $item.attr('data-blue-action-type',label.includes('delete')||label.includes('cancel')?'delete':label.includes('transfer')?'history':label.includes('schedule')?'approve':'edit');
+                    $item.attr('data-blue-action-type',
+                        $item.hasClass('btn-warning')?'revise':
+                        $item.hasClass('btn-danger')?'delete':
+                        $item.hasClass('btn-success')?'approve':'edit');
                 });
                 $cell.addClass('blue-actions-cell');
             });
