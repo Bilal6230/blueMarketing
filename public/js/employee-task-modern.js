@@ -59,21 +59,18 @@ document.addEventListener('DOMContentLoaded',function(){
  });
 
  const isRepeats=root.classList.contains('bm-repeat-page');
- if(isRepeats){
-   document.body.classList.add('bm-repeat-viewport');
-   // Measure actual header and footer rather than guessing from screen size.
-   function fitRepeatPage(){
-     const foot=document.querySelector('footer.main-footer, .main-footer, footer');
-     const bottom=foot&&foot.offsetHeight?foot.offsetHeight:38;
-     const top=root.getBoundingClientRect().top;
-     const height=Math.max(300,Math.floor(window.innerHeight-top-bottom-10));
-     root.style.setProperty('--bm-repeat-height',height+'px');
-   }
-   fitRepeatPage();
-   window.addEventListener('resize',fitRepeatPage);
-   // Layout may settle after the navigation/sidebar initializes.
-   requestAnimationFrame(fitRepeatPage);
+ document.body.classList.add('bm-task-viewport');
+ // Keep the document stationary; allow only records inside the card to scroll.
+ function fitTaskPage(){
+   const footer=document.querySelector('footer.main-footer, .main-footer, footer');
+   const bottom=footer&&footer.offsetHeight?footer.offsetHeight:38;
+   const top=root.getBoundingClientRect().top;
+   const available=Math.max(300,Math.floor(window.innerHeight-top-bottom-10));
+   root.style.setProperty('--bm-task-height',available+'px');
  }
+ fitTaskPage();
+ window.addEventListener('resize',fitTaskPage);
+ requestAnimationFrame(fitTaskPage);
  const columnFilters=isRepeats?{
    task:{name:'search',label:'Search task name',type:'text'},
    employee:{name:'employee_id',label:'Employee',type:'select'},
