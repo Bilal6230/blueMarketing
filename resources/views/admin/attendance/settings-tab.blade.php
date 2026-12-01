@@ -1141,7 +1141,6 @@ $(function(){
                     totals.updated_punches+' updated · '+totals.manual_skipped+' manual days preserved.');
                 $button.prop('disabled',false);
                 notify('Attendance history imported successfully.',false);
-                refreshCloudAttendance();
             }).fail(function(xhr){
                 $('#as-cloud-attendance-status').text(
                     'Import stopped after '+totals.scanned+' events. '+errorMessage(xhr)+
