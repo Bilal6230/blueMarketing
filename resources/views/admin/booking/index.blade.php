@@ -89,11 +89,15 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-directory .bm-booking-table .blue-actions-cell{min-width:76px!important}
 .bm-booking-directory .bm-booking-table .blue-actions-source{display:none!important}
 .bm-booking-directory .bm-booking-table .bm-booking-plot-link{border:1px solid #adc9ec;border-radius:6px;background:#eaf3ff;color:#1759aa;font-weight:700}
-.bm-booking-editor-modal .modal-dialog{max-width:1050px;width:calc(100% - 24px);margin:16px auto}
-.bm-booking-editor-modal .modal-content{height:calc(100dvh - 32px);border:1px solid #c3d5eb;border-radius:12px;overflow:hidden}
-.bm-booking-editor-modal .modal-header{background:#f3f8ff;border-bottom:1px solid #c3d5eb;padding:11px 16px}
-.bm-booking-editor-modal .modal-body{padding:0!important;min-height:0;flex:1 1 0;overflow:hidden}
-.bm-booking-editor-frame{display:block;width:100%;height:100%;border:0;background:#f6f9fd}
+.bm-booking-editor-modal .modal-dialog{max-width:1360px;width:calc(100% - 36px);margin:20px auto}
+.bm-booking-editor-modal .modal-content{height:auto;max-height:calc(100dvh - 40px);border:1px solid #c3d5eb;border-radius:12px;overflow:hidden}
+.bm-booking-editor-modal .modal-header{flex:0 0 auto;background:#f3f8ff;border-bottom:1px solid #c3d5eb;padding:11px 16px}
+.bm-booking-editor-modal .modal-body{position:relative;display:block;padding:0!important;min-height:0;overflow:auto;max-height:calc(100dvh - 102px)}
+.bm-booking-editor-frame{display:block;width:100%;height:440px;max-height:calc(100dvh - 106px);border:0;background:#f6f9fd;transition:height .15s ease}
+#actionBookingModal .modal-dialog{max-width:980px;width:calc(100% - 32px);margin:25px auto}
+#deleteBookingModal .modal-dialog{max-width:690px;width:calc(100% - 32px);margin:30px auto}
+#actionBookingModal .modal-content,#deleteBookingModal .modal-content{max-height:calc(100dvh - 60px)}
+@media(max-width:767px){.bm-booking-editor-modal .modal-dialog{width:calc(100% - 14px);margin:7px auto}.bm-booking-editor-modal .modal-content{max-height:calc(100dvh - 14px)}.bm-booking-editor-frame{max-height:calc(100dvh - 80px)}}
 
 .bm-booking-directory #bmBookingExports .bm-booking-columns-btn{
   order:-1;display:inline-flex;align-items:center;justify-content:center;
@@ -120,6 +124,22 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-directory .bm-booking-toolbar{min-height:47px}
 .bm-booking-filter-menu label{display:block;font-weight:700;margin-top:6px;margin-bottom:2px}
 .bm-booking-filter-menu input[type=date]{width:100%;font-size:12px}
+
+.bm-booking-skeleton{position:absolute;inset:0;z-index:12;background:#fff;pointer-events:none;overflow:hidden}
+.bm-booking-skeleton[hidden]{display:none!important}
+.bm-booking-skeleton-line{display:block;height:13px;border-radius:5px;background:linear-gradient(90deg,#e1eaf5 15%,#f5f9ff 48%,#e1eaf5 80%);background-size:220% 100%;animation:bm-booking-skeleton-shimmer 1.25s ease infinite}
+@keyframes bm-booking-skeleton-shimmer{to{background-position-x:-220%}}
+.bm-booking-skeleton-row{display:grid;grid-template-columns:6% 12% 15% 12% 31% 12% 12%;gap:10px;align-items:center;padding:16px 12px;border-bottom:1px solid #ccdaea;height:59px}
+.bm-booking-skeleton-row:nth-child(even){background:#edf3fa}
+.bm-booking-skeleton-row .bm-booking-skeleton-line:nth-child(3n){width:72%}
+.bm-booking-modal-skeleton{padding:20px;background:#f6f9fd;min-height:180px}
+.bm-booking-modal-skeleton-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.bm-booking-modal-skeleton-panel{padding:18px;border-radius:8px;border:1px solid #d3e0ed;background:#fff}
+.bm-booking-modal-skeleton-panel .bm-booking-skeleton-line{margin-bottom:17px;height:30px}
+.bm-booking-modal-skeleton-panel .bm-booking-skeleton-line:first-child{height:16px;width:42%}
+.bm-booking-modal-skeleton-panel .bm-booking-skeleton-line:last-child{width:55%}
+@media(prefers-reduced-motion:reduce){.bm-booking-skeleton-line{animation:none}}
+@media(max-width:700px){.bm-booking-modal-skeleton-grid{grid-template-columns:1fr}.bm-booking-skeleton-row{min-width:1000px}}
 </style>
 @endpush
 
@@ -145,7 +165,14 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                         <a href="{{ route('booking.plot.sale') }}" class="btn btn-success btn-sm font-weight-bold bm-booking-modal-launch bm-booking-new" data-booking-modal-title="New Booking"><i class="fas fa-plus mr-1"></i> New Booking</a>
                     @endcan
                 </div>
-                <div class="bm-booking-table-scroll" id="bmBookingScroll">
+                <div class="bm-booking-table-scroll" id="bmBookingScroll" aria-busy="true">
+                    <div id="bmBookingTableSkeleton" class="bm-booking-skeleton" aria-label="Loading bookings">
+                        @for($s=0;$s<8;$s++)
+                        <div class="bm-booking-skeleton-row" aria-hidden="true">
+                            @for($col=0;$col<7;$col++)<span class="bm-booking-skeleton-line"></span>@endfor
+                        </div>
+                        @endfor
+                    </div>
                                 <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table">
                                     <thead>
                                         <tr>
@@ -277,7 +304,18 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 <div class="modal-header"><h5 class="modal-title" id="bmBookingEditorTitle">Booking</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 </div>
-                <div class="modal-body"><iframe id="bmBookingEditorFrame" class="bm-booking-editor-frame" title="Booking editor" loading="eager"></iframe></div>
+                <div class="modal-body">
+                    <div id="bmBookingModalSkeleton" class="bm-booking-skeleton bm-booking-modal-skeleton" aria-label="Loading booking form" role="status">
+                        <div class="bm-booking-modal-skeleton-grid">
+                            @for($panel=0;$panel<2;$panel++)
+                            <div class="bm-booking-modal-skeleton-panel" aria-hidden="true">
+                                @for($bar=0;$bar<5;$bar++)<span class="bm-booking-skeleton-line"></span>@endfor
+                            </div>
+                            @endfor
+                        </div>
+                    </div>
+                    <iframe id="bmBookingEditorFrame" class="bm-booking-editor-frame" title="Booking editor" loading="eager"></iframe>
+                </div>
             </div>
         </div>
     </div>
@@ -527,15 +565,37 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             const $link=$(this),url=new URL($link.attr('href'),window.location.href);
             url.searchParams.set('booking_modal','1');
             $('#bmBookingEditorTitle').text($link.attr('data-booking-modal-title')||'Booking');
-            $('#bmBookingEditorFrame').attr('src',url.toString());
+            $('#bmBookingModalSkeleton').prop('hidden',false);
+            $('#bmBookingEditorFrame').css('height','440px').attr('src',url.toString());
             $('#bmBookingEditorModal').modal('show');
         });
+        function resizeBookingEditor(){
+            const frame=document.getElementById('bmBookingEditorFrame');
+            if(!frame || !frame.getAttribute('src'))return;
+            try{
+                const doc=frame.contentDocument;
+                if(!doc || doc.readyState==='loading')return;
+                const wrapper=doc.querySelector('.content-wrapper');
+                if(!wrapper)return;
+                const size=Math.ceil(wrapper.getBoundingClientRect().height+12);
+                frame.style.height=Math.min(Math.max(size,180),Math.max(250,window.innerHeight-106))+'px';
+                $('#bmBookingModalSkeleton').prop('hidden',true);
+            }catch(error){$('#bmBookingModalSkeleton').prop('hidden',true);}
+        }
+        $('#bmBookingEditorFrame').on('load',function(){resizeBookingEditor();});
+        $(window).on('resize.bmBookingEditor',resizeBookingEditor);
+        window.addEventListener('message',function(event){
+            if(event.origin!==window.location.origin || event.source!==document.getElementById('bmBookingEditorFrame').contentWindow)return;
+            if(event.data && event.data.type==='bm-booking-editor-size')resizeBookingEditor();
+        });
         $('#bmBookingEditorModal').on('hidden.bs.modal',function(){
-            $('#bmBookingEditorFrame').removeAttr('src');
+            $('#bmBookingEditorFrame').removeAttr('src').css('height','440px');
+            $('#bmBookingModalSkeleton').prop('hidden',true);
         });
         function refreshBookingRows(){
             const $scroll=$('#bmBookingScroll');
-            $scroll.attr('aria-busy','true').addClass('bm-booking-refreshing');
+            $scroll.attr('aria-busy','true');
+            $('#bmBookingTableSkeleton').prop('hidden',false);
             if($.blueActionMenu)$.blueActionMenu.close();
             $.ajax({url:window.location.href,method:'GET',dataType:'html'})
                 .done(function(html){
@@ -553,7 +613,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 }).fail(function(){
                     if(window.toastr)toastr.error('Could not refresh bookings. Please refresh manually.');
                 }).always(function(){
-                    $scroll.removeAttr('aria-busy').removeClass('bm-booking-refreshing');
+                    $scroll.attr('aria-busy','false');
+                    $('#bmBookingTableSkeleton').prop('hidden',true);
                 });
         }
         $(document).on('bm-booking-refresh',refreshBookingRows);
@@ -666,6 +727,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             $('#bmBookingLength').val('25');
         });
         renderFooter();
+        $('#bmBookingTableSkeleton').prop('hidden',true);
+        $('#bmBookingScroll').attr('aria-busy','false');
     });
     </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
