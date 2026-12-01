@@ -125,7 +125,7 @@
       </div>
       <div data-editor-section="status" hidden>
         <div class="form-group"><label>New status *</label><select name="status" class="form-control" required>
-          @foreach(['new','pending','in_progress','completed','rework','cancelled'] as $value)
+          @foreach($canUpdate?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'] as $value)
             <option value="{{ $value }}">{{ ucwords(str_replace('_',' ',$value)) }}</option>
           @endforeach
         </select></div>
