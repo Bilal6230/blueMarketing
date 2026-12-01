@@ -49,3 +49,10 @@
 .bm-task-editor .bm-task-error{display:none;font-size:13px;color:#a83333;background:#fff0f0;border:1px solid #ecbdbd;border-radius:7px;padding:10px;margin-bottom:12px}
 .bm-task-editor .bm-task-error:not(:empty){display:block}
 @media(max-width:760px){.bm-task-page{padding:10px}.bm-task-page .bm-task-toolbar input[type=search]{min-width:150px}.bm-task-page .bm-task-table-scroll{max-height:calc(100vh - 285px)}}
+
+/* Modal visibility and accent must remain consistent outside the page root. */
+.bm-task-editor [hidden],.bm-task-page [hidden]{display:none!important}
+.bm-task-editor .bm-task-submit{background:var(--task-accent,#385b9c);border-color:var(--task-accent,#385b9c)}
+.bm-task-page .bm-task-table [data-task-col][hidden]{display:none!important}
+.bm-task-page .bm-task-toolbar .dropdown-menu{box-shadow:0 8px 26px #17365425;border:1px solid #c6d4e1;border-radius:8px}
+.bm-task-page .bm-task-toolbar .dropdown-item{cursor:pointer;padding:6px 9px}
