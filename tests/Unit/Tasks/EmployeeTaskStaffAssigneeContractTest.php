@@ -38,8 +38,8 @@ final class EmployeeTaskStaffAssigneeContractTest extends TestCase
         $scheduler=file_get_contents(app_path('Services/Tasks/RecurringTaskGenerator.php'));
         $migration=file_get_contents(database_path('migrations/2026_12_01_210000_assign_employee_tasks_to_staff_profiles.php'));
         self::assertStringContainsString("EmployeeProfile::query()", $scheduler);
-        self::assertStringContainsString("'employee_profile_id'=>$staff?->id", $scheduler);
-        self::assertStringContainsString("'assigned_to'=>$assignee?->id", $scheduler);
+        self::assertStringContainsString("'employee_profile_id'=>".'$staff?->id', $scheduler);
+        self::assertStringContainsString("'assigned_to'=>".'$assignee?->id', $scheduler);
         self::assertStringContainsString('if ($assignee && $task)', $scheduler);
         self::assertStringContainsString('insertOrIgnore', $scheduler);
         self::assertStringContainsString('lockForUpdate()', $scheduler);
