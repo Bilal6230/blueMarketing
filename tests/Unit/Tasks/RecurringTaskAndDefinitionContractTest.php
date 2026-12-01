@@ -193,6 +193,17 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
         self::assertStringContainsString('fitTaskPage()', $js);
     }
 
+    public function test_top_tab_click_only_toggles_sidebar_without_first_page_redirect(): void
+    {
+        $navigation = file_get_contents(public_path('js/bm-capsule-navigation.js'));
+        self::assertStringNotContainsString('location.assign(url)', $navigation);
+        self::assertStringNotContainsString('firstLink(index)', $navigation);
+        self::assertStringContainsString("button.addEventListener('click',function (event)", $navigation);
+        self::assertStringContainsString('pinned = index;', $navigation);
+        self::assertStringContainsString('open(index);', $navigation);
+        self::assertStringContainsString('collapse();', $navigation);
+    }
+
     public function test_task_assignment_and_completion_notifications_are_typed(): void
     {
         $notification = file_get_contents(app_path('Notifications/EmployeeTaskNotification.php'));
