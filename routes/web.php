@@ -73,6 +73,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::put('{id}', 'update')->whereNumber('id');
         Route::delete('{id}', 'destroy')->whereNumber('id');
     });
+    Route::get('correspondence/plot/{id}', [\App\Http\Controllers\CorrespondencePrintController::class, 'plot'])->whereNumber('id')->middleware('permission:read plot')->name('correspondence.print.plot');
     Route::prefix('correspondence/print')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondencePrintController::class)->group(function () {
         Route::post('preview', 'preview')->middleware('throttle:30,1')->name('correspondence.print.preview');
         Route::post('generate', 'generate')->middleware('throttle:6,1')->name('correspondence.print.generate');
