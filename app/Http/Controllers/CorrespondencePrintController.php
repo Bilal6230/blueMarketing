@@ -26,7 +26,7 @@ final class CorrespondencePrintController extends Controller {
  public function generate(Request $r,PdfRenderer $renderer){
   $project=$this->project();
   try{[$layout,$html,$token]=$this->build($r,$project);$pdf=$renderer->render($html);$id=PrintSnapshot::save($project,$pdf,$layout,$html);
-   if($layout['qr']&&$token!==null&&!Storage::disk('local')->put('correspondence/test-verification/'.PrintQr::digest($token).'.json',json_encode(['sample'=>true,'created'=>now()->toIso8601String()],JSON_THROW_ON_ERROR)))throw new \RuntimeException('Verification record storage failed.');
+   if($layout['qr']&&$token!==null&&!Storage::disk('local')->put('correspondence/test-verification/'.PrintQr::digest($token).'.json',json_encode(['sample'=>true,'project'=>$project,'snapshot'=>$id,'sha256'=>hash('sha256',$pdf),'created'=>now()->toIso8601String()],JSON_THROW_ON_ERROR)))throw new \RuntimeException('Verification record storage failed.');
    return response()->json(['id'=>$id,'url'=>route('correspondence.print.snapshot',['id'=>$id]),'sha256'=>hash('sha256',$pdf),'verification_url'=>$layout['qr']&&$token!==null?route('correspondence.print.verify',['token'=>$token]):null]);
   }catch(\RuntimeException $e){report($e);return response()->json(['message'=>'PDF generation failed. Check configured Python, Chromium and local renderer dependencies.'],503);}
  }
@@ -41,5 +41,7 @@ final class CorrespondencePrintController extends Controller {
   usort($rows,fn($a,$b)=>strcmp((string)$a['date'],(string)$b['date']));
   return view('admin.reports.bookings.customer_recovery_by_details',['title'=>'Customer Payment Report','today'=>now()->format('d-m-Y'),'data'=>$booking,'customer_ledger_record'=>$rows]);
  }
- public function verify(string $token){abort_unless(app()->environment('local','testing'),404);abort_unless(preg_match('/^[a-f0-9]{64}$/D',$token),404);$exists=Storage::disk('local')->exists('correspondence/test-verification/'.PrintQr::digest($token).'.json');return response($exists?'VALID TEST QR — SAMPLE ONLY — NO OFFICIAL LETTER ISSUED':'Unrecognized or unissued test QR', $exists?200:404,['Content-Type'=>'text/plain; charset=UTF-8','Cache-Control'=>'no-store']);}
+ public function verify(string $token){abort_unless(app()->environment('local','testing'),404);abort_unless(preg_match('/^[a-f0-9]{64}$/D',$token),404);$disk=Storage::disk('local');$key='correspondence/test-verification/'.PrintQr::digest($token).'.json';$exists=false;
+  if($disk->exists($key)){try{$record=json_decode($disk->get($key),true,512,JSON_THROW_ON_ERROR);$exists=($record['sample']??false)===true&&hash_equals($record['sha256'],hash('sha256',PrintSnapshot::read((int)$record['project'],$record['snapshot'])));}catch(\Throwable $e){$exists=false;}}
+  return response($exists?'VALID TEST QR — SAMPLE ONLY — NO OFFICIAL LETTER ISSUED':'Unrecognized or unissued test QR', $exists?200:404,['Content-Type'=>'text/plain; charset=UTF-8','Cache-Control'=>'no-store']);}
 }
