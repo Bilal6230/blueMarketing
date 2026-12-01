@@ -105,7 +105,8 @@ class EmployeeTaskController extends Controller
             if ($employeeTask->creator) $recipients->push($employeeTask->creator);
             $recipients->unique('id')->each(fn($user)=>
                 $this->notify($user,$employeeTask,$message,'task.completed'));
-            if ($employeeTask->assigned_to!==auth()->id())
+            if ($employeeTask->assigned_to!==auth()->id()
+                && !$recipients->contains('id',$employeeTask->assigned_to))
                 $this->notify($employeeTask->assignee,$employeeTask,'Task marked completed.','task.completed');
         } elseif ($data['status']==='completed') {
             // No duplicate completion alert when a completed task is saved again.
