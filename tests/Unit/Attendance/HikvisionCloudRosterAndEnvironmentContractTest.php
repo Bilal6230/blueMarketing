@@ -49,6 +49,31 @@ final class HikvisionCloudRosterAndEnvironmentContractTest extends TestCase
         self::assertStringContainsString("attendance.device.cloud-create-staff", $routes);
     }
 
+    public function test_old_encrypted_password_is_replaced_before_laravel_dirty_cast_comparison(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/AttendanceController.php'));
+        self::assertStringContainsString("if (\$device->exists && \$this->devicePasswordNeedsReentry(\$device))", $controller);
+        self::assertStringContainsString("\$attributes['password'] = null;", $controller);
+        self::assertStringContainsString('$device->setRawAttributes($attributes, true)', $controller);
+        self::assertStringContainsString("Enter the Hikvision device password", $controller);
+    }
+
+    public function test_offline_full_roster_can_be_exported_locally_and_imported_by_an_authorized_admin(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/AttendanceController.php'));
+        $ui = file_get_contents(resource_path('views/admin/attendance/settings-tab.blade.php'));
+        self::assertStringContainsString('id="as-report-export-roster"', $ui);
+        self::assertStringContainsString('id="as-cloud-roster-import"', $ui);
+        self::assertStringContainsString('bluemarketing-hikvision-roster-v1', $ui);
+        self::assertStringContainsString('reader.readAsText(file)', $ui);
+        self::assertStringContainsString('cloudRoster.users', $ui);
+        self::assertStringContainsString("'local_roster' => ['sometimes', 'array', 'max:3000']", $controller);
+        self::assertStringContainsString("'local_device_host' =>", $controller);
+        self::assertStringContainsString("'local_device_model' =>", $controller);
+        self::assertStringContainsString('hash_equals((string) $device->host', $controller);
+        self::assertStringContainsString("can('create employee')", $controller);
+    }
+
     public function test_ui_separates_local_lan_diagnostics_and_cloud_import(): void
     {
         $ui = file_get_contents(resource_path('views/admin/attendance/settings-tab.blade.php'));
