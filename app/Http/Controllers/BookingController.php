@@ -382,9 +382,6 @@ class BookingController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Please review the booking fields.', 'errors' => $validator->errors()], 422);
             }
-            if ($request->expectsJson()) {
-                return response()->json(['message' => 'Please review the booking fields.', 'errors' => $validator->errors()], 422);
-            }
             return back()->withErrors($validator)->withInput();
         }
 
