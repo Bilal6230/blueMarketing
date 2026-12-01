@@ -97,8 +97,14 @@ class EmployeeTaskController extends Controller
         if ($data['status']==='completed' && $previousStatus!=='completed') {
             // The task's creator/administrator needs a completion alert even
             // when the operator who marks it complete can manage tasks.
-            $this->notify($employeeTask->creator,$employeeTask,
-                auth()->user()->name.' completed the assigned task.','task.completed');
+            $message=auth()->user()->name.' completed the assigned task.';
+            $recipients=User::query()->where('project_id',$employeeTask->project_id)
+                ->where('status_id',1)->get()->filter(fn($user)=>
+                    $user->hasAnyRole(['admin','superadmin','super-admin'])
+                    || $user->can('update employee task'));
+            if ($employeeTask->creator) $recipients->push($employeeTask->creator);
+            $recipients->unique('id')->each(fn($user)=>
+                $this->notify($user,$employeeTask,$message,'task.completed'));
             if ($employeeTask->assigned_to!==auth()->id())
                 $this->notify($employeeTask->assignee,$employeeTask,'Task marked completed.','task.completed');
         } elseif ($data['status']==='completed') {
