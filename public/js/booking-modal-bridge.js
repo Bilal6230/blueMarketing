@@ -7,6 +7,19 @@
  if(new URLSearchParams(location.search).get('booking_modal')!=='1' || window.parent===window)return;
  var form=document.querySelector('#booking-edit-form,form[action*="booking/plot/sale"],form[action*="booking/plot/transfer"],form[action*="booking/plot/schedule/store"]');
  if(!form)return;
+ // Place the original submit control in a dedicated editor footer outside
+ // the booking cards while keeping it associated with its original form.
+ var submitButton=form.querySelector('button[type="submit"],input[type="submit"]');
+ var editorContainer=document.querySelector('.content-wrapper');
+ if(submitButton && editorContainer){
+   if(!form.id)form.id='bm-booking-modal-form';
+   var editorFooter=document.createElement('div');
+   editorFooter.className='bm-booking-editor-footer';
+   submitButton.setAttribute('form',form.id);
+   submitButton.classList.add('bm-booking-modal-submit');
+   editorFooter.appendChild(submitButton);
+   editorContainer.appendChild(editorFooter);
+ }
  // Let the parent modal size itself to actual rendered form content, including
  // dynamic installment rows and Select2 changes, rather than the viewport height.
  var editorRoot=document.querySelector('.content-wrapper');
@@ -32,7 +45,7 @@
    if(busy)return;
    busy=true;
    window.parent.postMessage({type:'bm-booking-editor-saving',saving:true},window.location.origin);
-   var submit=form.querySelector('[type="submit"]'),old=submit?submit.innerHTML:'';
+   var submit=submitButton||form.querySelector('[type="submit"]'),old=submit?submit.innerHTML:'';
    if(submit){submit.disabled=true;submit.textContent='Saving...';}
    form.querySelectorAll('.bm-booking-field-error').forEach(function(n){n.remove();});
    form.querySelectorAll('.is-invalid').forEach(function(n){n.classList.remove('is-invalid');});
