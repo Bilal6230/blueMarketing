@@ -853,6 +853,7 @@ $(function(){
         if(!selectedId)return;
         $('#as-cloud-push-device-name').text($mapSelect.find('option:selected').text());
         $('#as-cloud-push-credentials,#as-cloud-push-samples,#as-cloud-attendance-preview').addClass('d-none');
+        cloudRoster=null;
         $('#as-cloud-users-rows').empty().append($('<tr>').append($('<td>',{colspan:6,'class':'text-center text-muted'}).text('Load machine IDs to begin.')));
         $('#as-cloud-users-selected').text('0 selected');
         $('#as-cloud-users-status').text('');
@@ -961,6 +962,42 @@ $(function(){
     }
     $('#as-cloud-preview').on('click',refreshCloudAttendance);
 
+    var cloudRoster=null;
+    $('#as-cloud-roster-import').on('change',function(){
+        var file=this.files&&this.files[0];
+        if(!file)return;
+        if(file.size>400000){$('#as-cloud-users-status').text('Roster file is too large.');return;}
+        var reader=new FileReader();
+        reader.onload=function(){
+            try {
+                var result=JSON.parse(String(reader.result||''));
+                if(result.format!=='bluemarketing-hikvision-roster-v1'||
+                    !Array.isArray(result.users)||!result.users.length||result.users.length>3000||
+                    !result.device_host||!result.device_model)throw Error('Invalid Hikvision roster export');
+                $.getJSON(deviceUrl(selectedId)).done(function(r){
+                    var d=r.device||{};
+                    if(result.device_host!==d.host||result.device_model!==d.model){
+                        $('#as-cloud-users-status').text('Roster belongs to another device. Host and model must match.');
+                        return;
+                    }
+                    var seen=new Set();
+                    result.users=result.users.map(function(u){
+                        return {device_user_id:String(u.device_user_id||'').trim().slice(0,100),
+                            name:String(u.name||'').trim().slice(0,150)};
+                    }).filter(function(u){
+                        if(!u.device_user_id||seen.has(u.device_user_id))return false;
+                        seen.add(u.device_user_id);return true;
+                    });
+                    cloudRoster=result;
+                    loadCloudStaff();
+                }).fail(function(xhr){$('#as-cloud-users-status').text(errorMessage(xhr));});
+            }catch(e){
+                $('#as-cloud-users-status').text('Select the JSON exported from Local → Fetch Machine Employees.');
+            }
+        };
+        reader.readAsText(file);
+        $(this).val('');
+    });
     function cloudSelectedStaff(){
         var selected=[];
         $('#as-cloud-users-rows .as-cloud-user-pick:checked').each(function(){
@@ -981,6 +1018,20 @@ $(function(){
         $('#as-cloud-users-status').text('Loading...');
         return $.getJSON(cloudAttendanceUrl('users')).done(function(data){
             var $body=$('#as-cloud-users-rows').empty(), users=data.users||[];
+            if(cloudRoster){
+                var observed={};
+                users.forEach(function(u){observed[String(u.device_user_id)]=u;});
+                cloudRoster.users.forEach(function(u){
+                    var id=String(u.device_user_id);
+                    if(observed[id]){
+                        if(!observed[id].name&&u.name)observed[id].name=u.name;
+                    }else{
+                        var row={device_user_id:id,name:u.name,mapped:false,events:0};
+                        users.push(row);observed[id]=row;
+                    }
+                });
+                users.sort(function(a,b){return String(a.device_user_id).localeCompare(String(b.device_user_id),undefined,{numeric:true});});
+            }
             users.forEach(function(user){
                 var id=String(user.device_user_id||'');
                 var $pick=$('<input>',{type:'checkbox','class':'as-cloud-user-pick',
@@ -1001,7 +1052,9 @@ $(function(){
             });
             if(!users.length)$body.append($('<tr>').append($('<td>',{colspan:6,'class':'text-center text-muted'})
                .text('No machine IDs received yet.')));
-            $('#as-cloud-users-status').text(users.length+' observed machine IDs'+(data.scan_capped?' (latest 5,000 events)':'')+' · Full device directory is available via local LAN only.');
+            $('#as-cloud-users-status').text(cloudRoster
+                ?users.length+' machine IDs (local roster imported)'
+                :users.length+' observed machine IDs · Import Local Roster to include users without punches.');
             $('#as-cloud-users-all').prop('checked',false);
             cloudUpdateSelected();
         }).fail(function(xhr){$('#as-cloud-users-status').text(errorMessage(xhr));})
@@ -1026,7 +1079,9 @@ $(function(){
         $('#as-cloud-users-create').prop('disabled',true);
         $('#as-cloud-users-status').text('Creating...');
         $.ajax({url:cloudAttendanceUrl('create-staff'),type:'POST',
-            data:JSON.stringify({employees:entries}),
+            data:JSON.stringify(Object.assign({employees:entries},cloudRoster?{
+                local_roster:cloudRoster.users,local_device_host:cloudRoster.device_host,
+                local_device_model:cloudRoster.device_model}:{})),
             contentType:'application/json',dataType:'json',
             headers:{Accept:'application/json','X-CSRF-TOKEN':$deviceForm.find('[name=_token]').val()}})
           .done(function(data){
