@@ -7,6 +7,18 @@
  if(new URLSearchParams(location.search).get('booking_modal')!=='1' || window.parent===window)return;
  var form=document.querySelector('#booking-edit-form,form[action*="booking/plot/sale"],form[action*="booking/plot/transfer"],form[action*="booking/plot/schedule/store"]');
  if(!form)return;
+ // Let the parent modal size itself to actual rendered form content, including
+ // dynamic installment rows and Select2 changes, rather than the viewport height.
+ var editorRoot=document.querySelector('.content-wrapper');
+ var notifySize=function(){
+   window.parent.postMessage({type:'bm-booking-editor-size'},window.location.origin);
+ };
+ if(editorRoot && typeof ResizeObserver!=='undefined'){
+   var heightObserver=new ResizeObserver(notifySize);
+   heightObserver.observe(editorRoot);
+ }
+ window.addEventListener('load',notifySize);
+ notifySize();
  var busy=false;
  function message(text,isError){
    var box=document.getElementById('bm-booking-inline-feedback');
@@ -19,6 +31,7 @@
  function save(){
    if(busy)return;
    busy=true;
+   window.parent.postMessage({type:'bm-booking-editor-saving',saving:true},window.location.origin);
    var submit=form.querySelector('[type="submit"]'),old=submit?submit.innerHTML:'';
    if(submit){submit.disabled=true;submit.textContent='Saving...';}
    form.querySelectorAll('.bm-booking-field-error').forEach(function(n){n.remove();});
@@ -43,7 +56,11 @@
      }
      window.parent.postMessage({type:'bm-booking-saved',message:payload.message||'Booking saved successfully.'},window.location.origin);
    }).catch(function(error){message(error.message||'Booking could not be saved.',true);})
-   .finally(function(){busy=false;if(submit){submit.disabled=false;submit.innerHTML=old;}});
+   .finally(function(){
+     window.parent.postMessage({type:'bm-booking-editor-saving',saving:false},window.location.origin);
+     busy=false;if(submit){submit.disabled=false;submit.innerHTML=old;}
+     notifySize();
+   });
  }
  // Editing historically confirms an audited price amendment before calling native form.submit().
  // Only that final native submit is replaced; server-side lifecycle guards are unchanged.
