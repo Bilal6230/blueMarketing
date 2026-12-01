@@ -113,6 +113,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 #deleteBookingModal .modal-body,#actionBookingModal .modal-body{max-height:calc(100dvh - 210px);overflow-y:auto;padding:17px}
 #deleteBookingModal .modal-footer,#actionBookingModal .modal-footer{border-top:1px solid #d4e1f0;padding:12px 17px}
 #deleteBookingModal .form-control,#actionBookingModal .form-control{font-size:13px;border:1px solid #c2d4e8;border-radius:6px}
+ .bm-booking-directory .bm-booking-table-scroll.bm-booking-refreshing{opacity:.55;pointer-events:none;transition:opacity .16s}
 </style>
 @endpush
 
@@ -540,21 +541,35 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
         $('#bmBookingEditorModal').on('hidden.bs.modal',function(){
             $('#bmBookingEditorFrame').removeAttr('src');
         });
+        function refreshBookingRows(){
+            const $scroll=$('#bmBookingScroll');
+            $scroll.attr('aria-busy','true').addClass('bm-booking-refreshing');
+            if($.blueActionMenu)$.blueActionMenu.close();
+            $.ajax({url:window.location.href,method:'GET',dataType:'html'})
+                .done(function(html){
+                    const fresh=$('<div>').append($.parseHTML(html,document,true));
+                    if(!fresh.find('#bmBookingTable').length){
+                        if(window.toastr)toastr.error('Could not refresh bookings. Please refresh manually.');
+                        return;
+                    }
+                    const $newRows=fresh.find('#bmBookingTable tbody tr');
+                    table.clear();
+                    if($newRows.length)table.rows.add($newRows);
+                    table.page('first').draw();
+                    const $summary=fresh.find('.bm-booking-summary-amount').first();
+                    if($summary.length)$('.bm-booking-summary-amount').text($summary.text());
+                }).fail(function(){
+                    if(window.toastr)toastr.error('Could not refresh bookings. Please refresh manually.');
+                }).always(function(){
+                    $scroll.removeAttr('aria-busy').removeClass('bm-booking-refreshing');
+                });
+        }
+        $(document).on('bm-booking-refresh',refreshBookingRows);
         window.addEventListener('message',function(event){
             if(event.origin!==window.location.origin || !event.data || event.data.type!=='bm-booking-saved')return;
             $('#bmBookingEditorModal').modal('hide');
             if(window.toastr)toastr.success(event.data.message||'Booking saved successfully.');
-            // Requery just the listing after AJAX save; preserve page shell.
-            $.ajax({url:window.location.href,method:'GET',dataType:'html'})
-              .done(function(html){
-                  const fresh=$('<div>').append($.parseHTML(html,document,true));
-                  const $newRows=fresh.find('#bmBookingTable tbody tr');
-                  if(!$newRows.length){window.location.reload();return;}
-                  if($.blueActionMenu)$.blueActionMenu.close();
-                  table.clear().rows.add($newRows).draw();
-                  const $summary=fresh.find('.bm-booking-summary-amount').first();
-                  if($summary.length) $('.bm-booking-summary-amount').text($summary.text());
-              }).fail(function(){window.location.reload();});
+            refreshBookingRows();
         });
         // Match Users directory: one floating + action button per row.
         function enhanceBookingActions(){
@@ -704,7 +719,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     },
                     success: function (response) {
                         $("#deleteBookingModal").modal("hide"); // Close modal
-                        location.reload(); // Reload page after deletion
+                        $(document).trigger('bm-booking-refresh'); // Refresh only the booking table
                     },
                     error: function (xhr) {
                         const message=(xhr.responseJSON&&xhr.responseJSON.message)
@@ -769,7 +784,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                             confirmButtonText: "OK",
                         }).then(() => {
                             // reload only after user closes swal
-                            location.reload();
+                            $(document).trigger('bm-booking-refresh');
                         });
                     },
                     error: function (xhr) {
