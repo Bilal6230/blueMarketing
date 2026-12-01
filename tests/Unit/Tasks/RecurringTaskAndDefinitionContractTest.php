@@ -113,8 +113,12 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
             self::assertStringContainsString('employee-task-modern.js', $view);
             self::assertStringContainsString('employee-task-modern.css', $view);
         }
-        self::assertStringContainsString('data-task-column', $tasks);
+        // Columns visibility dropdown was intentionally removed from both pages.
+        // Per-column header filtering remains available.
+        self::assertStringNotContainsString('data-task-column', $tasks);
         self::assertStringNotContainsString('data-task-column', $repeats);
+        self::assertStringContainsString('data-task-header-filter=', $tasks);
+        self::assertStringContainsString('data-task-header-filter=', $repeats);
         self::assertStringContainsString('data-task-status', $tasks);
         self::assertStringContainsString('data-task-toggle', $repeats);
         self::assertStringContainsString('.bm-task-skeleton', $style);
