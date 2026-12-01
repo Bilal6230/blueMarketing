@@ -142,3 +142,8 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Legacy comparison script tools/correspondence/phase01_legacy_comparison.php (15fa9ac) reports provisional customer-ledger totals independently of strict posting evidence, never authorizes issuance or modifies data. Owner must compare actual statements; prior ten strict samples remain blocked. No claims of reconciliation.
 - P01-01, P01-03 and P01-04 complete as planning deliverables; P01-02 and P01-05 remain open. Browser editor rendering verified but Word paste, PDF and server renderer feasibility not verified. No new migration or finance writes.
 - Run php tools/correspondence/phase01_legacy_comparison.php 3 and compare with customer ledger; test Word paste and PDF in integrated editor. Phase 01 remains 3/5, not accepted.
+
+## P01 batch 09 — owner browser acceptance and legacy comparison
+- Owner reports all browser checklist tests PASS, including Word paste, RTL/LTR, margins, preview and browser PDF. This is owner-reported acceptance; server-side PDF hosting feasibility and font deployment/embedding licensing remain open.
+- Local pull/lint successful, calculation fixtures 20/20 PASS, legacy comparison emitted 33 provisional booking rows for project 3. All issue_allowed=false. Some receipts precede booking dates; some active PPR totals exceed cleared/cash candidates (e.g. bookings 191, 192, 196, 197). Actual statement and source reconciliation remains unverified. No finance writes or migrations.
+- P01 remains 3/5 fully accepted planning tasks; P01-05 browser sub-gate passed but server renderer feasibility open; P01-02 remains blocked. Independent P02 editor/template work may proceed without enabling financial notices or bypassing these release gates.
