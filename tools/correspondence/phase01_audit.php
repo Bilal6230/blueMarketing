@@ -50,7 +50,7 @@ foreach ($bookings as $b) {
         $ids = $links->pluck('customer_ledger_id')->filter()->all();
         $unlinked = DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)
             ->where('transaction_type','PPR')->where('is_active',1)
-            ->whereDate('date','>=',substr((string)$b->booking_date,0,10))->whereNotIn('id',$ids)->get();
+            ->whereDate('date','<=',$today)->whereNotIn('id',$ids)->get();
         if ($unlinked->isNotEmpty()) {
             foreach ($unlinked as $receipt) {
                 $owners = DB::table('bookings')->where('project_id',$project)->where('plot_id',$b->plot_id)
@@ -91,14 +91,16 @@ foreach ($bookings as $b) {
             $readiness = (new SourceApprovalReadiness())->inspect($project,'customer',(int)$r->id,'PPR');
             $effective = substr((string)$r->date,0,10);
             if ($original) {
+                if ($original[0][0]['voucher_series'] !== 'PPR') throw new DomainException('PPR_POSTING_SERIES_MISMATCH');
+                if (bccomp((string)$r->amount_in,'0',2)!==0) throw new DomainException('PPR_DEBIT_REVIEW_REQUIRED');
                 $effective = $original[0][0]['effective_date'];
                 $sum = '0.00';
                 foreach ($original[0] as $leg) $sum = bcadd($sum,(string)$leg['debit'],2);
                 if (bccomp($sum,(string)$r->amount_out,2)!==0) throw new DomainException('PPR_AMOUNT_MISMATCH');
                 $state = $reversal ? 'reversed' : ($readiness['eligible'] ? 'verified' : 'unresolved');
-            } elseif ((int)$r->is_active !== 1) $state = 'rejected';
+            } elseif ((int)$r->is_active !== 1) $state = 'unresolved';
             elseif (in_array((int)$r->payment_type,[2,3],true) && in_array((int)$r->passing_status,[2,3],true)) $state = 'rejected';
-            elseif ((int)$r->is_approve !== 1 || (in_array((int)$r->payment_type,[2,3],true) && (int)$r->passing_status===0)) $state = 'pending';
+            elseif (in_array((int)$r->payment_type,[2,3],true) && (int)$r->passing_status===0 && empty($r->bank_post_at)) $state = 'pending';
             else $state = 'unresolved';
             if (!in_array((int)$r->payment_type,[1,2,3],true)) $state = 'unresolved';
             $receipts[] = ['id'=>$r->id,'amount'=>(string)$r->amount_out,'effective_date'=>$effective,'state'=>$state];
