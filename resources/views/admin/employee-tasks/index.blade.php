@@ -1,7 +1,7 @@
 @extends('admin.layouts.master')
 @section('content')
 <div class="content-wrapper"><section class="content pt-3"><div class="container-fluid">
- <div class="d-flex justify-content-between align-items-center mb-3"><h3>Employee Task Management</h3><div>@if($canManage)<a href="{{ route('employee-task-recurrences.index') }}" class="btn btn-outline-primary mr-2">Task Name & Repeat Setting</a>@endif<a href="{{ route('dashboard') }}" class="btn btn-light">Dashboard</a></div></div>
+ <div class="d-flex justify-content-between align-items-center mb-3"><h3>Employee Task Management</h3><div>@if($canCreate || $canUpdate)<a href="{{ route('employee-task-recurrences.index') }}" class="btn btn-outline-primary mr-2">Task Name & Repeat Setting</a>@endif<a href="{{ route('dashboard') }}" class="btn btn-light">Dashboard</a></div></div>
  @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
  @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
  @if($canCreate)
