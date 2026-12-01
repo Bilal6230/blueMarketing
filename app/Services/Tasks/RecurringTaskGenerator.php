@@ -40,6 +40,20 @@ final class RecurringTaskGenerator
                     $stats['skipped']++;
                     return;
                 }
+                // Use only the most recent due occurrence after downtime.
+                // Missed intervals are not emitted as a flood of old tasks.
+                $now=CarbonImmutable::now();
+                $next=$this->nextOccurrence($time,(int)$rule->repeat_every,$rule->repeat_unit);
+                $steps=0;
+                while ($next->lessThanOrEqualTo($now) && ++$steps < 10000) {
+                    $time=$next;
+                    $next=$this->nextOccurrence($time,(int)$rule->repeat_every,$rule->repeat_unit);
+                }
+                if ($next->lessThanOrEqualTo($now)) {
+                    $rule->update(['is_active'=>false]);
+                    $stats['skipped']++;
+                    return;
+                }
                 $newId=DB::table('employee_tasks')->insertOrIgnore([
                     'project_id'=>$rule->project_id,
                     'assigned_to'=>$rule->assigned_to,
@@ -54,14 +68,7 @@ final class RecurringTaskGenerator
                     'scheduled_for'=>$time->format('Y-m-d H:i:s'),
                     'created_at'=>now(),'updated_at'=>now(),
                 ]);
-                $next=$this->nextOccurrence($time,(int)$rule->repeat_every,$rule->repeat_unit);
-                // If cron was down, do not flood assignees with all missed
-                // occurrences. Create the oldest one and advance to next future slot.
-                $now=CarbonImmutable::now();
-                $steps=0;
-                while ($next->lessThanOrEqualTo($now) && ++$steps < 10000) {
-                    $next=$this->nextOccurrence($next,(int)$rule->repeat_every,$rule->repeat_unit);
-                }
+
                 $rule->last_run_at=$time;
                 $rule->next_run_at=$next;
                 if ($rule->ends_at && $next->greaterThan($rule->ends_at)) $rule->is_active=false;
