@@ -87,3 +87,26 @@ Proposed short amount = max(0, scheduled amount due through cutoff minus verifie
 Proposed serial SYS-YYYY-NNNN unique globally, notice separate series; project permissions still apply. Manual printed number stored separately, duplicate/reuse rules require confirmation for multiple books and multipage printing. Public QR exposes minimal validity/identity only, full letter requires authorization; plot QR requires authenticated project access.
 No finance behavior changes in this batch. No migrations. No runtime tests run.
 Next: inspect ownership/block mapping, approval/custom/reversal/fine logic and run sample reconciliation; validate editor/PDF proof of concept and hosting constraints.
+
+## P01 batch 02 — executable prototypes (2026-12-01)
+Commits: 71c6b87 (pure notice balance calculator), 75f2b2e (20 deterministic fixture assertions), 5402547 (local read-only evidence audit), 8cfd4bc (offline editor/print prototype).
+- Payment approval source inspected: SourceApprovalReadiness requires active approved PPR, and bank clearance plus bank_post_at for bank methods. PostingReportReader verifies exact reversal legs and typed source links; PostedVoucherLedgerGate verifies physical ledger links. OriginalBookingDepositWorkflow links PPR to booking and EC to booking/charge type. Legacy/unlinked/unsupported payment evidence must block calculation, not silently count as zero. Prototype audit is intentionally conservative and cash-source focused; alternate typed source, custom method and legacy coverage must be checked against real data before production.
+- Block mapping: plots.road_id links to roads, which has no zone/block FK; projects.zones is project-level, not per-plot ownership. Do not treat road, customer zone or name prefix as block. Proposed explicit nullable block/zone FK on plots using existing project_zones with project validation, only if owner confirms zones mean blocks; otherwise dedicated block master. No migration yet.
+- Fine: finance_extra_charge_sources explicitly maps booking and charge_type_id; ExtraChargeBalance verifies EC/ECP settlement and reversals. Fine type IDs require explicit admin confirmation; other charges remain separate. No automatic fine accrual introduced.
+- Pure calculator uses integer minor units and FIFO allocation; due today included in short, upcoming excludes today, days measured from oldest unpaid due installment; short, pending, advance, remaining, fine and other charges separately reported. Schedule total mismatch, duplicates, overpaid/unclassified charges and unresolved receipts fail closed.
+- Local HTML prototype uses native rich-text editing and whitelisted clipboard HTML, tables/lists/basic formatting, RTL/LTR, local Nastaleeq font and adjustable A4 print margins. No production routes or persistence, no third-party editor license dependency. Actual Word clipboard fidelity, Nastaleeq rendering/embedding, server-side PDF and bulk generation remain acceptance checks; browser print is not a server PDF engine.
+- Proposed schema remains five correspondence tables, conditional numbering counter, no duplication of existing finance data. Global serial uniqueness and transactional allocation; manual printed reference uniqueness depends on book/profile policy; QR public minimal verification only.
+- No migrations or production finance changes. Local runtime and browser acceptance not yet run against owner's environment.
+
+### Local verification
+```powershell
+cd C:\laragon\www\blueMarketing
+git -c gc.auto=0 pull --ff-only origin upgrade/laravel-framework
+php -l app/Services/Correspondence/NoticeBalanceCalculator.php
+php -l tools/correspondence/phase01_audit.php
+php tools/correspondence/phase01_fixture_check.php
+php tools/correspondence/phase01_audit.php 3 10
+Start-Process (Resolve-Path "tools/correspondence/phase01_editor_print.html")
+```
+Project 3 is an example from prior testing; select the intended project. Audit only local/testing and reports amounts in cents. If FINE_TYPE_MAPPING_REQUIRED, confirm charge type IDs from printed list, then set `$env:NOTICE_FINE_TYPE_IDS = "actual comma-separated IDs"` and rerun; remove environment variable afterward. Do not guess IDs.
+Compare several booking IDs to actual ledger (cash, bank cleared/pending, returned, reversal, fine). For editor paste a non-sensitive real Word table, bold text, bullet list and Urdu paragraph, test RTL/LTR, change margins and Save as PDF at 100% with browser headers/footers off. Confirm font is Nastaleeq, text isn't clipped and pages align. No task checked until acceptance evidence.
