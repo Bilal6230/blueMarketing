@@ -2,7 +2,7 @@
 @section('title','Letterhead Editor')
 @push('style')
 <link rel="stylesheet" href="{{ asset('template/admin/plugins/summernote/summernote-lite.min.css') }}">
-<link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=2">
 @endpush
 @section('content')
 <div class="content-wrapper bm-correspondence-workspace" id="bmCorrespondence">
@@ -65,5 +65,5 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-editor.js') }}?v=1"></script>
+<script src="{{ asset('js/correspondence-editor.js') }}?v=2"></script>
 @endpush
