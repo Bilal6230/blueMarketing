@@ -31,17 +31,23 @@ final class DefaultChartOfAccountsService
                     ]);
                 }
 
-                $head = DB::table('head_accountings')->where('name', $headName)
-                    ->whereNull('deleted_at')->orderBy('id')->first();
+                $headCode = $this->defaultCode('head', $headName);
+                $head = DB::table('head_accountings')->where('default_code', $headCode)->first()
+                    ?? DB::table('head_accountings')->where('name', $headName)
+                        ->whereNull('deleted_at')->orderBy('id')->first();
                 if (!$head) {
                     $headId = DB::table('head_accountings')->insertGetId([
-                        'name' => $headName, 'is_active' => 1,
+                        'name' => $headName, 'default_code' => $headCode, 'is_active' => 1,
                         'acct_type' => $categories[$category],
                         'create_by' => $actorId ?? 0,
                         'created_at' => now(), 'updated_at' => now(),
                     ]);
                 } else {
                     $headId = (int) $head->id;
+                    if ($head->default_code === null) {
+                        DB::table('head_accountings')->where('id', $headId)
+                            ->update(['default_code' => $headCode]);
+                    }
                     if ((int) $head->is_active !== 1) {
                         // Do not silently reactivate a deliberately disabled account.
                         throw ValidationException::withMessages([
@@ -72,16 +78,22 @@ final class DefaultChartOfAccountsService
                 foreach (array_unique($definition['children'] ?? ($definition['child'] ? [$definition['child']] : [])) as $childName) {
                     $childName = trim((string) $childName);
                     if ($childName === '') continue; // PDF blank means no child.
-                    $child = DB::table('subhead_accountings')->where('name', $childName)
-                        ->whereNull('deleted_at')->orderBy('id')->first();
+                    $childCode = $this->defaultCode('child', $childName);
+                    $child = DB::table('subhead_accountings')->where('default_code', $childCode)->first()
+                        ?? DB::table('subhead_accountings')->where('name', $childName)
+                            ->whereNull('deleted_at')->orderBy('id')->first();
                     if (!$child) {
                         $childId = DB::table('subhead_accountings')->insertGetId([
-                            'name' => $childName, 'is_active' => 1,
+                            'name' => $childName, 'default_code' => $childCode, 'is_active' => 1,
                             'create_by' => $actorId ?? 0,
                             'created_at' => now(), 'updated_at' => now(),
                         ]);
                     } else {
                         $childId = (int) $child->id;
+                        if ($child->default_code === null) {
+                            DB::table('subhead_accountings')->where('id', $childId)
+                                ->update(['default_code' => $childCode]);
+                        }
                         if ((int) $child->is_active !== 1) {
                             throw ValidationException::withMessages([
                                 'chart' => "Required default Child Account is inactive: {$childName}",
@@ -123,17 +135,27 @@ final class DefaultChartOfAccountsService
             || !Schema::hasTable('project_head_account_types')) {
             throw new \RuntimeException('Run the existing project account type migration first.');
         }
+        foreach (['account_types', 'head_accountings', 'subhead_accountings'] as $master) {
+            if (!Schema::hasColumn($master, 'default_code')) {
+                throw new \RuntimeException('Run the default chart identity migration before installing accounts.');
+            }
+        }
         $categories = [];
         foreach (config('default_chart_of_accounts.categories', []) as $name) {
-            $existing = DB::table('account_types')->where('name', $name)
-                ->whereNull('project_id')->orderBy('id')->first();
+            $code = $this->defaultCode('category', $name);
+            $existing = DB::table('account_types')->where('default_code', $code)->first()
+                ?? DB::table('account_types')->where('name', $name)
+                    ->whereNull('project_id')->orderBy('id')->first();
             if (!$existing) {
                 $id = DB::table('account_types')->insertGetId([
-                    'name' => $name, 'status' => 1,
+                    'name' => $name, 'default_code' => $code, 'status' => 1,
                     'project_id' => null, 'created_at' => now(), 'updated_at' => now(),
                 ]);
             } else {
                 $id = (int) $existing->id;
+                if ($existing->default_code === null) {
+                    DB::table('account_types')->where('id', $id)->update(['default_code' => $code]);
+                }
                 if ((int)$existing->status !== 1) {
                     DB::table('account_types')->where('id', $id)->update(['status' => 1]);
                 }
@@ -165,16 +187,21 @@ final class DefaultChartOfAccountsService
 
     private function ensureHeadOnly(int $projectId, string $name, ?int $actorId): void
     {
-        $head = DB::table('head_accountings')->where('name', $name)->whereNull('deleted_at')->first();
-        $categoryId = DB::table('account_types')->where('name', 'SALES & OTHER INCOME')
-            ->whereNull('project_id')->value('id');
+        $code = $this->defaultCode('system-head', $name);
+        $head = DB::table('head_accountings')->where('default_code', $code)->first()
+            ?? DB::table('head_accountings')->where('name', $name)->whereNull('deleted_at')->first();
+        $categoryId = DB::table('account_types')
+            ->where('default_code', $this->defaultCode('category', 'SALES & OTHER INCOME'))->value('id');
         if (!$head) {
             $headId = DB::table('head_accountings')->insertGetId([
-                'name' => $name, 'is_active' => 1, 'acct_type' => $categoryId,
+                'name' => $name, 'default_code' => $code, 'is_active' => 1, 'acct_type' => $categoryId,
                 'create_by' => $actorId ?? 0, 'created_at' => now(), 'updated_at' => now(),
             ]);
         } else {
             $headId = $head->id;
+            if ($head->default_code === null) {
+                DB::table('head_accountings')->where('id', $headId)->update(['default_code' => $code]);
+            }
         }
         if (!DB::table('project_head_account_types')->where('project_id',$projectId)
             ->where('head_accounting_id', $headId)->exists()) {
@@ -184,4 +211,10 @@ final class DefaultChartOfAccountsService
             ]);
         }
     }
+    private function defaultCode(string $kind, string $originalName): string
+    {
+        // Stable, case-independent, shorter than the indexed varchar(100).
+        return 'bm-default-' . $kind . '-' . sha1(mb_strtolower(trim($originalName)));
+    }
+
 }
