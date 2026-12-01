@@ -33,12 +33,16 @@ class EmployeeTaskController extends Controller
             'employee_id'=>['nullable','integer','min:1'],
             'search'=>['nullable','string','max:150'],
             'from_date'=>['nullable','date'],'to_date'=>['nullable','date','after_or_equal:from_date'],
-            'per_page'=>['nullable','integer','in:10,25,50,100']]);
+            'per_page'=>['nullable','integer','in:10,25,50,100'],
+            'priority'=>['nullable','in:low,medium,high,urgent'],
+            'sort'=>['nullable','in:id,title,assigned_to,priority,status,start_date,due_date,created_by'],
+            'direction'=>['nullable','in:asc,desc']]);
         $q = $this->scope();
         if (($data['status'] ?? null) === 'overdue') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date','<',now());
         elseif (($data['status'] ?? null) === 'due_today') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date',now());
         elseif (!empty($data['status'])) $q->where('status',$data['status']);
         if ($this->manager() && !empty($data['employee_id'])) $q->where('assigned_to',$data['employee_id']);
+        if(!empty($data['priority'])) $q->where('priority',$data['priority']);
         if (!empty($data['search'])) {
             $keyword = $data['search'];
             $q->where(fn($builder) => $builder->where('title','like','%'.$keyword.'%')
@@ -46,7 +50,9 @@ class EmployeeTaskController extends Controller
         }
         if (!empty($data['from_date'])) $q->whereDate('due_date','>=',$data['from_date']);
         if (!empty($data['to_date'])) $q->whereDate('due_date','<=',$data['to_date']);
-        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->latest()->paginate($data['per_page'] ?? 25)->withQueryString(),
+        $sort=$data['sort']??'id';
+        $direction=$data['direction']??'desc';
+        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->orderBy($sort,$direction)->paginate($data['per_page'] ?? 25)->withQueryString(),
             'employees'=>User::where('project_id',getSelectedTown())->where('status_id',1)->orderBy('name')->get(['id','name']),
             'canManage'=>$this->manager(),
             'canCreate'=>$this->canTask('create'),
