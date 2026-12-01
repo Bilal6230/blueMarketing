@@ -170,35 +170,47 @@ final class HikvisionCloudEventImporter
      * Explicit backfill; only pre-approved staff mappings are imported.
      * Manual attendance is not overwritten and duplicates are ignored.
      */
-    public function backfill(AttendanceDevice $device): array
+    public function backfill(AttendanceDevice $device, int $afterId = 0, int $batchSize = 400): array
     {
-        $count = DB::table('attendance_device_push_receipts')
-            ->where('attendance_device_id', $device->id)
-            ->where('project_id', $device->project_id)->count();
-        if ($count > 5000) {
-            throw new \RuntimeException('More than 5000 cloud receipts: import in controlled batches before enabling auto-sync.');
-        }
-        $mappings = $this->mappings($device);
-        $selected = [];
-        DB::table('attendance_device_push_receipts')
+        // One bounded batch per HTTP request. Unlike the old 5000-receipt
+        // hard stop, this can resume until all historical events are covered.
+        $batchSize = min(500, max(1, $batchSize));
+        $records = DB::table('attendance_device_push_receipts')
             ->where('attendance_device_id', $device->id)
             ->where('project_id', $device->project_id)
-            ->orderBy('id')->chunkById(200, function ($receipts) use ($mappings, &$selected) {
-                foreach ($receipts as $receipt) {
-                    try {
-                        $parsed = $this->parse(Crypt::decryptString($receipt->encrypted_payload));
-                        $normal = $parsed['event'] ?? null;
-                        if (!$normal || !isset($mappings[$normal['device_user_id']])) continue;
-                        $m = $mappings[$normal['device_user_id']];
-                        $normal['employee_profile_id'] = (int) $m->employee_profile_id;
-                        $normal['user_id'] = $m->user_id ? (int) $m->user_id : null;
-                        $selected[$normal['event_key']] = $normal;
-                    } catch (\Throwable $e) {
-                        report($e);
-                    }
+            ->where('id', '>', $afterId)
+            ->orderBy('id')->limit($batchSize + 1)
+            ->get(['id', 'encrypted_payload']);
+        $hasMore = $records->count() > $batchSize;
+        $receipts = $records->take($batchSize);
+        $nextId = (int) ($receipts->last()?->id ?? $afterId);
+        $mappings = $this->mappings($device);
+        $selected = [];
+        $skipped = 0;
+        foreach ($receipts as $receipt) {
+            try {
+                $parsed = $this->parse(Crypt::decryptString($receipt->encrypted_payload));
+                $normal = $parsed['event'] ?? null;
+                if (!$normal || !isset($mappings[$normal['device_user_id']])) {
+                    $skipped++;
+                    continue;
                 }
-            }, 'id');
-        return $this->writeEvents($device, array_values($selected));
+                $m = $mappings[$normal['device_user_id']];
+                $normal['employee_profile_id'] = (int) $m->employee_profile_id;
+                $normal['user_id'] = $m->user_id ? (int) $m->user_id : null;
+                $selected[$normal['event_key']] = $normal;
+            } catch (\Throwable $e) {
+                report($e);
+                $skipped++;
+            }
+        }
+        $stats = $this->writeEvents($device, array_values($selected));
+        return $stats + [
+            'scanned' => $receipts->count(),
+            'skipped' => $skipped,
+            'next_cursor' => $nextId,
+            'has_more' => $hasMore,
+        ];
     }
 
     /** Receiver calls this only after device-specific auto-import is enabled. */
