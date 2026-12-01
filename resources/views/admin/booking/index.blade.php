@@ -94,6 +94,25 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-editor-modal .modal-header{background:#f3f8ff;border-bottom:1px solid #c3d5eb;padding:11px 16px}
 .bm-booking-editor-modal .modal-body{padding:0!important;min-height:0;flex:1 1 0;overflow:hidden}
 .bm-booking-editor-frame{display:block;width:100%;height:100%;border:0;background:#f6f9fd}
+
+.bm-booking-directory #bmBookingExports .bm-booking-columns-btn{
+  order:-1;display:inline-flex;align-items:center;justify-content:center;
+  height:29px;padding:4px 9px;border:1px solid #bed0e8;border-radius:5px;
+  background:#e7f1ff;color:#17477d;font-size:12px;font-weight:700;cursor:pointer
+}
+.bm-booking-visibility-menu{position:fixed;z-index:1200;width:225px;max-height:340px;overflow-y:auto;
+  background:#fff;border:1px solid #bbcee5;border-radius:9px;padding:11px;
+  box-shadow:0 12px 32px #102c4d35;font-size:12px;color:#284462}
+.bm-booking-visibility-menu>strong{display:block;margin-bottom:8px;font-size:13px}
+.bm-booking-visibility-option{display:flex;align-items:center;gap:8px;margin:0;padding:7px 5px;
+  border-top:1px solid #eef2f7;font-weight:500;cursor:pointer}
+.bm-booking-visibility-option input{accent-color:#2563eb}
+#deleteBookingModal .modal-content,#actionBookingModal .modal-content{border:1px solid #c4d4e9;border-radius:11px;overflow:hidden;box-shadow:0 20px 50px #0e2c4e2b}
+#deleteBookingModal .modal-header,#actionBookingModal .modal-header{background:#eef5ff;border-bottom:1px solid #c9d9ed;padding:14px 17px}
+#deleteBookingModal .modal-title,#actionBookingModal .modal-title{color:#193e70;font-size:16px;font-weight:750}
+#deleteBookingModal .modal-body,#actionBookingModal .modal-body{max-height:calc(100dvh - 210px);overflow-y:auto;padding:17px}
+#deleteBookingModal .modal-footer,#actionBookingModal .modal-footer{border-top:1px solid #d4e1f0;padding:12px 17px}
+#deleteBookingModal .form-control,#actionBookingModal .form-control{font-size:13px;border:1px solid #c2d4e8;border-radius:6px}
 </style>
 @endpush
 
@@ -426,11 +445,48 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             buttons: [
                 {extend:'copyHtml5',text:'Copy',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'csvHtml5',text:'CSV',exportOptions:{columns:':visible:not(:last-child)'}},
                 {extend:'excelHtml5',text:'Excel',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'pdfHtml5',text:'PDF',exportOptions:{columns:':visible:not(:last-child)'}},
-                {extend:'print',text:'Print',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'colvis',text:'Column Visibility',columns:':not(:last-child)'}
+                {extend:'print',text:'Print',exportOptions:{columns:':visible:not(:last-child)'}}
             ],
             language: {emptyTable:'No bookings found',zeroRecords:'No matching bookings found'}
         });
         table.buttons().container().appendTo('#bmBookingExports');
+        // Column Visibility follows Users: one clear checkbox menu, without DataTables' clipped floating collection.
+        const $visibilityButton=$('<button>',{type:'button',id:'bmBookingColumns',
+            'class':'bm-booking-columns-btn',text:'Column Visibility',
+            'aria-expanded':'false','aria-haspopup':'dialog'});
+        const $visibilityMenu=$('<div>',{'class':'bm-booking-visibility-menu',
+            role:'dialog','aria-label':'Column Visibility'}).hide().appendTo('body');
+        const $columnMenuTitle=$('<strong>',{text:'Visible columns'}).appendTo($visibilityMenu);
+        table.columns().every(function(i){
+            if(i===table.columns().count()-1)return;
+            const column=this;
+            const title=$(column.header()).clone().children('button').remove().end().text().trim()||('Column '+(i+1));
+            const $check=$('<input>',{type:'checkbox',checked:column.visible(),'data-index':i});
+            $check.on('change',function(){
+                if(!this.checked && $visibilityMenu.find('input:checked').length===0){
+                    this.checked=true;return;
+                }
+                column.visible(this.checked,false);
+                table.columns.adjust().draw(false);
+            });
+            $visibilityMenu.append($('<label>',{'class':'bm-booking-visibility-option'})
+                .append($check,$('<span>',{text:title})));
+        });
+        $visibilityButton.on('click',function(event){
+            event.preventDefault();event.stopPropagation();
+            if($visibilityMenu.is(':visible')){$visibilityMenu.hide();$visibilityButton.attr('aria-expanded','false');return;}
+            const box=this.getBoundingClientRect();
+            $visibilityMenu.css({top:Math.min(window.innerHeight-350,box.bottom+5)+'px',
+                left:Math.max(8,Math.min(window.innerWidth-240,box.left))+'px'}).show();
+            $visibilityButton.attr('aria-expanded','true');
+        });
+        $('#bmBookingExports').prepend($visibilityButton);
+        $(document).on('mousedown.bmBookingVisibility',function(e){
+            if(!$(e.target).closest('#bmBookingColumns,.bm-booking-visibility-menu').length){
+                $visibilityMenu.hide();$visibilityButton.attr('aria-expanded','false');
+            }
+        });
+
         const brokerChoices = new Set();
         table.column(2).data().each(function (name) {
             const plain = $('<div>').html(name).text().trim();
