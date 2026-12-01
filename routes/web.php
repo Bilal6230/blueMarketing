@@ -77,6 +77,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::prefix('correspondence/print')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondencePrintController::class)->group(function () {
         Route::post('preview', 'preview')->middleware('throttle:30,1')->name('correspondence.print.preview');
         Route::post('generate', 'generate')->middleware('throttle:6,1')->name('correspondence.print.generate');
+        Route::get('snapshots', 'snapshots')->name('correspondence.print.snapshots');
         Route::get('snapshot/{id}', 'snapshot')->name('correspondence.print.snapshot');
     });
 
