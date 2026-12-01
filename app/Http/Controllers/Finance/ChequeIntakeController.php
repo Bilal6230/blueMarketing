@@ -70,7 +70,7 @@ final class ChequeIntakeController extends Controller
             'column_date_from' => ['nullable','date_format:Y-m-d'],
             'column_date_to' => ['nullable','date_format:Y-m-d'],
             'amount' => ['nullable','numeric','min:0'],
-            'sort_column' => ['nullable', Rule::in(['received_date','cheque_number','direction','bank_name','received_from','purpose','amount','status'])],
+            'sort_column' => ['nullable', Rule::in(['received_date','cheque_number','direction','bank_name','received_from','purpose','amount','status','voucher_status'])],
             'sort_direction' => ['nullable', Rule::in(['asc','desc'])],
             'link_status' => ['nullable', Rule::in(['linked','unlinked'])],
             'per_page' => ['nullable', 'integer', 'in:10,25,50,100'],
@@ -153,7 +153,11 @@ final class ChequeIntakeController extends Controller
         ));
         $sort = $filters['sort_column'] ?? 'id';
         $direction = $filters['sort_direction'] ?? 'desc';
-        $query->orderBy('c.'.$sort, $direction);
+        if ($sort === 'voucher_status') {
+            $voucherCompletion->orderByStatus($query, $project, 'cheque', $direction, 'c.status', 'c.amount', 'c.id');
+        } else {
+            $query->orderBy('c.'.$sort, $direction);
+        }
         if ($sort !== 'id') $query->orderByDesc('c.id');
         $page = $query->paginate((int) ($filters['per_page'] ?? 25), ['c.id', 'c.cheque_number', 'c.cheque_date', 'c.received_date',
                 'c.amount', 'c.bank_name', 'c.received_from', 'c.purpose', 'c.status', 'c.direction','c.cheque_title'], 'page', (int) ($filters['page'] ?? 1));
