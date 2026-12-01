@@ -64,7 +64,7 @@
     <link rel="stylesheet" href="{{ asset('css/blue-design-system.css') }}?v=5">
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-compact.css') }}?v=1">
     <link rel="stylesheet" href="{{ asset('css/blue-action-menu.css') }}?v=2">
-    <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=6">
+    <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=7">
     {{-- Critical first-frame table rules MUST arrive in HEAD before initial HTML is painted. --}}
     <style>
       .bm-voucher-directory .bm-voucher-initial-pending {position:relative!important;min-height:420px!important}
@@ -315,7 +315,7 @@
     @unless($embeddedVoucher ?? false)
         <!-- AdminLTE App -->
         <script src="{{ asset('template/admin/dist/js/adminlte.js') }}"></script>
-        <script defer src="{{ asset('js/bm-capsule-navigation.js') }}?v=5"></script>
+        <script defer src="{{ asset('js/bm-capsule-navigation.js') }}?v=6"></script>
 
         <!-- AdminLTE dashboard demo (This is only for demo purposes) -->
         <script src="{{ asset('template/admin/dist/js/pages/dashboard2.js') }}"></script>
