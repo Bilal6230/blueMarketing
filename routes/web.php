@@ -70,6 +70,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::delete('attendance/device/{device}', [AttendanceController::class, 'deleteDevice'])->whereNumber('device')->middleware('permission:update setting')->name('attendance.device.delete');
     Route::post('attendance/mapping', [AttendanceController::class, 'saveMapping'])->middleware('permission:update setting')->name('attendance.mapping.save');
     Route::delete('attendance/mapping/{mapping}', [AttendanceController::class, 'deleteMapping'])->whereNumber('mapping')->middleware('permission:update setting')->name('attendance.mapping.delete');
+    Route::get('employee-task-recurrences', [\App\Http\Controllers\TaskRecurrenceController::class, 'index'])->middleware('permission:create employee task|update employee task')->name('employee-task-recurrences.index');
+    Route::post('employee-task-recurrences', [\App\Http\Controllers\TaskRecurrenceController::class, 'store'])->middleware('permission:create employee task')->name('employee-task-recurrences.store');
+    Route::put('employee-task-recurrences/{recurrence}', [\App\Http\Controllers\TaskRecurrenceController::class, 'update'])->whereNumber('recurrence')->middleware('permission:update employee task')->name('employee-task-recurrences.update');
+    Route::patch('employee-task-recurrences/{recurrence}/status', [\App\Http\Controllers\TaskRecurrenceController::class, 'toggle'])->whereNumber('recurrence')->middleware('permission:update employee task')->name('employee-task-recurrences.toggle');
     Route::get('employee-tasks', [EmployeeTaskController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.index');
     Route::post('employee-tasks', [EmployeeTaskController::class, 'store'])->middleware('permission:create employee task')->name('employee-tasks.store');
     Route::put('employee-tasks/{employeeTask}', [EmployeeTaskController::class, 'update'])->middleware('permission:update employee task')->name('employee-tasks.update');
