@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded',function(){
         const newFoot=doc.querySelector('[data-task-footer]');
         const foot=root.querySelector('[data-task-footer]');
         if(!newTable||!newFoot||!foot)throw Error('Incomplete server response.');
+        closePopover();
         table.replaceWith(newTable);foot.replaceWith(newFoot);
         applyColumnVisibility();
         if(push)history.replaceState({},'',url);
@@ -56,6 +57,111 @@ document.addEventListener('DOMContentLoaded',function(){
      applyColumnVisibility();
    }
  });
+
+ const isRepeats=root.classList.contains('bm-repeat-page');
+ const columnFilters=isRepeats?{
+   task:{name:'search',label:'Search task name',type:'text'},
+   employee:{name:'employee_id',label:'Employee',type:'select'},
+   frequency:{name:'repeat_unit',label:'Frequency',type:'select',items:[['','All frequencies'],['days','Days'],['weeks','Weeks'],['months','Months']]},
+   next:{name:'next_from',label:'Next assignment from',type:'date'},
+   end:{name:'ends_before',label:'End date up to',type:'date'},
+   status:{name:'status',label:'Schedule status',type:'select'}
+ }:{
+   task:{name:'search',label:'Search task name',type:'text'},
+   employee:{name:'employee_id',label:'Employee',type:'select'},
+   priority:{name:'priority',label:'Priority',type:'select',items:[['','All priorities'],['low','Low'],['medium','Medium'],['high','High'],['urgent','Urgent']]},
+   status:{name:'status',label:'Task status',type:'select'},
+   start:{name:'from_date',label:'Start / due from',type:'date'},
+   due:{name:'to_date',label:'Due date up to',type:'date'}
+ };
+ const sortFields=isRepeats?{
+   id:'id',task:'title',employee:'assigned_to',frequency:'repeat_every',next:'next_run_at',end:'ends_at',deadline:'due_after_days',status:'is_active'
+ }:{id:'id',task:'title',employee:'assigned_to',priority:'priority',status:'status',start:'start_date',due:'due_date',created:'created_by'};
+ let floating=null;
+ function closePopover(){
+   if(floating){floating.remove();floating=null;}
+   root.querySelectorAll('[data-task-header-filter][aria-expanded="true"]').forEach(b=>b.setAttribute('aria-expanded','false'));
+ }
+ function setField(name,value){
+   let el=filters.elements.namedItem(name);
+   if(!el){
+      el=document.createElement('input');
+      el.type='hidden';el.name=name;el.dataset.taskGenerated='1';filters.appendChild(el);
+   }
+   el.value=value;
+ }
+ function getField(name){
+   return filters.elements.namedItem(name)?.value||'';
+ }
+ function openColumnFilter(trigger){
+   const key=trigger.dataset.taskHeaderFilter;
+   const config=columnFilters[key];
+   if(floating&&floating.dataset.key===key){closePopover();return;}
+   closePopover();
+   const panel=document.createElement('div');
+   panel.className='bm-task-column-popover';
+   panel.dataset.key=key;
+   panel.setAttribute('role','dialog');
+   panel.setAttribute('aria-label','Column filter and sort');
+   const heading=document.createElement('strong');
+   heading.textContent=trigger.closest('th')?.textContent.trim()||'Filter';
+   panel.appendChild(heading);
+   const sorting=document.createElement('div');
+   sorting.className='bm-task-sort-actions';
+   [['asc','Sort A to Z / Small to Large'],['desc','Sort Z to A / Large to Small']].forEach(([dir,label])=>{
+      const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+      btn.addEventListener('click',()=>{setField('sort',sortFields[key]||'id');setField('direction',dir);closePopover();refresh();});
+      sorting.appendChild(btn);
+   });
+   panel.appendChild(sorting);
+   if(config){
+      const label=document.createElement('label');
+      label.textContent=config.label;
+      let input;
+      const source=filters.elements.namedItem(config.name);
+      if(config.type==='select'){
+        input=document.createElement('select');
+        input.className='form-control';
+        if(config.items){
+          config.items.forEach(([value,title])=>input.add(new Option(title,value)));
+        }else if(source&&source.tagName==='SELECT'){
+          Array.from(source.options).forEach(o=>input.add(new Option(o.text,o.value)));
+        }
+      }else{
+        input=document.createElement('input');
+        input.type=config.type==='date'?'date':'search';
+        input.className='form-control';
+        input.placeholder=config.label;
+      }
+      input.value=getField(config.name);
+      label.appendChild(input);
+      panel.appendChild(label);
+      const submit=()=>{setField(config.name,input.value);closePopover();refresh();};
+      input.addEventListener('change',submit);
+      if(config.type==='text')input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit();}});
+      const clear=document.createElement('button');
+      clear.type='button';clear.className='bm-task-pop-clear';clear.textContent='Clear column filter';
+      clear.addEventListener('click',()=>{setField(config.name,'');closePopover();refresh();});
+      panel.appendChild(clear);
+   }
+   document.body.appendChild(panel);
+   floating=panel;
+   const rect=trigger.getBoundingClientRect();
+   const panelWidth=panel.offsetWidth||280;
+   panel.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-panelWidth-12))+'px';
+   panel.style.top=Math.min(rect.bottom+5,window.innerHeight-panel.offsetHeight-8)+'px';
+   trigger.setAttribute('aria-expanded','true');
+ }
+ root.addEventListener('click',e=>{
+   const trigger=e.target.closest('[data-task-header-filter]');
+   if(trigger){e.preventDefault();e.stopPropagation();openColumnFilter(trigger);}
+ });
+ document.addEventListener('pointerdown',e=>{
+   if(floating&&!floating.contains(e.target)&&!e.target.closest('[data-task-header-filter]'))closePopover();
+ });
+ window.addEventListener('resize',closePopover);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')closePopover();});
+
  function refresh(){applyPage(location.pathname+'?'+new URLSearchParams(new FormData(filters)).toString(),true);}
  if(filters){
    filters.addEventListener('submit',e=>{e.preventDefault();refresh();});
