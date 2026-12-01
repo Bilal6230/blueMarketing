@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 8/45 accepted tasks, 0/7 fully accepted phases. P02: 4/6 accepted, all implementation and owner browser tests complete; automated content-security and variable validation fixtures pending. P01: 4/5; financial reconciliation open. Live hosting verification explicitly deferred by owner to deployment.
+Progress: 10/45 locally accepted tasks, 1/7 fully accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6 accepted; P03: shared development implementation delivered, isolated renderer proof PASS, local integration acceptance pending. Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -13,12 +13,12 @@ Tick tasks only after acceptance evidence; record commit, tests, browser approva
 - [x] P01-05 Editor and PDF feasibility in development — owner browser PASS, prior isolated Chromium/Playwright PDF proof reported PASS; live hosting and production dependency/font checks deferred explicitly to deployment.
 Gate: source review, sample reconciliation, agreed schema/policies and working editor/PDF feasibility.
 
-## P02 Shared editor and templates (4/6)
+## P02 Shared editor and templates (6/6)
 - [x] P02-01 Rich text editor, tables, lists, formatting, undo/redo, Word paste.
 - [x] P02-02 Urdu RTL/Nastaleeq, English LTR, mixed paragraphs and alignment.
 - [x] P02-03 Template CRUD, categories, save as template and picker.
-- [ ] P02-04 All 15 notice tags, insertion, validation and preview.
-- [ ] P02-05 HTML sanitization and unsafe paste protection.
+- [x] P02-04 All 15 notice tags, insertion, validation and preview.
+- [x] P02-05 HTML sanitization and unsafe paste protection.
 - [x] P02-06 Seed both default Urdu notices and test.
 Gate: Word paste, mixed language, tag insertion and template persistence.
 
@@ -164,3 +164,14 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Owner reports all 8 browser checklist items PASS. Screenshots show installed default templates, saved custom templates, Urdu content loading, insertion at cursor, and resolved sample preview. No repeat browser test requested.
 - P02-01/02/03/06 accepted for development; P02-04/05 remain open until executable phase02_fixture_check.php results verify unknown/split tags and unsafe HTML. Local PHP runtime available to assistant lacks DOM extension; no automated PASS claimed. Production dependency/security, dedicated permissions and cross-project integration verification remain mandatory before release.
 - No finance changes. P01-02 remains open as P05 release gate. P03 not started.
+
+## P02 batch 02 — final local acceptance
+- Owner terminal output confirms 14/14 phase02_fixture_check.php PASS (HTML sanitization, formatting, Urdu, all 15 tags, invalid/split tags and both default notices). Owner earlier reported 8/8 browser checks PASS. P02 accepted 6/6 for development. Production editor dependency/security and granular permissions remain P06/P07 release gates.
+
+## P03 batch 01 — shared print engine implementation
+- Added project-scoped letterhead_profiles migration 2026_12_01_231000, profile CRUD with current settings permission and local/testing restriction, A4/Legal/Letter/Executive/custom sizes, validated four margins in mm with inch conversion in UI, base font and line height, serial/date/QR switches, named profiles, test print and page preview.
+- Shared PrintLayout, PdfRenderer, PrintQr and PrintSnapshot services: sanitized recipient-specific HTML, CSS print page breaks, max 150 recipients, bounded input/output, sandboxed headless Chromium via Playwright, no external page requests, private snapshot PDF with SHA-256, saved PDF list and exact-byte reprint. Sample-only workflow; no production documents or finance records issued. Snapshot test file uses isolated fake storage.
+- QR: random 256-bit sample token, hash-indexed private verification record bound to original saved PDF integrity; public local test endpoint returns sample status only; authenticated plot QR requires project, plot and customer scope plus read plot and view booking report permissions, opens scoped ledger. Actual issued-letter serial/manual-reference verification and revoke lifecycle depend on P04 issuance; no fabricated official verification. Actual notice recipient selection and financial amounts remain P05.
+- Added Windows renderer setup helper, pinned Python dependencies, layout/QR fixtures and PDF preflight script. No Composer changes. No finance changes. Existing editor maintained.
+- Isolated development evidence: synthetic HTML rendered with sandboxed Chromium as non-root (installed Playwright 1.57.0, system Chromium, qrcode 8.2, pypdf 5.9.0). 100 unique numbered recipients in one 100-page A4 PDF, ordered references and A4 dimensions independently checked, Noto Nastaliq Urdu embedded, first page visually inspected, standalone QR decoded successfully. Separate 110-row overflow test yielded seven pages; final recipient starts on fresh page with preceding table complete. This is renderer/layout proof with independently assembled synthetic HTML, not full Laravel integration or exact pinned Windows package test. PHP DOM missing in assistant environment; repository PHP fixture and Laravel snapshot tests not executed here.
+- P03-01–07 implementation delivered for development/sample scope; acceptance boxes remain open pending owner local migration, profile CRUD, renderer, PDF, QR, reprint and tests. Live hosting/font deployment verification remains P07. P04 not started. Latest implementation through 199fbee.
