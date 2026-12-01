@@ -71,14 +71,19 @@
         <td data-task-col="due" class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
         <td data-task-col="created">{{ $task->creator?->name ?? '—' }}</td>
         <td data-task-col="actions">
-          <div class="d-flex" style="gap:5px">
-            @if($canUpdate)<button class="bm-task-action" title="Edit task" type="button" data-task-edit><i class="fas fa-edit"></i></button>@endif
-            @if($canUpdate || $task->assigned_to===auth()->id())<button class="bm-task-action" title="Update task status" type="button" data-task-status><i class="fas fa-check-circle"></i></button>@endif
-            @if($canDelete)
-            <form action="{{ route('employee-tasks.destroy',$task) }}" method="POST">@csrf @method('DELETE')
-              <button type="button" class="bm-task-action text-danger" title="Archive task" data-task-archive><i class="fas fa-trash-alt"></i></button>
-            </form>@endif
+          @if($canUpdate || ($task->assigned_to===auth()->id()) || $canDelete)
+          <div class="dropdown bm-task-row-menu">
+            <button type="button" class="bm-task-action" title="Task actions" data-toggle="dropdown" aria-expanded="false"><i class="fas fa-plus"></i></button>
+            <div class="dropdown-menu dropdown-menu-right bm-task-row-dropdown">
+              @if($canUpdate)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
+              @if($canUpdate || $task->assigned_to===auth()->id())<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
+              @if($canDelete)
+              <form action="{{ route('employee-tasks.destroy',$task) }}" method="POST">@csrf @method('DELETE')
+                <button type="button" class="dropdown-item text-danger" data-task-archive><i class="fas fa-trash-alt mr-2"></i> Archive task</button>
+              </form>@endif
+            </div>
           </div>
+          @endif
         </td>
       </tr>
       @empty<tr><td colspan="9" class="text-center text-muted p-4">No tasks found for the selected filters.</td></tr>@endforelse
