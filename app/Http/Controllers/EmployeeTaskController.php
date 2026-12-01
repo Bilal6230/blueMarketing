@@ -89,15 +89,20 @@ class EmployeeTaskController extends Controller
         abort_unless($employeeTask->project_id==(int)getSelectedTown() && ($this->canTask('update') || ($this->canTask('read') && $employeeTask->assigned_to===auth()->id())),403);
         $allowed=$this->canTask('update')?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'];
         $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>[Rule::requiredIf($request->input('status')==='rework'),'nullable','string','max:2000']]);
-        $data['completed_at']=$data['status']==='completed'?now():null; $employeeTask->update($data);
+        $previousStatus = $employeeTask->status;
+        $data['completed_at']=$data['status']==='completed'
+            ? ($employeeTask->completed_at ?? now()) : null;
+        $employeeTask->update($data);
         $statusText=str_replace('_',' ',$data['status']);
-        if ($data['status']==='completed') {
+        if ($data['status']==='completed' && $previousStatus!=='completed') {
             // The task's creator/administrator needs a completion alert even
             // when the operator who marks it complete can manage tasks.
             $this->notify($employeeTask->creator,$employeeTask,
                 auth()->user()->name.' completed the assigned task.','task.completed');
             if ($employeeTask->assigned_to!==auth()->id())
                 $this->notify($employeeTask->assignee,$employeeTask,'Task marked completed.','task.completed');
+        } elseif ($data['status']==='completed') {
+            // No duplicate completion alert when a completed task is saved again.
         } elseif ($this->canTask('update')) {
             $this->notify($employeeTask->assignee,$employeeTask,'Task status changed to '.$statusText.'.');
         } else {
