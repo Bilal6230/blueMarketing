@@ -30,7 +30,9 @@ final class InstallDefaultChartOfAccounts extends Command
         }
         $processed = 0;
         $created = 0;
-        foreach ($query->cursor() as $project) {
+        // A small master list: buffer project IDs so the connection is free
+        // for transactional account inserts on both MySQL and MariaDB.
+        foreach ($query->get(['id','project']) as $project) {
             if ($this->option('dry-run')) {
                 $this->line("Would ensure chart for Project #{$project->id}: {$project->project}");
                 $processed++;
