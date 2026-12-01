@@ -953,7 +953,7 @@ $(function(){
                 ).appendTo($rows);
             });
             if(!(p.recent||[]).length)$rows.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted'}).text('No recognized mapped punch events in this scan.')));
-            $('#as-cloud-import-history').prop('disabled',!(p.mapped>0)||!!p.capped);
+            $('#as-cloud-import-history').prop('disabled',!(p.mapped>0));
             $('#as-cloud-auto-import').prop('checked',!!data.auto_import).prop('disabled',!(p.mapped>0)&&!data.auto_import);
             $('#as-cloud-attendance-status').text('');
         }).fail(function(xhr){
