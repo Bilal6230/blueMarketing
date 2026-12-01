@@ -7,23 +7,57 @@
 <li class="nav-item"><a href="{{ route('dashboard') }}" class="nav-link {{ request()->routeIs('dashboard')?'active':'' }}"><i class="nav-icon fas fa-home"></i><p>Dashboard</p></a></li>
 
 <li class="nav-header">MAIN MENU</li>
-@canany(['read setting','read project','read user','read landing page','read accounting','read plot','read sector','read area','filemanager'])
-<li class="nav-item {{ $tree(['setting.*','finance.voucher-settings.*','project.*','area.*','accounting.*','user.*','role.*','permission.*','landing-page.*','filemanager','employee-definitions.*','staff.*'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-cogs"></i><p>Definitions & Settings<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">
- @can('read landing page')<li class="nav-item"><a href="{{ route('landing-page.admin.index') }}" class="nav-link {{ request()->routeIs('landing-page.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Landing Page Manager</p></a></li>@endcan
- @can('read project')<li class="nav-item"><a href="{{ route('project.index') }}" class="nav-link {{ request()->routeIs('project.index')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Projects</p></a></li>@endcan
- @can('read sector')<li class="nav-item"><a href="{{ route('project.zone.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Sectors</p></a></li>@endcan
- @can('read area')<li class="nav-item"><a href="{{ route('area.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Areas</p></a></li>@endcan
- @can('read accounting')<li class="nav-item"><a href="{{ route('accounting.head_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Main Accounts</p></a></li><li class="nav-item"><a href="{{ route('accounting.subhead_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Party Accounts</p></a></li><li class="nav-item"><a href="{{ route('accounting.category_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Joint Accounts</p></a></li>@endcan
- @can('read employee')<li class="nav-item"><a href="{{ route('staff.index') }}" class="nav-link {{ request()->routeIs('staff.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Staff &amp; Employees</p></a></li>@endcan
- @canany(['read user','read employee'])<li class="nav-item"><a href="{{ route('employee-definitions.index') }}" class="nav-link {{ request()->routeIs('employee-definitions.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Departments &amp; Roles</p></a></li>@endcanany
- @can('read accounting')<li class="nav-item"><a href="{{ route('accounting.Accountant') }}" class="nav-link {{ request()->routeIs('accounting.Accountant*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Accountant</p></a></li>@endcan
- @can('read setting')
- <li class="nav-item"><a href="{{ route('setting.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>System Settings</p></a></li>
- @if($canFinanceApprovals)<li class="nav-item"><a href="{{ route('finance.voucher-settings.index') }}" class="nav-link {{ request()->routeIs('finance.voucher-settings.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Voucher Settings</p></a></li>@endif
- @endcan
- @can('filemanager')<li class="nav-item"><a href="{{ route('filemanager') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>File Manager</p></a></li>@endcan
+@if(auth()->user()->canAny(['read setting','read project','read accounting','read plot','read sector','read area','read labour','read employee','read user','create employee task','update employee task'])
+    || \App\Support\Stock\StockAbility::allows(auth()->user(),'items','view')
+    || \App\Support\Stock\StockAbility::allows(auth()->user(),'parties','view'))
+<li class="nav-item {{ $tree(['setting.*','finance.voucher-settings.*','project.index','project.zone.*','project.plot.index','area.*','accounting.*','staff.*','employee-definitions.*','employee-task-recurrences.*'])?'menu-open':'' }}">
+<a href="#" class="nav-link"><i class="nav-icon fas fa-book"></i><p>Definitions &amp; Settings<i class="right fas fa-angle-left"></i></p></a>
+<ul class="nav nav-treeview">
+  @canany(['read project','read sector','read area','read setting'])
+  <li class="nav-header bm-definition-heading">PROJECTS</li>
+  @can('read project')<li class="nav-item"><a href="{{ route('project.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Projects</p></a></li>@endcan
+  @can('read sector')<li class="nav-item"><a href="{{ route('project.zone.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Sectors</p></a></li>@endcan
+  @can('read area')<li class="nav-item"><a href="{{ route('area.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Areas</p></a></li>@endcan
+  @can('read setting')<li class="nav-item"><a href="{{ route('setting.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>System Settings</p></a></li>@endcan
+  @endcanany
+  @can('read plot')
+  <li class="nav-header bm-definition-heading">PLOTS &amp; INVENTORY</li>
+  <li class="nav-item"><a href="{{ route('project.plot.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Add Plots</p></a></li>
+  @endcan
+  @canany(['read accounting','read setting'])
+  <li class="nav-header bm-definition-heading">ACCOUNTS</li>
+  @can('read accounting')
+  <li class="nav-item"><a href="{{ route('accounting.head_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Main Accounts</p></a></li>
+  <li class="nav-item"><a href="{{ route('accounting.subhead_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Party Accounts</p></a></li>
+  <li class="nav-item"><a href="{{ route('accounting.category_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Joint Accounts</p></a></li>
+  @endcan
+  @can('read setting')<li class="nav-item"><a href="{{ route('setting.index',['tab'=>'bank-accounts']) }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Cash and Bank Accounts</p></a></li>@endcan
+  @endcanany
+  @if($canFinanceApprovals && auth()->user()->can('read setting'))
+  <li class="nav-header bm-definition-heading">VOUCHER</li>
+  <li class="nav-item"><a href="{{ route('finance.voucher-settings.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Vouchers Settings</p></a></li>
+  @endif
+  @can('read labour')
+  <li class="nav-header bm-definition-heading">LABOUR</li>
+  <li class="nav-item"><a href="{{ route('labours.index',['definition'=>'sites']) }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Site List</p></a></li>
+  <li class="nav-item"><a href="{{ route('labours.index',['definition'=>'addLabour']) }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Add Labour</p></a></li>
+  @endcan
+  @if(\App\Support\Stock\StockAbility::allows(auth()->user(),'items','view') || \App\Support\Stock\StockAbility::allows(auth()->user(),'parties','view'))
+  <li class="nav-header bm-definition-heading">MATERIAL &amp; SUPPLY</li>
+  @if(\App\Support\Stock\StockAbility::allows(auth()->user(),'items','view'))<li class="nav-item"><a href="{{ route('stocks.index',['definition'=>'items']) }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Items Definition</p></a></li>@endif
+  @if(\App\Support\Stock\StockAbility::allows(auth()->user(),'parties','view'))<li class="nav-item"><a href="{{ route('stocks.index',['definition'=>'parties']) }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Parties</p></a></li>@endif
+  @endif
+  @canany(['read employee','read user'])
+  <li class="nav-header bm-definition-heading">ATTENDANCE</li>
+  @can('read employee')<li class="nav-item"><a href="{{ route('staff.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Staff &amp; Employee</p></a></li>@endcan
+  @canany(['read user','read employee'])<li class="nav-item"><a href="{{ route('employee-definitions.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Departments</p></a></li>@endcanany
+  @endcanany
+  @canany(['create employee task','update employee task'])
+  <li class="nav-header bm-definition-heading">TASK MANAGEMENT</li>
+  <li class="nav-item"><a href="{{ route('employee-task-recurrences.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Task Name &amp; Repeat Setting</p></a></li>
+  @endcanany
 </ul></li>
-@endcanany
+@endif
 
 @php
  $financeView = fn(string $module) => auth()->user()->can(\App\Support\Finance\FinanceActionPermission::name($module,'view'));
@@ -66,9 +100,12 @@
 </ul></li>
 @endif
 
-@if(auth()->user()->canAny(['read user','read role','read permission','read activity audit']) || $canLeadApprovals || $canFinanceApprovals)
+@if(auth()->user()->canAny(['read user','read role','read permission','read activity audit','read landing page','filemanager','read accounting']) || $canLeadApprovals || $canFinanceApprovals)
 <li class="nav-item {{ $tree(['user.*','role.*','permission.*','approvals.*'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-user-shield"></i><p>Administration<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">
  @can('read user')<li class="nav-item"><a href="{{ route('user.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Users</p></a></li>@endcan @can('read role')<li class="nav-item"><a href="{{ route('role.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Roles</p></a></li>@endcan @can('read permission')<li class="nav-item"><a href="{{ route('permission.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Permissions</p></a></li>@endcan @can('read activity audit')<li class="nav-item"><a href="{{ route('activity-audit.index') }}" class="nav-link {{ request()->routeIs('activity-audit.*') ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Activity Audit</p></a></li>@endcan
+ @can('read landing page')<li class="nav-item"><a href="{{ route('landing-page.admin.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Landing Page Manager</p></a></li>@endcan
+ @can('filemanager')<li class="nav-item"><a href="{{ route('filemanager') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>File Manager</p></a></li>@endcan
+ @can('read accounting')<li class="nav-item"><a href="{{ route('accounting.Accountant') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Accountant</p></a></li>@endcan
  @if($canLeadApprovals)<li class="nav-item"><a href="{{ route('approvals.leads.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Lead Approvals</p></a></li>@endif @if($canFinanceApprovals)<li class="nav-item"><a href="{{ route('approvals.finance.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Finance Change Approvals</p></a></li>@endif
 </ul></li>
 @endif
@@ -86,7 +123,7 @@
 
 @can('read lead')<li class="nav-item {{ $tree(['crm.*','lead.*'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-hands-helping"></i><p>CRM<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview"><li class="nav-item"><a href="{{ route('crm.lead.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>All Leads</p></a></li><li class="nav-item"><a href="{{ route('lead.work') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Start Work</p></a></li></ul></li>@endcan
 
-@canany(['read plot','read booking','view booking report','view inventory'])<li class="nav-item {{ $tree(['project.plot.*','booking.plot.*','booking.customer.*'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-building"></i><p>Sales & Plot Management<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">@can('read plot')<li class="nav-item"><a href="{{ route('project.plot.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Plots</p></a></li><li class="nav-item"><a href="{{ route('project.plot.hold_plot') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Hold Plots</p></a></li>@endcan @can('read booking')<li class="nav-item"><a href="{{ route('booking.plot.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Plot Sales</p></a></li>@endcan @can('view booking report')<li class="nav-item"><a href="{{ route('booking.customer.report.form') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Customer Report</p></a></li>@endcan @can('view inventory')<li class="nav-item"><a href="{{ route('booking.plot.inventory') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Inventory</p></a></li>@endcan</ul></li>@endcanany
+@canany(['read plot','read booking','view booking report','view inventory'])<li class="nav-item {{ $tree(['project.plot.*','booking.plot.*','booking.customer.*'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-building"></i><p>Sales & Plot Management<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">@can('read plot')<li class="nav-item"><a href="{{ route('project.plot.hold_plot') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Hold Plots</p></a></li>@endcan @can('read booking')<li class="nav-item"><a href="{{ route('booking.plot.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Plot Sales</p></a></li>@endcan @can('view booking report')<li class="nav-item"><a href="{{ route('booking.customer.report.form') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Customer Report</p></a></li>@endcan @can('view inventory')<li class="nav-item"><a href="{{ route('booking.plot.inventory') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Inventory</p></a></li>@endcan</ul></li>@endcanany
 
 @if(\App\Support\Stock\StockAbility::allows(auth()->user(),'workspace','view'))<li class="nav-item"><a href="{{ route('stocks.index') }}" class="nav-link {{ request()->routeIs('stocks.*')?'active':'' }}"><i class="nav-icon fas fa-boxes"></i><p>Store & Inventory</p></a></li>@endif
 @can('read labour')<li class="nav-item"><a href="{{ route('labours.index') }}" class="nav-link {{ request()->routeIs('labours.*','labour.*')?'active':'' }}"><i class="nav-icon fas fa-hard-hat"></i><p>Labour Management</p></a></li>@endcan
