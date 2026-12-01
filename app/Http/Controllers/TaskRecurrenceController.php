@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmployeeTaskRecurrence;
+use App\Models\EmployeeProfile;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -30,9 +31,9 @@ final class TaskRecurrenceController extends Controller
             'ends_before'=>['nullable','date'],
             'sort'=>['nullable','in:id,title,assigned_to,repeat_every,next_run_at,ends_at,due_after_days,is_active'],
             'direction'=>['nullable','in:asc,desc']]);
-        $query=EmployeeTaskRecurrence::with('assignee:id,name')->where('project_id',$project);
+        $query=EmployeeTaskRecurrence::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id'])->where('project_id',$project);
         if(!empty($filters['search']))$query->where('title','like','%'.$filters['search'].'%');
-        if(!empty($filters['employee_id']))$query->where('assigned_to',$filters['employee_id']);
+        if(!empty($filters['employee_id']))$query->where('employee_profile_id',$filters['employee_id']);
         if(($filters['status']??'')==='active')$query->where('is_active',true);
         if(($filters['status']??'')==='paused')$query->where('is_active',false);
         if(!empty($filters['repeat_unit']))$query->where('repeat_unit',$filters['repeat_unit']);
@@ -43,8 +44,8 @@ final class TaskRecurrenceController extends Controller
         return view('admin.employee-tasks.recurrences',[
             'title'=>'Task Name & Repeat Setting',
             'rules'=>$query->orderBy($sort,$direction)->paginate($filters['per_page']??25)->withQueryString(),
-            'employees'=>User::where('project_id',$project)->where('status_id',1)
-                ->orderBy('name')->get(['id','name']),
+            'employees'=>EmployeeProfile::where('project_id',$project)->where('is_active',true)
+                ->orderBy('name')->get(['id','name','employee_code','user_id']),
         ]);
     }
 
@@ -52,6 +53,9 @@ final class TaskRecurrenceController extends Controller
     {
         $this->authorizeManager();
         $data=$this->validateRule($request);
+        $staff=EmployeeProfile::where('project_id',(int)getSelectedTown())
+            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=$staff->user_id;
         $data['project_id']=(int)getSelectedTown();
         $data['created_by']=auth()->id();
         $data['is_active']=true;
@@ -65,7 +69,11 @@ final class TaskRecurrenceController extends Controller
         abort_unless((int)$recurrence->project_id===(int)getSelectedTown(),404);
         abort_unless(auth()->user()->hasAnyRole(['superadmin','super-admin'])
             || auth()->user()->can('update employee task'),403);
-        $recurrence->update($this->validateRule($request));
+        $data=$this->validateRule($request);
+        $staff=EmployeeProfile::where('project_id',(int)getSelectedTown())
+            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=$staff->user_id;
+        $recurrence->update($data);
         return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Repeat task schedule updated.']):back()->with('success','Repeat task schedule updated.');
     }
 
@@ -91,8 +99,8 @@ final class TaskRecurrenceController extends Controller
     private function validateRule(Request $request): array
     {
         return $request->validate([
-            'assigned_to'=>['required','integer',Rule::exists('users','id')->where(
-                fn($q)=>$q->where('project_id',(int)getSelectedTown())->where('status_id',1)
+            'employee_profile_id'=>['required','integer',Rule::exists('employee_profiles','id')->where(
+                fn($q)=>$q->where('project_id',(int)getSelectedTown())->where('is_active',true)
             )],
             'title'=>['required','string','max:255'],
             'description'=>['nullable','string','max:5000'],
