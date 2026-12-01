@@ -110,3 +110,10 @@ Start-Process (Resolve-Path "tools/correspondence/phase01_editor_print.html")
 ```
 Project 3 is an example from prior testing; select the intended project. Audit only local/testing and reports amounts in cents. If FINE_TYPE_MAPPING_REQUIRED, confirm charge type IDs from printed list, then set `$env:NOTICE_FINE_TYPE_IDS = "actual comma-separated IDs"` and rerun; remove environment variable afterward. Do not guess IDs.
 Compare several booking IDs to actual ledger (cash, bank cleared/pending, returned, reversal, fine). For editor paste a non-sensitive real Word table, bold text, bullet list and Urdu paragraph, test RTL/LTR, change margins and Save as PDF at 100% with browser headers/footers off. Confirm font is Nastaleeq, text isn't clipped and pages align. No task checked until acceptance evidence.
+
+## P01 batch 03 — owner local test evidence (2026-12-01)
+- Pull through 43ebc19 successful; PHP lint calculator and audit PASS; fixture check 20/20 PASS.
+- Owner screenshot confirms offline editor loads, Urdu RTL sample visibly rendered, Jameel Noori Nastaleeq candidate detected. Actual Word paste, PDF embedding and physical print still unverified.
+- Project 3: 33 sold plots grouped by roads (3 Main Front Road, 30 55ft Road); charge type list empty; zero selected bookings, no actual ledger verified.
+- Source inspection confirms bookings.cancel_status is MySQL ENUM('0','1'). Audit incorrectly compared numeric 0, which can select enum index zero rather than string '0'. Fixed both filters to string '0', also require active status, added booking-state and project counts, explicit no-eligible-booking failure. Commit 21c945e. Runtime retest required; other data discrepancies may remain.
+- No migrations or data writes. Phase 01 remains in progress, 0/5 fully accepted tasks (20/20 fixture checks independently passed).
