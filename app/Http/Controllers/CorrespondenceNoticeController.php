@@ -143,9 +143,18 @@ final class CorrespondenceNoticeController extends Controller
     {
         $this->project();return view('admin.correspondence.notice-register');
     }
+    public function plotHistory(int $plot)
+    {
+        $project=$this->project();
+        \App\Services\Correspondence\NoticeDispatch::plotQuery($project,$plot);
+        $plotName=\Illuminate\Support\Facades\DB::table('plots')->where('project_id',$project)->where('id',$plot)->value('name');
+        return view('admin.correspondence.notice-register',['historyPlot'=>$plot,'historyPlotName'=>$plotName]);
+    }
     public function records(Request $request)
     {
-        $q=\App\Services\Correspondence\NoticeDispatch::query($this->project());
+        $project=$this->project();
+        $v=$request->validate(['plot_id'=>'nullable|integer|min:1']);
+        $q=isset($v['plot_id'])?\App\Services\Correspondence\NoticeDispatch::plotQuery($project,(int)$v['plot_id']):\App\Services\Correspondence\NoticeDispatch::query($project);
         return response()->json($q->orderByDesc('id')->paginate(100,['id','serial','notice_booking_id','recipient','subject','category','issue_date','status','courier','tracking','notice_data','snapshot'])->through(function($row){
             $data=json_decode($row->notice_data,true,512,JSON_THROW_ON_ERROR);
             $row->plot_no=$data['variables']['Plot_No']??null;
