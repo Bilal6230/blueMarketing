@@ -45,7 +45,7 @@ $(function(){
    const query=params(1,100);let all=[],p=1,last=1;
    do{pending=request({...query,page:p});const result=await pending;if(token!==seq)return;all=all.concat(result.data);last=result.last_page;p++;}while(p<=last);
    exportRows=all.map(r=>['',...keys.map(k=>display(r,k))]);root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',false);
-  }catch(e){if(token===seq&&e.statusText!=='abort'){notify(e.responseJSON?.message||'Unable to load notice audience.');rows.empty().append($('<tr>').append($('<td>',{colspan:keys.length+1,text:'Unable to load records. Click Refresh.'})));summary.text('Load failed');}}
+  }catch(e){if(token===seq&&e.statusText!=='abort'){notify(e.responseJSON?.message||'Unable to load notice audience.');rows.empty().append($('<tr>').append($('<td>',{colspan:keys.length+1,text:'Unable to load records. Click Refresh.'})));summary.text('Load failed');eligible.clear();selected.clear();syncSelection();}}
   finally{if(token===seq){stop?.();busy=false;syncSelection();}}
  }
  function reload(preserve=false){if(preserve!==true){selected.clear();eligible.clear();}busy=true;syncSelection();++seq;if(pending)pending.abort();root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',true);page=1;clearTimeout(timer);timer=setTimeout(load,250);}
