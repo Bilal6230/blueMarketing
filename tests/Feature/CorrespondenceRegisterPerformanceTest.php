@@ -40,10 +40,7 @@ final class CorrespondenceRegisterPerformanceTest extends TestCase
   $this->assertSame(120,$data['data'][0]->id);
   $this->assertObjectNotHasProperty('body_html',$data['data'][0]);
   $this->assertObjectNotHasProperty('notice_data',$data['data'][0]);
-  // Explicit page resolution for service-level tests.
-  \Illuminate\Pagination\Paginator::currentPageResolver(fn()=>2);
-  try{$second=$this->read(['per_page'=>25,'page'=>2]);$this->assertSame(95,$second['data'][0]->id);}
-  finally{\Illuminate\Pagination\Paginator::currentPageResolver(fn()=>1);}
+  $second=$this->read(['per_page'=>25,'page'=>2]);$this->assertSame(95,$second['data'][0]->id);
  }
  public function test_filters_and_numeric_json_sort_apply_to_all_rows():void {
   $d=$this->read(['recipient'=>'100%','per_page'=>10]);
