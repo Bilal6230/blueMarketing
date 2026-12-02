@@ -3,6 +3,7 @@ namespace App\Services\Correspondence;
 use Symfony\Component\Process\Process;
 final class PdfRenderer {
  public function render(string $html):string {
+  if(strlen($html)>20000000)throw new \RuntimeException('PDF input exceeds 20 MB. Render a smaller batch.');
   $python=config('correspondence.python');$browser=config('correspondence.chromium');
   if(!$python||!is_file($python))throw new \RuntimeException('PDF_CONFIG_PYTHON: configured Python executable is missing on this machine.');
   if(!$browser||!is_file($browser))throw new \RuntimeException('PDF_CONFIG_CHROMIUM: configured Chromium executable is missing on this machine.');
