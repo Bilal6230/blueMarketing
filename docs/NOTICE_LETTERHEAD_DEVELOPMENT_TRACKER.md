@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 19/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 20/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -43,11 +43,11 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (2/9 local functional acceptance; P05-03 implemented)
+## P05 Automatic Notice and Circular (3/9 local functional acceptance; P05-04 implemented)
 - [x] P05-01 Routes/menu, project-scoped sold audience and modern UI — owner browser acceptance and 3/3 tests, 15 assertions.
 - [x] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests — owner browser PASS and 3/3 tests (20 assertions), 20/20 fixtures; actual legacy ledger reconciliation remains P01-02 and financial issuance gate.
-- [ ] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold — implementation through cb72832d; actual block configuration and runtime acceptance pending.
-- [ ] P05-04 Select all across pages, individual selection, reset, server validation.
+- [x] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold — owner browser PASS and 2/2 tests (12 assertions); actual block mapping remains configuration gate.
+- [ ] P05-04 Select all across pages, individual selection, reset, server validation — implemented through 83f7dfa3; runtime/browser acceptance pending.
 - [ ] P05-05 All customer/plot/financial tags, due date and missing-data handling.
 - [ ] P05-06 Template, preview, atomic numbering, idempotent bulk issue and snapshot.
 - [ ] P05-07 Bulk PDF, print profile, optional plot QR and failure reporting.
@@ -230,3 +230,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Owner confirms P05-02 browser PASS, NoticeAudienceTest 3/3 (15 assertions), NoticeFinancialAudienceTest 3/3 (20 assertions), phase01 fixtures 20/20. Screenshot confirms unresolved legacy receipts still excluded from financial selection; no claim that P01-02 reconciliation is complete.
 - Added upcoming 7/10/custom 1–365 day filters, inclusive final day and exclusive today, remaining unpaid upcoming amount after FIFO allocation, next unpaid date within selected window, general circular mode independent of financial evidence, explicit project/plot block mapping and shared heading filters. General mode clears financial filters and does not calculate financial values. Existing audience eligibility remains unchanged. No database migration or finance write.
 - NOTICE_BLOCK_MAP configuration accepts JSON of project IDs to plot ID/name maps; defaults empty, never guesses from plot number or road. Actual block assignments not supplied or verified. Added NoticeCircularFilterTest for boundary calculations and project-scoped block mapping. JS syntax checked; PHP runtime and browser acceptance pending. General circular generation itself belongs to later milestones. No financial issuance enabled.
+
+## P05 batch 06 — recipient selection
+- P05-03 owner reports browser PASS and 28/28 automated checks (2 circular, 3 financial, 3 audience, 20 fixtures). Screenshots show upcoming amount/date and general mode; real block assignments remain unconfigured. P05-03 locally accepted for implemented scope.
+- P05-04 adds per-booking checkboxes, server-provided eligible IDs for the whole filtered audience, cross-page select all, count, clear, selection reset on filters/mode, retention on paging/refresh with eligibility intersection, fresh POST validation using the same authorized project and filters. Financial selection requires Verified; general selection requires Not required. No issuance, persistence or schema writes. Added NoticeRecipientSelectionTest. JS syntax checked; PHP and browser tests not executed here. Actual issuance must revalidate independently; legacy ledger reconciliation and block mapping still open.
