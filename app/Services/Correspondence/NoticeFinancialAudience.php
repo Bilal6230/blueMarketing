@@ -29,6 +29,7 @@ final class NoticeFinancialAudience
     {
         $audience=new NoticeAudience;
         $query=$audience->listing($project,$filters);
+        if(isset($filters['selected_booking_ids']))$query->whereIn('b.id',$filters['selected_booking_ids']);
         $blocks=NoticeBlockMap::read($project);
         $general=($filters['mode']??'all')==='general';
         // Bounded computation; do not silently omit eligible recipients.
