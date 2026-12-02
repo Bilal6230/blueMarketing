@@ -51,18 +51,27 @@ final class CorrespondenceLetterController extends Controller {
  return PrintLayout::html($layout,[['html'=>$body,'serial'=>$serial,'date'=>$row->issue_date,'qr_png'=>$qr]]);
  }
  public function preview(int $id){$row=$this->query()->where('id',$id)->first();abort_unless($row&&$row->status==='Draft',404);return response()->json(['html'=>$this->html($row,'DRAFT — NOT ISSUED')]);}
- public function issue(int $id,PdfRenderer $renderer){$p=$this->project();try{return DB::transaction(function()use($id,$p,$renderer){
+ public function issue(int $id,PdfRenderer $renderer){$p=$this->project();$snapshot=null;try{return DB::transaction(function()use($id,$p,$renderer,&$snapshot){
  // Lock a stable global project row to serialize the global yearly sequence.
- DB::table('projects')->orderBy('id')->lockForUpdate()->first();
+ DB::table('projects')->orderBy('id')->lockForUpdate()->firstOrFail();
  $row=$this->query()->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);
  if($row->status!=='Draft'){abort_unless($row->snapshot&&$row->status!=='Revoked',409);return response()->json(['id'=>$id,'serial'=>$row->serial]);}
  if(preg_match('/\{[^{}]*\}/',html_entity_decode(strip_tags($row->body_html),ENT_QUOTES,'UTF-8')))throw ValidationException::withMessages(['body_html'=>'Replace unresolved template variables before issuance.']);
- $year=(int)substr($row->issue_date,0,4);$seq=(int)DB::table('correspondence_letters')->where('serial_year',$year)->max('serial_sequence')+1;$serial=LetterRules::serial($year,$seq);
+ $year=(int)substr($row->issue_date,0,4);$previous=DB::table('correspondence_letters')->where('serial_year',$year)->orderByDesc('serial_sequence')->lockForUpdate()->first();$seq=(int)($previous->serial_sequence??0)+1;$serial=LetterRules::serial($year,$seq);
  $token=PrintQr::token();$layout=json_decode($row->layout,true);$qr=$layout['qr']?PrintQr::png(route('correspondence.letters.verify',['token'=>$token])):null;
  $html=$this->html($row,$serial,$qr);$pdf=$renderer->render($html);$snapshot=PrintSnapshot::save($p,$pdf,$layout,$html);
  $this->query()->where('id',$id)->update(['serial'=>$serial,'serial_year'=>$year,'serial_sequence'=>$seq,'status'=>'Issued','snapshot'=>$snapshot,'verification_hash'=>$layout['qr']?PrintQr::digest($token):null,'updated_by'=>auth()->id(),'updated_at'=>now()]);$this->event($id,'Issued',['serial'=>$serial]);return response()->json(['id'=>$id,'serial'=>$serial]);
- });}catch(\RuntimeException $e){report($e);return response()->json(['message'=>'Issuance failed. Draft remains unchanged. Check renderer log.'],503);}}
+ });}catch(\Throwable $e){
+ if($snapshot!==null){
+  try {
+   // Never remove a committed snapshot if commit outcome was ambiguous.
+   if(!DB::table('correspondence_letters')->where('project_id',$p)->where('snapshot',$snapshot)->exists())PrintSnapshot::discard($p,$snapshot);
+  }catch(\Throwable $cleanup){report($cleanup);}
+ }
+ if($e instanceof \Illuminate\Validation\ValidationException||$e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface)throw $e;
+ report($e);return response()->json(['message'=>'Issuance failed. Refresh the register and check renderer log.'],503);
+ }}
  public function status(Request $r,int $id){$v=$r->validate(['status'=>'required|in:Printed,Hand Delivered,Couriered,Revoked','courier'=>'required_if:status,Couriered|nullable|string|max:100','tracking'=>'required_if:status,Couriered|nullable|string|max:100']);return DB::transaction(function()use($id,$v){$row=$this->query()->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);abort_unless(LetterRules::transition($row->status,$v['status']),409,'Invalid status transition');if($v['status']!=='Couriered'){unset($v['courier'],$v['tracking']);}$this->query()->where('id',$id)->update($v+['updated_by'=>auth()->id(),'updated_at'=>now()]);$this->event($id,$v['status'],$v);return response()->json(['ok'=>true]);});}
- public function pdf(int $id){$p=$this->project();$row=$this->query()->where('id',$id)->first();abort_unless($row&&$row->snapshot,404);$pdf=PrintSnapshot::read($p,$row->snapshot);$this->event($id,'PDF viewed');return response($pdf,200,['Content-Type'=>'application/pdf','Content-Disposition'=>'inline; filename="'.$row->serial.'.pdf"','Cache-Control'=>'private, no-store']);}
+ public function pdf(int $id){$p=$this->project();$row=$this->query()->where('id',$id)->first();abort_unless($row&&$row->snapshot,404);try{$pdf=PrintSnapshot::read($p,$row->snapshot);}catch(\Throwable $e){report($e);abort(404,'PDF unavailable');}$this->event($id,'PDF viewed');return response($pdf,200,['Content-Type'=>'application/pdf','Content-Disposition'=>'inline; filename="'.$row->serial.'.pdf"','Cache-Control'=>'private, no-store']);}
  public function verify(string $token){abort_unless(app()->environment('local','testing'),404);abort_unless(preg_match('/^[a-f0-9]{64}$/D',$token),404);$row=DB::table('correspondence_letters')->where('verification_hash',PrintQr::digest($token))->first();abort_unless($row&&$row->snapshot,404);try{PrintSnapshot::read($row->project_id,$row->snapshot);}catch(\Throwable $e){abort(404);}return response()->view('admin.correspondence.verify',['letter'=>$row],$row->status==='Revoked'?410:200)->header('Cache-Control','no-store');}
 }
