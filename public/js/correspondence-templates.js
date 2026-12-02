@@ -10,7 +10,7 @@ async function api(path='',method='GET',data){
  const res=await fetch(url+path,{method,credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':root.dataset.csrf},...(data?{body:JSON.stringify(data)}:{})});
  const json=await res.json().catch(()=>({}));if(!res.ok)throw Error(Object.values(json.errors||{}).flat()[0]||json.message||'Request failed ('+res.status+')');return json;
 }
-function button(label,fn){const b=document.createElement('button');b.type='button';b.className='btn btn-sm btn-outline-primary mr-1';b.textContent=label;b.onclick=()=>Promise.resolve().then(fn).catch(e=>toast(e.message,true));return b;}
+function button(label,fn){if((label==='Edit'&&root.dataset.canTemplateEdit!=='1')||(label==='Delete'&&root.dataset.canTemplateDelete!=='1'))return document.createDocumentFragment();const b=document.createElement('button');b.type='button';b.className='btn btn-sm btn-outline-primary mr-1';b.textContent=label;b.onclick=()=>Promise.resolve().then(fn).catch(e=>toast(e.message,true));return b;}
 function code(){return editor.summernote('code');}
 function replace(html){editor.summernote('code',html);editor.trigger('summernote.change',[html]);}
 async function load(){
@@ -22,17 +22,18 @@ async function load(){
  for(const item of result.data){
  const tr=document.createElement('tr');for(const key of ['name','category','language']){const td=document.createElement('td');td.textContent=item[key];tr.append(td);}
  const actions=document.createElement('td');
- actions.append(button('Use',async()=>{if(!confirm('Replace the current editor content?'))return;const r=await api('/'+item.id);replace(r.body_html);editing=null;el('corSaveTemplate').textContent='Save as template';manager.close();toast('Template loaded.');}),
- button('Edit',async()=>{if(!confirm('Replace the current editor content?'))return;const r=await api('/'+item.id);replace(r.body_html);editing=r;manager.close();toast('Edit the document, then choose Update template.');el('corSaveTemplate').textContent='Update template';}),
+ actions.append(button('Use',async()=>{if(!confirm('Replace the current editor content?'))return;const r=await api('/'+item.id);replace(r.body_html);editing=null;syncSave();el('corSaveTemplate').textContent='Save as template';manager.close();toast('Template loaded.');}),
+ button('Edit',async()=>{if(!confirm('Replace the current editor content?'))return;const r=await api('/'+item.id);replace(r.body_html);editing=r;syncSave();manager.close();toast('Edit the document, then choose Update template.');el('corSaveTemplate').textContent='Update template';}),
  button('Preview',async()=>{const r=await api('/'+item.id);const p=await api('/preview','POST',{body_html:r.body_html});const d=el('corPrintDialog');el('corPrintFrame').srcdoc='<meta charset="utf-8"><style>body{padding:32px;font:16px/1.7 Arial}table{border-collapse:collapse}td,th{border:1px solid #aaa;padding:5px}[lang=ur]{font-family:Noto Nastaliq Urdu,Jameel Noori Nastaleeq,serif}</style><p>Sample data only — not issued</p>'+p.html;d.showModal();}),
- button('Delete',async()=>{if(!confirm('Archive this template?'))return;await api('/'+item.id,'DELETE');if(editing?.id===item.id){editing=null;el('corSaveTemplate').textContent='Save as template';}toast('Template archived.');page=1;await load();}));
+ button('Delete',async()=>{if(!confirm('Archive this template?'))return;await api('/'+item.id,'DELETE');if(editing?.id===item.id){editing=null;syncSave();el('corSaveTemplate').textContent='Save as template';}toast('Template archived.');page=1;await load();}));
  tr.append(actions);rows.append(tr);
  }
  if(!result.data.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No templates found.';tr.append(td);rows.append(tr);}
  el('corPageInfo').textContent='Showing '+(result.from||0)+'–'+(result.to||0)+' of '+result.total;el('corPrev').disabled=page<=1;el('corNext').disabled=page>=last;
  }catch(e){if(token!==requestNo)return;rows.replaceChildren();toast(e.message,true);}
 }
-function startNew(){editing=null;replace('<p><br></p>');el('corSaveTemplate').textContent='Save as template';}
+function syncSave(){el('corSaveTemplate').style.setProperty('display',(editing?root.dataset.canTemplateEdit:root.dataset.canTemplateCreate)==='1'?'':'none','important');}
+function startNew(){editing=null;syncSave();replace('<p><br></p>');el('corSaveTemplate').textContent='Save as template';}
 el('corManage').onclick=()=>{page=1;manager.showModal();load();};
 el('corNew').onclick=()=>{if(confirm('Start a blank template and discard editor changes?')){startNew();manager.close();}};
 el('corDefaults').onclick=async()=>{try{await api('/defaults','POST',{});toast('Default notices installed; existing edits preserved.');page=1;await load();}catch(e){toast(e.message,true);}};
@@ -42,7 +43,7 @@ root.querySelectorAll('[data-cor-close]').forEach(b=>b.onclick=()=>el(b.dataset.
 el('corSaveTemplate').onclick=()=>{el('corSaveTitle').textContent=editing?'Update template':'Save as template';el('corTemplateName').value=editing?.name||'';el('corCategory').value=editing?.category||'';el('corLanguage').value=editing?.language||'mixed';save.showModal();};
 el('corTemplateForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;el('corCommitTemplate').disabled=true;try{
  const payload={name:el('corTemplateName').value,category:el('corCategory').value,language:el('corLanguage').value,body_html:code()};
- await api(editing?'/'+editing.id:'',editing?'PUT':'POST',payload);save.close();editing=null;el('corSaveTemplate').textContent='Save as template';toast('Template saved.');
+ await api(editing?'/'+editing.id:'',editing?'PUT':'POST',payload);save.close();editing=null;syncSave();el('corSaveTemplate').textContent='Save as template';toast('Template saved.');
  }catch(err){toast(err.message,true);}finally{busy=false;el('corCommitTemplate').disabled=false;}};
 el('corTag').addEventListener('pointerdown',()=>editor.summernote('saveRange'));
 el('corInsertTag').onmousedown=e=>e.preventDefault();
