@@ -13,6 +13,8 @@ return new class extends Migration {
   });
  }
  public function down():void {
+  // Dropping notice identity would silently reclassify issued notices as letters.
+  if(\Illuminate\Support\Facades\DB::table('correspondence_letters')->where(function($q){$q->whereNotNull('notice_booking_id')->orWhereNotNull('notice_data')->orWhereNotNull('notice_request_key');})->exists())throw new \RuntimeException('Cannot roll back notice identity while notice history exists. Restore a verified backup for a full rollback.');
   Schema::table('correspondence_letters',function(Blueprint $t){
    $t->dropUnique(['project_id','notice_request_key']);
    $t->dropIndex(['project_id','notice_booking_id']);
