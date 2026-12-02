@@ -27,5 +27,5 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-letters.js') }}?v=2"></script>
+<script src="{{ asset('js/correspondence-letters.js') }}?v=99"></script>
 @endpush
