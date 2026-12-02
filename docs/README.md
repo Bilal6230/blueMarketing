@@ -1,3 +1,9 @@
+
+## P06-03 — correspondence integrity
+- Shared global serial lock and locking sequence reads for notices/letters; batch UUID retained in existing notice JSON, exact request replay returns saved records, conflicting recipient sets or content rejected. Older batches without UUID retain overlapping-recipient replay protection only. No migration.
+- PDF metadata explicitly distinguishes sample from private snapshots; generic sample endpoints reject unclassified legacy files and orphan private files. Previously saved official PDFs remain accessible through their authorized record routes. Old samples must be regenerated; no files deleted. Internal request identifiers removed from detail responses.
+- Added CorrespondenceIntegrityTest and extended authenticated authorization tests. Runtime verification pending; SQLite tests do not prove simultaneous MySQL locking. Actual parallel issuance and post-save rollback testing remain required before production acceptance. Financial reconciliation unchanged.
+
 # 2026-11-25 — Accounting card scroll CLIPPING FIX (owner browser gate pending)
 
 **New owner screenshots:** Area directory already has working **internal card scrollbar + visible footer pager**, while Main Account directory previously clipped table rows at the viewport's bottom and hid the card pagination altogether. The previous attempted fix locked document scrolling but left `height:100%!important` on the internal `.bm-account-table-wrap`, making that flex child consume the card's entire height instead of leaving space for the pager. A hard-coded `calc(100dvh - 171px)` shell also extended below the app's footer area.
