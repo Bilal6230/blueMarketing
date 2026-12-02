@@ -11,7 +11,21 @@ final class PdfRenderer {
   try{
    $input=$dir.'/input.html';$output=$dir.'/output.pdf';
    if(file_put_contents($input,$html)===false)throw new \RuntimeException('Cannot write render input.');
-   $process=new Process([$python,base_path('tools/correspondence/render_pdf.py'),'--browser',$browser,'--input',$input,'--output',$output]);
+   // Windows Python asyncio requires SystemRoot in the child process environment.
+   $env=[];
+   if(PHP_OS_FAMILY==='Windows'){
+    $root=getenv('SystemRoot')?:getenv('WINDIR')?:($_SERVER['SystemRoot']??null)?:($_SERVER['WINDIR']??null);
+    if(!$root||!is_dir($root.DIRECTORY_SEPARATOR.'System32')){
+     $drive=getenv('SystemDrive')?:'C:';
+     $root=$drive.DIRECTORY_SEPARATOR.'Windows';
+    }
+    if(!is_dir($root.DIRECTORY_SEPARATOR.'System32'))throw new \RuntimeException('PDF_PROCESS_START: Windows SystemRoot unavailable.');
+    $env['SystemRoot']=$root;$env['WINDIR']=$root;
+    foreach(['USERPROFILE','LOCALAPPDATA','APPDATA','TEMP','TMP','PATH','ComSpec'] as $key){
+     $value=getenv($key);if($value!==false&&$value!=='')$env[$key]=$value;
+    }
+   }
+   $process=new Process([$python,base_path('tools/correspondence/render_pdf.py'),'--browser',$browser,'--input',$input,'--output',$output],base_path(),$env);
    $process->setTimeout(120);
    try{$process->run();}catch(\RuntimeException $e){throw new \RuntimeException('PDF_PROCESS_START: renderer could not start or timed out.',0,$e);}
    if(!$process->isSuccessful()){
