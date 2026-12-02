@@ -17,6 +17,13 @@ final class NoticeDispatchTest extends TestCase
   });
   foreach([[1,3,240],[2,3,239],[3,4,240],[4,3,null]] as [$id,$p,$b])DB::table('correspondence_letters')->insert(['id'=>$id,'project_id'=>$p,'notice_booking_id'=>$b,'status'=>'Generated','events'=>'[]']);
  }
+ public function test_notice_controller_loads_and_dispatch_route_targets_non_inherited_method():void{
+  $controller=new \App\Http\Controllers\CorrespondenceNoticeController();
+  $this->assertTrue(method_exists($controller,'updateDispatchStatus'));
+  $route=app('router')->getRoutes()->getByName('correspondence.notices.dispatch');
+  $this->assertNotNull($route);
+  $this->assertSame('updateDispatchStatus',$route->getActionMethod());
+ }
  public function test_dispatch_lifecycle_and_audit():void{
   NoticeDispatch::change(3,1,['status'=>'Printed'],42);
   NoticeDispatch::change(3,1,['status'=>'Dispatched','method'=>'Courier','courier'=>'TCS','tracking'=>'TEST-1'],42);
