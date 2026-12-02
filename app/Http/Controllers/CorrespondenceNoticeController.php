@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Correspondence\NoticeAudience;
+use App\Services\Correspondence\NoticeRequest;
 use App\Services\Correspondence\NoticeFinancialAudience;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Models\Project;
@@ -94,22 +95,19 @@ final class CorrespondenceNoticeController extends Controller
             \App\Services\Correspondence\TemplateContent::validateTags($body);
             if(trim(strip_tags($body))==='')throw new \InvalidArgumentException('Empty notice.');
         }catch(\InvalidArgumentException $e){throw \Illuminate\Validation\ValidationException::withMessages(['body_html'=>$e->getMessage()]);}
-        $hash=hash('sha256',json_encode([$project,$mode,$v['booking_ids'],$body,$v['subject'],$v['deadline']??null],JSON_THROW_ON_ERROR));
+        $hash=hash('sha256',json_encode([$project,$mode,array_map('intval',$v['booking_ids']),$body,$v['subject'],$v['deadline']??null],JSON_THROW_ON_ERROR));
         return \Illuminate\Support\Facades\DB::transaction(function()use($project,$filters,$v,$mode,$today,$body,$hash){
             $db=\Illuminate\Support\Facades\DB::class;
-            if($v['issue'])$db::table('projects')->orderBy('id')->lockForUpdate()->firstOrFail();
+            if($v['issue'])NoticeRequest::lockSequence();
             $ids=array_map('intval',$v['booking_ids']);
-            $keys=array_map(fn($id)=>hash('sha256',$v['request_key'].':'.$id),$ids);
+            $keys=NoticeRequest::keys($v['request_key'],$ids);
             if($v['issue']){
-                $existing=$db::table('correspondence_letters')->where('project_id',$project)->whereIn('notice_request_key',$keys)->get();
-                if($existing->isNotEmpty()){
-                    abort_unless($existing->count()===count($ids)&&$existing->every(fn($r)=> (json_decode($r->notice_data,true)['request_hash']??null)===$hash),409,'Request key conflict.');
-                    return response()->json(['records'=>$existing->map(fn($r)=>['id'=>$r->id,'serial'=>$r->serial,'booking_id'=>$r->notice_booking_id,'html'=>$r->body_html])->values(),'replayed'=>true])->header('Cache-Control','private, no-store');
-                }
+                $existing=NoticeRequest::replay($project,$v['request_key'],$ids,$hash);
+                if($existing!==null)return response()->json(['records'=>$existing,'replayed'=>true])->header('Cache-Control','private, no-store');
             }
             $rows=\App\Services\Correspondence\NoticeRecipientSelection::validate((new NoticeFinancialAudience)->read($project,$filters,$today),$ids,$mode);
             $docs=[];$year=(int)substr($today,0,4);
-            $seq=$v['issue']?(int)$db::table('correspondence_letters')->where('serial_year',$year)->max('serial_sequence'):0;
+            $seq=$v['issue']?NoticeRequest::lastSequence($year):0;
             foreach($rows as $i=>$row){
                 if($mode==='general'){
                     $financial=(new NoticeFinancialAudience)->read($project,['booking_id'=>$row['booking_id']],$today);
@@ -127,7 +125,7 @@ final class CorrespondenceNoticeController extends Controller
                 $values=$d['values'];$row=$d['row'];
                 $id=$db::table('correspondence_letters')->insertGetId([
                     'project_id'=>$project,'notice_booking_id'=>$row['booking_id'],'notice_request_key'=>$keys[$i],
-                    'notice_data'=>json_encode(['request_hash'=>$hash,'mode'=>$mode,'variables'=>$values,'financial'=>$row],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
+                    'notice_data'=>json_encode(['request_uuid'=>$v['request_key'],'request_hash'=>$hash,'mode'=>$mode,'variables'=>$values,'financial'=>$row],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
                     'category'=>$mode==='general'?'General Circular':'Payment Notice','recipient'=>$values['Customer_Name'],'contact'=>$values['Phone_No'],'address'=>$values['Address'],'subject'=>$v['subject'],'issue_date'=>$today,'body_html'=>$d['html'],
                     'layout'=>json_encode(['size'=>'a4','top'=>25,'right'=>20,'bottom'=>25,'left'=>20,'font'=>12,'line'=>1.6,'serial'=>true,'date'=>true,'qr'=>false],JSON_THROW_ON_ERROR),
                     'serial'=>$d['serial'],'serial_year'=>$year,'serial_sequence'=>$d['sequence'],'status'=>'Generated',
