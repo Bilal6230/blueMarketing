@@ -1,0 +1,28 @@
+@extends('admin.layouts.master')
+@section('title','Automatic Notices & Circulars')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
+@endpush
+@section('content')
+<div class="content-wrapper bm-modern-accounts bm-user-directory" id="noticeAudience" data-url="{{ route('correspondence.notices.audience') }}">
+<div class="content-header"><div class="container-fluid"><div class="row mb-2"><div class="col-sm-6"><h1 class="m-0">Automatic Notices &amp; Circulars</h1></div><div class="col-sm-6"><ol class="breadcrumb float-sm-right"><li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li><li class="breadcrumb-item active">Notice Audience</li></ol></div></div></div></div>
+<section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
+<div class="bm-modern-export-toolbar bm-export-placeholder">
+@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach
+<div class="bm-user-toolbar-actions"><button type="button" id="noticeReload" class="btn btn-sm btn-outline-primary"><i class="fas fa-sync-alt mr-1"></i> Refresh</button></div>
+</div>
+<div class="card-body table-responsive bm-account-table-wrap">
+<table id="noticeTable" class="table table-bordered bm-account-table"><thead><tr>
+@foreach(['booking_id'=>'Booking ID','plot_no'=>'Plot No','customer_name'=>'Customer Name','phone'=>'Phone Number','plot_size'=>'Plot Size','booking_date'=>'Booking Date'] as $key=>$label)
+<th><span>{{ $label }}</span><button type="button" class="bm-account-col" data-key="{{ $key }}" aria-label="Sort or filter {{ $label }}" aria-expanded="false"><i class="fas fa-caret-down"></i></button></th>
+@endforeach
+</tr></thead><tbody id="noticeRows">
+@for($i=0;$i<6;$i++)<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<6;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>@endfor
+</tbody></table></div>
+<div class="bm-account-footer"><div class="bm-account-footer-left"><small id="noticeCount" class="text-muted">Loading records...</small><select id="noticeSize" aria-label="Rows per page">@foreach([10,25,50,100] as $size)<option value="{{ $size }}" @selected($size===25)>{{ $size }}</option>@endforeach</select><button id="noticeReset" type="button" class="btn btn-sm btn-outline-secondary">Reset filters</button></div><div class="bm-account-pages" id="noticePages"></div></div>
+</div></div></div></div></section></div>
+@endsection
+@push('script')
+<script src="{{ asset('js/correspondence-notices.js') }}?v=1"></script>
+@endpush
