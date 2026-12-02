@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 23/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 24/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -43,15 +43,15 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (6/9 local functional acceptance; P05-07 implemented)
+## P05 Automatic Notice and Circular (7/9 local functional acceptance; P05-08 implemented)
 - [x] P05-01 Routes/menu, project-scoped sold audience and modern UI — owner browser acceptance and 3/3 tests, 15 assertions.
 - [x] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests — owner browser PASS and 3/3 tests (20 assertions), 20/20 fixtures; actual legacy ledger reconciliation remains P01-02 and financial issuance gate.
 - [x] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold — owner browser PASS and 2/2 tests (12 assertions); actual block mapping remains configuration gate.
 - [x] P05-04 Select all across pages, individual selection, reset, server validation — owner browser PASS and 3/3 tests (10 assertions).
 - [x] P05-05 All customer/plot/financial tags, due date and missing-data handling — owner confirmed preview and due date; report-only values remain unverified; reconciliation remains P01-02.
 - [x] P05-06 Template, preview, atomic numbering, idempotent bulk issue and snapshot — owner demonstrated single and 3-recipient generation, NTC-2026-0005–0008; UI refinement through adce74a8 owner approved; reduced modal height requested and implemented. Dedicated replay/concurrency integration tests remain open.
-- [ ] P05-07 Bulk PDF, print profile, optional plot QR and failure reporting — implemented through 5a12ca77; runtime/browser acceptance pending.
-- [ ] P05-08 Dashboard, Generated/Printed/Dispatched/Delivered, courier and audit.
+- [x] P05-07 Bulk PDF, print profile, optional plot QR and failure reporting — owner reports browser PASS; 3/3 tests (19 assertions), combined three-page PDF and QR visible; actual QR destination scan not independently evidenced.
+- [ ] P05-08 Dashboard, Generated/Printed/Dispatched/Delivered, courier and audit — implemented through 0512b0d1; runtime/browser acceptance pending.
 - [ ] P05-09 Plot history, exact view/reprint, workflow and ledger tests.
 Gate: reconciled figures, correct audience, bulk issue and history.
 
@@ -258,3 +258,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P05 batch 12 — saved notice PDF and modal sizing
 - Owner approved side-by-side compose UI and generated content with NTC-2026-0009 visible; requested shorter modal. Desktop height now min(82dvh,820px), capped to leave viewport clearance, with centered layout and responsive independent scrolling.
 - P05-07 adds saved notice batch selection (1–150 distinct IDs, current project, generated notices only with permitted statuses), paper preview, current PDF and combined PDF using existing PrintLayout/PdfRenderer/PrintSnapshot; named letterhead profiles, paper sizes/custom dimensions, four margins in mm, font/line spacing, serial/date toggles and optional authenticated plot-ledger QR. Rendered saved body, not refreshed financial data. Separate page starts per recipient; long content may span multiple pages. PDF failure returns error without changing notice status. PDF opens via existing private snapshot route. Physical printing does not automatically mark Printed. No schema or financial writes. Added NoticePrintBatchTest; JS syntax checked, PHP tests and actual Chromium rendering not executed by assistant. Durable notice-to-PDF register links, status actions and exact historical reprint remain P05-08/09. Current UI exposes PDF actions immediately after generation; register-based retrieval follows P05-08. Existing ledger reconciliation, block mapping, concurrency and production gates retained.
+
+## P05 batch 13 — notice register and dispatch
+- Owner confirms P05-07 browser acceptance, reduced modal height, actual three-page combined PDF and QR rendering, PHP syntax and Blade cache, NoticePrintBatchTest 3/3 (19 assertions), NoticeVariablesTest 5/5 (26), NoticeRecipientSelectionTest 3/3 (10), six routes. QR destination scan and physical print not independently evidenced.
+- P05-08 adds Notice Register navigation, five project-scoped summary cards with status filters, modern directory columns, sorting, pagination, exports, details/audit modal and snapshot financial amounts. Strict Generated → Printed → Dispatched → Delivered transitions under row lock, explicit Hand/Courier method, required courier/tracking, actor/time/notes audit, no automatic Printed on PDF creation. Newly generated PDFs linked in existing events JSON, first individual snapshot preserved, combined PDFs identified as such; private notice-specific PDF endpoint validates membership, generic sample snapshot endpoints exclude linked notice files. Existing pre-P05-08 PDFs cannot be reliably associated automatically; users may recreate them from stored notice content. No schema changes. NoticeDispatchTest added; existing phase04 fixture updated for existing notice identity migration. JS syntax checked; PHP/browser execution pending. Register currently loads paginated metadata for client filters; server-side scalability remains P06. Plot profile history and exact reprint verification remain P05-09; financial reconciliation and production gates remain open.
