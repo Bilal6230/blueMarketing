@@ -53,7 +53,7 @@ final class NoticeFinancialAudience
                     if(!$booking)throw new DomainException('BOOKING_CHANGED');
                     $result=$reader->read($project,$booking,$today,(int)($filters['upcoming_days']??7),$groups);
                     // Verify parity independently with the existing report's active PPR balance.
-                    $ledger=DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)->where('transaction_type','PPR')->where('is_active',1);
+                    $ledger=DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','<=',$today)->where('is_approve',1)->where(function($q)use($today){$q->where('payment_type',1)->orWhere(fn($b)=>$b->whereIn('payment_type',[2,3])->where('passing_status',1)->whereNotNull('bank_post_at')->whereDate('bank_post_at','<=',$today));});
                     $statement=bcsub(bcadd(bcdiv((string)$result['due_cents'],'100',2),(string)(clone $ledger)->sum('amount_in'),2),(string)(clone $ledger)->sum('amount_out'),2);
                     $candidate=bcdiv((string)($result['due_cents']-$result['paid_cents']),'100',2);
                     if(bccomp($statement,$candidate,2)!==0)throw new DomainException('STATEMENT_BALANCE_MISMATCH');
