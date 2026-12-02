@@ -7,6 +7,13 @@
             <h4>Plot Booking History - {{ $plot->name }}</h4>
         </div>
         <div class="card-body">
+            @if(app()->environment('local','testing') && (int)getSelectedTown()===(int)$plot->project_id)
+                @can('update setting')
+                    @can('view booking report')
+                        <a class="btn btn-outline-primary mb-3" href="{{ route('correspondence.notices.plotHistory',$plot->id) }}">Notice History</a>
+                    @endcan
+                @endcan
+            @endif
             @if(count($plotHistory) > 0)
                 <table class="table table-striped">
                     <thead class="thead-dark">
