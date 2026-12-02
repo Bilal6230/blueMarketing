@@ -17,7 +17,8 @@ function render(){
   const tr=$('<tr>');keys.forEach(k=>tr.append($('<td>',{text:r[k]??'—',class:['Total_Amount','Paid_Amount','Short_Amount','Total_Fine'].includes(k)?'text-right':''})));
   const td=$('<td>',{class:'blue-actions-cell'}).append(action('View / PDFs','view',()=>detail(r.id)));
   if(states.indexOf(r.status)>=0&&r.status!=='Delivered')td.append(action('Update status','edit',()=>openStatus(r)));
-  td.append(action('Create PDF','print',()=>createPdf(r.id)));rows.append(tr.append(td));
+  if(r.snapshot)td.append(action('Reprint saved PDF','print',()=>{window.open(base+'/'+r.id+'/pdf/'+encodeURIComponent(r.snapshot),'_blank','noopener');}));
+  td.append(action(r.snapshot?'Create new PDF':'Create PDF','print',()=>createPdf(r.id)));rows.append(tr.append(td));
  }
  if(!all.length)rows.append($('<tr>').append($('<td>',{colspan:keys.length+1,class:'text-center text-muted py-4',text:'No notices found.'})));
  root.find('[data-summary]').each(function(){const s=$(this).data('summary');$(this).find('strong').text(s==='All'?records.length:records.filter(r=>r.status===s).length);$(this).toggleClass('active',s===(filters.status||'All'));});
@@ -26,7 +27,7 @@ function render(){
  root.find('.bm-account-col').each(function(){const k=$(this).data('key');$(this).toggleClass('is-filtered',!!filters[k]||sort===k||(k==='issue_date'&&!!(range.from||range.to)));});
  exports?.refresh();$.blueActionMenu?.enhance(rows.find('.blue-actions-cell'));
 }
-async function load(){const seq=++token;loading=true;$('#nrRefresh').prop('disabled',true);const stop=$.blueModernDirectoryTools?.skeleton(root.find('.bm-account-table-wrap'));try{let p=1,last=1,all=[];do{const data=await api(base+'?page='+p);if(seq!==token)return;all=all.concat(data.data);last=data.last_page;p++;}while(p<=last);records=all;render();}catch(e){if(seq===token){records=[];render();toast(e.message,true);}}finally{stop?.();if(seq===token){loading=false;$('#nrRefresh').prop('disabled',false);}}}
+async function load(){const seq=++token;loading=true;$('#nrRefresh').prop('disabled',true);const stop=$.blueModernDirectoryTools?.skeleton(root.find('.bm-account-table-wrap'));try{let p=1,last=1,all=[];do{const data=await api(base+'?page='+p+(root.data('plot')?'&plot_id='+encodeURIComponent(root.data('plot')):''));if(seq!==token)return;all=all.concat(data.data);last=data.last_page;p++;}while(p<=last);records=all;render();}catch(e){if(seq===token){records=[];render();toast(e.message,true);}}finally{stop?.();if(seq===token){loading=false;$('#nrRefresh').prop('disabled',false);}}}
 const widget=$.financeVoucherComponents?.createFilter({kind:'heading',accent:'#2563eb'});let active=null,button=null;
 function closeFilter(){widget?.close();button?.attr('aria-expanded','false');active=null;button=null;}
 root.on('click','.bm-account-col',function(ev){ev.preventDefault();ev.stopPropagation();if(loading)return;const b=$(this),k=b.data('key');if(active===k){closeFilter();return;}closeFilter();if(!widget){toast('Column filters unavailable.',true);return;}active=k;button=b;b.attr('aria-expanded','true');widget.setTitle(b.siblings('span').text());
