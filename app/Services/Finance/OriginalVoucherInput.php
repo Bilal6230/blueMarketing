@@ -32,9 +32,13 @@ final class OriginalVoucherInput
             'payment_type' => ['required', 'integer', 'in:0,1,2,3'],
             'custom_payment_method_id' => ['nullable', 'integer', 'min:1'],
             't_number' => ['required_if:payment_type,2,3', 'nullable', 'string', 'max:255'],
-            'bank_id' => ['required_if:payment_type,2,3', 'nullable', 'integer', 'min:1',
-                // Validate the actual FK where the legacy banks directory
-                // exists. Disposable compatibility fixtures may omit it.
+            'bank_id' => [
+                \Illuminate\Validation\Rule::requiredIf(
+                    fn () => !in_array((string) $request->input('display_series'), ['CR','DR','BOR','BOP'], true)
+                        && in_array((int) $request->input('payment_type'), [2,3], true)
+                ),
+                'nullable', 'integer', 'min:1',
+                // Optional legacy bank IDs must still reference the real directory.
                 ...(\Illuminate\Support\Facades\Schema::hasTable('banks')
                     ? [\Illuminate\Validation\Rule::exists('banks','id')] : [])],
             'passing_date' => ['required_if:payment_type,2,3', 'nullable', 'date_format:Y-m-d'],
