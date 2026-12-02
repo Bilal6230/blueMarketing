@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 17/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 18/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -43,9 +43,9 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (0/9 accepted; P05-01 implemented)
-- [ ] P05-01 Routes/menu, project-scoped sold audience and modern UI — implemented through 292eba64; runtime and browser acceptance pending.
-- [ ] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests.
+## P05 Automatic Notice and Circular (1/9 accepted; P05-02 implemented)
+- [x] P05-01 Routes/menu, project-scoped sold audience and modern UI — owner browser acceptance and 3/3 tests, 15 assertions.
+- [ ] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests — implementation through ed846e93; runtime and actual ledger reconciliation pending.
 - [ ] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold.
 - [ ] P05-04 Select all across pages, individual selection, reset, server validation.
 - [ ] P05-05 All customer/plot/financial tags, due date and missing-data handling.
@@ -220,3 +220,8 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P05 batch 03 — browser acceptance and test helper repair
 - Owner screenshots confirm 33 eligible sold audience records, modern directory layout, fixed pagination footer and internal scroll. Owner confirms column filters and exports working; Plot No filter A shows 27 records. Sidebar ParseError resolved in browser. Project switching not independently evidenced.
 - Automated test initially failed at class declaration because private seed() collided with Laravel TestCase public seed(); renamed fixture helper to seedAudienceFixture() and all calls (e6fe7e75). No business logic or schema changes. P05-01 automated rerun pending; not marked fully accepted until test result.
+
+## P05 batch 04 — P05-01 acceptance and financial audience implementation
+- Owner terminal confirms NoticeAudienceTest 3/3 PASS (15 assertions); earlier browser confirms audience, filters, exports and internal scroll. P05-01 locally accepted; full permission integration remains P06.
+- P05-02 adds verified financial audience, actual active PPR statement parity gate, current-date FIFO aging, 30/60/90/custom minimum overdue days, due date and exact money filters, outstanding fine, pending payment and explicit evidence status/reason. Unverified rows retain null financial amounts and cannot enter overdue selection. Existing shared filter UI and exports retained. Config adds NOTICE_FINE_TYPE_IDS for explicit classification; no inferred fine mapping. Added PPR link context and unattributed ECP checks. No schema or finance writes.
+- Bounded at 2,000 matching bookings per computation; repeated export pagination recalculates, performance gate remains P06. JS syntax PASS; new PHP tests not run by assistant. Actual ledger reconciliation remains a release gate; strict evidence may block legacy rows. No issue endpoint enabled. P05-02 acceptance pending owner terminal and actual ledger report. P05-03 not started.
