@@ -3,14 +3,16 @@
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('template/admin/plugins/summernote/summernote-lite.min.css') }}">
+<link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=3">
 @endpush
 @section('content')
-<div class="content-wrapper bm-modern-accounts bm-user-directory" id="noticeAudience" data-variables="{{ route('correspondence.notices.variables') }}" data-selection="{{ route('correspondence.notices.selection') }}" data-csrf="{{ csrf_token() }}" data-url="{{ route('correspondence.notices.audience') }}">
+<div class="content-wrapper bm-modern-accounts bm-user-directory" id="noticeAudience" data-compose="{{ route('correspondence.notices.compose') }}" data-templates="{{ route('correspondence.templates.index') }}" data-variables="{{ route('correspondence.notices.variables') }}" data-selection="{{ route('correspondence.notices.selection') }}" data-csrf="{{ csrf_token() }}" data-url="{{ route('correspondence.notices.audience') }}">
 <div class="content-header"><div class="container-fluid"><div class="row mb-2"><div class="col-sm-6"><h1 class="m-0">Automatic Notices &amp; Circulars</h1></div><div class="col-sm-6"><ol class="breadcrumb float-sm-right"><li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li><li class="breadcrumb-item active">Notice Audience</li></ol></div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">
 @foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach
-<div class="bm-user-toolbar-actions"><button type="button" id="noticeVariables" class="btn btn-sm btn-outline-primary mr-2" disabled>Preview variables</button><button type="button" id="noticeValidate" class="btn btn-sm btn-outline-primary mr-2" disabled>Validate selection</button><button type="button" id="noticeClearSelection" class="btn btn-sm btn-outline-secondary mr-2" disabled>Clear selection</button><small id="noticeSelected" class="mr-2" aria-live="polite">Selected: 0</small><button type="button" class="btn btn-sm btn-outline-primary mr-2" id="noticeGeneral" aria-pressed="false">General Circular</button><small class="text-muted mr-2" id="noticeAsOf">Current ledger evidence</small><button type="button" id="noticeReload" class="btn btn-sm btn-outline-primary"><i class="fas fa-sync-alt mr-1"></i> Refresh</button></div>
+<div class="bm-user-toolbar-actions"><button type="button" id="noticeCompose" class="btn btn-sm btn-success mr-2" disabled><i class="fas fa-plus"></i> Generate notice</button><button type="button" id="noticeVariables" class="btn btn-sm btn-outline-primary mr-2" disabled>Preview variables</button><button type="button" id="noticeValidate" class="btn btn-sm btn-outline-primary mr-2" disabled>Validate selection</button><button type="button" id="noticeClearSelection" class="btn btn-sm btn-outline-secondary mr-2" disabled>Clear selection</button><small id="noticeSelected" class="mr-2" aria-live="polite">Selected: 0</small><button type="button" class="btn btn-sm btn-outline-primary mr-2" id="noticeGeneral" aria-pressed="false">General Circular</button><small class="text-muted mr-2" id="noticeAsOf">Current ledger evidence</small><button type="button" id="noticeReload" class="btn btn-sm btn-outline-primary"><i class="fas fa-sync-alt mr-1"></i> Refresh</button></div>
 </div>
 <div class="card-body table-responsive bm-account-table-wrap">
 <table id="noticeTable" class="table table-bordered bm-account-table"><thead><tr><th class="text-center"><span>Selection</span> <input type="checkbox" id="noticeSelectAll" aria-label="Select all eligible filtered recipients across pages" title="Select all eligible filtered recipients across pages" disabled></th>
@@ -30,7 +32,24 @@
 <div class="table-responsive"><table class="table table-bordered table-striped"><thead><tr><th>Variable</th><th>Actual value</th></tr></thead><tbody id="noticeVariableRows"></tbody></table></div></div>
 <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div>
 </div></div></div>
+<div class="modal fade bm-user-modal" id="noticeComposeModal" tabindex="-1" aria-labelledby="noticeComposeTitle">
+<div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title" id="noticeComposeTitle">Compose notice</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+<div class="modal-body">
+<p id="noticeComposeCount" class="text-muted"></p>
+<div class="row"><div class="col-md-6 form-group"><label for="noticeTemplate">Existing template</label><select id="noticeTemplate" class="form-control"><option value="">Custom notice</option></select></div><div class="col-md-6 form-group"><label for="noticeSubject">Subject</label><input id="noticeSubject" class="form-control" maxlength="250"></div></div>
+<div class="form-group"><label for="noticeIssueDeadline">Payment deadline (optional)</label><input id="noticeIssueDeadline" type="date" class="form-control" min="{{ now()->toDateString() }}"></div>
+<div class="form-group"><label>Insert variable</label><select id="noticeTag" class="form-control"><option value="">Choose variable</option>
+@foreach(\App\Services\Correspondence\TemplateContent::TAGS as $tag)
+<option value="{{ $tag }}">{{ $tag }}</option>
+@endforeach
+</select></div><div class="mb-2"><button type="button" id="noticeRTL" class="btn btn-sm btn-outline-primary">Urdu RTL</button> <button type="button" id="noticeLTR" class="btn btn-sm btn-outline-primary">English LTR</button></div><div id="noticeBody"></div>
+<div id="noticeComposeResult" class="mt-3" role="status"></div>
+<iframe id="noticeComposeFrame" sandbox title="Actual recipient preview" style="width:100%;height:350px;border:1px solid #ccd7e5" hidden></iframe>
+</div><div class="modal-footer"><button type="button" id="noticeActualPreview" class="btn btn-outline-primary">Preview selected</button><button type="button" id="noticeIssue" class="btn btn-success" disabled>Generate</button><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div>
+</div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/correspondence-notices.js') }}?v=6"></script>
+<script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
+<script src="{{ asset('js/correspondence-notices.js') }}?v=7"></script>
 @endpush
