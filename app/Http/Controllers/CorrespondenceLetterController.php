@@ -7,15 +7,37 @@ use Illuminate\Validation\ValidationException;
 final class CorrespondenceLetterController extends Controller {
  private function project():int {abort_unless(app()->environment('local','testing'),404);$id=(int)getSelectedTown();abort_unless($id>0&&\App\Models\Project::query()->whereKey($id)->where('is_active',1)->exists(),403);abort_unless(auth()->user()->hasRole('superadmin')||(int)auth()->user()->project_id===$id,403);return $id;}
  private function query(){return DB::table('correspondence_letters')->where('project_id',$this->project());}
- private function event($id,$action,$details=[]):void {DB::table('correspondence_letter_events')->insert(['letter_id'=>$id,'user_id'=>auth()->id(),'action'=>$action,'details'=>json_encode($details,JSON_THROW_ON_ERROR),'created_at'=>now()]);}
+ private function event($id,$action,$details=[]):void {
+  DB::transaction(function()use($id,$action,$details){
+   $row=$this->query()->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);
+   $events=json_decode($row->events??'[]',true,512,JSON_THROW_ON_ERROR);
+   $events[]=['id'=>count($events)+1,'letter_id'=>$id,'user_id'=>auth()->id(),'action'=>$action,'details'=>$details,'created_at'=>now()->toDateTimeString()];
+   $this->query()->where('id',$id)->update(['events'=>json_encode($events,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+  });
+ }
+ private function customCategories(int $project):array {
+  return json_decode(DB::table('projects')->where('id',$project)->value('correspondence_categories')??'[]',true,512,JSON_THROW_ON_ERROR);
+ }
  public function page(){ $this->project();return view('admin.correspondence.letters'); }
  public function index(Request $r){$q=$this->query();foreach(['serial','manual_no','recipient','subject'] as $k)if($r->filled($k))$q->where($k,'like','%'.$r->query($k).'%');foreach(['category','status','issue_date'] as $k)if($r->filled($k))$q->where($k,$r->query($k));return response()->json($q->orderByDesc('id')->paginate(25,['id','serial','manual_no','recipient','subject','category','issue_date','status','courier','tracking']));}
- public function categories(){return response()->json(array_values(array_unique(array_merge(LetterRules::CATEGORIES,DB::table('correspondence_categories')->where('project_id',$this->project())->orderBy('name')->pluck('name')->all()))));}
- public function category(Request $r){$p=$this->project();$v=$r->validate(['name'=>'required|string|max:100']);DB::table('correspondence_categories')->insertOrIgnore(['project_id'=>$p,'name'=>trim($v['name']),'created_at'=>now(),'updated_at'=>now()]);return response()->json(['ok'=>true]);}
- public function show(int $id){$r=$this->query()->where('id',$id)->first();abort_unless($r,404);unset($r->verification_hash);$r->body_html=TemplateContent::sanitize($r->body_html);$r->layout=json_decode($r->layout,true);$r->events=DB::table('correspondence_letter_events')->where('letter_id',$id)->orderBy('id')->get();return response()->json($r);}
+ public function categories(){return response()->json(array_values(array_unique(array_merge(LetterRules::CATEGORIES,$this->customCategories($this->project())))));}
+ public function category(Request $r){
+  $p=$this->project();$v=$r->validate(['name'=>'required|string|max:100']);$name=trim($v['name']);
+  if($name==='')throw ValidationException::withMessages(['name'=>'Category name required.']);
+  DB::transaction(function()use($p,$name){
+   DB::table('projects')->where('id',$p)->lockForUpdate()->firstOrFail();
+   $custom=$this->customCategories($p);
+   foreach(array_merge(LetterRules::CATEGORIES,$custom) as $existing)if(mb_strtolower($existing)===mb_strtolower($name))return;
+   if(count($custom)>=200)throw ValidationException::withMessages(['name'=>'Maximum 200 custom categories.']);
+   $custom[]=$name;sort($custom,SORT_NATURAL|SORT_FLAG_CASE);
+   DB::table('projects')->where('id',$p)->update(['correspondence_categories'=>json_encode($custom,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+  });
+  return response()->json(['ok'=>true]);
+ }
+ public function show(int $id){$r=$this->query()->where('id',$id)->first();abort_unless($r,404);unset($r->verification_hash);$r->body_html=TemplateContent::sanitize($r->body_html);$r->layout=json_decode($r->layout,true);$r->events=json_decode($r->events??'[]',true,512,JSON_THROW_ON_ERROR);return response()->json($r);}
  private function data(Request $r,?int $id=null):array {
  $v=$r->validate(['category'=>'required|string|max:100','recipient'=>'required|string|max:200','contact'=>'nullable|string|max:100','address'=>'nullable|string|max:2000','subject'=>'required|string|max:250','issue_date'=>'required|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2100-12-31','manual_no'=>'nullable|string|max:100','body_html'=>'required|string|max:250000','layout'=>'required|array']);
- $p=$this->project();if(!in_array($v['category'],LetterRules::CATEGORIES,true)&&!DB::table('correspondence_categories')->where('project_id',$p)->where('name',$v['category'])->exists())throw ValidationException::withMessages(['category'=>'Unknown category']);
+ $p=$this->project();if(!in_array($v['category'],LetterRules::CATEGORIES,true)&&!in_array($v['category'],$this->customCategories($p),true))throw ValidationException::withMessages(['category'=>'Unknown category']);
  try{$v['body_html']=TemplateContent::sanitize($v['body_html']);if(trim(strip_tags($v['body_html']))==='')throw new \InvalidArgumentException('Empty letter');$v['layout']=json_encode(PrintLayout::normalize($v['layout']),JSON_THROW_ON_ERROR);}catch(\InvalidArgumentException $e){throw ValidationException::withMessages(['body_html'=>$e->getMessage()]);}
  $v['manual_no']=isset($v['manual_no'])?trim($v['manual_no']):null; if($v['manual_no']==='')$v['manual_no']=null;
  if($v['manual_no']!==null&&$this->query()->where('manual_no',$v['manual_no'])->when($id,fn($q)=>$q->where('id','!=',$id))->exists())throw ValidationException::withMessages(['manual_no'=>'Printed letterhead number already used.']);
