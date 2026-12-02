@@ -8,11 +8,31 @@ final class LegacyNoticeReceipt
 {
     public static function state(object $receipt,string $today):string
     {
-        $legs=DB::table('ledgers as l')
+        return self::classify($receipt,self::legs((int)$receipt->id),$today);
+    }
+
+    public static function legs(int $receiptId):array
+    {
+        return DB::table('ledgers as l')
             ->leftJoin('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
-            ->where('l.customer_ledger_id',$receipt->id)->where('l.is_active',1)
+            ->where('l.customer_ledger_id',$receiptId)->where('l.is_active',1)
             ->get(['l.type','l.amount_in','l.amount_out','a.project_id','a.customer_id','a.plot_id'])->map(fn($r)=>(array)$r)->all();
-        return self::classify($receipt,$legs,$today);
+    }
+
+    public static function diagnostic(object $r,array $legs,string $today):array
+    {
+        $state=self::classify($r,$legs,$today);
+        $reasons=[];
+        if((int)$r->is_active!==1)$reasons[]='INACTIVE_RECEIPT';
+        if((int)$r->is_approve!==1)$reasons[]='APPROVAL_MISSING';
+        if(!in_array((int)$r->payment_type,[1,2,3],true))$reasons[]='UNSUPPORTED_PAYMENT_METHOD';
+        if(in_array((int)$r->payment_type,[2,3],true)&&((int)$r->passing_status!==1||empty($r->bank_post_at)))$reasons[]='BANK_CLEARANCE_MISSING';
+        if(count($legs)<2)$reasons[]='PHYSICAL_LEDGER_LEGS_MISSING';
+        // Independently inspect physical evidence without treating it as approval.
+        $copy=clone $r;$copy->is_approve=1;
+        $physical=self::classify($copy,$legs,$today);
+        if(count($legs)>=2&&$physical==='unresolved')$reasons[]='PHYSICAL_OR_PAYMENT_CONTEXT_MISMATCH';
+        return ['legacy_state'=>$state,'physical_candidate_state'=>$physical,'leg_count'=>count($legs),'reasons'=>$reasons];
     }
 
     public static function classify(object $r,array $legs,string $today):string
