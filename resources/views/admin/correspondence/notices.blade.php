@@ -25,12 +25,12 @@
 <div class="modal fade bm-user-modal" id="noticeVariablesModal" tabindex="-1" role="dialog" aria-labelledby="noticeVariablesTitle">
 <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title" id="noticeVariablesTitle">Actual Notice Variables</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-<div class="modal-body"><p class="text-muted">Preview only. Notice number is reserved at issuance. Due date is the explicit payment deadline.</p>
+<div class="modal-body"><p class="text-muted">Preview only. Notice number is reserved at issuance. Due date defaults to an unpaid installment date; an explicit deadline overrides it. Report-only amounts are not verified for issuance.</p>
 <div class="form-group"><label for="noticeDeadline">Payment deadline (optional)</label><input type="date" id="noticeDeadline" class="form-control" min="{{ now()->toDateString() }}"></div>
 <div class="table-responsive"><table class="table table-bordered table-striped"><thead><tr><th>Variable</th><th>Actual value</th></tr></thead><tbody id="noticeVariableRows"></tbody></table></div></div>
 <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div>
 </div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/correspondence-notices.js') }}?v=5"></script>
+<script src="{{ asset('js/correspondence-notices.js') }}?v=6"></script>
 @endpush
