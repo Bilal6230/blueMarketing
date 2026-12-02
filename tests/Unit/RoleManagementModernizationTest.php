@@ -118,7 +118,7 @@ final class RoleManagementModernizationTest extends TestCase
         $view=file_get_contents($root.'/resources/views/admin/role.blade.php');
         self::assertIsString($controller);
         self::assertIsString($view);
-        self::assertStringContainsString("->orderBy('id')->get()", $controller);
+        self::assertMatchesRegularExpression("/(?:Role::|->)orderBy\\('id'\\)->get\\(\\)/", $controller);
         self::assertStringNotContainsString("->orderByDesc('updated_at')->get()", $controller);
         self::assertStringContainsString("sortColumn='id',sortDir='asc'", $view);
         self::assertStringContainsString("sortColumn='id';sortDir='asc';render()", $view);
