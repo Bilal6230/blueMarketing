@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 26/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 27/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -55,9 +55,9 @@ Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 - [x] P05-09 Plot history, exact view/reprint — owner browser PASS and 4/4 tests (21 assertions) after fixture correction; financial reconciliation remains separate release gate.
 Gate: reconciled figures, correct audience, bulk issue and history.
 
-## P06 Permissions, integrity and integration (0/5)
-- [ ] P06-01 Granular permissions and role editor integration — implementation pushed; migration, contract and role browser acceptance pending.
-- [ ] P06-02 Project isolation and direct endpoint authorization.
+## P06 Permissions, integrity and integration (1/5)
+- [x] P06-01 Granular permissions and role editor integration — owner confirms permissions save correctly; migration and 3/3 permission contract tests (73 assertions), 9/9 role regression tests (494 assertions) PASS.
+- [ ] P06-02 Project isolation and direct endpoint authorization — route view prerequisites, dispatch/revoke guard placement and official PDF isolation fixed; dedicated authenticated regression suite pushed, runtime acceptance pending.
 - [ ] P06-03 Concurrency, idempotency, immutable history and privacy tests.
 - [ ] P06-04 Performance, pagination, indexes and bulk resource limits.
 - [ ] P06-05 Regression and migration safety tests.
@@ -278,3 +278,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P06 batch 01 — granular correspondence permissions
 - P05-09 owner terminal 4/4 (21 assertions), previous browser acceptance retained; header visual recheck not independently supplied. Financial release gate unchanged.
 - Added 21 web permissions in five existing role-editor groups, idempotent registration migration, no automatic role grants, no new tables. Replaced update setting middleware on correspondence routes, retained local/testing and existing plot/report prerequisites. Letter dispatch/revoke separately checked by requested status, plot history requires notice view plus history. Updated sidebar, plot history and main correspondence action visibility, optional template/profile requests, and script versions. JS syntax checked on changed scripts. Added route/catalog contract tests. PHP runtime, migration and role browser testing pending; complete authenticated denial matrix, project isolation and shared snapshot authorization remain P06-02. Assign new permissions explicitly to intended roles, including existing administrators if required. Letter creation requires profile view to select saved layout. No finance data writes.
+
+## P06-02 authorization batch
+- Owner terminal at 8a66f7ac: RoleManagementModernizationTest 9/9 (494 assertions), CorrespondencePermissionContractTest 3/3 (73), CorrespondencePhase04IntegrationTest 6/6 (29). P06-01 accepted locally.
+- 1a4f60d adds CorrespondenceAuthorizationIntegrationTest: real authenticated permission denial, view prerequisite, foreign document/project denial, generic snapshot isolation and separate dispatch/revoke authorization. SQLite memory and fake storage only. New suite not yet executed in owner environment. No schema changes or production rollout. Financial reconciliation and production gate remain open.
