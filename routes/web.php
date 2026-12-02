@@ -88,6 +88,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('selection', 'selection')->name('correspondence.notices.selection');
         Route::post('variables', 'variables')->name('correspondence.notices.variables');
         Route::post('compose', 'compose')->name('correspondence.notices.compose');
+        Route::get('plot/{plot}/history', 'plotHistory')->whereNumber('plot')->name('correspondence.notices.plotHistory');
         Route::get('register', 'register')->name('correspondence.notices.register');
         Route::get('records', 'records')->name('correspondence.notices.records');
         Route::get('records/{id}', 'record')->whereNumber('id')->name('correspondence.notices.record');
