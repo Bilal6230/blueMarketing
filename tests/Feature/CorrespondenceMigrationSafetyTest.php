@@ -47,7 +47,7 @@ final class CorrespondenceMigrationSafetyTest extends TestCase
             'project_id'=>1,'category'=>'General','recipient'=>'Existing recipient',
             'subject'=>'Original subject','issue_date'=>'2026-12-02',
             'body_html'=>'<p>Original text</p>',
-            'layout'=>json_encode(PrintLayout::normalize([])),
+            'layout'=>json_encode(PrintLayout::normalize(['top'=>25,'right'=>20,'bottom'=>25,'left'=>20])),
             'events'=>'[]','created_by'=>42,'updated_by'=>42,
         ],$overrides));
     }
@@ -65,7 +65,7 @@ final class CorrespondenceMigrationSafetyTest extends TestCase
         ]);
         DB::table('letterhead_profiles')->insert(['project_id'=>1,'name'=>'Original profile','layout'=>'{}']);
         $pdf="%PDF-1.4\noriginal fixture\n%%EOF";
-        $snapshot=PrintSnapshot::save(1,$pdf,PrintLayout::normalize([]),'Original text');
+        $snapshot=PrintSnapshot::save(1,$pdf,PrintLayout::normalize(['top'=>25,'right'=>20,'bottom'=>25,'left'=>20]),'Original text');
         $id=$this->letter(['serial'=>'SYS-2026-0001','serial_year'=>2026,'serial_sequence'=>1,
             'manual_no'=>'0007','status'=>'Issued','snapshot'=>$snapshot]);
         $old=(array)DB::table('correspondence_letters')->find($id);
@@ -94,7 +94,7 @@ final class CorrespondenceMigrationSafetyTest extends TestCase
         $migration=$this->migration(self::INDEX);
         $migration->up();
         $pdf="%PDF-1.4\nnotice fixture\n%%EOF";
-        $snapshot=PrintSnapshot::save(1,$pdf,PrintLayout::normalize([]),'Notice');
+        $snapshot=PrintSnapshot::save(1,$pdf,PrintLayout::normalize(['top'=>25,'right'=>20,'bottom'=>25,'left'=>20]),'Notice');
         $id=$this->letter(['serial'=>'NTC-2026-0001','serial_year'=>2026,'serial_sequence'=>1,
             'status'=>'Printed','snapshot'=>$snapshot,'notice_booking_id'=>77,
             'notice_request_key'=>NoticeRequest::keys('fixture',[77])[0],
