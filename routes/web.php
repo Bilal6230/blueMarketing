@@ -88,10 +88,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('selection', 'selection')->middleware('permission:correspondence notice generate')->name('correspondence.notices.selection');
         Route::post('variables', 'variables')->middleware('permission:correspondence notice generate')->name('correspondence.notices.variables');
         Route::post('compose', 'compose')->middleware('permission:correspondence notice generate')->name('correspondence.notices.compose');
-        Route::get('plot/{plot}/history', 'plotHistory')->middleware('permission:correspondence notice history')->whereNumber('plot')->name('correspondence.notices.plotHistory');
+        Route::get('plot/{plot}/history', 'plotHistory')->middleware(['permission:correspondence notice view','permission:correspondence notice history'])->whereNumber('plot')->name('correspondence.notices.plotHistory');
         Route::get('register', 'register')->middleware('permission:correspondence notice view')->name('correspondence.notices.register');
-        Route::get('records', 'records')->middleware('permission:correspondence notice view|correspondence notice history')->name('correspondence.notices.records');
-        Route::get('records/{id}', 'record')->middleware('permission:correspondence notice view|correspondence notice history')->whereNumber('id')->name('correspondence.notices.record');
+        Route::get('records', 'records')->middleware('permission:correspondence notice view')->name('correspondence.notices.records');
+        Route::get('records/{id}', 'record')->middleware('permission:correspondence notice view')->whereNumber('id')->name('correspondence.notices.record');
         Route::post('records/{id}/dispatch', 'updateDispatchStatus')->middleware('permission:correspondence notice dispatch')->whereNumber('id')->name('correspondence.notices.dispatch');
         Route::get('records/{id}/pdf/{snapshot}', 'recordPdf')->middleware('permission:correspondence notice print')->whereNumber('id')->name('correspondence.notices.recordPdf');
         Route::post('print-batch', 'printBatch')->middleware('permission:correspondence notice print')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
