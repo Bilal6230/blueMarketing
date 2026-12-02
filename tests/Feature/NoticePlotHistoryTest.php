@@ -41,10 +41,12 @@ final class NoticePlotHistoryTest extends TestCase
  public function test_original_individual_pdf_and_notice_content_preserved_after_new_pdf_and_status():void
  {
   $pdf="%PDF-1.4\noriginal fixture\n%%EOF";
-  $first=PrintSnapshot::save(3,$pdf,['size'=>'a4'],'<p>Original notice 1</p>');
-  NoticeDispatch::attachPdf(3,[1],$first,['size'=>'a4'],42);
-  $second=PrintSnapshot::save(3,"%PDF-1.4\nsecond fixture\n%%EOF",['size'=>'legal'],'<p>Original notice 1</p>');
-  NoticeDispatch::attachPdf(3,[1],$second,['size'=>'legal'],42);
+  $a4=['size'=>'a4','top'=>25,'right'=>20,'bottom'=>25,'left'=>20,'font'=>12,'line'=>1.6];
+  $legal=array_replace($a4,['size'=>'legal']);
+  $first=PrintSnapshot::save(3,$pdf,$a4,'<p>Original notice 1</p>');
+  NoticeDispatch::attachPdf(3,[1],$first,$a4,42);
+  $second=PrintSnapshot::save(3,"%PDF-1.4\nsecond fixture\n%%EOF",$legal,'<p>Original notice 1</p>');
+  NoticeDispatch::attachPdf(3,[1],$second,$legal,42);
   NoticeDispatch::change(3,1,['status'=>'Printed'],42);
   $row=NoticeDispatch::plotQuery(3,1)->where('id',1)->first();
   $this->assertSame($first,$row->snapshot);
