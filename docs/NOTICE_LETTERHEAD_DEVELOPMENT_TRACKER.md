@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 22/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 23/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -43,13 +43,13 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (5/9 local functional acceptance; P05-06 implemented)
+## P05 Automatic Notice and Circular (6/9 local functional acceptance; P05-06 UI refinement awaiting retest)
 - [x] P05-01 Routes/menu, project-scoped sold audience and modern UI — owner browser acceptance and 3/3 tests, 15 assertions.
 - [x] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests — owner browser PASS and 3/3 tests (20 assertions), 20/20 fixtures; actual legacy ledger reconciliation remains P01-02 and financial issuance gate.
 - [x] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold — owner browser PASS and 2/2 tests (12 assertions); actual block mapping remains configuration gate.
 - [x] P05-04 Select all across pages, individual selection, reset, server validation — owner browser PASS and 3/3 tests (10 assertions).
 - [x] P05-05 All customer/plot/financial tags, due date and missing-data handling — owner confirmed preview and due date; report-only values remain unverified; reconciliation remains P01-02.
-- [ ] P05-06 Template, preview, atomic numbering, idempotent bulk issue and snapshot — code through 9a58e579; runtime and browser acceptance pending.
+- [x] P05-06 Template, preview, atomic numbering, idempotent bulk issue and snapshot — owner demonstrated single and 3-recipient generation, NTC-2026-0005–0008; UI refinement through adce74a8 awaiting retest. Dedicated replay/concurrency integration tests remain open.
 - [ ] P05-07 Bulk PDF, print profile, optional plot QR and failure reporting.
 - [ ] P05-08 Dashboard, Generated/Printed/Dispatched/Delivered, courier and audit.
 - [ ] P05-09 Plot history, exact view/reprint, workflow and ledger tests.
@@ -250,3 +250,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P05 batch 10 — actual notice composition and generation
 - Owner confirms P05-05 actual variable preview and due date fix; B-34 report-only amounts match screenshot, not verified for issuance. P05-05 locally accepted for preview scope; reconciliation gate retained.
 - P05-06 adds Summernote compose modal, existing template picker, variable insertion, RTL/LTR, actual recipient previews, single/bulk generation (maximum 150), global annual NTC serials sharing existing sequence lock, request-key replay protection, transactionally saved rendered content and variable/financial snapshots. Reuses correspondence_letters with three nullable columns and two indexes; no new table. Official dispatch query excludes notices. General circular without financial tags works for eligible sold plots; missing referenced variables block generation. PDF/layout selection and QR remain P05-07; generated register/history remain P05-08/09. JS syntax checked; PHP runtime, database migration and browser acceptance pending. No finance writes.
+
+## P05 batch 11 — compose modal refinement
+- Owner terminal confirms notice identity migration, Blade cache, controller PHP syntax, 5/5 variable tests (26 assertions), 3/3 selection tests (10 assertions) and five notice routes. Browser confirms single generation NTC-2026-0005 and three-recipient batch NTC-2026-0006–0008. Functional browser scope accepted; dedicated generation/replay/concurrency integration evidence is still outstanding.
+- Owner requested improved modal layout. Compose now uses a wide responsive two-pane editor/preview, independent scrolling, fixed header/footer, individual recipient picker and previous/next controls. Generated response and idempotent replay return saved rendered HTML and actual serials; successful generation switches preview to stored content and locks editing. Variables modal widened with sticky table header. No new migration or accounting changes. JS syntax checked; updated visual layout and generated preview awaiting browser retest. P05-07 PDF/print work not yet implemented. Financial reconciliation remains open.
