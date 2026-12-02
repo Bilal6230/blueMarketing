@@ -25,6 +25,20 @@ final class NoticeFinancialAudience
         return true;
     }
 
+    /** Same independent approved/cleared PPR parity check, aggregated once per candidate batch. */
+    public static function statementTotals(int $project,array $plotIds,string $today):array
+    {
+        if(!$plotIds)return [];
+        $rows=DB::table('customer_ledger')->where('project_id',$project)->whereIn('plot_id',$plotIds)
+            ->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','<=',$today)->where('is_approve',1)
+            ->where(function($q)use($today){$q->where('payment_type',1)->orWhere(fn($b)=>$b->whereIn('payment_type',[2,3])->where('passing_status',1)->whereNotNull('bank_post_at')->whereDate('bank_post_at','<=',$today));})
+            ->select(['plot_id','customer_id'])->selectRaw('COALESCE(SUM(amount_in),0) AS total_in, COALESCE(SUM(amount_out),0) AS total_out')
+            ->groupBy('plot_id','customer_id')->get();
+        $totals=[];
+        foreach($rows as $row)$totals[$row->plot_id.':'.$row->customer_id]=['in'=>(string)$row->total_in,'out'=>(string)$row->total_out];
+        return $totals;
+    }
+
     public function read(int $project,array $filters,string $today):array
     {
         $audience=new NoticeAudience;
@@ -39,8 +53,11 @@ final class NoticeFinancialAudience
         if($base->isEmpty())return [];
         $bookings=$general?collect():DB::table('bookings')->where('project_id',$project)->whereIn('id',$base->pluck('booking_id'))->get()->keyBy('id');
         $reader=new NoticeEvidenceReader;
-        $groups=[];$globalFailure=false;
-        if(!$general)try{$groups=$reader->groups($project,$today);}catch(\Throwable $e){report($e);$globalFailure=true;}
+        $groups=[];$statementTotals=[];$globalFailure=false;
+        if(!$general)try{
+            $groups=$reader->groups($project,$today);
+            $statementTotals=self::statementTotals($project,$bookings->pluck('plot_id')->unique()->values()->all(),$today);
+        }catch(\Throwable $e){report($e);$globalFailure=true;}
         $rows=[];
         foreach($base as $item){
             $row=$audience->present($item)+array_fill_keys(self::FIELDS,null);
@@ -55,9 +72,8 @@ final class NoticeFinancialAudience
                     if(!$booking)throw new DomainException('BOOKING_CHANGED');
                     $result=$reader->read($project,$booking,$today,(int)($filters['upcoming_days']??7),$groups);
                     // Verify parity independently with the existing report's active PPR balance.
-                    $ledger=DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','<=',$today)->where('is_approve',1)->where(function($q)use($today){$q->where('payment_type',1)->orWhere(fn($b)=>$b->whereIn('payment_type',[2,3])->where('passing_status',1)->whereNotNull('bank_post_at')->whereDate('bank_post_at','<=',$today));});
-                    $totals=$ledger->selectRaw('COALESCE(SUM(amount_in),0) AS total_in, COALESCE(SUM(amount_out),0) AS total_out')->first();
-                    $statement=bcsub(bcadd(bcdiv((string)$result['due_cents'],'100',2),(string)$totals->total_in,2),(string)$totals->total_out,2);
+                    $totals=$statementTotals[$booking->plot_id.':'.$booking->customer_id]??['in'=>'0','out'=>'0'];
+                    $statement=bcsub(bcadd(bcdiv((string)$result['due_cents'],'100',2),$totals['in'],2),$totals['out'],2);
                     $candidate=bcdiv((string)($result['due_cents']-$result['paid_cents']),'100',2);
                     if(bccomp($statement,$candidate,2)!==0)throw new DomainException('STATEMENT_BALANCE_MISMATCH');
                     $row=array_replace($row,$result,['evidence_status'=>'Verified','evidence_reason'=>null]);
