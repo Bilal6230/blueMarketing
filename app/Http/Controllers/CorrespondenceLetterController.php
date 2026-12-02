@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 final class CorrespondenceLetterController extends Controller {
  private function project():int {abort_unless(app()->environment('local','testing'),404);$id=(int)getSelectedTown();abort_unless($id>0&&\App\Models\Project::query()->whereKey($id)->where('is_active',1)->exists(),403);abort_unless(auth()->user()->hasRole('superadmin')||(int)auth()->user()->project_id===$id,403);return $id;}
- private function query(){return DB::table('correspondence_letters')->where('project_id',$this->project());}
+ private function query(){return DB::table('correspondence_letters')->where('project_id',$this->project())->whereNull('notice_booking_id');}
  private function event($id,$action,$details=[]):void {
   DB::transaction(function()use($id,$action,$details){
    $row=$this->query()->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);
