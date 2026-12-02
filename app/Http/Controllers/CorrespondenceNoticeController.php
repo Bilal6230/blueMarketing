@@ -34,6 +34,9 @@ final class CorrespondenceNoticeController extends Controller
             'direction'=>'nullable|in:asc,desc','page'=>'nullable|integer|min:1',
             'per_page'=>'nullable|integer|in:10,25,50,100',
             'min_overdue_days'=>'nullable|integer|min:1|max:36500',
+            'mode'=>'nullable|in:all,upcoming,general',
+            'upcoming_days'=>'nullable|integer|min:1|max:365',
+            'block_name'=>'nullable|string|max:100',
             'evidence_status'=>'nullable|in:Verified,Review required',
             'due_from'=>'nullable|date_format:Y-m-d','due_to'=>'nullable|date_format:Y-m-d',
             ...array_fill_keys(NoticeFinancialAudience::MONEY,'nullable|regex:/^[0-9]{1,12}(\\.[0-9]{1,2})?$/D'),
@@ -42,11 +45,14 @@ final class CorrespondenceNoticeController extends Controller
             throw \Illuminate\Validation\ValidationException::withMessages(['to'=>'End date must not precede start date.']);
         if(!empty($filters['due_from'])&&!empty($filters['due_to'])&&$filters['due_from']>$filters['due_to'])
             throw \Illuminate\Validation\ValidationException::withMessages(['due_to'=>'Invalid due date range.']);
+        if(($filters['mode']??'all')==='general'){
+            foreach(array_merge(NoticeFinancialAudience::MONEY,['min_overdue_days','evidence_status','due_from','due_to']) as $key)if(isset($filters[$key]))throw \Illuminate\Validation\ValidationException::withMessages([$key=>'Financial filters are not applicable to general circulars.']);
+        }
         $today=now()->toDateString();
         $all=(new NoticeFinancialAudience)->read($project,$filters,$today);
         $page=(int)($filters['page']??1);$per=(int)($filters['per_page']??25);
         $rows=new LengthAwarePaginator(array_slice($all,($page-1)*$per,$per),count($all),$per,$page);
-        $result=$rows->toArray()+['as_of'=>$today];
+        $result=$rows->toArray()+['as_of'=>$today,'blocks'=>array_values(array_unique(\App\Services\Correspondence\NoticeBlockMap::read($project))),'upcoming_days'=>(int)($filters['upcoming_days']??7)];
         return response()->json($result)->header('Cache-Control','private, no-store');
     }
 }
