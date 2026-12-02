@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 37/45 locally accepted tasks, 3/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 39/45 locally accepted tasks, 4/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -55,12 +55,12 @@ Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 - [x] P05-09 Plot history, exact view/reprint — owner browser PASS and 4/4 tests (21 assertions) after fixture correction; financial reconciliation remains separate release gate.
 Gate: reconciled figures, correct audience, bulk issue and history.
 
-## P06 Permissions, integrity and integration (3/5)
+## P06 Permissions, integrity and integration (5/5 local acceptance)
 - [x] P06-01 Granular permissions and role editor integration — owner confirms permissions save correctly; migration and 3/3 permission contract tests (73 assertions), 9/9 role regression tests (494 assertions) PASS.
 - [x] P06-02 Project isolation and direct endpoint authorization — owner runtime PASS 5/5 (54 assertions) at 5facf221; scoped acceptance of tested authorization scenarios.
 - [x] P06-03 Concurrency, idempotency, immutable history and privacy tests — 28/28 automated tests (183 assertions) PASS; owner confirms previous issuance browser smoke test already passed. Parallel MySQL and post-snapshot rollback remain release gates.
-- [ ] P06-04 Performance, pagination, indexes and bulk resource limits — implementation pushed; local runtime, migration and targeted browser acceptance pending.
-- [ ] P06-05 Regression and migration safety tests.
+- [x] P06-04 Performance, pagination, indexes and bulk resource limits — owner 21/21 tests (148 assertions), migration and 5/5 browser checks PASS.
+- [x] P06-05 Regression and migration safety tests — owner 80 unique tests (981 assertions) PASS; eight-project posting audit clean.
 Gate: automated tests and existing module regressions verified.
 
 ## P07 Browser and physical print acceptance (0/5)
@@ -309,3 +309,8 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Added CorrespondenceRegisterPerformanceTest (8 tests), expanded NoticeAudienceTest and NoticePrintBatchTest. Three modified JavaScript files syntax checked; PHP runtime, index migration, actual MySQL timings and newly changed browser behavior require owner verification. No claim of measured speedup or full local acceptance yet.
 - Local commands: git -c gc.auto=0 pull --ff-only origin upgrade/laravel-framework; php artisan optimize:clear; php artisan migrate --path=database/migrations/2026_12_02_210000_add_correspondence_register_indexes.php; php artisan view:cache; php artisan test --filter=CorrespondenceRegisterPerformanceTest; php artisan test --filter=NoticeAudienceTest; php artisan test --filter=NoticePrintBatchTest; php artisan test --filter=CorrespondenceAuthorizationIntegrationTest.
 - Targeted browser checks only: initial register page and page change request (Network: one page, selected page size), server filters/reset/sort/status summary, plot history scope, filtered export across pages (including print/copy popup behavior). Previous issuance, dispatch and QR workflows need not be repeated. P06-04 remains unchecked until owner evidence. Next P06-05 regression and migration safety; financial reconciliation and production gates remain unchanged.
+
+## P06-05 local acceptance (2026-12-02)
+- Owner terminal at b37f4062: migration safety 5/5 (47 assertions), phase04 integration 8/8 (45 assertions), complete correspondence regression 71/71 (487 assertions, includes preceding suites), role management 9/9 (494 assertions). Unique total 80 tests, 981 assertions. Four PHP lints and Blade cache PASS. Read-only finance posting audit across eight projects reports no invalid or imbalanced active batches.
+- Added migration preservation and rollback guards for notice identity with existing history; injected post-snapshot letter and notice batch failures on SQLite demonstrate rollback, orphan cleanup, preserved existing snapshots and retry. No new migration, table or columns. No new browser behavior; no repeat browser tests required.
+- P06-04 owner terminal at 08a28e55: 21/21 (148 assertions), migration, six PHP lints and Blade cache PASS; owner confirms all five targeted browser checks PASS. Both P06-04 and P06-05 locally accepted. P06 5/5; overall 39/45 (86.7%), phases 4/7. Actual parallel MySQL concurrency, financial reconciliation, production deployment and physical print acceptance remain open. SQLite rollback evidence does not establish MySQL failure behavior. Next P07; reconcile existing browser evidence rather than repeat accepted workflows.
