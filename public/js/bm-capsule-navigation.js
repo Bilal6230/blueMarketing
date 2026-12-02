@@ -208,7 +208,7 @@
       }
     }
     function apply() {
-      const expanded = active >= 0 && !isDashboard;
+      const expanded = active >= 0;
       body.classList.toggle('bm-capsule-expanded', expanded);
       sidebar.classList.toggle('bm-is-open', expanded);
       sidebar.setAttribute('aria-hidden', String(!expanded));
@@ -231,7 +231,7 @@
       stateLabel.textContent = pinned === active ? 'Pinned' : 'Preview';
     }
     function open(index) {
-      if (index < 0 || isDashboard) return;
+      if (index < 0) return;
       if (active === index && sidebar.classList.contains('bm-is-open')) return;
       active = index;
       apply();
@@ -370,7 +370,7 @@
         sessionStorage.removeItem(stateKey);
       }
     } else {
-      // Dashboard always stays full-width.
+      // Dashboard starts full-width; explicit tab clicks can open the sidebar.
       body.classList.remove('bm-capsule-expanded');
     }
   }
