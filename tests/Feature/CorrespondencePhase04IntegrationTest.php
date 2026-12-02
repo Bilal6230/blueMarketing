@@ -57,6 +57,48 @@ final class CorrespondencePhase04IntegrationTest extends TestCase
   $this->assertNull($row->snapshot);
   $this->assertSame([],Storage::disk('local')->allFiles('correspondence'));
  }
+ public function test_post_snapshot_letter_failure_rolls_back_and_removes_only_orphan():void
+ {
+  $id=$this->draft();
+  $existing=PrintSnapshot::save(1,$this->pdf(),$this->layout,'Existing');
+  $before=(array)DB::table('correspondence_letters')->find($id);
+  DB::unprepared("CREATE TRIGGER reject_letter_issue BEFORE UPDATE ON correspondence_letters WHEN NEW.status = 'Issued' BEGIN SELECT RAISE(ABORT, 'injected issue failure'); END");
+  $renderer=new class extends PdfRenderer {
+   public function render(string $html):string{return "%PDF-1.4\nfixture\n%%EOF";}
+  };
+  try{$response=$this->controller()->issue($id,$renderer);}
+  finally{DB::unprepared('DROP TRIGGER reject_letter_issue');}
+  $this->assertSame(503,$response->getStatusCode());
+  $this->assertSame($before,(array)DB::table('correspondence_letters')->find($id));
+  $this->assertSame($this->pdf(),PrintSnapshot::read(1,$existing));
+  $this->assertCount(2,Storage::disk('local')->allFiles('correspondence'));
+  $retry=$this->controller()->issue($id,$renderer);
+  $this->assertSame(200,$retry->getStatusCode());
+  $this->assertSame('SYS-2026-0001',$retry->getData()->serial);
+ }
+ public function test_post_snapshot_notice_batch_failure_rolls_back_all_rows():void
+ {
+  $a=$this->draft();$b=$this->draft();
+  foreach([$a,$b] as $i=>$id)DB::table('correspondence_letters')->where('id',$id)->update([
+   'status'=>'Generated','serial'=>'NTC-2026-000'.($i+1),'notice_booking_id'=>$id,'notice_data'=>'{}','events'=>'[]',
+  ]);
+  $before=DB::table('correspondence_letters')->orderBy('id')->get()->toJson();
+  $existing=PrintSnapshot::save(1,$this->pdf(),$this->layout,'Existing');
+  DB::unprepared("CREATE TRIGGER reject_second_notice BEFORE UPDATE ON correspondence_letters WHEN OLD.id = ".(int)$b." BEGIN SELECT RAISE(ABORT, 'injected batch failure'); END");
+  $renderer=new class extends PdfRenderer {
+   public function render(string $html):string{return "%PDF-1.4\nfixture\n%%EOF";}
+  };
+  $request=Request::create('/','POST',['ids'=>[$a,$b],'layout'=>$this->layout,'preview'=>false]);
+  try{$response=app(\App\Http\Controllers\CorrespondenceNoticeController::class)->printBatch($request,$renderer);}
+  finally{DB::unprepared('DROP TRIGGER reject_second_notice');}
+  $this->assertSame(503,$response->getStatusCode());
+  $this->assertSame($before,DB::table('correspondence_letters')->orderBy('id')->get()->toJson());
+  $this->assertCount(2,Storage::disk('local')->allFiles('correspondence'));
+  $this->assertSame($this->pdf(),PrintSnapshot::read(1,$existing));
+  $retry=app(\App\Http\Controllers\CorrespondenceNoticeController::class)->printBatch($request,$renderer);
+  $this->assertSame(200,$retry->getStatusCode());
+  $this->assertSame(2,$retry->getData()->count);
+ }
  public function test_snapshot_roundtrip_and_corruption_rejection():void
  {
   $id=PrintSnapshot::save(1,$this->pdf(),$this->layout,'<p>Test</p>');
