@@ -91,7 +91,7 @@ $(function(){
   try{
    const result=await $.ajax({url:root.data('variables'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify({...params(),booking_ids:[id],deadline:$('#noticeDeadline').val()||null})});
    if(token!==variableToken||version!==seq)return;
-   tbody.empty();Object.entries(result.values).forEach(([k,v])=>tbody.append($('<tr>').append($('<td>',{text:'{'+k+'}'}),$('<td>',{text:v??(k==='Notice_No'?'Reserved at issuance':'Missing / not applicable'),class:v===null?'text-muted':''}))));
+   tbody.empty();Object.entries(result.values).forEach(([k,v])=>tbody.append($('<tr>').append($('<td>',{text:'{'+k+'}'}),$('<td>',{text:v??(result.report_only?.[k]!=null?result.report_only[k]+' (report only — unverified)':k==='Notice_No'?'Reserved at issuance':'Missing / not applicable'),class:v===null?'text-muted':''}))));
   }catch(e){if(token===variableToken){tbody.empty();notify(e.responseJSON?.message||'Unable to load actual variables.');}}
  }
  $('#noticeVariables').on('click',()=>{if(busy||validating||selected.size!==1)return;$('#noticeDeadline').val('');$('#noticeVariablesModal').modal('show');loadVariables();});
