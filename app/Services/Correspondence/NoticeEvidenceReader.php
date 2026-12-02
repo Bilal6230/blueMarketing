@@ -1,0 +1,75 @@
+<?php
+namespace App\Services\Correspondence;
+use Illuminate\Support\Facades\DB;
+use App\Services\Finance\{PostingGateway,PostedVoucherLedgerGate,SourceApprovalReadiness,ExtraChargeBalance};
+use App\Models\CustomerLedger;
+use DomainException;
+final class NoticeEvidenceReader {
+ public function groups(int $project,string $today):array {
+  $groups=[];foreach((new PostingGateway())->postingLines($project,null,$today) as $line)if($line['source_kind']==='cash')$groups[$line['source_id']][$line['posting_batch_id']][]=$line;
+  return $groups;
+ }
+ public function read(int $project,object $b,string $today,int $days,array $groups):array {
+        if (DB::table('bookings')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('cancel_status','0')->where('status','active')->whereNull('deleted_at')->count() !== 1)
+            throw new DomainException('AMBIGUOUS_CURRENT_OWNER');
+        $schedule = DB::table('booking_details')->where('booking_id',$b->id)->whereNull('deleted_at')->get(['id','due_date','amount'])->map(fn($r)=>(array)$r)->all();
+        $receipts = [];
+        $links = DB::table('booking_vouchers')->where('booking_id',$b->id)->where('voucher_series','PPR')->get();
+        $ids = $links->pluck('customer_ledger_id')->filter()->all();
+        $unlinked = DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)
+            ->where('transaction_type','PPR')->where('is_active',1)
+            ->whereDate('date','<=',$today)->whereNotIn('id',$ids)->get();
+        if ($unlinked->isNotEmpty()) {
+            throw new DomainException('UNATTRIBUTED_PPR');
+        }
+        foreach ($links as $link) {
+            $r = DB::table('customer_ledger')->where('id',$link->customer_ledger_id)->first();
+            if (!$r || (int)$r->project_id !== $project || (int)$r->plot_id !== (int)$b->plot_id || (int)$r->customer_id !== (int)$b->customer_id || $r->transaction_type !== 'PPR')
+                throw new DomainException('PPR_CONTEXT_MISMATCH');
+            $batches = $groups[$r->id] ?? [];
+            $original = []; $reversal = [];
+            foreach ($batches as $batchId=>$legs) {
+                PostedVoucherLedgerGate::assertLinked($project,(int)$batchId);
+                if ($legs[0]['is_reversal']) $reversal[] = $legs;
+                else $original[] = $legs;
+            }
+            if (count($original)>1 || count($reversal)>1 || ($reversal && !$original)) throw new DomainException('PPR_POSTING_AMBIGUOUS');
+            $readiness = (new SourceApprovalReadiness())->inspect($project,'customer',(int)$r->id,'PPR');
+            $effective = substr((string)$r->date,0,10);
+            if ($original) {
+                if ($original[0][0]['voucher_series'] !== 'PPR') throw new DomainException('PPR_POSTING_SERIES_MISMATCH');
+                if (bccomp((string)$r->amount_in,'0',2)!==0) throw new DomainException('PPR_DEBIT_REVIEW_REQUIRED');
+                $effective = $original[0][0]['effective_date'];
+                $sum = '0.00';
+                foreach ($original[0] as $leg) $sum = bcadd($sum,(string)$leg['debit'],2);
+                if (bccomp($sum,(string)$r->amount_out,2)!==0) throw new DomainException('PPR_AMOUNT_MISMATCH');
+                $state = $reversal ? 'reversed' : ($readiness['eligible'] ? 'verified' : 'unresolved');
+            } elseif ((int)$r->is_active !== 1) $state = 'unresolved';
+            elseif (in_array((int)$r->payment_type,[2,3],true) && in_array((int)$r->passing_status,[2,3],true)) $state = 'rejected';
+            elseif (in_array((int)$r->payment_type,[2,3],true) && (int)$r->passing_status===0 && empty($r->bank_post_at)) $state = 'pending';
+            else $state = 'unresolved';
+            if (!in_array((int)$r->payment_type,[1,2,3],true)) $state = 'unresolved';
+            $receipts[] = ['id'=>$r->id,'amount'=>(string)$r->amount_out,'effective_date'=>$effective,'state'=>$state];
+        }
+        $charges = [];
+        $chargeLinks = DB::table('finance_extra_charge_sources')->where('booking_id',$b->id)->get();
+        if (DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('customer_id',$b->customer_id)->where('transaction_type','EC')->where('is_active',1)->whereNotIn('id',$chargeLinks->pluck('customer_ledger_id')->all())->exists())
+            throw new DomainException('UNATTRIBUTED_EC');
+        foreach ($chargeLinks as $link) {
+            $charge = CustomerLedger::findOrFail($link->customer_ledger_id);
+            if ((int)$charge->project_id!==$project || (int)$charge->plot_id!==(int)$b->plot_id || (int)$charge->customer_id!==(int)$b->customer_id)
+                throw new DomainException('EC_CONTEXT_MISMATCH');
+            if ((int)$charge->is_active!==1) throw new DomainException('EC_ARCHIVE_REVIEW_REQUIRED');
+            $balance = (new ExtraChargeBalance())->read($charge);
+            $type = DB::table('charge_types')->where('id',$link->charge_type_id)->value('name');
+            // No label guessing: explicit fine IDs supplied by administrator.
+            $fineIds = array_filter(explode(',',(string)config('correspondence.fine_type_ids','')));
+            if (!$type || !$fineIds) throw new DomainException('FINE_TYPE_MAPPING_REQUIRED');
+            $charges[]=['id'=>$charge->id,'kind'=>in_array((string)$link->charge_type_id,$fineIds,true)?'fine':'other',
+                'charged'=>bcdiv((string)$balance['charged_cents'],'100',2),'paid'=>bcdiv((string)$balance['paid_cents'],'100',2)];
+        }
+        $result=(new NoticeBalanceCalculator())->calculate((string)$b->total_price,$schedule,$receipts,$charges,$today,$days);
+
+        return $result;
+ }
+}
