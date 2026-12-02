@@ -12,6 +12,7 @@
         $isCashOnlySeries = in_array($voucherType, ['CCR','CDR'], true);
         $isBankVoucherSeries = in_array($displaySeries ?? '', ['BOR','BOP'], true);
         $supportsPassedSources = in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true);
+        $preferredCashCounterMappingId = (string) (collect($cashSettlementAccounts ?? [])->first()?->account_mapping_id ?? '');
         // Keep complex expressions outside Blade @json: its parser misreads nested parentheses.
         $passedBankSourceUrl = url('admin/finance/voucher/passed-sources');
         $passedBankDirection = in_array($displaySeries ?? '', ['CR','BOR'], true) ? 'receipt' : 'payment';
@@ -2230,6 +2231,15 @@
                         text:xhr.responseJSON?.message||'Unable to retrieve verified records.'})));
                 });
             }
+            $('#passed-bank-source-modal').on('show.bs.modal',function(){
+                $('#voucherForm .bank_group, #voucherForm .cheque-purpose-group').removeClass('bm-bank-manual-flow');
+            }).on('hidden.bs.modal',function(){
+                const method=String($('#payment_type').val()||'');
+                if(['2','3'].includes(method) && !$('#passed_source_id').val()){
+                    $('#voucherForm .bank_group').addClass('bm-bank-manual-flow');
+                    $('#voucherForm .cheque-purpose-group').toggleClass('bm-bank-manual-flow',method==='3');
+                }
+            });
             $('#payment_type').on('change.passedBankSource',function(){
                 resetPassedBankSelection();
                 if(['2','3'].includes(String($(this).val()||''))){
@@ -3191,10 +3201,13 @@
             const selector=@json($isBankVoucherSeries ? '#voucher_bank_counter_account' : '#voucher_counter_account');
             const element=document.querySelector('#voucherForm '+selector);
             if(!element || String($(element).val()||'')!=='')return;
-            const first=$(element).find('option').filter(function(){return String(this.value||'').trim()!=='' && !this.disabled;}).first();
-            if(!first.length)return;
-            if(element.tomselect)element.tomselect.setValue(String(first.val()),true);
-            else $(element).val(first.val());
+            const $options=$(element).find('option').filter(function(){return String(this.value||'').trim()!=='' && !this.disabled;});
+            if(!$options.length)return;
+            const preferred=@json($preferredCashCounterMappingId);
+            const cashCandidate=$options.filter(function(){return String(this.value)===String(preferred);}).first();
+            const $chosen=cashCandidate.length?cashCandidate:$options.first();
+            if(element.tomselect)element.tomselect.setValue(String($chosen.val()),true);
+            else $(element).val($chosen.val());
         }
         $(document).ready(function(){
             defaultCreateCounterAccount();
