@@ -168,7 +168,7 @@ final class CorrespondenceNoticeController extends Controller
         $row->notice_data=json_decode($row->notice_data,true,512,JSON_THROW_ON_ERROR);
         $row->layout=json_decode($row->layout,true,512,JSON_THROW_ON_ERROR);
         $row->body_html=\App\Services\Correspondence\TemplateContent::sanitize($row->body_html);
-        unset($row->notice_request_key,$row->verification_hash);
+        unset($row->notice_request_key,$row->verification_hash,$row->notice_data['request_uuid'],$row->notice_data['request_hash']);
         return response()->json($row)->header('Cache-Control','private, no-store');
     }
     public function updateDispatchStatus(Request $request,int $id)
