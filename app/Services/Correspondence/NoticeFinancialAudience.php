@@ -7,11 +7,12 @@ use DomainException;
 /** Read-only current-date financial audience. Unreconciled rows never become zero balances. */
 final class NoticeFinancialAudience
 {
-    public const MONEY=['sale_cents','paid_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents'];
-    public const FIELDS=['sale_cents','paid_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','oldest_unpaid_date','overdue_days','evidence_status'];
+    public const MONEY=['sale_cents','paid_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','upcoming_cents'];
+    public const FIELDS=['sale_cents','paid_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','upcoming_cents','oldest_unpaid_date','next_unpaid_date','overdue_days','block_name','evidence_status'];
 
     public static function matches(array $row,array $filters):bool
     {
+        if(($filters['mode']??'all')==='upcoming' && ($row['evidence_status']!=='Verified'||($row['upcoming_cents']??0)<=0))return false;
         if(isset($filters['min_overdue_days']) && ($row['evidence_status']!=='Verified'||($row['short_cents']??0)<=0||($row['overdue_days']??0)<(int)$filters['min_overdue_days']))return false;
         if(!empty($filters['evidence_status'])&&$row['evidence_status']!==$filters['evidence_status'])return false;
         foreach(self::MONEY as $key){
@@ -28,6 +29,8 @@ final class NoticeFinancialAudience
     {
         $audience=new NoticeAudience;
         $query=$audience->listing($project,$filters);
+        $blocks=NoticeBlockMap::read($project);
+        $general=($filters['mode']??'all')==='general';
         // Bounded computation; do not silently omit eligible recipients.
         $base=$query->limit(2001)->get();
         if($base->count()>2000)throw \Illuminate\Validation\ValidationException::withMessages(['audience'=>'Narrow the audience to at most 2,000 bookings before calculating balances.']);
@@ -35,17 +38,20 @@ final class NoticeFinancialAudience
         $bookings=DB::table('bookings')->where('project_id',$project)->whereIn('id',$base->pluck('booking_id'))->get()->keyBy('id');
         $reader=new NoticeEvidenceReader;
         $groups=[];$globalFailure=false;
-        try{$groups=$reader->groups($project,$today);}catch(\Throwable $e){report($e);$globalFailure=true;}
+        if(!$general)try{$groups=$reader->groups($project,$today);}catch(\Throwable $e){report($e);$globalFailure=true;}
         $rows=[];
         foreach($base as $item){
             $row=$audience->present($item)+array_fill_keys(self::FIELDS,null);
+            $row['block_name']=$blocks[$item->plot_id]??null;
+            if(!empty($filters['block_name'])&&$row['block_name']!==$filters['block_name'])continue;
+            if($general){$row['evidence_status']='Not required';$row['evidence_reason']=null;$rows[]=$row;continue;}
             $row['evidence_status']='Review required';
             $row['evidence_reason']='EVIDENCE_UNAVAILABLE';
             if(!$globalFailure){
                 try{
                     $booking=$bookings->get($item->booking_id);
                     if(!$booking)throw new DomainException('BOOKING_CHANGED');
-                    $result=$reader->read($project,$booking,$today,7,$groups);
+                    $result=$reader->read($project,$booking,$today,(int)($filters['upcoming_days']??7),$groups);
                     // Verify parity independently with the existing report's active PPR balance.
                     $ledger=DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)->where('transaction_type','PPR')->where('is_active',1);
                     $statement=bcsub(bcadd(bcdiv((string)$result['due_cents'],'100',2),(string)(clone $ledger)->sum('amount_in'),2),(string)(clone $ledger)->sum('amount_out'),2);
