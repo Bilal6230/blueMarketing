@@ -2,6 +2,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\Correspondence\NoticeAudience;
+use App\Services\Correspondence\NoticeFinancialAudience;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Models\Project;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -28,14 +30,23 @@ final class CorrespondenceNoticeController extends Controller
             'booking_id'=>'nullable|integer|min:1','plot_no'=>'nullable|string|max:100',
             'customer_name'=>'nullable|string|max:150','phone'=>'nullable|string|max:50',
             'plot_size'=>'nullable|string|max:30','from'=>'nullable|date_format:Y-m-d',
-            'to'=>'nullable|date_format:Y-m-d','sort'=>['nullable',Rule::in(array_keys(NoticeAudience::SORTS))],
+            'to'=>'nullable|date_format:Y-m-d','sort'=>['nullable',Rule::in(array_merge(array_keys(NoticeAudience::SORTS),NoticeFinancialAudience::FIELDS))],
             'direction'=>'nullable|in:asc,desc','page'=>'nullable|integer|min:1',
             'per_page'=>'nullable|integer|in:10,25,50,100',
+            'min_overdue_days'=>'nullable|integer|min:1|max:36500',
+            'evidence_status'=>'nullable|in:Verified,Review required',
+            'due_from'=>'nullable|date_format:Y-m-d','due_to'=>'nullable|date_format:Y-m-d',
+            ...array_fill_keys(NoticeFinancialAudience::MONEY,'nullable|regex:/^[0-9]{1,12}(\\.[0-9]{1,2})?$/D'),
         ]);
         if(!empty($filters['from'])&&!empty($filters['to'])&&$filters['from']>$filters['to'])
             throw \Illuminate\Validation\ValidationException::withMessages(['to'=>'End date must not precede start date.']);
-        $rows=$audience->listing($project,$filters)->paginate($filters['per_page']??25);
-        $rows->through(fn($row)=>$audience->present($row));
-        return response()->json($rows)->header('Cache-Control','private, no-store');
+        if(!empty($filters['due_from'])&&!empty($filters['due_to'])&&$filters['due_from']>$filters['due_to'])
+            throw \Illuminate\Validation\ValidationException::withMessages(['due_to'=>'Invalid due date range.']);
+        $today=now()->toDateString();
+        $all=(new NoticeFinancialAudience)->read($project,$filters,$today);
+        $page=(int)($filters['page']??1);$per=(int)($filters['per_page']??25);
+        $rows=new LengthAwarePaginator(array_slice($all,($page-1)*$per,$per),count($all),$per,$page);
+        $result=$rows->toArray()+['as_of'=>$today];
+        return response()->json($result)->header('Cache-Control','private, no-store');
     }
 }
