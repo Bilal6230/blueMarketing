@@ -91,7 +91,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('register', 'register')->name('correspondence.notices.register');
         Route::get('records', 'records')->name('correspondence.notices.records');
         Route::get('records/{id}', 'record')->whereNumber('id')->name('correspondence.notices.record');
-        Route::post('records/{id}/dispatch', 'dispatch')->whereNumber('id')->name('correspondence.notices.dispatch');
+        Route::post('records/{id}/dispatch', 'updateDispatchStatus')->whereNumber('id')->name('correspondence.notices.dispatch');
         Route::get('records/{id}/pdf/{snapshot}', 'recordPdf')->whereNumber('id')->name('correspondence.notices.recordPdf');
         Route::post('print-batch', 'printBatch')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
     });
