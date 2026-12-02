@@ -48,7 +48,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::get('correspondence/editor', function () {
         abort_unless(app()->environment('local', 'testing'), 404);
         return view('admin.correspondence.prototype');
-    })->middleware('permission:update setting')->name('correspondence.prototype');
+    })->middleware('permission:correspondence template view|correspondence profile view|correspondence letter print')->name('correspondence.prototype');
     Route::get('correspondence/editor/frame', function () {
         abort_unless(app()->environment('local', 'testing'), 404);
         return response(file_get_contents(base_path('tools/correspondence/phase01_editor_print.html')), 200, [
@@ -56,58 +56,58 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
             'Cache-Control' => 'no-store',
             'Content-Security-Policy' => "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
         ]);
-    })->middleware('permission:update setting')->name('correspondence.prototype.frame');
+    })->middleware('permission:correspondence template view|correspondence profile view|correspondence letter print')->name('correspondence.prototype.frame');
 
-    Route::prefix('correspondence/templates')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondenceTemplateController::class)->group(function () {
-        Route::get('/', 'index')->name('correspondence.templates.index');
-        Route::post('/', 'store')->name('correspondence.templates.store');
-        Route::post('defaults', 'defaults')->name('correspondence.templates.defaults');
-        Route::post('preview', 'preview')->name('correspondence.templates.preview');
-        Route::get('{id}', 'show')->whereNumber('id');
-        Route::put('{id}', 'update')->whereNumber('id');
-        Route::delete('{id}', 'destroy')->whereNumber('id');
+    Route::prefix('correspondence/templates')->controller(\App\Http\Controllers\CorrespondenceTemplateController::class)->group(function () {
+        Route::get('/', 'index')->middleware('permission:correspondence template view')->name('correspondence.templates.index');
+        Route::post('/', 'store')->middleware('permission:correspondence template create')->name('correspondence.templates.store');
+        Route::post('defaults', 'defaults')->middleware('permission:correspondence template create')->name('correspondence.templates.defaults');
+        Route::post('preview', 'preview')->middleware('permission:correspondence template view')->name('correspondence.templates.preview');
+        Route::get('{id}', 'show')->middleware('permission:correspondence template view')->whereNumber('id');
+        Route::put('{id}', 'update')->middleware('permission:correspondence template edit')->whereNumber('id');
+        Route::delete('{id}', 'destroy')->middleware('permission:correspondence template delete')->whereNumber('id');
     });
 
-    Route::prefix('correspondence/profiles')->middleware('permission:update setting')->controller(\App\Http\Controllers\LetterheadProfileController::class)->group(function () {
-        Route::get('/', 'index')->name('correspondence.profiles.index');
-        Route::post('/', 'store');
-        Route::put('{id}', 'update')->whereNumber('id');
-        Route::delete('{id}', 'destroy')->whereNumber('id');
+    Route::prefix('correspondence/profiles')->controller(\App\Http\Controllers\LetterheadProfileController::class)->group(function () {
+        Route::get('/', 'index')->middleware('permission:correspondence profile view')->name('correspondence.profiles.index');
+        Route::post('/', 'store')->middleware('permission:correspondence profile create');
+        Route::put('{id}', 'update')->middleware('permission:correspondence profile edit')->whereNumber('id');
+        Route::delete('{id}', 'destroy')->middleware('permission:correspondence profile delete')->whereNumber('id');
     });
     Route::get('correspondence/plot/{id}', [\App\Http\Controllers\CorrespondencePrintController::class, 'plot'])->whereNumber('id')->middleware('permission:read plot')->name('correspondence.print.plot');
-    Route::prefix('correspondence/print')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondencePrintController::class)->group(function () {
-        Route::post('preview', 'preview')->middleware('throttle:30,1')->name('correspondence.print.preview');
-        Route::post('generate', 'generate')->middleware('throttle:6,1')->name('correspondence.print.generate');
-        Route::get('snapshots', 'snapshots')->name('correspondence.print.snapshots');
-        Route::get('snapshot/{id}', 'snapshot')->name('correspondence.print.snapshot');
+    Route::prefix('correspondence/print')->controller(\App\Http\Controllers\CorrespondencePrintController::class)->group(function () {
+        Route::post('preview', 'preview')->middleware('permission:correspondence letter print')->middleware('throttle:30,1')->name('correspondence.print.preview');
+        Route::post('generate', 'generate')->middleware('permission:correspondence letter print')->middleware('throttle:6,1')->name('correspondence.print.generate');
+        Route::get('snapshots', 'snapshots')->middleware('permission:correspondence letter print')->name('correspondence.print.snapshots');
+        Route::get('snapshot/{id}', 'snapshot')->middleware('permission:correspondence letter print')->name('correspondence.print.snapshot');
     });
 
-    Route::prefix('correspondence/notices')->middleware(['permission:update setting','permission:read plot','permission:view booking report'])->controller(\App\Http\Controllers\CorrespondenceNoticeController::class)->group(function(){
-        Route::get('/', 'page')->name('correspondence.notices.page');
-        Route::get('audience', 'audience')->name('correspondence.notices.audience');
-        Route::post('selection', 'selection')->name('correspondence.notices.selection');
-        Route::post('variables', 'variables')->name('correspondence.notices.variables');
-        Route::post('compose', 'compose')->name('correspondence.notices.compose');
-        Route::get('plot/{plot}/history', 'plotHistory')->whereNumber('plot')->name('correspondence.notices.plotHistory');
-        Route::get('register', 'register')->name('correspondence.notices.register');
-        Route::get('records', 'records')->name('correspondence.notices.records');
-        Route::get('records/{id}', 'record')->whereNumber('id')->name('correspondence.notices.record');
-        Route::post('records/{id}/dispatch', 'updateDispatchStatus')->whereNumber('id')->name('correspondence.notices.dispatch');
-        Route::get('records/{id}/pdf/{snapshot}', 'recordPdf')->whereNumber('id')->name('correspondence.notices.recordPdf');
-        Route::post('print-batch', 'printBatch')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
+    Route::prefix('correspondence/notices')->middleware(['permission:read plot','permission:view booking report'])->controller(\App\Http\Controllers\CorrespondenceNoticeController::class)->group(function(){
+        Route::get('/', 'page')->middleware('permission:correspondence notice view')->name('correspondence.notices.page');
+        Route::get('audience', 'audience')->middleware('permission:correspondence notice view')->name('correspondence.notices.audience');
+        Route::post('selection', 'selection')->middleware('permission:correspondence notice generate')->name('correspondence.notices.selection');
+        Route::post('variables', 'variables')->middleware('permission:correspondence notice generate')->name('correspondence.notices.variables');
+        Route::post('compose', 'compose')->middleware('permission:correspondence notice generate')->name('correspondence.notices.compose');
+        Route::get('plot/{plot}/history', 'plotHistory')->middleware('permission:correspondence notice history')->whereNumber('plot')->name('correspondence.notices.plotHistory');
+        Route::get('register', 'register')->middleware('permission:correspondence notice view')->name('correspondence.notices.register');
+        Route::get('records', 'records')->middleware('permission:correspondence notice view|correspondence notice history')->name('correspondence.notices.records');
+        Route::get('records/{id}', 'record')->middleware('permission:correspondence notice view|correspondence notice history')->whereNumber('id')->name('correspondence.notices.record');
+        Route::post('records/{id}/dispatch', 'updateDispatchStatus')->middleware('permission:correspondence notice dispatch')->whereNumber('id')->name('correspondence.notices.dispatch');
+        Route::get('records/{id}/pdf/{snapshot}', 'recordPdf')->middleware('permission:correspondence notice print')->whereNumber('id')->name('correspondence.notices.recordPdf');
+        Route::post('print-batch', 'printBatch')->middleware('permission:correspondence notice print')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
     });
-    Route::prefix('correspondence/letters')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
-        Route::get('/', 'page')->name('correspondence.letters.page');
-        Route::get('records', 'index');
-        Route::get('categories', 'categories');
-        Route::post('categories', 'category');
-        Route::post('records', 'store');
-        Route::get('records/{id}', 'show')->whereNumber('id');
-        Route::put('records/{id}', 'update')->whereNumber('id');
-        Route::get('records/{id}/preview', 'preview')->whereNumber('id');
-        Route::post('records/{id}/issue', 'issue')->whereNumber('id')->middleware('throttle:6,1');
-        Route::post('records/{id}/status', 'status')->whereNumber('id');
-        Route::get('records/{id}/pdf', 'pdf')->whereNumber('id');
+    Route::prefix('correspondence/letters')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
+        Route::get('/', 'page')->middleware('permission:correspondence letter view')->name('correspondence.letters.page');
+        Route::get('records', 'index')->middleware('permission:correspondence letter view');
+        Route::get('categories', 'categories')->middleware('permission:correspondence letter view');
+        Route::post('categories', 'category')->middleware('permission:correspondence category manage');
+        Route::post('records', 'store')->middleware('permission:correspondence letter create');
+        Route::get('records/{id}', 'show')->middleware('permission:correspondence letter view')->whereNumber('id');
+        Route::put('records/{id}', 'update')->middleware('permission:correspondence letter edit')->whereNumber('id');
+        Route::get('records/{id}/preview', 'preview')->middleware('permission:correspondence letter view')->whereNumber('id');
+        Route::post('records/{id}/issue', 'issue')->middleware('permission:correspondence letter issue')->whereNumber('id')->middleware('throttle:6,1');
+        Route::post('records/{id}/status', 'status')->middleware('permission:correspondence letter dispatch|correspondence letter revoke')->whereNumber('id');
+        Route::get('records/{id}/pdf', 'pdf')->middleware('permission:correspondence letter print')->whereNumber('id');
     });
     // Every authenticated user may edit only their own basic profile. No
     // user-management permission, role assignment or project change involved.
