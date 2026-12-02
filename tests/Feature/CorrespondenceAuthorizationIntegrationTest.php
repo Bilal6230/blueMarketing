@@ -47,7 +47,7 @@ final class CorrespondenceAuthorizationIntegrationTest extends TestCase
         return DB::table('correspondence_letters')->insertGetId([
             'project_id'=>$project,'category'=>'Job / Appointment Letter','recipient'=>'Private fixture',
             'subject'=>'Private subject','issue_date'=>'2026-12-02','body_html'=>'<p>Private content</p>',
-            'layout'=>json_encode(PrintLayout::normalize([])),
+            'layout'=>json_encode(PrintLayout::normalize(['top'=>25,'right'=>20,'bottom'=>25,'left'=>20])),
             'status'=>$notice?'Generated':'Issued','notice_booking_id'=>$notice?10:null,
             'notice_data'=>$notice?json_encode(['variables'=>['Plot_No'=>'TEST'],'financial'=>['plot_id'=>1]]):null,
             'snapshot'=>$snapshot,'events'=>json_encode($notice&&$snapshot?[['action'=>'PDF created','details'=>['snapshot'=>$snapshot]]]:[]),
@@ -91,7 +91,7 @@ final class CorrespondenceAuthorizationIntegrationTest extends TestCase
     public function test_sample_pdf_endpoint_never_exposes_linked_official_documents():void
     {
         $this->grant('correspondence letter print');
-        $layout=PrintLayout::normalize([]);
+        $layout=PrintLayout::normalize(['top'=>25,'right'=>20,'bottom'=>25,'left'=>20]);
         $pdf="%PDF-1.4\nfixture\n%%EOF";
         $sample=PrintSnapshot::save(1,$pdf,$layout,'Sample');
         $letter=PrintSnapshot::save(1,$pdf,$layout,'Letter');
