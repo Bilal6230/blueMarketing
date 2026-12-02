@@ -45,6 +45,7 @@ final class RolePermissionCatalog
     public static function generalModule(string $name): string
     {
         $name = strtolower(trim($name));
+        if (preg_match('/^correspondence (notice|letter|template|profile|category) /', $name, $match)) return 'correspondence-'.$match[1];
         if (preg_match('/^stock (items|parties|entries|billing) (view|create|edit|delete)$/',$name,$matches)) {
             return 'stock-'.$matches[1];
         }
@@ -95,6 +96,11 @@ final class RolePermissionCatalog
     public static function generalModuleLabel(string $module): string
     {
         return match ($module) {
+            'correspondence-notice' => 'Correspondence · Notices',
+            'correspondence-letter' => 'Correspondence · Official Letters',
+            'correspondence-template' => 'Correspondence · Templates',
+            'correspondence-profile' => 'Correspondence · Letterhead Profiles',
+            'correspondence-category' => 'Correspondence · Categories',
             'stock-items' => 'Stock · Items',
             'stock-parties' => 'Stock · Parties',
             'stock-entries' => 'Stock · Entries',
