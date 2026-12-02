@@ -88,6 +88,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('selection', 'selection')->name('correspondence.notices.selection');
         Route::post('variables', 'variables')->name('correspondence.notices.variables');
         Route::post('compose', 'compose')->name('correspondence.notices.compose');
+        Route::post('print-batch', 'printBatch')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
     });
     Route::prefix('correspondence/letters')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
         Route::get('/', 'page')->name('correspondence.letters.page');
