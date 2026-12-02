@@ -163,7 +163,7 @@ final class CorrespondenceNoticeController extends Controller
         unset($row->notice_request_key,$row->verification_hash);
         return response()->json($row)->header('Cache-Control','private, no-store');
     }
-    public function dispatch(Request $request,int $id)
+    public function updateDispatchStatus(Request $request,int $id)
     {
         $project=$this->project();
         $v=$request->validate(['status'=>'required|in:Printed,Dispatched,Delivered','method'=>'nullable|in:Hand,Courier','courier'=>'nullable|string|max:100','tracking'=>'nullable|string|max:100','note'=>'nullable|string|max:500']);
