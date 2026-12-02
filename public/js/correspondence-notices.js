@@ -87,13 +87,29 @@ $(function(){
  $('#noticeClearSelection').on('click',clearSelection);
  let composeContext=null,composeBusy=false,approvedPayload=null,composeKey=null;
  const modal=$('#noticeComposeModal'),body=$('#noticeBody'),resultBox=$('#noticeComposeResult'),frame=$('#noticeComposeFrame');
- function invalidateCompose(){approvedPayload=null;$('#noticeIssue').prop('disabled',true);frame.prop('hidden',true);resultBox.empty();}
+ let previewDocs=[],previewIndex=0,generated=false;
+ function showRecipient(index){
+  previewIndex=index;const d=previewDocs[index];const picker=$('#noticePreviewRecipient');
+  picker.val(String(index));$('#noticePreviewPrev').prop('disabled',!d||index===0);$('#noticePreviewNext').prop('disabled',!d||index>=previewDocs.length-1);
+  frame.prop('hidden',!d);$('#noticeComposeEmpty').prop('hidden',!!d);
+  if(!d){frame.removeAttr('srcdoc');return;}
+  frame.attr('srcdoc','<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><style>body{font:16px/1.6 Arial;padding:24px;margin:0;overflow-wrap:anywhere}table{max-width:100%} [lang=ur]{font-family:Noto Nastaliq Urdu,Jameel Noori Nastaleeq,serif}</style>'+d.html);
+ }
+ function setDocuments(docs,issued){
+  previewDocs=docs;$('#noticePreviewTitle').text(issued?'Generated notice':'Recipient preview — not issued');
+  const picker=$('#noticePreviewRecipient').empty();docs.forEach((d,i)=>picker.append($('<option>',{value:i,text:(i+1)+' / '+docs.length+' · Booking '+d.booking_id+(d.serial?' · '+d.serial:'')})));
+  picker.prop('disabled',!docs.length);showRecipient(0);
+ }
+ $('#noticePreviewPrev').on('click',()=>showRecipient(Math.max(0,previewIndex-1)));
+ $('#noticePreviewNext').on('click',()=>showRecipient(Math.min(previewDocs.length-1,previewIndex+1)));
+ $('#noticePreviewRecipient').on('change',function(){showRecipient(Number(this.value));});
+ function invalidateCompose(){if(generated)return;approvedPayload=null;$('#noticeIssue').prop('disabled',true);setDocuments([],false);resultBox.empty();}
  function composeRequest(payload){return $.ajax({url:root.data('compose'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify(payload)});}
  function payload(){return {...composeContext,body_html:body.summernote('code'),subject:$('#noticeSubject').val(),deadline:$('#noticeIssueDeadline').val()||null,request_key:composeKey};}
- function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state);$('#noticeIssue').prop('disabled',state||!approvedPayload);body.summernote(state?'disable':'enable');}
+ function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state||generated);$('#noticeIssue').prop('disabled',state||generated||!approvedPayload);body.summernote(state||generated?'disable':'enable');}
  $('#noticeCompose').on('click',async()=>{
   if(busy||validating||!selected.size||selected.size>150)return;
-  composeContext={...params(),booking_ids:[...selected]};composeKey=crypto.randomUUID();
+  generated=false;composeContext={...params(),booking_ids:[...selected]};composeKey=crypto.randomUUID();
   if(!body.data('summernote'))body.summernote({height:240,toolbar:[['style',['style']],['font',['bold','italic','underline','clear']],['fontsize',['fontsize']],['para',['ul','ol','paragraph']],['insert',['table']],['history',['undo','redo']]],callbacks:{onChange:invalidateCompose}});
   body.summernote('code','');$('#noticeSubject,#noticeIssueDeadline').val('');$('#noticeComposeCount').text(composeContext.booking_ids.length+' recipients · '+(filters.mode==='general'?'General Circular':'Financial Notice'));
   invalidateCompose();modal.modal({backdrop:'static',keyboard:false});lockCompose(true);
@@ -117,7 +133,7 @@ $(function(){
   try{
    const response=await composeRequest({...data,issue:false});
    const docs=response.documents||[];if(!docs.length)throw Error('No documents');
-   frame.attr('srcdoc','<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><style>body{font:16px Arial;padding:16px}section{border-bottom:1px solid #ccd7e5;padding-bottom:20px;margin-bottom:20px}</style>'+docs.map(d=>'<section><p>PREVIEW — Booking '+Number(d.booking_id)+'</p>'+d.html+'</section>').join('')).prop('hidden',false);
+   setDocuments(docs,false);
    approvedPayload=data;resultBox.text(docs.length+' recipient previews validated. Review before generation.');
   }catch(e){notify(e.responseJSON?.message||'Preview failed. Check required variables.');}
   finally{lockCompose(false);}
@@ -128,12 +144,12 @@ $(function(){
   try{
    const response=await composeRequest({...data,issue:true});
    resultBox.empty().append($('<p>',{class:'text-success',text:response.records.length+' notices generated.'}));
-   response.records.forEach(r=>resultBox.append($('<div>',{text:r.serial})));
+   generated=true;setDocuments(response.records,true);
    approvedPayload=null;clearSelection();$('#noticeActualPreview').prop('disabled',true);
   }catch(e){notify(e.responseJSON?.message||'Generation failed. Retry the same request to avoid duplicates.');}
   finally{lockCompose(false);if(!approvedPayload&&!selected.size)$('#noticeActualPreview').prop('disabled',true);}
  });
- modal.on('hide.bs.modal',e=>{if(composeBusy)e.preventDefault();}).on('hidden.bs.modal',()=>{composeContext=null;invalidateCompose();});
+ modal.on('hide.bs.modal',e=>{if(composeBusy)e.preventDefault();}).on('hidden.bs.modal',()=>{composeContext=null;generated=false;invalidateCompose();});
  let variableToken=0;
  async function loadVariables(){
   const token=++variableToken, id=[...selected][0], version=seq, tbody=$('#noticeVariableRows');
