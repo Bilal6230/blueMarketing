@@ -12,6 +12,7 @@
         $isCashOnlySeries = in_array($voucherType, ['CCR','CDR'], true);
         $isBankVoucherSeries = in_array($displaySeries ?? '', ['BOR','BOP'], true);
         $supportsPassedSources = in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true);
+        $hideRedundantBankFields = $supportsPassedSources;
         $preferredCashCounterMappingId = (string) (collect($cashSettlementAccounts ?? [])->first()?->account_mapping_id ?? '');
         // Keep complex expressions outside Blade @json: its parser misreads nested parentheses.
         $passedBankSourceUrl = url('admin/finance/voucher/passed-sources');
@@ -2432,7 +2433,7 @@
                 @endif
                 $('#edit-cheque-purpose-group').toggle(type === 3);
                 $('#edit_cheque_purpose').prop('required',
-                    !@json(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true)) && type === 3);
+                    !@json($hideRedundantBankFields) && type === 3);
                 if (type === 2) {
                     $('#edit_t_number_label').text('Transaction Number');
                 } else if (type === 3) {
@@ -2950,7 +2951,7 @@
                     Swal.fire({ icon: 'warning', title: 'Validation error', text: 'Payment type is required.' });
                     return;
                 }
-                if (!@json(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
+                if (!@json($hideRedundantBankFields)
                     && (paymentType === '2' || paymentType === '3') && (!payload.t_number || !payload.bank_id || !payload.passing_date)) {
                     Swal.fire({
                         icon: 'warning',
@@ -2959,7 +2960,7 @@
                     });
                     return;
                 }
-                if (!@json(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
+                if (!@json($hideRedundantBankFields)
                     && paymentType === '3' && !String(payload.cheque_purpose || '').trim()) {
                     shakeVoucherField($('#edit_cheque_purpose')); playVoucherErrorTone();
                     Swal.fire({ icon: 'warning', title: 'Validation error', text: 'Cheque purpose is required.' });
