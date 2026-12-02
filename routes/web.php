@@ -82,7 +82,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('snapshot/{id}', 'snapshot')->middleware('permission:correspondence letter print')->name('correspondence.print.snapshot');
     });
 
-    Route::prefix('correspondence/notices')->middleware(['permission:read plot','permission:view booking report'])->controller(\App\Http\Controllers\CorrespondenceNoticeController::class)->group(function(){
+    Route::prefix('correspondence/notices')->middleware(['permission:read plot','permission:view booking report','permission:correspondence notice view'])->controller(\App\Http\Controllers\CorrespondenceNoticeController::class)->group(function(){
         Route::get('/', 'page')->middleware('permission:correspondence notice view')->name('correspondence.notices.page');
         Route::get('audience', 'audience')->middleware('permission:correspondence notice view')->name('correspondence.notices.audience');
         Route::post('selection', 'selection')->middleware('permission:correspondence notice generate')->name('correspondence.notices.selection');
@@ -96,7 +96,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('records/{id}/pdf/{snapshot}', 'recordPdf')->middleware('permission:correspondence notice print')->whereNumber('id')->name('correspondence.notices.recordPdf');
         Route::post('print-batch', 'printBatch')->middleware('permission:correspondence notice print')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
     });
-    Route::prefix('correspondence/letters')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
+    Route::prefix('correspondence/letters')->middleware('permission:correspondence letter view')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
         Route::get('/', 'page')->middleware('permission:correspondence letter view')->name('correspondence.letters.page');
         Route::get('records', 'index')->middleware('permission:correspondence letter view');
         Route::get('categories', 'categories')->middleware('permission:correspondence letter view');
