@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 24/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 25/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -43,7 +43,7 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (7/9 local functional acceptance; P05-08 implemented)
+## P05 Automatic Notice and Circular (8/9 local functional acceptance; P05-09 implemented)
 - [x] P05-01 Routes/menu, project-scoped sold audience and modern UI — owner browser acceptance and 3/3 tests, 15 assertions.
 - [x] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests — owner browser PASS and 3/3 tests (20 assertions), 20/20 fixtures; actual legacy ledger reconciliation remains P01-02 and financial issuance gate.
 - [x] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold — owner browser PASS and 2/2 tests (12 assertions); actual block mapping remains configuration gate.
@@ -51,8 +51,8 @@ Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 - [x] P05-05 All customer/plot/financial tags, due date and missing-data handling — owner confirmed preview and due date; report-only values remain unverified; reconciliation remains P01-02.
 - [x] P05-06 Template, preview, atomic numbering, idempotent bulk issue and snapshot — owner demonstrated single and 3-recipient generation, NTC-2026-0005–0008; UI refinement through adce74a8 owner approved; reduced modal height requested and implemented. Dedicated replay/concurrency integration tests remain open.
 - [x] P05-07 Bulk PDF, print profile, optional plot QR and failure reporting — owner reports browser PASS; 3/3 tests (19 assertions), combined three-page PDF and QR visible; actual QR destination scan not independently evidenced.
-- [ ] P05-08 Dashboard, Generated/Printed/Dispatched/Delivered, courier and audit — implemented through 0512b0d1; runtime/browser acceptance pending.
-- [ ] P05-09 Plot history, exact view/reprint, workflow and ledger tests.
+- [x] P05-08 Dashboard, Generated/Printed/Dispatched/Delivered, courier and audit — owner reports browser PASS; NoticeDispatchTest 5/5 (28 assertions), 11 routes, prior print and letter integration suites PASS.
+- [ ] P05-09 Plot history, exact view/reprint, workflow and ledger tests — implementation through f09c604b; runtime/browser acceptance and financial reconciliation pending.
 Gate: reconciled figures, correct audience, bulk issue and history.
 
 ## P06 Permissions, integrity and integration (0/5)
@@ -266,3 +266,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P05 batch 14 — dispatch controller compatibility
 - Owner terminal: NoticeDispatchTest 4/4 (23 assertions), NoticePrintBatchTest 3/3 (19), CorrespondencePhase04IntegrationTest 6/6 (29); Blade cache and syntax checks passed. Route listing exposed inherited Controller::dispatch($job) signature collision, so P05-08 remains awaiting runtime/browser acceptance.
 - Renamed notice controller action to updateDispatchStatus and updated route binding without changing URL/name or payload. Added regression test loading controller and asserting route action. No migration or data changes. New regression execution and route listing pending owner verification.
+
+## P05 batch 15 — plot notice history and historical reprint
+- Owner confirms P05-08 browser PASS; screenshots show register, column filter, details, status modal, saved individual PDF link. Terminal NoticeDispatchTest 5/5 (28 assertions), all 11 routes, earlier NoticePrintBatchTest 3/3 (19) and phase04 integration 6/6 (29). Full delivery transition browser evidence relies on owner's acceptance.
+- P05-09 adds Notice History entry in existing Plot Booking History, opening a plot-scoped reuse of the modern notice register. Server filters by immutable saved plot ID in notice_data.financial, not display name or current booking, preserving historical notices across owners. Current project and non-deleted plot required; existing correspondence permissions/local environment gate retained. Scoped summaries, filters, pagination and audit/detail actions reused. Reprint saved PDF opens first individual snapshot without rendering or modifying history; separate Create new PDF action remains available. Combined PDFs remain explicitly labelled in audit history. Pre-link PDFs require creation of a new individual snapshot; no automatic association. Added NoticePlotHistoryTest for same-name plots, historical bookings, cross-project/missing/archived plots, preserved snapshot bytes/content/financial values and route binding. JS syntax checked; PHP/browser tests pending. No new tables, migrations or finance writes. Full financial reconciliation, block mapping, dedicated generation concurrency, production gates and P04 formal checklist reconciliation remain outstanding; do not declare production readiness or P05 fully accepted yet.
