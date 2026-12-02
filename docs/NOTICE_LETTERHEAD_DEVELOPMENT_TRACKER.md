@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 36/45 locally accepted tasks, 3/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 37/45 locally accepted tasks, 3/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -55,10 +55,10 @@ Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 - [x] P05-09 Plot history, exact view/reprint — owner browser PASS and 4/4 tests (21 assertions) after fixture correction; financial reconciliation remains separate release gate.
 Gate: reconciled figures, correct audience, bulk issue and history.
 
-## P06 Permissions, integrity and integration (2/5)
+## P06 Permissions, integrity and integration (3/5)
 - [x] P06-01 Granular permissions and role editor integration — owner confirms permissions save correctly; migration and 3/3 permission contract tests (73 assertions), 9/9 role regression tests (494 assertions) PASS.
 - [x] P06-02 Project isolation and direct endpoint authorization — owner runtime PASS 5/5 (54 assertions) at 5facf221; scoped acceptance of tested authorization scenarios.
-- [ ] P06-03 Concurrency, idempotency, immutable history and privacy tests — implementation batch pushed; runtime and parallel MySQL verification pending.
+- [x] P06-03 Concurrency, idempotency, immutable history and privacy tests — 28/28 automated tests (183 assertions) PASS; owner confirms previous issuance browser smoke test already passed. Parallel MySQL and post-snapshot rollback remain release gates.
 - [ ] P06-04 Performance, pagination, indexes and bulk resource limits.
 - [ ] P06-05 Regression and migration safety tests.
 Gate: automated tests and existing module regressions verified.
@@ -295,3 +295,6 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P04 formal acceptance reconciliation (2026-12-02)
 - Owner explicitly confirms all eight P04 milestones were previously completed. Recorded local functional acceptance (8/8), supported by P04 batches 03–05 browser and terminal evidence and subsequent P06 authorization/integrity tests. No repeat browser testing required for previously accepted workflows.
 - Overall locally accepted tasks: 36/45 (80%); phases: 3/7. P06-03 remains pending its new simultaneous issuance smoke check. Existing parallel MySQL, post-snapshot rollback, financial reconciliation, physical print and production deployment gates remain open. This is a documentation correction, not new implementation or independent execution of tests.
+
+## P06-03 local acceptance reconciliation (2026-12-02)
+- Owner confirms the previously requested issuance browser smoke test has already passed; no additional browser test required for local acceptance. Prior P04 evidence covers two-window letter issuance, not independently verified mixed Notice/Letter concurrency. P06-03 local acceptance relies on owner confirmation and 28/28 automated tests (183 assertions) at 7615c3c4. Actual concurrent MySQL mixed-document issuance and post-snapshot rollback remain release gates. Overall 37/45 locally accepted; P06 3/5. Next P06-04. No application or database changes.
