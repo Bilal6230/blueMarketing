@@ -87,6 +87,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('audience', 'audience')->name('correspondence.notices.audience');
         Route::post('selection', 'selection')->name('correspondence.notices.selection');
         Route::post('variables', 'variables')->name('correspondence.notices.variables');
+        Route::post('compose', 'compose')->name('correspondence.notices.compose');
     });
     Route::prefix('correspondence/letters')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
         Route::get('/', 'page')->name('correspondence.letters.page');
