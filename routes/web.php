@@ -82,6 +82,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('snapshot/{id}', 'snapshot')->name('correspondence.print.snapshot');
     });
 
+    Route::prefix('correspondence/notices')->middleware(['permission:update setting','permission:read plot','permission:view booking report'])->controller(\App\Http\Controllers\CorrespondenceNoticeController::class)->group(function(){
+        Route::get('/', 'page')->name('correspondence.notices.page');
+        Route::get('audience', 'audience')->name('correspondence.notices.audience');
+    });
     Route::prefix('correspondence/letters')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
         Route::get('/', 'page')->name('correspondence.letters.page');
         Route::get('records', 'index');
