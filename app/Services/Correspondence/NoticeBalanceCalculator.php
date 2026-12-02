@@ -58,6 +58,7 @@ final class NoticeBalanceCalculator
         $credit = $paid;
         $oldest = null;
         $next = null;
+        $nextDue = null;
         $seen = [];
         foreach ($schedule as $row) {
             if (isset($seen[$row['id']])) throw new DomainException('NOTICE_DUPLICATE_INSTALLMENT');
@@ -68,6 +69,7 @@ final class NoticeBalanceCalculator
             $allocated = min($credit, $amount);
             $credit -= $allocated;
             $remaining = $amount - $allocated;
+            if ($date > $asOf && $remaining > 0 && $nextDue === null) $nextDue = $date;
             if ($date <= $asOf) {
                 $due += $amount;
                 $short += $remaining;
@@ -94,7 +96,7 @@ final class NoticeBalanceCalculator
             'sale_cents'=>$total, 'paid_cents'=>$paid, 'pending_cents'=>$pending,
             'due_cents'=>$due, 'short_cents'=>$short,
             'remaining_cents'=>max(0,$total-$paid), 'advance_cents'=>max(0,$paid-$total),
-            'upcoming_cents'=>$upcoming, 'next_unpaid_date'=>$next?->format('Y-m-d'), 'oldest_unpaid_date'=>$oldest?->format('Y-m-d'),
+            'next_due_date'=>$nextDue?->format('Y-m-d'), 'upcoming_cents'=>$upcoming, 'next_unpaid_date'=>$next?->format('Y-m-d'), 'oldest_unpaid_date'=>$oldest?->format('Y-m-d'),
             'overdue_days'=>$oldest ? (int) $oldest->diff($asOf)->days : 0,
             'fine_cents'=>$fine, 'fine_paid_cents'=>$finePaid,
             'fine_outstanding_cents'=>$fine-$finePaid,
