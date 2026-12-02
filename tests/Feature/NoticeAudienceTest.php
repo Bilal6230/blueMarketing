@@ -26,7 +26,7 @@ final class NoticeAudienceTest extends TestCase
             $t->string('status');$t->string('cancel_status');$t->date('booking_date');$t->softDeletes();
         });
     }
-    private function seed(int $id,array $booking=[],array $plot=[],array $customer=[]):void
+    private function seedAudienceFixture(int $id,array $booking=[],array $plot=[],array $customer=[]):void
     {
         DB::table('plots')->insert($plot+['id'=>$id,'project_id'=>1,'name'=>'A-'.$id,'size'=>5,'unit'=>2,'sold'=>1,'is_active'=>1]);
         DB::table('leads')->insert($customer+['id'=>$id,'project_id'=>1,'first_name'=>'Test','last_name'=>'Customer '.$id,'mobile_number'=>'03000000000','is_active'=>1]);
@@ -34,31 +34,31 @@ final class NoticeAudienceTest extends TestCase
     }
     public function test_audience_excludes_unsold_cancelled_archived_inactive_and_foreign_records():void
     {
-        $this->seed(1);
-        $this->seed(2,[],['sold'=>0]);
-        $this->seed(3,['cancel_status'=>'1']);
-        $this->seed(4,['deleted_at'=>now()]);
-        $this->seed(5,[],['deleted_at'=>now()]);
-        $this->seed(6,[],[],['is_active'=>0]);
-        $this->seed(7,['project_id'=>2],['project_id'=>2],['project_id'=>2]);
-        $this->seed(8,[],['project_id'=>2]);
-        $this->seed(9,[],[],['project_id'=>2]);
-        $this->seed(10,['status'=>'inactive']);
-        $this->seed(11,[],['is_active'=>0]);
-        $this->seed(12,[],[],['deleted_at'=>now()]);
+        $this->seedAudienceFixture(1);
+        $this->seedAudienceFixture(2,[],['sold'=>0]);
+        $this->seedAudienceFixture(3,['cancel_status'=>'1']);
+        $this->seedAudienceFixture(4,['deleted_at'=>now()]);
+        $this->seedAudienceFixture(5,[],['deleted_at'=>now()]);
+        $this->seedAudienceFixture(6,[],[],['is_active'=>0]);
+        $this->seedAudienceFixture(7,['project_id'=>2],['project_id'=>2],['project_id'=>2]);
+        $this->seedAudienceFixture(8,[],['project_id'=>2]);
+        $this->seedAudienceFixture(9,[],[],['project_id'=>2]);
+        $this->seedAudienceFixture(10,['status'=>'inactive']);
+        $this->seedAudienceFixture(11,[],['is_active'=>0]);
+        $this->seedAudienceFixture(12,[],[],['deleted_at'=>now()]);
         $this->assertSame([1],(new NoticeAudience)->listing(1,[])->pluck('booking_id')->all());
         $this->assertSame([7],(new NoticeAudience)->listing(2,[])->pluck('booking_id')->all());
     }
     public function test_ambiguous_current_booking_is_excluded():void
     {
-        $this->seed(1);
+        $this->seedAudienceFixture(1);
         DB::table('bookings')->insert(['id'=>2,'project_id'=>1,'plot_id'=>1,'customer_id'=>1,'status'=>'active','cancel_status'=>'0','booking_date'=>'2026-12-01']);
         $this->assertSame(0,(new NoticeAudience)->listing(1,[])->count());
     }
     public function test_column_filters_sort_and_presentation():void
     {
-        $this->seed(1,[],[],['first_name'=>'Ali','last_name'=>'Khan','mobile_number'=>null,'phone_number'=>'12345']);
-        $this->seed(2,['booking_date'=>'2026-12-02']);
+        $this->seedAudienceFixture(1,[],[],['first_name'=>'Ali','last_name'=>'Khan','mobile_number'=>null,'phone_number'=>'12345']);
+        $this->seedAudienceFixture(2,['booking_date'=>'2026-12-02']);
         $service=new NoticeAudience;
         $row=$service->listing(1,['customer_name'=>'Ali Khan','phone'=>'123','from'=>'2026-12-01','to'=>'2026-12-01'])->first();
         $this->assertNotNull($row);
