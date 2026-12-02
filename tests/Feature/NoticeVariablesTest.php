@@ -21,12 +21,13 @@ final class NoticeVariablesTest extends TestCase
         $this->assertSame('123.45',$v['Total_Fine']);
         $this->assertSame('2026-12-15',$v['Due_Date']);
     }
-    public function test_general_and_unverified_balances_remain_unavailable():void
+    public function test_verified_general_preview_and_unverified_balances():void
     {
         $row=['evidence_status'=>'Verified','paid_cents'=>0];
         $lead=['mobile_number'=>' ','phone_number'=>'123','office_address'=>'Office'];
         $v=NoticeVariables::values($row,$lead,'general','2026-12-02');
-        foreach(NoticeVariables::FINANCIAL as $tag)$this->assertNull($v[$tag]);
+        $this->assertSame('0.00',$v['Paid_Amount']);
+        foreach(['Total_Amount','Short_Amount','Total_Fine'] as $tag)$this->assertNull($v[$tag]);
         $this->assertSame('123',$v['Phone_No']);
         $this->assertSame('Office',$v['Address']);
         $this->assertNull($v['Block_Name']);
@@ -34,6 +35,14 @@ final class NoticeVariablesTest extends TestCase
         $this->assertSame('0.00',NoticeVariables::values($row,$lead,'all','2026-12-02')['Paid_Amount']);
         $row['evidence_status']='Review required';
         $this->assertNull(NoticeVariables::values($row,$lead,'all','2026-12-02')['Paid_Amount']);
+    }
+    public function test_due_date_defaults_to_oldest_unpaid_then_next_due():void
+    {
+        $row=['evidence_status'=>'Verified','oldest_unpaid_date'=>'2026-11-05','next_due_date'=>'2026-12-05'];
+        $this->assertSame('2026-11-05',NoticeVariables::values($row,[],'all','2026-12-02')['Due_Date']);
+        $this->assertSame('2026-12-15',NoticeVariables::values($row,[],'all','2026-12-02','2026-12-15')['Due_Date']);
+        unset($row['oldest_unpaid_date']);
+        $this->assertSame('2026-12-05',NoticeVariables::values($row,[],'all','2026-12-02')['Due_Date']);
     }
     public function test_render_escapes_recipient_values_and_marks_preview():void
     {
