@@ -37,10 +37,10 @@ final class SixVoucherUnifiedPaymentLayoutTest extends TestCase
         foreach ([
             "prop('disabled',!current)",
             "if(changed && current!==previous)",
-            "$amount.val('').trigger('input')",
+            '$amount.val(\'\').trigger(\'input\')',
             "$('#voucher_amount_words').val('')",
             "$('#edit_amount_words').val('')",
-            "setValue(String($chosen.val()),true)",
+            'setValue(String($chosen.val()),true)',
         ] as $fragment) {
             self::assertStringContainsString($fragment, $view);
         }
