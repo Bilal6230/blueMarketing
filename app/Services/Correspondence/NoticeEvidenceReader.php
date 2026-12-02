@@ -17,17 +17,24 @@ final class NoticeEvidenceReader {
         $receipts = [];
         $links = DB::table('booking_vouchers')->where('booking_id',$b->id)->where('voucher_series','PPR')->get();
         $ids = $links->pluck('customer_ledger_id')->filter()->all();
-        $unlinked = DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)
-            ->where('transaction_type','PPR')->where('is_active',1)
-            ->whereDate('date','<=',$today)->whereNotIn('id',$ids)->get();
-        if ($unlinked->isNotEmpty()) {
-            throw new DomainException('UNATTRIBUTED_PPR');
+        if(count($ids)!==count(array_unique($ids)))throw new DomainException('PPR_DUPLICATE_LINK');
+        foreach($links as $link){
+            if ((int)$link->project_id!==$project || (int)$link->plot_id!==(int)$b->plot_id || !$link->customer_ledger_id)throw new DomainException('PPR_LINK_CONTEXT_MISMATCH');
         }
-        foreach ($links as $link) {
-            if ((int)$link->project_id!==$project || (int)$link->plot_id!==(int)$b->plot_id) throw new DomainException('PPR_LINK_CONTEXT_MISMATCH');
-            $r = DB::table('customer_ledger')->where('id',$link->customer_ledger_id)->first();
-            if (!$r || (int)$r->project_id !== $project || (int)$r->plot_id !== (int)$b->plot_id || (int)$r->customer_id !== (int)$b->customer_id || $r->transaction_type !== 'PPR')
-                throw new DomainException('PPR_CONTEXT_MISMATCH');
+        $sources=DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)
+            ->where('transaction_type','PPR')->where(function($q)use($ids,$today){
+                $q->whereIn('id',$ids)->orWhere(fn($x)=>$x->where('is_active',1)->whereDate('date','<=',$today));
+            })->get();
+        if(array_diff($ids,$sources->pluck('id')->all()))throw new DomainException('PPR_CONTEXT_MISMATCH');
+        foreach ($sources as $r) {
+            if((int)$r->customer_id!==(int)$b->customer_id)throw new DomainException('PPR_CONTEXT_MISMATCH');
+            if(substr((string)$r->date,0,10)>$today)continue;
+            if(!in_array($r->id,$ids)){
+                // Legacy attribution is safe only when no other booking of this customer/plot exists.
+                if(DB::table('bookings')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('customer_id',$b->customer_id)->count()!==1
+                    ||DB::table('booking_vouchers')->where('customer_ledger_id',$r->id)->where('booking_id','<>',$b->id)->exists())
+                    throw new DomainException('UNATTRIBUTED_PPR');
+            }
             $batches = $groups[$r->id] ?? [];
             $original = []; $reversal = [];
             foreach ($batches as $batchId=>$legs) {
@@ -49,7 +56,11 @@ final class NoticeEvidenceReader {
             } elseif ((int)$r->is_active !== 1) $state = 'unresolved';
             elseif (in_array((int)$r->payment_type,[2,3],true) && in_array((int)$r->passing_status,[2,3],true)) $state = 'rejected';
             elseif (in_array((int)$r->payment_type,[2,3],true) && (int)$r->passing_status===0 && empty($r->bank_post_at)) $state = 'pending';
-            else $state = 'unresolved';
+            else {
+                $state=LegacyNoticeReceipt::state($r,$today);
+                if($state==='verified' && in_array((int)$r->payment_type,[2,3],true))
+                    $effective=max($effective,substr((string)$r->bank_post_at,0,10));
+            }
             if (!in_array((int)$r->payment_type,[1,2,3],true)) $state = 'unresolved';
             $receipts[] = ['id'=>$r->id,'amount'=>(string)$r->amount_out,'effective_date'=>$effective,'state'=>$state];
         }
