@@ -70,7 +70,19 @@ final class CorrespondenceNoticeController extends Controller
             if(isset($financial[0]))$row=$financial[0];
         }
         $values=(new \App\Services\Correspondence\NoticeVariables)->read($project,$row,$mode,$today,$input['deadline']??null);
-        return response()->json(['values'=>$values,'evidence_status'=>$row['evidence_status'],'evidence_reason'=>$row['evidence_reason']??null,'missing'=>array_keys(array_filter($values,fn($v)=>$v===null))])->header('Cache-Control','private, no-store');
+        // Report-only comparison: never pass these values to issuance or verified selection.
+        $comparison=null;
+        if($row['evidence_status']!=='Verified'){
+            $booking=\Illuminate\Support\Facades\DB::table('bookings')->where('project_id',$project)->where('id',$row['booking_id'])->first();
+            $ledger=\Illuminate\Support\Facades\DB::table('customer_ledger')->where('project_id',$project)->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','<=',$today);
+            $paid=bcsub((string)(clone $ledger)->sum('amount_out'),(string)(clone $ledger)->sum('amount_in'),2);
+            $schedule=\Illuminate\Support\Facades\DB::table('booking_details')->where('booking_id',$booking->id)->whereNull('deleted_at');
+            $due=(string)(clone $schedule)->whereDate('due_date','<=',$today)->sum('amount');
+            $next=(clone $schedule)->whereDate('due_date','>',$today)->orderBy('due_date')->value('due_date');
+            $fmt=fn($v)=>number_format((float)$v,2,'.',',');
+            $comparison=['Total_Amount'=>$fmt($booking->total_price),'Paid_Amount'=>$fmt($paid),'Short_Amount'=>$fmt(max(0,(float)bcsub($due,$paid,2))),'Due_Date'=>$input['deadline']??($next?substr((string)$next,0,10):null)];
+        }
+        return response()->json(['report_only'=>$comparison,'values'=>$values,'evidence_status'=>$row['evidence_status'],'evidence_reason'=>$row['evidence_reason']??null,'missing'=>array_keys(array_filter($values,fn($v)=>$v===null))])->header('Cache-Control','private, no-store');
     }
     public function audience(Request $request,NoticeAudience $audience)
     {
