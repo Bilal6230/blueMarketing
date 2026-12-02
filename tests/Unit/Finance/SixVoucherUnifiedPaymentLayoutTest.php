@@ -59,4 +59,21 @@ final class SixVoucherUnifiedPaymentLayoutTest extends TestCase
         self::assertStringContainsString('lockForUpdate()', $claim);
         self::assertStringContainsString('Selected bank source has not passed verified management.', $claim);
     }
+    public function test_actual_daily_voucher_revision_editor_matches_add_layout_for_all_six_series(): void
+    {
+        $revision = (string) file_get_contents(__DIR__.'/../../../resources/views/admin/finance/voucher/rejected_cash_revision.blade.php');
+        self::assertStringContainsString("['CR','DR','BOR','BOP','CCR','CDR']", $revision);
+        self::assertStringContainsString('#cash-revision-form>.fields>.form-group:has(#cr-revise-payment-type){order:7!important}', $revision);
+        self::assertStringContainsString('#cash-revision-form>.fields>.form-group:has(#cr-revise-amount){order:8!important}', $revision);
+        self::assertStringContainsString('#cash-revision-form>.fields>.cr-revise-words-field{', $revision);
+        self::assertStringContainsString('grid-column:1/-1!important', $revision);
+        self::assertStringContainsString('#cash-revision-form>.fields>.cr-revise-words-field label{display:none!important}', $revision);
+        self::assertStringContainsString('background:#000!important;color:#fff!important;', $revision);
+        self::assertStringContainsString('#cash-revision-form>.fields>.form-group:has(#cr-revise-payment-type){display:none!important}', $revision);
+        self::assertStringContainsString('#cash-revision-form>.fields>.form-group:has(#cr-revise-amount){order:7!important}', $revision);
+        self::assertStringContainsString('#cash-revision-form>.form-group:has(#cr-revise-description){grid-column:1/-1!important;order:11!important}', $revision);
+        self::assertStringContainsString('name="amount"', $revision);
+        self::assertStringContainsString('id="cash-revision-save"', $revision);
+    }
+
 }
