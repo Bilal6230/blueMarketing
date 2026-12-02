@@ -3231,6 +3231,7 @@
                 $amount.prop('disabled',!current).attr('aria-disabled',current?'false':'true');
             }
             $method.on('change.bmAmountGate',function(){updateAmountAvailability(true);});
+            window.bmRefreshVoucherAmountGate=function(){updateAmountAvailability(false);};
             updateAmountAvailability(false);
         })();
         @endif
@@ -3679,6 +3680,10 @@
                 $(`.voucher-tab[data-tab="${tabNo}"]`).addClass('active');
 
                 loadFormForTab(tabNo);
+                @if(in_array($displaySeries ?? '', ['CR','DR','CCR','CDR','BOR','BOP'],true))
+                defaultCreateCounterAccount();
+                @endif
+                if(typeof window.bmRefreshVoucherAmountGate==='function')window.bmRefreshVoucherAmountGate();
                 persist();
             }
 
@@ -3687,6 +3692,10 @@
             initTomSelects(); // 1) have TomSelect instances ready
             rebuildTabsUI(); // 2) render the tab buttons
             loadFormForTab(currentTab); // 3) restore snapshot into widgets (no extra reset)
+            @if(in_array($displaySeries ?? '', ['CR','DR','CCR','CDR','BOR','BOP'],true))
+            defaultCreateCounterAccount();
+            @endif
+            if(typeof window.bmRefreshVoucherAmountGate==='function')window.bmRefreshVoucherAmountGate();
             const restoredVoucherNumber = parseVoucherNumber($('#voucher_number').val());
             if (restoredVoucherNumber === null) {
                 setVoucherNumber(INITIAL_VOUCHER_NUMBER,INITIAL_DISPLAY_VOUCHER_NUMBER);
