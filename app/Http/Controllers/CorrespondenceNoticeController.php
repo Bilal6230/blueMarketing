@@ -104,7 +104,7 @@ final class CorrespondenceNoticeController extends Controller
                 $existing=$db::table('correspondence_letters')->where('project_id',$project)->whereIn('notice_request_key',$keys)->get();
                 if($existing->isNotEmpty()){
                     abort_unless($existing->count()===count($ids)&&$existing->every(fn($r)=> (json_decode($r->notice_data,true)['request_hash']??null)===$hash),409,'Request key conflict.');
-                    return response()->json(['records'=>$existing->map(fn($r)=>['id'=>$r->id,'serial'=>$r->serial])->values(),'replayed'=>true]);
+                    return response()->json(['records'=>$existing->map(fn($r)=>['id'=>$r->id,'serial'=>$r->serial,'booking_id'=>$r->notice_booking_id,'html'=>$r->body_html])->values(),'replayed'=>true])->header('Cache-Control','private, no-store');
                 }
             }
             $rows=\App\Services\Correspondence\NoticeRecipientSelection::validate((new NoticeFinancialAudience)->read($project,$filters,$today),$ids,$mode);
@@ -134,9 +134,9 @@ final class CorrespondenceNoticeController extends Controller
                     'events'=>json_encode([['action'=>'Generated','user_id'=>auth()->id(),'created_at'=>now()->toDateTimeString()]],JSON_THROW_ON_ERROR),
                     'created_by'=>auth()->id(),'updated_by'=>auth()->id(),'created_at'=>now(),'updated_at'=>now()
                 ]);
-                $records[]=['id'=>$id,'serial'=>$d['serial']];
+                $records[]=['id'=>$id,'serial'=>$d['serial'],'booking_id'=>$row['booking_id'],'html'=>$d['html']];
             }
-            return response()->json(['records'=>$records,'replayed'=>false],201);
+            return response()->json(['records'=>$records,'replayed'=>false],201)->header('Cache-Control','private, no-store');
         });
     }
     public function audience(Request $request,NoticeAudience $audience)
