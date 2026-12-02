@@ -317,7 +317,40 @@
             color: #ffffff !important;
             border: 1px solid {{ $pagination_color }} !important;
         }
-    </style>
+    
+        /* Unified six-series Add/Edit: payment choice, amount, words. */
+        #voucherForm .voucher-amount-words-layout > .voucher-amount-words,
+        body.daily-voucher-embedded #voucherForm > .row > .col-10 > .voucher-amount-words-layout > .voucher-amount-words {
+            grid-column:1 / -1!important;order:10!important
+        }
+        #voucherForm .voucher-amount-words-layout > .voucher-amount-words label,
+        #edit-voucher-form .voucher-edit-words-field label{display:none!important}
+        #voucherForm #voucher_amount_words,
+        #edit-voucher-form #edit_amount_words,
+        #voucherForm #voucher_amount_words:disabled,
+        #edit-voucher-form #edit_amount_words:disabled{
+            background:#000!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+            opacity:1!important;font-size:16px!important;font-weight:750!important;
+            border:1px solid #000!important;min-height:38px!important
+        }
+        #voucherForm #voucher_amount_words::placeholder,
+        #edit-voucher-form #edit_amount_words::placeholder{color:#cbd5e1!important;-webkit-text-fill-color:#cbd5e1!important}
+        @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
+        #voucherForm .voucher-amount-words-layout > .voucher-payment-type-field{
+            order:7!important;grid-column:span 1!important
+        }
+        #voucherForm .voucher-amount-words-layout > .voucher-amount-field{
+            order:8!important;grid-column:span 1!important
+        }
+        #voucherForm .voucher-amount-words-layout > .bank_group,
+        #voucherForm .voucher-amount-words-layout > .cheque-purpose-group{
+            display:none!important
+        }
+        @endif
+        @if(in_array($displaySeries ?? '', ['CCR','CDR'],true))
+        #voucherForm .voucher-amount-words-layout > .voucher-amount-words{order:8!important}
+        @endif
+</style>
 
 
     <div class="content-wrapper">
@@ -4229,6 +4262,21 @@
       }
       @endif
 
+      /* Edit: same single payment/amount row and full-width words. */
+      #edit-voucher-form .voucher-edit-words-field{
+          order:10!important;grid-column:1 / -1!important;width:100%!important;max-width:none!important
+      }
+      #edit-voucher-form .voucher-edit-words-field .voucher-words-output{
+          background:#000!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:16px!important;font-weight:750!important
+      }
+      @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
+      #edit-voucher-form > .customer-detail > :has(#edit_payment_type){order:7!important}
+      #edit-voucher-form > .row > .col-sm-12 > .row > :has(#edit_amount){order:8!important}
+      #edit-voucher-form .customer-detail > :has(#edit_t_number),
+      #edit-voucher-form .customer-detail > :has(#edit_bank_id),
+      #edit-voucher-form .customer-detail > :has(#edit_passing_date),
+      #edit-voucher-form .customer-detail > #edit-cheque-purpose-group{display:none!important}
+      @endif
       @media(max-width:760px){#edit-voucher-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:530px){#edit-voucher-form{grid-template-columns:minmax(0,1fr)}}
     </style>
