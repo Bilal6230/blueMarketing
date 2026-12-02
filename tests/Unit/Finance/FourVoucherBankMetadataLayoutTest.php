@@ -27,6 +27,14 @@ final class FourVoucherBankMetadataLayoutTest extends TestCase
         self::assertStringContainsString('!@json(in_array($displaySeries', $view);
     }
 
+    public function test_blade_json_directives_use_precomputed_flags_without_nested_function_calls(): void
+    {
+        $view = (string) file_get_contents(__DIR__.'/../../../resources/views/admin/finance/voucher/cash_voucher.blade.php');
+        self::assertStringContainsString('$hideRedundantBankFields = $supportsPassedSources;', $view);
+        self::assertStringContainsString('@json($hideRedundantBankFields)', $view);
+        self::assertStringNotContainsString('@json(in_array(', $view);
+    }
+
     public function test_verified_source_requires_confirmation_reference_date_and_amount_not_manual_bank(): void
     {
         $claim = (string) file_get_contents(__DIR__.'/../../../app/Services/Finance/PassedBankVoucherClaim.php');
