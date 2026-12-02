@@ -87,7 +87,48 @@ $(function(){
  $('#noticeClearSelection').on('click',clearSelection);
  let composeContext=null,composeBusy=false,approvedPayload=null,composeKey=null;
  const modal=$('#noticeComposeModal'),body=$('#noticeBody'),resultBox=$('#noticeComposeResult'),frame=$('#noticeComposeFrame');
- let previewDocs=[],previewIndex=0,generated=false;
+ let previewDocs=[],previewIndex=0,generated=false,printProfiles=[],printing=false;
+ const printSettings=$('#noticePrintSettings');
+ function applyPrintLayout(layout){
+  for(const k of ['size','w','h','top','right','bottom','left','font','line']){
+   const el=$('#noticePrint'+k[0].toUpperCase()+k.slice(1));if(layout[k]!=null)el.val(layout[k]);
+  }
+  for(const k of ['serial','date','qr'])$('#noticePrint'+(k==='qr'?'Qr':k[0].toUpperCase()+k.slice(1))).prop('checked',!!layout[k]);
+  $('#noticePrintDimensions').prop('hidden',$('#noticePrintSize').val()!=='custom');
+ }
+ async function loadPrintProfiles(){
+  const select=$('#noticePrintProfile').empty().append($('<option>',{value:'',text:'Custom settings'}));printProfiles=[];
+  applyPrintLayout({size:'a4',w:210,h:297,top:25,right:20,bottom:25,left:20,font:12,line:1.6,serial:false,date:false,qr:false});
+  try{printProfiles=await $.getJSON(root.data('profiles'));printProfiles.forEach(p=>select.append($('<option>',{value:p.id,text:p.name})));}
+  catch(e){notify('Could not load letterhead profiles. Custom settings remain available.');}
+ }
+ $('#noticePrintProfile').on('change',function(){const profile=printProfiles.find(p=>String(p.id)===this.value);if(profile)applyPrintLayout(profile.layout);});
+ $('#noticePrintSize').on('change',()=>$('#noticePrintDimensions').prop('hidden',$('#noticePrintSize').val()!=='custom'));
+ printSettings.on('input change','input,select',function(){if(this.id!=='noticePrintProfile')$('#noticePrintProfile').val('');$('#noticePdfLink').empty();});
+ function currentPrintLayout(){
+  const layout={size:$('#noticePrintSize').val()};
+  for(const k of ['w','h','top','right','bottom','left','font','line']){
+   const v=$('#noticePrint'+k[0].toUpperCase()+k.slice(1)).val();if(v===''||!Number.isFinite(Number(v)))throw Error('Enter valid '+k+'.');layout[k]=Number(v);
+  }
+  for(const k of ['serial','date','qr'])layout[k]=$('#noticePrint'+(k==='qr'?'Qr':k[0].toUpperCase()+k.slice(1))).prop('checked');
+  return layout;
+ }
+ async function printNotice(all,preview){
+  if(printing||!generated||!previewDocs.length)return;
+  let layout;try{layout=currentPrintLayout();}catch(e){notify(e.message);return;}
+  const ids=all?previewDocs.map(d=>d.id):[previewDocs[previewIndex].id];
+  printing=true;printSettings.find('input,select,button').prop('disabled',true);
+  $('#noticePdfLink').text(preview?'Preparing paper preview…':'Rendering PDF…');
+  try{
+   const response=await $.ajax({url:root.data('print'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify({ids,layout,preview})});
+   if(preview){frame.attr('srcdoc',response.html).prop('hidden',false);$('#noticePdfLink').text('Paper preview ready.');}
+   else $('#noticePdfLink').empty().append($('<a>',{href:response.url,target:'_blank',rel:'noopener',text:'Open / Print PDF ('+response.count+' notices)'}));
+  }catch(e){$('#noticePdfLink').empty();notify(e.responseJSON?.message||'PDF request failed. Generated notices remain saved.');}
+  finally{printing=false;printSettings.find('input,select,button').prop('disabled',false);}
+ }
+ $('#noticePaperPreview').on('click',()=>printNotice(false,true));
+ $('#noticeSinglePdf').on('click',()=>printNotice(false,false));
+ $('#noticeBulkPdf').on('click',()=>printNotice(true,false));
  function showRecipient(index){
   previewIndex=index;const d=previewDocs[index];const picker=$('#noticePreviewRecipient');
   picker.val(String(index));$('#noticePreviewPrev').prop('disabled',!d||index===0);$('#noticePreviewNext').prop('disabled',!d||index>=previewDocs.length-1);
@@ -109,7 +150,7 @@ $(function(){
  function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state||generated);$('#noticeIssue').prop('disabled',state||generated||!approvedPayload);body.summernote(state||generated?'disable':'enable');}
  $('#noticeCompose').on('click',async()=>{
   if(busy||validating||!selected.size||selected.size>150)return;
-  generated=false;composeContext={...params(),booking_ids:[...selected]};composeKey=crypto.randomUUID();
+  generated=false;printSettings.prop('hidden',true);$('#noticePdfLink').empty();composeContext={...params(),booking_ids:[...selected]};composeKey=crypto.randomUUID();
   if(!body.data('summernote'))body.summernote({height:240,toolbar:[['style',['style']],['font',['bold','italic','underline','clear']],['fontsize',['fontsize']],['para',['ul','ol','paragraph']],['insert',['table']],['history',['undo','redo']]],callbacks:{onChange:invalidateCompose}});
   body.summernote('code','');$('#noticeSubject,#noticeIssueDeadline').val('');$('#noticeComposeCount').text(composeContext.booking_ids.length+' recipients · '+(filters.mode==='general'?'General Circular':'Financial Notice'));
   invalidateCompose();modal.modal({backdrop:'static',keyboard:false});lockCompose(true);
@@ -144,12 +185,12 @@ $(function(){
   try{
    const response=await composeRequest({...data,issue:true});
    resultBox.empty().append($('<p>',{class:'text-success',text:response.records.length+' notices generated.'}));
-   generated=true;setDocuments(response.records,true);
+   generated=true;setDocuments(response.records,true);printSettings.prop('hidden',false);await loadPrintProfiles();
    approvedPayload=null;clearSelection();$('#noticeActualPreview').prop('disabled',true);
   }catch(e){notify(e.responseJSON?.message||'Generation failed. Retry the same request to avoid duplicates.');}
   finally{lockCompose(false);if(!approvedPayload&&!selected.size)$('#noticeActualPreview').prop('disabled',true);}
  });
- modal.on('hide.bs.modal',e=>{if(composeBusy)e.preventDefault();}).on('hidden.bs.modal',()=>{composeContext=null;generated=false;invalidateCompose();});
+ modal.on('hide.bs.modal',e=>{if(composeBusy||printing)e.preventDefault();}).on('hidden.bs.modal',()=>{composeContext=null;generated=false;printSettings.prop('hidden',true);$('#noticePdfLink').empty();invalidateCompose();});
  let variableToken=0;
  async function loadVariables(){
   const token=++variableToken, id=[...selected][0], version=seq, tbody=$('#noticeVariableRows');
