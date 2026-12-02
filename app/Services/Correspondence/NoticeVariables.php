@@ -19,7 +19,7 @@ final class NoticeVariables
     public static function values(array $row,array $lead,string $mode,string $today,?string $deadline=null):array
     {
         $clean=static fn($v)=>trim((string)($v??''))!==''?trim((string)$v):null;
-        $money=static fn($key)=>$mode!=='general'&&($row['evidence_status']??null)==='Verified'&&isset($row[$key])
+        $money=static fn($key)=>($row['evidence_status']??null)==='Verified'&&isset($row[$key])
             ? number_format($row[$key]/100,2,'.',','):null;
         return [
             'Notice_No'=>null, // Reserved only during issuance.
@@ -35,7 +35,7 @@ final class NoticeVariables
             'Total_Amount'=>$money('sale_cents'),
             'Paid_Amount'=>$money('paid_cents'),
             'Short_Amount'=>$money('short_cents'),
-            'Due_Date'=>$clean($deadline),
+            'Due_Date'=>$clean($deadline)??$clean($row['oldest_unpaid_date']??null)??$clean($row['next_due_date']??null),
             'Total_Fine'=>$money('fine_outstanding_cents'),
         ];
     }
