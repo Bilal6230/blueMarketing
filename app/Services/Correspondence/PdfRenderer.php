@@ -1,7 +1,7 @@
 <?php
 namespace App\Services\Correspondence;
 use Symfony\Component\Process\Process;
-final class PdfRenderer {
+class PdfRenderer {
  public function render(string $html):string {
   if(strlen($html)>20000000)throw new \RuntimeException('PDF input exceeds 20 MB. Render a smaller batch.');
   $python=config('correspondence.python');$browser=config('correspondence.chromium');
