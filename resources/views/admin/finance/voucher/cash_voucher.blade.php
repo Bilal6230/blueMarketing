@@ -359,6 +359,10 @@
         #voucherForm .voucher-amount-words-layout > .bank_group.bm-bank-metadata-fallback:not(:has(#bank_id)){
             display:none!important
         }
+        #voucherForm .voucher-amount-words-layout > .bank_group.bm-bank-manual-flow,
+        #voucherForm .voucher-amount-words-layout > .cheque-purpose-group.bm-bank-manual-flow{
+            display:block!important;grid-column:span 1
+        }
         @endif
 </style>
 
@@ -1991,7 +1995,7 @@
                 const isCheque = String($(this).val()) === '3';
                 const pendingClearance = isCheque && String($('#selected_pending_payment_id').val() || '').trim() !== '';
                 $('.cheque-purpose-group').toggle(isCheque && !pendingClearance);
-                $('#cheque_purpose').prop('required', isCheque && !pendingClearance);
+                $('#cheque_purpose').prop('required', isCheque && !pendingClearance && !$('#passed_source_id').val());
                 @if (in_array($voucherType, ['CP','DR'], true))
                     if (typeof window.syncPendingPanelFromPaymentType === 'function') {
                         window.syncPendingPanelFromPaymentType();
@@ -2010,6 +2014,13 @@
                 const method = String($('#voucherForm #payment_type').val() || '');
                 $('#voucherForm .bank_group').toggle(method === '2' || method === '3');
                 $('#voucherForm #t_number').attr('placeholder', method === '3' ? 'Cheque Number' : 'Transaction Number');
+                // The independent legacy pending/clearance workflow still
+                // requires its audit inputs. Only linked verified sources may
+                // hide them safely.
+                const manualBankFlow=['2','3'].includes(method) && !$('#passed_source_id').val();
+                $('#voucherForm .bank_group').toggleClass('bm-bank-manual-flow',manualBankFlow);
+                $('#voucherForm .cheque-purpose-group').toggleClass('bm-bank-manual-flow',manualBankFlow && method==='3');
+                $('#cheque_purpose').prop('required',manualBankFlow && method==='3');
             }
             $('#voucherForm #payment_type').on('change.voucherVisibility', syncFourVoucherBankFields);
             syncFourVoucherBankFields();
@@ -2256,6 +2267,7 @@
                 if(!setPassedBankNarration(source))return;
                 resetPassedBankSelection();
                 $('#passed_source_id').val(source.id);
+                $('#voucherForm .bank_group, #voucherForm .cheque-purpose-group').removeClass('bm-bank-manual-flow');
                 setPassedBankNarration(source);
                 $('#passed_source_method').val(source.method);
                 $('#t_number').val(source.reference).prop('readonly',true).trigger('change');
@@ -2314,7 +2326,7 @@
                     $('.pending_status_group').hide();
                 }
                 $('.cheque-purpose-group').toggle(payment==='3');
-                $('#cheque_purpose').prop('required',payment==='3');
+                $('#cheque_purpose').prop('required',false);
                 $('#passed-bank-source-modal').modal('hide');
                 $('#numberInput').trigger('input.passedBankLimit');
             });
@@ -4368,13 +4380,17 @@
       #edit-voucher-form .voucher-edit-words-field .voucher-words-output{
           background:#000!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:16px!important;font-weight:750!important
       }
+      @if(in_array($displaySeries ?? '', ['CCR','CDR'],true))
+      #edit-voucher-form .customer-detail > :has(#edit_payment_type){display:none!important}
+      @endif
       @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
       #edit-voucher-form > .customer-detail > :has(#edit_payment_type){order:7!important}
       #edit-voucher-form > .row > .col-sm-12 > .row > :has(#edit_amount){order:8!important}
       #edit-voucher-form .customer-detail > :has(#edit_t_number),
       #edit-voucher-form .customer-detail > :has(#edit_bank_id),
       #edit-voucher-form .customer-detail > :has(#edit_passing_date),
-      #edit-voucher-form .customer-detail > #edit-cheque-purpose-group{display:none!important}
+      #edit-voucher-form .customer-detail > #edit-cheque-purpose-group,
+      #edit-voucher-form .customer-detail > :has(#edit_passing_status){display:none!important}
       @endif
       @media(max-width:760px){#edit-voucher-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:530px){#edit-voucher-form{grid-template-columns:minmax(0,1fr)}}
