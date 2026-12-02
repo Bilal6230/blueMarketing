@@ -24,7 +24,7 @@ final class CorrespondenceRegisterPerformanceTest extends TestCase
   for($i=1;$i<=121;$i++){
    $rows[]=['id'=>$i,'project_id'=>$i===121?2:1,'category'=>$i<=60?'General Circular':'Payment Notice','recipient'=>$i===1?'Unique 100% recipient':'Common recipient','subject'=>'Fixture','issue_date'=>'2026-12-02','body_html'=>'<p>Private body</p>','layout'=>'{}','status'=>$i<=60?'Generated':'Printed','notice_booking_id'=>$i,'notice_data'=>json_encode(['variables'=>['Plot_No'=>'P-'.$i,'Total_Amount'=>number_format($i*1000,2)],'financial'=>['plot_id'=>$i<=60?1:2]]),'created_by'=>1,'updated_by'=>1];
   }
-  DB::table('correspondence_letters')->insert($rows);
+  foreach(array_chunk($rows,50) as $chunk)DB::table('correspondence_letters')->insert($chunk);
   DB::table('correspondence_letters')->insert(['id'=>122,'project_id'=>1,'category'=>'Official','recipient'=>'Letter recipient','subject'=>'Fixture','issue_date'=>'2026-12-02','body_html'=>'<p>Private</p>','layout'=>'{}','created_by'=>1,'updated_by'=>1]);
  }
  private function read(array $params=[],bool $notice=true):array {
@@ -66,6 +66,13 @@ final class CorrespondenceRegisterPerformanceTest extends TestCase
    try{$this->read($p);$this->fail('Invalid input accepted');}
    catch(ValidationException $e){$this->assertNotEmpty($e->errors());}
   }
+ }
+ public function test_export_limit_is_explicit():void {
+  $row=(array)DB::table('correspondence_letters')->where('id',1)->first();
+  unset($row['id']);
+  for($i=0;$i<100;$i++)DB::table('correspondence_letters')->insert(array_fill(0,50,$row));
+  $this->expectException(ValidationException::class);
+  $this->read(['export'=>1]);
  }
  public function test_pdf_resource_limits_reject_oversized_batches():void {
   $row=(object)['body_html'=>str_repeat('x',10000001),'serial'=>'TEST','issue_date'=>'2026-12-02'];
