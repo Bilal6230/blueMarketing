@@ -11,21 +11,30 @@ $(function(){
  const notify=message=>{if(window.toastr)toastr.error(message);else if(window.Swal)Swal.fire({icon:'error',text:message});};
  const tools=$.blueModernDirectoryTools.mount({table,card:root.find('.bm-account-card'),title:'Notice Audience',getRows:()=>exportRows});
  const widget=$.financeVoucherComponents.createFilter({kind:'heading',accent:'#2563eb'});
- let active=null,button=null,blocks=[];
+ let active=null,button=null,blocks=[],selected=new Set(),eligible=new Set(),busy=true,validating=false;
+ function syncSelection(){
+  $('#noticeSelected').text('Selected: '+selected.size+' / '+eligible.size);
+  $('#noticeSelectAll').prop({checked:eligible.size>0&&selected.size===eligible.size,indeterminate:selected.size>0&&selected.size<eligible.size,disabled:busy||validating||!eligible.size});
+  $('#noticeClearSelection,#noticeValidate').prop('disabled',busy||validating||!selected.size);
+  rows.find('.notice-recipient').each(function(){const id=Number($(this).val());$(this).prop({checked:selected.has(id),disabled:busy||validating||!eligible.has(id)});});
+ }
+ function clearSelection(){selected.clear();syncSelection();}
+ function applyEligibility(ids){eligible=new Set((ids||[]).map(Number));selected=new Set([...selected].filter(id=>eligible.has(id)));syncSelection();}
+
  function close(){widget.close();button?.attr('aria-expanded','false');button=null;active=null;}
  function params(p=page,per=Number(size.val())){return {...filters,sort,direction,page:p,per_page:per};}
  function request(data){return $.ajax({url:root.data('url'),data,dataType:'json',headers:{Accept:'application/json'}});}
  function render(data){
-  blocks=data.blocks||[];
-  rows.empty();data.data.forEach(r=>{const tr=$('<tr>');keys.forEach(k=>{const td=$('<td>',{text:display(r,k)});if(moneyKeys.includes(k))td.addClass('text-right');if(k==='evidence_status'){td.attr('title',r.evidence_reason||'Verified against ledger').addClass(r[k]==='Verified'?'text-success':r[k]==='Not required'?'text-muted':'text-danger');if(r.evidence_reason)td.append($('<small>',{class:'d-block text-muted',text:r.evidence_reason}));}tr.append(td);});rows.append(tr);});
-  if(!data.data.length)rows.append($('<tr>').append($('<td>',{colspan:keys.length,class:'text-center text-muted py-4',text:'No eligible sold plots found.'})));
-  tools?.refresh();$('#noticeAsOf').text(filters.mode==='general'?'General circular · all eligible sold plots':'As of '+(data.as_of||'')+' · upcoming '+data.upcoming_days+' days · Unverified amounts hidden');
+  blocks=data.blocks||[];applyEligibility(data.selectable_ids);
+  rows.empty();data.data.forEach(r=>{const tr=$('<tr>');const id=Number(r.booking_id);tr.append($('<td>',{class:'text-center'}).append($('<input>',{type:'checkbox',class:'notice-recipient',value:id,'aria-label':'Select booking '+id,title:eligible.has(id)?'Select recipient':'Ledger review required for financial notice'})));keys.forEach(k=>{const td=$('<td>',{text:display(r,k)});if(moneyKeys.includes(k))td.addClass('text-right');if(k==='evidence_status'){td.attr('title',r.evidence_reason||'Verified against ledger').addClass(r[k]==='Verified'?'text-success':r[k]==='Not required'?'text-muted':'text-danger');if(r.evidence_reason)td.append($('<small>',{class:'d-block text-muted',text:r.evidence_reason}));}tr.append(td);});rows.append(tr);});
+  if(!data.data.length)rows.append($('<tr>').append($('<td>',{colspan:keys.length+1,class:'text-center text-muted py-4',text:'No eligible sold plots found.'})));
+  tools?.refresh();syncSelection();$('#noticeAsOf').text(filters.mode==='general'?'General circular · all eligible sold plots':'As of '+(data.as_of||'')+' · upcoming '+data.upcoming_days+' days · Unverified amounts hidden');
   summary.text('Showing '+(data.from||0)+'–'+(data.to||0)+' of '+data.total+' records');
   $.blueVoucherPagination.render({container:$('#noticePages'),summary,total:data.total,length:Number(size.val()),start:(data.current_page-1)*Number(size.val()),buttonClass:'dv-page-btn',onPage:start=>{page=Math.floor(start/Number(size.val()))+1;load();}});
   table.find('.bm-account-col').each(function(){const k=$(this).data('key');$(this).toggleClass('is-filtered',!!filters[k]||sort===k||(k==='booking_date'&&!!(filters.from||filters.to))||(k==='oldest_unpaid_date'&&!!(filters.due_from||filters.due_to))||(k==='overdue_days'&&!!filters.min_overdue_days)||(k==='upcoming_cents'&&filters.mode==='upcoming'));});
  }
  async function load(){
-  const token=++seq;if(pending)pending.abort();exportRows=[];root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',true);
+  const token=++seq;busy=true;syncSelection();if(pending)pending.abort();exportRows=[];root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',true);
   const stop=$.blueModernDirectoryTools.skeleton(root.find('.bm-account-table-wrap'));
   try{
    pending=request(params());const data=await pending;if(token!==seq)return;
@@ -35,11 +44,11 @@ $(function(){
    // keeping it disabled until the complete export dataset is available.
    const query=params(1,100);let all=[],p=1,last=1;
    do{pending=request({...query,page:p});const result=await pending;if(token!==seq)return;all=all.concat(result.data);last=result.last_page;p++;}while(p<=last);
-   exportRows=all.map(r=>keys.map(k=>display(r,k)));root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',false);
-  }catch(e){if(token===seq&&e.statusText!=='abort'){notify(e.responseJSON?.message||'Unable to load notice audience.');rows.empty().append($('<tr>').append($('<td>',{colspan:keys.length,text:'Unable to load records. Click Refresh.'})));summary.text('Load failed');}}
-  finally{if(token===seq)stop?.();}
+   exportRows=all.map(r=>['',...keys.map(k=>display(r,k))]);root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',false);
+  }catch(e){if(token===seq&&e.statusText!=='abort'){notify(e.responseJSON?.message||'Unable to load notice audience.');rows.empty().append($('<tr>').append($('<td>',{colspan:keys.length+1,text:'Unable to load records. Click Refresh.'})));summary.text('Load failed');}}
+  finally{if(token===seq){stop?.();busy=false;syncSelection();}}
  }
- function reload(){root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',true);page=1;clearTimeout(timer);timer=setTimeout(load,250);}
+ function reload(preserve=false){if(preserve!==true){selected.clear();eligible.clear();}busy=true;syncSelection();++seq;if(pending)pending.abort();root.find('.bm-modern-export-btn').not('.bm-modern-col-toggle').prop('disabled',true);page=1;clearTimeout(timer);timer=setTimeout(load,250);}
  table.on('click','.bm-account-col',function(e){
   e.preventDefault();e.stopPropagation();const b=$(this),k=b.data('key');
   if(active===k){close();return;}close();active=k;button=b;b.attr('aria-expanded','true');const label=b.siblings('span').text();widget.setTitle(label);
@@ -70,7 +79,20 @@ $(function(){
  widget.$popup.find('.bm-col-clear').on('click',()=>{if(!active)return;delete filters[active];if(active==='booking_date'){delete filters.from;delete filters.to;}if(active==='oldest_unpaid_date'){delete filters.due_from;delete filters.due_to;}if(active==='overdue_days')delete filters.min_overdue_days;if(active==='upcoming_cents'){if(filters.mode==='upcoming')delete filters.mode;delete filters.upcoming_days;}if(sort===active){sort='booking_id';direction='desc';}close();reload();});
  $(document).on('click.noticeAudience',e=>{if(!$(e.target).closest(widget.$popup).length&&!$(e.target).closest('.bm-account-col').length)close();}).on('keydown.noticeAudience',e=>{if(e.key==='Escape')close();});
  $('#noticeGeneral').on('click',()=>{close();if(filters.mode==='general')delete filters.mode;else{moneyKeys.concat(['min_overdue_days','due_from','due_to','upcoming_days','evidence_status']).forEach(k=>delete filters[k]);filters.mode='general';if(moneyKeys.includes(sort)||['overdue_days','oldest_unpaid_date','next_unpaid_date','evidence_status'].includes(sort)){sort='booking_id';direction='desc';}}$('#noticeGeneral').attr('aria-pressed',String(filters.mode==='general')).toggleClass('active',filters.mode==='general');reload();});
- size.on('change',reload);$('#noticeReload').on('click',reload);$('#noticeReset').on('click',()=>{close();filters={};$('#noticeGeneral').removeClass('active').attr('aria-pressed','false');sort='booking_id';direction='desc';size.val('25');reload();});
+ size.on('change',()=>reload(true));$('#noticeReload').on('click',()=>reload(true));$('#noticeReset').on('click',()=>{close();filters={};$('#noticeGeneral').removeClass('active').attr('aria-pressed','false');sort='booking_id';direction='desc';size.val('25');reload();});
+ rows.on('change','.notice-recipient',function(){const id=Number($(this).val());if(!busy&&!validating&&eligible.has(id)){if(this.checked)selected.add(id);else selected.delete(id);}syncSelection();});
+ $('#noticeSelectAll').on('change',function(){if(!busy&&!validating){selected=this.checked?new Set(eligible):new Set();}syncSelection();});
+ $('#noticeClearSelection').on('click',clearSelection);
+ $('#noticeValidate').on('click',async function(){
+  if(busy||validating||!selected.size)return;
+  const token=seq;validating=true;syncSelection();
+  try{
+   const result=await $.ajax({url:root.data('selection'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify({...params(),booking_ids:[...selected]})});
+   if(token!==seq)return;
+   selected=new Set(result.booking_ids.map(Number));if(window.toastr)toastr.success(result.count+' recipients validated.');else if(window.Swal)Swal.fire({icon:'success',text:result.count+' recipients validated.'});
+  }catch(e){if(token===seq){notify(e.responseJSON?.message||'Recipient validation failed. Refresh and select again.');clearSelection();reload(true);}}
+  finally{validating=false;syncSelection();}
+ });
  reload();
 });
 })(jQuery);
