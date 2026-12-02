@@ -216,3 +216,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 
 ## P05 batch 02 — sidebar compilation repair
 - Owner reported shared sidebar Blade ParseError after P05-01. Replaced adjacent nested permission directives with one explicit combined permission condition, preserving both required abilities (76da4251). Browser and compiled PHP verification pending on owner workstation. No schema or financial changes; P05-01 acceptance remains open.
+
+## P05 batch 03 — browser acceptance and test helper repair
+- Owner screenshots confirm 33 eligible sold audience records, modern directory layout, fixed pagination footer and internal scroll. Owner confirms column filters and exports working; Plot No filter A shows 27 records. Sidebar ParseError resolved in browser. Project switching not independently evidenced.
+- Automated test initially failed at class declaration because private seed() collided with Laravel TestCase public seed(); renamed fixture helper to seedAudienceFixture() and all calls (e6fe7e75). No business logic or schema changes. P05-01 automated rerun pending; not marked fully accepted until test result.
