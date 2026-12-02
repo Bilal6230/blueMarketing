@@ -34,7 +34,7 @@ final class CorrespondenceLetterController extends Controller {
   });
   return response()->json(['ok'=>true]);
  }
- public function show(int $id){$r=$this->query()->where('id',$id)->first();abort_unless($r,404);unset($r->verification_hash);$r->body_html=TemplateContent::sanitize($r->body_html);$r->layout=json_decode($r->layout,true);$r->events=json_decode($r->events??'[]',true,512,JSON_THROW_ON_ERROR);return response()->json($r);}
+ public function show(int $id){$r=$this->query()->where('id',$id)->first();abort_unless($r,404);unset($r->verification_hash,$r->notice_request_key,$r->notice_data);$r->body_html=TemplateContent::sanitize($r->body_html);$r->layout=json_decode($r->layout,true);$r->events=json_decode($r->events??'[]',true,512,JSON_THROW_ON_ERROR);return response()->json($r)->header('Cache-Control','private, no-store');}
  private function data(Request $r,?int $id=null):array {
  $v=$r->validate(['category'=>'required|string|max:100','recipient'=>'required|string|max:200','contact'=>'nullable|string|max:100','address'=>'nullable|string|max:2000','subject'=>'required|string|max:250','issue_date'=>'required|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2100-12-31','manual_no'=>'nullable|string|max:100','body_html'=>'required|string|max:250000','layout'=>'required|array']);
  $p=$this->project();if(!in_array($v['category'],LetterRules::CATEGORIES,true)&&!in_array($v['category'],$this->customCategories($p),true))throw ValidationException::withMessages(['category'=>'Unknown category']);
