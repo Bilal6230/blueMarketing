@@ -2301,7 +2301,9 @@
                 }
                 // The selected verified source already supplies its bank evidence.
                 // No second bank picker or fallback warning is required.
-                $('#bank_id').val('');
+                const legacyBank=document.getElementById('bank_id');
+                if(legacyBank?.tomselect)legacyBank.tomselect.clear(true);
+                else $('#bank_id').val('');
                 // Accounts and Child Account remain user-selected per partial voucher.
                 if(passedBankDirection==='payment'){
                     $('#pendingPaymentsSection').hide();
@@ -2429,7 +2431,8 @@
                 $('#edit-voucher-form .customer-detail > :has(#edit_t_number), #edit-voucher-form .customer-detail > :has(#edit_bank_id), #edit-voucher-form .customer-detail > :has(#edit_passing_date)').hide();
                 @endif
                 $('#edit-cheque-purpose-group').toggle(type === 3);
-                $('#edit_cheque_purpose').prop('required', type === 3);
+                $('#edit_cheque_purpose').prop('required',
+                    !@json(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true)) && type === 3);
                 if (type === 2) {
                     $('#edit_t_number_label').text('Transaction Number');
                 } else if (type === 3) {
