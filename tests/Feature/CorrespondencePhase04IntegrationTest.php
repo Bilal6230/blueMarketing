@@ -20,6 +20,7 @@ final class CorrespondencePhase04IntegrationTest extends TestCase
   $this->assertSame(':memory:',DB::connection()->getDatabaseName());
   Schema::create('projects',function(Blueprint $t){$t->id();$t->boolean('is_active');});
   (require database_path('migrations/2026_12_02_120000_create_correspondence_letters.php'))->up();
+  (require database_path('migrations/2026_12_02_160000_add_notice_identity_to_correspondence_letters.php'))->up();
   DB::table('projects')->insert([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1]]);
   Storage::fake('local');
   $this->layout=PrintLayout::normalize(['top'=>35,'bottom'=>25,'left'=>20,'right'=>20]);
