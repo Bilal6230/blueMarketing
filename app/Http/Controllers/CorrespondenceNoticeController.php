@@ -23,9 +23,8 @@ final class CorrespondenceNoticeController extends Controller
         $this->project();
         return view('admin.correspondence.notices');
     }
-    public function audience(Request $request,NoticeAudience $audience)
+    private function filters(Request $request):array
     {
-        $project=$this->project();
         $filters=$request->validate([
             'booking_id'=>'nullable|integer|min:1','plot_no'=>'nullable|string|max:100',
             'customer_name'=>'nullable|string|max:150','phone'=>'nullable|string|max:50',
@@ -48,11 +47,25 @@ final class CorrespondenceNoticeController extends Controller
         if(($filters['mode']??'all')==='general'){
             foreach(array_merge(NoticeFinancialAudience::MONEY,['min_overdue_days','evidence_status','due_from','due_to']) as $key)if(isset($filters[$key]))throw \Illuminate\Validation\ValidationException::withMessages([$key=>'Financial filters are not applicable to general circulars.']);
         }
+        return $filters;
+    }
+    public function selection(Request $request)
+    {
+        $project=$this->project();
+        $filters=$this->filters($request);
+        $input=$request->validate(['booking_ids'=>'required|array|min:1|max:2000','booking_ids.*'=>'required|integer|min:1|distinct']);
+        $all=(new NoticeFinancialAudience)->read($project,$filters,now()->toDateString());
+        $selected=\App\Services\Correspondence\NoticeRecipientSelection::validate($all,$input['booking_ids'],$filters['mode']??'all');
+        return response()->json(['booking_ids'=>array_column($selected,'booking_id'),'count'=>count($selected)])->header('Cache-Control','private, no-store');
+    }
+    public function audience(Request $request,NoticeAudience $audience)
+    {
+        $project=$this->project();$filters=$this->filters($request);
         $today=now()->toDateString();
         $all=(new NoticeFinancialAudience)->read($project,$filters,$today);
         $page=(int)($filters['page']??1);$per=(int)($filters['per_page']??25);
         $rows=new LengthAwarePaginator(array_slice($all,($page-1)*$per,$per),count($all),$per,$page);
-        $result=$rows->toArray()+['as_of'=>$today,'blocks'=>array_values(array_unique(\App\Services\Correspondence\NoticeBlockMap::read($project))),'upcoming_days'=>(int)($filters['upcoming_days']??7)];
+        $result=$rows->toArray()+['selectable_ids'=>\App\Services\Correspondence\NoticeRecipientSelection::ids($all,$filters['mode']??'all'),'as_of'=>$today,'blocks'=>array_values(array_unique(\App\Services\Correspondence\NoticeBlockMap::read($project))),'upcoming_days'=>(int)($filters['upcoming_days']??7)];
         return response()->json($result)->header('Cache-Control','private, no-store');
     }
 }
