@@ -2566,6 +2566,7 @@
 
                         const voucherType = d.type || '';
                         const paymentType = Number(cl.payment_type || 1);
+                        $('#edit_payment_type').data('bm-previous-method',String(paymentType));
                         const passingStatus = cl.passing_status;
                         let amount = Number(d.amount_display || 0);
 
@@ -2615,6 +2616,16 @@
                         } else {
                             counterTs?.clear(true);
                             $counterField.val('');
+                            const firstConfigured=$counterField.find('option').filter(function(){
+                                return String(this.value||'')!=='' && !this.disabled;
+                            }).first();
+                            if(firstConfigured.length && ['CR','DR','CCR','CDR'].includes(displaySeries)){
+                                $counterRow.show();
+                                $counterField.prop('disabled',false).prop('required',true);
+                                counterTs?.enable();
+                                if(counterTs)counterTs.setValue(String(firstConfigured.val()),true);
+                                else $counterField.val(firstConfigured.val());
+                            }
                         }
                         if(bankCounterId) {
                             const bankSide = displaySeries === 'BOR' ? 'Debit Account (Bank)' : 'Credit Account (Bank)';
@@ -3124,6 +3135,58 @@
         }
         $(document).on('input change', '#voucherForm #numberInput', updateVoucherAmountWords);
         $(updateVoucherAmountWords);
+
+        // Six-series counter account default: choose the first configured real option,
+        // never silently overwrite a pre-existing selection or an Edit source mapping.
+        @if(in_array($displaySeries ?? '', ['CR','DR','CCR','CDR','BOR','BOP'], true))
+        function defaultCreateCounterAccount(){
+            const selector=@json($isBankVoucherSeries ? '#voucher_bank_counter_account' : '#voucher_counter_account');
+            const element=document.querySelector('#voucherForm '+selector);
+            if(!element || String($(element).val()||'')!=='')return;
+            const first=$(element).find('option').filter(function(){return String(this.value||'').trim()!=='' && !this.disabled;}).first();
+            if(!first.length)return;
+            if(element.tomselect)element.tomselect.setValue(String(first.val()),true);
+            else $(element).val(first.val());
+        }
+        $(document).ready(function(){
+            defaultCreateCounterAccount();
+            // TomSelect/tab restoration can replace the initial selector after DOM ready.
+            setTimeout(defaultCreateCounterAccount,100);
+        });
+        @endif
+
+        @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
+        (function(){
+            const $method=$('#voucherForm #payment_type'),$amount=$('#voucherForm #numberInput');
+            if(!$method.length||!$amount.length)return;
+            let previous=String($method.val()||'');
+            function updateAmountAvailability(changed){
+                const current=String($method.val()||'');
+                if(changed && current!==previous){
+                    $amount.val('').trigger('input');
+                    $('#voucher_amount_words').val('');
+                }
+                previous=current;
+                $amount.prop('disabled',!current).attr('aria-disabled',current?'false':'true');
+            }
+            $method.on('change.bmAmountGate',function(){updateAmountAvailability(true);});
+            updateAmountAvailability(false);
+        })();
+        @endif
+
+        @if(in_array($displaySeries ?? '', ['CR','DR','CCR','CDR','BOR','BOP'], true))
+        // Edit shows the persisted method. A user-initiated method change resets
+        // display-only text and amount; server still enforces immutable bank method.
+        $(document).on('change.bmEditAmountGate','#edit_payment_type',function(){
+            const current=String($(this).val()||'');
+            const previous=String($(this).data('bm-previous-method')||'');
+            if(previous && current!==previous && $('#modal-edit').hasClass('show')){
+                $('#edit_amount').val('').trigger('input');
+                $('#edit_amount_words').val('');
+            }
+            $(this).data('bm-previous-method',current);
+        });
+        @endif
 
         function formatAmount(input) {
             let value = input.value.replace(/[^0-9]/g, '').replace(/^0+/, '');
