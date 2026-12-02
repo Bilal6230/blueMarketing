@@ -65,8 +65,12 @@ final class CorrespondenceNoticeController extends Controller
         $today=now()->toDateString();$mode=$filters['mode']??'all';
         $all=(new NoticeFinancialAudience)->read($project,$filters,$today);
         $row=\App\Services\Correspondence\NoticeRecipientSelection::validate($all,$input['booking_ids'],$mode)[0];
+        if($mode==='general'){
+            $financial=(new NoticeFinancialAudience)->read($project,['booking_id'=>$row['booking_id']],$today);
+            if(isset($financial[0]))$row=$financial[0];
+        }
         $values=(new \App\Services\Correspondence\NoticeVariables)->read($project,$row,$mode,$today,$input['deadline']??null);
-        return response()->json(['values'=>$values,'missing'=>array_keys(array_filter($values,fn($v)=>$v===null))])->header('Cache-Control','private, no-store');
+        return response()->json(['values'=>$values,'evidence_status'=>$row['evidence_status'],'evidence_reason'=>$row['evidence_reason']??null,'missing'=>array_keys(array_filter($values,fn($v)=>$v===null))])->header('Cache-Control','private, no-store');
     }
     public function audience(Request $request,NoticeAudience $audience)
     {
