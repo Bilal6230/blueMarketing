@@ -45,13 +45,13 @@ function mount(options){
       $(this).children('th,td').each(function(i){$(this).toggle(enabled[i]!==false);});
     });
   }
-  function exportNow(format){
+  async function exportNow(format){
     if(!$.fn.DataTable||!$.fn.dataTable.Buttons){
       if(window.toastr)window.toastr.error('Export library is unavailable. Please refresh the page.');
       return;
     }
     var indices=titles.map(function(_,i){return i;}).filter(function(i){return enabled[i]&&actions.indexOf(i)<0;});
-    var data=options.getRows();
+    var data=await options.getRows();
     if(!Array.isArray(data))data=[];
     // Source rows are filtered and sorted, not merely the current pagination page.
     var records=data.map(function(row){
@@ -79,7 +79,7 @@ function mount(options){
   }
   formats.forEach(function(pair){
     $toolbar.append($('<button>',{type:'button','class':'bm-modern-export-btn','data-format':pair[0],text:pair[1]})
-      .on('click',function(){exportNow(pair[0]);}));
+      .on('click',async function(){var $btn=$(this);if($btn.prop('disabled'))return;$btn.prop('disabled',true);try{await exportNow(pair[0]);}catch(err){if(window.toastr)window.toastr.error(err.message||'Export failed');else if(window.Swal)window.Swal.fire({icon:'error',text:err.message||'Export failed'});}finally{$btn.prop('disabled',false);}}));
   });
   var $placeholder=$card.find('.bm-modern-export-toolbar.bm-export-placeholder').first();
   // Plot actions live outside the replaceable loading placeholder so that
