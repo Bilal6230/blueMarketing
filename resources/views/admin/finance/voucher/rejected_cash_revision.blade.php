@@ -97,6 +97,50 @@ body{overflow:auto!important}
 }
 .cr-revise.add-matched-edit .ts-wrapper.focus .ts-control{border-color:#80bdff!important;box-shadow:0 0 0 .15rem rgba(0,123,255,.15)}
 .cr-revise.add-matched-edit .ts-dropdown{font-size:14px;z-index:1100}
+/* Canonical Add/Edit field hierarchy (real revision iframe, all six families).
+   Every .fields wrapper becomes transparent to the form grid; changes to the
+   voucher's stored payment method or account identity are not implied. */
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-date){order:2!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-counter-account),
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-bank-counter),
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-legacy-counter){order:3!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-type){order:4!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-head){order:5!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-account){order:6!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-payment-type){order:7!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-amount){order:8!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.cr-revise-words-field{
+ order:9!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;
+ margin:0!important;min-width:0!important
+}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.cr-revise-words-field label{display:none!important}
+.cr-revise.add-matched-edit #cash-revision-form #cr-revise-amount-words,
+.cr-revise.add-matched-edit #cash-revision-form #cr-revise-amount-words:disabled{
+ display:block!important;width:100%!important;min-height:38px!important;
+ background:#000!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+ border:1px solid #000!important;border-radius:5px!important;
+ font-size:16px!important;font-weight:750!important;opacity:1!important
+}
+.cr-revise.add-matched-edit #cash-revision-form #cr-revise-amount-words::placeholder{
+ color:#cbd5e1!important;-webkit-text-fill-color:#cbd5e1!important
+}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-number),
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-bank),
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-passing-date),
+.cr-revise.add-matched-edit #cash-revision-form>.form-group:has(#cr-revise-cheque-purpose){
+ display:none!important
+}
+.cr-revise.add-matched-edit #cash-revision-form>.alert{grid-column:1/-1!important;order:10!important}
+.cr-revise.add-matched-edit #cash-revision-form>.form-group:has(#cr-revise-description){grid-column:1/-1!important;order:11!important}
+.cr-revise.add-matched-edit #cash-revision-form>.form-group:has(#cr-revise-attachment){grid-column:1/-1!important;order:12!important}
+.cr-revise.add-matched-edit #cash-revision-form>.form-group:has(#cr-revise-reason){grid-column:1/-1!important;order:13!important}
+.cr-revise.add-matched-edit #cash-revision-form>#cash-revision-error{grid-column:1/-1!important;order:14!important}
+.cr-revise.add-matched-edit #cash-revision-form>.text-right{grid-column:1/-1!important;order:15!important}
+@if($isCashCounterLayout)
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-payment-type){display:none!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.form-group:has(#cr-revise-amount){order:7!important}
+.cr-revise.add-matched-edit #cash-revision-form>.fields>.cr-revise-words-field{order:8!important}
+@endif
 @media(max-width:767px){.cr-revise.add-matched-edit #cash-revision-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.cr-revise.add-matched-edit #cash-revision-form{grid-template-columns:1fr}}
 @endif
