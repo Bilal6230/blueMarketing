@@ -4374,6 +4374,14 @@
       @endif
 
       /* Edit: same single payment/amount row and full-width words. */
+      @if(in_array($displaySeries ?? '', ['CR','DR','CCR','CDR','BOR','BOP'],true))
+      #edit-voucher-form > .counter-edit-field,
+      #edit-voucher-form > .bank-counter-edit-field{order:3!important}
+      @endif
+      @if(in_array($displaySeries ?? '', ['CCR','CDR'],true))
+      #edit-voucher-form > .row > .col-sm-12 > .row > :has(#edit_amount){order:7!important}
+      @endif
+
       #edit-voucher-form .voucher-edit-words-field{
           order:10!important;grid-column:1 / -1!important;width:100%!important;max-width:none!important
       }
