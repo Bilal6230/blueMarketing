@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 25/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 26/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -43,7 +43,7 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (8/9 local functional acceptance; P05-09 implemented)
+## P05 Automatic Notice and Circular (9/9 local functional acceptance; financial release gate open)
 - [x] P05-01 Routes/menu, project-scoped sold audience and modern UI — owner browser acceptance and 3/3 tests, 15 assertions.
 - [x] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests — owner browser PASS and 3/3 tests (20 assertions), 20/20 fixtures; actual legacy ledger reconciliation remains P01-02 and financial issuance gate.
 - [x] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold — owner browser PASS and 2/2 tests (12 assertions); actual block mapping remains configuration gate.
@@ -52,11 +52,11 @@ Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 - [x] P05-06 Template, preview, atomic numbering, idempotent bulk issue and snapshot — owner demonstrated single and 3-recipient generation, NTC-2026-0005–0008; UI refinement through adce74a8 owner approved; reduced modal height requested and implemented. Dedicated replay/concurrency integration tests remain open.
 - [x] P05-07 Bulk PDF, print profile, optional plot QR and failure reporting — owner reports browser PASS; 3/3 tests (19 assertions), combined three-page PDF and QR visible; actual QR destination scan not independently evidenced.
 - [x] P05-08 Dashboard, Generated/Printed/Dispatched/Delivered, courier and audit — owner reports browser PASS; NoticeDispatchTest 5/5 (28 assertions), 11 routes, prior print and letter integration suites PASS.
-- [ ] P05-09 Plot history, exact view/reprint, workflow and ledger tests — implementation through f09c604b; runtime/browser acceptance and financial reconciliation pending.
+- [x] P05-09 Plot history, exact view/reprint — owner browser PASS and 4/4 tests (21 assertions) after fixture correction; financial reconciliation remains separate release gate.
 Gate: reconciled figures, correct audience, bulk issue and history.
 
 ## P06 Permissions, integrity and integration (0/5)
-- [ ] P06-01 Granular permissions and role editor integration.
+- [ ] P06-01 Granular permissions and role editor integration — implementation pushed; migration, contract and role browser acceptance pending.
 - [ ] P06-02 Project isolation and direct endpoint authorization.
 - [ ] P06-03 Concurrency, idempotency, immutable history and privacy tests.
 - [ ] P06-04 Performance, pagination, indexes and bulk resource limits.
@@ -274,3 +274,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P05 batch 16 — history acceptance and header polish
 - Owner reports all P05-09 browser tests PASS: A-4 (plot 594) three notices, B-34 (plot 681) four, A-9 (plot 600) empty, saved PDF audit visible. Requested heading left and Plot Booking History / All Notices buttons right in same header row. Implemented responsive flex header in shared notice register view (6b7dfd52).
 - Owner terminal: 3/4 NoticePlotHistoryTest passed; original PDF preservation test failed because fixture omitted required margin measurements, not because of snapshot behavior. Fixed fixture to supply complete A4 and Legal layout (6e2bcab6), retaining original byte/content/status assertions and production validation. Seven other notice suites passed (24 tests, 130 assertions); 12 routes, syntax and Blade cache passed. Corrected test runtime and header visual verification pending. No schema/data changes. P05-09 remains awaiting final terminal acceptance; ledger reconciliation and other recorded release gates unchanged.
+
+## P06 batch 01 — granular correspondence permissions
+- P05-09 owner terminal 4/4 (21 assertions), previous browser acceptance retained; header visual recheck not independently supplied. Financial release gate unchanged.
+- Added 21 web permissions in five existing role-editor groups, idempotent registration migration, no automatic role grants, no new tables. Replaced update setting middleware on correspondence routes, retained local/testing and existing plot/report prerequisites. Letter dispatch/revoke separately checked by requested status, plot history requires notice view plus history. Updated sidebar, plot history and main correspondence action visibility, optional template/profile requests, and script versions. JS syntax checked on changed scripts. Added route/catalog contract tests. PHP runtime, migration and role browser testing pending; complete authenticated denial matrix, project isolation and shared snapshot authorization remain P06-02. Assign new permissions explicitly to intended roles, including existing administrators if required. Letter creation requires profile view to select saved layout. No finance data writes.
