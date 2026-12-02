@@ -32,6 +32,7 @@ final class NoticeFinancialAudience
         if(isset($filters['selected_booking_ids']))$query->whereIn('b.id',$filters['selected_booking_ids']);
         $blocks=NoticeBlockMap::read($project);
         $general=($filters['mode']??'all')==='general';
+        if(!empty($filters['block_name']))$query->whereIn('b.plot_id',array_keys(array_filter($blocks,fn($name)=>$name===$filters['block_name'])));
         // Bounded computation; do not silently omit eligible recipients.
         $base=$query->limit(2001)->get();
         if($base->count()>2000)throw \Illuminate\Validation\ValidationException::withMessages(['audience'=>'Narrow the audience to at most 2,000 bookings before calculating balances.']);
