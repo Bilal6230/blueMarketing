@@ -35,6 +35,7 @@ final class NoticeEvidenceReader {
                     ||DB::table('booking_vouchers')->where('customer_ledger_id',$r->id)->where('booking_id','<>',$b->id)->exists())
                     throw new DomainException('UNATTRIBUTED_PPR');
             }
+            if(DB::table('booking_vouchers')->where('customer_ledger_id',$r->id)->where('booking_id','<>',$b->id)->exists())throw new DomainException('PPR_CONFLICTING_BOOKING_LINK');
             $batches = $groups[$r->id] ?? [];
             $original = []; $reversal = [];
             foreach ($batches as $batchId=>$legs) {
@@ -53,6 +54,7 @@ final class NoticeEvidenceReader {
                 foreach ($original[0] as $leg) $sum = bcadd($sum,(string)$leg['debit'],2);
                 if (bccomp($sum,(string)$r->amount_out,2)!==0) throw new DomainException('PPR_AMOUNT_MISMATCH');
                 $state = $reversal ? 'reversed' : ($readiness['eligible'] ? 'verified' : 'unresolved');
+                if(!$reversal && in_array((int)$r->payment_type,[2,3],true) && !empty($r->bank_post_at))$effective=max($effective,substr((string)$r->bank_post_at,0,10));
             } elseif ((int)$r->is_active !== 1) $state = 'unresolved';
             elseif (in_array((int)$r->payment_type,[2,3],true) && in_array((int)$r->passing_status,[2,3],true)) $state = 'rejected';
             elseif (in_array((int)$r->payment_type,[2,3],true) && (int)$r->passing_status===0 && empty($r->bank_post_at)) $state = 'pending';
@@ -75,12 +77,11 @@ final class NoticeEvidenceReader {
             if ((int)$charge->project_id!==$project || (int)$charge->plot_id!==(int)$b->plot_id || (int)$charge->customer_id!==(int)$b->customer_id)
                 throw new DomainException('EC_CONTEXT_MISMATCH');
             if ((int)$charge->is_active!==1) throw new DomainException('EC_ARCHIVE_REVIEW_REQUIRED');
+            if(substr((string)$charge->date,0,10)>$today)continue;
+            if($charge->transaction_type!=='EC'||(int)$charge->is_approve!==1)throw new DomainException('EC_APPROVAL_REVIEW_REQUIRED');
             $balance = (new ExtraChargeBalance())->read($charge);
-            $type = DB::table('charge_types')->where('id',$link->charge_type_id)->value('name');
-            // No label guessing: explicit fine IDs supplied by administrator.
-            $fineIds = array_filter(explode(',',(string)config('correspondence.fine_type_ids','')));
-            if (!$type || !$fineIds) throw new DomainException('FINE_TYPE_MAPPING_REQUIRED');
-            $charges[]=['id'=>$charge->id,'kind'=>in_array((string)$link->charge_type_id,$fineIds,true)?'fine':'other',
+            $kind=NoticeFineTypes::classify($project,(int)$link->charge_type_id);
+            $charges[]=['id'=>$charge->id,'kind'=>$kind,
                 'charged'=>bcdiv((string)$balance['charged_cents'],'100',2),'paid'=>bcdiv((string)$balance['paid_cents'],'100',2)];
         }
         $result=(new NoticeBalanceCalculator())->calculate((string)$b->total_price,$schedule,$receipts,$charges,$today,$days);
