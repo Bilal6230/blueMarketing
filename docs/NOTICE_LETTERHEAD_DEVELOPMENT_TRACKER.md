@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 10/45 locally accepted tasks, 1/7 fully accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6 accepted; P03: shared development implementation delivered, isolated renderer proof PASS, local integration acceptance pending. Live hosting verification deferred to deployment.
+Progress: 17/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -22,14 +22,14 @@ Gate: source review, sample reconciliation, agreed schema/policies and working e
 - [x] P02-06 Seed both default Urdu notices and test.
 Gate: Word paste, mixed language, tag insertion and template persistence.
 
-## P03 Letterhead, PDF and QR (0/7)
-- [ ] P03-01 Named profiles, A4/Legal/Letter/Executive/custom dimensions.
-- [ ] P03-02 Four margins, unit conversion, font, line height and safe area.
-- [ ] P03-03 Preview/test print, profile selection and serial/date toggle.
-- [ ] P03-04 Urdu/English PDF, tables and multipage overflow.
-- [ ] P03-05 Single bulk PDF, fresh page per recipient, 100+ load test.
-- [ ] P03-06 Authenticated plot QR and privacy-safe letter verification QR.
-- [ ] P03-07 Immutable content/layout snapshots and reproducible reprint tests.
+## P03 Letterhead, PDF and QR (7/7)
+- [x] P03-01 Named profiles, A4/Legal/Letter/Executive/custom dimensions.
+- [x] P03-02 Four margins, unit conversion, font, line height and safe area.
+- [x] P03-03 Preview/test print, profile selection and serial/date toggle.
+- [x] P03-04 Urdu/English PDF, tables and multipage overflow.
+- [x] P03-05 Single bulk PDF, fresh page per recipient, 100+ load test.
+- [x] P03-06 Authenticated plot QR and privacy-safe letter verification QR.
+- [x] P03-07 Immutable content/layout snapshots and reproducible reprint tests.
 Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 
 ## P04 General Letterhead and Dispatch (0/8)
@@ -182,3 +182,8 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 
 ## P03 batch 03 — Windows subprocess fix
 - Owner log confirms Python import asyncio / _overlapped fails with WinError 10106 before Chromium launch. Python CPython issue #118234 documents the same failure when SystemRoot is absent. Targeted fix 646b84c explicitly preserves Windows SystemRoot/WINDIR and available user/temp/path variables in Symfony Process; sandbox retained. Missing SystemRoot is the leading hypothesis, not independently confirmed on workstation. No dependency reinstall or DB changes. Single PDF retest first, then bulk, QR and snapshot reprint. P03 acceptance remains open; P04 not started.
+
+## P03 batch 04 — local acceptance
+- Owner screenshots confirm single PDF with/without QR, serial/date controls, 100-page bulk PDF after Windows subprocess fix, mobile QR decoding and correct authorized plot ledger for ID 669. Owner reports sample QR verification, saved PDF reprint and Urdu PDF PASS; screenshots confirm sample verification message, Urdu two-page PDF and margin conversion/update persistence (40 mm after refresh).
+- Minor open polish: unit round-trip produces 35.0012/25.0012 mm instead of exact original 35/25; preserve canonical mm values in future UI refinement. Not a material print alignment blocker. Urdu default template spans two pages; physical alignment remains P07.
+- P03 accepted 7/7 for shared local sample workflow. Official issued-letter verification remains P04, financial recipient data P05, unauthorized/cross-project endpoint verification P06, actual hosting and physical print P07. P04 not started. No application code or database changes in this acceptance commit.
