@@ -43,8 +43,8 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (0/9)
-- [ ] P05-01 Routes/menu, project-scoped sold audience and modern UI.
+## P05 Automatic Notice and Circular (0/9 accepted; P05-01 implemented)
+- [ ] P05-01 Routes/menu, project-scoped sold audience and modern UI — implemented through 292eba64; runtime and browser acceptance pending.
 - [ ] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests.
 - [ ] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold.
 - [ ] P05-04 Select all across pages, individual selection, reset, server validation.
@@ -206,3 +206,10 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P04 batch 04 — remaining browser evidence
 - Owner screenshots confirm Couriered status and persisted TCS / TEST-123456 for SYS-2026-0001; latest audit entry below visible area. Official QR verification for SYS-2026-0002 displays correct serial, LH-002, issue date and category without recipient details. Two-window issuance smoke test confirms unique SYS-2026-0003 (LH-004) and SYS-2026-0004 (LH-003), both Issued. Exact overlapping backend requests and both new PDF reads not evidenced.
 - Failed PDF cleanup, transaction/concurrency integration verification and remaining release/security gates still open. P04 not formally closed. No schema changes.
+
+## P04 batch 05 — local integration evidence
+- Owner terminal confirms 6/6 integration tests (29 assertions) and 16/16 fixtures PASS through 1a20aba1. Renderer failure, checksum rejection, targeted discard, cross-project controller read denial, existing issuance retry and duplicate global sequence tested. Actual simultaneous MySQL requests and post-snapshot rollback remain P06 verification gates; full production permission/hosting gates unchanged.
+
+## P05 batch 01 — audience directory implementation
+- Added NoticeAudience query, CorrespondenceNoticeController, two authorized routes and Correspondence sidebar entry, shared modern directory Blade and jQuery adapter. Sold, active plot + active non-cancelled/non-archived booking + active project-matched lead required; ambiguous current owners excluded. No road-to-block assumption; no finance writes or new schema. Server-side pagination, heading filters/sort, full filtered exports, refresh, skeleton and internal card scroll. Existing settings, read plot and view booking report permissions required; local/testing only.
+- Added NoticeAudienceTest for eligibility, ambiguity, filtering and presentation on isolated SQLite. JS syntax checked; PHP runtime and browser parity not executed by assistant. P05-01 implementation delivered through 292eba64, acceptance pending. P05-02–09 not marked complete; strict evidence reader previously added 24e4376. Financial reconciliation and actual block mapping remain mandatory gates.
