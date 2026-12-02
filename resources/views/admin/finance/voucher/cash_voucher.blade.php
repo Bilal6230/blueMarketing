@@ -350,6 +350,16 @@
         @if(in_array($displaySeries ?? '', ['CCR','CDR'],true))
         #voucherForm .voucher-amount-words-layout > .voucher-amount-words{order:8!important}
         @endif
+        @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
+        /* Only show legacy bank inputs if a verified source cannot be mapped
+           to a real bank; the server must not receive a fabricated bank ID. */
+        #voucherForm .voucher-amount-words-layout > .bank_group.bm-bank-metadata-fallback{
+            display:block!important;grid-column:span 1
+        }
+        #voucherForm .voucher-amount-words-layout > .bank_group.bm-bank-metadata-fallback:not(:has(#bank_id)){
+            display:none!important
+        }
+        @endif
 </style>
 
 
@@ -2265,11 +2275,37 @@
                     $('#cheque_purpose').val('');
                     $('.cheque-purpose-group').hide();
                 }
-                // Bank is independently selected on the voucher, and is not
-                // auto-selected or restricted to the source management bank.
+                // Preserve the audited legacy Bank ID without exposing a redundant
+                // free-choice field: infer a known Pakistan bank from source evidence.
+                // Never silently pick an unrelated first bank.
                 const $bank=$('#bank_id'),bankControl=$bank.prop('tomselect');
-                if(bankControl)bankControl.clear(true);
-                else $bank.val('').trigger('change');
+                const cleanBankName=value=>String(value||'').toLowerCase()
+                    .replace(/[^a-z0-9]/g,'').replace(/limited|ltd|bankingcompany/g,'');
+                const sourceBank=cleanBankName(source.bank);
+                const options=$bank.find('option').filter(function(){return String(this.value||'')!=='';}).toArray();
+                let matches=options.filter(function(option){
+                    const known=cleanBankName(option.text);
+                    return sourceBank && known && (sourceBank===known || sourceBank.startsWith(known));
+                });
+                if(matches.length!==1)matches=options.filter(function(option){
+                    return cleanBankName(option.text)===sourceBank;
+                });
+                if(matches.length===1){
+                    const matchedId=String(matches[0].value);
+                    if(bankControl)bankControl.setValue(matchedId,true);
+                    else $bank.val(matchedId);
+                    $('#voucherForm .bank_group').removeClass('bm-bank-metadata-fallback');
+                }else{
+                    if(bankControl)bankControl.clear(true);
+                    else $bank.val('');
+                    $('#voucherForm .bank_group').addClass('bm-bank-metadata-fallback');
+                    const $notice=$('#bm-voucher-source-bank-notice');
+                    const hint='Verified source bank could not be matched to the bank list. Select its actual bank before saving.';
+                    if($notice.length)$notice.text(hint);
+                    else $('#voucherForm .bank_group:has(#bank_id)').prepend(
+                        $('<small>',{'id':'bm-voucher-source-bank-notice','class':'text-warning d-block',text:hint})
+                    );
+                }
                 // Accounts and Child Account remain user-selected per partial voucher.
                 if(passedBankDirection==='payment'){
                     $('#pendingPaymentsSection').hide();
