@@ -5,24 +5,24 @@
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
 @endpush
 @section('content')
-<div class="content-wrapper bm-modern-accounts bm-user-directory" id="noticeAudience" data-url="{{ route('correspondence.notices.audience') }}">
+<div class="content-wrapper bm-modern-accounts bm-user-directory" id="noticeAudience" data-selection="{{ route('correspondence.notices.selection') }}" data-csrf="{{ csrf_token() }}" data-url="{{ route('correspondence.notices.audience') }}">
 <div class="content-header"><div class="container-fluid"><div class="row mb-2"><div class="col-sm-6"><h1 class="m-0">Automatic Notices &amp; Circulars</h1></div><div class="col-sm-6"><ol class="breadcrumb float-sm-right"><li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li><li class="breadcrumb-item active">Notice Audience</li></ol></div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">
 @foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach
-<div class="bm-user-toolbar-actions"><button type="button" class="btn btn-sm btn-outline-primary mr-2" id="noticeGeneral" aria-pressed="false">General Circular</button><small class="text-muted mr-2" id="noticeAsOf">Current ledger evidence</small><button type="button" id="noticeReload" class="btn btn-sm btn-outline-primary"><i class="fas fa-sync-alt mr-1"></i> Refresh</button></div>
+<div class="bm-user-toolbar-actions"><button type="button" id="noticeValidate" class="btn btn-sm btn-outline-primary mr-2" disabled>Validate selection</button><button type="button" id="noticeClearSelection" class="btn btn-sm btn-outline-secondary mr-2" disabled>Clear selection</button><small id="noticeSelected" class="mr-2" aria-live="polite">Selected: 0</small><button type="button" class="btn btn-sm btn-outline-primary mr-2" id="noticeGeneral" aria-pressed="false">General Circular</button><small class="text-muted mr-2" id="noticeAsOf">Current ledger evidence</small><button type="button" id="noticeReload" class="btn btn-sm btn-outline-primary"><i class="fas fa-sync-alt mr-1"></i> Refresh</button></div>
 </div>
 <div class="card-body table-responsive bm-account-table-wrap">
-<table id="noticeTable" class="table table-bordered bm-account-table"><thead><tr>
+<table id="noticeTable" class="table table-bordered bm-account-table"><thead><tr><th class="text-center"><span>Selection</span> <input type="checkbox" id="noticeSelectAll" aria-label="Select all eligible filtered recipients across pages" title="Select all eligible filtered recipients across pages" disabled></th>
 @foreach(['booking_id'=>'Booking ID','plot_no'=>'Plot No','block_name'=>'Block','customer_name'=>'Customer Name','phone'=>'Phone Number','plot_size'=>'Plot Size','booking_date'=>'Booking Date','sale_cents'=>'Total Amount','paid_cents'=>'Verified Paid','pending_cents'=>'Pending Payment','due_cents'=>'Due Amount','short_cents'=>'Short Amount','fine_outstanding_cents'=>'Outstanding Fine','oldest_unpaid_date'=>'Oldest Unpaid Date','overdue_days'=>'Overdue Days','upcoming_cents'=>'Upcoming Amount','next_unpaid_date'=>'Next Unpaid Date','evidence_status'=>'Ledger Status'] as $key=>$label)
 <th><span>{{ $label }}</span><button type="button" class="bm-account-col" data-key="{{ $key }}" aria-label="Sort or filter {{ $label }}" aria-expanded="false"><i class="fas fa-caret-down"></i></button></th>
 @endforeach
 </tr></thead><tbody id="noticeRows">
-@for($i=0;$i<6;$i++)<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<18;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>@endfor
+@for($i=0;$i<6;$i++)<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<19;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>@endfor
 </tbody></table></div>
 <div class="bm-account-footer"><div class="bm-account-footer-left"><small id="noticeCount" class="text-muted">Loading records...</small><select id="noticeSize" aria-label="Rows per page">@foreach([10,25,50,100] as $size)<option value="{{ $size }}" @selected($size===25)>{{ $size }}</option>@endforeach</select><button id="noticeReset" type="button" class="btn btn-sm btn-outline-secondary">Reset filters</button></div><div class="bm-account-pages" id="noticePages"></div></div>
 </div></div></div></div></section></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/correspondence-notices.js') }}?v=3"></script>
+<script src="{{ asset('js/correspondence-notices.js') }}?v=4"></script>
 @endpush
