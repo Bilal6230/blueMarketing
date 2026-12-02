@@ -13,6 +13,7 @@ $(function(){
  const widget=$.financeVoucherComponents.createFilter({kind:'heading',accent:'#2563eb'});
  let active=null,button=null,blocks=[],selected=new Set(),eligible=new Set(),busy=true,validating=false;
  function syncSelection(){
+  $('#noticeCompose').prop('disabled',busy||validating||!selected.size||selected.size>150);
   $('#noticeVariables').prop('disabled',busy||validating||selected.size!==1);
   $('#noticeSelected').text('Selected: '+selected.size+' / '+eligible.size);
   $('#noticeSelectAll').prop({checked:eligible.size>0&&selected.size===eligible.size,indeterminate:selected.size>0&&selected.size<eligible.size,disabled:busy||validating||!eligible.size});
@@ -84,6 +85,55 @@ $(function(){
  rows.on('change','.notice-recipient',function(){const id=Number($(this).val());if(!busy&&!validating&&eligible.has(id)){if(this.checked)selected.add(id);else selected.delete(id);}syncSelection();});
  $('#noticeSelectAll').on('change',function(){if(!busy&&!validating){selected=this.checked?new Set(eligible):new Set();}syncSelection();});
  $('#noticeClearSelection').on('click',clearSelection);
+ let composeContext=null,composeBusy=false,approvedPayload=null,composeKey=null;
+ const modal=$('#noticeComposeModal'),body=$('#noticeBody'),resultBox=$('#noticeComposeResult'),frame=$('#noticeComposeFrame');
+ function invalidateCompose(){approvedPayload=null;$('#noticeIssue').prop('disabled',true);frame.prop('hidden',true);resultBox.empty();}
+ function composeRequest(payload){return $.ajax({url:root.data('compose'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify(payload)});}
+ function payload(){return {...composeContext,body_html:body.summernote('code'),subject:$('#noticeSubject').val(),deadline:$('#noticeIssueDeadline').val()||null,request_key:composeKey};}
+ function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state);$('#noticeIssue').prop('disabled',state||!approvedPayload);body.summernote(state?'disable':'enable');}
+ $('#noticeCompose').on('click',async()=>{
+  if(busy||validating||!selected.size||selected.size>150)return;
+  composeContext={...params(),booking_ids:[...selected]};composeKey=crypto.randomUUID();
+  if(!body.data('summernote'))body.summernote({height:240,toolbar:[['style',['style']],['font',['bold','italic','underline','clear']],['fontsize',['fontsize']],['para',['ul','ol','paragraph']],['insert',['table']],['history',['undo','redo']]],callbacks:{onChange:invalidateCompose}});
+  body.summernote('code','');$('#noticeSubject,#noticeIssueDeadline').val('');$('#noticeComposeCount').text(composeContext.booking_ids.length+' recipients · '+(filters.mode==='general'?'General Circular':'Financial Notice'));
+  invalidateCompose();modal.modal({backdrop:'static',keyboard:false});lockCompose(true);
+  try{
+   const select=$('#noticeTemplate').empty().append($('<option>',{value:'',text:'Custom notice'}));
+   let p=1,last=1;do{const res=await $.getJSON(root.data('templates'),{page:p});res.data.forEach(t=>select.append($('<option>',{value:t.id,text:t.name+' ('+t.language+')'})));last=res.last_page;p++;}while(p<=last);
+  }catch(e){notify(e.responseJSON?.message||'Unable to load templates. Custom notice is available.');}
+  finally{lockCompose(false);}
+ });
+ $('#noticeTemplate').on('change',async function(){
+  if(!this.value)return;invalidateCompose();lockCompose(true);
+  try{const t=await $.getJSON(root.data('templates').replace(/\/$/,'')+'/'+encodeURIComponent(this.value));body.summernote('code',t.body_html);$('#noticeSubject').val(t.name);}
+  catch(e){notify(e.responseJSON?.message||'Unable to load template.');}
+  finally{lockCompose(false);}
+ });
+ $('#noticeSubject,#noticeIssueDeadline').on('input change',invalidateCompose);
+ $('#noticeTag').on('change',function(){if(this.value){body.summernote('insertText','{'+this.value+'}');$(this).val('');invalidateCompose();}});
+ $('#noticeRTL,#noticeLTR').on('click',function(){const rtl=this.id==='noticeRTL';const html=body.summernote('code');body.summernote('code','<div dir="'+(rtl?'rtl':'ltr')+'" lang="'+(rtl?'ur':'en')+'" style="text-align:'+(rtl?'right':'left')+';font-family:'+(rtl?'Noto Nastaliq Urdu, Jameel Noori Nastaleeq, serif':'Arial, sans-serif')+'">'+html+'</div>');invalidateCompose();});
+ $('#noticeActualPreview').on('click',async()=>{
+  if(composeBusy)return;invalidateCompose();const data=payload();lockCompose(true);
+  try{
+   const response=await composeRequest({...data,issue:false});
+   const docs=response.documents||[];if(!docs.length)throw Error('No documents');
+   frame.attr('srcdoc','<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><style>body{font:16px Arial;padding:16px}section{border-bottom:1px solid #ccd7e5;padding-bottom:20px;margin-bottom:20px}</style>'+docs.map(d=>'<section><p>PREVIEW — Booking '+Number(d.booking_id)+'</p>'+d.html+'</section>').join('')).prop('hidden',false);
+   approvedPayload=data;resultBox.text(docs.length+' recipient previews validated. Review before generation.');
+  }catch(e){notify(e.responseJSON?.message||'Preview failed. Check required variables.');}
+  finally{lockCompose(false);}
+ });
+ $('#noticeIssue').on('click',async()=>{
+  if(composeBusy||!approvedPayload)return;
+  const data=approvedPayload;lockCompose(true);
+  try{
+   const response=await composeRequest({...data,issue:true});
+   resultBox.empty().append($('<p>',{class:'text-success',text:response.records.length+' notices generated.'}));
+   response.records.forEach(r=>resultBox.append($('<div>',{text:r.serial})));
+   approvedPayload=null;clearSelection();$('#noticeActualPreview').prop('disabled',true);
+  }catch(e){notify(e.responseJSON?.message||'Generation failed. Retry the same request to avoid duplicates.');}
+  finally{lockCompose(false);if(!approvedPayload&&!selected.size)$('#noticeActualPreview').prop('disabled',true);}
+ });
+ modal.on('hide.bs.modal',e=>{if(composeBusy)e.preventDefault();}).on('hidden.bs.modal',()=>{composeContext=null;invalidateCompose();});
  let variableToken=0;
  async function loadVariables(){
   const token=++variableToken, id=[...selected][0], version=seq, tbody=$('#noticeVariableRows');
