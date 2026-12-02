@@ -95,14 +95,15 @@ final class CorrespondenceAuthorizationIntegrationTest extends TestCase
         $this->grant('correspondence letter print');
         $layout=PrintLayout::normalize(['top'=>25,'right'=>20,'bottom'=>25,'left'=>20]);
         $pdf="%PDF-1.4\nfixture\n%%EOF";
-        $sample=PrintSnapshot::save(1,$pdf,$layout,'Sample');
+        $sample=PrintSnapshot::save(1,$pdf,$layout,'Sample','sample');
         $letter=PrintSnapshot::save(1,$pdf,$layout,'Letter');
         $notice=PrintSnapshot::save(1,$pdf,$layout,'Notice');
-        $foreign=PrintSnapshot::save(2,$pdf,$layout,'Foreign');
+        $foreign=PrintSnapshot::save(2,$pdf,$layout,'Foreign','sample');
+        $unlinked=PrintSnapshot::save(1,$pdf,$layout,'Unlinked private');
         $this->document(1,false,$letter);
         $this->document(1,true,$notice);
         $this->get('/admin/correspondence/print/snapshot/'.$sample)->assertOk()->assertHeader('Content-Type','application/pdf');
-        foreach([$letter,$notice,$foreign,'invalid'] as $id)
+        foreach([$letter,$notice,$foreign,$unlinked,'invalid'] as $id)
             $this->get('/admin/correspondence/print/snapshot/'.$id)->assertNotFound();
         $this->getJson('/admin/correspondence/print/snapshots')->assertOk()->assertJsonCount(1)->assertJsonPath('0.id',$sample);
     }
