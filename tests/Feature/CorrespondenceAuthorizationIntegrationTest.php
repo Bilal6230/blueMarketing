@@ -32,7 +32,9 @@ final class CorrespondenceAuthorizationIntegrationTest extends TestCase
         $user->id=42;
         $user->exists=true;
         $this->actingAs($user);
-        $this->withCookie('selected_action','1');
+        // Laravel JSON test requests omit cookies unless credentials are enabled.
+        // Keep the real encrypted project-selection cookie and all middleware active.
+        $this->withCredentials()->withCookie('selected_action','1');
     }
 
     private function grant(string ...$names):void
