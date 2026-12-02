@@ -12,6 +12,7 @@ final class NoticeEvidenceReader {
  public function read(int $project,object $b,string $today,int $days,array $groups):array {
         if (DB::table('bookings')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('cancel_status','0')->where('status','active')->whereNull('deleted_at')->count() !== 1)
             throw new DomainException('AMBIGUOUS_CURRENT_OWNER');
+        if ((int)$b->project_id!==$project) throw new DomainException('BOOKING_PROJECT_MISMATCH');
         $schedule = DB::table('booking_details')->where('booking_id',$b->id)->whereNull('deleted_at')->get(['id','due_date','amount'])->map(fn($r)=>(array)$r)->all();
         $receipts = [];
         $links = DB::table('booking_vouchers')->where('booking_id',$b->id)->where('voucher_series','PPR')->get();
@@ -23,6 +24,7 @@ final class NoticeEvidenceReader {
             throw new DomainException('UNATTRIBUTED_PPR');
         }
         foreach ($links as $link) {
+            if ((int)$link->project_id!==$project || (int)$link->plot_id!==(int)$b->plot_id) throw new DomainException('PPR_LINK_CONTEXT_MISMATCH');
             $r = DB::table('customer_ledger')->where('id',$link->customer_ledger_id)->first();
             if (!$r || (int)$r->project_id !== $project || (int)$r->plot_id !== (int)$b->plot_id || (int)$r->customer_id !== (int)$b->customer_id || $r->transaction_type !== 'PPR')
                 throw new DomainException('PPR_CONTEXT_MISMATCH');
@@ -55,6 +57,8 @@ final class NoticeEvidenceReader {
         $chargeLinks = DB::table('finance_extra_charge_sources')->where('booking_id',$b->id)->get();
         if (DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('customer_id',$b->customer_id)->where('transaction_type','EC')->where('is_active',1)->whereNotIn('id',$chargeLinks->pluck('customer_ledger_id')->all())->exists())
             throw new DomainException('UNATTRIBUTED_EC');
+        $paymentIds=DB::table('finance_extra_charge_payment_sources')->whereIn('charge_customer_ledger_id',$chargeLinks->pluck('customer_ledger_id'))->pluck('customer_ledger_id');
+        if(DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('customer_id',$b->customer_id)->where('transaction_type','ECP')->where('is_active',1)->whereNotIn('id',$paymentIds)->exists())throw new DomainException('UNATTRIBUTED_ECP');
         foreach ($chargeLinks as $link) {
             $charge = CustomerLedger::findOrFail($link->customer_ledger_id);
             if ((int)$charge->project_id!==$project || (int)$charge->plot_id!==(int)$b->plot_id || (int)$charge->customer_id!==(int)$b->customer_id)
