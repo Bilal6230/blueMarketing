@@ -178,6 +178,9 @@ For finance-related tasks:
 
 ## Global list-page modernization contract (owner accepted design standard)
 
+**Mandatory visual reference (owner reaffirmed 2026-12-02):** `/admin/user` and `resources/views/admin/user.blade.php` are the reference for every new or modified admin listing, including Correspondence. Before implementing, inspect that Blade, `public/css/modern-account-directory.css`, `public/css/modern-user-directory.css`, `public/js/modern-account-directory.js` and shared directory tools. Reuse actual shared components rather than approximating their appearance. Match export toolbar, caret heading filters, sort/clear, action speed-dial (+), alternating rows, borders, font sizes, modal header/body/footer, AJAX validation/toasts, cell skeletons, page-size selector, numbered pagination and footer-safe internal scrolling. Use established enhanced dropdown integration where applicable. No custom alternate listing design without explicit owner approval. Browser parity is an acceptance gate; do not mark complete on syntax tests alone.
+
+
 When modernizing any **first-party admin listing** (Projects, Roles, CRM, or other modules), match the **CR/DR finance directory pattern**, not legacy DataTables or a generic CRUD table:
 - **All search/filter/sort controls belong in their respective TABLE COLUMN HEADINGS**, using the shared `$.financeVoucherComponents.createFilter({kind:'heading', ...})` popup (date ranges, text search, selectable values, ascending/descending and clear). Do **not** create a top search/status/filter toolbar. Keep compact pagination controls in the bottom footer only.
 - The directory table **card fills the available viewport height down to the application footer**, even when it contains only a few records. Use a full-height flex column shell, scrollable table area and pagination anchored at the bottom. Avoid content-height short cards.
