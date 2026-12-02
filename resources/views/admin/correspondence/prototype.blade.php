@@ -17,7 +17,7 @@
     <div class="bm-correspondence-grid">
         <section class="card bm-card bm-correspondence-editor-card">
             <div class="bm-correspondence-card-title"><strong><i class="fas fa-edit mr-2"></i> Document</strong><span id="corEditorState" role="status">Loading editor…</span></div>
-            <div class="cor-tags"><label for="corTag">Dynamic variables</label><select id="corTag" class="form-control form-control-sm"><option value="">Choose variable</option>@foreach(\App\Services\Correspondence\TemplateContent::TAGS as $tag)<option value="{{ $tag }}">{{ $tag }}</option>@endforeach</select><button type="button" class="btn btn-sm btn-outline-primary" id="corInsertTag">Insert</button><button type="button" class="btn btn-sm btn-outline-primary" id="corSamplePreview">Sample preview</button></div>
+            <div class="cor-tags"><label for="corTag">Dynamic variables</label><select id="corTag" class="form-control form-control-sm"><option value="">Choose variable</option>@foreach(\App\Services\Correspondence\TemplateContent::TAGS as $tag)<option value="{{ $tag }}">{{ $tag }}</option>@endforeach</select><button type="button" class="btn btn-sm btn-outline-primary" id="corInsertTag">Insert</button><button type="button" @cannot('correspondence template view') style="display:none!important" @endcannot class="btn btn-sm btn-outline-primary" id="corSamplePreview">Sample preview</button></div>
             <div class="bm-correspondence-editor-scroll">
                 <div id="corEditor"><p><strong>Reference:</strong> SYS-2026-0001 — sample only</p>
                     <p dir="rtl" lang="ur" style="font-family:Jameel Noori Nastaleeq;font-size:24px;line-height:2">محترم جناب، آپ کو مطلع کیا جاتا ہے کہ بقایا جات کی ادائیگی مقررہ تاریخ تک کر دیں۔</p>
@@ -86,7 +86,7 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-editor.js') }}?v=4"></script>
-<script src="{{ asset('js/correspondence-templates.js') }}?v=2"></script>
-<script src="{{ asset('js/correspondence-print.js') }}?v=2"></script>
+<script src="{{ asset('js/correspondence-editor.js') }}?v=99"></script>
+<script src="{{ asset('js/correspondence-templates.js') }}?v=99"></script>
+<script src="{{ asset('js/correspondence-print.js') }}?v=99"></script>
 @endpush
