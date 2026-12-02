@@ -133,7 +133,7 @@
 @if(app()->environment('local','testing') && auth()->user()->can('update setting'))
 <li class="nav-item {{ request()->routeIs('correspondence.*')?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-envelope-open-text"></i><p>Correspondence<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview"><li class="nav-item"><a href="{{ route('correspondence.prototype') }}" class="nav-link {{ request()->routeIs('correspondence.prototype')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Letterhead Editor</p></a></li><li class="nav-item"><a href="{{ route('correspondence.letters.page') }}" class="nav-link {{ request()->routeIs('correspondence.letters.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Dispatch Register</p></a></li>
 @if(auth()->user()->can('read plot') && auth()->user()->can('view booking report'))
-<li class="nav-item"><a href="{{ route('correspondence.notices.page') }}" class="nav-link {{ request()->routeIs('correspondence.notices.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Automatic Notices &amp; Circulars</p></a></li>
+<li class="nav-item"><a href="{{ route('correspondence.notices.page') }}" class="nav-link {{ request()->routeIs('correspondence.notices.page')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Automatic Notices &amp; Circulars</p></a></li><li class="nav-item"><a href="{{ route('correspondence.notices.register') }}" class="nav-link {{ request()->routeIs('correspondence.notices.register')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Notice Register</p></a></li>
 @endif
 </ul></li>
 @endif
