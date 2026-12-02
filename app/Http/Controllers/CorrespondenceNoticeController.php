@@ -139,6 +139,46 @@ final class CorrespondenceNoticeController extends Controller
             return response()->json(['records'=>$records,'replayed'=>false],201)->header('Cache-Control','private, no-store');
         });
     }
+    public function register()
+    {
+        $this->project();return view('admin.correspondence.notice-register');
+    }
+    public function records(Request $request)
+    {
+        $q=\App\Services\Correspondence\NoticeDispatch::query($this->project());
+        return response()->json($q->orderByDesc('id')->paginate(100,['id','serial','notice_booking_id','recipient','subject','category','issue_date','status','courier','tracking','notice_data','snapshot'])->through(function($row){
+            $data=json_decode($row->notice_data,true,512,JSON_THROW_ON_ERROR);
+            $row->plot_no=$data['variables']['Plot_No']??null;
+            foreach(['Total_Amount','Paid_Amount','Short_Amount','Due_Date','Total_Fine'] as $tag)$row->{$tag}=$data['variables'][$tag]??null;
+            unset($row->notice_data);return $row;
+        }))->header('Cache-Control','private, no-store');
+    }
+    public function record(int $id)
+    {
+        $row=\App\Services\Correspondence\NoticeDispatch::query($this->project())->where('id',$id)->first();abort_unless($row,404);
+        $row->events=json_decode($row->events??'[]',true,512,JSON_THROW_ON_ERROR);
+        $row->notice_data=json_decode($row->notice_data,true,512,JSON_THROW_ON_ERROR);
+        $row->layout=json_decode($row->layout,true,512,JSON_THROW_ON_ERROR);
+        $row->body_html=\App\Services\Correspondence\TemplateContent::sanitize($row->body_html);
+        unset($row->notice_request_key,$row->verification_hash);
+        return response()->json($row)->header('Cache-Control','private, no-store');
+    }
+    public function dispatch(Request $request,int $id)
+    {
+        $project=$this->project();
+        $v=$request->validate(['status'=>'required|in:Printed,Dispatched,Delivered','method'=>'nullable|in:Hand,Courier','courier'=>'nullable|string|max:100','tracking'=>'nullable|string|max:100','note'=>'nullable|string|max:500']);
+        \App\Services\Correspondence\NoticeDispatch::change($project,$id,$v,(int)auth()->id());
+        return response()->json(['ok'=>true]);
+    }
+    public function recordPdf(int $id,string $snapshot)
+    {
+        $project=$this->project();
+        $row=\App\Services\Correspondence\NoticeDispatch::query($project)->where('id',$id)->first();abort_unless($row,404);
+        $events=json_decode($row->events??'[]',true,512,JSON_THROW_ON_ERROR);
+        abort_unless(collect($events)->contains(fn($event)=>($event['action']??null)==='PDF created'&&($event['details']['snapshot']??null)===$snapshot),404);
+        try{$pdf=\App\Services\Correspondence\PrintSnapshot::read($project,$snapshot);}catch(\Throwable $e){report($e);abort(404,'Saved PDF unavailable.');}
+        return response($pdf,200,['Content-Type'=>'application/pdf','Content-Disposition'=>'inline; filename="notice.pdf"','Cache-Control'=>'private, no-store']);
+    }
     public function printBatch(Request $request,\App\Services\Correspondence\PdfRenderer $renderer)
     {
         $project=$this->project();
@@ -150,7 +190,13 @@ final class CorrespondenceNoticeController extends Controller
             if($v['preview'])return response()->json(['html'=>$html])->header('Cache-Control','private, no-store');
             $pdf=$renderer->render($html);
             $snapshot=\App\Services\Correspondence\PrintSnapshot::save($project,$pdf,$layout,$html);
-            return response()->json(['url'=>route('correspondence.print.snapshot',['id'=>$snapshot]),'snapshot'=>$snapshot,'count'=>count($rows)])->header('Cache-Control','private, no-store');
+            try{\App\Services\Correspondence\NoticeDispatch::attachPdf($project,$v['ids'],$snapshot,$layout,(int)auth()->id());}
+            catch(\Throwable $e){
+                // Preserve snapshots if transaction outcome is uncertain.
+                try{if(!\App\Services\Correspondence\NoticeDispatch::query($project)->whereIn('id',$v['ids'])->where('events','like','%'.$snapshot.'%')->exists())\App\Services\Correspondence\PrintSnapshot::discard($project,$snapshot);}catch(\Throwable $cleanup){report($cleanup);}
+                throw $e;
+            }
+            return response()->json(['url'=>route('correspondence.notices.recordPdf',['id'=>$v['ids'][0],'snapshot'=>$snapshot]),'snapshot'=>$snapshot,'count'=>count($rows)])->header('Cache-Control','private, no-store');
         }catch(\InvalidArgumentException $e){
             throw \Illuminate\Validation\ValidationException::withMessages(['layout'=>$e->getMessage()]);
         }catch(\RuntimeException $e){
