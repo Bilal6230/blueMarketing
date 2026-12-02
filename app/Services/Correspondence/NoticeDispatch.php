@@ -8,6 +8,12 @@ final class NoticeDispatch
 {
  public const STATES=['Generated','Printed','Dispatched','Delivered'];
  public static function query(int $project){return DB::table('correspondence_letters')->where('project_id',$project)->whereNotNull('notice_booking_id');}
+ public static function plotQuery(int $project,int $plot)
+ {
+  abort_unless(DB::table('plots')->where('project_id',$project)->where('id',$plot)->whereNull('deleted_at')->exists(),404);
+  // Immutable plot identity at generation, not the present owner or plot number.
+  return self::query($project)->where('notice_data->financial->plot_id',$plot);
+ }
  public static function next(string $status):?string {return match($status){'Generated'=>'Printed','Printed'=>'Dispatched','Dispatched'=>'Delivered',default=>null};}
  public static function change(int $project,int $id,array $input,int $actor):void
  {
