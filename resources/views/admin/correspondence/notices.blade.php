@@ -81,5 +81,5 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-notices.js') }}?v=9"></script>
+<script src="{{ asset('js/correspondence-notices.js') }}?v=99"></script>
 @endpush
