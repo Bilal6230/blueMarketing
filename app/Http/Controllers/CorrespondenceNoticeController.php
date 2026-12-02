@@ -154,6 +154,7 @@ final class CorrespondenceNoticeController extends Controller
     {
         $project=$this->project();
         $v=$request->validate(['plot_id'=>'nullable|integer|min:1']);
+        abort_unless(auth()->user()->can(isset($v['plot_id'])?'correspondence notice history':'correspondence notice view'),403);
         $q=isset($v['plot_id'])?\App\Services\Correspondence\NoticeDispatch::plotQuery($project,(int)$v['plot_id']):\App\Services\Correspondence\NoticeDispatch::query($project);
         return response()->json($q->orderByDesc('id')->paginate(100,['id','serial','notice_booking_id','recipient','subject','category','issue_date','status','courier','tracking','notice_data','snapshot'])->through(function($row){
             $data=json_decode($row->notice_data,true,512,JSON_THROW_ON_ERROR);
