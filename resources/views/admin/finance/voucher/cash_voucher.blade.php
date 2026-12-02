@@ -319,6 +319,7 @@
             border: 1px solid {{ $pagination_color }} !important;
         }
     
+        @if(in_array($displaySeries ?? '', ['CR','DR','CCR','CDR','BOR','BOP'],true))
         /* Unified six-series Add/Edit: payment choice, amount, words. */
         #voucherForm .voucher-amount-words-layout > .voucher-amount-words,
         body.daily-voucher-embedded #voucherForm > .row > .col-10 > .voucher-amount-words-layout > .voucher-amount-words {
@@ -336,6 +337,7 @@
         }
         #voucherForm #voucher_amount_words::placeholder,
         #edit-voucher-form #edit_amount_words::placeholder{color:#cbd5e1!important;-webkit-text-fill-color:#cbd5e1!important}
+        @endif
         @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
         #voucherForm .voucher-amount-words-layout > .voucher-payment-type-field{
             order:7!important;grid-column:span 1!important
@@ -4404,6 +4406,7 @@
       #edit-voucher-form > .row > .col-sm-12 > .row > :has(#edit_amount){order:7!important}
       @endif
 
+      @if(in_array($displaySeries ?? '', ['CR','DR','CCR','CDR','BOR','BOP'],true))
       #edit-voucher-form .voucher-edit-words-field{
           order:10!important;grid-column:1 / -1!important;width:100%!important;max-width:none!important
       }
@@ -4412,6 +4415,7 @@
       }
       @if(in_array($displaySeries ?? '', ['CCR','CDR'],true))
       #edit-voucher-form .customer-detail > :has(#edit_payment_type){display:none!important}
+      @endif
       @endif
       @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
       #edit-voucher-form > .customer-detail > :has(#edit_payment_type){order:7!important}
