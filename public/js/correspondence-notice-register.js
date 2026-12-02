@@ -16,9 +16,9 @@ function render(){
  for(const r of all.slice(start,start+size)){
   const tr=$('<tr>');keys.forEach(k=>tr.append($('<td>',{text:r[k]??'—',class:['Total_Amount','Paid_Amount','Short_Amount','Total_Fine'].includes(k)?'text-right':''})));
   const td=$('<td>',{class:'blue-actions-cell'}).append(action('View / PDFs','view',()=>detail(r.id)));
-  if(states.indexOf(r.status)>=0&&r.status!=='Delivered')td.append(action('Update status','edit',()=>openStatus(r)));
-  if(r.snapshot)td.append(action('Reprint saved PDF','print',()=>{window.open(base+'/'+r.id+'/pdf/'+encodeURIComponent(r.snapshot),'_blank','noopener');}));
-  td.append(action(r.snapshot?'Create new PDF':'Create PDF','print',()=>createPdf(r.id)));rows.append(tr.append(td));
+  if(root.data('can-notice-dispatch')&&states.indexOf(r.status)>=0&&r.status!=='Delivered')td.append(action('Update status','edit',()=>openStatus(r)));
+  if(root.data('can-notice-print')&&r.snapshot)td.append(action('Reprint saved PDF','print',()=>{window.open(base+'/'+r.id+'/pdf/'+encodeURIComponent(r.snapshot),'_blank','noopener');}));
+  if(root.data('can-notice-print'))td.append(action(r.snapshot?'Create new PDF':'Create PDF','print',()=>createPdf(r.id)));rows.append(tr.append(td));
  }
  if(!all.length)rows.append($('<tr>').append($('<td>',{colspan:keys.length+1,class:'text-center text-muted py-4',text:'No notices found.'})));
  root.find('[data-summary]').each(function(){const s=$(this).data('summary');$(this).find('strong').text(s==='All'?records.length:records.filter(r=>r.status===s).length);$(this).toggleClass('active',s===(filters.status||'All'));});
@@ -40,7 +40,7 @@ if(widget){widget.$popup.find('.bm-col-asc,.bm-col-desc').on('click',function(){
 root.on('click','[data-summary]',function(){const s=$(this).data('summary');if(s==='All')delete filters.status;else filters.status=s;page=1;render();});
 $('#nrSize').on('change',()=>{page=1;render();});$('#nrReset').on('click',()=>{filters={};range={};sort='id';desc=true;page=1;closeFilter();render();});$('#nrRefresh').on('click',load);
 async function detail(id){const r=await api(base+'/'+id),box=$('#nrDetails').empty(),events=$('#nrEvents').empty(),pdfs=$('#nrPdfs').empty();for(const k of ['serial','recipient','subject','category','issue_date','status','courier','tracking'])box.append($('<p>',{text:k.replaceAll('_',' ')+': '+(r[k]??'—')}));for(const k of ['Plot_No','Total_Amount','Paid_Amount','Short_Amount','Total_Fine','Due_Date'])box.append($('<p>',{text:k.replaceAll('_',' ')+': '+(r.notice_data?.variables?.[k]??'Not available')}));
- for(const ev of r.events||[]){events.append($('<p>',{class:'small mb-1',text:ev.created_at+' — '+ev.action+' — user '+ev.user_id+(ev.details?.method?' — '+ev.details.method:'')+(ev.details?.note?' — '+ev.details.note:'')}));if(ev.action==='PDF created'&&ev.details?.snapshot)pdfs.append($('<div>').append($('<a>',{href:base+'/'+id+'/pdf/'+encodeURIComponent(ev.details.snapshot),target:'_blank',rel:'noopener',text:ev.created_at+' · '+(ev.details.count===1?'Individual PDF':'Combined PDF ('+ev.details.count+' notices)')})));}
+ for(const ev of r.events||[]){events.append($('<p>',{class:'small mb-1',text:ev.created_at+' — '+ev.action+' — user '+ev.user_id+(ev.details?.method?' — '+ev.details.method:'')+(ev.details?.note?' — '+ev.details.note:'')}));if(root.data('can-notice-print')&&ev.action==='PDF created'&&ev.details?.snapshot)pdfs.append($('<div>').append($('<a>',{href:base+'/'+id+'/pdf/'+encodeURIComponent(ev.details.snapshot),target:'_blank',rel:'noopener',text:ev.created_at+' · '+(ev.details.count===1?'Individual PDF':'Combined PDF ('+ev.details.count+' notices)')})));}
  if(!pdfs.children().length)pdfs.text('No linked PDF yet. Use Create PDF.');
  $('#nrFrame').attr('srcdoc','<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><style>body{font:16px/1.6 Arial;padding:12px}</style>'+r.body_html);$('#noticeDetailsModal').modal('show');
 }
