@@ -21,7 +21,7 @@ $(function(){
   rows.find('.notice-recipient').each(function(){const id=Number($(this).val());$(this).prop({checked:selected.has(id),disabled:busy||validating||!eligible.has(id)});});
  }
  function clearSelection(){selected.clear();syncSelection();}
- function applyEligibility(ids){eligible=new Set((ids||[]).map(Number));selected=new Set([...selected].filter(id=>eligible.has(id)));syncSelection();}
+ function applyEligibility(ids){eligible=new Set(root.data('can-notice-generate')?(ids||[]).map(Number):[]);selected=new Set([...selected].filter(id=>eligible.has(id)));syncSelection();}
 
  function close(){widget.close();button?.attr('aria-expanded','false');button=null;active=null;}
  function params(p=page,per=Number(size.val())){return {...filters,sort,direction,page:p,per_page:per};}
@@ -99,7 +99,7 @@ $(function(){
  async function loadPrintProfiles(){
   const select=$('#noticePrintProfile').empty().append($('<option>',{value:'',text:'Custom settings'}));printProfiles=[];
   applyPrintLayout({size:'a4',w:210,h:297,top:25,right:20,bottom:25,left:20,font:12,line:1.6,serial:false,date:false,qr:false});
-  try{printProfiles=await $.getJSON(root.data('profiles'));printProfiles.forEach(p=>select.append($('<option>',{value:p.id,text:p.name})));}
+  try{printProfiles=root.data('can-profile-view')?await $.getJSON(root.data('profiles')):[];printProfiles.forEach(p=>select.append($('<option>',{value:p.id,text:p.name})));}
   catch(e){notify('Could not load letterhead profiles. Custom settings remain available.');}
  }
  $('#noticePrintProfile').on('change',function(){const profile=printProfiles.find(p=>String(p.id)===this.value);if(profile)applyPrintLayout(profile.layout);});
@@ -156,7 +156,7 @@ $(function(){
   invalidateCompose();modal.modal({backdrop:'static',keyboard:false});lockCompose(true);
   try{
    const select=$('#noticeTemplate').empty().append($('<option>',{value:'',text:'Custom notice'}));
-   let p=1,last=1;do{const res=await $.getJSON(root.data('templates'),{page:p});res.data.forEach(t=>select.append($('<option>',{value:t.id,text:t.name+' ('+t.language+')'})));last=res.last_page;p++;}while(p<=last);
+   let p=1,last=1;if(root.data('can-template-view'))do{const res=await $.getJSON(root.data('templates'),{page:p});res.data.forEach(t=>select.append($('<option>',{value:t.id,text:t.name+' ('+t.language+')'})));last=res.last_page;p++;}while(p<=last);
   }catch(e){notify(e.responseJSON?.message||'Unable to load templates. Custom notice is available.');}
   finally{lockCompose(false);}
  });
