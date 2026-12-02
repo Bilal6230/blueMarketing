@@ -73,9 +73,7 @@ final class NoticeFinancialAudience
                     $result=$reader->read($project,$booking,$today,(int)($filters['upcoming_days']??7),$groups);
                     // Verify parity independently with the existing report's active PPR balance.
                     $totals=$statementTotals[$booking->plot_id.':'.$booking->customer_id]??['in'=>'0','out'=>'0'];
-                    $statement=bcsub(bcadd(bcdiv((string)$result['due_cents'],'100',2),$totals['in'],2),$totals['out'],2);
-                    $candidate=bcdiv((string)($result['due_cents']-$result['paid_cents']),'100',2);
-                    if(bccomp($statement,$candidate,2)!==0)throw new DomainException('STATEMENT_BALANCE_MISMATCH');
+                    NoticeReconciliation::assertStatement($result,$totals);
                     $row=array_replace($row,$result,['evidence_status'=>'Verified','evidence_reason'=>null]);
                 }catch(DomainException $e){
                     $reason=$e->getMessage();
