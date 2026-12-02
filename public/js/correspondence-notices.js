@@ -13,6 +13,7 @@ $(function(){
  const widget=$.financeVoucherComponents.createFilter({kind:'heading',accent:'#2563eb'});
  let active=null,button=null,blocks=[],selected=new Set(),eligible=new Set(),busy=true,validating=false;
  function syncSelection(){
+  $('#noticeVariables').prop('disabled',busy||validating||selected.size!==1);
   $('#noticeSelected').text('Selected: '+selected.size+' / '+eligible.size);
   $('#noticeSelectAll').prop({checked:eligible.size>0&&selected.size===eligible.size,indeterminate:selected.size>0&&selected.size<eligible.size,disabled:busy||validating||!eligible.size});
   $('#noticeClearSelection,#noticeValidate').prop('disabled',busy||validating||!selected.size);
@@ -83,6 +84,19 @@ $(function(){
  rows.on('change','.notice-recipient',function(){const id=Number($(this).val());if(!busy&&!validating&&eligible.has(id)){if(this.checked)selected.add(id);else selected.delete(id);}syncSelection();});
  $('#noticeSelectAll').on('change',function(){if(!busy&&!validating){selected=this.checked?new Set(eligible):new Set();}syncSelection();});
  $('#noticeClearSelection').on('click',clearSelection);
+ let variableToken=0;
+ async function loadVariables(){
+  const token=++variableToken, id=[...selected][0], version=seq, tbody=$('#noticeVariableRows');
+  tbody.empty().append($('<tr>').append($('<td>',{colspan:2,text:'Loading actual variables...'})));
+  try{
+   const result=await $.ajax({url:root.data('variables'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify({...params(),booking_ids:[id],deadline:$('#noticeDeadline').val()||null})});
+   if(token!==variableToken||version!==seq)return;
+   tbody.empty();Object.entries(result.values).forEach(([k,v])=>tbody.append($('<tr>').append($('<td>',{text:'{'+k+'}'}),$('<td>',{text:v??(k==='Notice_No'?'Reserved at issuance':'Missing / not applicable'),class:v===null?'text-muted':''}))));
+  }catch(e){if(token===variableToken){tbody.empty();notify(e.responseJSON?.message||'Unable to load actual variables.');}}
+ }
+ $('#noticeVariables').on('click',()=>{if(busy||validating||selected.size!==1)return;$('#noticeDeadline').val('');$('#noticeVariablesModal').modal('show');loadVariables();});
+ $('#noticeDeadline').on('change',loadVariables);
+ $('#noticeVariablesModal').on('hidden.bs.modal',()=>{++variableToken;$('#noticeVariableRows').empty();});
  $('#noticeValidate').on('click',async function(){
   if(busy||validating||!selected.size)return;
   const token=seq;validating=true;syncSelection();
