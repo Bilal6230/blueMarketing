@@ -354,17 +354,17 @@
         #voucherForm .voucher-amount-words-layout > .voucher-amount-words{order:8!important}
         @endif
         @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
-        /* Only show legacy bank inputs if a verified source cannot be mapped
-           to a real bank; the server must not receive a fabricated bank ID. */
+        /* Bank is source-managed for these four families. Keep the legacy
+           metadata inputs in DOM for compatibility, not on screen. */
+        #voucherForm .voucher-amount-words-layout > .bank_group:has(#bank_id),
         #voucherForm .voucher-amount-words-layout > .bank_group.bm-bank-metadata-fallback{
-            display:block!important;grid-column:span 1
-        }
-        #voucherForm .voucher-amount-words-layout > .bank_group.bm-bank-metadata-fallback:not(:has(#bank_id)){
             display:none!important
         }
-        #voucherForm .voucher-amount-words-layout > .bank_group.bm-bank-manual-flow,
-        #voucherForm .voucher-amount-words-layout > .cheque-purpose-group.bm-bank-manual-flow{
-            display:block!important;grid-column:span 1
+        #voucherForm .voucher-amount-words-layout > .bank-source-balance-slot{
+            order:9!important;grid-column:span 1!important;align-self:end
+        }
+        #voucherForm .voucher-amount-words-layout > .bank-source-balance-slot #passed-bank-balance{
+            min-height:35px!important;display:flex;align-items:center;font-weight:600
         }
         @endif
 </style>
@@ -2021,7 +2021,7 @@
                 // requires its audit inputs. Only linked verified sources may
                 // hide them safely.
                 const manualBankFlow=['2','3'].includes(method) && !$('#passed_source_id').val();
-                $('#voucherForm .bank_group').toggleClass('bm-bank-manual-flow',manualBankFlow);
+                $('#voucherForm .bank_group:not(:has(#bank_id))').toggleClass('bm-bank-manual-flow',manualBankFlow);
                 $('#voucherForm .cheque-purpose-group').toggleClass('bm-bank-manual-flow',manualBankFlow && method==='3');
                 $('#cheque_purpose').prop('required',manualBankFlow && method==='3');
             }
@@ -2299,37 +2299,9 @@
                     $('#cheque_purpose').val('');
                     $('.cheque-purpose-group').hide();
                 }
-                // Preserve the audited legacy Bank ID without exposing a redundant
-                // free-choice field: infer a known Pakistan bank from source evidence.
-                // Never silently pick an unrelated first bank.
-                const $bank=$('#bank_id'),bankControl=$bank.prop('tomselect');
-                const cleanBankName=value=>String(value||'').toLowerCase()
-                    .replace(/[^a-z0-9]/g,'').replace(/limited|ltd|bankingcompany/g,'');
-                const sourceBank=cleanBankName(source.bank);
-                const options=$bank.find('option').filter(function(){return String(this.value||'')!=='';}).toArray();
-                let matches=options.filter(function(option){
-                    const known=cleanBankName(option.text);
-                    return sourceBank && known && (sourceBank===known || sourceBank.startsWith(known));
-                });
-                if(matches.length!==1)matches=options.filter(function(option){
-                    return cleanBankName(option.text)===sourceBank;
-                });
-                if(matches.length===1){
-                    const matchedId=String(matches[0].value);
-                    if(bankControl)bankControl.setValue(matchedId,true);
-                    else $bank.val(matchedId);
-                    $('#voucherForm .bank_group').removeClass('bm-bank-metadata-fallback');
-                }else{
-                    if(bankControl)bankControl.clear(true);
-                    else $bank.val('');
-                    $('#voucherForm .bank_group').addClass('bm-bank-metadata-fallback');
-                    const $notice=$('#bm-voucher-source-bank-notice');
-                    const hint='Verified source bank could not be matched to the bank list. Select its actual bank before saving.';
-                    if($notice.length)$notice.text(hint);
-                    else $('#voucherForm .bank_group:has(#bank_id)').prepend(
-                        $('<small>',{'id':'bm-voucher-source-bank-notice','class':'text-warning d-block',text:hint})
-                    );
-                }
+                // The selected verified source already supplies its bank evidence.
+                // No second bank picker or fallback warning is required.
+                $('#bank_id').val('');
                 // Accounts and Child Account remain user-selected per partial voucher.
                 if(passedBankDirection==='payment'){
                     $('#pendingPaymentsSection').hide();
@@ -2454,7 +2426,7 @@
                 $('.edit-bank-field').toggle(showBankFields);
                 @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
                 // Display whole grid cells, avoiding empty slots when Cash or blank is selected.
-                $('#edit-voucher-form .customer-detail > :has(#edit_t_number), #edit-voucher-form .customer-detail > :has(#edit_bank_id), #edit-voucher-form .customer-detail > :has(#edit_passing_date)').toggle(showBankFields);
+                $('#edit-voucher-form .customer-detail > :has(#edit_t_number), #edit-voucher-form .customer-detail > :has(#edit_bank_id), #edit-voucher-form .customer-detail > :has(#edit_passing_date)').hide();
                 @endif
                 $('#edit-cheque-purpose-group').toggle(type === 3);
                 $('#edit_cheque_purpose').prop('required', type === 3);
@@ -2469,7 +2441,7 @@
                 const shouldShowStatus = showBankFields && hasStatusValue;
                 $('#edit_passing_status_group').toggle(shouldShowStatus);
                 @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
-                $('#edit-voucher-form .customer-detail > :has(#edit_passing_status)').toggle(shouldShowStatus);
+                $('#edit-voucher-form .customer-detail > :has(#edit_passing_status)').hide();
                 @endif
             }
 
@@ -2975,7 +2947,8 @@
                     Swal.fire({ icon: 'warning', title: 'Validation error', text: 'Payment type is required.' });
                     return;
                 }
-                if ((paymentType === '2' || paymentType === '3') && (!payload.t_number || !payload.bank_id || !payload.passing_date)) {
+                if (!@json(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
+                    && (paymentType === '2' || paymentType === '3') && (!payload.t_number || !payload.bank_id || !payload.passing_date)) {
                     Swal.fire({
                         icon: 'warning',
                         title: 'Validation error',
@@ -2983,7 +2956,8 @@
                     });
                     return;
                 }
-                if (paymentType === '3' && !String(payload.cheque_purpose || '').trim()) {
+                if (!@json(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
+                    && paymentType === '3' && !String(payload.cheque_purpose || '').trim()) {
                     shakeVoucherField($('#edit_cheque_purpose')); playVoucherErrorTone();
                     Swal.fire({ icon: 'warning', title: 'Validation error', text: 'Cheque purpose is required.' });
                     return;
@@ -3078,7 +3052,9 @@
                 }
                 if (paymentTypeCode === '2' || paymentTypeCode === '3') {
                     checkField("[name='t_number']", "Transaction / Cheque Number is required.");
+                    @if(!in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'], true))
                     checkField("[name='bank_id']", "Bank is required.");
+                    @endif
                     checkField("[name='passing_date']", "Passing Date is required.");
                     if (['CP','DR'].includes(@json($voucherType)) && !$('#passed_source_id').val()) {
                         checkField("[name='selected_pending_payment_id']", "Select a pending receipt before clearance.");
