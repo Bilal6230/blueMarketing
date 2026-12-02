@@ -6,8 +6,8 @@
 <link rel="stylesheet" href="{{ asset('template/admin/plugins/summernote/summernote-lite.min.css') }}">
 <link rel="stylesheet" href="{{ asset('css/correspondence-editor.css') }}?v=3">
 <style>
-#noticeComposeModal .modal-dialog{width:calc(100vw - 48px)!important;max-width:1440px!important;margin:24px auto}
-#noticeComposeModal .modal-content{height:calc(100dvh - 48px);max-height:none!important;display:flex;overflow:hidden}
+#noticeComposeModal .modal-dialog{width:calc(100vw - 48px)!important;max-width:1440px!important;margin:0 auto!important;min-height:100%!important;padding:24px 0}
+#noticeComposeModal .modal-content{height:min(82dvh,820px)!important;max-height:calc(100dvh - 96px)!important;display:flex;overflow:hidden}
 #noticeComposeModal .modal-header,#noticeComposeModal .modal-footer{flex:0 0 auto}
 #noticeComposeModal .modal-body{flex:1 1 auto;min-height:0;max-height:none!important;overflow:hidden!important;padding:14px 18px;background:#f4f7fb}
 #noticeComposeModal .notice-compose-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;height:100%;min-height:0}
@@ -28,11 +28,11 @@
 #noticeVariablesModal .modal-body{overflow:auto}
 #noticeVariablesModal thead th{position:sticky;top:0;background:#eaf1fa;z-index:1}
 #noticeVariablesModal .table td,#noticeVariablesModal .table th{padding:8px 12px;font-size:13px}
-@media(max-width:850px){#noticeComposeModal .modal-dialog{width:calc(100vw - 20px)!important;margin:10px auto}#noticeComposeModal .modal-content{height:calc(100dvh - 20px)}#noticeComposeModal .notice-compose-grid{display:flex;flex-direction:column;height:auto}#noticeComposeModal .modal-body{overflow:auto!important}#noticeComposeModal .notice-editor-fields{overflow:visible}#noticeComposeModal .notice-preview-pane{min-height:460px}#noticeComposeModal #noticeComposeFrame{min-height:350px}}
+@media(max-width:850px){#noticeComposeModal .modal-dialog{width:calc(100vw - 20px)!important;margin:0 auto!important;padding:10px 0}#noticeComposeModal .modal-content{height:82dvh!important;max-height:calc(100dvh - 40px)!important}#noticeComposeModal .notice-compose-grid{display:flex;flex-direction:column;height:auto}#noticeComposeModal .modal-body{overflow:auto!important}#noticeComposeModal .notice-editor-fields{overflow:visible}#noticeComposeModal .notice-preview-pane{min-height:460px}#noticeComposeModal #noticeComposeFrame{min-height:350px}}
 </style>
 @endpush
 @section('content')
-<div class="content-wrapper bm-modern-accounts bm-user-directory" id="noticeAudience" data-compose="{{ route('correspondence.notices.compose') }}" data-templates="{{ route('correspondence.templates.index') }}" data-variables="{{ route('correspondence.notices.variables') }}" data-selection="{{ route('correspondence.notices.selection') }}" data-csrf="{{ csrf_token() }}" data-url="{{ route('correspondence.notices.audience') }}">
+<div class="content-wrapper bm-modern-accounts bm-user-directory" id="noticeAudience" data-print="{{ route('correspondence.notices.printBatch') }}" data-profiles="{{ route('correspondence.profiles.index') }}" data-compose="{{ route('correspondence.notices.compose') }}" data-templates="{{ route('correspondence.templates.index') }}" data-variables="{{ route('correspondence.notices.variables') }}" data-selection="{{ route('correspondence.notices.selection') }}" data-csrf="{{ csrf_token() }}" data-url="{{ route('correspondence.notices.audience') }}">
 <div class="content-header"><div class="container-fluid"><div class="row mb-2"><div class="col-sm-6"><h1 class="m-0">Automatic Notices &amp; Circulars</h1></div><div class="col-sm-6"><ol class="breadcrumb float-sm-right"><li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li><li class="breadcrumb-item active">Notice Audience</li></ol></div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">
@@ -69,11 +69,17 @@
 <option value="{{ $tag }}">{{ $tag }}</option>
 @endforeach
 </select></div><div class="mb-2"><button type="button" id="noticeRTL" class="btn btn-sm btn-outline-primary">Urdu RTL</button> <button type="button" id="noticeLTR" class="btn btn-sm btn-outline-primary">English LTR</button></div><div id="noticeBody"></div>
-</div></section><section class="notice-compose-pane notice-preview-pane"><div class="notice-pane-title" id="noticePreviewTitle">Recipient preview</div><div class="notice-preview-toolbar"><button type="button" id="noticePreviewPrev" class="btn btn-sm btn-outline-primary" disabled>Previous</button><select id="noticePreviewRecipient" class="form-control form-control-sm" aria-label="Preview recipient" disabled></select><button type="button" id="noticePreviewNext" class="btn btn-sm btn-outline-primary" disabled>Next</button></div><div id="noticeComposeResult" role="status"></div><div id="noticeComposeEmpty"><i class="far fa-file-alt fa-2x mb-3"></i><strong>Notice preview</strong><span>Click Preview selected to review each recipient.</span></div><iframe id="noticeComposeFrame" sandbox title="Actual recipient preview" hidden></iframe></section></div>
+</div></section><section class="notice-compose-pane notice-preview-pane"><div class="notice-pane-title" id="noticePreviewTitle">Recipient preview</div><div class="notice-preview-toolbar"><button type="button" id="noticePreviewPrev" class="btn btn-sm btn-outline-primary" disabled>Previous</button><select id="noticePreviewRecipient" class="form-control form-control-sm" aria-label="Preview recipient" disabled></select><button type="button" id="noticePreviewNext" class="btn btn-sm btn-outline-primary" disabled>Next</button></div><div id="noticeComposeResult" role="status"></div>
+<div id="noticePrintSettings" class="p-2 border-bottom" hidden>
+<div class="form-row"><div class="col-7"><label for="noticePrintProfile">Letterhead profile</label><select id="noticePrintProfile" class="form-control form-control-sm"><option value="">Custom settings</option></select></div><div class="col-5"><label for="noticePrintSize">Paper size</label><select id="noticePrintSize" class="form-control form-control-sm">@foreach(['a4'=>'A4','legal'=>'Legal','letter'=>'Letter','executive'=>'Executive','custom'=>'Custom'] as $k=>$v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div></div>
+<div class="form-row mt-2" id="noticePrintDimensions" hidden><div class="col"><label>Width (mm)</label><input id="noticePrintW" type="number" min="100" max="500" value="210" class="form-control form-control-sm"></div><div class="col"><label>Height (mm)</label><input id="noticePrintH" type="number" min="100" max="500" value="297" class="form-control form-control-sm"></div></div>
+<div class="form-row mt-2">@foreach(['Top'=>25,'Right'=>20,'Bottom'=>25,'Left'=>20,'Font'=>12,'Line'=>1.6] as $k=>$v)<div class="col"><label for="noticePrint{{ $k }}">{{ $k }}{{ in_array($k,['Top','Right','Bottom','Left'])?' mm':'' }}</label><input id="noticePrint{{ $k }}" type="number" step="0.1" value="{{ $v }}" class="form-control form-control-sm"></div>@endforeach</div>
+<div class="d-flex flex-wrap align-items-center mt-2"><label class="mr-3"><input type="checkbox" id="noticePrintSerial"> Header serial</label><label class="mr-3"><input type="checkbox" id="noticePrintDate"> Header date</label><label><input type="checkbox" id="noticePrintQr"> Plot ledger QR</label></div>
+<div class="d-flex flex-wrap" style="gap:6px"><button type="button" id="noticePaperPreview" class="btn btn-sm btn-outline-primary">Paper preview</button><button type="button" id="noticeSinglePdf" class="btn btn-sm btn-outline-primary">Current PDF</button><button type="button" id="noticeBulkPdf" class="btn btn-sm btn-primary">All notices PDF</button></div><small id="noticePdfLink" class="d-block mt-1"></small></div><div id="noticeComposeEmpty"><i class="far fa-file-alt fa-2x mb-3"></i><strong>Notice preview</strong><span>Click Preview selected to review each recipient.</span></div><iframe id="noticeComposeFrame" sandbox title="Actual recipient preview" hidden></iframe></section></div>
 </div><div class="modal-footer"><span id="noticeComposeCount" class="notice-footer-info"></span><button type="button" id="noticeActualPreview" class="btn btn-outline-primary">Preview selected</button><button type="button" id="noticeIssue" class="btn btn-success" disabled>Generate</button><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div>
 </div></div></div>
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-notices.js') }}?v=8"></script>
+<script src="{{ asset('js/correspondence-notices.js') }}?v=9"></script>
 @endpush
