@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 28/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 36/45 locally accepted tasks, 3/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -32,15 +32,15 @@ Gate: Word paste, mixed language, tag insertion and template persistence.
 - [x] P03-07 Immutable content/layout snapshots and reproducible reprint tests.
 Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 
-## P04 General Letterhead and Dispatch (0/8)
-- [ ] P04-01 Routes, menu, permissions, modern UI.
-- [ ] P04-02 Eight categories and custom category management.
-- [ ] P04-03 Create/edit draft with recipient, optional contact/address, subject, date, template.
-- [ ] P04-04 Atomic system serial and manual printed reference validation.
-- [ ] P04-05 Profile selection, preview, issue/print, snapshot.
-- [ ] P04-06 Register columns, filters, search and pagination.
-- [ ] P04-07 Draft/Printed/Hand Delivered/Couriered, tracking, audit and reprint.
-- [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
+## P04 General Letterhead and Dispatch (8/8 local functional acceptance)
+- [x] P04-01 Routes, menu, permissions, modern UI.
+- [x] P04-02 Eight categories and custom category management.
+- [x] P04-03 Create/edit draft with recipient, optional contact/address, subject, date, template.
+- [x] P04-04 Atomic system serial and manual printed reference validation.
+- [x] P04-05 Profile selection, preview, issue/print, snapshot.
+- [x] P04-06 Register columns, filters, search and pagination.
+- [x] P04-07 Draft/Printed/Hand Delivered/Couriered, tracking, audit and reprint.
+- [x] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
 ## P05 Automatic Notice and Circular (9/9 local functional acceptance; financial release gate open)
@@ -291,3 +291,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Added CorrespondenceIntegrityTest and extended authenticated authorization tests. Runtime verification pending; SQLite tests do not prove simultaneous MySQL locking. Actual parallel issuance and post-save rollback testing remain required before production acceptance. Financial reconciliation unchanged.
 
 - P06-03 owner terminal at 7615c3c4: 28/28 tests PASS (183 assertions), four PHP syntax checks and Blade cache PASS. Owner confirmed previous browser workflows already accepted; do not repeat them. Only new simultaneous Notice/Letter issuance smoke check remains for local browser acceptance; genuine parallel MySQL and post-snapshot rollback evidence remain release gates. Future milestone browser instructions must cover only newly changed behavior, not previously accepted workflows.
+
+## P04 formal acceptance reconciliation (2026-12-02)
+- Owner explicitly confirms all eight P04 milestones were previously completed. Recorded local functional acceptance (8/8), supported by P04 batches 03–05 browser and terminal evidence and subsequent P06 authorization/integrity tests. No repeat browser testing required for previously accepted workflows.
+- Overall locally accepted tasks: 36/45 (80%); phases: 3/7. P06-03 remains pending its new simultaneous issuance smoke check. Existing parallel MySQL, post-snapshot rollback, financial reconciliation, physical print and production deployment gates remain open. This is a documentation correction, not new implementation or independent execution of tests.
