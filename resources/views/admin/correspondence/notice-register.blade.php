@@ -28,7 +28,7 @@
 <button type="button" data-summary="{{ $status }}" class="{{ $status==='All'?'active':'' }}"><span>{{ $status==='All'?'Total notices':$status }}</span><strong>—</strong></button>
 @endforeach
 </div><div class="card bm-account-card">
-<div class="bm-modern-export-toolbar bm-export-placeholder"><div class="notice-register-actions">@if(auth()->user()->can('correspondence notice generate') && auth()->user()->can('correspondence notice view'))<a class="btn btn-sm btn-success" href="{{ route('correspondence.notices.page') }}">Generate notices</a>@endif<button id="nrRefresh" class="btn btn-sm btn-outline-primary">Refresh</button></div></div>
+<div class="bm-modern-export-toolbar bm-export-placeholder"><div class="notice-register-actions bm-user-toolbar-actions">@if(auth()->user()->can('correspondence notice generate') && auth()->user()->can('correspondence notice view'))<a class="btn btn-sm btn-success" href="{{ route('correspondence.notices.page') }}">Generate notices</a>@endif<button id="nrRefresh" class="btn btn-sm btn-outline-primary">Refresh</button></div></div>
 <div class="card-body table-responsive bm-account-table-wrap"><table id="nrTable" class="table table-bordered bm-account-table"><thead><tr>
 @foreach(['serial'=>'Notice No','issue_date'=>'Date','plot_no'=>'Plot','recipient'=>'Customer','category'=>'Type','subject'=>'Subject','Total_Amount'=>'Total Amount','Paid_Amount'=>'Paid Amount','Short_Amount'=>'Short Amount','Total_Fine'=>'Fine','Due_Date'=>'Due Date','status'=>'Status','courier'=>'Courier','tracking'=>'Tracking No'] as $key=>$label)
 <th><span>{{ $label }}</span><button class="bm-account-col" type="button" data-key="{{ $key }}" aria-label="Sort or filter {{ $label }}"><i class="fas fa-caret-down"></i></button></th>
@@ -40,5 +40,5 @@
 <div class="modal fade bm-user-modal" id="noticeDispatchModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Update notice status</h5><button class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><form id="nrDispatchForm"><div class="modal-body"><label>Status</label><select name="status" class="form-control mb-2" required></select><div id="nrMethod" hidden><label>Dispatch method</label><select name="method" class="form-control mb-2"><option value="Hand">Hand delivery</option><option value="Courier">Courier</option></select><div id="nrCourier" hidden><label>Courier company</label><input name="courier" maxlength="100" class="form-control mb-2"><label>Tracking number</label><input name="tracking" maxlength="100" class="form-control mb-2"></div></div><label>Note (optional)</label><textarea name="note" maxlength="500" class="form-control"></textarea></div><div class="modal-footer"><button type="submit" class="btn btn-primary">Update</button><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div></form></div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/correspondence-notice-register.js') }}?v=99"></script>
+<script src="{{ asset('js/correspondence-notice-register.js') }}?v=100"></script>
 @endpush
