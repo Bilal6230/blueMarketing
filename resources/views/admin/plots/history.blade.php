@@ -8,11 +8,11 @@
         </div>
         <div class="card-body">
             @if(app()->environment('local','testing') && (int)getSelectedTown()===(int)$plot->project_id)
-                @can('correspondence notice history')
+                @if(auth()->user()->can('correspondence notice history') && auth()->user()->can('correspondence notice view'))
                     @can('view booking report')
                         <a class="btn btn-outline-primary mb-3" href="{{ route('correspondence.notices.plotHistory',$plot->id) }}">Notice History</a>
                     @endcan
-                @endcan
+                @endif
             @endif
             @if(count($plotHistory) > 0)
                 <table class="table table-striped">
