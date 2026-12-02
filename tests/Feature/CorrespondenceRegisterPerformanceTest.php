@@ -1,7 +1,7 @@
 <?php
 namespace Tests\Feature;
 
-use App\Services\Correspondence\{RegisterPage,NoticeDispatch,NoticePrintBatch,PdfRenderer};
+use App\Services\Correspondence\{RegisterPage,NoticeDispatch,NoticePrintBatch,PdfRenderer,NoticeFinancialAudience};
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB,Schema};
@@ -66,6 +66,21 @@ final class CorrespondenceRegisterPerformanceTest extends TestCase
    try{$this->read($p);$this->fail('Invalid input accepted');}
    catch(ValidationException $e){$this->assertNotEmpty($e->errors());}
   }
+ }
+ public function test_statement_totals_keep_financial_evidence_filters_and_use_one_query():void {
+  Schema::create('customer_ledger',function(Blueprint $t){
+   $t->id();$t->integer('project_id');$t->integer('plot_id');$t->integer('customer_id');$t->string('transaction_type');$t->integer('is_active');$t->date('date');$t->integer('is_approve');$t->integer('payment_type');$t->integer('passing_status');$t->date('bank_post_at')->nullable();$t->decimal('amount_in',16,2);$t->decimal('amount_out',16,2);
+  });
+  $base=['project_id'=>1,'plot_id'=>1,'customer_id'=>1,'transaction_type'=>'PPR','is_active'=>1,'date'=>'2026-12-01','is_approve'=>1,'payment_type'=>1,'passing_status'=>0,'bank_post_at'=>null,'amount_in'=>0,'amount_out'=>100];
+  foreach([[],['payment_type'=>2,'passing_status'=>1,'bank_post_at'=>'2026-12-02','amount_in'=>20,'amount_out'=>200],['payment_type'=>2],['payment_type'=>2,'passing_status'=>1,'bank_post_at'=>'2026-12-03'],['is_approve'=>0],['is_active'=>0],['project_id'=>2],['date'=>'2026-12-03'],['transaction_type'=>'EC'],['customer_id'=>2],['plot_id'=>2]] as $changes)DB::table('customer_ledger')->insert(array_replace($base,$changes));
+  DB::flushQueryLog();DB::enableQueryLog();
+  try{$totals=NoticeFinancialAudience::statementTotals(1,[1],'2026-12-02');$queries=DB::getQueryLog();}
+  finally{DB::disableQueryLog();DB::flushQueryLog();}
+  $this->assertCount(1,$queries);
+  $this->assertCount(2,$totals);
+  $this->assertSame(0,bccomp('20',$totals['1:1']['in'],2));
+  $this->assertSame(0,bccomp('300',$totals['1:1']['out'],2));
+  $this->assertSame(0,bccomp('100',$totals['1:2']['out'],2));
  }
  public function test_export_limit_is_explicit():void {
   $row=(array)DB::table('correspondence_letters')->where('id',1)->first();
