@@ -31,6 +31,7 @@ use Spatie\Permission\Models\Role;
 Route::get('/', function () {
     return view('welcome');
 })->name('index');
+Route::get('correspondence/letter-verification/{token}', [\App\Http\Controllers\CorrespondenceLetterController::class,'verify'])->middleware('throttle:30,1')->name('correspondence.letters.verify');
 Route::get('correspondence/verify/{token}', [\App\Http\Controllers\CorrespondencePrintController::class, 'verify'])->middleware('throttle:30,1')->name('correspondence.print.verify');
 Auth::routes([
     'register' => false,
@@ -81,6 +82,19 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('snapshot/{id}', 'snapshot')->name('correspondence.print.snapshot');
     });
 
+    Route::prefix('correspondence/letters')->middleware('permission:update setting')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
+        Route::get('/', 'page')->name('correspondence.letters.page');
+        Route::get('records', 'index');
+        Route::get('categories', 'categories');
+        Route::post('categories', 'category');
+        Route::post('records', 'store');
+        Route::get('records/{id}', 'show')->whereNumber('id');
+        Route::put('records/{id}', 'update')->whereNumber('id');
+        Route::get('records/{id}/preview', 'preview')->whereNumber('id');
+        Route::post('records/{id}/issue', 'issue')->whereNumber('id')->middleware('throttle:6,1');
+        Route::post('records/{id}/status', 'status')->whereNumber('id');
+        Route::get('records/{id}/pdf', 'pdf')->whereNumber('id');
+    });
     // Every authenticated user may edit only their own basic profile. No
     // user-management permission, role assignment or project change involved.
     Route::get('my-profile', [\App\Http\Controllers\MyProfileController::class, 'edit'])->name('my-profile.edit');
