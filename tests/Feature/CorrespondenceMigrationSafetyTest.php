@@ -127,6 +127,19 @@ final class CorrespondenceMigrationSafetyTest extends TestCase
         $this->assertNull(DB::table('correspondence_letters')->find($id)->notice_booking_id);
     }
 
+    public function test_notice_identity_rollback_refuses_to_destroy_notice_history(): void
+    {
+        $this->migration(self::LETTER)->up();
+        $migration=$this->migration(self::NOTICE);
+        $migration->up();
+        $id=$this->letter(['notice_booking_id'=>77,'notice_data'=>'{"financial":{"plot_id":10}}','status'=>'Generated']);
+        $before=(array)DB::table('correspondence_letters')->find($id);
+        try{$migration->down();$this->fail('Destructive rollback accepted');}
+        catch(\RuntimeException $e){$this->assertStringContainsString('notice history exists',$e->getMessage());}
+        $this->assertTrue(Schema::hasColumn('correspondence_letters','notice_data'));
+        $this->assertSame($before,(array)DB::table('correspondence_letters')->find($id));
+    }
+
     public function test_permission_registration_is_repeatable_and_preserves_existing_grants(): void
     {
         Schema::create('permissions',function(Blueprint $t){
