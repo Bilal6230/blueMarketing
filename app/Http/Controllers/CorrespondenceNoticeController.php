@@ -139,6 +139,25 @@ final class CorrespondenceNoticeController extends Controller
             return response()->json(['records'=>$records,'replayed'=>false],201)->header('Cache-Control','private, no-store');
         });
     }
+    public function printBatch(Request $request,\App\Services\Correspondence\PdfRenderer $renderer)
+    {
+        $project=$this->project();
+        $v=$request->validate(['ids'=>'required|array|min:1|max:150','ids.*'=>'required|integer|min:1|distinct','layout'=>'required|array','preview'=>'required|boolean']);
+        try{
+            $layout=\App\Services\Correspondence\PrintLayout::normalize($v['layout']);
+            $rows=\App\Services\Correspondence\NoticePrintBatch::rows($project,$v['ids']);
+            $html=\App\Services\Correspondence\PrintLayout::html($layout,\App\Services\Correspondence\NoticePrintBatch::documents($project,$rows,$layout));
+            if($v['preview'])return response()->json(['html'=>$html])->header('Cache-Control','private, no-store');
+            $pdf=$renderer->render($html);
+            $snapshot=\App\Services\Correspondence\PrintSnapshot::save($project,$pdf,$layout,$html);
+            return response()->json(['url'=>route('correspondence.print.snapshot',['id'=>$snapshot]),'snapshot'=>$snapshot,'count'=>count($rows)])->header('Cache-Control','private, no-store');
+        }catch(\InvalidArgumentException $e){
+            throw \Illuminate\Validation\ValidationException::withMessages(['layout'=>$e->getMessage()]);
+        }catch(\RuntimeException $e){
+            report($e);
+            return response()->json(['message'=>'Notice PDF rendering or storage failed. Generated notices are unchanged; retry after checking the renderer log.'],503);
+        }
+    }
     public function audience(Request $request,NoticeAudience $audience)
     {
         $project=$this->project();$filters=$this->filters($request);
