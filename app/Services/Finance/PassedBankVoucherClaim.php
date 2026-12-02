@@ -66,13 +66,10 @@ final class PassedBankVoucherClaim
         if(substr($verifiedDate,0,10)!==substr($passingDate,0,10)){
             throw new \DomainException('Passing date must match the verified bank management decision.');
         }
-        // The selected voucher Bank is an independently chosen accounting field.
-        // It need not equal the source's sending/receiving/clearing bank.
-        // Still require a real known bank; never accept an arbitrary bank ID.
-        $selectedBank=$bankId>0?(string)getBankNameById($bankId):'';
-        if($selectedBank==='') {
-            throw new \DomainException('Select a valid voucher bank.');
-        }
+        // The verified management source is authoritative for the bank details.
+        // A voucher does not need an independently selected legacy bank_id;
+        // source identity, verified evidence, reference, passing date and
+        // remaining allocation capacity are still validated below.
         if($sourceNumber!==trim($number)) {
             throw new \DomainException('Voucher reference does not match the verified source.');
         }
