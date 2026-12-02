@@ -84,6 +84,61 @@ final class CorrespondenceNoticeController extends Controller
         }
         return response()->json(['report_only'=>$comparison,'values'=>$values,'evidence_status'=>$row['evidence_status'],'evidence_reason'=>$row['evidence_reason']??null,'missing'=>array_keys(array_filter($values,fn($v)=>$v===null))])->header('Cache-Control','private, no-store');
     }
+    public function compose(Request $request)
+    {
+        $project=$this->project();$filters=$this->filters($request);
+        $v=$request->validate(['booking_ids'=>'required|array|min:1|max:150','booking_ids.*'=>'required|integer|min:1|distinct','body_html'=>'required|string|max:250000','subject'=>'required|string|max:250','deadline'=>'nullable|date_format:Y-m-d|after_or_equal:today','request_key'=>'required|uuid','issue'=>'required|boolean']);
+        $mode=$filters['mode']??'all';$today=now()->toDateString();
+        try{
+            $body=\App\Services\Correspondence\TemplateContent::sanitize($v['body_html']);
+            \App\Services\Correspondence\TemplateContent::validateTags($body);
+            if(trim(strip_tags($body))==='')throw new \InvalidArgumentException('Empty notice.');
+        }catch(\InvalidArgumentException $e){throw \Illuminate\Validation\ValidationException::withMessages(['body_html'=>$e->getMessage()]);}
+        $hash=hash('sha256',json_encode([$project,$mode,$v['booking_ids'],$body,$v['subject'],$v['deadline']??null],JSON_THROW_ON_ERROR));
+        return \Illuminate\Support\Facades\DB::transaction(function()use($project,$filters,$v,$mode,$today,$body,$hash){
+            $db=\Illuminate\Support\Facades\DB::class;
+            if($v['issue'])$db::table('projects')->orderBy('id')->lockForUpdate()->firstOrFail();
+            $ids=array_map('intval',$v['booking_ids']);
+            $keys=array_map(fn($id)=>hash('sha256',$v['request_key'].':'.$id),$ids);
+            if($v['issue']){
+                $existing=$db::table('correspondence_letters')->where('project_id',$project)->whereIn('notice_request_key',$keys)->get();
+                if($existing->isNotEmpty()){
+                    abort_unless($existing->count()===count($ids)&&$existing->every(fn($r)=> (json_decode($r->notice_data,true)['request_hash']??null)===$hash),409,'Request key conflict.');
+                    return response()->json(['records'=>$existing->map(fn($r)=>['id'=>$r->id,'serial'=>$r->serial])->values(),'replayed'=>true]);
+                }
+            }
+            $rows=\App\Services\Correspondence\NoticeRecipientSelection::validate((new NoticeFinancialAudience)->read($project,$filters,$today),$ids,$mode);
+            $docs=[];$year=(int)substr($today,0,4);
+            $seq=$v['issue']?(int)$db::table('correspondence_letters')->where('serial_year',$year)->max('serial_sequence'):0;
+            foreach($rows as $i=>$row){
+                if($mode==='general'){
+                    $financial=(new NoticeFinancialAudience)->read($project,['booking_id'=>$row['booking_id']],$today);
+                    if(isset($financial[0]))$row=$financial[0];
+                }
+                $values=(new \App\Services\Correspondence\NoticeVariables)->read($project,$row,$mode,$today,$v['deadline']??null);
+                $serial=$v['issue']?'NTC-'.substr(\App\Services\Correspondence\LetterRules::serial($year,++$seq),4):'PREVIEW — NOT ISSUED';
+                $values['Notice_No']=$serial;
+                $html=\App\Services\Correspondence\NoticeVariables::render($body,$values,!$v['issue']);
+                $docs[]=['row'=>$row,'values'=>$values,'serial'=>$serial,'html'=>$html,'sequence'=>$seq];
+            }
+            if(!$v['issue'])return response()->json(['documents'=>array_map(fn($d)=>['booking_id'=>$d['row']['booking_id'],'html'=>$d['html']],$docs)])->header('Cache-Control','private, no-store');
+            $records=[];
+            foreach($docs as $i=>$d){
+                $values=$d['values'];$row=$d['row'];
+                $id=$db::table('correspondence_letters')->insertGetId([
+                    'project_id'=>$project,'notice_booking_id'=>$row['booking_id'],'notice_request_key'=>$keys[$i],
+                    'notice_data'=>json_encode(['request_hash'=>$hash,'mode'=>$mode,'variables'=>$values,'financial'=>$row],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
+                    'category'=>$mode==='general'?'General Circular':'Payment Notice','recipient'=>$values['Customer_Name'],'contact'=>$values['Phone_No'],'address'=>$values['Address'],'subject'=>$v['subject'],'issue_date'=>$today,'body_html'=>$d['html'],
+                    'layout'=>json_encode(['size'=>'a4','top'=>25,'right'=>20,'bottom'=>25,'left'=>20,'font'=>12,'line'=>1.6,'serial'=>true,'date'=>true,'qr'=>false],JSON_THROW_ON_ERROR),
+                    'serial'=>$d['serial'],'serial_year'=>$year,'serial_sequence'=>$d['sequence'],'status'=>'Generated',
+                    'events'=>json_encode([['action'=>'Generated','user_id'=>auth()->id(),'created_at'=>now()->toDateTimeString()]],JSON_THROW_ON_ERROR),
+                    'created_by'=>auth()->id(),'updated_by'=>auth()->id(),'created_at'=>now(),'updated_at'=>now()
+                ]);
+                $records[]=['id'=>$id,'serial'=>$d['serial']];
+            }
+            return response()->json(['records'=>$records,'replayed'=>false],201);
+        });
+    }
     public function audience(Request $request,NoticeAudience $audience)
     {
         $project=$this->project();$filters=$this->filters($request);
