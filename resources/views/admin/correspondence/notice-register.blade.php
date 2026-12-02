@@ -18,8 +18,8 @@
 </style>
 @endpush
 @section('content')
-<div id="noticeRegister" class="content-wrapper bm-modern-accounts bm-user-directory" data-url="{{ route('correspondence.notices.records') }}" data-print="{{ route('correspondence.notices.printBatch') }}" data-csrf="{{ csrf_token() }}">
-<div class="content-header"><div class="container-fluid"><h1>Notice Register</h1></div></div>
+<div id="noticeRegister" class="content-wrapper bm-modern-accounts bm-user-directory" data-plot="{{ $historyPlot ?? '' }}" data-url="{{ route('correspondence.notices.records') }}" data-print="{{ route('correspondence.notices.printBatch') }}" data-csrf="{{ csrf_token() }}">
+<div class="content-header"><div class="container-fluid"><h1>{{ isset($historyPlot) ? 'Notice History — Plot '.$historyPlotName : 'Notice Register' }}</h1>@isset($historyPlot)<a href="{{ route('project.plot.history',$historyPlot) }}" class="btn btn-sm btn-outline-primary">Plot Booking History</a><a href="{{ route('correspondence.notices.register') }}" class="btn btn-sm btn-outline-primary ml-2">All notices</a>@endisset</div></div>
 <section class="content"><div class="container-fluid"><div class="notice-summary">
 @foreach(['All','Generated','Printed','Dispatched','Delivered'] as $status)
 <button type="button" data-summary="{{ $status }}" class="{{ $status==='All'?'active':'' }}"><span>{{ $status==='All'?'Total notices':$status }}</span><strong>—</strong></button>
@@ -37,5 +37,5 @@
 <div class="modal fade bm-user-modal" id="noticeDispatchModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Update notice status</h5><button class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><form id="nrDispatchForm"><div class="modal-body"><label>Status</label><select name="status" class="form-control mb-2" required></select><div id="nrMethod" hidden><label>Dispatch method</label><select name="method" class="form-control mb-2"><option value="Hand">Hand delivery</option><option value="Courier">Courier</option></select><div id="nrCourier" hidden><label>Courier company</label><input name="courier" maxlength="100" class="form-control mb-2"><label>Tracking number</label><input name="tracking" maxlength="100" class="form-control mb-2"></div></div><label>Note (optional)</label><textarea name="note" maxlength="500" class="form-control"></textarea></div><div class="modal-footer"><button type="submit" class="btn btn-primary">Update</button><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div></form></div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/correspondence-notice-register.js') }}?v=1"></script>
+<script src="{{ asset('js/correspondence-notice-register.js') }}?v=2"></script>
 @endpush
