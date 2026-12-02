@@ -105,18 +105,20 @@ final class CorrespondenceNoticeController extends Controller
                 $existing=NoticeRequest::replay($project,$v['request_key'],$ids,$hash);
                 if($existing!==null)return response()->json(['records'=>$existing,'replayed'=>true])->header('Cache-Control','private, no-store');
             }
-            $rows=\App\Services\Correspondence\NoticeRecipientSelection::validate((new NoticeFinancialAudience)->read($project,$filters,$today),$ids,$mode);
-            $docs=[];$year=(int)substr($today,0,4);
+            $rows=\App\Services\Correspondence\NoticeRecipientSelection::validate((new NoticeFinancialAudience)->read($project,$filters+['selected_booking_ids'=>$ids],$today),$ids,$mode);
+            $docs=[];$bytes=0;$year=(int)substr($today,0,4);
+            $generalFinancial=$mode==='general'?collect((new NoticeFinancialAudience)->read($project,['selected_booking_ids'=>$ids],$today))->keyBy('booking_id'):collect();
             $seq=$v['issue']?NoticeRequest::lastSequence($year):0;
             foreach($rows as $i=>$row){
                 if($mode==='general'){
-                    $financial=(new NoticeFinancialAudience)->read($project,['booking_id'=>$row['booking_id']],$today);
-                    if(isset($financial[0]))$row=$financial[0];
+                    $row=$generalFinancial->get($row['booking_id'],$row);
                 }
                 $values=(new \App\Services\Correspondence\NoticeVariables)->read($project,$row,$mode,$today,$v['deadline']??null);
                 $serial=$v['issue']?'NTC-'.substr(\App\Services\Correspondence\LetterRules::serial($year,++$seq),4):'PREVIEW — NOT ISSUED';
                 $values['Notice_No']=$serial;
                 $html=\App\Services\Correspondence\NoticeVariables::render($body,$values,!$v['issue']);
+                $bytes+=strlen($html);
+                if($bytes>10000000)throw \Illuminate\Validation\ValidationException::withMessages(['booking_ids'=>'Batch content exceeds 10 MB. Select fewer recipients.']);
                 $docs[]=['row'=>$row,'values'=>$values,'serial'=>$serial,'html'=>$html,'sequence'=>$seq];
             }
             if(!$v['issue'])return response()->json(['documents'=>array_map(fn($d)=>['booking_id'=>$d['row']['booking_id'],'html'=>$d['html']],$docs)])->header('Cache-Control','private, no-store');
