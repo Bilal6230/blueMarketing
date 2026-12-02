@@ -1,7 +1,7 @@
 # BlueMarketing — Notice & Letterhead Development Tracker
 
 Baseline: 2026-12-01. Branch: upgrade/laravel-framework.
-Progress: 20/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
+Progress: 21/45 locally accepted tasks, 2/7 locally accepted phases. P01: 4/5 (financial reconciliation remains P05 release gate); P02: 6/6; P03: 7/7 local development acceptance (sample scope). Live hosting verification deferred to deployment.
 Estimate: 14–23 working days (planning only).
 Tick tasks only after acceptance evidence; record commit, tests, browser approval and blockers after each batch.
 
@@ -43,12 +43,12 @@ Gate: three profiles, Urdu PDF, margins, QR and bulk PDF verified.
 - [ ] P04-08 Mobile verification, invalid/revoked handling, privacy and tests.
 Gate: complete draft-to-dispatch flow, unique serial, historical reprint.
 
-## P05 Automatic Notice and Circular (3/9 local functional acceptance; P05-04 implemented)
+## P05 Automatic Notice and Circular (4/9 local functional acceptance; P05-05 implemented)
 - [x] P05-01 Routes/menu, project-scoped sold audience and modern UI — owner browser acceptance and 3/3 tests, 15 assertions.
 - [x] P05-02 Overdue 30/60/90/custom, partial payment aging and boundary tests — owner browser PASS and 3/3 tests (20 assertions), 20/20 fixtures; actual legacy ledger reconciliation remains P01-02 and financial issuance gate.
 - [x] P05-03 Upcoming 7/10 days, all sold/block filters, exclude cancelled/unsold — owner browser PASS and 2/2 tests (12 assertions); actual block mapping remains configuration gate.
-- [ ] P05-04 Select all across pages, individual selection, reset, server validation — implemented through 83f7dfa3; runtime/browser acceptance pending.
-- [ ] P05-05 All customer/plot/financial tags, due date and missing-data handling.
+- [x] P05-04 Select all across pages, individual selection, reset, server validation — owner browser PASS and 3/3 tests (10 assertions).
+- [ ] P05-05 All customer/plot/financial tags, due date and missing-data handling — implemented through 05bbeda7; runtime/browser acceptance pending.
 - [ ] P05-06 Template, preview, atomic numbering, idempotent bulk issue and snapshot.
 - [ ] P05-07 Bulk PDF, print profile, optional plot QR and failure reporting.
 - [ ] P05-08 Dashboard, Generated/Printed/Dispatched/Delivered, courier and audit.
@@ -234,3 +234,7 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 ## P05 batch 06 — recipient selection
 - P05-03 owner reports browser PASS and 28/28 automated checks (2 circular, 3 financial, 3 audience, 20 fixtures). Screenshots show upcoming amount/date and general mode; real block assignments remain unconfigured. P05-03 locally accepted for implemented scope.
 - P05-04 adds per-booking checkboxes, server-provided eligible IDs for the whole filtered audience, cross-page select all, count, clear, selection reset on filters/mode, retention on paging/refresh with eligibility intersection, fresh POST validation using the same authorized project and filters. Financial selection requires Verified; general selection requires Not required. No issuance, persistence or schema writes. Added NoticeRecipientSelectionTest. JS syntax checked; PHP and browser tests not executed here. Actual issuance must revalidate independently; legacy ledger reconciliation and block mapping still open.
+
+## P05 batch 07 — actual notice variables
+- Owner confirms P05-04 browser PASS, cross-page 33/33 selection, individual deselection, clear and validation success for 29 recipients. RecipientSelectionTest 3/3 (10 assertions), CircularFilterTest 2/2 (12), FinancialAudienceTest 3/3 (20), AudienceTest 3/3 (15). P05-04 locally accepted.
+- P05-05 adds NoticeVariables service using freshly authorized audience, actual lead name/father/NIC/contact/address, plot information and verified cents. General mode never supplies financial tags. Missing fields remain null; referenced missing tags reject rendering. Explicit payment deadline (not oldest installment), notice number reserved only at issuance, preview serial clearly nonofficial. Total_Fine maps outstanding fine; Short_Amount maps current short, not upcoming amount. Added single-recipient variable preview modal and protected POST route, no-store response; output escaped. No new schema or financial writes. Added NoticeVariablesTest, JS syntax checked; PHP runtime/browser tests pending. P05-06 template/editor integration and issuance not yet implemented. Block mapping and legacy financial reconciliation remain open gates.
