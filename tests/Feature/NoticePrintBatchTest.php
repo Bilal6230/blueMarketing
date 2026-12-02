@@ -37,6 +37,24 @@ final class NoticePrintBatchTest extends TestCase
   $id=PrintSnapshot::save(3,$pdf,$layout,$html);
   $this->assertSame($pdf,PrintSnapshot::read(3,$id));
  }
+ public function test_qr_batch_uses_two_scoped_queries_and_rejects_changed_plot():void
+ {
+  Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('plot_id');});
+  Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->softDeletes();});
+  DB::table('bookings')->insert([['id'=>240,'project_id'=>3,'plot_id'=>10],['id'=>239,'project_id'=>3,'plot_id'=>11]]);
+  DB::table('plots')->insert([['id'=>10,'project_id'=>3],['id'=>11,'project_id'=>3]]);
+  foreach([1=>10,2=>11] as $id=>$plot)DB::table('correspondence_letters')->where('id',$id)->update(['notice_data'=>json_encode(['financial'=>['plot_id'=>$plot]])]);
+  $rows=NoticePrintBatch::rows(3,[2,1]);$layout=array_replace($this->layout(),['qr'=>true]);
+  DB::flushQueryLog();DB::enableQueryLog();
+  try{$docs=NoticePrintBatch::documents(3,$rows,$layout,fn($url)=>$url);$queries=DB::getQueryLog();}
+  finally{DB::disableQueryLog();DB::flushQueryLog();}
+  $this->assertCount(2,$queries);
+  $this->assertSame(route('correspondence.print.plot',['id'=>11]),$docs[0]['qr_png']);
+  $this->assertSame(route('correspondence.print.plot',['id'=>10]),$docs[1]['qr_png']);
+  DB::table('plots')->where('id',10)->update(['project_id'=>4]);
+  try{NoticePrintBatch::documents(3,$rows,$layout,fn($url)=>$url);$this->fail('Foreign plot QR accepted');}
+  catch(HttpExceptionInterface $e){$this->assertSame(409,$e->getStatusCode());}
+ }
  public function test_foreign_letter_and_revoked_notice_are_rejected():void
  {
   foreach([[3,404],[4,404],[5,409]] as [$id,$status]){
