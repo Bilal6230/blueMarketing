@@ -1,4 +1,4 @@
-param([switch]$ConfigureEnv)
+param([switch]$ConfigureEnv,[switch]$ConfigureOnly)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $venv = Join-Path $env:LOCALAPPDATA 'BlueMarketing\CorrespondenceRenderer'
@@ -6,6 +6,7 @@ $python = Join-Path $venv 'Scripts\python.exe'
 function Assert-NativeSuccess([string]$step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE)." }
 }
+if ($ConfigureOnly -and !(Test-Path $python)) { throw 'Renderer not installed for this Windows user. Run setup without -ConfigureOnly.' }
 if (!(Test-Path $python)) {
     if (Get-Command py -ErrorAction SilentlyContinue) {
         & py -3 -m venv $venv
@@ -16,10 +17,14 @@ if (!(Test-Path $python)) {
     }
     Assert-NativeSuccess 'Create Python environment'
 }
+if (!$ConfigureOnly) {
 & $python -m pip install -r (Join-Path $PSScriptRoot 'requirements.txt')
 Assert-NativeSuccess 'Install renderer dependencies'
 & $python -m playwright install chromium
 Assert-NativeSuccess 'Install Chromium'
+}
+& $python -c "import playwright,qrcode,pypdf,PIL"
+Assert-NativeSuccess 'Check installed renderer packages'
 $browser = (& $python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()").Trim()
 Assert-NativeSuccess 'Locate Chromium'
 if (!(Test-Path $browser)) { throw 'Chromium executable was not found.' }
@@ -42,4 +47,4 @@ if ($ConfigureEnv) {
     [IO.File]::WriteAllText($envFile,$body,(New-Object System.Text.UTF8Encoding($false)))
     Write-Host 'Renderer configuration saved. Run php artisan optimize:clear and restart the local Laravel server if necessary.'
 }
-Write-Host 'Renderer dependencies installed. PHP and browser acceptance are separate.'
+Write-Host 'Renderer dependencies verified. PHP and browser acceptance are separate.'
