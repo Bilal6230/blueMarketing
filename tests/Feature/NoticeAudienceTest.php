@@ -55,6 +55,18 @@ final class NoticeAudienceTest extends TestCase
         DB::table('bookings')->insert(['id'=>2,'project_id'=>1,'plot_id'=>1,'customer_id'=>1,'status'=>'active','cancel_status'=>'0','booking_date'=>'2026-12-01']);
         $this->assertSame(0,(new NoticeAudience)->listing(1,[])->count());
     }
+    public function test_selected_general_audience_only_loads_eligible_selected_bookings():void
+    {
+        $this->seedAudienceFixture(1);
+        $this->seedAudienceFixture(2);
+        $this->seedAudienceFixture(3,[],['sold'=>0]);
+        $this->seedAudienceFixture(4,['project_id'=>2],['project_id'=>2],['project_id'=>2]);
+        $service=new \App\Services\Correspondence\NoticeFinancialAudience;
+        $rows=$service->read(1,['mode'=>'general','selected_booking_ids'=>[2,3,4]],'2026-12-02');
+        $this->assertSame([2],array_column($rows,'booking_id'));
+        $this->assertSame('Not required',$rows[0]['evidence_status']);
+    }
+
     public function test_column_filters_sort_and_presentation():void
     {
         $this->seedAudienceFixture(1,[],[],['first_name'=>'Ali','last_name'=>'Khan','mobile_number'=>null,'phone_number'=>'12345']);
