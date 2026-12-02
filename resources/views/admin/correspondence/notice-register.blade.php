@@ -9,6 +9,9 @@
 #noticeRegister .notice-summary button{background:white;border:1px solid #cbd9e8;border-radius:7px;padding:10px;text-align:left;color:#173b64}
 #noticeRegister .notice-summary button.active{border-color:#2563eb;background:#eaf1fa}
 #noticeRegister .notice-summary strong{display:block;font-size:20px}
+#noticeRegister .notice-history-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#noticeRegister .notice-history-heading h1{margin:0}
+#noticeRegister .notice-history-links{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-left:auto}
 #noticeRegister .notice-register-actions{margin-left:auto;display:flex;gap:6px}
 #noticeDetailsModal .modal-dialog{max-width:1100px;width:calc(100vw - 48px)}
 #noticeDetailsModal .modal-body{max-height:65vh;overflow:auto}
@@ -19,7 +22,7 @@
 @endpush
 @section('content')
 <div id="noticeRegister" class="content-wrapper bm-modern-accounts bm-user-directory" data-plot="{{ $historyPlot ?? '' }}" data-url="{{ route('correspondence.notices.records') }}" data-print="{{ route('correspondence.notices.printBatch') }}" data-csrf="{{ csrf_token() }}">
-<div class="content-header"><div class="container-fluid"><h1>{{ isset($historyPlot) ? 'Notice History — Plot '.$historyPlotName : 'Notice Register' }}</h1>@isset($historyPlot)<a href="{{ route('project.plot.history',$historyPlot) }}" class="btn btn-sm btn-outline-primary">Plot Booking History</a><a href="{{ route('correspondence.notices.register') }}" class="btn btn-sm btn-outline-primary ml-2">All notices</a>@endisset</div></div>
+<div class="content-header"><div class="container-fluid notice-history-heading"><h1>{{ isset($historyPlot) ? 'Notice History — Plot '.$historyPlotName : 'Notice Register' }}</h1>@isset($historyPlot)<div class="notice-history-links"><a href="{{ route('project.plot.history',$historyPlot) }}" class="btn btn-sm btn-outline-primary">Plot Booking History</a><a href="{{ route('correspondence.notices.register') }}" class="btn btn-sm btn-outline-primary">All Notices</a></div>@endisset</div></div>
 <section class="content"><div class="container-fluid"><div class="notice-summary">
 @foreach(['All','Generated','Printed','Dispatched','Delivered'] as $status)
 <button type="button" data-summary="{{ $status }}" class="{{ $status==='All'?'active':'' }}"><span>{{ $status==='All'?'Total notices':$status }}</span><strong>—</strong></button>
