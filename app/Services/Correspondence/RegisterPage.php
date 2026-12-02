@@ -59,7 +59,7 @@ final class RegisterPage
             if($rows->count()>self::EXPORT_MAX) throw \Illuminate\Validation\ValidationException::withMessages(['export'=>'Narrow filters to at most 5,000 records before exporting.']);
             return ['data'=>$rows->map($present)->all()];
         }
-        $page=$q->paginate((int)($v['per_page']??($notice?100:25)),$select)->through($present)->toArray();
+        $page=$q->paginate((int)($v['per_page']??($notice?100:25)),$select,'page',(int)($v['page']??1))->through($present)->toArray();
         $page['categories']=(clone $base)->distinct()->orderBy('category')->pluck('category')->all();
         if($notice){
             $counts=(clone $base)->select('status')->selectRaw('COUNT(*) AS aggregate')->groupBy('status')->pluck('aggregate','status');
