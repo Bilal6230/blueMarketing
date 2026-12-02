@@ -19,7 +19,7 @@ final class CorrespondenceLetterController extends Controller {
   return json_decode(DB::table('projects')->where('id',$project)->value('correspondence_categories')??'[]',true,512,JSON_THROW_ON_ERROR);
  }
  public function page(){ $this->project();return view('admin.correspondence.letters'); }
- public function index(Request $r){$q=$this->query();foreach(['serial','manual_no','recipient','subject'] as $k)if($r->filled($k))$q->where($k,'like','%'.$r->query($k).'%');foreach(['category','status','issue_date'] as $k)if($r->filled($k))$q->where($k,$r->query($k));return response()->json($q->orderByDesc('id')->paginate(25,['id','serial','manual_no','recipient','subject','category','issue_date','status','courier','tracking']));}
+ public function index(Request $r){return response()->json(\App\Services\Correspondence\RegisterPage::read($this->query(),$r,false))->header('Cache-Control','private, no-store');}
  public function categories(){return response()->json(array_values(array_unique(array_merge(LetterRules::CATEGORIES,$this->customCategories($this->project())))));}
  public function category(Request $r){
   $p=$this->project();$v=$r->validate(['name'=>'required|string|max:100']);$name=trim($v['name']);
