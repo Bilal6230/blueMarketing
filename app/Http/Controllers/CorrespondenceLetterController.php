@@ -1,6 +1,6 @@
 <?php
 namespace App\Http\Controllers;
-use App\Services\Correspondence\{LetterRules,TemplateContent,PrintLayout,PrintSnapshot,PrintQr,PdfRenderer};
+use App\Services\Correspondence\{LetterRules,TemplateContent,PrintLayout,PrintSnapshot,PrintQr,PdfRenderer,NoticeRequest};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -53,11 +53,11 @@ final class CorrespondenceLetterController extends Controller {
  public function preview(int $id){$row=$this->query()->where('id',$id)->first();abort_unless($row&&$row->status==='Draft',404);return response()->json(['html'=>$this->html($row,'DRAFT — NOT ISSUED')]);}
  public function issue(int $id,PdfRenderer $renderer){$p=$this->project();$snapshot=null;try{return DB::transaction(function()use($id,$p,$renderer,&$snapshot){
  // Lock a stable global project row to serialize the global yearly sequence.
- DB::table('projects')->orderBy('id')->lockForUpdate()->firstOrFail();
+ NoticeRequest::lockSequence();
  $row=$this->query()->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);
  if($row->status!=='Draft'){abort_unless($row->snapshot&&$row->status!=='Revoked',409);return response()->json(['id'=>$id,'serial'=>$row->serial]);}
  if(preg_match('/\{[^{}]*\}/',html_entity_decode(strip_tags($row->body_html),ENT_QUOTES,'UTF-8')))throw ValidationException::withMessages(['body_html'=>'Replace unresolved template variables before issuance.']);
- $year=(int)substr($row->issue_date,0,4);$previous=DB::table('correspondence_letters')->where('serial_year',$year)->orderByDesc('serial_sequence')->lockForUpdate()->first();$seq=(int)($previous->serial_sequence??0)+1;$serial=LetterRules::serial($year,$seq);
+ $year=(int)substr($row->issue_date,0,4);$seq=NoticeRequest::lastSequence($year)+1;$serial=LetterRules::serial($year,$seq);
  $token=PrintQr::token();$layout=json_decode($row->layout,true);$qr=$layout['qr']?PrintQr::png(route('correspondence.letters.verify',['token'=>$token])):null;
  $html=$this->html($row,$serial,$qr);$pdf=$renderer->render($html);$snapshot=PrintSnapshot::save($p,$pdf,$layout,$html);
  $this->query()->where('id',$id)->update(['serial'=>$serial,'serial_year'=>$year,'serial_sequence'=>$seq,'status'=>'Issued','snapshot'=>$snapshot,'verification_hash'=>$layout['qr']?PrintQr::digest($token):null,'updated_by'=>auth()->id(),'updated_at'=>now()]);$this->event($id,'Issued',['serial'=>$serial]);return response()->json(['id'=>$id,'serial'=>$serial]);
