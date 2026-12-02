@@ -171,7 +171,13 @@ class LedgerController extends Controller
             'voucher' => ['required', 'string', 'regex:/^(CR|DR|CP|BOR|BOP)-\d+$/'],
             'voucher_number' => ['required', 'string', 'regex:/^(CR|DR|CP|BOR|BOP)-\d+$/'],
             't_number' => ['required_if:payment_type,2,3', 'nullable', 'string', 'max:255'],
-            'bank_id' => ['required_if:payment_type,2,3', 'nullable', 'integer', 'min:1'],
+            'bank_id' => [
+                \Illuminate\Validation\Rule::requiredIf(
+                    fn () => !in_array((string) $request->input('display_series'), ['CR','DR','BOR','BOP'], true)
+                        && in_array((int) $request->input('payment_type'), [2, 3], true)
+                ),
+                'nullable', 'integer', 'min:1'
+            ],
             'passing_date' => ['required_if:payment_type,2,3', 'nullable', 'date_format:Y-m-d'],
             'cheque_purpose' => [
                 'nullable', 'string', 'max:500',
@@ -1458,7 +1464,9 @@ class LedgerController extends Controller
             'subaccounts_id' => ['required', 'integer'], 'date' => ['required', 'date_format:Y-m-d'],
             'payment_type' => ['required', 'integer', 'in:1,2,3'],
             't_number' => ['required_if:payment_type,2,3', 'nullable', 'string', 'max:255'],
-            'bank_id' => ['required_if:payment_type,2,3', 'nullable', 'integer'],
+            // Bank metadata is not edited through CR/DR/BOR/BOP. The linked
+            // source and its verified evidence remain authoritative.
+            'bank_id' => ['nullable', 'integer'],
             'passing_date' => ['required_if:payment_type,2,3', 'nullable', 'date_format:Y-m-d'],
             'cheque_purpose' => ['required_if:payment_type,3', 'nullable', 'string', 'max:500'],
             'passing_status' => ['nullable', 'integer', 'in:0,1,2,3'],
