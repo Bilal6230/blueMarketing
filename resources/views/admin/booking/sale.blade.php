@@ -289,7 +289,7 @@
                 $('#sub_total_price').val('0');
                 if (selectedPlotSize && suggestedRate) $('#sub_total_price').val((Number(selectedPlotSize)*Number(suggestedRate)).toFixed(2));
                 if (selectedPlotSize > 0) {
-                    $('#plot_rate').prop('readonly', false); // Make plot_rate input field writable
+                    $('#plot_rate').prop('readonly', suggestedRate !== undefined && suggestedRate !== ''); // Configured rate cannot be overridden
                 } else {
                     $('#plot_rate').prop('readonly', true); // Make plot_rate input field readonly
                 }
@@ -312,8 +312,8 @@
                     $('#plot_rate').prop('readonly', true);
                 } else {
                     // If plot size is not empty, enable plot rate and total price fields
-                    $('#plot_rate').val('');
-                    $('#plot_rate').prop('readonly', false);
+                    if(!$('#plot_id').val())$('#plot_rate').val('');
+                    $('#plot_rate').prop('readonly', !$('#plot_id').val() || !!$('#plot_id').find(':selected').attr('data-rate'));
                 }
             });
 

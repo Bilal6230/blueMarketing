@@ -464,6 +464,7 @@ class BookingController extends Controller
             $bookingDate = Carbon::parse($request->input('booking_date'))->toDateString();
             $configuredRate = $this->effectivePlotRate($projectId, $plot, $bookingDate);
             $effectivePlotRate = $configuredRate ?? str_replace(',', '', (string) $request->input('plot_rate'));
+            if($configuredRate!==null && bccomp($configuredRate,(string)$request->input('plot_rate'),2)!==0)throw ValidationException::withMessages(['plot_rate'=>'Configured sale rate changed. Reopen the plot and review pricing.']);
 
             $pricing = $this->calculateNewBookingPrice(
                 $projectId,
@@ -517,6 +518,8 @@ class BookingController extends Controller
 
             $metadata=$booking->agreement_details??[];
             $metadata['pricing_discount']=$discount;
+            $metadata['sale_rate_source']=$configuredRate!==null?'project_current':'manual';
+            $metadata['sale_rate_unit']=(string)$plot->unit;
             $metadata['pricing_discount']['gross']=bcadd((string)$booking->total_price,(string)$booking->dicount_value,2);
             $metadata['pricing_discount']['effective_rate']=bcdiv(bcadd(bcdiv((string)$booking->total_price,(string)$plot->size,4),'0.005',4),'1',2);
             $booking->agreement_details=$metadata;
@@ -1073,16 +1076,9 @@ class BookingController extends Controller
 
     private function effectivePlotRate(int $projectId, Plot $plot, string $date): ?string
     {
-        if (!Schema::hasTable('plot_definition_rate_revisions') || !$plot->plot_size_definition_id) {
-            return null;
-        }
-
-        return DB::table('plot_definition_rate_revisions')
-            ->where('project_id', $projectId)
-            ->where('plot_definition_id', $plot->plot_size_definition_id)
-            ->whereDate('effective_from', '<=', $date)
-            ->orderByDesc('effective_from')
-            ->value('rate_per_unit');
+        if(!Schema::hasColumn('projects','booking_sale_rates'))return null;
+        $project=Project::find($projectId);
+        return \App\Services\Booking\ProjectBookingRates::resolve($project?->booking_sale_rates,(int)$plot->type,(string)$plot->unit);
     }
 
     private function roundMoney(string $amount): string
@@ -2235,7 +2231,7 @@ class BookingController extends Controller
         return response()->json($plots->map(fn (Plot $plot) => [
             'id' => $plot->id, 'name' => $plot->name, 'size' => $plot->size, 'unit' => $plot->unit,
             'is_corner' => (bool)$plot->is_corner, 'road_id' => $plot->road_id, 'facing_id' => $plot->facing_id,
-            'suggested_rate' => null, // No configured sale rate in current inventory schema.
+            'suggested_rate' => $this->effectivePlotRate($projectId,$plot,$effectiveDate),
             'corner_charge_percent' => $chargeRates['corner'] ?? null,
             'facing_charge_percent' => $chargeRates['facing'] ?? null,
         ])->values());

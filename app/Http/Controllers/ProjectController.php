@@ -43,6 +43,7 @@ class ProjectController extends Controller
             'facing_charge_percent' => (float) $project->facing_charge_percent,
             'is_active' => (int) $project->is_active,
             'created_at' => optional($project->created_at)->format('Y-m-d H:i:s'),
+            'booking_sale_rates' => $project->booking_sale_rates ?? [],
             'logo_url' => \App\Support\ProjectBranding::logoUrl($project),
         ])->values()->all();
 
@@ -78,6 +79,7 @@ class ProjectController extends Controller
             'facing_charge_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'is_active' => ['required', 'boolean'],
             'logo' => ['nullable', 'image', 'max:8192'],
+            ...\App\Services\Booking\ProjectBookingRates::rules(),
         ]);
 
         if ($validator->fails()) {
@@ -104,6 +106,7 @@ class ProjectController extends Controller
                     'corner_charge_percent' => $validated['corner_charge_percent'] ?? 0,
                     'facing_charge_percent' => $validated['facing_charge_percent'] ?? 0,
                 ];
+                if (array_key_exists('booking_sale_rates',$validated)) $attributes['booking_sale_rates']=\App\Services\Booking\ProjectBookingRates::clean($validated['booking_sale_rates']);
                 if ($imageName !== null && Schema::hasColumn('projects', 'logo')) $attributes['logo'] = $imageName;
                 $project = Project::create($attributes);
                 if (Schema::hasColumn('projects', 'project_code')) {
@@ -220,6 +223,7 @@ class ProjectController extends Controller
             'facing_charge_percent' => ['required', 'numeric', 'min:0', 'max:100'],
             'is_active' => ['required', 'boolean'],
             'charge_effective_from' => ['nullable', 'date'],
+            ...\App\Services\Booking\ProjectBookingRates::rules(),
             'id' => ['required', 'integer', Rule::in([(int) $project->id])],
         ];
 
@@ -260,6 +264,8 @@ class ProjectController extends Controller
             'facing_charge_percent' => $validated['facing_charge_percent'],
             'is_active' => $request->is_active,
         ];
+
+        if (array_key_exists('booking_sale_rates',$validated)) $data['booking_sale_rates']=\App\Services\Booking\ProjectBookingRates::clean($validated['booking_sale_rates']);
 
         // Handle logo update
         if ($request->hasFile('logo')) {

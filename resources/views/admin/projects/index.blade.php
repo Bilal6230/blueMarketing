@@ -133,6 +133,11 @@
           <div><label for="projectClosing">Closing Date</label><input class="form-control" name="closing_date" id="projectClosing" type="date"><span class="project-field-error" data-error="closing_date"></span></div>
           <div><label for="projectCorner">Corner Charge (%)</label><input class="form-control" type="number" name="corner_charge_percent" id="projectCorner" min="0" max="100" step="0.01" value="0"></div>
           <div><label for="projectFacing">Facing Charge (%)</label><input class="form-control" type="number" name="facing_charge_percent" id="projectFacing" min="0" max="100" step="0.01" value="0"></div>
+          @foreach([1=>'Residential',2=>'Commercial'] as $type=>$label)
+          <div><label>{{ $label }} Sale Rate per Unit</label><input class="form-control" type="number" min="0.01" max="99999999.99" step=".01" name="booking_sale_rates[{{ $type }}][rate]" id="projectSaleRate{{ $type }}"><span class="project-field-error" data-error="booking_sale_rates.{{ $type }}.rate"></span></div>
+          <div><label>{{ $label }} Rate Unit (inventory code)</label><select class="form-control" name="booking_sale_rates[{{ $type }}][unit]" id="projectSaleUnit{{ $type }}"><option value="">Not configured</option>@foreach([1,2,3] as $unit)<option value="{{ $unit }}">{{ $unit }}</option>@endforeach</select><span class="project-field-error" data-error="booking_sale_rates.{{ $type }}.unit"></span></div>
+          @endforeach
+          <div class="project-span-full"><small class="text-muted">Current sale rates apply only to new bookings with matching plot type and inventory unit code. Leave both fields blank for manual rate entry. Existing sales remain unchanged.</small></div>
           <div id="projectEffectiveField" class="project-span-full" style="display:none">
             <label for="projectEffectiveDate">Charges Effective From *</label>
             <input class="form-control" name="charge_effective_from" id="projectEffectiveDate" type="date">
@@ -330,6 +335,7 @@ $(function(){
     $('#projectClosing').val(p?presentDate(p.closing_date).replace('—',''):'');
     $('#projectCorner').val(p?Number(p.corner_charge_percent).toFixed(2):'0');
     $('#projectFacing').val(p?Number(p.facing_charge_percent).toFixed(2):'0');
+    [1,2].forEach(function(type){var rate=p&&p.booking_sale_rates&&p.booking_sale_rates[type]||{};$('#projectSaleRate'+type).val(rate.rate||'');$('#projectSaleUnit'+type).val(rate.unit||'');});
     $('#projectActive').val(p?String(p.is_active):'1');
     $('#projectLogoPreview').attr('src',p&&p.logo_url?p.logo_url:@json(asset('images/logo/project-placeholder.svg')));
     $('#projectEffectiveDate').val('');

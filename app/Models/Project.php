@@ -22,10 +22,12 @@ class Project extends Model
         'is_active',
         'create_by',
         'master_map_path',
+        'booking_sale_rates',
 
     ];
 
     protected $casts = [
+        'booking_sale_rates' => 'array',
         'opening_date' => 'date',
         'closing_date' => 'date',
         'corner_charge_percent' => 'decimal:2',
