@@ -141,7 +141,7 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                     <div class="row">
                         <div class="form-group col-md-6"><label for="bankAccount">Bank account <span class="text-muted small">({{ $bankAccounts->count() }} available)</span></label>
                             <select id="bankAccount" class="form-control fvc-tom-select" required><option value="">Choose bank account</option>
-                            @foreach($bankAccounts as $bank)<option value="{{ $bank->id }}">{{ $bank->bank_name }} · {{ $bank->account_title }}{{ $bank->branch ? ' · '.$bank->branch : '' }}</option>@endforeach</select>
+                            @foreach($bankAccounts as $bank)<option value="{{ $bank->id }}" @selected($loop->first)>{{ $bank->bank_name }} · {{ $bank->account_title }}{{ $bank->branch ? ' · '.$bank->branch : '' }}</option>@endforeach</select>
                             @if($bankAccounts->isEmpty())<small class="text-danger">Configure an active Project Bank Account mapping first.</small>@endif
                         </div>
                         <div class="form-group col-md-6"><label for="voucherAmount">Amount <span class="text-danger">*</span></label>
@@ -657,6 +657,10 @@ $(function () {
     });
     $('#bankTransferCreateModal').on('show.bs.modal',function(){
         $form[0].reset();pendingRequestKey=null;clearBtPassed();editReady=!editingBatch;
+        if(isDeposit && !editingBatch){
+            $('#cashAccount').val($('#cashAccount option[selected]').val() || '');
+            $('#bankAccount').val($('#bankAccount option[value!=""]').first().val() || '');
+        }
         $('#btPaymentType').val('1').prop('disabled',!!editingBatch);
         $('#voucherAmount').removeAttr('max');syncBtPayment();
         $('#bankTransferCreateTitle').text((editingBatch?'Edit ':'Add ')+
