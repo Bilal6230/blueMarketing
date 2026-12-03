@@ -72,7 +72,10 @@ final class BankTransferApprovalDraftWriter
                     throw new \DomainException('BANK_APPROVAL_CASH_ACCOUNT_INVALID');
                 }
             }else if($passedSourceMethod===null){
-                if(!ProjectHeadSubhead::availableForPosting()->where('project_id',$projectId)
+                $configuredCash = Schema::hasTable('project_cash_accounts')
+                    && DB::table('project_cash_accounts')->where('project_id',$projectId)
+                        ->where('account_mapping_id',$cashId)->where('is_active',1)->exists();
+                if(!$configuredCash && !ProjectHeadSubhead::availableForPosting()->where('project_id',$projectId)
                     ->whereKey($cashId)->where(function($q){
                         $q->whereHas('headAccounting',fn($h)=>$h->where('name','LIKE','%cash%'))
                             ->orWhereHas('subheadAccounting',fn($h)=>$h->where('name','LIKE','%cash%'));

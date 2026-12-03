@@ -1239,7 +1239,7 @@ class VoucherController extends Controller
         $counterAccounts=ProjectHeadSubhead::availableForPosting()
             ->with(['headAccounting:id,name','subheadAccounting:id,name'])
             ->where('project_id',$projectId)->orderBy('id')->get();
-        $depositCashAccounts = $kind === 'deposit' ? $this->depositCashProfiles($projectId) : collect();
+        $depositCashAccounts = $this->depositCashProfiles($projectId);
         $depositCash = $depositCashAccounts->first(fn ($cash) => strtolower(trim($cash->display_title)) === 'cash in hand');
         return view('admin.finance.voucher.bank_transfer_workspace',
             compact('kind','bankAccounts','cashAccounts','counterAccounts','depositCash','depositCashAccounts'));
@@ -1838,6 +1838,17 @@ class VoucherController extends Controller
                 422, 'Select an active configured Cash Account in Settings.');
             $request->merge(['payment_type' => 1]);
         }
+        if ($kind === 'withdrawal') {
+            abort_unless(in_array($request->input('payment_type', 1), [1, '1', 3, '3'], true)
+                && !$request->filled('cheque_source_id'), 422, 'BW accepts ATM or cleared withdrawal cheque only.');
+            if ((int)$request->input('payment_type', 1) === 1) {
+                $cashId = $request->input('cash_account_id');
+                abort_unless((is_int($cashId) || is_string($cashId))
+                    && $this->depositCashProfiles($projectId)->contains(
+                        fn ($cash) => (string)$cash->account_mapping_id === (string)$cashId),
+                    422, 'Select an active configured Cash Account in Settings.');
+            }
+        }
         $data = $request->validate([
             'bank_account_id' => ['required', 'integer', 'min:1'], 'cash_account_id' => ['required', 'integer', 'min:1'],
             'date' => ['required', 'date_format:Y-m-d'], 'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
@@ -1956,6 +1967,16 @@ class VoucherController extends Controller
                     fn ($cash) => (string)$cash->account_mapping_id === (string)$cashId),
                 422, 'Select an active configured Cash Account in Settings.');
             $request->merge(['payment_type' => 1]);
+        }
+        if ($kind === 'withdrawal') {
+            abort_unless(in_array($request->input('payment_type', 1), [1, '1'], true)
+                && !$request->filled('passed_source_method') && !$request->filled('passed_source_id')
+                && !$request->filled('cheque_source_id'), 422, 'Only manual ATM withdrawals can be edited here.');
+            $cashId = $request->input('cash_account_id');
+            abort_unless((is_int($cashId) || is_string($cashId))
+                && $this->depositCashProfiles($projectId)->contains(
+                    fn ($cash) => (string)$cash->account_mapping_id === (string)$cashId),
+                422, 'Select an active configured Cash Account in Settings.');
         }
         $data=$request->validate([
             'bank_account_id'=>['required','integer','min:1'],

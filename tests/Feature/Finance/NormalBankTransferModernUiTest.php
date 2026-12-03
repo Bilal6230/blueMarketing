@@ -18,7 +18,7 @@ final class NormalBankTransferModernUiTest extends TestCase
             );
         }
 
-        foreach (['cashAccount', 'bankAccount', 'chequeSource'] as $field) {
+        foreach (['cashAccount', 'bankAccount', 'btPaymentType'] as $field) {
             $this->assertMatchesRegularExpression(
                 '/<select[^>]*id="'.preg_quote($field, '/').'"[^>]*class="form-control fvc-tom-select"/',
                 $view
@@ -30,8 +30,11 @@ final class NormalBankTransferModernUiTest extends TestCase
         $this->assertStringContainsString('@foreach($depositCashAccounts as $cashOption)', $view);
         $this->assertStringContainsString('@selected($loop->first)', $view);
         $this->assertStringContainsString('feedback.enhanceSelects(', $view);
-        $this->assertStringContainsString("syncSelect('#chequeSource')", $view);
-        $this->assertStringContainsString("syncSelect('#cashAccount,#bankAccount,#chequeSource')", $view);
+        $this->assertStringContainsString("syncSelect('#cashAccount,#bankAccount')", $view);
+        $this->assertStringContainsString('<option value="1">ATM</option>', $view);
+        $this->assertStringContainsString('<option value="3">Cheque Management Source by Withdraw Cleared</option>', $view);
+        $this->assertStringNotContainsString('<option value="2">', $view);
+        $this->assertStringNotContainsString('id="chequeSource"', $view);
         $this->assertStringContainsString('feedback.toast(type,text)', $view);
         $this->assertStringContainsString('feedback.error(messageOrXhr,defaultMessage)', $view);
         $this->assertStringContainsString(".bt-modern-modal').length?'body':null", $feedback);

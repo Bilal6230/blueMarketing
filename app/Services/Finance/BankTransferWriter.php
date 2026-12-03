@@ -110,11 +110,12 @@ final class BankTransferWriter
                         $query->whereHas('headAccounting', fn ($head) => $head->where('name', 'LIKE', '%cash%'))
                             ->orWhereHas('subheadAccounting', fn ($subhead) => $subhead->where('name', 'LIKE', '%cash%'));
                     })->exists();
-                if ($kind === 'deposit' && $passedSourceMethod === null) {
-                    $cash = \Illuminate\Support\Facades\Schema::hasTable('project_cash_accounts')
+                if ($passedSourceMethod === null) {
+                    $configuredCash = \Illuminate\Support\Facades\Schema::hasTable('project_cash_accounts')
                     && DB::table('project_cash_accounts')->where('project_id', $projectId)
                         ->where('account_mapping_id', $line['account_id'])->where('is_active', 1)
                         ->exists();
+                    $cash = $kind === 'deposit' ? $configuredCash : ($configuredCash || $cash);
                 }
                 if (!$cash && $passedSourceMethod===null) {
                     throw new \DomainException('V2_BANK_TRANSFER_CASH_ACCOUNT_REQUIRED');

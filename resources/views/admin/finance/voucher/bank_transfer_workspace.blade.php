@@ -55,11 +55,9 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
 @media(max-width:991.98px){body:has(#bankTransferApp) .main-content.page-content{padding:66px 6px 0}}
 @media(max-width:520px){#bankTransferApp .bt-filter-row{grid-template-columns:1fr}#bankTransferApp .bt-footer{flex-wrap:wrap}}
 #bankTransferCreateForm #btAmountWords:disabled {background:#f1f5f9;color:#20364d;font-size:15px;font-weight:600;opacity:1}
-@if($kind === 'deposit')
-#bankTransferCreateModal .modal-dialog{max-width:min(1140px,calc(100vw - 24px))}
+ #bankTransferCreateModal .modal-dialog{max-width:min(1140px,calc(100vw - 24px))}
 #bankTransferCreateForm #btAmountWords:disabled{background:#000;color:#fff;-webkit-text-fill-color:#fff;font-weight:700;border-color:#000}
 #bankTransferCreateForm #btAmountWords::placeholder{color:#fff;opacity:1}
-@endif
 </style>
 <div class="container-fluid bm-ui bm-voucher-directory bt-page {{ $kind === 'deposit' ? 'bt-credit' : 'bt-debit' }}" style="--voucher-accent:{{ $kind === 'deposit' ? '#128044' : '#bd3140' }};--voucher-tint:{{ $kind === 'deposit' ? '#e9f8ef' : '#fff0f1' }}" id="bankTransferApp" data-kind="{{ $kind }}"
     data-post-url="{{ route('finance.voucher.transfer.post',['kind'=>$kind]) }}"
@@ -123,19 +121,41 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                 <div class="modal-body">
                     @if($kind === 'deposit')
                     <input type="hidden" id="btPaymentType" value="1">
+                    @else
+                    <div class="form-group">
+                        <label for="btPaymentType">Payment Type <span class="text-danger">*</span></label>
+                        <select id="btPaymentType" class="form-control fvc-tom-select">
+                            <option value="1">ATM</option>
+                            <option value="3">Cheque Management Source by Withdraw Cleared</option>
+                        </select>
+                    </div>
+                    <div class="form-group bt-verified-source d-none">
+                        <label>Cleared Withdrawal Cheque <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input id="btPassedLabel" class="form-control" readonly placeholder="Choose cleared withdrawal cheque">
+                            <div class="input-group-append"><button type="button" class="btn btn-outline-primary" id="btOpenPassedPicker">Choose Source</button></div>
+                        </div>
+                        <small class="text-muted">Amount cannot exceed the available verified cheque balance.</small>
+                    </div>
+                    @endif
                     <div class="row">
                         <div class="form-group col-md-4"><label for="btVoucherNumber">Voucher No.</label>
-                            <input id="btVoucherNumber" class="form-control" value="BD — loading" readonly></div>
+                            <input id="btVoucherNumber" class="form-control" value="{{ $kind === 'deposit' ? 'BD' : 'BW' }} — loading" readonly></div>
                         <div class="form-group col-md-4"><label for="voucherDate">Date <span class="text-danger">*</span></label>
                             <input id="voucherDate" type="date" class="form-control" value="{{ now()->toDateString() }}" required></div>
-                        <div class="form-group col-md-4"><label for="cashAccount">Counter Account (Cash) <span class="text-danger">*</span></label>
+                        <div class="form-group col-md-4"><label id="btCounterLabel" for="cashAccount">{{ $kind === 'deposit' ? 'Counter Account (Cash)' : 'Counter Account (Cash / Manual)' }} <span class="text-danger">*</span></label>
                             <select id="cashAccount" class="form-control fvc-tom-select" required>
                                 <option value="">Choose counter-account</option>
                                 @foreach($depositCashAccounts as $cashOption)
-                                    <option value="{{ $cashOption->account_mapping_id }}" @selected((int)$cashOption->account_mapping_id === (int)$depositCash?->account_mapping_id)>{{ $cashOption->display_title }}</option>
+                                    <option value="{{ $cashOption->account_mapping_id }}" data-manual-cash="1" @selected((int)$cashOption->account_mapping_id === (int)$depositCash?->account_mapping_id)>{{ $cashOption->display_title }}</option>
                                 @endforeach
+                                @if($kind === 'withdrawal')
+                                    @foreach($counterAccounts->reject(fn ($account) => $depositCashAccounts->contains('account_mapping_id', $account->id)) as $account)
+                                        <option value="{{ $account->id }}" data-manual-cash="0" disabled>{{ $account->headAccounting?->name }} / {{ $account->subheadAccounting?->name }} (#{{ $account->id }})</option>
+                                    @endforeach
+                                @endif
                             </select>
-                            @if($depositCashAccounts->isEmpty())<small class="text-danger">Configure an active Cash Account in project Settings.</small>@endif
+                            @if($depositCashAccounts->isEmpty())<small class="text-danger bt-cash-warning">Configure an active Cash Account in project Settings.</small>@endif
                         </div>
                     </div>
                     <div class="row">
@@ -151,60 +171,6 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                         <input id="btAmountWords" type="text" class="form-control voucher-words-output" aria-label="Amount in Words"
                             placeholder="Amount in words will appear automatically" disabled readonly>
                     </div>
-                    @else
-                    <div class="form-group">
-                        <label for="btVoucherNumber">Voucher No.</label>
-                        <input id="btVoucherNumber" class="form-control" value="{{ $kind === 'deposit' ? 'BD' : 'BW' }} — loading" readonly aria-readonly="true">
-                        <small class="text-muted">Next project-specific number. Final serial is reserved during save.</small>
-                    </div>
-                    <div class="alert alert-info py-2">{{ $kind === 'deposit' ? 'Bank debit / counter-account credit' : 'Counter-account debit / bank credit' }}. Cash/Manual keeps the original verified BD/BW transfer behavior.</div>
-                    <div class="form-group">
-                        <label for="btPaymentType">Payment Type <span class="text-danger">*</span></label>
-                        <select id="btPaymentType" class="form-control fvc-tom-select">
-                            <option value="1">Cash / Manual Transfer</option>
-                            <option value="2">Online — Confirmed Management Source</option>
-                            <option value="3">Cheque — Cleared Management Source</option>
-                        </select>
-                    </div>
-                    <div class="form-group bt-verified-source d-none">
-                        <label>Verified Cheque / Online Transaction <span class="text-danger">*</span></label>
-                        <div class="input-group">
-                            <input id="btPassedLabel" class="form-control" readonly placeholder="Choose a verified instrument">
-                            <div class="input-group-append"><button type="button" class="btn btn-outline-primary" id="btOpenPassedPicker">Choose Source</button></div>
-                        </div>
-                        <small class="text-muted">The verified account mapping sets the counter-account. Amount cannot exceed the unallocated balance.</small>
-                    </div>
-                    @if($kind === 'withdrawal')
-                    <div class="form-group"><label for="chequeSource">Verified cleared cheque (optional)</label>
-                        <select id="chequeSource" class="form-control fvc-tom-select"><option value="">Manual bank withdrawal</option></select>
-                        <small class="form-text text-muted">The verified source amount is fixed. A source cannot be posted twice.</small>
-                    </div>
-                    @endif
-                    <div class="row">
-                        <div class="form-group col-md-6"><label for="voucherDate">Date <span class="text-danger">*</span></label>
-                            <input id="voucherDate" type="date" class="form-control" value="{{ now()->toDateString() }}" required></div>
-                        <div class="form-group col-md-6"><label id="btCounterLabel" for="cashAccount">Counter Account <span class="text-muted small">(Cash / Manual)</span></label>
-                            <select id="cashAccount" class="form-control fvc-tom-select" required><option value="">Choose counter-account</option>
-                            @foreach($counterAccounts as $account)
-                                <option value="{{ $account->id }}" data-manual-cash="{{ $cashAccounts->contains('id',$account->id) ? '1' : '0' }}">{{ $account->headAccounting?->name }} / {{ $account->subheadAccounting?->name }} (#{{ $account->id }})</option>
-                            @endforeach
-                            </select>
-                            @if($cashAccounts->isEmpty())<small class="text-danger">Configure an active Cash in Hand project account mapping for manual transfers.</small>@endif
-                        </div>
-                        <div class="form-group col-md-6"><label for="bankAccount">Bank account <span class="text-muted small">({{ $bankAccounts->count() }} available)</span></label>
-                            <select id="bankAccount" class="form-control fvc-tom-select" required><option value="">Choose bank account</option>
-                            @foreach($bankAccounts as $bank)<option value="{{ $bank->id }}">{{ $bank->bank_name }} · {{ $bank->account_title }}{{ $bank->branch ? ' · '.$bank->branch : '' }}</option>@endforeach</select>
-                            @if($bankAccounts->isEmpty())<small class="text-danger">Configure an active Project Bank Account mapping first.</small>@endif
-                        </div>
-                    </div>
-                    <div class="row">
-                        <div class="form-group col-md-4"><label for="voucherAmount">Amount <span class="text-danger">*</span></label>
-                            <input id="voucherAmount" type="number" class="form-control" min="0.01" step="0.01" placeholder="0.00" required></div>
-                        <div class="form-group col-md-8"><label for="btAmountWords">Amount in Words</label>
-                            <input id="btAmountWords" type="text" class="form-control voucher-words-output"
-                                placeholder="Amount in words will appear automatically" disabled readonly></div>
-                    </div>
-                    @endif
                     <div class="form-group"><label for="voucherReference">Reference number</label><input id="voucherReference" class="form-control" maxlength="120" placeholder="Optional reference"></div>
                     <div class="form-group"><label for="voucherDescription">Description / Narration <span class="text-danger">*</span></label>
                         <textarea id="voucherDescription" class="form-control" rows="3" maxlength="2000" required></textarea></div>
@@ -221,7 +187,7 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
 
 <div class="modal fade" id="btPassedPickerModal" tabindex="-1" role="dialog" aria-label="Verified bank source">
  <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-  <div class="modal-header"><h5 class="modal-title">Select verified Cheque / Online transaction</h5>
+  <div class="modal-header"><h5 class="modal-title">Select cleared withdrawal cheque</h5>
    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
   <div class="modal-body">
    <input id="btPassedSearch" class="form-control mb-2" placeholder="Search cheque number or online reference" maxlength="120">
@@ -288,7 +254,7 @@ $(function () {
     if (!$root.length) return;
     var $form = $('#bankTransferCreateForm');
     var $save = $('#saveTransfer');
-    var allRows = [], page = 1, busy = false, chequeLoading = false;
+    var allRows = [], page = 1, busy = false;
     var pendingRequestKey = null, editingBatch=null;
     var isDeposit=$root.attr('data-kind')==='deposit', editReady=true;
     var btPassedRows=[],btPassedTimer=null,btPassedRequest=null,btPassedAmountMax=null;
@@ -297,15 +263,13 @@ $(function () {
         $('#btPassedLabel').val('');$('#btPassedPickerModal input[name="btPassedChoice"]').prop('checked',false);
         $root.removeData('passed-source-id').removeData('passed-source-method');
     };
-    var btBankMethod=function(){return $('#btPaymentType').val()==='2'?'online':
-        ($('#btPaymentType').val()==='3'?'cheque':null);};
+    var btBankMethod=function(){return !isDeposit && $('#btPaymentType').val()==='3'?'cheque':null;};
     var syncBtPayment=function(){
         if(isDeposit)return;
         var verified=!!btBankMethod()&&!editingBatch;
         $('.bt-verified-source').toggleClass('d-none',!verified);
         $('#btCounterLabel').text(verified?'Counter Account (Verified source)':'Counter Account (Cash / Manual)');
-        $('#chequeSource').closest('.form-group').toggle(!verified);
-        $('#chequeSource').prop('disabled',verified || !!editingBatch);
+        $('.bt-cash-warning').toggle(!verified);
         $('#cashAccount option[data-manual-cash]').each(function(){
             $(this).prop('disabled',!verified && $(this).attr('data-manual-cash')!=='1');
         });
@@ -313,9 +277,9 @@ $(function () {
             $('#cashAccount').prop('disabled',true);
         }else{
             $('#cashAccount').prop('disabled',false);
-            if($('#cashAccount option:selected').prop('disabled'))$('#cashAccount').val('');
+            if(!$('#cashAccount').val() || $('#cashAccount option:selected').prop('disabled'))$('#cashAccount').val($('#cashAccount option[selected]').val() || '');
         }
-        syncSelect('#cashAccount,#btPaymentType,#chequeSource');
+        syncSelect('#cashAccount,#btPaymentType');
     };
     var loadBtPassed=function(){
         var method=btBankMethod();if(!method || editingBatch)return;
@@ -330,7 +294,7 @@ $(function () {
                 voucher_series:@json($kind === 'deposit' ? 'BD':'BW'),search:$('#btPassedSearch').val()}
         }).done(function(res){
             btPassedRows=res.data||[];$tbody.empty();
-            if(!btPassedRows.length)$tbody.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted',text:'No available verified Cheque/Online sources.'})));
+            if(!btPassedRows.length)$tbody.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted',text:'No available cleared withdrawal cheques.'})));
             $.each(btPassedRows,function(_,row){
                 var $tr=$('<tr>');
                 $tr.append($('<td>').append($('<input>',{type:'radio',name:'btPassedChoice',value:row.id})));
@@ -354,7 +318,12 @@ $(function () {
     $(document).on('input change','#bankTransferCreateForm #voucherAmount',updateBtAmountWords);
     $('#btPaymentType').on('change',function(){
         $.financeVerifiedSourceNarration.set($('#voucherDescription'),null);
-        clearBtPassed();syncBtPayment();
+        clearBtPassed();
+        if(!isDeposit && !editingBatch){
+            $('#cashAccount').val($('#cashAccount option[selected]').val() || '');
+            $('#bankAccount').val($('#bankAccount option[value!=""]').first().val() || '');
+        }
+        syncBtPayment();syncSelect('#bankAccount');
         $('#voucherAmount').val('').prop('readonly',false).removeAttr('max');
         if(btBankMethod()&&!editingBatch){
             $('#btPassedSearch').val('');$('#btPassedPickerModal').modal('show');
@@ -406,7 +375,7 @@ $(function () {
             var $choice=$bank.find('option').filter(function(){
                 return $(this).text().trim().toLowerCase().startsWith(bankName+' ·');
             }).first();
-            if($choice.length){$bank.val($choice.val());syncSelect('#bankAccount');}
+            $bank.val($choice.length?$choice.val():'');syncSelect('#bankAccount');
         }
         $('#btPassedPickerModal').modal('hide');
         pendingRequestKey=null;valid();
@@ -453,7 +422,7 @@ $(function () {
         updateBtAmountWords();
         var amount = Number($('#voucherAmount').val());
         var verified=!!btBankMethod()&&!editingBatch;
-        var ok = editReady && !busy && !chequeLoading && !!$('#voucherDate').val()
+        var ok = editReady && !busy && !!$('#voucherDate').val()
             && Number.isFinite(amount) && amount > 0
             && (!verified || ($root.data('passed-source-id') && Number.isFinite(btPassedAmountMax)
                 && amount<=btPassedAmountMax))
@@ -628,36 +597,9 @@ $(function () {
         }).always(function(){$button.prop('disabled',false);});
     });
     @endcan
-    var loadCheques = function () {
-        var $cheque=$('#chequeSource');
-        if (!$cheque.length) return;
-        chequeLoading=true;valid();
-        $.ajax({url:$root.attr('data-source-url'),dataType:'json',headers:{Accept:'application/json'}})
-        .done(function(json) {
-            $cheque.empty().append($('<option>').val('').text('Manual bank withdrawal'));
-            $.each(json.data || [],function(_,source){
-                $('<option>').val(source.id).text([source.voucher,source.party,source.amount,source.reference].join(' · '))
-                    .attr({'data-amount':source.amount,'data-date':source.date,'data-ref':source.reference,'data-voucher':source.voucher})
-                    .appendTo($cheque);
-            });
-        }).fail(function(xhr){
-            showError($('#transferFormError'),xhr,'Could not load cleared cheques');
-        }).always(function(){syncSelect('#chequeSource');chequeLoading=false;valid();});
-    };
-    $('#chequeSource').on('change',function(){
-        var $selected=$(this).find('option:selected'),linked=!!$selected.val();
-        $('#voucherAmount').val(linked?$selected.attr('data-amount'):'').prop('readonly',linked);
-        if(linked) {
-            $('#voucherDate').val($selected.attr('data-date'));
-            $('#voucherReference').val($selected.attr('data-ref'));
-            $('#voucherDescription').val('Withdrawal against ' + $selected.attr('data-voucher') + ' cheque ' + $selected.attr('data-ref'));
-        }
-        if(!busy) pendingRequestKey=null;
-        valid();
-    });
     $('#bankTransferCreateModal').on('show.bs.modal',function(){
         $form[0].reset();pendingRequestKey=null;clearBtPassed();editReady=!editingBatch;
-        if(isDeposit && !editingBatch){
+        if(!editingBatch){
             $('#cashAccount').val($('#cashAccount option[selected]').val() || '');
             $('#bankAccount').val($('#bankAccount option[value!=""]').first().val() || '');
         }
@@ -666,7 +608,7 @@ $(function () {
         $('#bankTransferCreateTitle').text((editingBatch?'Edit ':'Add ')+
             @json($kind === 'deposit' ? 'Bank Deposit Voucher' : 'Bank Withdrawal Voucher'));
         $('#saveTransfer').text(editingBatch?'Update Voucher':'Post Voucher');
-        syncSelect('#cashAccount,#bankAccount,#chequeSource');
+        syncSelect('#cashAccount,#bankAccount');
         $('#voucherAmount').prop('readonly',false);
         $('#transferFormError').addClass('d-none');
         if(!editingBatch){
@@ -681,7 +623,6 @@ $(function () {
             $('#btVoucherNumber').val('Existing voucher');
         }
         if(editingBatch){
-            $('#chequeSource').prop('disabled',true);
             $.ajax({url:$root.attr('data-update-base')+'/'+encodeURIComponent(editingBatch)+'/details',
                 dataType:'json',headers:{Accept:'application/json'}})
             .done(function(json){
@@ -693,19 +634,17 @@ $(function () {
                 $('#btVoucherNumber').val(d.voucher || 'Existing voucher');
                 $('#voucherDate').val(d.date);$('#voucherAmount').val(d.amount);
                 $('#cashAccount').val(String(d.cash_account_id));
-                if(isDeposit && !$('#cashAccount').val()){
+                if(!$('#cashAccount').val() || $('#cashAccount option:selected').prop('disabled')){
+                    $('#cashAccount').val('');
                     showError($('#transferFormError'),'The existing cash account is no longer active. Select an active cash account to update.','Cash account unavailable.');
                 }
                 editReady=true;
                 $('#bankAccount').val(String(d.bank_account_id));
-                var refMatch=isDeposit?String(d.narration||'').match(/^Ref: (.*?) \| ([\s\S]*)$/):null;
+                var refMatch=String(d.narration||'').match(/^Ref: (.*?) \| ([\s\S]*)$/);
                 $('#voucherReference').val(refMatch?refMatch[1]:'');
                 $('#voucherDescription').val(refMatch?refMatch[2]:d.narration);
                 syncSelect('#cashAccount,#bankAccount');valid();
             }).fail(function(xhr){showError($('#transferFormError'),xhr,'Unable to open bank voucher');});
-        }else{
-            $('#chequeSource').prop('disabled',false);
-            loadCheques();
         }
         valid();
     });
@@ -756,7 +695,7 @@ $(function () {
             cash_account_id:Number($('#cashAccount').val()),bank_account_id:Number($('#bankAccount').val()),
             reference:$('#voucherReference').val(),description:$('#voucherDescription').val(),
             request_key:pendingRequestKey,
-            cheque_source_id:btBankMethod()?null:($('#chequeSource').val()?Number($('#chequeSource').val()):null),
+            cheque_source_id:null,
             payment_type:Number($('#btPaymentType').val())||1,
             passed_source_method:btBankMethod(),
             passed_source_id:btBankMethod()?Number($root.data('passed-source-id'))||null:null
