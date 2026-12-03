@@ -95,6 +95,7 @@
                                             @foreach ($brokers as $broker)<option value="{{ $broker->id }}" @selected((string) old('broker_id', $booking->broker_id) === (string) $broker->id)>{{ $broker->name }}</option>@endforeach
                                         </select>
                                     </div></div>
+                                    @include('admin.booking.agreement-fields')
                                 </div>
                                 @if ($canUpdateBroker || $pricingEnabled)<button type="submit" class="btn btn-primary">Save Changes</button>@endif
                             </div><!-- /.card-body -->
@@ -145,6 +146,7 @@
 @endsection
 
 @section('js')
+<script>$(function(){$('.bm-buyer-edit').on('change',function(){const enabled=$(this).is(':checked');$('.bm-buyer-field').prop('readonly',!enabled);$('.bm-crm-sync').prop('disabled',!enabled);if(!enabled)$('.bm-crm-sync').prop('checked',false);});});</script>
     <script src="{{ asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js') }}"></script>
     @if ($pricingEnabled)
         <script>

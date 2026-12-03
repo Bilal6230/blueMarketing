@@ -42,6 +42,7 @@ class Booking extends Model
 ];
 
 
+    protected $casts = ['buyer_snapshot'=>'array','agreement_details'=>'array'];
     protected $dates = ['deleted_at']; // Ensure deleted_at is treated as a date
     protected $appends = ['broker_name']; // Automatically add broker_name to the response
 

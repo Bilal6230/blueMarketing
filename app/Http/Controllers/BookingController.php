@@ -103,6 +103,8 @@ class BookingController extends Controller
     {
         $x['title'] = 'New Booking invoice';
         $x['selectedProject'] = Project::findOrFail((int) getSelectedTown());
+        $x['agreementEmployees'] = $this->agreementEmployees((int)getSelectedTown());
+        $x['agreementDealers'] = DB::table('dealers')->where('project_id',getSelectedTown())->where('is_active',1)->orderBy('name')->get(['id','name']);
         // Retrieve the joined data from project_head_subheads and subhead_accountings
         $brokers = ProjectHeadSubhead::availableForPosting()
             ->where('project_id', (int) getSelectedTown())
@@ -113,6 +115,11 @@ class BookingController extends Controller
         $x['brokers'] = $brokers;
 
         return view('admin.booking.sale', $x);
+    }
+
+    private function agreementEmployees(int $project)
+    {
+        return User::query()->where('project_id',$project)->orderBy('name')->get(['id','name']);
     }
 
     public function bookingBuyerOptions(Request $request)
@@ -133,12 +140,13 @@ class BookingController extends Controller
             });
         }
         $rows = $query->orderBy('first_name')->orderBy('id')->limit(30)
-            ->get(['id','first_name','last_name','father_name','nic_number','phone_number','mobile_number','home_address','office_address']);
+            ->get(['id','first_name','last_name','father_name','nic_number','phone_number','mobile_number','home_address','office_address','email','whatsapp']);
         return response()->json(['items'=>$rows->map(fn($lead)=>[
             'id'=>(string)$lead->id,'text'=>'#'.$lead->id.' — '.trim($lead->first_name.' '.$lead->last_name).' — '.$lead->mobile_number,
             'buyer_name'=>trim($lead->first_name.' '.$lead->last_name),'father_name'=>$lead->father_name,
             'cnic'=>$lead->nic_number,'mobile'=>$lead->mobile_number,'phone'=>$lead->phone_number,
-            'address'=>$lead->home_address ?: $lead->office_address,
+            'address'=>$lead->home_address ?: $lead->office_address,'email'=>$lead->email,'whatsapp'=>$lead->whatsapp,
+            'version'=>\App\Services\Booking\BookingAgreementFields::version($lead),
         ])->values()]);
     }
 
@@ -179,6 +187,9 @@ class BookingController extends Controller
             'title' => 'Edit Booking #' . $booking->id,
             'booking' => $booking,
             'brokers' => $brokers,
+            'agreementEmployees' => $this->agreementEmployees((int)$booking->project_id),
+            'agreementDealers' => collect(),
+            'savedDealerAgreements' => Schema::hasTable('booking_dealer_agreements') ? DB::table('booking_dealer_agreements')->where('booking_id',$booking->id)->get() : collect(),
             'pricingLifecycle' => $inspector->inspect($booking)->toArray(),
             'paymentSummary' => $paymentSummary,
             'paymentAttributionRequired' => $paymentAttributionRequired,
@@ -231,10 +242,17 @@ class BookingController extends Controller
         try {
             $booking = Booking::where('project_id', $projectId)->findOrFail($id);
             $this->validateImmutableBookingFields($request, $booking);
-            $result = $service->update(
-                (int) $id, $projectId, $request->all(),
-                Auth::user()->can('update booking'), Auth::user()->can('update booking price'), Auth::id()
-            );
+            $result = DB::transaction(function()use($service,$id,$projectId,$request){
+                $result=$service->update((int)$id,$projectId,$request->all(),Auth::user()->can('update booking'),Auth::user()->can('update booking price'),Auth::id());
+                if($request->boolean('buyer_edit')||$request->boolean('crm_sync')||$request->has('agreement')||$request->has('dealers')){
+                    abort_unless(Auth::user()->can('update booking'),403);
+                    $record=Booking::where('project_id',$projectId)->lockForUpdate()->findOrFail($id);
+                    $lead=Lead::where('project_id',$projectId)->lockForUpdate()->findOrFail($record->customer_id);
+                    app(\App\Services\Booking\BookingAgreementFields::class)->capture($record,$lead,$request->all(),$request->user(),false);
+                    $result['changed']=true;
+                }
+                return $result;
+            });
         } catch (DomainException $exception) {
             // A generic error masked the exact accounting guard rejecting
             // historical Booking edits (for example discounted SV history).
@@ -281,6 +299,8 @@ class BookingController extends Controller
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+            throw $exception;
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
             throw $exception;
         } catch (\Throwable $exception) {
             Log::error('Booking amendment failed.', [
@@ -423,7 +443,7 @@ class BookingController extends Controller
             abort_unless(!$plot->holdPlots()->exists(), 409, 'This plot is on hold and cannot be booked.');
             abort_unless((int)$plot->type === (int)$request->input('plot_type'), 422, 'Selected plot type does not match inventory.');
             $customer = Lead::query()->whereKey((int) $request->input('customer_id'))
-                ->where('project_id', $projectId)->firstOrFail();
+                ->where('project_id', $projectId)->where('is_active',1)->lockForUpdate()->firstOrFail();
             $bookingDate = Carbon::parse($request->input('booking_date'))->toDateString();
             $configuredRate = $this->effectivePlotRate($projectId, $plot, $bookingDate);
             $effectivePlotRate = $configuredRate ?? str_replace(',', '', (string) $request->input('plot_rate'));
@@ -462,6 +482,8 @@ class BookingController extends Controller
                     'status' => $request->input('status'),
                     'user_id' => Auth::id(),
                 ]);
+
+            app(\App\Services\Booking\BookingAgreementFields::class)->capture($booking,$customer,$request->all(),$request->user(),true);
 
             // Update the plot status
             Plot::whereKey($plot->id)->where('project_id', $projectId)->update(['sold' => 1]);
@@ -573,6 +595,7 @@ class BookingController extends Controller
                 DB::rollBack();
             }
 
+            if($th instanceof ValidationException || $th instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface)throw $th;
             Log::error('Error storing booking', [
                 'exception' => $th,
                 'user_id' => Auth::id(),

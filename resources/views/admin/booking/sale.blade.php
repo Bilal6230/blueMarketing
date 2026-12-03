@@ -116,7 +116,7 @@
                                         </div>
 
 
-                                        <div class="col-md-6">
+                                        <div class="col-md-6 d-none">
                                             <div class="form-group">
                                                 <select class="form-control select2" name="broker_id" id="broker_id">
                                                     <option value="">Select Broker</option>
@@ -149,6 +149,7 @@
 
                                             </div>
                                         </div>
+                                        @include('admin.booking.agreement-fields')
                                     </div><!-- /.row -->
                                     <button type="submit" class="btn btn-primary">Submit</button>
                                 </div><!-- /.card-body -->
@@ -269,13 +270,29 @@
                 },
                 onChange:function(value){
                     const buyer=this.options[value]||{};
-                    $.each(['buyer_name','father_name','cnic','mobile','phone','address'],function(_,key){$('#booking-buyer-'+key).val(buyer[key]||'');});
+                    $.each(['buyer_name','father_name','cnic','mobile','phone','address','email','whatsapp'],function(_,key){$('#booking-buyer-'+key).val(buyer[key]||'');});
+                    $('#booking-buyer-version').val(buyer.version||'');
+                    $('.bm-buyer-edit,.bm-crm-sync').prop('checked',false).trigger('change');
                 }
             });
             const previousBuyer=@json(old('customer_id'));
             if(previousBuyer)$.ajax({url:buyerUrl,data:{id:previousBuyer},dataType:'json'}).done(function(r){if(r.items.length){buyerControl.addOption(r.items[0]);buyerControl.setValue(String(previousBuyer));}});
             $(window).on('focus.bookingBuyer',function(){buyerControl.clearOptions();buyerControl.loadedSearches={};});
             let plotRequest=null;
+            let dealerIndex=0;
+            $('.bm-add-booking-dealer').on('click',function(){
+                if($('.bm-dealer-row').length>=20)return;
+                const row=$($('#bm-booking-dealer-template').html());
+                row.find('[data-field]').each(function(){$(this).attr('name','dealers['+dealerIndex+']['+$(this).data('field')+']');});dealerIndex++;
+                $('#bm-booking-dealers').append(row);row.find('[data-field=commission_type]').trigger('change');
+            });
+            $(document).on('click','.bm-remove-booking-dealer',function(){$(this).closest('.bm-dealer-row').remove();});
+            function updateDealerAmounts(){ $('.bm-dealer-row').each(function(){const r=$(this),fixed=r.find('[data-field=commission_type]').val()==='fixed',basis=r.find('[data-field=basis]'),percent=r.find('[data-field=percentage]'),amount=r.find('[data-field=amount]');
+                if(fixed){basis.val('fixed');percent.val('').prop('disabled',true);amount.prop('readonly',false).prop('required',true);}
+                else{if(basis.val()==='fixed')basis.val('after_discount');percent.prop('disabled',false).prop('required',true);amount.prop('readonly',true).prop('required',false);let base=Number(String($('#total_price').val()||'0').replace(/,/g,''))||0;if(basis.val()==='before_discount')base+=Number(String($('#discount_value').val()||'0').replace(/,/g,''))||0;amount.val((base*(Number(percent.val())||0)/100).toFixed(2));}
+            }); }
+            $(document).on('input change','.bm-dealer-row input,.bm-dealer-row select',updateDealerAmounts);
+            $(document).on('change','.bm-buyer-edit',function(){const enabled=$(this).is(':checked');$('.bm-buyer-field').prop('readonly',!enabled);$('.bm-crm-sync').prop('disabled',!enabled);if(!enabled)$('.bm-crm-sync').prop('checked',false);});
             function fetch_plot_list(plot_type) {
                 if(plotRequest)plotRequest.abort();
                 $('#plot_id').empty().append($('<option>',{value:'',text:'Loading plots...'})).trigger('change');
@@ -438,6 +455,7 @@
                 var grandTotal = (subTotalPrice + parkFacing + carnerPrice) - discount_value;
                 var formattedGrandTotal = grandTotal.toLocaleString();
                 $('#total_price').val(formattedGrandTotal);
+                updateDealerAmounts();
             }
             // A blank Discount must never be required as a trigger for
             // computing the read-only Grand Total on Booking creation.
