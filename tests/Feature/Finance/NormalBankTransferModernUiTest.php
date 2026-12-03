@@ -18,13 +18,17 @@ final class NormalBankTransferModernUiTest extends TestCase
             );
         }
 
-        foreach (['transferBankFilter', 'cashAccount', 'bankAccount', 'chequeSource'] as $field) {
+        foreach (['cashAccount', 'bankAccount', 'chequeSource'] as $field) {
             $this->assertMatchesRegularExpression(
                 '/<select[^>]*id="'.preg_quote($field, '/').'"[^>]*class="form-control fvc-tom-select"/',
                 $view
             );
         }
 
+        $this->assertStringContainsString('dv-excel-trigger', $view);
+        $this->assertStringContainsString('blueVoucherColumnFilters.init(', $view);
+        $this->assertStringContainsString('@foreach($depositCashAccounts as $cashOption)', $view);
+        $this->assertStringContainsString('@selected($loop->first)', $view);
         $this->assertStringContainsString('feedback.enhanceSelects(', $view);
         $this->assertStringContainsString("syncSelect('#chequeSource')", $view);
         $this->assertStringContainsString("syncSelect('#cashAccount,#bankAccount,#chequeSource')", $view);

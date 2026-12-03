@@ -102,6 +102,14 @@ class BankTransferWriterTest extends TestCase
             ['id' => 102, 'project_id' => 1, 'head_accounting_id' => 20, 'subhead_accounting_id' => 20],
             ['id' => 201, 'project_id' => 2, 'head_accounting_id' => 10, 'subhead_accounting_id' => 10],
         ]);
+        Schema::create('project_cash_accounts', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id');
+            $t->string('display_title'); $t->boolean('is_active')->default(true);
+            $t->foreign(['account_mapping_id', 'project_id'])->references(['id', 'project_id'])->on('project_head_subheads');
+        });
+        DB::table('project_cash_accounts')->insert([
+            ['project_id' => 1, 'account_mapping_id' => 102, 'display_title' => 'Cash In Hand'],
+        ]);
         DB::table('project_bank_accounts')->insert([
             ['id' => 1, 'project_id' => 1, 'account_mapping_id' => 101],
             ['id' => 2, 'project_id' => 2, 'account_mapping_id' => 201],
@@ -111,6 +119,19 @@ class BankTransferWriterTest extends TestCase
     protected function tearDown(): void
     {
         DB::disconnect('sqlite'); parent::tearDown();
+    }
+
+    public function test_deposit_requires_active_configured_cash_profile(): void
+    {
+        DB::table('project_cash_accounts')->where('account_mapping_id', 102)->update(['is_active' => false]);
+        try {
+            (new BankTransferWriter())->post(1, 1, 'deposit', 'BANK-TRANSFER-INACTIVE-01',
+                '2026-11-05', '100.00', 'Inactive cash account', [['account_id' => 102, 'amount' => '100.00']]);
+            self::fail('Inactive cash account must not post.');
+        } catch (\DomainException $e) {
+            self::assertSame('V2_BANK_TRANSFER_CASH_ACCOUNT_REQUIRED', $e->getMessage());
+        }
+        self::assertSame(0, DB::table('finance_posting_batches')->count());
     }
 
     public function test_deposit_and_withdrawal_post_balanced_direction_and_are_idempotent(): void
