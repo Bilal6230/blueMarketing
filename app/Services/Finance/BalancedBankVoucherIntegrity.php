@@ -30,6 +30,19 @@ final class BalancedBankVoucherIntegrity
         return $bank;
     }
 
+    /** BOR/BOP retain the original party-ledger receipt/payment convention:
+     * party receipt = IN, party payment = OUT; bank is the opposite leg.
+     * These are legacy cash-flow columns, not typed posting debit/credit columns.
+     */
+    public static function ledgerAmounts(string $series, bool $bank, mixed $amount): array
+    {
+        if (!in_array($series, ['BOR','BOP'], true)) {
+            throw new \DomainException('BANK_VOUCHER_INVALID_SERIES');
+        }
+        $in = ($series === 'BOR') !== $bank;
+        return ['amount_in' => $in ? $amount : 0, 'amount_out' => $in ? 0 : $amount];
+    }
+
     public static function assert(int $projectId,string $series,object $source,
         object $allocation,Collection $legs): void
     {
@@ -62,10 +75,10 @@ final class BalancedBankVoucherIntegrity
         $bankOut=round((float)$bankLeg->amount_out,2);
         $otherIn=round((float)$counter->amount_in,2);
         $otherOut=round((float)$counter->amount_out,2);
-        if(($incoming && ($bankIn!==$amount || $bankOut!==0.0 ||
-                    $otherOut!==$amount || $otherIn!==0.0))
-            || (!$incoming && ($bankOut!==$amount || $bankIn!==0.0 ||
-                    $otherIn!==$amount || $otherOut!==0.0))) {
+        $bankExpected=self::ledgerAmounts($series,true,$amount);
+        $otherExpected=self::ledgerAmounts($series,false,$amount);
+        if($bankIn!==(float)$bankExpected['amount_in'] || $bankOut!==(float)$bankExpected['amount_out']
+            || $otherIn!==(float)$otherExpected['amount_in'] || $otherOut!==(float)$otherExpected['amount_out']) {
             throw new \DomainException('BANK_VOUCHER_DOUBLE_ENTRY_DIRECTION_INVALID');
         }
         $expected=in_array((string)$source->transaction_type,['CR','BOR'],true)

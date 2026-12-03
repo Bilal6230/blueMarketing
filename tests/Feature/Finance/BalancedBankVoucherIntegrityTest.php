@@ -63,13 +63,13 @@ final class BalancedBankVoucherIntegrityTest extends TestCase
     {
         $legs=collect([
             (object)['project_head_subheads_id'=>12,'type'=>'BOR',
-                'amount_in'=>'0.00','amount_out'=>'120.00'],
-            (object)['project_head_subheads_id'=>11,'type'=>'BOR',
                 'amount_in'=>'120.00','amount_out'=>'0.00'],
+            (object)['project_head_subheads_id'=>11,'type'=>'BOR',
+                'amount_in'=>'0.00','amount_out'=>'120.00'],
         ]);
         BalancedBankVoucherIntegrity::assert(1,'BOR',$this->source('BOR'),$this->allocation(),$legs);
         $this->assertCount(2,$legs);
-        $legs[0]->amount_in='120.00';
+        $legs[0]->amount_out='120.00';
         $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('BANK_VOUCHER_DOUBLE_ENTRY_DIRECTION_INVALID');
         BalancedBankVoucherIntegrity::assert(1,'BOR',$this->source('BOR'),$this->allocation(),$legs);
@@ -79,12 +79,23 @@ final class BalancedBankVoucherIntegrityTest extends TestCase
     {
         $legs=collect([
             (object)['project_head_subheads_id'=>12,'type'=>'BOP',
-                'amount_in'=>'120.00','amount_out'=>'0.00'],
-            (object)['project_head_subheads_id'=>11,'type'=>'BOP',
                 'amount_in'=>'0.00','amount_out'=>'120.00'],
+            (object)['project_head_subheads_id'=>11,'type'=>'BOP',
+                'amount_in'=>'120.00','amount_out'=>'0.00'],
         ]);
         BalancedBankVoucherIntegrity::assert(1,'BOP',$this->source('BOP'),$this->allocation(),$legs);
         $this->assertCount(2,$legs);
+    }
+
+    public function test_party_and_bank_ledger_balances_follow_persisted_receipt_payment_direction(): void
+    {
+        foreach (['BOR'=>80000,'BOP'=>120000] as $series=>$amount) {
+            $party=BalancedBankVoucherIntegrity::ledgerAmounts($series,false,$amount);
+            $bank=BalancedBankVoucherIntegrity::ledgerAmounts($series,true,$amount);
+            $delta=$series==='BOR'?$amount:-$amount;
+            self::assertSame($delta,$party['amount_in']-$party['amount_out']);
+            self::assertSame(-$delta,$bank['amount_in']-$bank['amount_out']);
+        }
     }
 
     public function test_bank_counter_selection_rejects_inactive_bank(): void

@@ -314,8 +314,8 @@ final class DailyVoucherDirectoryController extends Controller
                     ->when((int)$source->is_active===1,
                         fn($q)=>$q->where('linked.is_active',1))
                     ->orderBy('linked.id')->get(['linked.id', 'a.id as account_id', 'h.name as head_name', 's.name as subhead_name', 'linked.amount_in', 'linked.amount_out', 'linked.detail']);
-                // Balanced BOR/BOP use amount_in as debit, amount_out as credit.
-                // Preserve the legacy single-leg display convention.
+                // BOR/BOP use the legacy party-ledger cash-flow convention.
+                // Voucher debit/credit is derived from those persisted legs.
                 $balancedBank = in_array($displayType, ['BOR','BOP'], true)
                     && $linkedLines->count() === 2
                     && !empty($bankAllocations->get($source->id)?->bank_account_id)
@@ -428,8 +428,8 @@ final class DailyVoucherDirectoryController extends Controller
                         'description' => $balancedBank
                             ? \App\Services\Finance\VerifiedBankVoucherNarration::compact((string)($source->description ?? $line->detail ?? ''))
                             : (string) ($line->detail ?? ''),
-                        'debit' => (float) ($balancedBank ? ($line->amount_in ?? 0) : ($line->amount_out ?? 0)),
-                        'credit' => (float) ($balancedBank ? ($line->amount_out ?? 0) : ($line->amount_in ?? 0)),
+                        'debit' => (float) ($line->amount_out ?? 0),
+                        'credit' => (float) ($line->amount_in ?? 0),
                     ])->all(),
                 ]);
             }

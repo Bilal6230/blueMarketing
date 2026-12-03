@@ -665,6 +665,9 @@ class LedgerController extends Controller
                     $customerLedger->update(['description' => $detail]);
                 }
 
+                $partyAmounts = $bankCounter
+                    ? \App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,false,$cleanAmount)
+                    : ['amount_in'=>$amount_in,'amount_out'=>$amount_out];
                 $data = Ledger::create([
                     'customer_ledger_id' => $customerLedger->id,
                     'voucher_number' => $resolvedVoucherNumber,
@@ -672,11 +675,8 @@ class LedgerController extends Controller
                     'type_id' => $resolvedVoucherNumber,
                     'project_head_subheads_id' => $projectHeadSubhead->id,
                     'reference' => $request->reference,
-                    // Bank forms now post the party-side opposite leg.
-                    'amount_in' => $bankCounter && $voucherPrefix==='BOP' ? $cleanAmount
-                        : ($bankCounter ? 0 : $amount_in),
-                    'amount_out' => $bankCounter && $voucherPrefix==='BOR' ? $cleanAmount
-                        : ($bankCounter ? 0 : $amount_out),
+                    'amount_in' => $partyAmounts['amount_in'],
+                    'amount_out' => $partyAmounts['amount_out'],
                     'is_active' => 1,
                     'date' => $request->date,
                     'detail' => $detail,
@@ -688,14 +688,15 @@ class LedgerController extends Controller
                 if($bankCounter){
                     // The two linked general-ledger rows are the authoritative
                     // debit and credit postings. Both remain approval-dependent.
+                    $bankAmounts=\App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,true,$cleanAmount);
                     Ledger::create([
                         'customer_ledger_id'=>$customerLedger->id,
                         'voucher_number'=>$resolvedVoucherNumber,
                         'type'=>$displaySeries,'type_id'=>$resolvedVoucherNumber,
                         'project_head_subheads_id'=>(int)$bankCounter->account_mapping_id,
                         'reference'=>$request->reference,
-                        'amount_in'=>$displaySeries==='BOR'?$cleanAmount:0,
-                        'amount_out'=>$displaySeries==='BOP'?$cleanAmount:0,
+                        'amount_in'=>$bankAmounts['amount_in'],
+                        'amount_out'=>$bankAmounts['amount_out'],
                         'is_active'=>1,'date'=>$request->date,
                         'detail'=>$detail,'update_by'=>Auth::id(),
                         'create_by'=>Auth::id(),'status'=>0,
