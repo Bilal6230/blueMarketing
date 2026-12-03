@@ -29,12 +29,13 @@
         <form method="POST" action="{{ route('bookings.store') }}">
             <section class="content">
                 <div class="container-fluid">
-                    <div class="row">
+                    @include('admin.booking.editor-tabs')
+                    <div class="tab-content bm-booking-tab-content"><div class="tab-pane fade show active" id="bm-booking-buyer" role="tabpanel" aria-labelledby="bm-tab-buyer"><div class="row">
 
-                        <div class="col-md-7">
+                        <div class="col-12">
                             <div class="card">
                                 <div class="card-header">
-                                    <h3 class="card-title">Buyer & Property Details</h3>
+                                    <h3 class="card-title">Buyer Details</h3>
                                 </div><!-- /.card-header -->
                                 <div class="card-body">
                                     @csrf
@@ -80,6 +81,8 @@
                                             @can('create lead')<small><a href="{{ route('crm.lead.index') }}" target="_blank" rel="noopener">Create customer in CRM</a> — return here and search after saving.</small>@endcan
                                         </div>
                                         @include('admin.booking.buyer-preview',['buyer'=>null])
+</div></div></div></div></div></div>
+<div class="tab-pane fade" id="bm-booking-property" role="tabpanel" aria-labelledby="bm-tab-property"><div class="card"><div class="card-header"><h3 class="card-title">Property Details</h3></div><div class="card-body"><div class="row">
                                         <div class="col-md-4">
                                             <div class="form-group">
                                                 {{-- <label for="plot_type">Plot Type</label> --}}
@@ -149,15 +152,8 @@
 
                                             </div>
                                         </div>
-                                        @include('admin.booking.agreement-fields')
-                                    </div><!-- /.row -->
-                                    <button type="submit" class="btn btn-primary">Submit</button>
-                                </div><!-- /.card-body -->
-                            </div><!-- /.card -->
-                        </div><!-- /.col -->
-
-
-                        <div class="col-md-5">
+</div></div></div></div>
+<div class="tab-pane fade" id="bm-booking-price" role="tabpanel" aria-labelledby="bm-tab-price"><div class="row">                        <div class="col-12" id="pricing">
                             <div class="card">
                                 <div class="card-header">
                                     <h3 class="card-title">Sale Pricing</h3>
@@ -250,8 +246,10 @@
 
                                 </div><!-- /.card-body -->
                             </div><!-- /.card -->
-                        </div><!-- /.col -->
-                    </div><!-- /.row -->
+                        </div><!-- /.col --></div></div>
+@include('admin.booking.agreement-fields')
+</div>
+<div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">Submit</button></div>
                 </div><!-- /.container-fluid -->
             </section><!-- /.content -->
         </form>
@@ -259,6 +257,7 @@
 @endsection
 
 @section('js')
+<script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
     <script>
         $(document).ready(function () {
             const buyerUrl=@json(route('booking.buyer-options'));
@@ -405,30 +404,13 @@
                 updateConfiguredCharges();
             });
 
-            // Event listener for plot size and plot rate change
-            $('#plot_size, #plot_rate').change(function () {
-                var numberInput = $('#plot_rate').val();
-
-                // Remove commas for thousands separator
-                var numericValue = numberInput.replace(/,/g, '');
-                var plotSize = parseFloat($('#plot_size').val());
-                var plotRate = parseFloat(numericValue);
-
-                // Check if both plot size and plot rate are not empty
-                if (plotSize && plotRate) {
-                    // Calculate total price by multiplying plot size and plot rate
-                    var totalPrice = plotSize * plotRate;
-
-                    // Format totalPrice with commas for thousands separator
-                    var formattedPrice = totalPrice.toLocaleString();
-
-                    // Set the value of #total_price
-                    $('#sub_total_price').val(formattedPrice);
-                    updateConfiguredCharges();
-                    updateGrandTotal();
-
-                }
-            });
+            function updateBasePrice(){
+                const size=Number(String($('#plot_size').val()||'').replace(/,/g,''))||0;
+                const rate=Number(String($('#plot_rate').val()||'').replace(/,/g,''))||0;
+                $('#sub_total_price').val((Math.round((size*rate+Number.EPSILON)*100)/100).toFixed(2));
+                updateConfiguredCharges();
+            }
+            $('#plot_size, #plot_rate').on('input change',updateBasePrice);
             function updateConfiguredCharges() {
                 const option = $('#plot_id').find(':selected');
                 const subtotal = parseFloat($('#sub_total_price').val().replace(/,/g, '')) || 0;
@@ -453,7 +435,7 @@
                 var discount_value = parseFloat($('#discount_value').val().replace(/,/g, '')) || 0;
 
                 var grandTotal = (subTotalPrice + parkFacing + carnerPrice) - discount_value;
-                var formattedGrandTotal = grandTotal.toLocaleString();
+                var formattedGrandTotal = grandTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
                 $('#total_price').val(formattedGrandTotal);
                 updateDealerAmounts();
             }
@@ -476,33 +458,7 @@
                     else alert('Select a plot with a positive sale price.');
                 }
             });
-            // Event listener for sub total price, park facing, and carner price change
-            $('#sub_total_price, #park_facing, #carner_price , #discount_value').on('input', function () {
-                var subTotalPrice = parseFloat($('#sub_total_price').val().replace(/,/g, '')) || 0; // Remove commas for thousands separator
-
-                // Retrieve park facing and ensure it defaults to 0 if empty
-                var parkFacing = parseFloat($('#park_facing').val().replace(/,/g, '')) || 0; // Remove commas for thousands separator
-
-                // Retrieve carner price and ensure it defaults to 0 if empty
-                var carnerPrice = parseFloat($('#carner_price').val().replace(/,/g, '')) || 0; // Remove commas for thousands separator
-
-                var discount_value = parseFloat($('#discount_value').val().replace(/,/g, '')) || 0; // Remove commas for thousands separator
-
-                // Check if sub total price, park facing, and carner price are valid numbers
-                if (!isNaN(parkFacing) && !isNaN(carnerPrice)) {
-                    // Calculate total price by adding sub total price, park facing, and carner price
-                    var totalPrice = (subTotalPrice + parkFacing + carnerPrice) - discount_value;
-
-                    // Format totalPrice with commas for thousands separator
-                    var formattedPrice = totalPrice.toLocaleString();
-
-                    // Set the value of #total_price
-                    $('#total_price').val(formattedPrice);
-                }
-            });
-
-
-
+            $('#park_facing,#carner_price,#discount_value').on('input change',updateGrandTotal);
 
         });
 

@@ -69,11 +69,12 @@
                 @foreach (['plot_rate', 'is_park', 'park_facing', 'is_corner', 'carner_price', 'dicount_value', 'total_price'] as $field)
                     <input type="hidden" name="expected_{{ $field }}" value="{{ $booking->{$field} }}">
                 @endforeach
-            <div class="row">
-                <div class="col-md-7">
+            @include('admin.booking.editor-tabs')
+            <div class="tab-content bm-booking-tab-content"><div class="tab-pane fade show active" id="bm-booking-buyer" role="tabpanel" aria-labelledby="bm-tab-buyer"><div class="row">
+                <div class="col-12">
 
                         <div class="card">
-                            <div class="card-header"><h3 class="card-title">Booking Form</h3></div>
+                            <div class="card-header"><h3 class="card-title">Buyer Details</h3></div>
                             <div class="card-body" id="booking-form-card-body">
                                 <div class="row">
                                     <div class="col-md-4"><div class="form-group"><label>Booking ID</label><input class="form-control" value="{{ $booking->id }}" disabled></div></div>
@@ -85,6 +86,8 @@
                                         <small class="form-text text-muted">Customer changes must be completed through File Transfer.</small>
                                     </div></div>
                                     @include('admin.booking.buyer-preview',['buyer'=>$booking->customer])
+</div></div></div></div></div></div>
+<div class="tab-pane fade" id="bm-booking-property" role="tabpanel" aria-labelledby="bm-tab-property"><div class="card"><div class="card-header"><h3 class="card-title">Property Details</h3></div><div class="card-body"><div class="row">
                                     <div class="col-md-4"><div class="form-group"><label>Plot Type</label><select class="form-control select2" disabled><option>{{ (int) $booking->plot_type === 1 ? 'Residential' : ((int) $booking->plot_type === 2 ? 'Commercial' : 'Unknown') }}</option></select></div></div>
                                     <div class="col-md-4"><div class="form-group"><label>Plot</label><select class="form-control select2" disabled><option>{{ $booking->plot->name ?? 'Unavailable' }}</option></select></div></div>
                                     <div class="col-md-4"><div class="form-group"><label>Plot Size</label><input class="form-control" value="{{ $booking->plot_size }}{{ !empty($booking->plot->unit) ? ' ' . $booking->plot->unit : '' }}" readonly></div></div>
@@ -95,14 +98,8 @@
                                             @foreach ($brokers as $broker)<option value="{{ $broker->id }}" @selected((string) old('broker_id', $booking->broker_id) === (string) $broker->id)>{{ $broker->name }}</option>@endforeach
                                         </select>
                                     </div></div>
-                                    @include('admin.booking.agreement-fields')
-                                </div>
-                                @if ($canUpdateBroker || $pricingEnabled)<button type="submit" class="btn btn-primary">Save Changes</button>@endif
-                            </div><!-- /.card-body -->
-                        </div>
-                </div>
-
-                <div class="col-md-5" id="pricing">
+</div></div></div></div>
+<div class="tab-pane fade" id="bm-booking-price" role="tabpanel" aria-labelledby="bm-tab-price"><div class="row">                <div class="col-12" id="pricing">
                         <div class="card">
                             <div class="card-header"><h3 class="card-title">Pricing Form</h3></div>
                             <div class="card-body">
@@ -140,12 +137,17 @@
                         </div>
                 </div>
             </div>
+</div>
+@include('admin.booking.agreement-fields')
+</div>
+@if ($canUpdateBroker || $pricingEnabled)<div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">Save Changes</button></div>@endif
             </form>
         </div></section>
     </div>
 @endsection
 
 @section('js')
+<script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
 <script>$(function(){$('.bm-buyer-edit').on('change',function(){const enabled=$(this).is(':checked');$('.bm-buyer-field').prop('readonly',!enabled);$('.bm-crm-sync').prop('disabled',!enabled);if(!enabled)$('.bm-crm-sync').prop('checked',false);});});</script>
     <script src="{{ asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js') }}"></script>
     @if ($pricingEnabled)
@@ -237,9 +239,11 @@
                             changes.push(escape(labels[key]) + ': ' + escape(display(oldValue)) + ' → ' + escape(display(newValue)));
                         }
                     });
-                    if (!changes.length) { Swal.fire('No changes to save.'); return; }
+                    const agreementChanged = $('.bm-buyer-edit').is(':checked') || $('#bm-booking-office :input,#bm-booking-declaration :input').filter(function(){return !this.disabled && (this.type==='checkbox'?this.checked!==this.defaultChecked:this.tagName==='SELECT'?Array.from(this.options).some(o=>o.selected!==o.defaultSelected):this.value!==this.defaultValue);}).length>0;
+                    if (!changes.length && !agreementChanged) { Swal.fire('No changes to save.'); return; }
                     const revised = moneyToCents(grandTotal.value);
                     const pricingChanged = changes.some((line) => !line.startsWith('Broker:') && !line.startsWith('Booking Date:') && !line.startsWith('Status:'));
+                    if(agreementChanged)changes.push('Buyer / agreement details updated');
                     if (pricingChanged) {
                         changes.push('Sale Price: ' + escape(format(originalTotal)) + ' → ' + escape(grandTotal.value));
                         changes.push('Already Paid: ' + escape(format(paid)));
@@ -306,6 +310,7 @@
                         const before = status.querySelector('option[value="' + CSS.escape(oldStatus) + '"]')?.textContent || oldStatus;
                         changes.push('Status: ' + before + ' to ' + status.selectedOptions[0].textContent);
                     }
+                    if($('.bm-buyer-edit').is(':checked') || $('#bm-booking-office :input,#bm-booking-declaration :input').filter(function(){return !this.disabled && (this.type==='checkbox'?this.checked!==this.defaultChecked:this.tagName==='SELECT'?Array.from(this.options).some(o=>o.selected!==o.defaultSelected):this.value!==this.defaultValue);}).length)changes.push('Buyer / agreement details updated');
                     if (!changes.length) { Swal.fire('No changes to save.'); return; }
                     Swal.fire({title: 'Confirm Booking Update', html: changes.join('<br>'),
                         icon: 'warning', showCancelButton: true, confirmButtonText: 'Confirm Update'})

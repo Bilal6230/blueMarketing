@@ -56,6 +56,7 @@
      var payload={};try{payload=await response.json();}catch(e){throw Error('Server returned an unexpected response. Please refresh and retry.');}
      if(!response.ok){
        if(payload.errors){
+         $(form).trigger('bm:booking-validation',[payload.errors]);
          Object.keys(payload.errors).forEach(function(name){
            var field=Array.from(form.elements).find(function(el){return el.name===name;});
            if(!field)return;
