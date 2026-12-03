@@ -2679,3 +2679,6 @@ php artisan finance:audit-posting-balances
 ## Correspondence development hold — 2026-12-03
 
 Owner requested a hold while separate requirements are implemented. See [NOTICE_LETTERHEAD_DEVELOPMENT_TRACKER.md](NOTICE_LETTERHEAD_DEVELOPMENT_TRACKER.md) for the five-batch backlog, actual reconciliation results and exact resume point. Batch 01 partial: 5/192 verified, 187 review required; historical compatibility not resolved. P06 locally accepted, overall 39/45. Last code baseline 09795317. Do not restart or mark complete without reconciliation evidence.
+
+## Dealer Definition UI repair — 2026-12-03
+Owner reported header/Add hidden behind navbar. Prior gate: 31/31 tests (362 assertions), migration/7 routes/lint/Blade cache PASS; clean posting audit 8 projects. Dealer directory now uses `/admin/user` shared wrapper, CSS, heading filters, exports, speed dial, pagination and cell skeleton; project-scoped rows loaded for shared client directory. CRUD and lookup via jQuery AJAX, multipart FormData, JSON responses, refresh rows and modal markup. No permission bypass, no new migration or finance change. Browser parity and new regression execution pending. Chart replacement and NOTICE_LETTERHEAD remain HOLD.

@@ -1,11 +1,11 @@
-<div class="modal fade" id="{{ $modalId }}" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
+<div class="modal fade bm-account-finance-modal" id="{{ $modalId }}" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
 <form class="dealer-form" method="post" enctype="multipart/form-data" action="{{ $dealer ? route('dealers.update',$dealer->id) : route('dealers.store') }}">
 @csrf @if($dealer) @method('PUT') @endif
 <input type="hidden" name="dealer_form_id" value="{{ $modalId }}">
-<div class="modal-header"><h5>{{ $dealer?'Edit '.$dealer->code:'Add Dealer' }}</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+<div class="modal-header"><h5 class="modal-title">{{ $dealer?'Edit '.$dealer->code:'Add Dealer' }}</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
 <div class="modal-body" style="max-height:65vh;overflow:auto"><div class="row">
 @foreach(['name'=>'Dealer Name','agency_name'=>'Agency Name','phone'=>'Phone Number','whatsapp'=>'WhatsApp Number','cnic'=>'CNIC Number'] as $field=>$label)<div class="form-group col-md-6"><label>{{ $label }} @if(in_array($field,['name','phone'])) * @endif</label><input class="form-control" name="{{ $field }}" value="{{ old('dealer_form_id')===$modalId ? old($field) : $dealer?->{$field} }}" @if(in_array($field,['name','phone'])) required @endif maxlength="{{ in_array($field,['phone','whatsapp'])?40:($field==='cnic'?15:160) }}"></div>@endforeach
-<div class="form-group col-md-3"><label>NTN Available</label><select name="ntn_available" class="form-control" onchange="this.form.elements.ntn_number.required=this.value==='1';this.form.elements.ntn_number.disabled=this.value!=='1'"><option value="0">No</option><option value="1" @selected(old('dealer_form_id')===$modalId ? old('ntn_available')==='1' : $dealer?->ntn_available)>Yes</option></select></div>
+<div class="form-group col-md-3"><label>NTN Available</label><select name="ntn_available" class="form-control"><option value="0">No</option><option value="1" @selected(old('dealer_form_id')===$modalId ? old('ntn_available')==='1' : $dealer?->ntn_available)>Yes</option></select></div>
 <div class="form-group col-md-3"><label>NTN Number</label><input class="form-control" name="ntn_number" maxlength="40" value="{{ old('dealer_form_id')===$modalId ? old('ntn_number') : $dealer?->ntn_number }}" @if(old('dealer_form_id')===$modalId ? old('ntn_available')==='1' : $dealer?->ntn_available) required @else disabled @endif></div>
 <div class="form-group col-12"><label>Address</label><textarea class="form-control" name="address" rows="2">{{ old('dealer_form_id')===$modalId ? old('address') : $dealer?->address }}</textarea></div>
 @if(!$dealer)

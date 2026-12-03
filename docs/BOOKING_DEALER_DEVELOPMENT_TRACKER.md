@@ -42,3 +42,6 @@ Owner output at 3b44c23a: migration already ran; default chart installed for 7 p
 - Dealer permanent-account history and exact legacy broker child-account reference count; no conversion/rewriting of historical bookings, no inferred commissions. Existing activity audit reused, safe identity/status fields only, no extra tables.
 - Added isolated SQLite integration tests for new/existing account, renamed category, duplicate phone, foreign project/CRM/account, NTN, immutable links and status. Local results pending.
 - Chart replacement and NOTICE_LETTERHEAD on HOLD. Detailed dealer commission creation/paid/outstanding history belongs to later agreement/voucher/payment phases. Phase 01 source gate ready for local and browser acceptance, not marked runtime complete.
+
+### Phase 01 browser repair
+Owner terminal: 31/31 (362 assertions), 7 routes, migration and cache/lint PASS; 8-project posting audit clean. Browser screenshot shows clipped header. Reworked Dealer Definition to shared modern account/user directory, AJAX forms and options, and footer-safe layout. Add remains permission-gated; read-only explanation displayed. Browser acceptance still pending.

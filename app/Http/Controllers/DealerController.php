@@ -20,7 +20,7 @@ final class DealerController extends Controller
         $f=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|in:active,inactive']);
         $dealers=Dealer::where('project_id',$project)->with(['account.subheadAccounting','lead'])
             ->when($f['q']??null,fn($q,$s)=>$q->where(fn($x)=>$x->where('name','like','%'.$s.'%')->orWhere('agency_name','like','%'.$s.'%')->orWhere('phone','like','%'.$s.'%')->orWhere('id',ctype_digit(preg_replace('/^DLR-/i','',$s))?(int)preg_replace('/^DLR-/i','',$s):0)))
-            ->when($f['status']??null,fn($q,$s)=>$q->where('is_active',$s==='active'))->latest('id')->paginate(25)->withQueryString();
+            ->when($f['status']??null,fn($q,$s)=>$q->where('is_active',$s==='active'))->orderBy('id')->get();
         $mayCreate=$r->user()->can('create dealer')&&$r->user()->can('dealer link');
         return view('admin.dealers.index',['dealers'=>$dealers,'mayCreate'=>$mayCreate]);
     }
@@ -89,7 +89,9 @@ final class DealerController extends Controller
                 $dealer->fill($data+['changed_by'=>$r->user()->id])->save();
             });
         }catch(\Throwable $e){foreach($stored as $path)Storage::disk('local')->delete($path);throw $e;}
-        return redirect()->route('dealers.index')->with('success',$id?'Dealer updated.':'Dealer registered.');
+        $message=$id?'Dealer updated.':'Dealer registered.';
+        if($r->expectsJson())return response()->json(['success'=>true,'message'=>$message]);
+        return redirect()->route('dealers.index')->with('success',$message);
     }
     public function store(Request $r,DealerAccountService $a){return $this->save($r,$a);}
     public function update(Request $r,int $dealer,DealerAccountService $a){return $this->save($r,$a,$dealer);}
@@ -99,6 +101,7 @@ final class DealerController extends Controller
             DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             Dealer::where('project_id',$project)->lockForUpdate()->findOrFail($dealer)->update(['is_active'=>$data['is_active'],'changed_by'=>$r->user()->id]);
         });
+        if($r->expectsJson())return response()->json(['success'=>true,'message'=>'Dealer status updated.']);
         return redirect()->route('dealers.index')->with('success','Dealer status updated.');
     }
     public function history(int $dealer)

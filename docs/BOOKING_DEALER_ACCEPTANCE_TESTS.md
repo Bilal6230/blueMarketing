@@ -38,3 +38,6 @@ On a disposable test database, rename the standard global LIABILITIES & PAYABLES
 
 ## Phase 01 B gate
 Run DealerDefinitionIntegrationTest plus DealerDefinitionContractTest, then booking legacy regression and finance audit. Browser: search account by head/name and CRM by name/phone/CNIC/ID; check validation modal recovery, old field values, view-only permission and cross-project access; check History exact ledger and legacy count and activity events. Read accounting permission required for history. Commission agreement/payment reports deferred until actual source records exist.
+
+### UI repair gate
+Compare `/admin/dealers` against `/admin/user`: title and Add visible below navbar, heading caret filters, export all filtered rows, column visibility, + actions, footer page size/pagination and internal scroll. Confirm create/edit/status use AJAX without document navigation and refreshed modals use latest values. Verify inline 422 and toast; role with read only cannot add. Test uploads and search dropdowns. No new migrations.

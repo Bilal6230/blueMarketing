@@ -1,0 +1,27 @@
+<?php
+namespace Tests\Unit;
+use PHPUnit\Framework\TestCase;
+final class DealerDirectoryUiContractTest extends TestCase
+{
+    public function test_dealer_reuses_shared_directory_and_ajax_forms(): void
+    {
+        $root=__DIR__.'/../..';
+        $view=file_get_contents($root.'/resources/views/admin/dealers/index.blade.php');
+        foreach(['content-wrapper bm-modern-accounts','content-header','bm-account-card','bmAccountDirectory','bm-cell-skeleton-row','bm-account-footer-placeholder','modern-account-directory.js','modern-user-directory.css','new FormData(this)','$.ajax(','blue-actions-cell','bm:account-refresh'] as $token)
+            self::assertStringContainsString($token,$view);
+        self::assertStringNotContainsString('document.addEventListener',$view);
+        self::assertStringNotContainsString('fetch(url',$view);
+        self::assertStringNotContainsString('class="form-inline"',$view);
+    }
+    public function test_ajax_responses_and_refresh_preserve_permissions(): void
+    {
+        $root=__DIR__.'/../..';
+        $controller=file_get_contents($root.'/app/Http/Controllers/DealerController.php');
+        self::assertStringContainsString('expectsJson()',$controller);
+        self::assertStringContainsString("can('create dealer')",$controller);
+        self::assertStringContainsString("can('dealer link')",$controller);
+        $shared=file_get_contents($root.'/public/js/modern-account-directory.js');
+        self::assertStringContainsString("kind==='dealer'",$shared);
+        self::assertStringContainsString("find('#dealer-modals')",$shared);
+    }
+}

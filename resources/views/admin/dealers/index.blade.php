@@ -1,32 +1,40 @@
 @extends('admin.layouts.master')
 @section('title','Dealer Definition')
 @push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
 <style>
-.dealer-directory{height:calc(100dvh - 145px);min-height:260px;display:flex;flex-direction:column}
-.dealer-scroll{flex:1;min-height:0;overflow:auto}.dealer-directory table{font-size:14px;white-space:nowrap}
-.dealer-directory th,.dealer-directory td{border:1px solid #c4d1df;padding:9px 12px}
-.dealer-directory thead{position:sticky;top:0;background:#eaf1f9;z-index:1}
-.dealer-directory .card-footer{flex-shrink:0}.dealer-form label{font-weight:600;font-size:14px}
+.bm-dealer-directory .content-header .row{align-items:center}
+.bm-dealer-directory .bm-account-table thead th{position:sticky;top:0;z-index:2}
+.bm-dealer-directory .dealer-form .ts-wrapper{width:100%}
+.bm-dealer-directory .dealer-form .modal-body{max-height:65vh;overflow:auto}
 </style>
 @endpush
 @section('content')
-<div class="container-fluid pt-2"><div class="card dealer-directory">
-<div class="card-header d-flex align-items-center"><h5 class="mb-0 mr-auto font-weight-bold">Dealer Definition</h5>
-@if($mayCreate)<button class="btn btn-primary btn-sm" data-toggle="modal" data-target="#dealer-add"><i class="fas fa-plus mr-1"></i> Add Dealer</button>@endif</div>
-@if(session('success'))<div class="alert alert-success m-2">{{ session('success') }}</div>@endif
-@if($errors->any())<div class="alert alert-danger m-2">{{ $errors->first() }}</div>@endif
-<div class="dealer-scroll"><table class="table table-striped table-hover mb-0"><thead>
-<tr><th>Dealer ID</th><th>Dealer Name / Agency</th><th>Phone</th><th>Permanent Account</th><th>CRM Account</th><th>Status</th><th>Actions</th></tr>
-<tr><th colspan="7"><form method="get" class="form-inline"><input name="q" class="form-control form-control-sm mr-2" placeholder="Search ID, name, agency or phone" value="{{ request('q') }}">
-<select name="status" class="form-control form-control-sm mr-2" onchange="this.form.submit()"><option value="">All statuses</option><option value="active" @selected(request('status')==='active')>Active</option><option value="inactive" @selected(request('status')==='inactive')>Inactive</option></select><button class="btn btn-sm btn-outline-primary mr-2">Search</button><a href="{{ route('dealers.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a></form></th></tr></thead>
-<tbody>@forelse($dealers as $dealer)<tr><td>{{ $dealer->code }}</td><td>{{ $dealer->name }}<small class="d-block text-muted">{{ $dealer->agency_name }}</small></td><td>{{ $dealer->phone }}</td><td>{{ $dealer->account?->subheadAccounting?->name ?? 'Unavailable' }}</td><td>{{ $dealer->lead?->first_name }} {{ $dealer->lead?->last_name }} (#{{ $dealer->lead_id }})</td>
+<div class="content-wrapper bm-modern-accounts bm-dealer-directory" data-account-kind="dealer">
+<div class="content-header"><div class="container-fluid"><div class="row mb-2">
+<div class="col-sm-6"><h1 class="m-0">Dealer Definition</h1></div>
+<div class="col-sm-6 d-flex justify-content-end align-items-center">
+@if($mayCreate)<button type="button" class="btn btn-sm btn-primary bm-account-new" data-toggle="modal" data-target="#dealer-add"><i class="fas fa-plus mr-1"></i> Add Dealer</button>@else<small class="text-muted">View access — Add requires create dealer and dealer link permissions.</small>@endif
+</div></div></div></div>
+<section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
+<div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table exports loading">
+@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach
+</div>
+<div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
+<thead><tr>@foreach(['Dealer ID','Dealer Name / Agency','Phone','Permanent Account','CRM Account','Status','Action'] as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
+<tbody>@for($i=0;$i<6;$i++)<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<7;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>@endfor
+@foreach($dealers as $dealer)<tr><td>{{ $dealer->code }}</td><td>{{ $dealer->name }}<small class="d-block text-muted">{{ $dealer->agency_name }}</small></td><td>{{ $dealer->phone }}</td><td>{{ $dealer->account?->subheadAccounting?->name ?? 'Unavailable' }}</td><td>{{ $dealer->lead?->first_name }} {{ $dealer->lead?->last_name }} (#{{ $dealer->lead_id }})</td>
 <td><span class="badge {{ $dealer->is_active?'badge-success':'badge-secondary' }}">{{ $dealer->is_active?'Active':'Inactive' }}</span></td>
-<td><button class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#dealer-view-{{ $dealer->id }}">View</button>
+<td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#dealer-view-{{ $dealer->id }}">View</button>
 @can('read accounting')<a class="btn btn-sm btn-outline-secondary" href="{{ route('dealers.history',$dealer->id) }}">History</a>@endcan
 @can('update dealer')<button class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#dealer-edit-{{ $dealer->id }}">Edit</button>@endcan
-@can('dealer status')<form method="post" action="{{ route('dealers.status',$dealer->id) }}" class="d-inline">@csrf @method('PATCH')<input type="hidden" name="is_active" value="{{ $dealer->is_active?0:1 }}"><button class="btn btn-sm btn-outline-secondary">{{ $dealer->is_active?'Deactivate':'Activate' }}</button></form>@endcan</td></tr>
-@empty<tr><td colspan="7" class="text-center py-4 text-muted">No dealers found.</td></tr>@endforelse</tbody></table></div>
-<div class="card-footer d-flex flex-wrap align-items-center justify-content-between"><span>Showing {{ $dealers->firstItem()??0 }}–{{ $dealers->lastItem()??0 }} of {{ $dealers->total() }} records</span>{{ $dealers->links('pagination::bootstrap-4') }}</div></div></div>
+@can('dealer status')<button type="button" class="btn btn-sm btn-outline-secondary dealer-status" data-url="{{ route('dealers.status',$dealer->id) }}" data-status="{{ $dealer->is_active?0:1 }}">{{ $dealer->is_active?'Deactivate':'Activate' }}</button>@endcan</td></tr>
+@endforeach
+</tbody></table></div>
+<div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small>Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
+</div></div></div></div></section>
+<div id="dealer-modals">
 @if($mayCreate) @include('admin.dealers.form',['dealer'=>null,'modalId'=>'dealer-add']) @endif
 @foreach($dealers as $dealer)
 @can('update dealer') @include('admin.dealers.form',['modalId'=>'dealer-edit-'.$dealer->id]) @endcan
@@ -37,53 +45,52 @@
 @foreach(['visiting_card'=>'Visiting Card','photograph'=>'Photograph','agreement'=>'Commission Agreement'] as $field=>$label)@if($dealer->{$field})<dt class="col-sm-4">{{ $label }}</dt><dd class="col-sm-8"><a href="{{ route('dealers.document',[$dealer->id,$field]) }}">Download</a></dd>@endif @endforeach
 </dl></div><div class="modal-footer"><button class="btn btn-secondary" data-dismiss="modal">Close</button></div></div></div></div>
 @endforeach
-@endsection
 
+</div></div>
+@endsection
 @push('script')
+<script src="{{ asset('js/modern-account-directory.js') }}?v=dealer1"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function(){
-    const url=@json(route('dealers.options'));
-    const oldForm=@json(old('dealer_form_id'));
-    const oldMode=@json(old('account_mode'));
-    const oldAccount=@json(old('account_id'));
-    const oldLead=@json(old('lead_id'));
-    const add=document.getElementById('dealer-add');
-    if(add && typeof TomSelect==='function'){
-        const form=add.querySelector('form'), mode=form.elements.account_mode;
-        function init(select,kind){
-            return new TomSelect(select,{
-                valueField:'value',labelField:'text',searchField:['text'],maxOptions:30,
-                preload:'focus',loadThrottle:300,shouldLoad:()=>true,
-                load(query,callback){
-                    fetch(url+'?'+new URLSearchParams({kind:kind,q:query}),{headers:{Accept:'application/json'}})
-                        .then(r=>{if(!r.ok)throw Error('Lookup failed');return r.json();})
-                        .then(r=>callback(r.items)).catch(()=>callback());
-                }
-            });
-        }
-        const account=init(form.elements.account_id,'account'), crm=init(form.elements.lead_id,'crm');
-        function sync(){
-            const existing=mode.value==='existing';
-            form.elements.account_id.required=existing;
-            if(existing)account.enable();else{account.clear(true);account.disable();}
-            account.refreshState();
-        }
-        function restore(control,kind,id){
-            if(!id)return;
-            fetch(url+'?'+new URLSearchParams({kind:kind,id:id}),{headers:{Accept:'application/json'}})
-                .then(r=>r.ok?r.json():{items:[]}).then(r=>{if(r.items.length){control.addOption(r.items[0]);control.setValue(String(id));}}).catch(()=>{});
-        }
-        mode.addEventListener('change',sync);
-        if(oldForm==='dealer-add'){mode.value=oldMode==='existing'?'existing':'new';sync();if(mode.value==='existing')restore(account,'account',oldAccount);restore(crm,'crm',oldLead);}
-        else sync();
-    } else if(add){
-        const form=add.querySelector('form');
-        form.querySelector('button[type=submit]').disabled=true;
-        const msg=document.createElement('p');msg.className='alert alert-warning';msg.textContent='Account search could not load. Refresh the page and try again.';form.querySelector('.modal-body').prepend(msg);
+$(function(){
+    var $root=$('.bm-dealer-directory'),url=@json(route('dealers.options'));
+    function notify(message,error){if(window.toastr){error?toastr.error(message):toastr.success(message);}}
+    function init($modal){
+        var $form=$modal.find('form.dealer-form');
+        if(!$form.length)return;
+        $form.find('[data-dealer-options]').each(function(){
+            var $select=$(this),kind=$select.attr('data-dealer-options');
+            if(this.tomselect)return;
+            if(typeof TomSelect!=='function'){notify('Account search unavailable. Refresh the page.',true);$form.find('[type=submit]').prop('disabled',true);return;}
+            new TomSelect(this,{valueField:'value',labelField:'text',searchField:['text'],maxOptions:30,preload:'focus',loadThrottle:300,shouldLoad:function(){return true;},
+                load:function(query,callback){$.ajax({url:url,data:{kind:kind,q:query},dataType:'json'}).done(function(r){callback(r.items);}).fail(function(){callback();notify('Unable to load search results.',true);});}});
+        });
+        sync($form);
     }
-    if(oldForm && /^dealer-(add|edit-[0-9]+)$/.test(oldForm) && document.getElementById(oldForm) && window.jQuery){
-        window.jQuery('#'+oldForm).modal('show');
+    function sync($form){
+        var $account=$form.find('[name=account_id]'),existing=$form.find('[name=account_mode]').val()==='existing';
+        $account.prop('required',existing);
+        if($account.length&&$account[0].tomselect){var c=$account[0].tomselect;if(existing)c.enable();else{c.clear(true);c.disable();}}
+        else $account.prop('disabled',!existing);
+        var ntn=$form.find('[name=ntn_available]').val()==='1';
+        $form.find('[name=ntn_number]').prop('required',ntn).prop('disabled',!ntn);
     }
+    $root.on('shown.bs.modal','.modal',function(){init($(this));});
+    $root.on('change','[name=account_mode],[name=ntn_available]',function(){sync($(this).closest('form'));});
+    function submit($form,options){
+        var $button=options.button,original=$button.html();
+        if($button.prop('disabled'))return;
+        $button.prop('disabled',true).text('Saving...');
+        $form.find('.bm-account-form-error').remove();$form.find('.is-invalid').removeClass('is-invalid');
+        $.ajax({url:options.url,type:'POST',data:options.data,processData:options.multipart?false:true,contentType:options.multipart?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}})
+        .done(function(r){$form.closest('.modal').modal('hide');notify(r.message||'Saved.',false);$(document).trigger('bm:account-refresh');})
+        .fail(function(xhr){var r=xhr.responseJSON||{};$.each(r.errors||{},function(name,messages){var $field=$form.find('[name]').filter(function(){return $(this).attr('name')===name;}).first();$field.addClass('is-invalid');var $target=$field.next('.ts-wrapper');($target.length?$target:$field).after($('<small>',{class:'bm-account-form-error text-danger d-block',text:messages[0]}));});notify(r.message||'Unable to save dealer.',true);})
+        .always(function(){$button.prop('disabled',false).html(original);});
+    }
+    $root.on('submit','form.dealer-form',function(e){e.preventDefault();var $form=$(this);submit($form,{button:$form.find('[type=submit]'),url:$form.attr('action'),data:new FormData(this),multipart:true});});
+    $root.on('click','.dealer-status',function(){var $button=$(this);submit($(),{button:$button,url:$button.attr('data-url'),data:{_token:@json(csrf_token()),_method:'PATCH',is_active:$button.attr('data-status')}});});
+    @if($errors->any())
+    notify(@json($errors->first()),true);
+    @endif
 });
 </script>
 @endpush
