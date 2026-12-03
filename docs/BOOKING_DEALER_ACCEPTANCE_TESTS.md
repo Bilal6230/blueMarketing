@@ -50,3 +50,6 @@ Open Add and Edit at normal desktop viewport: three fields per row where applica
 
 ### Final targeted browser retest
 Dealer Definition > Action (+) > History opens a large modal without navigation. Check balances, ledger and audit, pagination if multiple pages, Close and opening another dealer. Status heading > Active displays active only; Inactive displays inactive only; All/Reset displays both. Other browser checks owner-confirmed PASS; no need to repeat unless a regression appears.
+
+### Phase 02 A gate
+Plot Management > Bookings > New Booking: global selected project shown with no second selector. Search active CRM by name, phone, mobile, CNIC, ID; select and verify read-only current buyer fields. Open CRM link if authorized, create via existing interface, return and search. Residential/commercial available plots only; verify unit, corner and suggested rate. Edit historical booking shows same buyer preview and locked identity. Existing posting semantics unchanged: use disposable test project only for save. Cross-project buyer/plot and type mismatch must fail. Multi-dealer and draft lifecycle not yet available.

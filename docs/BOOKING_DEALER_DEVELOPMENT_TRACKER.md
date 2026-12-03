@@ -1,5 +1,5 @@
 # Booking & Dealer development tracker
-2026-12-03 | Phase 01 in progress | NOTICE_LETTERHEAD on hold and untouched.
+2026-12-03 | Phase 02 in progress | NOTICE_LETTERHEAD on hold and untouched.
 Baseline source: 98b6509537eef2a7c136f3e116deeb25011af9d2.
 ## Phase 00
 - [x] P00-01 Booking model/controller and route source review (Blade file inventory only; detailed UI inspection P02).
@@ -60,3 +60,8 @@ Single-field dropdown appearance confirmed by owner screenshot; widened shared A
 
 ### Phase 01 owner browser results
 Owner confirms all other browser checks passed, including create/edit/linking/validation/attachments/permissions/project isolation and inactive filter; history data visible and attachments downloaded in screenshots. History presentation and Active filter remain two targeted retests. Source fixes committed: large AJAX history modal and exact dealer status matching. Phase 01 final acceptance pending those retests and latest automated evidence. Phase 02 not started.
+
+### Phase 01 CLOSED
+Owner at 07fa0b25: 17/17 tests, 105 assertions, Blade cache and clean 8-project posting audit; all browser tests including history modal and status filter confirmed PASS.
+### Phase 02 A implemented
+Global project selection, remote CRM search and shared current buyer preview, CRM creation link, plot size/unit/corner and type identity guard. Source verification only. Remaining P02 work: complete unified editor, authorized buyer edits/sync/duplicate workflow, email/WhatsApp and historical snapshots, multi-dealer agreement terms, token/employee/remarks/declaration/representative/witness fields. Existing broker retained until agreement persistence is implemented. Phase 03/04 not started. No schema or financial lifecycle change.

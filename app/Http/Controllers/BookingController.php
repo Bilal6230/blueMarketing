@@ -102,11 +102,7 @@ class BookingController extends Controller
     public function sale()
     {
         $x['title'] = 'New Booking invoice';
-        $x['data'] = Plot::get();
-        $x['role'] = Role::get();
-        $x['installments'] = Installment::get();
-        $projects = Project::where('id', getSelectedTown())->get();
-        $x['projects'] = $projects;
+        $x['selectedProject'] = Project::findOrFail((int) getSelectedTown());
         // Retrieve the joined data from project_head_subheads and subhead_accountings
         $brokers = ProjectHeadSubhead::availableForPosting()
             ->where('project_id', (int) getSelectedTown())
@@ -117,6 +113,33 @@ class BookingController extends Controller
         $x['brokers'] = $brokers;
 
         return view('admin.booking.sale', $x);
+    }
+
+    public function bookingBuyerOptions(Request $request)
+    {
+        $projectId = (int) getSelectedTown();
+        $actor = $request->user();
+        abort_unless($actor && ($actor->hasRole('superadmin') || (int) $actor->project_id === $projectId), 403);
+        $data = $request->validate(['q'=>['nullable','string','max:100'],'id'=>['nullable','integer','min:1']]);
+        $term = trim($data['q'] ?? '');
+        $query = Lead::query()->where('project_id',$projectId)->where('is_active',1);
+        if (!empty($data['id'])) $query->whereKey($data['id']);
+        elseif ($term !== '') {
+            $query->where(function ($q) use ($term) {
+                foreach (['first_name','last_name','father_name','nic_number','phone_number','mobile_number'] as $field)
+                    $q->orWhere($field,'like','%'.$term.'%');
+                $q->orWhereRaw("CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,'')) LIKE ?", ['%'.$term.'%']);
+                if (ctype_digit($term)) $q->orWhere('id',(int)$term);
+            });
+        }
+        $rows = $query->orderBy('first_name')->orderBy('id')->limit(30)
+            ->get(['id','first_name','last_name','father_name','nic_number','phone_number','mobile_number','home_address','office_address']);
+        return response()->json(['items'=>$rows->map(fn($lead)=>[
+            'id'=>(string)$lead->id,'text'=>'#'.$lead->id.' — '.trim($lead->first_name.' '.$lead->last_name).' — '.$lead->mobile_number,
+            'buyer_name'=>trim($lead->first_name.' '.$lead->last_name),'father_name'=>$lead->father_name,
+            'cnic'=>$lead->nic_number,'mobile'=>$lead->mobile_number,'phone'=>$lead->phone_number,
+            'address'=>$lead->home_address ?: $lead->office_address,
+        ])->values()]);
     }
 
     public function editBooking($id, ?BookingEditLifecycleInspector $inspector = null)
@@ -366,7 +389,7 @@ class BookingController extends Controller
             'project_id' => ['required', 'integer', Rule::in([$projectId])],
             'customer_id' => ['required', 'integer', Rule::exists('leads', 'id')->where(fn ($query) => $query->where('project_id', $projectId))],
             'plot_id' => ['required', 'integer', Rule::exists('plots', 'id')->where(fn ($query) => $query->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1))],
-            'plot_type' => 'required',
+            'plot_type' => ['required','integer','in:1,2'],
             'plot_size' => 'required',
             'plot_rate' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
             'total_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
@@ -398,6 +421,7 @@ class BookingController extends Controller
                 ->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1)
                 ->lockForUpdate()->firstOrFail();
             abort_unless(!$plot->holdPlots()->exists(), 409, 'This plot is on hold and cannot be booked.');
+            abort_unless((int)$plot->type === (int)$request->input('plot_type'), 422, 'Selected plot type does not match inventory.');
             $customer = Lead::query()->whereKey((int) $request->input('customer_id'))
                 ->where('project_id', $projectId)->firstOrFail();
             $bookingDate = Carbon::parse($request->input('booking_date'))->toDateString();
@@ -2160,6 +2184,7 @@ class BookingController extends Controller
 
         return response()->json($plots->map(fn (Plot $plot) => [
             'id' => $plot->id, 'name' => $plot->name, 'size' => $plot->size, 'unit' => $plot->unit,
+            'is_corner' => (bool)$plot->is_corner, 'road_id' => $plot->road_id, 'facing_id' => $plot->facing_id,
             'suggested_rate' => $plot->sizeDefinition
                 ? ($rateByDefinition->get($plot->sizeDefinition->id)->rate_per_unit ?? null)
                 : null,

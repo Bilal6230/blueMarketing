@@ -79,11 +79,12 @@
                                     <div class="col-md-4"><div class="form-group"><label>Booking ID</label><input class="form-control" value="{{ $booking->id }}" disabled></div></div>
                                     <div class="col-md-4"><div class="form-group"><label for="booking_date">Booking Date</label><input type="date" class="form-control" id="booking_date" name="booking_date" value="{{ old('booking_date', \Carbon\Carbon::parse($booking->booking_date)->format('Y-m-d')) }}" @disabled(!$canUpdateBroker)></div></div>
                                     <div class="col-md-4"><div class="form-group"><label for="status">Status</label><select class="form-control" id="status" name="status" @disabled(!$canUpdateBroker)><option value="active" @selected(old('status', $booking->status) === 'active')>Active</option><option value="inactive" @selected(old('status', $booking->status) === 'inactive')>Inactive</option></select></div></div>
-                                    <div class="col-md-6"><div class="form-group"><label>Project</label><select class="form-control select2" disabled><option>{{ $booking->project->project ?? 'Unavailable' }}</option></select></div></div>
+                                    <div class="col-12 mb-2"><small class="text-muted">Selected project: <strong>{{ $booking->project->project ?? 'Unavailable' }}</strong></small></div>
                                     <div class="col-md-6"><div class="form-group">
                                         <label>Customer</label><select class="form-control select2" disabled><option>{{ $customerName !== '' ? $customerName : 'Unavailable' }}</option></select>
                                         <small class="form-text text-muted">Customer changes must be completed through File Transfer.</small>
                                     </div></div>
+                                    @include('admin.booking.buyer-preview',['buyer'=>$booking->customer])
                                     <div class="col-md-4"><div class="form-group"><label>Plot Type</label><select class="form-control select2" disabled><option>{{ (int) $booking->plot_type === 1 ? 'Residential' : ((int) $booking->plot_type === 2 ? 'Commercial' : 'Unknown') }}</option></select></div></div>
                                     <div class="col-md-4"><div class="form-group"><label>Plot</label><select class="form-control select2" disabled><option>{{ $booking->plot->name ?? 'Unavailable' }}</option></select></div></div>
                                     <div class="col-md-4"><div class="form-group"><label>Plot Size</label><input class="form-control" value="{{ $booking->plot_size }}{{ !empty($booking->plot->unit) ? ' ' . $booking->plot->unit : '' }}" readonly></div></div>

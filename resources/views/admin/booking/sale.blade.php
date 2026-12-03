@@ -34,7 +34,7 @@
                         <div class="col-md-7">
                             <div class="card">
                                 <div class="card-header">
-                                    <h3 class="card-title">Booking Form </h3>
+                                    <h3 class="card-title">Buyer & Property Details</h3>
                                 </div><!-- /.card-header -->
                                 <div class="card-body">
                                     @csrf
@@ -72,38 +72,18 @@
                                             </div>
                                         </div>
 
-                                        <div class="col-md-6">
-                                            <div class="form-group">
-                                                {{-- <label for="project">Project</label> --}}
-                                                <div class="input-group">
-                                                    <select class="form-control select2" name="project_id" id="project_id">
-                                                        <option value="">Select Project</option>
-
-                                                        @foreach ($projects as $v)
-                                                            <option value="{{ $v->id }}">{{ $v->project }}</option>
-                                                        @endforeach
-                                                    </select>
-                                                    @error('project_id')
-                                                        <div class="invalid-feedback">{{ $message }}</div>
-                                                    @enderror
-                                                </div>
-                                            </div>
+                                        <input type="hidden" name="project_id" id="project_id" value="{{ $selectedProject->id }}">
+                                        <div class="col-12 mb-2"><small class="text-muted">Selected project: <strong>{{ $selectedProject->project }}</strong> (global selector)</small></div>
+                                        <div class="col-12 form-group">
+                                            <label for="customer_id">CRM Customer *</label>
+                                            <select name="customer_id" id="customer_id" required><option value="">Search name, mobile, phone, CNIC or CRM ID</option></select>
+                                            @can('create lead')<small><a href="{{ route('crm.lead.index') }}" target="_blank" rel="noopener">Create customer in CRM</a> — return here and search after saving.</small>@endcan
                                         </div>
-                                        <div class="col-md-6">
-                                            <div class="form-group">
-                                                {{-- <label for="customer">Customer</label> --}}
-                                                <select class="form-control select2" name="customer_id" id="customer_id">
-                                                    <option value="">Select Customer</option>
-                                                </select>
-                                                @error('customer_id')
-                                                    <div class="invalid-feedback">{{ $message }}</div>
-                                                @enderror
-                                            </div>
-                                        </div>
+                                        @include('admin.booking.buyer-preview',['buyer'=>null])
                                         <div class="col-md-4">
                                             <div class="form-group">
                                                 {{-- <label for="plot_type">Plot Type</label> --}}
-                                                <select class="form-control select2" name="plot_type" id="plot_type">
+                                                <select class="form-control select2" name="plot_type" id="plot_type" required>
                                                     <option value="">Select Plot type</option>
                                                     <option value="1">Residential</option>
                                                     <option value="2">Commercial</option>
@@ -118,7 +98,7 @@
 
                                         <div class="col-md-4">
                                             <div class="form-group">
-                                                <select class="form-control select2" name="plot_id" id="plot_id">
+                                                <select class="form-control select2" name="plot_id" id="plot_id" required>
                                                     <option value="">Select Plot</option>
                                                 </select>
                                                 @error('plot_id')
@@ -130,7 +110,8 @@
                                         <div class="col-md-4">
                                             <div class="form-group">
                                                 <input type="text" class="form-control" id="plot_size" name="plot_size"
-                                                    required placeholder="Plot Size (Marla)" readonly>
+                                                    required placeholder="Plot Size" readonly>
+                                                <small id="booking-plot-unit" class="text-muted"></small>
                                             </div>
                                         </div>
 
@@ -178,7 +159,7 @@
                         <div class="col-md-5">
                             <div class="card">
                                 <div class="card-header">
-                                    <h3 class="card-title">Booking Form </h3>
+                                    <h3 class="card-title">Sale Pricing</h3>
                                 </div><!-- /.card-header -->
                                 <div class="card-body">
 
@@ -279,28 +260,26 @@
 @section('js')
     <script>
         $(document).ready(function () {
-            // Function to fetch customers based on selected project
-            function fetchCustomers(projectId) {
-                $.ajax({
-                    url: '/admin/get-customers', // URL to your route
-                    type: 'POST', // Use POST method for sending data
-                    data: {
-                        _token: '{{ csrf_token() }}', // Add CSRF token
-                        project_id: projectId // Pass project ID to server
-                    },
-                    success: function (data) {
-                        // Populate customer dropdown with retrieved data
-                        $('#customer_id').empty();
-                        $('#customer_id').append('<option value="">Select customer</option>');
-                        $.each(data, function (key, customer) {
-                            $('#customer_id').append('<option value="' + customer.id + '">' + customer.first_name + ' ' + customer.last_name + ' ' + customer.relate + ' ' + customer.father_name + ' - ' + customer.phone_number + '</option>');
-                        });
-                    }
-                });
-            }
-
+            const buyerUrl=@json(route('booking.buyer-options'));
+            const $buyer=$('#customer_id');
+            const buyerControl=new TomSelect($buyer[0],{
+                valueField:'id',labelField:'text',searchField:['text','buyer_name','father_name','cnic','mobile','phone'],maxOptions:30,loadThrottle:300,preload:'focus',shouldLoad:()=>true,
+                load:function(query,callback){
+                    $.ajax({url:buyerUrl,data:{q:query},dataType:'json'}).done(function(r){callback(r.items);}).fail(function(){callback();});
+                },
+                onChange:function(value){
+                    const buyer=this.options[value]||{};
+                    $.each(['buyer_name','father_name','cnic','mobile','phone','address'],function(_,key){$('#booking-buyer-'+key).val(buyer[key]||'');});
+                }
+            });
+            const previousBuyer=@json(old('customer_id'));
+            if(previousBuyer)$.ajax({url:buyerUrl,data:{id:previousBuyer},dataType:'json'}).done(function(r){if(r.items.length){buyerControl.addOption(r.items[0]);buyerControl.setValue(String(previousBuyer));}});
+            $(window).on('focus.bookingBuyer',function(){buyerControl.clearOptions();buyerControl.loadedSearches={};});
+            let plotRequest=null;
             function fetch_plot_list(plot_type) {
-                $.ajax({
+                if(plotRequest)plotRequest.abort();
+                $('#plot_id').empty().append($('<option>',{value:'',text:'Loading plots...'})).trigger('change');
+                plotRequest=$.ajax({
                     url: '/admin/get-plots', // URL to your route
                     type: 'POST', // Use POST method for sending data
                     data: {
@@ -317,12 +296,15 @@
                                 value: plot.id,
                                 text: plot.name,
                                 'data-size': plot.size,
+                                'data-unit': plot.unit || '',
+                                'data-corner': plot.is_corner ? '1':'0',
                                 'data-rate': plot.suggested_rate ?? '',
                                 'data-corner-percent': plot.corner_charge_percent ?? '',
                                 'data-facing-percent': plot.facing_charge_percent ?? ''
                             }));
                         });
-                    }
+                        $('#plot_id').trigger('change');
+                    },error:function(xhr,status){if(status!=='abort')$('#plot_id').empty().append($('<option>',{value:'',text:'Unable to load plots'})).trigger('change');}
                 });
             }
 
@@ -345,32 +327,17 @@
                 if (plotType) fetch_plot_list(plotType);
             });
 
-            // Event listener for project dropdown change
-            $('#project_id').change(function () {
-                // Get selected project ID
-                var projectId = $(this).val();
-
-                // If a project is selected, fetch customers
-                if (projectId) {
-                    fetchCustomers(projectId);
-                } else {
-                    // If no project is selected, empty the customer dropdown
-                    $('#customer_id').empty();
-                    $('#customer_id').append('<option value="">Select customer</option>');
-                }
-            });
-
-
-
             $('#plot_id').change(function (e) {
                 e.preventDefault();
                 // on change plot id get plot size from selected plot data-size and append it to plot size field
                 var selectedPlotSize = $(this).find(':selected').data('size'); // Get the data-size attribute of the selected plot
-                $('#plot_size').val(selectedPlotSize); // Set the value of the plot size input field to the selected plot's size
+                $('#plot_size').val(selectedPlotSize || '');
+                $('#booking-plot-unit').text($(this).find(':selected').attr('data-unit') || '');
+                $('#is_corner').val($(this).find(':selected').attr('data-corner') || '0').trigger('change'); // Set the value of the plot size input field to the selected plot's size
                 var suggestedRate = $(this).find(':selected').data('rate');
-                if (suggestedRate !== undefined && suggestedRate !== '') {
-                    $('#plot_rate').val(suggestedRate);
-                }
+                $('#plot_rate').val(suggestedRate === undefined ? '' : suggestedRate);
+                $('#sub_total_price').val('0');
+                if (selectedPlotSize && suggestedRate) $('#sub_total_price').val((Number(selectedPlotSize)*Number(suggestedRate)).toFixed(2));
                 if (selectedPlotSize > 0) {
                     $('#plot_rate').prop('readonly', false); // Make plot_rate input field writable
                 } else {
