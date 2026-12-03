@@ -477,9 +477,16 @@ class BookingController extends Controller
                 (string) ($request->input('carner_price') ?? '0'),
                 '0'
             );
+            $extra=$request->validate(['other_charges'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99','other_charges_reason'=>'nullable|string|max:1000']);
+            $other=bcadd((string)($extra['other_charges']??'0'),'0',2);
+            if(bccomp($other,'0',2)>0){
+                abort_unless($request->user()->can('update booking price'),403);
+                if(trim($extra['other_charges_reason']??'')==='')throw ValidationException::withMessages(['other_charges_reason'=>'Specify the additional property charges.']);
+            }
+            $pricing['total_price']=bcadd($pricing['total_price'],$other,2);
             $discount=\App\Services\Booking\BookingDiscount::resolve($request->all(),$pricing['total_price'],$request->user());
             try {
-                $exact=app(\App\Services\Booking\BookingPriceCalculator::class)->calculate((string)$plot->size,$effectivePlotRate,(bool)$request->input('is_park'),$pricing['park_facing'],(bool)$request->input('is_corner'),$pricing['carner_price'],$discount['amount']);
+                $exact=app(\App\Services\Booking\BookingPriceCalculator::class)->calculate((string)$plot->size,$effectivePlotRate,(bool)$request->input('is_park'),$pricing['park_facing'],(bool)$request->input('is_corner'),$pricing['carner_price'],$discount['amount'],$other);
             } catch (\InvalidArgumentException $e) {
                 throw ValidationException::withMessages(['plot_rate'=>$e->getMessage()]);
             }
@@ -517,6 +524,7 @@ class BookingController extends Controller
             }
 
             $metadata=$booking->agreement_details??[];
+            $metadata['other_charges']=['amount'=>$other,'reason'=>$extra['other_charges_reason']??null];
             $metadata['pricing_discount']=$discount;
             $metadata['sale_rate_source']=$configuredRate!==null?'project_current':'manual';
             $metadata['sale_rate_unit']=(string)$plot->unit;
@@ -2270,7 +2278,7 @@ class BookingController extends Controller
     {
         $booking_id = $id;
         $x['title'] = 'Plots Sale List';
-        $x['data'] = Booking::with('customer', 'plot', 'project')->where('cancel_status', '0')->findOrFail($booking_id);
+        $x['data'] = Booking::with('customer', 'plot', 'project')->where('project_id',getSelectedTown())->where('cancel_status', '0')->findOrFail($booking_id);
         $x['role'] = Role::get();
 
         return view('admin.booking.schedule_form', $x);
@@ -2308,6 +2316,8 @@ class BookingController extends Controller
             }
 
         if(isset(($booking->agreement_details??[])['payment_plan']))throw ValidationException::withMessages(['payment_schedule'=>'Use Edit Booking > Payment Schedule for integrated agreements.']);
+        try{\App\Services\Booking\IntegratedPaymentSchedule::assertNoPaymentActivity($booking);}
+        catch(\DomainException $e){throw ValidationException::withMessages(['payment_schedule'=>'Existing payment activity protects this schedule.']);}
         // Delete existing booking details only after serializing on Booking.
         BookingDetail::where('booking_id', $booking->id)->delete();
 
@@ -2333,6 +2343,7 @@ class BookingController extends Controller
 
         // Calculate remaining amount after deducting initial installments
         $installmentAmount = array_sum($amounts);
+        if($installmentAmount<0 || $installmentAmount>=(float)$lockedTotal || collect($amounts)->contains(fn($amount)=>(float)$amount<0))throw ValidationException::withMessages(['amount'=>'Initial payments must be non-negative and leave a positive installment balance.']);
         $remaining = $totalPrice - $installmentAmount;
 
         // Calculate installment amount excluding decimals

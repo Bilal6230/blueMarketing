@@ -24,6 +24,7 @@ $(function(){
         if($field.length)reveal($field);
     });
     if(location.hash==='#pricing')$tabs.find('#bm-tab-price').tab('show');
+    if(location.hash==='#payment-schedule')$tabs.find('#bm-tab-schedule').tab('show');
     $tabs.on('shown.bs.tab','a',function(){
         if(window.parent!==window)window.parent.postMessage({type:'bm-booking-editor-size'},location.origin);
     });

@@ -205,7 +205,8 @@ final class BookingAmendmentService
                 }
                 $calculation = $this->calculator->calculate(
                     (string) $booking->plot_size, $requested['plot_rate'], $requested['is_park'],
-                    $requested['park_facing'], $requested['is_corner'], $requested['carner_price'], $requested['dicount_value']
+                    $requested['park_facing'], $requested['is_corner'], $requested['carner_price'], $requested['dicount_value'],
+                    (string)($booking->agreement_details['other_charges']['amount']??'0')
                 );
                 $newTotal = $calculation->totalPrice;
                 $requested['plot_rate'] = $calculation->plotRate;

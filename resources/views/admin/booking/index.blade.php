@@ -263,18 +263,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                                     data-booking-modal-title="Edit Booking" title="Edit Booking" aria-label="Edit Booking">
                                                                     <i class="fas fa-pen fa-xs"></i>
                                                                 </a>
-                                                                @if (Setting::is_schedule($i->id) < 2)
-                                                                    <a href="{{ route('booking.schedule.form', ['id' => $i->id]) }}"
-                                                                        class="btn btn-xs ml-1 btn-primary btn-schedule bm-booking-modal-launch" data-booking-modal-title="Booking Payment Schedule"
-                                                                        title="Schedule a Plot">
-                                                                        <i class="fas fa-plus fa-xs"></i>
-                                                                    </a>
-                                                                @else
-                                                                    <a href="{{ route('booking.schedule.form', ['id' => $i->id]) }}"
-                                                                        class="btn btn-xs ml-1 btn-success btn-schedule bm-booking-modal-launch" data-booking-modal-title="Edit Payment Schedule"
-                                                                        title="Edit Schedule">
-                                                                        <i class="fas fa-edit fa-xs"></i>
-                                                                    </a>
+                                                                <a href="{{ route('booking.edit',['id'=>$i->id]) }}#payment-schedule" class="btn btn-xs ml-1 btn-outline-success bm-booking-modal-launch" data-booking-modal-title="Edit Booking" title="Payment Schedule"><i class="fas fa-calendar-alt fa-xs"></i></a>
+                                                                @if (Setting::is_schedule($i->id) >= 2)
                                                                     <a href="{{ route('booking.plot.file-transfer', ['id' => $i->id]) }}"
                                                                         class="btn btn-xs ml-1 btn-warning btn-file-transfer bm-booking-modal-launch" data-booking-modal-title="File Transfer"
                                                                         title="File Transfer">

@@ -129,6 +129,7 @@
                                     <div class="col-md-9"><div class="form-group"><input class="form-control" id="dicount_value" name="dicount_value" value="{{ old('dicount_value', $booking->dicount_value) }}" @disabled(!$pricingEnabled)></div></div>
                                 </div>
                                 <div class="row">
+                                    <div class="col-12 mb-2"><small>Other Property Charges (saved): {{ number_format((float)($booking->agreement_details['other_charges']['amount']??0),2) }} — {{ $booking->agreement_details['other_charges']['reason']??'' }}</small></div>
                                     <div class="col-md-3"><div class="form-group"><label for="grand_total">Grand Total</label></div></div>
                                     <div class="col-md-9"><div class="form-group"><input class="form-control" id="grand_total" value="{{ $booking->total_price }}" readonly><small class="form-text text-muted">Preview only. The server calculator is authoritative.</small></div></div>
                                 </div>
@@ -203,7 +204,7 @@
                     const base = multiplyToCents(plotSize, rate.value);
                     const park = moneyToCents(parkCharge.value), corner = moneyToCents(cornerCharge.value), less = moneyToCents(discount.value);
                     subTotal.value = format(base);
-                    grandTotal.value = base === null || park === null || corner === null || less === null ? '' : format(base + park + corner - less);
+                    grandTotal.value = base === null || park === null || corner === null || less === null ? '' : format(base + park + corner + @json((int) round((float)($booking->agreement_details['other_charges']['amount']??0)*100)) - less);
                     const revised = base === null || park === null || corner === null || less === null ? null : base + park + corner - less;
                     $(document).trigger('bm:booking-price-updated');
                 }

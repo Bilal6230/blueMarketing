@@ -167,6 +167,8 @@
 <div class="col-md-4 form-group"><label>Corner Charges</label><input class="form-control" id="carner_price" name="carner_price" readonly></div>
 <div class="col-md-4 form-group"><label>Park Facing</label><select class="form-control" id="is_park" name="is_park"><option value="0">No</option><option value="1">Yes</option></select></div>
 <div class="col-md-4 form-group"><label>Park Facing Charges</label><input class="form-control" id="park_facing" name="park_facing" readonly></div>
+<div class="col-md-4 form-group"><label>Other Property Charges</label><input type="number" min="0" step=".01" class="form-control" id="bm-other-charges" name="other_charges" value="0" @readonly(!auth()->user()->can('update booking price'))></div>
+<div class="col-md-4 form-group"><label>Other Charges Description</label><input class="form-control" id="bm-other-charges-reason" name="other_charges_reason" maxlength="1000" @disabled(!auth()->user()->can('update booking price'))></div>
 <div class="col-md-4 form-group"><label>Total Before Discount</label><input class="form-control" id="bm-price-gross" readonly></div>
 <div class="col-md-4 form-group"><label>Discount Type</label><select class="form-control" id="bm-discount-type" name="discount_type" @disabled(!auth()->user()->can('update booking price'))><option value="fixed">Fixed Amount</option><option value="percentage">Percentage</option></select></div>
 <div class="col-md-4 form-group"><label>Discount Percentage</label><input type="number" class="form-control" id="bm-discount-percent" name="discount_percentage" min="0" max="100" step=".0001" disabled></div>
@@ -282,7 +284,8 @@
                 // on change plot id get plot size from selected plot data-size and append it to plot size field
                 var selectedPlotSize = $(this).find(':selected').data('size'); // Get the data-size attribute of the selected plot
                 $('#plot_size').val(selectedPlotSize || '');
-                $('#booking-plot-unit').text($(this).find(':selected').attr('data-unit') || '');
+                const unit=$(this).find(':selected').attr('data-unit')||'';
+                $('#booking-plot-unit').text(({1:'Square Feet',2:'Marla',3:'Kanal'})[unit]||unit);
                 $('#is_corner').val($(this).find(':selected').attr('data-corner') || '0').trigger('change'); // Set the value of the plot size input field to the selected plot's size
                 var suggestedRate = $(this).find(':selected').data('rate');
                 $('#plot_rate').val(suggestedRate === undefined ? '' : suggestedRate);
@@ -368,7 +371,9 @@
                 var carnerPrice = parseFloat($('#carner_price').val().replace(/,/g, '')) || 0;
                 var discount_value = parseFloat($('#discount_value').val().replace(/,/g, '')) || 0;
 
-                const gross=subTotalPrice+parkFacing+carnerPrice;
+                const other=Number($('#bm-other-charges').val())||0;
+                $('#bm-other-charges-reason').prop('required',other>0);
+                const gross=subTotalPrice+parkFacing+carnerPrice+other;
                 const percentage=$('#bm-discount-type').val()==='percentage';
                 const authorized=@json(auth()->user()->can('update booking price'));
                 $('#bm-discount-percent').prop('disabled',!percentage||!authorized);
@@ -404,7 +409,7 @@
                 }
             });
             $('#park_facing,#carner_price,#discount_value').on('input change',updateGrandTotal);
-            $('#bm-discount-type,#bm-discount-percent').on('input change',updateGrandTotal);
+            $('#bm-discount-type,#bm-discount-percent,#bm-other-charges').on('input change',updateGrandTotal);
 
         });
 

@@ -15,5 +15,8 @@
 <div class="table-responsive" style="max-height:220px;overflow:auto"><table class="table table-bordered table-striped mb-2"><thead><tr><th>Due Date</th><th>Amount</th><th>Action</th></tr></thead><tbody id="bm-plan-regular"></tbody></table></div>
 <div class="d-flex align-items-center mb-2"><strong class="mr-auto">Additional Payment Schedule</strong><button type="button" class="btn btn-sm btn-outline-primary bm-plan-add" data-kind="additional">+ Add Row</button></div>
 <div class="table-responsive" style="max-height:220px;overflow:auto"><table class="table table-bordered table-striped mb-2"><thead><tr><th>Payment Name / Type</th><th>Due Date</th><th>Amount</th><th>Details</th><th>Action</th></tr></thead><tbody id="bm-plan-additional"></tbody></table></div>
+@can('approve booking schedule exception')
+<div class="form-group mt-2"><label>Authorized Reconciliation Exception (only if difference is nonzero)</label><input class="form-control" name="payment_schedule[exception_reason]" maxlength="1000" placeholder="Reason for approving the unmatched schedule"></div>
+@endcan
 <div class="row mt-2"><div class="col-md-4">Final Sale Value: <strong id="bm-plan-sale">0.00</strong></div><div class="col-md-4">Scheduled Total: <strong id="bm-plan-total">0.00</strong></div><div class="col-md-4">Unallocated: <strong id="bm-plan-difference">0.00</strong></div></div>
 </div></div>@unless($embeddedPlan??false)</div>@endunless

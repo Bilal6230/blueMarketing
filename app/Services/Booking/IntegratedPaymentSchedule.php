@@ -9,9 +9,10 @@ use Illuminate\Validation\ValidationException;
 
 final class IntegratedPaymentSchedule
 {
-    public static function reconcile(array $input,string $total): array
+    public static function reconcile(array $input,string $total, $actor=null): array
     {
         $data=Validator::make($input,[
+            'exception_reason'=>'nullable|string|max:1000',
             'advance'=>'required|numeric|min:0|decimal:0,2|max:99999999.99',
             'start_date'=>'required|date_format:Y-m-d',
             'frequency'=>'required|in:1,3,6,12',
@@ -31,7 +32,11 @@ final class IntegratedPaymentSchedule
             if($row['date']<$data['start_date'])throw ValidationException::withMessages(['payment_schedule'=>'Payment dates cannot precede the plan start date.']);
             $sum=bcadd($sum,(string)$row['amount'],2);
         }
-        if(bccomp($sum,$total,2)!==0)throw ValidationException::withMessages(['payment_schedule'=>'Scheduled amount must equal the final sale value. Difference: '.bcsub($total,$sum,2)]);
+        if(bccomp($sum,$total,2)!==0){
+            if(!$actor || !$actor->can('approve booking schedule exception') || trim($data['exception_reason']??'')==='')
+                throw ValidationException::withMessages(['payment_schedule'=>'Scheduled amount must equal the final sale value. Difference: '.bcsub($total,$sum,2)]);
+            $data['exception']=['reason'=>trim($data['exception_reason']),'approved_by'=>$actor->id,'difference'=>bcsub($total,$sum,2),'approved_at'=>now()->toDateTimeString()];
+        }else unset($data['exception_reason']);
         return $data;
     }
 
@@ -68,7 +73,7 @@ final class IntegratedPaymentSchedule
         self::assertNoPaymentActivity($booking);
         if(!hash_equals(self::version($booking),$expectedVersion))throw new \DomainException('STALE_BOOKING');
         if(trim($reason)==='')throw new \DomainException('AMENDMENT_REASON_REQUIRED');
-        self::reconcile($input,(string)$booking->total_price);
+        self::reconcile($input,(string)$booking->total_price,auth()->user());
         $before=BookingDetail::where('booking_id',$booking->id)->lockForUpdate()->get()->toArray();
         $oldPlan=$booking->agreement_details['payment_plan']??null;
         BookingDetail::where('booking_id',$booking->id)->delete();
@@ -84,7 +89,7 @@ final class IntegratedPaymentSchedule
     public function create(Booking $booking,array $input): void
     {
         if(DB::transactionLevel()<1)throw new \LogicException('Schedule must be saved inside the booking transaction.');
-        $data=self::reconcile($input,(string)$booking->total_price);
+        $data=self::reconcile($input,(string)$booking->total_price,auth()->user());
         if(BookingDetail::where('booking_id',$booking->id)->exists())throw ValidationException::withMessages(['payment_schedule'=>'Existing schedules must use the authorized amendment workflow.']);
         $details=$booking->agreement_details??[];
         $details['payment_plan']=$data;

@@ -15,7 +15,8 @@ final class BookingPriceCalculator
         $parkFacing,
         $isCorner,
         $cornerPrice,
-        $discountValue
+        $discountValue,
+        $otherCharges = '0'
     ): BookingPriceCalculation {
         if (!function_exists('bcmul')) {
             throw new \RuntimeException('BCMath is required for booking price calculations.');
@@ -36,7 +37,8 @@ final class BookingPriceCalculator
         $park = $parkEnabled ? $parkInput : '0.00';
         $corner = $cornerEnabled ? $cornerInput : '0.00';
         $base = $this->roundMoneyHalfUp(bcmul($size, $rate, 4));
-        $gross = bcadd(bcadd($base, $park, 2), $corner, 2);
+        $other = $this->normalizeDecimal($otherCharges, 'other_charges');
+        $gross = bcadd(bcadd(bcadd($base, $park, 2), $corner, 2), $other, 2);
 
         $this->assertDatabaseRange($base, 'base_amount');
         $this->assertDatabaseRange($gross, 'gross_amount');
