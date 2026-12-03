@@ -68,3 +68,6 @@ Global project selection, remote CRM search and shared current buyer preview, CR
 
 ### Phase 02 A browser repair
 Plot type selection failed due to retired sizeDefinition relation. Removed obsolete eager load/rate lookup from getPlots; current inventory and existing project charge rules retained. Regression test added. No migrations; retest pending. Suggested configured rate unavailable on retired schema, manual sale rate remains.
+
+### Phase 02 A owner browser acceptance — 2026-12-03
+Owner confirms customer switching/clearing, new CRM creation, residential/commercial availability, sale pricing calculation, existing booking edit and project isolation all PASS (6/6). Prior screenshot confirms buyer autofill and global project display. Latest automated endpoint regression and posting audit output not supplied; do not mark those passed. Next Batch B: authorized buyer editing, CRM synchronization and historical snapshots, followed by dealer and other booking fields. Existing sale lifecycle unchanged. Chart replacement and NOTICE_LETTERHEAD remain HOLD.

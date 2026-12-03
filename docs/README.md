@@ -2703,3 +2703,6 @@ Owner confirms 17/17 latest dealer tests (105 assertions), clean audit across 8 
 
 ## Phase 02 A plot lookup repair
 Owner browser reported undefined sizeDefinition relationship. Plot definitions and rate revisions were retired by 2026_11_26_235000; lookup now uses current inventory columns and retains availability/project/type filters. No new sale-rate assumption: inventory amount is not a per-unit sale rate. Existing manual rate entry remains. Added isolated SQLite endpoint regression without retired tables. Local execution pending.
+
+### Phase 02 A owner browser acceptance — 2026-12-03
+Owner confirms customer switching/clearing, new CRM creation, residential/commercial availability, sale pricing calculation, existing booking edit and project isolation all PASS (6/6). Prior screenshot confirms buyer autofill and global project display. Latest automated endpoint regression and posting audit output not supplied; do not mark those passed. Next Batch B: authorized buyer editing, CRM synchronization and historical snapshots, followed by dealer and other booking fields. Existing sale lifecycle unchanged. Chart replacement and NOTICE_LETTERHEAD remain HOLD.

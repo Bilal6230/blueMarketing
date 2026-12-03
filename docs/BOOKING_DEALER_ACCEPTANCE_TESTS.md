@@ -56,3 +56,6 @@ Plot Management > Bookings > New Booking: global selected project shown with no 
 
 ### Plot lookup retest
 New Booking > Plot Type: select Residential and Commercial; expect available plots, no HTTP 500. Select a plot and verify size/unit/corner, enter sale rate manually when no configured rate exists. Inventory amount must not be interpreted as sale rate. Switch type and verify old values clear.
+
+### Phase 02 A owner browser acceptance — 2026-12-03
+Owner confirms customer switching/clearing, new CRM creation, residential/commercial availability, sale pricing calculation, existing booking edit and project isolation all PASS (6/6). Prior screenshot confirms buyer autofill and global project display. Latest automated endpoint regression and posting audit output not supplied; do not mark those passed. Next Batch B: authorized buyer editing, CRM synchronization and historical snapshots, followed by dealer and other booking fields. Existing sale lifecycle unchanged. Chart replacement and NOTICE_LETTERHEAD remain HOLD.
