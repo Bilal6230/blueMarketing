@@ -10,7 +10,16 @@ final class IntegratedPaymentScheduleContractTest extends TestCase
         $data=['advance'=>'100.01','start_date'=>'2026-12-03','frequency'=>3,
           'regular'=>[['date'=>'2027-03-03','amount'=>'200.02']],
           'additional'=>[['name'=>'Balloon','date'=>'2027-06-03','amount'=>'99.97']]];
-        self::assertSame($data,IntegratedPaymentSchedule::reconcile($data,'400.00'));
+        $actual=IntegratedPaymentSchedule::reconcile($data,'400.00');
+        // Validator may reorder associative keys. Preserve strict value types
+        // and row ordering while comparing associative row fields by key.
+        $normalize=static function(array $value) use (&$normalize): array {
+            foreach($value as &$item)if(is_array($item))$item=$normalize($item);
+            unset($item);
+            if(!array_is_list($value))ksort($value);
+            return $value;
+        };
+        self::assertSame($normalize($data),$normalize($actual));
         $this->expectException(ValidationException::class);
         IntegratedPaymentSchedule::reconcile($data,'400.01');
     }
