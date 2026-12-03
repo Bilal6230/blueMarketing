@@ -2739,3 +2739,7 @@ Added other property charges to authoritative sale gross and discount basis, sto
 
 ### Phase 03 final patch local regression repair
 Owner at 9a65d060 reports both migrations, Blade cache and PHP lint PASS; 47/48 targeted tests passed (273 assertions across suites), posting audit clean across 8 projects. Sole failure: isolated SQLite cross-flow fixture lacks booking_vouchers, now required by legacy schedule payment guard. Added fixture table and linked/legacy receipt rejection regression cases; production payment guard unchanged. Latest retest and final browser acceptance pending. Paid allocation-aware changes, other-charge amendments and historical rate revisions remain explicitly open.
+
+
+### Phase 04 A — lifecycle foundation
+Additive nullable booking lifecycle/draft/final identity columns and hold ownership column; existing bookings remain legacy finalized records. No draft creation route is enabled by this foundation. Owner migration and test execution pending. Phase 03 owner retest: 13 passed (77 assertions), 8-project audit clean; residuals remain open.
