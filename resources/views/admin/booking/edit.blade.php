@@ -138,6 +138,7 @@
                 </div>
             </div>
 </div>
+@include('admin.booking.edit-payment-plan')
 @include('admin.booking.agreement-fields')
 </div>
 @if ($canUpdateBroker || $pricingEnabled)<div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">Save Changes</button></div>@endif
@@ -148,6 +149,7 @@
 
 @section('js')
 <script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
+<script src="{{ asset('js/booking-payment-plan.js') }}?v=2"></script>
 <script>$(function(){$('.bm-buyer-edit').on('change',function(){const enabled=$(this).is(':checked');$('.bm-buyer-field').prop('readonly',!enabled);$('.bm-crm-sync').prop('disabled',!enabled);if(!enabled)$('.bm-crm-sync').prop('checked',false);});});</script>
     <script src="{{ asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js') }}"></script>
     @if ($pricingEnabled)
@@ -240,9 +242,10 @@
                         }
                     });
                     const agreementChanged = $('.bm-buyer-edit').is(':checked') || $('#bm-booking-office :input,#bm-booking-declaration :input').filter(function(){return !this.disabled && (this.type==='checkbox'?this.checked!==this.defaultChecked:this.tagName==='SELECT'?Array.from(this.options).some(o=>o.selected!==o.defaultSelected):this.value!==this.defaultValue);}).length>0;
+                    if($('#bm-replace-schedule').is(':checked'))changes.push('Payment Schedule: authorized replacement');
                     if (!changes.length && !agreementChanged) { Swal.fire('No changes to save.'); return; }
                     const revised = moneyToCents(grandTotal.value);
-                    const pricingChanged = changes.some((line) => !line.startsWith('Broker:') && !line.startsWith('Booking Date:') && !line.startsWith('Status:'));
+                    const pricingChanged = changes.some((line) => !line.startsWith('Payment Schedule:') && !line.startsWith('Broker:') && !line.startsWith('Booking Date:') && !line.startsWith('Status:'));
                     if(agreementChanged)changes.push('Buyer / agreement details updated');
                     if (pricingChanged) {
                         changes.push('Sale Price: ' + escape(format(originalTotal)) + ' → ' + escape(grandTotal.value));
@@ -311,6 +314,7 @@
                         changes.push('Status: ' + before + ' to ' + status.selectedOptions[0].textContent);
                     }
                     if($('.bm-buyer-edit').is(':checked') || $('#bm-booking-office :input,#bm-booking-declaration :input').filter(function(){return !this.disabled && (this.type==='checkbox'?this.checked!==this.defaultChecked:this.tagName==='SELECT'?Array.from(this.options).some(o=>o.selected!==o.defaultSelected):this.value!==this.defaultValue);}).length)changes.push('Buyer / agreement details updated');
+                    if($('#bm-replace-schedule').is(':checked'))changes.push('Payment Schedule: authorized replacement');
                     if (!changes.length) { Swal.fire('No changes to save.'); return; }
                     Swal.fire({title: 'Confirm Booking Update', html: changes.join('<br>'),
                         icon: 'warning', showCancelButton: true, confirmButtonText: 'Confirm Update'})

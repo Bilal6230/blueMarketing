@@ -193,6 +193,8 @@ class BookingController extends Controller
             'pricingLifecycle' => $inspector->inspect($booking)->toArray(),
             'paymentSummary' => $paymentSummary,
             'paymentAttributionRequired' => $paymentAttributionRequired,
+            'scheduleRows' => BookingDetail::where('booking_id',$booking->id)->orderBy('id')->get(),
+            'scheduleVersion' => \App\Services\Booking\IntegratedPaymentSchedule::version($booking),
         ]);
     }
 
@@ -251,6 +253,14 @@ class BookingController extends Controller
                     app(\App\Services\Booking\BookingAgreementFields::class)->capture($record,$lead,$request->all(),$request->user(),false);
                     $result['changed']=true;
                 }
+                if($request->boolean('replace_payment_schedule')){
+                    abort_unless(Auth::user()->can('update booking'),403);
+                    $request->validate(['payment_schedule'=>'required|array','expected_schedule_version'=>'required|string|size:64','schedule_reason'=>'required|string|max:500']);
+                    if($result['price_changed'])throw new DomainException('SEPARATE_SCHEDULE_AMENDMENT_REQUIRED');
+                    $record=Booking::where('project_id',$projectId)->lockForUpdate()->findOrFail($id);
+                    app(\App\Services\Booking\IntegratedPaymentSchedule::class)->replace($record,$request->input('payment_schedule'),$request->input('expected_schedule_version'),Auth::id(),$request->input('schedule_reason'));
+                    $result['changed']=true;
+                }
                 return $result;
             });
         } catch (DomainException $exception) {
@@ -263,6 +273,8 @@ class BookingController extends Controller
                 'reason' => $exception->getMessage(),
             ]);
             $errorMessage = match ($exception->getMessage()) {
+                'SCHEDULE_PAYMENT_ACTIVITY' => 'Payment activity exists. Schedule rows are protected until installment-level allocation is verified.',
+                'SEPARATE_SCHEDULE_AMENDMENT_REQUIRED' => 'Save schedule changes separately from pricing amendments.',
                 'PAYMENT_ATTRIBUTION_REQUIRED' => 'Some historical payments cannot be linked safely to this booking. Please review payment attribution before changing the sale price.',
                 'STALE_BOOKING' => 'This booking was changed after you opened the page. Refresh and review the latest information before saving.',
                 'BROKER_NOT_IN_PROJECT', 'BROKER_NOT_AVAILABLE_IN_PROJECT' => 'The selected broker is inactive or is not available for this project.',
@@ -2294,6 +2306,7 @@ class BookingController extends Controller
                 ]);
             }
 
+        if(isset(($booking->agreement_details??[])['payment_plan']))throw ValidationException::withMessages(['payment_schedule'=>'Use Edit Booking > Payment Schedule for integrated agreements.']);
         // Delete existing booking details only after serializing on Booking.
         BookingDetail::where('booking_id', $booking->id)->delete();
 

@@ -35,6 +35,37 @@ final class IntegratedPaymentSchedule
         return $data;
     }
 
+    public static function version(Booking $booking): string
+    {
+        return hash('sha256',json_encode([$booking->agreement_details['payment_plan']??null,
+            BookingDetail::where('booking_id',$booking->id)->orderBy('id')->get(['id','installment_details','amount','due_date'])->toArray()],JSON_THROW_ON_ERROR));
+    }
+    public static function assertNoPaymentActivity(Booking $booking): void
+    {
+        if(\App\Models\BookingVoucher::where('booking_id',$booking->id)->where('voucher_series','PPR')->exists()
+            ||\App\Models\CustomerLedger::where('project_id',$booking->project_id)->where('plot_id',$booking->plot_id)->where('transaction_type','PPR')->exists())
+            throw new \DomainException('SCHEDULE_PAYMENT_ACTIVITY');
+    }
+    public function replace(Booking $booking,array $input,string $expectedVersion,?int $actor,string $reason): void
+    {
+        if(DB::transactionLevel()<1)throw new \LogicException('Schedule requires booking transaction.');
+        if($booking->status!=='active'||(string)$booking->cancel_status!=='0')throw new \DomainException('BOOKING_NOT_ACTIVE');
+        self::assertNoPaymentActivity($booking);
+        if(!hash_equals(self::version($booking),$expectedVersion))throw new \DomainException('STALE_BOOKING');
+        if(trim($reason)==='')throw new \DomainException('AMENDMENT_REASON_REQUIRED');
+        self::reconcile($input,(string)$booking->total_price);
+        $before=BookingDetail::where('booking_id',$booking->id)->lockForUpdate()->get()->toArray();
+        $oldPlan=$booking->agreement_details['payment_plan']??null;
+        BookingDetail::where('booking_id',$booking->id)->delete();
+        $this->create($booking,$input);
+        \App\Models\BookingEditAudit::create([
+            'booking_id'=>$booking->id,'project_id'=>$booking->project_id,'user_id'=>$actor,
+            'operation'=>'payment_schedule_amendment','reason'=>$reason,
+            'old_values'=>['payment_plan'=>$oldPlan,'rows'=>$before],
+            'new_values'=>['payment_plan'=>$booking->agreement_details['payment_plan'],'rows'=>BookingDetail::where('booking_id',$booking->id)->get()->toArray()],
+            'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00'
+        ]);
+    }
     public function create(Booking $booking,array $input): void
     {
         if(DB::transactionLevel()<1)throw new \LogicException('Schedule must be saved inside the booking transaction.');

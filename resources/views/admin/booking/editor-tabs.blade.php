@@ -10,7 +10,7 @@
 .bm-booking-tab-content .ts-wrapper .ts-control{min-height:36px;border:1px solid #c3d5eb;border-radius:5px}
 </style>
 <ul class="nav nav-tabs bm-booking-tabs" role="tablist">
-@foreach(['buyer'=>['Buyer Details','bm-booking-buyer'],'property'=>['Property Details','bm-booking-property'],'price'=>['Sale Pricing','bm-booking-price'], ...(!isset($booking)?['schedule'=>['Payment Schedule','bm-booking-schedule']]:[]),'dealers'=>['Dealer Agreements','bm-booking-dealers-pane'],'office'=>['Office Details','bm-booking-office'],'declaration'=>['Declaration & Witnesses','bm-booking-declaration']] as $key=>$tab)
+@foreach(['buyer'=>['Buyer Details','bm-booking-buyer'],'property'=>['Property Details','bm-booking-property'],'price'=>['Sale Pricing','bm-booking-price'], 'schedule'=>['Payment Schedule','bm-booking-schedule'],'dealers'=>['Dealer Agreements','bm-booking-dealers-pane'],'office'=>['Office Details','bm-booking-office'],'declaration'=>['Declaration & Witnesses','bm-booking-declaration']] as $key=>$tab)
 <li class="nav-item"><a class="nav-link {{ $loop->first?'active':'' }}" id="bm-tab-{{ $key }}" data-toggle="tab" href="#{{ $tab[1] }}" role="tab" aria-controls="{{ $tab[1] }}" aria-selected="{{ $loop->first?'true':'false' }}">{{ $tab[0] }}</a></li>
 @endforeach
 </ul>

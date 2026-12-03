@@ -10,7 +10,7 @@ $(function(){
     }
     function fmt(n){return (n/100).toFixed(2);}
     function sum(kind){let n=0;$('#bm-plan-'+kind+' [data-amount]').each(function(){n+=cents($(this).val());});return n;}
-    function sale(){return cents($('#total_price').val());}
+    function sale(){return cents($('#total_price,#grand_total').first().val());}
     function refresh(){
         const total=cents($('#bm-plan-advance').val())+sum('regular')+sum('additional'),difference=sale()-total;
         $('#bm-plan-sale').text(fmt(sale()));$('#bm-plan-total').text(fmt(total));
@@ -52,5 +52,10 @@ $(function(){
     $pane.on('input change','input,select',refresh);
     $(document).on('bm:booking-price-updated',refresh);
     $('#bm-tab-schedule').on('shown.bs.tab',refresh);
+    const $amend=$('#bm-schedule-amendment');
+    if($amend.length){
+        const sync=function(){const enabled=$('#bm-replace-schedule').is(':checked');$amend.prop('hidden',!enabled).find(':input').prop('disabled',!enabled);};
+        $('#bm-replace-schedule').on('change',sync);sync();
+    }
     refresh();
 });
