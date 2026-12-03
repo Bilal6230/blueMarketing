@@ -98,6 +98,30 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertSame(0, bccomp((string) $rows->sum('amount'), '5000000.00', 2));
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('schedulePaymentActivityProvider')]
+    public function test_schedule_payment_activity_blocks_replacement(string $source): void
+    {
+        $id=DB::table('booking_details')->insertGetId(['booking_id'=>$this->booking->id,'installment_details'=>'Existing','amount'=>100,'due_date'=>'2026-10-01']);
+        if($source==='voucher'){
+            DB::table('booking_vouchers')->insert(['booking_id'=>$this->booking->id,'voucher_series'=>'PPR']);
+        }else{
+            DB::table('customer_ledger')->insert(['customer_id'=>20,'project_id'=>10,'plot_id'=>30,'date'=>'2026-10-01','transaction_type'=>'PPR','amount_in'=>100,'amount_out'=>0,'description'=>'Receipt','is_active'=>1,'is_approve'=>1]);
+        }
+        try{
+            $this->callSchedule('5000000.00');
+            $this->fail('Expected payment activity rejection.');
+        }catch(ValidationException $exception){
+            $this->assertStringContainsString('Existing payment activity protects this schedule',$exception->getMessage());
+        }
+        $this->assertSame([$id],DB::table('booking_details')->pluck('id')->all());
+        $this->assertSame(['Existing'],DB::table('booking_details')->pluck('installment_details')->all());
+    }
+
+    public static function schedulePaymentActivityProvider(): array
+    {
+        return ['linked receipt voucher'=>['voucher'],'legacy customer ledger receipt'=>['ledger']];
+    }
+
     public function test_valid_file_transfer_executes_voucher_path_and_preserves_booking_identity(): void
     {
         $payload = $this->trueTransferPayload();
@@ -245,6 +269,9 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         Schema::create('leads', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name')->nullable();$t->string('nic_number')->nullable();$t->string('phone_number')->nullable();});
         Schema::create('plots', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->string('name');$t->integer('sold');$t->timestamps();});
         Schema::create('bookings', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->integer('customer_id');$t->integer('plot_id');$t->integer('plot_type');$t->string('plot_size');$t->decimal('plot_rate',10,2);$t->integer('is_corner');$t->integer('is_park');$t->decimal('park_facing',10,2);$t->decimal('carner_price',10,2);$t->decimal('dicount_value',10,2);$t->decimal('total_price',10,2);$t->integer('broker_id')->nullable();$t->dateTime('booking_date');$t->string('status');$t->integer('user_id');$t->string('cancel_status');$t->timestamps();$t->softDeletes();});
+        Schema::create('booking_vouchers', function (Blueprint $t) {
+            $t->id();$t->integer('booking_id');$t->string('voucher_series');$t->timestamps();
+        });
         Schema::create('booking_details', function (Blueprint $t) {$t->id();$t->integer('booking_id');$t->string('installment_details');$t->decimal('amount',10,2);$t->date('due_date');$t->timestamps();$t->softDeletes();});
         Schema::create('head_accountings', function (Blueprint $t) {$t->id();$t->string('name');$t->integer('is_active');$t->integer('acct_type');$t->integer('create_by')->nullable();$t->timestamps();});
         Schema::create('subhead_accountings', function (Blueprint $t) {$t->id();$t->string('name');$t->boolean('is_active');$t->timestamps();});
