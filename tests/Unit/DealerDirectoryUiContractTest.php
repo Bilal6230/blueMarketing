@@ -46,4 +46,16 @@ final class DealerDirectoryUiContractTest extends TestCase
         self::assertStringContainsString('max-width:1140px!important',$view);
         self::assertStringContainsString('max-height:none;overflow:auto',$view);
     }
+    public function test_history_modal_and_exact_dealer_status_filter(): void
+    {
+        $root=__DIR__.'/../..';
+        $view=file_get_contents($root.'/resources/views/admin/dealers/index.blade.php');
+        $controller=file_get_contents($root.'/app/Http/Controllers/DealerController.php');
+        $js=file_get_contents($root.'/public/js/modern-account-directory.js');
+        self::assertStringContainsString('id="dealer-history-modal"',$view);
+        self::assertStringContainsString('dealer-history-retry',$view);
+        self::assertStringContainsString("request->ajax()?'admin.dealers.history-content'",$controller);
+        self::assertStringContainsString('return value===wanted;',$js);
+        self::assertStringContainsString("kind==='dealer'",$js);
+    }
 }

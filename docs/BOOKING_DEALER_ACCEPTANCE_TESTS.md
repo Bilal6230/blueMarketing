@@ -47,3 +47,6 @@ Supersedes liability-only existing selection: link an unused active ordinary joi
 
 ### Wide dealer editor gate
 Open Add and Edit at normal desktop viewport: three fields per row where applicable, no unnecessary vertical scroll, visible footer and usable searchable controls. Verify smaller viewport and validation overflow remain scrollable; no change to save/linking rules.
+
+### Final targeted browser retest
+Dealer Definition > Action (+) > History opens a large modal without navigation. Check balances, ledger and audit, pagination if multiple pages, Close and opening another dealer. Status heading > Active displays active only; Inactive displays inactive only; All/Reset displays both. Other browser checks owner-confirmed PASS; no need to repeat unless a regression appears.

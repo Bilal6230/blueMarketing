@@ -57,3 +57,6 @@ New-account browser creation confirmed by screenshot (DLR-0000001). Existing mod
 
 ### Dealer editor layout follow-up
 Single-field dropdown appearance confirmed by owner screenshot; widened shared Add/Edit editor to 1140px and compact three-column desktop layout. Small screen/validation overflow remains scrollable. Local UI test and browser acceptance pending.
+
+### Phase 01 owner browser results
+Owner confirms all other browser checks passed, including create/edit/linking/validation/attachments/permissions/project isolation and inactive filter; history data visible and attachments downloaded in screenshots. History presentation and Active filter remain two targeted retests. Source fixes committed: large AJAX history modal and exact dealer status matching. Phase 01 final acceptance pending those retests and latest automated evidence. Phase 02 not started.

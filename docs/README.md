@@ -2694,3 +2694,6 @@ Owner screenshot confirms Test Dealer A registered. Owner clarified existing-acc
 
 ## Dealer editor layout — 2026-12-03
 Owner screenshot confirms single-field searchable controls; requested wider Add/Edit modal with three fields per desktop row. Shared editor now uses 1140px maximum width, compact responsive 3/2/1-column grid and viewport-bounded body with scrolling only when needed. No backend/schema changes. Browser verification pending.
+
+## Dealer browser acceptance repair — 2026-12-03
+Owner confirms remaining Phase 01 browser tests passed except history presentation and Active filter matching both statuses. History moved to large AJAX modal, shared styled tables, body-cell loader, in-modal pagination and retry; direct history URL retained as fallback, permission and project scope unchanged. Dealer status filter now exact categorical matching; other directory kinds unchanged. No schema/financial change. Final targeted browser retest and automated gate pending before Phase 02.

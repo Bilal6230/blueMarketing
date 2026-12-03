@@ -69,7 +69,10 @@ $(function(){
  function visibleRows(){
    var list=rows.filter(function(row){
      return Object.keys(filters).every(function(key){
-       return cellValue(row,Number(key)).toLowerCase().indexOf(filters[key].toLowerCase())>=0;
+       var value=cellValue(row,Number(key)).toLowerCase(), wanted=filters[key].toLowerCase();
+       // Status options are categorical; Active must never match Inactive.
+       if(kind==='dealer' && /^status$/i.test($.trim($table.find('thead th').eq(Number(key)).text())))return value===wanted;
+       return value.indexOf(wanted)>=0;
      })&&Object.keys(dateRanges).every(function(key){
        var range=dateRanges[key],value=cellValue(row,Number(key)).slice(0,10);
        return (!range.from&&!range.to)||(value!==''&&(!range.from||value>=range.from)&&(!range.to||value<=range.to));

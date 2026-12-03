@@ -32,6 +32,15 @@
     .bm-dealer-directory .bm-dealer-editor .modal-dialog{width:calc(100% - 16px)!important;margin:8px auto!important;min-height:calc(100% - 16px)}
     .bm-dealer-directory .bm-dealer-editor .modal-content,.bm-dealer-directory .bm-dealer-editor .dealer-form{max-height:calc(100dvh - 20px)}
 }
+.bm-dealer-directory #dealer-history-modal .modal-dialog{width:min(1280px,calc(100% - 32px))!important;max-width:1280px!important;margin:16px auto!important;min-height:calc(100% - 32px)}
+.bm-dealer-directory #dealer-history-modal .modal-content{height:min(760px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);display:flex;flex-direction:column}
+.bm-dealer-directory #dealer-history-modal .modal-body{flex:1 1 auto;min-height:0;overflow:auto;padding:14px 18px}
+.bm-dealer-directory #dealer-history-modal .modal-header,.bm-dealer-directory #dealer-history-modal .modal-footer{flex:0 0 auto}
+.bm-dealer-directory #dealer-history-modal .bm-history-heading h5{font-size:17px;font-weight:750;color:#173a75}
+.bm-dealer-directory #dealer-history-modal .bm-history-card{margin-top:12px;border-top:3px solid #2563eb!important}
+.bm-dealer-directory #dealer-history-modal .bm-history-table{max-height:32vh;overflow:auto}
+.bm-dealer-directory #dealer-history-modal .bm-history-table th{position:sticky;top:0;z-index:1}
+.bm-dealer-directory #dealer-history-modal .bm-history-card .card-body{font-size:14px}
 </style>
 @endpush
 @section('content')
@@ -51,7 +60,7 @@
 @foreach($dealers as $dealer)<tr><td>{{ $dealer->code }}</td><td>{{ $dealer->name }}<small class="d-block text-muted">{{ $dealer->agency_name }}</small></td><td>{{ $dealer->phone }}</td><td>{{ $dealer->account?->subheadAccounting?->name ?? 'Unavailable' }}</td><td>{{ $dealer->lead?->first_name }} {{ $dealer->lead?->last_name }} (#{{ $dealer->lead_id }})</td>
 <td><span class="badge {{ $dealer->is_active?'badge-success':'badge-secondary' }}">{{ $dealer->is_active?'Active':'Inactive' }}</span></td>
 <td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#dealer-view-{{ $dealer->id }}">View</button>
-@can('read accounting')<a class="btn btn-sm btn-outline-secondary" href="{{ route('dealers.history',$dealer->id) }}">History</a>@endcan
+@can('read accounting')<button type="button" class="btn btn-sm btn-outline-secondary dealer-history" data-url="{{ route('dealers.history',$dealer->id) }}">History</button>@endcan
 @can('update dealer')<button class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#dealer-edit-{{ $dealer->id }}">Edit</button>@endcan
 @can('dealer status')<button type="button" class="btn btn-sm btn-outline-secondary dealer-status" data-url="{{ route('dealers.status',$dealer->id) }}" data-status="{{ $dealer->is_active?0:1 }}">{{ $dealer->is_active?'Deactivate':'Activate' }}</button>@endcan</td></tr>
 @endforeach
@@ -70,14 +79,43 @@
 </dl></div><div class="modal-footer"><button class="btn btn-secondary" data-dismiss="modal">Close</button></div></div></div></div>
 @endforeach
 
-</div></div>
+</div>
+@can('read accounting')
+<div class="modal fade bm-account-finance-modal" id="dealer-history-modal" tabindex="-1" role="dialog" aria-labelledby="dealer-history-title"><div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="dealer-history-title">Dealer History</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div></div></div></div>
+@endcan
+</div>
 @endsection
 @push('script')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=dealer1"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=dealer2"></script>
 <script>
 $(function(){
     var $root=$('.bm-dealer-directory'),url=@json(route('dealers.options'));
     function notify(message,error){if(window.toastr){error?toastr.error(message):toastr.success(message);}}
+    var historyRequest=null,historySequence=0;
+    var $history=$root.find('#dealer-history-modal');
+    function loadHistory(url){
+        var sequence=++historySequence,$body=$history.find('.modal-body');
+        if(historyRequest)historyRequest.abort();
+        $body.empty().attr('aria-busy','true');
+        var $table=$('<table>',{class:'table bm-account-table'}).append($('<thead>').append($('<tr>').append(['Date','Voucher','Description','Debit','Credit'].map(function(label){return $('<th>',{text:label});}))));
+        var $rows=$('<tbody>');
+        for(var i=0;i<6;i++){
+            var $row=$('<tr>',{class:'bm-cell-skeleton-row'});
+            for(var j=0;j<5;j++)$row.append($('<td>').append($('<span>',{class:'bm-cell-skeleton'})));
+            $rows.append($row);
+        }
+        $body.append($table.append($rows));
+        historyRequest=$.ajax({url:url,dataType:'html',headers:{'X-Requested-With':'XMLHttpRequest'}})
+            .done(function(html){if(sequence===historySequence)$body.html(html);})
+            .fail(function(xhr,status){if(status!=='abort'&&sequence===historySequence){$body.empty().append($('<div>',{class:'alert alert-danger',text:'Unable to load dealer history.'}),$('<button>',{type:'button',class:'btn btn-outline-primary btn-sm dealer-history-retry',text:'Retry'}).data('url',url));notify('Unable to load dealer history.',true);}})
+            .always(function(){if(sequence===historySequence){$body.attr('aria-busy','false');historyRequest=null;}});
+    }
+    $root.on('click','.dealer-history',function(){
+        $history.modal('show');loadHistory($(this).attr('data-url'));
+    });
+    $history.on('click','.pagination a',function(e){e.preventDefault();loadHistory($(this).attr('href'));});
+    $history.on('click','.dealer-history-retry',function(){loadHistory($(this).data('url'));});
+    $history.on('hidden.bs.modal',function(){historySequence++;if(historyRequest)historyRequest.abort();historyRequest=null;$(this).find('.modal-body').empty();});
     function init($modal){
         var $form=$modal.find('form.dealer-form');
         if(!$form.length)return;

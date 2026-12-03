@@ -104,7 +104,7 @@ final class DealerController extends Controller
         if($r->expectsJson())return response()->json(['success'=>true,'message'=>'Dealer status updated.']);
         return redirect()->route('dealers.index')->with('success','Dealer status updated.');
     }
-    public function history(int $dealer)
+    public function history(Request $request,int $dealer)
     {
         $project=$this->project();
         $record=Dealer::where('project_id',$project)->with('account.subheadAccounting')->findOrFail($dealer);
@@ -128,7 +128,8 @@ final class DealerController extends Controller
                 ->where('i.record_id',(string)$record->id)->whereIn('a.route_name',['dealers.store','dealers.update','dealers.status'])
                 ->orderByDesc('a.id')->limit(50)->get(['a.created_at','a.route_name','a.actor_id','u.name as actor','i.operation','i.before_values','i.after_values']);
         }
-        return view('admin.dealers.history',compact('record','entries','totals','legacyBookings','audit'));
+        $view=$request->ajax()?'admin.dealers.history-content':'admin.dealers.history';
+        return view($view,compact('record','entries','totals','legacyBookings','audit'));
     }
     public function document(int $dealer,string $field){
         abort_unless(in_array($field,['visiting_card','photograph','agreement'],true),404);
