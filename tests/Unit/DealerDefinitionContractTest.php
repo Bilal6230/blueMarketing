@@ -19,7 +19,9 @@ final class DealerDefinitionContractTest extends TestCase
         self::assertStringContainsString('LIABILITIES & PAYABLES',$service);
         self::assertStringContainsString('Dealers Commissions',$service);
         self::assertStringContainsString("DefaultChartOfAccountsService::defaultCode('category', 'LIABILITIES & PAYABLES')",$service);
-        self::assertStringContainsString("where('t.default_code',",$service);
+        self::assertStringContainsString("where('default_code',",$service);
+        self::assertStringContainsString("whereNull('default_code')",$service);
+        self::assertStringNotContainsString("table('account_types')->insert",$service);
         self::assertStringNotContainsString("where('t.name','LIABILITIES & PAYABLES')",$service);
         self::assertStringNotContainsString("where('name','LIABILITIES & PAYABLES')",$service);
         self::assertStringNotContainsString("table('ledgers')->insert",$service);

@@ -45,3 +45,6 @@ Owner output at 3b44c23a: migration already ran; default chart installed for 7 p
 
 ### Phase 01 browser repair
 Owner terminal: 31/31 (362 assertions), 7 routes, migration and cache/lint PASS; 8-project posting audit clean. Browser screenshot shows clipped header. Reworked Dealer Definition to shared modern account/user directory, AJAX forms and options, and footer-safe layout. Add remains permission-gated; read-only explanation displayed. Browser acceptance still pending.
+
+### Dealer save category repair
+UI visibility accepted by screenshot/checklist. Save dependency patch reuses exact existing global payable category when stable identity absent; no category insert or reactivation. Missing/inactive/ambiguous setup blocks safely. Tests added, local execution pending. Chart replacement remains HOLD.

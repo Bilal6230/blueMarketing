@@ -66,6 +66,26 @@ final class DealerDefinitionIntegrationTest extends TestCase
         self::assertSame(55,(int)DB::table('bookings')->value('broker_id'));
         self::assertSame(0,DB::table('ledgers')->count());
     }
+    public function test_uncoded_exact_global_category_is_reused_and_tagged(): void
+    {
+        DB::table('account_types')->where('id',9)->update(['name'=>'LIABILITIES & PAYABLES','default_code'=>null]);
+        $this->store($this->input());
+        self::assertSame(1,DB::table('account_types')->count());
+        self::assertSame(9,(int)DB::table('project_head_account_types')->value('account_type_id'));
+        self::assertSame(DefaultChartOfAccountsService::defaultCode('category','LIABILITIES & PAYABLES'),DB::table('account_types')->value('default_code'));
+    }
+    public function test_missing_or_inactive_category_never_creates_or_reactivates_types(): void
+    {
+        DB::table('account_types')->where('id',9)->update(['status'=>0]);
+        foreach([false,true] as $missing){
+            if($missing)DB::table('account_types')->delete();
+            try{$this->store($this->input());self::fail('Invalid category accepted');}
+            catch(ValidationException $e){self::assertArrayHasKey('account_mode',$e->errors());}
+            self::assertSame(0,Dealer::count());
+            self::assertSame(0,DB::table('head_accountings')->count());
+            self::assertSame($missing?0:1,DB::table('account_types')->count());
+        }
+    }
     public function test_existing_mapping_is_reused_without_duplicate_accounts(): void
     {
         $account=DB::transaction(fn()=>(new DealerAccountService())->resolve(1,['account_mode'=>'new','name'=>'Existing'],7));

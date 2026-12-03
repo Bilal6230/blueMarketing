@@ -2682,3 +2682,6 @@ Owner requested a hold while separate requirements are implemented. See [NOTICE_
 
 ## Dealer Definition UI repair — 2026-12-03
 Owner reported header/Add hidden behind navbar. Prior gate: 31/31 tests (362 assertions), migration/7 routes/lint/Blade cache PASS; clean posting audit 8 projects. Dealer directory now uses `/admin/user` shared wrapper, CSS, heading filters, exports, speed dial, pagination and cell skeleton; project-scoped rows loaded for shared client directory. CRUD and lookup via jQuery AJAX, multipart FormData, JSON responses, refresh rows and modal markup. No permission bypass, no new migration or finance change. Browser parity and new regression execution pending. Chart replacement and NOTICE_LETTERHEAD remain HOLD.
+
+## Dealer registration category dependency — 2026-12-03
+Owner screenshot confirms modern header and Add modal visible; registration blocked by unresolved active liability category. Stable identity remains primary; exact unclaimed global label may be reused and tagged transactionally, without creating new types, reclassifying accounts or enabling disabled categories. Missing/inactive dependency reported on account mode. Added integration cases; local DB state and browser retry pending. Chart replacement stays HOLD.

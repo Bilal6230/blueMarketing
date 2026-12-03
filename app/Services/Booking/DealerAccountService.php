@@ -10,15 +10,32 @@ final class DealerAccountService
     {
         return DefaultChartOfAccountsService::defaultCode('category', 'LIABILITIES & PAYABLES');
     }
+    // Prefer stable identity, including an intentionally disabled category.
+    // Only an exact, unclaimed global label is a safe legacy fallback.
+    private function liabilityCategory(bool $lock=false)
+    {
+        $query=DB::table('account_types')->whereNull('project_id');
+        $canonical=(clone $query)->where('default_code',$this->liabilityCode());
+        if($lock)$canonical->lockForUpdate();
+        $rows=$canonical->get();
+        if($rows->count()===1)return $rows->first();
+        if($rows->isNotEmpty())return null;
+        $legacy=(clone $query)->whereNull('default_code')
+            ->whereRaw('UPPER(TRIM(name)) = ?', ['LIABILITIES & PAYABLES']);
+        if($lock)$legacy->lockForUpdate();
+        $rows=$legacy->get();
+        return $rows->count()===1?$rows->first():null;
+    }
+
     public function accounts(int $project)
     {
+        $category=$this->liabilityCategory();
         return DB::table('project_head_subheads as p')
             ->join('head_accountings as h','h.id','=','p.head_accounting_id')
             ->join('subhead_accountings as s','s.id','=','p.subhead_accounting_id')
             ->join('project_head_account_types as pt',fn($j)=>$j->on('pt.project_id','=','p.project_id')->on('pt.head_accounting_id','=','h.id'))
             ->join('account_types as t','t.id','=','pt.account_type_id')
-            ->where('p.project_id',$project)->where('t.default_code',$this->liabilityCode())->whereNull('t.project_id')->where('t.status',1)
-            ->where(fn($q)=>$q->whereNull('t.project_id')->orWhere('t.project_id',$project))
+            ->where('p.project_id',$project)->where('t.id',$category?->id??0)->whereNull('t.project_id')->where('t.status',1)
             ->where('h.is_active',1)->where('s.is_active',1)
             ->whereNull('h.deleted_at')->whereNull('s.deleted_at')->whereNull('p.deleted_at')
             ->whereNull('p.plot_id')->whereNull('p.customer_id');
@@ -33,9 +50,13 @@ final class DealerAccountService
             return $id;
         }
         // Category row serializes shared main-head creation across projects.
-        $cats=DB::table('account_types')->whereNull('project_id')->where('default_code',$this->liabilityCode())->where('status',1)->lockForUpdate()->get();
-        if($cats->count()!==1)$this->fail('Install or resolve the active LIABILITIES & PAYABLES category first.');
-        $cat=(int)$cats->first()->id;
+        $category=$this->liabilityCategory(true);
+        if(!$category)throw ValidationException::withMessages(['account_mode'=>'No uniquely identified global LIABILITIES & PAYABLES category exists. Check Definition > Main Accounts > Manage Types. No category was created automatically.']);
+        if((int)$category->status!==1)throw ValidationException::withMessages(['account_mode'=>'The LIABILITIES & PAYABLES category is inactive. An authorized administrator must enable it in Manage Types.']);
+        $cat=(int)$category->id;
+        if($category->default_code===null){
+            DB::table('account_types')->where('id',$cat)->whereNull('default_code')->update(['default_code'=>$this->liabilityCode()]);
+        }
         $heads=DB::table('head_accountings')->where('name','Dealers Commissions')->lockForUpdate()->get();
         if($heads->count()>1)$this->fail('Duplicate dealer main heads require review.');
         $head=$heads->first();

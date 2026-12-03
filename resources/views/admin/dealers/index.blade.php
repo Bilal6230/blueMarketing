@@ -83,7 +83,7 @@ $(function(){
         $form.find('.bm-account-form-error').remove();$form.find('.is-invalid').removeClass('is-invalid');
         $.ajax({url:options.url,type:'POST',data:options.data,processData:options.multipart?false:true,contentType:options.multipart?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}})
         .done(function(r){$form.closest('.modal').modal('hide');notify(r.message||'Saved.',false);$(document).trigger('bm:account-refresh');})
-        .fail(function(xhr){var r=xhr.responseJSON||{};$.each(r.errors||{},function(name,messages){var $field=$form.find('[name]').filter(function(){return $(this).attr('name')===name;}).first();$field.addClass('is-invalid');var $target=$field.next('.ts-wrapper');($target.length?$target:$field).after($('<small>',{class:'bm-account-form-error text-danger d-block',text:messages[0]}));});notify(r.message||'Unable to save dealer.',true);})
+        .fail(function(xhr){var r=xhr.responseJSON||{};$.each(r.errors||{},function(name,messages){var $field=$form.find('[name]').filter(function(){return $(this).attr('name')===name;}).first();$field.addClass('is-invalid');if(!$field.length||$field.prop('disabled'))$field=$form.find('[name=account_mode]').first();var $target=$field.next('.ts-wrapper');($target.length?$target:$field).after($('<small>',{class:'bm-account-form-error text-danger d-block',text:messages[0]}));});notify(r.message||'Unable to save dealer.',true);})
         .always(function(){$button.prop('disabled',false).html(original);});
     }
     $root.on('submit','form.dealer-form',function(e){e.preventDefault();var $form=$(this);submit($form,{button:$form.find('[type=submit]'),url:$form.attr('action'),data:new FormData(this),multipart:true});});
