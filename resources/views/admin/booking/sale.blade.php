@@ -160,90 +160,22 @@
                                 </div><!-- /.card-header -->
                                 <div class="card-body">
 
-                                    <div class="row">
-                                        <div class="col-md-3">
-                                            <div class="form-group">
-                                                <input type="text" class="form-control"
-                                                    id="plot_rate" name="plot_rate" placeholder="Rate / Marla " readonly>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-9">
-                                            <div class="form-group">
-                                                <input type="text" class="form-control" id="sub_total_price"
-                                                    name="sub_total_price" placeholder="Total Price" readonly>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="row">
-                                        <div class="col-md-3">
-                                            <div class="form-group">
-                                                <select class="form-control" id="is_park" name="is_park" required
-                                                    placeholder="Park Facing">
-                                                    <option value="1">Yes</option>
-                                                    <option value="0" selected>No</option>
-                                                </select>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-9">
-                                            <div class="form-group">
-                                                <input type="text" class="form-control" id="park_facing" name="park_facing"
-                                                    placeholder="Park Facing Charges " readonly>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="row">
-                                        <div class="col-md-3">
-                                            <div class="form-group">
-                                                <select class="form-control" id="is_corner" name="is_corner" required
-                                                    placeholder="Corner Facing">
-                                                    <option value="1">Yes</option>
-                                                    <option value="0" selected>No</option>
-                                                </select>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-9">
-                                            <div class="form-group">
-                                                <input type="text" class="form-control" id="carner_price"
-                                                    name="carner_price" placeholder="Carner Charges " readonly>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="row">
-                                        <div class="col-md-12">
-                                            <hr>
-                                        </div>
-
-                                    </div>
-                                    <div class="row">
-                                        <div class="col-md-3">
-                                            <div class="form-group">
-                                                <label for="grand_total">Discount</label>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-9">
-                                            <div class="form-group">
-                                                <input type="text" class="form-control" id="discount_value"
-                                                    name="discount_value" placeholder="Discount Amount (optional)" value="{{ old('discount_value','0') }}">
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="row">
-                                        <div class="col-md-3">
-                                            <div class="form-group">
-                                                <label for="grand_total">Grand Total</label>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-9">
-                                            <div class="form-group">
-                                                <input type="text" class="form-control" id="total_price" name="total_price"
-                                                    placeholder="Grand Total" readonly>
-                                            </div>
-                                        </div>
-                                    </div>
-
+<div class="row">
+<div class="col-md-4 form-group"><label>Rate per Unit</label><input class="form-control" id="plot_rate" name="plot_rate" readonly></div>
+<div class="col-md-4 form-group"><label>Base Plot Value</label><input class="form-control" id="sub_total_price" name="sub_total_price" readonly></div>
+<div class="col-md-4 form-group"><label>Corner Plot</label><select class="form-control" id="is_corner" name="is_corner"><option value="0">No</option><option value="1">Yes</option></select></div>
+<div class="col-md-4 form-group"><label>Corner Charges</label><input class="form-control" id="carner_price" name="carner_price" readonly></div>
+<div class="col-md-4 form-group"><label>Park Facing</label><select class="form-control" id="is_park" name="is_park"><option value="0">No</option><option value="1">Yes</option></select></div>
+<div class="col-md-4 form-group"><label>Park Facing Charges</label><input class="form-control" id="park_facing" name="park_facing" readonly></div>
+<div class="col-md-4 form-group"><label>Total Before Discount</label><input class="form-control" id="bm-price-gross" readonly></div>
+<div class="col-md-4 form-group"><label>Discount Type</label><select class="form-control" id="bm-discount-type" name="discount_type" @disabled(!auth()->user()->can('update booking price'))><option value="fixed">Fixed Amount</option><option value="percentage">Percentage</option></select></div>
+<div class="col-md-4 form-group"><label>Discount Percentage</label><input type="number" class="form-control" id="bm-discount-percent" name="discount_percentage" min="0" max="100" step=".0001" disabled></div>
+<div class="col-md-4 form-group"><label>Discount Amount</label><input class="form-control" id="discount_value" name="discount_value" value="0" @readonly(!auth()->user()->can('update booking price'))></div>
+<div class="col-md-4 form-group"><label>Discount Reason</label><input class="form-control" id="bm-discount-reason" name="discount_reason" maxlength="1000" @disabled(!auth()->user()->can('update booking price'))></div>
+<div class="col-md-4 form-group"><label>Approved By (signed-in authorized user)</label><input class="form-control" value="{{ auth()->user()->can('update booking price') ? auth()->user()->name : 'Not authorized' }}" readonly></div>
+<div class="col-md-4 form-group"><label>Effective Rate per Unit</label><input class="form-control" id="bm-effective-rate" readonly></div>
+<div class="col-md-8 form-group"><label>Final Sale Value After Discount</label><input class="form-control font-weight-bold" id="total_price" name="total_price" readonly></div>
+</div>
                                 </div><!-- /.card-body -->
                             </div><!-- /.card -->
                         </div><!-- /.col --></div></div>
@@ -436,7 +368,17 @@
                 var carnerPrice = parseFloat($('#carner_price').val().replace(/,/g, '')) || 0;
                 var discount_value = parseFloat($('#discount_value').val().replace(/,/g, '')) || 0;
 
-                var grandTotal = (subTotalPrice + parkFacing + carnerPrice) - discount_value;
+                const gross=subTotalPrice+parkFacing+carnerPrice;
+                const percentage=$('#bm-discount-type').val()==='percentage';
+                const authorized=@json(auth()->user()->can('update booking price'));
+                $('#bm-discount-percent').prop('disabled',!percentage||!authorized);
+                $('#discount_value').prop('readonly',percentage||!authorized);
+                if(percentage){discount_value=Math.round((gross*(Number($('#bm-discount-percent').val())||0)/100+Number.EPSILON)*100)/100;$('#discount_value').val(discount_value.toFixed(2));}
+                $('#bm-price-gross').val(gross.toFixed(2));
+                $('#bm-discount-reason').prop('required',discount_value>0&&authorized);
+                var grandTotal = gross - discount_value;
+                const size=Number($('#plot_size').val())||0;
+                $('#bm-effective-rate').val(size>0?(grandTotal/size).toFixed(2):'');
                 var formattedGrandTotal = grandTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
                 $('#total_price').val(formattedGrandTotal);
                 updateDealerAmounts();
@@ -462,6 +404,7 @@
                 }
             });
             $('#park_facing,#carner_price,#discount_value').on('input change',updateGrandTotal);
+            $('#bm-discount-type,#bm-discount-percent').on('input change',updateGrandTotal);
 
         });
 

@@ -175,6 +175,9 @@ final class BookingAmendmentService
                     : bccomp(str_replace(',', '', (string) $value), (string) $booking->{$field}, 2) !== 0;
                 $pricingChanged = $pricingChanged || $normalized;
             }
+            if ($pricingChanged && isset(($booking->agreement_details??[])['pricing_discount'])) {
+                throw new DomainException('INTEGRATED_PRICE_AMENDMENT_REQUIRED');
+            }
             if ($pricingChanged && !$mayPrice) {
                 throw new DomainException('PRICING_PERMISSION_REQUIRED');
             }

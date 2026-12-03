@@ -84,7 +84,7 @@ final class BookingAgreementFields
         $details=$oldDetails;
         if(array_key_exists('agreement',$data)&&$data['agreement']!==null){
             abort_unless($actor->can('update booking agreement'),403);
-            $details=$data['agreement'];
+            $details=array_replace($oldDetails??[],$data['agreement']);
             if(!empty($details['received_by']))$this->employee((int)$details['received_by'],(int)$booking->project_id);
             $rep=array_filter(array_intersect_key($details,array_flip(['representative_name','representative_father','representative_cnic','representative_mobile','representative_address'])));
             if($rep&&empty($details['representative_name']))throw ValidationException::withMessages(['agreement.representative_name'=>'Enter the representative name.']);

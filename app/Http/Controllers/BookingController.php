@@ -457,8 +457,16 @@ class BookingController extends Controller
                 (bool) $request->input('is_corner'),
                 (string) ($request->input('park_facing') ?? '0'),
                 (string) ($request->input('carner_price') ?? '0'),
-                (string) ($request->input('discount_value') ?? '0')
+                '0'
             );
+            $discount=\App\Services\Booking\BookingDiscount::resolve($request->all(),$pricing['total_price'],$request->user());
+            try {
+                $exact=app(\App\Services\Booking\BookingPriceCalculator::class)->calculate((string)$plot->size,$effectivePlotRate,(bool)$request->input('is_park'),$pricing['park_facing'],(bool)$request->input('is_corner'),$pricing['carner_price'],$discount['amount']);
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['plot_rate'=>$e->getMessage()]);
+            }
+            $pricing['discount_value']=$discount['amount'];
+            $pricing['total_price']=bcsub($pricing['total_price'],$discount['amount'],2);
 
             // This route is create-only. Posted bookings are amended through
             // the dedicated guarded workflow, never overwritten here.
@@ -489,6 +497,13 @@ class BookingController extends Controller
                 $request->validate(['payment_schedule'=>'required|array']);
                 app(\App\Services\Booking\IntegratedPaymentSchedule::class)->create($booking,$request->input('payment_schedule'));
             }
+
+            $metadata=$booking->agreement_details??[];
+            $metadata['pricing_discount']=$discount;
+            $metadata['pricing_discount']['gross']=bcadd((string)$booking->total_price,(string)$booking->dicount_value,2);
+            $metadata['pricing_discount']['effective_rate']=bcdiv(bcadd(bcdiv((string)$booking->total_price,(string)$plot->size,4),'0.005',4),'1',2);
+            $booking->agreement_details=$metadata;
+            $booking->save();
 
             // Update the plot status
             Plot::whereKey($plot->id)->where('project_id', $projectId)->update(['sold' => 1]);
