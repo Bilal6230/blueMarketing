@@ -204,9 +204,9 @@ final class BankVoucherAllocationReleaseTest extends TestCase
         DB::table('ledgers')->where('customer_ledger_id',28)->delete();
         DB::table('ledgers')->insert([
             ['customer_ledger_id'=>28,'project_head_subheads_id'=>3,
-                'type'=>'BOR','is_active'=>1,'amount_in'=>0,'amount_out'=>425],
-            ['customer_ledger_id'=>28,'project_head_subheads_id'=>4,
                 'type'=>'BOR','is_active'=>1,'amount_in'=>425,'amount_out'=>0],
+            ['customer_ledger_id'=>28,'project_head_subheads_id'=>4,
+                'type'=>'BOR','is_active'=>1,'amount_in'=>0,'amount_out'=>425],
         ]);
         $release=app(BankVoucherAllocationRelease::class)
             ->release(1,28,42,'Verified balanced bank receipt replaced');
@@ -217,6 +217,27 @@ final class BankVoucherAllocationReleaseTest extends TestCase
             ->where('customer_ledger_id',28)->where('is_active',1)->count());
         $this->assertSame(1,DB::table('finance_bank_voucher_allocation_releases')
             ->where('voucher_type','BOR')->count());
+    }
+
+    public function test_new_balanced_bop_releases_both_bank_and_party_legs(): void
+    {
+        $this->source(29,'BOP','cheque','posted',190.00,190.00);
+        DB::table('finance_bank_voucher_allocations')->where('voucher_id',29)
+            ->update(['bank_account_id'=>1]);
+        DB::table('ledgers')->where('customer_ledger_id',29)->delete();
+        DB::table('ledgers')->insert([
+            ['customer_ledger_id'=>29,'project_head_subheads_id'=>3,
+                'type'=>'BOP','is_active'=>1,'amount_in'=>0,'amount_out'=>190],
+            ['customer_ledger_id'=>29,'project_head_subheads_id'=>4,
+                'type'=>'BOP','is_active'=>1,'amount_in'=>190,'amount_out'=>0],
+        ]);
+        $release=app(BankVoucherAllocationRelease::class)
+            ->release(1,29,42,'Verified balanced bank payment replaced');
+        $this->assertSame('posted_void_release',$release['action']);
+        $this->assertSame(2,DB::table('ledgers')
+            ->where('customer_ledger_id',29)->where('is_active',0)->count());
+        $this->assertSame(1,DB::table('finance_bank_voucher_allocation_releases')
+            ->where('voucher_type','BOP')->count());
     }
 
     public function test_balanced_bop_rejects_wrong_bank_leg_direction_without_releasing(): void
