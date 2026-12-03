@@ -52,6 +52,7 @@ final class RolePermissionCatalog
         if (in_array($name,['read employee task','create employee task','update employee task','delete employee task'],true)) {
             return 'employee-tasks';
         }
+        if (in_array($name,['dealer status','dealer link'],true)) return 'dealer';
         if ($name === 'read activity audit') return 'activity-audit';
         if ($name === 'filemanager') return 'filemanager';
         if ($name === 'send sms') return 'sms';
@@ -121,6 +122,7 @@ final class RolePermissionCatalog
             'sector' => 'Sectors',
             'lead' => 'Leads / CRM',
             'booking' => 'Bookings / Plot Sales',
+            'dealer' => 'Dealer Definition',
             'labour' => 'Labour Master',
             'attendance' => 'Attendance',
             'payroll' => 'Payroll',

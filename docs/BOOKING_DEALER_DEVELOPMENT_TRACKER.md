@@ -11,9 +11,13 @@ Baseline source: 98b6509537eef2a7c136f3e116deeb25011af9d2.
 - [x] P00-07 Historical compatibility and migration rehearsal plan.
 - [x] P00-08 Proposed permission mapping and web/API bypass review.
 - [x] P00-09 Architecture, database, tracker and acceptance documents.
-- [ ] P00-10 Owner baseline: 140 passed, 14 failed (154 tests across 15 suites); all listed migrations Ran; read-only posting audit clean across 8 projects. Repair retest pending.
+- [x] P00-10 Owner baseline: 140 passed, 14 failed (154 tests across 15 suites); all listed migrations Ran; read-only posting audit clean across 8 projects. Repair retest at 4df9bfe8: 48/48 passed, 154 targeted baseline tests passed across runs; 8-project audit clean.
   - Repair batch: 4-decimal plot size expectations; current schema repair command and SQLite refusal test; realistic SV foreign keys and same-ID explicit price amendment assertions; file transfer active account and detail FK fixture; CV attribution fixture and actual approved correction ledger link/attribution fix. Runtime confirmation required. No application migrations or NOTICE_LETTERHEAD changes.
-## Phases 01–11 (all pending)
+## Phase 01 batch A — implemented, validation pending
+- Dealer master, registration fields, directory, add/edit/view modals, search/status, private uploads, project-specific CRM and permanent liability account linkage, duplicate guards and permissions implemented.
+- Legacy broker untouched. Project-scoped identity selected; no automatic legacy mapping, no commission posting. Account and CRM link retained on edit.
+- P00-05 historical receipt attribution remains open for eligibility work. Phase 01 remaining: searchable selectors, audit/history integration, local migration and automated/browser acceptance.
+## Phases 01–11
 | Phase | Batches / scope |
 |---|---|
 | 01 Dealer Definition | master CRUD, ID, identity/contact/NTN/docs, existing/new payable ledger, CRM, active/inactive, legacy broker mapping, permissions |

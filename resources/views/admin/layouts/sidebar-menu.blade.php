@@ -7,10 +7,10 @@
 <li class="nav-item"><a href="{{ route('dashboard') }}" class="nav-link {{ request()->routeIs('dashboard')?'active':'' }}"><i class="nav-icon fas fa-home"></i><p>Dashboard</p></a></li>
 
 <li class="nav-header">MAIN MENU</li>
-@if(auth()->user()->canAny(['read setting','read project','read accounting','read plot','read sector','read area','read labour','read employee','read user','create employee task','update employee task'])
+@if(auth()->user()->canAny(['read dealer','read setting','read project','read accounting','read plot','read sector','read area','read labour','read employee','read user','create employee task','update employee task'])
     || \App\Support\Stock\StockAbility::allows(auth()->user(),'items','view')
     || \App\Support\Stock\StockAbility::allows(auth()->user(),'parties','view'))
-<li class="nav-item {{ $tree(['setting.*','finance.voucher-settings.*','project.index','project.zone.*','project.plot.index','area.*','accounting.*','staff.*','employee-definitions.*','employee-task-recurrences.*'])?'menu-open':'' }}">
+<li class="nav-item {{ $tree(['setting.*','finance.voucher-settings.*','project.index','project.zone.*','project.plot.index','area.*','accounting.*','staff.*','employee-definitions.*','employee-task-recurrences.*','dealers.*'])?'menu-open':'' }}">
 <a href="#" class="nav-link"><i class="nav-icon fas fa-book"></i><p>Definitions &amp; Settings<i class="right fas fa-angle-left"></i></p></a>
 <ul class="nav nav-treeview">
   @canany(['read project','read sector','read area','read setting'])
@@ -20,8 +20,11 @@
   @can('read area')<li class="nav-item"><a href="{{ route('area.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Areas</p></a></li>@endcan
   @can('read setting')<li class="nav-item"><a href="{{ route('setting.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>System Settings</p></a></li>@endcan
   @endcanany
-  @can('read plot')
+  @canany(['read plot','read dealer'])
   <li class="nav-header bm-definition-heading">PLOTS &amp; INVENTORY</li>
+  @endcanany
+  @can('read dealer')<li class="nav-item"><a href="{{ route('dealers.index') }}" class="nav-link {{ request()->routeIs('dealers.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Dealer Definition</p></a></li>@endcan
+  @can('read plot')
   <li class="nav-item"><a href="{{ route('project.plot.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Add Plots</p></a></li>
   @endcan
   @canany(['read accounting','read setting'])

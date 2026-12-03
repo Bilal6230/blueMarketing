@@ -613,6 +613,13 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::put('labours/{labour}', [LabourController::class,'update'])->middleware('permission:update labour')->name('labours.update');
     Route::patch('labours/{labour}', [LabourController::class,'update'])->middleware('permission:update labour');
     Route::delete('labours/{labour}', [LabourController::class,'destroy'])->middleware('permission:delete labour')->name('labours.destroy');
+    Route::prefix('dealers')->controller(\App\Http\Controllers\DealerController::class)->group(function(){
+        Route::get('/', 'index')->middleware('permission:read dealer')->name('dealers.index');
+        Route::post('/', 'store')->middleware(['permission:read dealer','permission:create dealer','permission:dealer link'])->name('dealers.store');
+        Route::put('/{dealer}', 'update')->whereNumber('dealer')->middleware(['permission:read dealer','permission:update dealer'])->name('dealers.update');
+        Route::patch('/{dealer}/status', 'status')->whereNumber('dealer')->middleware(['permission:read dealer','permission:dealer status'])->name('dealers.status');
+        Route::get('/{dealer}/document/{field}', 'document')->whereNumber('dealer')->middleware('permission:read dealer')->name('dealers.document');
+    });
     Route::get('/contractors', [App\Http\Controllers\ContractorController::class, 'index'])->middleware(['permission:read labour'])->name('contractors.index');
     Route::post('/contractors', [App\Http\Controllers\ContractorController::class, 'store'])->middleware(['permission:create labour'])->name('contractors.store');
     Route::put('/contractors/{contractor}', [App\Http\Controllers\ContractorController::class, 'update'])->middleware(['permission:update labour'])->whereNumber('contractor')->name('contractors.update');
