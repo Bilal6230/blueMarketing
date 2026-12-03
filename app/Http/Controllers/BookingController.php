@@ -485,6 +485,11 @@ class BookingController extends Controller
 
             app(\App\Services\Booking\BookingAgreementFields::class)->capture($booking,$customer,$request->all(),$request->user(),true);
 
+            if($request->has('payment_schedule')){
+                $request->validate(['payment_schedule'=>'required|array']);
+                app(\App\Services\Booking\IntegratedPaymentSchedule::class)->create($booking,$request->input('payment_schedule'));
+            }
+
             // Update the plot status
             Plot::whereKey($plot->id)->where('project_id', $projectId)->update(['sold' => 1]);
 

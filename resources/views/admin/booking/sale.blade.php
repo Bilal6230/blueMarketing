@@ -247,6 +247,7 @@
                                 </div><!-- /.card-body -->
                             </div><!-- /.card -->
                         </div><!-- /.col --></div></div>
+@include('admin.booking.payment-plan')
 @include('admin.booking.agreement-fields')
 </div>
 <div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">Submit</button></div>
@@ -257,6 +258,7 @@
 @endsection
 
 @section('js')
+<script src="{{ asset('js/booking-payment-plan.js') }}?v=1"></script>
 <script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
     <script>
         $(document).ready(function () {
@@ -438,6 +440,7 @@
                 var formattedGrandTotal = grandTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
                 $('#total_price').val(formattedGrandTotal);
                 updateDealerAmounts();
+                $(document).trigger('bm:booking-price-updated');
             }
             // A blank Discount must never be required as a trigger for
             // computing the read-only Grand Total on Booking creation.
