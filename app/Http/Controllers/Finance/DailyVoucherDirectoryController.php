@@ -251,6 +251,7 @@ final class DailyVoucherDirectoryController extends Controller
             if(Schema::hasTable('finance_bank_voucher_allocations') && $sources->isNotEmpty()){
                 $bankAllocations=DB::table('finance_bank_voucher_allocations')
                     ->where('project_id',$projectId)
+                    ->whereIn('voucher_type',['CR','DR','BOR','BOP','PPR'])
                     ->whereIn('voucher_id',$sources->pluck('id'))->get()->keyBy('voucher_id');
             }
             $bankReleases=collect();
@@ -313,6 +314,12 @@ final class DailyVoucherDirectoryController extends Controller
                     ->when((int)$source->is_active===1,
                         fn($q)=>$q->where('linked.is_active',1))
                     ->orderBy('linked.id')->get(['linked.id', 'a.id as account_id', 'h.name as head_name', 's.name as subhead_name', 'linked.amount_in', 'linked.amount_out', 'linked.detail']);
+                // Balanced BOR/BOP use amount_in as debit, amount_out as credit.
+                // Preserve the legacy single-leg display convention.
+                $balancedBank = in_array($displayType, ['BOR','BOP'], true)
+                    && $linkedLines->count() === 2
+                    && !empty($bankAllocations->get($source->id)?->bank_account_id)
+                    && ($bankAllocations->get($source->id)?->voucher_type === $displayType);
                 $ledgerId = $linkedLines->first()->id ?? null;
                 $pending=$pendingEdits->get($source->id);
                 $proposed=$pending ? json_decode((string)$pending->proposed_snapshot,true) : null;
@@ -418,8 +425,11 @@ final class DailyVoucherDirectoryController extends Controller
                         : route('finance.daily-vouchers.source.print', ['customerLedger' => $source->id]),
                     'lines' => $linkedLines->map(fn ($line) => [
                         'account' => trim(($line->head_name ? $line->head_name.' / ' : '').($line->subhead_name ?: 'Account #'.$line->account_id)),
-                        'description' => (string) ($line->detail ?? ''),
-                        'debit' => (float) ($line->amount_out ?? 0), 'credit' => (float) ($line->amount_in ?? 0),
+                        'description' => $balancedBank
+                            ? \App\Services\Finance\VerifiedBankVoucherNarration::compact((string)($source->description ?? $line->detail ?? ''))
+                            : (string) ($line->detail ?? ''),
+                        'debit' => (float) ($balancedBank ? ($line->amount_in ?? 0) : ($line->amount_out ?? 0)),
+                        'credit' => (float) ($balancedBank ? ($line->amount_out ?? 0) : ($line->amount_in ?? 0)),
                     ])->all(),
                 ]);
             }

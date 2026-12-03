@@ -3,7 +3,7 @@
  */
 (function ($) {
     'use strict';
-    var sourcePattern = /\n?\[BANK SOURCE\][\s\S]*?\[\/BANK SOURCE\]|\n?SOURCE (?:Cheque|Online) \| [^\r\n]*/g;
+    var sourcePattern = /\n?\[BANK SOURCE\][\s\S]*?\[\/BANK SOURCE\]|(?:^|\n)\s*(?:SOURCE )?(?:Cheque|Online) \| [^\r\n]*/g;
     function manualNarration(value) {
         return $.trim(String(value || '').replace(sourcePattern, ''));
     }
@@ -11,20 +11,20 @@
         if (!source) return '';
         if (source.method === 'online') {
             return [
-                'SOURCE Online',
-                'Transaction ID / Reference: ' + String(source.reference || ''),
-                'Sending Bank: ' + String(source.sending_bank || ''),
-                'Receiving Bank: ' + String(source.receiving_bank || ''),
-                'Clearing Date: ' + String(source.passing_date || '')
+                'Online',
+                'Trx: ' + String(source.reference || ''),
+                'S Bank: ' + String(source.sending_bank || ''),
+                'R Bank: ' + String(source.receiving_bank || ''),
+                'Date: ' + String(source.passing_date || '')
             ].join(' | ');
         }
         if (source.method === 'cheque') {
             return [
-                'SOURCE Cheque',
+                'Cheque',
                 'Title: ' + String(source.cheque_title || ''),
-                'Cheque Number: ****' + String(source.cheque_last4 || String(source.reference || '').slice(-4)),
-                'Bank Name: ' + String(source.bank || ''),
-                'Clearing Date: ' + String(source.passing_date || '')
+                'Chq: ' + String(source.cheque_last4 || String(source.reference || '').slice(-4)),
+                'Bank: ' + String(source.bank || ''),
+                'Passing Date: ' + String(source.passing_date || '')
             ].join(' | ');
         }
         return '';

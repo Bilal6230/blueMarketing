@@ -94,7 +94,9 @@ final class PassedBankSourcePickerController extends Controller
                 'Cheque voucher claim migration is required.');
             $rows=DB::table('finance_cheque_intakes as c')
                 ->where('c.project_id',$project)->where('c.status','cleared')
-                ->where('c.direction',$direction==='receipt'?'in':'out')
+                ->where('c.direction', !empty($input['voucher_series'])
+                    ? \App\Services\Finance\VerifiedBankInstrument::chequeDirection($input['voucher_series'])
+                    : ($direction==='receipt'?'in':'out'))
                 ->whereRaw("c.amount > COALESCE((SELECT SUM(a.amount) FROM finance_bank_voucher_allocations a WHERE a.project_id = c.project_id AND a.source_method = 'cheque' AND a.source_id = c.id AND NOT EXISTS (SELECT 1 FROM finance_bank_voucher_allocation_releases r WHERE r.allocation_id = a.id)), 0)")
                 ->whereNotExists(function($q)use($project){
                     $q->selectRaw('1')->from('finance_cheque_voucher_claims as claim')
@@ -114,7 +116,7 @@ final class PassedBankSourcePickerController extends Controller
             ])->map(function($c)use($project){
                 $verified=DB::table('finance_cheque_intake_actions')->where('project_id',$project)
                     ->where('cheque_intake_id',$c->id)->where('action','cleared')
-                    ->orderByDesc('id')->first(['action_date','bank_name']);
+                    ->whereNotNull('verification_confirmed_at')->orderByDesc('id')->first(['action_date','bank_name']);
                 return [
                     'id'=>(int)$c->id,'method'=>'cheque','reference'=>(string)$c->cheque_number,
                     'date'=>(string)$c->cheque_date,'passing_date'=>(string)($verified->action_date??''),

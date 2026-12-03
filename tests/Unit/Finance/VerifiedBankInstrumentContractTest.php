@@ -17,6 +17,14 @@ final class VerifiedBankInstrumentContractTest extends TestCase
         }
     }
 
+    public function test_bw_uses_incoming_cheques_without_changing_posting_polarity(): void
+    {
+        self::assertSame('in', VerifiedBankInstrument::chequeDirection('BW'));
+        self::assertSame('payment', VerifiedBankInstrument::direction('BW'));
+        self::assertSame('out', VerifiedBankInstrument::chequeDirection('BOP'));
+        self::assertSame('in', VerifiedBankInstrument::chequeDirection('BOR'));
+    }
+
     public function test_unrecognized_bank_source_series_fails_closed(): void
     {
         $this->expectException(\DomainException::class);

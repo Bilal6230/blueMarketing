@@ -26,6 +26,12 @@ final class VerifiedBankInstrument
             ?? throw new \DomainException('Unsupported verified bank voucher series.');
     }
 
+    /** BW uses incoming cleared cheques; its accounting posting is still a withdrawal. */
+    public static function chequeDirection(string $series): string
+    {
+        return $series === 'BW' || self::direction($series) === 'receipt' ? 'in' : 'out';
+    }
+
     private static function cents(mixed $amount): int
     {
         $value = trim((string) $amount);
@@ -106,7 +112,7 @@ final class VerifiedBankInstrument
                 ->whereNotNull('verification_confirmed_at')
                 ->orderByDesc('id')->first();
             if ($source->status !== 'cleared'
-                || $source->direction !== ($direction === 'receipt' ? 'in' : 'out')
+                || $source->direction !== self::chequeDirection($series)
                 || !$evidence) {
                 throw new \DomainException('Cheque is not cleared for this direction.');
             }

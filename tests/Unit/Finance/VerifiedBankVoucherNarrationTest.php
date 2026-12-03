@@ -13,7 +13,7 @@ final class VerifiedBankVoucherNarrationTest extends TestCase
             'BOR','online',79,'BOR-5','HBL','TX-900','2026-11-10',
             '2026-11-12','R-44','Plot booking payment');
         $this->assertSame(
-            'BOR-5 | Method: Online | Source: Online #79 | Bank: HBL | Txn: TX-900 | Pass: 2026-11-10 | Ref: R-44 | Date: 2026-11-12 | Note: Plot booking payment',
+            "Plot booking payment\nOnline | Trx: TX-900 | R Bank: HBL | Date: 2026-11-10",
             $value);
     }
 
@@ -22,9 +22,7 @@ final class VerifiedBankVoucherNarrationTest extends TestCase
         $value=VerifiedBankVoucherNarration::compose(
             'BOP','cheque',17,'BOP-2','Meezan','8768678','2026-11-11',
             '2026-11-12',null,'Vendor payment');
-        $this->assertStringContainsString('BOP-2 | Method: Cheque | Source: Cheque #17',$value);
-        $this->assertStringContainsString('Chq: 8768678',$value);
-        $this->assertStringContainsString('Note: Vendor payment',$value);
+        $this->assertSame("Vendor payment\nCheque | Chq: 8678 | Bank: Meezan | Passing Date: 2026-11-11",$value);
         $this->assertStringNotContainsString('Ref: ',$value);
     }
 
@@ -33,8 +31,7 @@ final class VerifiedBankVoucherNarrationTest extends TestCase
         foreach (['CR','DR'] as $series) {
             $value=VerifiedBankVoucherNarration::compose(
                 $series,'online',4,$series.'-11',null,'T4',null,'2026-11-12',null,'memo');
-            $this->assertStringContainsString($series.'-11 | Method: Online | Source: Online #4',$value);
-            $this->assertStringContainsString('Note: memo',$value);
+            $this->assertSame("memo\nOnline | Trx: T4",$value);
         }
     }
 
@@ -42,7 +39,7 @@ final class VerifiedBankVoucherNarrationTest extends TestCase
     {
         $value=VerifiedBankVoucherNarration::compose(
             'BOR','online',10,'BOR-10',null,null,null,null,null,null);
-        $this->assertSame('BOR-10 | Method: Online | Source: Online #10',$value);
+        $this->assertSame('Online',$value);
     }
 
     public function test_invalid_source_or_method_is_rejected(): void

@@ -18,7 +18,8 @@ final class VerifiedBankVoucherNarration
         ?string $passingDate,
         ?string $voucherDate,
         ?string $reference,
-        ?string $userNarration
+        ?string $userNarration,
+        ?object $source = null
     ): string {
         if (!in_array($series,['BOR','BOP','CR','DR'],true)
             || !in_array($method,['online','cheque'],true)
@@ -26,23 +27,31 @@ final class VerifiedBankVoucherNarration
             throw new \DomainException('Verified bank narration requires a linked source and voucher identity.');
         }
 
-        $parts = [$displayNumber];
-        $fields = [
-            'Method' => $method==='online' ? 'Online' : 'Cheque',
-            'Source' => ucfirst($method).' #'.$sourceId,
-            'Bank' => $bankName,
-            ($method==='online' ? 'Txn' : 'Chq') => $instrumentNumber,
-            'Pass' => $passingDate,
-            'Ref' => $reference,
-            'Date' => $voucherDate,
-            'Note' => $userNarration,
-        ];
-        foreach ($fields as $key=>$value) {
-            $value=trim((string)$value);
-            if ($value!=='') {
-                $parts[]=$key.': '.$value;
-            }
-        }
-        return implode(' | ',$parts);
+        $manual = self::manual((string)$userNarration);
+        $date = substr((string)$passingDate, 0, 10);
+        $fields = $method === 'online'
+            ? ['Online', 'Trx: '.($source->reference ?? $instrumentNumber),
+                'S Bank: '.($source->sending_bank ?? ''), 'R Bank: '.($source->receiving_bank ?? $bankName), 'Date: '.$date]
+            : ['Cheque', 'Title: '.($source->cheque_title ?? ''), 'Chq: '.substr((string)($source->cheque_number ?? $instrumentNumber), -4),
+                'Bank: '.($source->bank_name ?? $bankName), 'Passing Date: '.$date];
+        // Source identity and full reference remain in structured allocation and cheque history.
+        $block = implode(' | ', array_filter($fields, static fn($field) => !str_ends_with(trim($field), ':')));
+        return $manual === '' ? $block : $manual."\n".$block;
+    }
+
+    public static function manual(string $value): string
+    {
+        return trim((string)preg_replace('/(?:^|\\n)\\s*(?:SOURCE )?(?:Cheque|Online) \\| [^\\r\\n]*/i', '', $value));
+    }
+
+    /** Read-only normalization for old descriptions; never rewrite posted ledger evidence. */
+    public static function compact(string $value): string
+    {
+        $value = preg_replace('/^SOURCE /m', '', $value);
+        return str_replace(
+            ['Transaction ID / Reference:', 'Sending Bank:', 'Receiving Bank:', 'Cheque Number: ****', 'Bank Name:', 'Clearing Date:'],
+            ['Trx:', 'S Bank:', 'R Bank:', 'Chq:', 'Bank:', str_contains($value, 'Cheque |') ? 'Passing Date:' : 'Date:'],
+            $value
+        );
     }
 }

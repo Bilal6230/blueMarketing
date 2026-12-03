@@ -383,8 +383,9 @@ class LedgerController extends Controller
                         (int)$projectHeadSubhead->id
                     );
                 }
+                $verifiedNarrationSource = null;
                 if($linkedVerifiedSource) {
-                    app(\App\Services\Finance\PassedBankVoucherClaim::class)->verify(
+                    $verifiedNarrationSource = app(\App\Services\Finance\PassedBankVoucherClaim::class)->verify(
                         (int)$selectedProjectId,$passedKind,$passedSourceId,
                         $effectiveVoucherType==='CR'?'receipt':'payment',
                         $paymentType,$cleanAmount,(string)$request->input('t_number'),
@@ -647,7 +648,7 @@ class LedgerController extends Controller
                         (string)$request->input('passing_date'),
                         (string)$request->input('date'),
                         (string)$request->input('reference'),
-                        (string)$request->input('detail')
+                        (string)$request->input('detail'), $verifiedNarrationSource
                     )
                     : $this->buildCashVoucherDetail(
                         $effectiveVoucherType,
@@ -659,6 +660,10 @@ class LedgerController extends Controller
                         $bankName,
                         $customerLedger->t_number
                     );
+
+                if ($linkedVerifiedSource) {
+                    $customerLedger->update(['description' => $detail]);
+                }
 
                 $data = Ledger::create([
                     'customer_ledger_id' => $customerLedger->id,

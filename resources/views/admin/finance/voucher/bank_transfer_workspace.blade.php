@@ -130,9 +130,9 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                         </select>
                     </div>
                     <div class="form-group bt-verified-source d-none">
-                        <label>Cleared Withdrawal Cheque <span class="text-danger">*</span></label>
+                        <label>Cleared IN Cheque <span class="text-danger">*</span></label>
                         <div class="input-group">
-                            <input id="btPassedLabel" class="form-control" readonly placeholder="Choose cleared withdrawal cheque">
+                            <input id="btPassedLabel" class="form-control" readonly placeholder="Choose cleared IN cheque">
                             <div class="input-group-append"><button type="button" class="btn btn-outline-primary" id="btOpenPassedPicker">Choose Source</button></div>
                         </div>
                         <small class="text-muted">Amount cannot exceed the available verified cheque balance.</small>
@@ -190,7 +190,7 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
 
 <div class="modal fade" id="btPassedPickerModal" tabindex="-1" role="dialog" aria-label="Verified bank source">
  <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-  <div class="modal-header"><h5 class="modal-title">Select cleared withdrawal cheque</h5>
+  <div class="modal-header"><h5 class="modal-title">Select cleared IN cheque</h5>
    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
   <div class="modal-body">
    <input id="btPassedSearch" class="form-control mb-2" placeholder="Search cheque number or online reference" maxlength="120">
@@ -302,7 +302,7 @@ $(function () {
                 voucher_series:@json($kind === 'deposit' ? 'BD':'BW'),search:$('#btPassedSearch').val()}
         }).done(function(res){
             btPassedRows=res.data||[];$tbody.empty();
-            if(!btPassedRows.length)$tbody.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted',text:'No available cleared withdrawal cheques.'})));
+            if(!btPassedRows.length)$tbody.append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted',text:'No available cleared IN cheques.'})));
             $.each(btPassedRows,function(_,row){
                 var $tr=$('<tr>');
                 $tr.append($('<td>').append($('<input>',{type:'radio',name:'btPassedChoice',value:row.id})));
