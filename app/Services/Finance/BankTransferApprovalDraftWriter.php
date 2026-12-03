@@ -67,7 +67,7 @@ final class BankTransferApprovalDraftWriter
                 if (!(\Illuminate\Support\Facades\Schema::hasTable('project_cash_accounts')
                     && DB::table('project_cash_accounts')->where('project_id', $projectId)
                         ->where('account_mapping_id', $cashId)->where('is_active', 1)
-                        ->whereRaw('LOWER(TRIM(display_title)) = ?', ['cash in hand'])->exists()) || !ProjectHeadSubhead::availableForPosting()
+                        ->exists()) || !ProjectHeadSubhead::availableForPosting()
                     ->where('project_id',$projectId)->whereKey($cashId)->exists()) {
                     throw new \DomainException('BANK_APPROVAL_CASH_ACCOUNT_INVALID');
                 }

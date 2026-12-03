@@ -1213,15 +1213,14 @@ class VoucherController extends Controller
     }
 
     /** Dedicated cash-to-bank deposit/withdrawal entry and register. */
-    private function depositCashProfile(int $projectId)
+    private function depositCashProfiles(int $projectId)
     {
-        if (!Schema::hasTable('project_cash_accounts')) return null;
+        if (!Schema::hasTable('project_cash_accounts')) return collect();
         return DB::table('project_cash_accounts')
             ->where('project_id', $projectId)->where('is_active', 1)
-            ->whereRaw('LOWER(TRIM(display_title)) = ?', ['cash in hand'])
             ->whereIn('account_mapping_id', ProjectHeadSubhead::availableForPosting()
                 ->where('project_id', $projectId)->select('id'))
-            ->orderBy('id')->first();
+            ->orderBy('display_title')->orderBy('id')->get();
     }
 
     public function transferVoucherWorkspace(string $kind)
@@ -1240,9 +1239,10 @@ class VoucherController extends Controller
         $counterAccounts=ProjectHeadSubhead::availableForPosting()
             ->with(['headAccounting:id,name','subheadAccounting:id,name'])
             ->where('project_id',$projectId)->orderBy('id')->get();
-        $depositCash = $kind === 'deposit' ? $this->depositCashProfile($projectId) : null;
+        $depositCashAccounts = $kind === 'deposit' ? $this->depositCashProfiles($projectId) : collect();
+        $depositCash = $depositCashAccounts->first(fn ($cash) => strtolower(trim($cash->display_title)) === 'cash in hand');
         return view('admin.finance.voucher.bank_transfer_workspace',
-            compact('kind','bankAccounts','cashAccounts','counterAccounts','depositCash'));
+            compact('kind','bankAccounts','cashAccounts','counterAccounts','depositCash','depositCashAccounts'));
     }
 
     /** Read-only fresh preview for Plot Receipt and Plot Purchase modals. */
@@ -1828,15 +1828,15 @@ class VoucherController extends Controller
         $projectId = (int) getSelectedTown();
         \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
         if ($kind === 'deposit') {
-            $cash = $this->depositCashProfile($projectId);
-            abort_unless($cash, 422, 'Configure an active Cash In Hand account in project Settings.');
-            abort_unless((int)$request->input('payment_type', 1) === 1
+            abort_unless(in_array($request->input('payment_type', 1), [1, '1'], true)
                 && !$request->filled('passed_source_method') && !$request->filled('passed_source_id')
                 && !$request->filled('cheque_source_id'), 422, 'BD accepts cash only.');
-            abort_unless(!$request->filled('cash_account_id')
-                || (string)$request->input('cash_account_id') === (string)$cash->account_mapping_id,
-                422, 'BD requires the configured Cash In Hand account.');
-            $request->merge(['cash_account_id' => $cash->account_mapping_id, 'payment_type' => 1]);
+            $cashId = $request->input('cash_account_id');
+            abort_unless((is_int($cashId) || is_string($cashId))
+                && $this->depositCashProfiles($projectId)->contains(
+                    fn ($cash) => (string)$cash->account_mapping_id === (string)$cashId),
+                422, 'Select an active configured Cash Account in Settings.');
+            $request->merge(['payment_type' => 1]);
         }
         $data = $request->validate([
             'bank_account_id' => ['required', 'integer', 'min:1'], 'cash_account_id' => ['required', 'integer', 'min:1'],
@@ -1947,15 +1947,15 @@ class VoucherController extends Controller
         $projectId=(int)getSelectedTown();
         \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
         if ($kind === 'deposit') {
-            $cash = $this->depositCashProfile($projectId);
-            abort_unless($cash, 422, 'Configure an active Cash In Hand account in project Settings.');
-            abort_unless((int)$request->input('payment_type', 1) === 1
+            abort_unless(in_array($request->input('payment_type', 1), [1, '1'], true)
                 && !$request->filled('passed_source_method') && !$request->filled('passed_source_id')
                 && !$request->filled('cheque_source_id'), 422, 'BD accepts cash only.');
-            abort_unless(!$request->filled('cash_account_id')
-                || (string)$request->input('cash_account_id') === (string)$cash->account_mapping_id,
-                422, 'BD requires the configured Cash In Hand account.');
-            $request->merge(['cash_account_id' => $cash->account_mapping_id, 'payment_type' => 1]);
+            $cashId = $request->input('cash_account_id');
+            abort_unless((is_int($cashId) || is_string($cashId))
+                && $this->depositCashProfiles($projectId)->contains(
+                    fn ($cash) => (string)$cash->account_mapping_id === (string)$cashId),
+                422, 'Select an active configured Cash Account in Settings.');
+            $request->merge(['payment_type' => 1]);
         }
         $data=$request->validate([
             'bank_account_id'=>['required','integer','min:1'],

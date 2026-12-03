@@ -128,10 +128,14 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                             <input id="btVoucherNumber" class="form-control" value="BD — loading" readonly></div>
                         <div class="form-group col-md-4"><label for="voucherDate">Date <span class="text-danger">*</span></label>
                             <input id="voucherDate" type="date" class="form-control" value="{{ now()->toDateString() }}" required></div>
-                        <div class="form-group col-md-4"><label for="bdCashDisplay">Counter Account (Cash) <span class="text-danger">*</span></label>
-                            <input id="bdCashDisplay" class="form-control" value="{{ $depositCash?->display_title ?? 'Cash In Hand not configured' }}" readonly>
-                            <input type="hidden" id="cashAccount" value="{{ $depositCash?->account_mapping_id }}">
-                            @unless($depositCash)<small class="text-danger">Configure an active Cash In Hand project account in Settings.</small>@endunless
+                        <div class="form-group col-md-4"><label for="cashAccount">Counter Account (Cash) <span class="text-danger">*</span></label>
+                            <select id="cashAccount" class="form-control fvc-tom-select" required>
+                                <option value="">Choose counter-account</option>
+                                @foreach($depositCashAccounts as $cashOption)
+                                    <option value="{{ $cashOption->account_mapping_id }}" @selected((int)$cashOption->account_mapping_id === (int)$depositCash?->account_mapping_id)>{{ $cashOption->display_title }}</option>
+                                @endforeach
+                            </select>
+                            @if($depositCashAccounts->isEmpty())<small class="text-danger">Configure an active Cash Account in project Settings.</small>@endif
                         </div>
                     </div>
                     <div class="row">
@@ -684,9 +688,9 @@ $(function () {
                 var d=json.data;
                 $('#btVoucherNumber').val(d.voucher || 'Existing voucher');
                 $('#voucherDate').val(d.date);$('#voucherAmount').val(d.amount);
-                if(!isDeposit) $('#cashAccount').val(String(d.cash_account_id));
-                else if(String(d.cash_account_id)!==String($('#cashAccount').val())){
-                    showError($('#transferFormError'),'Historical voucher uses a different counter-account.','Cannot edit this BD voucher.');return;
+                $('#cashAccount').val(String(d.cash_account_id));
+                if(isDeposit && !$('#cashAccount').val()){
+                    showError($('#transferFormError'),'The existing cash account is no longer active. Select an active cash account to update.','Cash account unavailable.');
                 }
                 editReady=true;
                 $('#bankAccount').val(String(d.bank_account_id));

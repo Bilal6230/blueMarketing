@@ -114,7 +114,7 @@ final class BankTransferWriter
                     $cash = \Illuminate\Support\Facades\Schema::hasTable('project_cash_accounts')
                     && DB::table('project_cash_accounts')->where('project_id', $projectId)
                         ->where('account_mapping_id', $line['account_id'])->where('is_active', 1)
-                        ->whereRaw('LOWER(TRIM(display_title)) = ?', ['cash in hand'])->exists();
+                        ->exists();
                 }
                 if (!$cash && $passedSourceMethod===null) {
                     throw new \DomainException('V2_BANK_TRANSFER_CASH_ACCOUNT_REQUIRED');

@@ -111,7 +111,7 @@ final class BankTransferEditor
                 $cash = \Illuminate\Support\Facades\Schema::hasTable('project_cash_accounts')
                     && DB::table('project_cash_accounts')->where('project_id', $projectId)
                         ->where('account_mapping_id', $cashAccountId)->where('is_active', 1)
-                        ->whereRaw('LOWER(TRIM(display_title)) = ?', ['cash in hand'])->exists()
+                        ->exists()
                     && \App\Models\ProjectHeadSubhead::availableForPosting()
                         ->where('project_id',$projectId)->whereKey($cashAccountId)->exists();
             }
