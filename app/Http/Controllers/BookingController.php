@@ -2166,28 +2166,16 @@ class BookingController extends Controller
             : Carbon::today()->toDateString();
         $chargeRates = $this->effectiveProjectChargeRates($projectId, $effectiveDate);
 
-        $plots = Plot::with(['sizeDefinition' => fn ($query) => $query
-                ->where('project_id', $projectId)->where('kind', 'size')->where('is_active', true)])
-            ->whereDoesntHave('holdPlots')->where('type', $data['plot_type'])
-            ->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1)->get();
-
-        $rateByDefinition = collect();
-        if (Schema::hasTable('plot_definition_rate_revisions')) {
-            $definitionIds = $plots->pluck('sizeDefinition.id')->filter()->unique()->values();
-            if ($definitionIds->isNotEmpty()) {
-                $rateByDefinition = DB::table('plot_definition_rate_revisions')
-                    ->where('project_id', $projectId)->whereIn('plot_definition_id', $definitionIds)
-                    ->whereDate('effective_from', '<=', $effectiveDate)
-                    ->orderByDesc('effective_from')->get()->unique('plot_definition_id')->keyBy('plot_definition_id');
-            }
-        }
+        // Plot definition masters were retired on 2026-11-26.
+        // Use the current inventory fields, without recreating retired relations.
+        $plots = Plot::query()->whereDoesntHave('holdPlots')->where('type', $data['plot_type'])
+            ->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1)
+            ->orderBy('name')->get();
 
         return response()->json($plots->map(fn (Plot $plot) => [
             'id' => $plot->id, 'name' => $plot->name, 'size' => $plot->size, 'unit' => $plot->unit,
             'is_corner' => (bool)$plot->is_corner, 'road_id' => $plot->road_id, 'facing_id' => $plot->facing_id,
-            'suggested_rate' => $plot->sizeDefinition
-                ? ($rateByDefinition->get($plot->sizeDefinition->id)->rate_per_unit ?? null)
-                : null,
+            'suggested_rate' => null, // No configured sale rate in current inventory schema.
             'corner_charge_percent' => $chargeRates['corner'] ?? null,
             'facing_charge_percent' => $chargeRates['facing'] ?? null,
         ])->values());

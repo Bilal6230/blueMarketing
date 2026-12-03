@@ -65,3 +65,6 @@ Owner confirms all other browser checks passed, including create/edit/linking/va
 Owner at 07fa0b25: 17/17 tests, 105 assertions, Blade cache and clean 8-project posting audit; all browser tests including history modal and status filter confirmed PASS.
 ### Phase 02 A implemented
 Global project selection, remote CRM search and shared current buyer preview, CRM creation link, plot size/unit/corner and type identity guard. Source verification only. Remaining P02 work: complete unified editor, authorized buyer edits/sync/duplicate workflow, email/WhatsApp and historical snapshots, multi-dealer agreement terms, token/employee/remarks/declaration/representative/witness fields. Existing broker retained until agreement persistence is implemented. Phase 03/04 not started. No schema or financial lifecycle change.
+
+### Phase 02 A browser repair
+Plot type selection failed due to retired sizeDefinition relation. Removed obsolete eager load/rate lookup from getPlots; current inventory and existing project charge rules retained. Regression test added. No migrations; retest pending. Suggested configured rate unavailable on retired schema, manual sale rate remains.

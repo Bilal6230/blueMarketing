@@ -2700,3 +2700,6 @@ Owner confirms remaining Phase 01 browser tests passed except history presentati
 
 ## Phase 01 closure / Phase 02 A — 2026-12-03
 Owner confirms 17/17 latest dealer tests (105 assertions), clean audit across 8 projects and all final browser retests PASS at 07fa0b25. Phase 01 closed. Phase 02 A removes local project picker, adds bounded project-scoped CRM buyer search and shared read-only buyer preview in create/edit, CRM creation link, plot unit/corner autofill and server plot-type identity guard. Existing immediate-sale posting and amendment workflows unchanged. No migration. Original source attachment not accessible in current retrieval; implementation based on approved phase tracker. Multi-dealer agreements, buyer snapshots/sync and declaration fields remain pending; not a complete unified booking lifecycle. Local tests and browser gate pending.
+
+## Phase 02 A plot lookup repair
+Owner browser reported undefined sizeDefinition relationship. Plot definitions and rate revisions were retired by 2026_11_26_235000; lookup now uses current inventory columns and retains availability/project/type filters. No new sale-rate assumption: inventory amount is not a per-unit sale rate. Existing manual rate entry remains. Added isolated SQLite endpoint regression without retired tables. Local execution pending.

@@ -53,3 +53,6 @@ Dealer Definition > Action (+) > History opens a large modal without navigation.
 
 ### Phase 02 A gate
 Plot Management > Bookings > New Booking: global selected project shown with no second selector. Search active CRM by name, phone, mobile, CNIC, ID; select and verify read-only current buyer fields. Open CRM link if authorized, create via existing interface, return and search. Residential/commercial available plots only; verify unit, corner and suggested rate. Edit historical booking shows same buyer preview and locked identity. Existing posting semantics unchanged: use disposable test project only for save. Cross-project buyer/plot and type mismatch must fail. Multi-dealer and draft lifecycle not yet available.
+
+### Plot lookup retest
+New Booking > Plot Type: select Residential and Commercial; expect available plots, no HTTP 500. Select a plot and verify size/unit/corner, enter sale rate manually when no configured rate exists. Inventory amount must not be interpreted as sale rate. Switch type and verify old values clear.
