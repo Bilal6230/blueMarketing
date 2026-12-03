@@ -314,3 +314,27 @@ Owner screenshot confirms Summernote workspace and page setup render; requested 
 - Owner terminal at b37f4062: migration safety 5/5 (47 assertions), phase04 integration 8/8 (45 assertions), complete correspondence regression 71/71 (487 assertions, includes preceding suites), role management 9/9 (494 assertions). Unique total 80 tests, 981 assertions. Four PHP lints and Blade cache PASS. Read-only finance posting audit across eight projects reports no invalid or imbalanced active batches.
 - Added migration preservation and rollback guards for notice identity with existing history; injected post-snapshot letter and notice batch failures on SQLite demonstrate rollback, orphan cleanup, preserved existing snapshots and retry. No new migration, table or columns. No new browser behavior; no repeat browser tests required.
 - P06-04 owner terminal at 08a28e55: 21/21 (148 assertions), migration, six PHP lints and Blade cache PASS; owner confirms all five targeted browser checks PASS. Both P06-04 and P06-05 locally accepted. P06 5/5; overall 39/45 (86.7%), phases 4/7. Actual parallel MySQL concurrency, financial reconciliation, production deployment and physical print acceptance remain open. SQLite rollback evidence does not establish MySQL failure behavior. Next P07; reconcile existing browser evidence rather than repeat accepted workflows.
+
+## Development hold / resume checkpoint — 2026-12-03
+
+**Owner decision: ON HOLD.** Stop correspondence development here; prioritize separate new requirements in another chat. Resume from Batch 01 below, not from a new architecture or repeated accepted browser tests.
+
+Baseline branch: `upgrade/laravel-framework`; last code commit before hold: `09795317`. Local tracker remains 39/45 (86.7%), P06 5/5 locally accepted, P01-02 open and P07 not closed. This percentage is not client requirement completion.
+
+### Remaining development batches (client requirements audit)
+| Batch | Scope | Status |
+|---|---|---|
+| 01 | Ledger reconciliation, historical PPR compatibility, fine classification | Partial; HOLD at historical compatibility |
+| 02 | Actual plot-to-block association, block filters, Block_Name | Pending |
+| 03 | First Notice / Final Warning / Payment Notice / General Circular classification, selection and register filtering | Pending |
+| 04 | Official QR payload (serial, manual reference, verification link), draft QR placement preview | Pending |
+| 05 | Editor security review, production enablement, PDF renderer and fonts | Pending |
+
+### Batch 01 evidence and exact resume point
+- Delivered project-specific fine-type classification with explicit validated mapping, receipt link conflict checks, bank clearance effective-date handling, charge approval/date checks, shared statement reconciliation, read-only reconciliation CLI, and legacy receipt diagnostic integration. No new tables/columns/migrations or finance writes.
+- Owner at 819480b4: 24 tests / 147 assertions PASS, five PHP lints PASS, read-only posting audit clean across eight projects. At 35a9efc2: LegacyNoticeReceiptTest 3/3 (20 assertions) PASS. At 09795317: reconciliation CLI lint and execution PASS.
+- Actual 2026-12-02 reconciliation: 192 eligible bookings, 5 verified, 187 review required, 96 report differences. Reasons: NOTICE_UNRESOLVED_RECEIPT 184, PPR_CONTEXT_MISMATCH 2, NOTICE_SCHEDULE_TOTAL_MISMATCH 1. Receipt diagnostic flags (overlapping, not distinct receipt counts): PHYSICAL_LEDGER_LEGS_MISSING 1527, APPROVAL_MISSING 377, PHYSICAL_OR_PAYMENT_CONTEXT_MISMATCH 44, BANK_CLEARANCE_MISSING 6. charge_types returned empty.
+- Example booking 240: scheduled due 877600.00, report receipts 804000.00, report short 73600.00, approved/cleared receipts 0.00. This is a diagnostic discrepancy, not verified debt.
+- Next action on resume: inspect existing customer ledger/report and historical receipt semantics; establish a justified compatibility policy for legacy PPR versus modern postings; distinguish pending/rejected/unapproved and genuinely ambiguous records, preserve ownership boundaries, never guess or silently override approval/clearance, never alter actual finance balances just to make notices eligible. Implement compatibility with targeted regression tests, rerun reconciliation, investigate two context and one schedule mismatches, confirm fine charge types with accounts as needed. Do not mark Batch 01 or P01-02 accepted until evidence supports it. No compatibility fix after 09795317 has been pushed.
+- Reproduction: `php tools/correspondence/reconcile_notices.php --all --receipts > notice-reconciliation.txt`; `Get-Content notice-reconciliation.txt -Tail 3`. Full receipt-level output remains on owner's local machine; only aggregate diagnostic summary supplied after 09795317.
+- Separate acceptance gates (not development batches): physical print alignment, actual plot QR scan, parallel MySQL issuance, production hosting/security/font verification, final client acceptance. Reuse prior browser PASS evidence; only test changed workflows.
