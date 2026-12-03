@@ -24,4 +24,14 @@ final class DealerDirectoryUiContractTest extends TestCase
         self::assertStringContainsString("kind==='dealer'",$shared);
         self::assertStringContainsString("find('#dealer-modals')",$shared);
     }
+    public function test_enhanced_dealer_selects_do_not_inherit_double_input_border(): void
+    {
+        $root=__DIR__.'/../..';
+        $form=file_get_contents($root.'/resources/views/admin/dealers/form.blade.php');
+        $view=file_get_contents($root.'/resources/views/admin/dealers/index.blade.php');
+        self::assertStringContainsString('class="bm-dealer-select" data-dealer-options="account"',$form);
+        self::assertStringContainsString('class="bm-dealer-select" data-dealer-options="crm"',$form);
+        self::assertStringNotContainsString('Existing Liability Account',$form);
+        self::assertStringContainsString('.ts-wrapper .ts-control input',$view);
+    }
 }

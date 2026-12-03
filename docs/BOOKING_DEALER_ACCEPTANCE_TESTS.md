@@ -41,3 +41,6 @@ Run DealerDefinitionIntegrationTest plus DealerDefinitionContractTest, then book
 
 ### UI repair gate
 Compare `/admin/dealers` against `/admin/user`: title and Add visible below navbar, heading caret filters, export all filtered rows, column visibility, + actions, footer page size/pagination and internal scroll. Confirm create/edit/status use AJAX without document navigation and refreshed modals use latest values. Verify inline 422 and toast; role with read only cannot add. Test uploads and search dropdowns. No new migrations.
+
+### Updated existing-account gate
+Supersedes liability-only existing selection: link an unused active ordinary joint account under any category (or pending category), retain its original mapping/type, and verify no new ledger transaction. New mode must still create under liabilities. Account and CRM controls must show one border/field each.

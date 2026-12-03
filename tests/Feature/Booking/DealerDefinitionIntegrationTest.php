@@ -94,6 +94,29 @@ final class DealerDefinitionIntegrationTest extends TestCase
         self::assertSame(1,DB::table('project_head_subheads')->count());
         self::assertSame(1,DB::table('subhead_accountings')->count());
     }
+    public function test_existing_non_liability_account_links_without_liability_category(): void
+    {
+        DB::table('account_types')->delete();
+        DB::table('account_types')->insert(['id'=>10,'name'=>'Assets','status'=>1]);
+        DB::table('head_accountings')->insert(['id'=>10,'name'=>'Existing head','acct_type'=>10,'is_active'=>1,'create_by'=>7]);
+        DB::table('subhead_accountings')->insert(['id'=>10,'name'=>'Existing party','is_active'=>1,'create_by'=>7]);
+        DB::table('project_head_account_types')->insert(['project_id'=>1,'head_accounting_id'=>10,'account_type_id'=>10]);
+        DB::table('project_head_subheads')->insert(['id'=>10,'project_id'=>1,'head_accounting_id'=>10,'subhead_accounting_id'=>10]);
+        self::assertSame(1,(new DealerAccountService())->accounts(1)->count());
+        $this->store($this->input(['account_mode'=>'existing','account_id'=>10]));
+        self::assertSame(10,(int)Dealer::firstOrFail()->project_head_subhead_id);
+        self::assertSame(10,(int)DB::table('project_head_account_types')->value('account_type_id'));
+        self::assertSame(1,DB::table('project_head_subheads')->count());
+        self::assertSame(0,DB::table('ledgers')->count());
+    }
+    public function test_existing_account_without_type_assignment_is_eligible(): void
+    {
+        $account=DB::transaction(fn()=>(new DealerAccountService())->resolve(1,['account_mode'=>'new','name'=>'Existing'],7));
+        DB::table('project_head_account_types')->delete();
+        $this->store($this->input(['account_mode'=>'existing','account_id'=>$account]));
+        self::assertSame($account,(int)Dealer::firstOrFail()->project_head_subhead_id);
+        self::assertSame(0,DB::table('project_head_account_types')->count());
+    }
     public function test_duplicate_phone_is_rejected_before_new_account(): void
     {
         $this->store($this->input());

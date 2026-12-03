@@ -51,3 +51,6 @@ UI visibility accepted by screenshot/checklist. Save dependency patch reuses exa
 
 ### Category regression retest
 At 1f5f57d4 owner confirmed 9/10 tests passed; the remaining test failed before service execution due to SQLite fixture default_code NOT NULL. Fixture corrected to match nullable production column. Retest pending; 8-project posting audit clean. Browser registration remains unverified.
+
+### Existing account clarification
+New-account browser creation confirmed by screenshot (DLR-0000001). Existing mode now category-independent; new mode still liability only. Single-border Tom Select styles for both pickers. No schema or posting changes. Local and browser retest pending.

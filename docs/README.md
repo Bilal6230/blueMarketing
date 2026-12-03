@@ -2688,3 +2688,6 @@ Owner screenshot confirms modern header and Add modal visible; registration bloc
 
 ## Dealer category regression fixture repair — 2026-12-03
 Owner run at 1f5f57d4: contract 2/2 (19 assertions), integration 7/8 (39 assertions), clean 8-project posting audit. Uncoded category test failed during SQLite fixture update because default_code was incorrectly NOT NULL; production identity migration is nullable. Corrected fixture only; no runtime service or schema change. Retest and actual dealer registration pending. Chart replacement and correspondence remain HOLD.
+
+## Dealer existing account linking — 2026-12-03
+Owner screenshot confirms Test Dealer A registered. Owner clarified existing-account mode accepts any active eligible project joint account, irrespective of category or category assignment; new-account mode alone requires standard liability category. Removed category joins from existing account lookup and validation; no reclassification, posting or duplicate mapping. Retained active/nonarchived, same-project, non-plot/customer and unused dealer mapping guards. Removed inherited form-control styling from Tom Select source selects and scoped single-border styling for account/CRM. Added regression cases. Browser and local tests pending.

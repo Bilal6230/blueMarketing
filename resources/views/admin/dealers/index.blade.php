@@ -6,7 +6,13 @@
 <style>
 .bm-dealer-directory .content-header .row{align-items:center}
 .bm-dealer-directory .bm-account-table thead th{position:sticky;top:0;z-index:2}
-.bm-dealer-directory .dealer-form .ts-wrapper{width:100%}
+.bm-dealer-directory .dealer-form .ts-wrapper{width:100%;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;height:auto!important}
+.bm-dealer-directory .dealer-form .ts-wrapper .ts-control{min-height:40px;border:1px solid #b8cbe0;border-radius:6px;padding:8px 12px;font-size:14px}
+.bm-dealer-directory .dealer-form .ts-wrapper .ts-control input{border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important;height:auto!important;background:transparent!important}
+.bm-dealer-directory .dealer-form .ts-wrapper.disabled .ts-control{background:#e9ecef;opacity:1}
+.bm-dealer-directory .dealer-form .ts-wrapper.focus .ts-control{border-color:#80bdff;box-shadow:0 0 0 .15rem rgba(0,123,255,.15)}
+.bm-dealer-directory .dealer-form .ts-dropdown{font-size:14px;z-index:1060}
+.bm-dealer-directory .dealer-form select.tomselected{position:absolute!important;clip:rect(0,0,0,0)!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;overflow:hidden!important}
 .bm-dealer-directory .dealer-form .modal-body{max-height:65vh;overflow:auto}
 </style>
 @endpush

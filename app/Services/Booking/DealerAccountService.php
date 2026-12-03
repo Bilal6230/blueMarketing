@@ -29,13 +29,10 @@ final class DealerAccountService
 
     public function accounts(int $project)
     {
-        $category=$this->liabilityCategory();
         return DB::table('project_head_subheads as p')
             ->join('head_accountings as h','h.id','=','p.head_accounting_id')
             ->join('subhead_accountings as s','s.id','=','p.subhead_accounting_id')
-            ->join('project_head_account_types as pt',fn($j)=>$j->on('pt.project_id','=','p.project_id')->on('pt.head_accounting_id','=','h.id'))
-            ->join('account_types as t','t.id','=','pt.account_type_id')
-            ->where('p.project_id',$project)->where('t.id',$category?->id??0)->whereNull('t.project_id')->where('t.status',1)
+            ->where('p.project_id',$project)
             ->where('h.is_active',1)->where('s.is_active',1)
             ->whereNull('h.deleted_at')->whereNull('s.deleted_at')->whereNull('p.deleted_at')
             ->whereNull('p.plot_id')->whereNull('p.customer_id');
@@ -46,7 +43,7 @@ final class DealerAccountService
         if($data['account_mode']==='existing'){
             $id=(int)$data['account_id'];
             if(!$this->accounts($project)->where('p.id',$id)->lockForUpdate()->first() ||
-                DB::table('dealers')->where('project_head_subhead_id',$id)->exists())$this->fail('Select an unused active liability account in this project.');
+                DB::table('dealers')->where('project_head_subhead_id',$id)->exists())$this->fail('Select an unused active account in this project.');
             return $id;
         }
         // Category row serializes shared main-head creation across projects.

@@ -10,8 +10,8 @@
 <div class="form-group col-12"><label>Address</label><textarea class="form-control" name="address" rows="2">{{ old('dealer_form_id')===$modalId ? old('address') : $dealer?->address }}</textarea></div>
 @if(!$dealer)
 <div class="form-group col-md-6"><label>Permanent Account</label><select name="account_mode" class="form-control" data-dealer-account-mode><option value="new">Create new dealer account</option><option value="existing">Link existing account</option></select></div>
-<div class="form-group col-md-6"><label>Existing Liability Account</label><select name="account_id" class="form-control" data-dealer-options="account" disabled><option value="">Search account</option></select><small class="text-muted">Search account or main head by name.</small></div>
-<div class="form-group col-12"><label>CRM Account *</label><select name="lead_id" class="form-control" data-dealer-options="crm" required><option value="">Search existing CRM account</option></select><small class="text-muted">Search by name, phone, CNIC or CRM ID.</small></div>
+<div class="form-group col-md-6"><label>Existing Account</label><select name="account_id" class="bm-dealer-select" data-dealer-options="account" disabled><option value="">Search account</option></select><small class="text-muted">Search account or main head by name.</small></div>
+<div class="form-group col-12"><label>CRM Account *</label><select name="lead_id" class="bm-dealer-select" data-dealer-options="crm" required><option value="">Search existing CRM account</option></select><small class="text-muted">Search by name, phone, CNIC or CRM ID.</small></div>
 @else
 <div class="form-group col-6"><label>Permanent Account (retained)</label><input class="form-control" readonly value="{{ $dealer->account?->subheadAccounting?->name }}"></div><div class="form-group col-6"><label>CRM Account (retained)</label><input class="form-control" readonly value="#{{ $dealer->lead_id }} {{ $dealer->lead?->first_name }}"></div>
 @endif
