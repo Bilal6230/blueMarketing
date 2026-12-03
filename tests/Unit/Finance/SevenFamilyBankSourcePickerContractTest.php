@@ -29,7 +29,13 @@ final class SevenFamilyBankSourcePickerContractTest extends TestCase
         self::assertIsString($controller);
         $bdStart=strpos($controller,'public function postTransferVoucher(');
         self::assertNotFalse($bdStart);
-        $transfer=substr($controller,$bdStart,3800);
+        $bdEnd=strpos($controller,'public function transferVoucherDetails(',$bdStart);
+        self::assertNotFalse($bdEnd);
+        $transfer=substr($controller,$bdStart,$bdEnd-$bdStart);
+        self::assertStringContainsString('BD accepts cash only.', $transfer);
+        self::assertStringContainsString('BW accepts ATM or cleared withdrawal cheque only.', $transfer);
+        self::assertStringContainsString('BankTransferApprovalDraftWriter::class', $transfer);
+        self::assertStringContainsString('BankTransferWriter()', $transfer);
         self::assertStringContainsString("'passed_source_method' => ['nullable','in:online,cheque']", $transfer);
         self::assertStringContainsString("'passed_source_id' => ['nullable','integer','min:1']", $transfer);
         self::assertStringContainsString('$passedMethod,$passedId', $transfer);

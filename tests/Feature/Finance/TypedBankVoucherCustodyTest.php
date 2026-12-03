@@ -119,14 +119,31 @@ final class TypedBankVoucherCustodyTest extends BankTransferWriterTest
         }
     }
 
+    public function test_bw_rejects_cleared_outgoing_cheque(): void
+    {
+        try {
+            (new BankTransferWriter())->post(
+                1,1,'withdrawal','BANK-OUT-CHEQUE-BW-0001','2026-11-23',
+                '60.00','Outgoing cheque is not eligible for BW',
+                [['account_id'=>102,'amount'=>'60.00']],7,null,null,'cheque',78
+            );
+            self::fail('BW must reject an OUT cheque.');
+        } catch (\DomainException $e) {
+            self::assertSame('Cheque is not cleared for this direction.', $e->getMessage());
+        }
+        self::assertSame(0,DB::table('finance_bank_voucher_allocations')->count());
+        self::assertSame(0,DB::table('finance_posting_batches')->count());
+    }
+
     public function test_pending_bw_cheque_claim_transfers_to_posted_batch_without_double_spending(): void
     {
+        DB::table('finance_cheque_intakes')->where('id',78)->update(['direction'=>'in']);
         $draftId=DB::table('finance_bank_transfer_approval_drafts')->insertGetId([
             'project_id'=>1,'transfer_kind'=>'withdrawal',
             'bank_account_id'=>1,'cash_account_id'=>102,
             'passed_source_method'=>'cheque','passed_source_id'=>78,
             'effective_date'=>'2026-11-23','amount'=>'60.00',
-            'narration'=>'Cleared outgoing cheque','request_key'=>'BANK-PENDING-CHEQUE-BW-0001',
+            'narration'=>'Cleared incoming cheque','request_key'=>'BANK-PENDING-CHEQUE-BW-0001',
             'voucher_number'=>987,'status'=>'pending','created_by'=>7,
             'created_at'=>now(),'updated_at'=>now(),
         ]);
@@ -142,7 +159,7 @@ final class TypedBankVoucherCustodyTest extends BankTransferWriterTest
             ->where('voucher_type','BW_DRAFT')->count());
         $result=(new BankTransferWriter())->post(
             1,1,'withdrawal','BANK-PENDING-CHEQUE-BW-0001','2026-11-23',
-            '60.00','Cleared outgoing cheque',
+            '60.00','Cleared incoming cheque',
             [['account_id'=>102,'amount'=>'60.00']],7,null,$draftId,'cheque',78
         );
         $batch=(int)$result['posting_batch_id'];
