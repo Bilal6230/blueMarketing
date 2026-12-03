@@ -149,12 +149,15 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                                 @foreach($depositCashAccounts as $cashOption)
                                     <option value="{{ $cashOption->account_mapping_id }}" data-manual-cash="1" @selected((int)$cashOption->account_mapping_id === (int)$depositCash?->account_mapping_id)>{{ $cashOption->display_title }}</option>
                                 @endforeach
-                                @if($kind === 'withdrawal')
-                                    @foreach($counterAccounts->reject(fn ($account) => $depositCashAccounts->contains('account_mapping_id', $account->id)) as $account)
-                                        <option value="{{ $account->id }}" data-manual-cash="0" disabled>{{ $account->headAccounting?->name }} / {{ $account->subheadAccounting?->name }} (#{{ $account->id }})</option>
-                                    @endforeach
-                                @endif
+
                             </select>
+                            @if($kind === 'withdrawal')
+                                <template id="btVerifiedCounterOptions">
+                                    @foreach($counterAccounts->reject(fn ($account) => $depositCashAccounts->contains('account_mapping_id', $account->id)) as $account)
+                                        <option value="{{ $account->id }}" data-manual-cash="0">{{ $account->headAccounting?->name }} / {{ $account->subheadAccounting?->name }} (#{{ $account->id }})</option>
+                                    @endforeach
+                                </template>
+                            @endif
                             @if($depositCashAccounts->isEmpty())<small class="text-danger bt-cash-warning">Configure an active Cash Account in project Settings.</small>@endif
                         </div>
                     </div>
@@ -270,15 +273,20 @@ $(function () {
         $('.bt-verified-source').toggleClass('d-none',!verified);
         $('#btCounterLabel').text(verified?'Counter Account (Verified source)':'Counter Account (Cash / Manual)');
         $('.bt-cash-warning').toggle(!verified);
-        $('#cashAccount option[data-manual-cash]').each(function(){
-            $(this).prop('disabled',!verified && $(this).attr('data-manual-cash')!=='1');
-        });
+        var cash=document.getElementById('cashAccount');
+        var $cash=$(cash), current=$cash.val();
+        // Rebuild the enhanced control so removed options cannot survive in its cache.
+        if(cash.tomselect)cash.tomselect.destroy();
+        $cash.find('option[data-manual-cash="0"]').remove();
         if(verified){
-            $('#cashAccount').prop('disabled',true);
+            var template=document.getElementById('btVerifiedCounterOptions');
+            if(template)cash.appendChild(template.content.cloneNode(true));
+            $cash.val(current || '').prop('disabled',true);
         }else{
-            $('#cashAccount').prop('disabled',false);
-            if(!$('#cashAccount').val() || $('#cashAccount option:selected').prop('disabled'))$('#cashAccount').val($('#cashAccount option[selected]').val() || '');
+            $cash.prop('disabled',false).val(current || '');
+            if(!$cash.val())$cash.val($cash.find('option[selected]').val() || '');
         }
+        initSelects();
         syncSelect('#cashAccount,#btPaymentType');
     };
     var loadBtPassed=function(){
