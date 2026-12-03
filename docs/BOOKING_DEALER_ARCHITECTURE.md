@@ -26,3 +26,6 @@ Feature rollout: build behind unavailable/disabled entry points until P02-04 ato
 
 ## Phase 01 A
 Dealer Definition in Plot section; explicit read/create/update/status/link permissions. Existing active liability account selected or dealer main head/child/project mapping created atomically. No implicit account reactivation, no speculative broker migration, no voucher created. CRM link references existing active project lead. Private attachment download is project scoped. History and sale integration later.
+
+## Phase 01 B
+Search via permission-guarded read-only options endpoint; no full CRM dataset loaded into HTML. Actor project scope enforced, archived leads excluded. Permanent account history reads actual active ledger legs; legacy booking references counted only by exact child ID and project. Existing activity audit used without new tables or sensitive field snapshots. No broker rewrites or commission assumptions.

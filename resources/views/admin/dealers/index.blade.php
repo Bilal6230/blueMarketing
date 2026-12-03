@@ -22,6 +22,7 @@
 <tbody>@forelse($dealers as $dealer)<tr><td>{{ $dealer->code }}</td><td>{{ $dealer->name }}<small class="d-block text-muted">{{ $dealer->agency_name }}</small></td><td>{{ $dealer->phone }}</td><td>{{ $dealer->account?->subheadAccounting?->name ?? 'Unavailable' }}</td><td>{{ $dealer->lead?->first_name }} {{ $dealer->lead?->last_name }} (#{{ $dealer->lead_id }})</td>
 <td><span class="badge {{ $dealer->is_active?'badge-success':'badge-secondary' }}">{{ $dealer->is_active?'Active':'Inactive' }}</span></td>
 <td><button class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#dealer-view-{{ $dealer->id }}">View</button>
+@can('read accounting')<a class="btn btn-sm btn-outline-secondary" href="{{ route('dealers.history',$dealer->id) }}">History</a>@endcan
 @can('update dealer')<button class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#dealer-edit-{{ $dealer->id }}">Edit</button>@endcan
 @can('dealer status')<form method="post" action="{{ route('dealers.status',$dealer->id) }}" class="d-inline">@csrf @method('PATCH')<input type="hidden" name="is_active" value="{{ $dealer->is_active?0:1 }}"><button class="btn btn-sm btn-outline-secondary">{{ $dealer->is_active?'Deactivate':'Activate' }}</button></form>@endcan</td></tr>
 @empty<tr><td colspan="7" class="text-center py-4 text-muted">No dealers found.</td></tr>@endforelse</tbody></table></div>
@@ -37,3 +38,52 @@
 </dl></div><div class="modal-footer"><button class="btn btn-secondary" data-dismiss="modal">Close</button></div></div></div></div>
 @endforeach
 @endsection
+
+@push('script')
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+    const url=@json(route('dealers.options'));
+    const oldForm=@json(old('dealer_form_id'));
+    const oldMode=@json(old('account_mode'));
+    const oldAccount=@json(old('account_id'));
+    const oldLead=@json(old('lead_id'));
+    const add=document.getElementById('dealer-add');
+    if(add && typeof TomSelect==='function'){
+        const form=add.querySelector('form'), mode=form.elements.account_mode;
+        function init(select,kind){
+            return new TomSelect(select,{
+                valueField:'value',labelField:'text',searchField:['text'],maxOptions:30,
+                preload:'focus',loadThrottle:300,shouldLoad:()=>true,
+                load(query,callback){
+                    fetch(url+'?'+new URLSearchParams({kind:kind,q:query}),{headers:{Accept:'application/json'}})
+                        .then(r=>{if(!r.ok)throw Error('Lookup failed');return r.json();})
+                        .then(r=>callback(r.items)).catch(()=>callback());
+                }
+            });
+        }
+        const account=init(form.elements.account_id,'account'), crm=init(form.elements.lead_id,'crm');
+        function sync(){
+            const existing=mode.value==='existing';
+            form.elements.account_id.required=existing;
+            if(existing)account.enable();else{account.clear(true);account.disable();}
+            account.refreshState();
+        }
+        function restore(control,kind,id){
+            if(!id)return;
+            fetch(url+'?'+new URLSearchParams({kind:kind,id:id}),{headers:{Accept:'application/json'}})
+                .then(r=>r.ok?r.json():{items:[]}).then(r=>{if(r.items.length){control.addOption(r.items[0]);control.setValue(String(id));}}).catch(()=>{});
+        }
+        mode.addEventListener('change',sync);
+        if(oldForm==='dealer-add'){mode.value=oldMode==='existing'?'existing':'new';sync();if(mode.value==='existing')restore(account,'account',oldAccount);restore(crm,'crm',oldLead);}
+        else sync();
+    } else if(add){
+        const form=add.querySelector('form');
+        form.querySelector('button[type=submit]').disabled=true;
+        const msg=document.createElement('p');msg.className='alert alert-warning';msg.textContent='Account search could not load. Refresh the page and try again.';form.querySelector('.modal-body').prepend(msg);
+    }
+    if(oldForm && /^dealer-(add|edit-[0-9]+)$/.test(oldForm) && document.getElementById(oldForm) && window.jQuery){
+        window.jQuery('#'+oldForm).modal('show');
+    }
+});
+</script>
+@endpush

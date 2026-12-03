@@ -19,3 +19,5 @@ Open policy decisions: global vs project dealer scope, account/CRM mappings, thr
 
 ## Phase 01 A implemented
 One new dealers table with unique project phone/CNIC/CRM and unique permanent account mapping. Account and CRM links immutable in initial batch. Reuse existing project accounting masters; no ledger posting or CRM duplicate table. Project-scoped dealer chosen for consistent CRM and account ownership; global consolidation remains a design option. Private uploads retained on replacement; retention policy pending.
+
+Phase 01 B adds no schema changes. Existing activity_audits and activity_audit_impacts reused. Legacy broker_id remains a child-account ID; exact matching is informational only, not migration or commission evidence.

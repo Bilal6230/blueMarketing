@@ -1,0 +1,112 @@
+<?php
+namespace Tests\Feature\Booking;
+
+use App\Http\Controllers\DealerController;
+use App\Services\Booking\DealerAccountService;
+use App\Services\Finance\DefaultChartOfAccountsService;
+use App\Models\Dealer;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+final class DealerDefinitionIntegrationTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::assertSame(':memory:',DB::connection()->getDatabaseName());
+        Schema::dropAllTables();
+        Schema::create('projects',function(Blueprint $t){$t->id();$t->boolean('is_active');$t->softDeletes();});
+        Schema::create('leads',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->boolean('is_active');$t->softDeletes();foreach(['first_name','last_name','mobile_number','phone_number','nic_number'] as $c)$t->string($c)->nullable();});
+        Schema::create('account_types',function(Blueprint $t){$t->id();$t->string('name');$t->string('default_code')->unique();$t->unsignedBigInteger('project_id')->nullable();$t->boolean('status');});
+        foreach(['head_accountings','subhead_accountings'] as $table)Schema::create($table,function(Blueprint $t)use($table){$t->id();$t->string('name');$t->boolean('is_active');$t->unsignedBigInteger('create_by');if($table==='head_accountings')$t->unsignedBigInteger('acct_type')->nullable();$t->timestamps();$t->softDeletes();});
+        Schema::create('project_head_account_types',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('head_accounting_id');$t->unsignedBigInteger('account_type_id');$t->timestamps();});
+        Schema::create('project_head_subheads',function(Blueprint $t){$t->id();foreach(['project_id','head_accounting_id','subhead_accounting_id'] as $c)$t->unsignedBigInteger($c);$t->unsignedBigInteger('plot_id')->nullable();$t->unsignedBigInteger('customer_id')->nullable();$t->timestamps();$t->softDeletes();});
+        Schema::create('dealers',function(Blueprint $t){$t->id();foreach(['project_id','project_head_subhead_id','lead_id','changed_by'] as $c)$t->unsignedBigInteger($c);foreach(['name','phone','phone_key'] as $c)$t->string($c);foreach(['agency_name','whatsapp','address','ntn_number','cnic','cnic_key','remarks','visiting_card','photograph','agreement'] as $c)$t->string($c)->nullable();$t->boolean('ntn_available');$t->boolean('is_active');$t->timestamps();$t->unique(['project_id','phone_key']);$t->unique(['project_id','lead_id']);$t->unique('project_head_subhead_id');});
+        Schema::create('ledgers',fn(Blueprint $t)=>$t->id());
+        Schema::create('bookings',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('broker_id')->nullable();});
+        DB::table('projects')->insert([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1]]);
+        DB::table('leads')->insert([['id'=>11,'project_id'=>1,'is_active'=>1],['id'=>12,'project_id'=>1,'is_active'=>1],['id'=>21,'project_id'=>2,'is_active'=>1]]);
+        DB::table('account_types')->insert(['id'=>9,'name'=>'Renamed Payables','default_code'=>DefaultChartOfAccountsService::defaultCode('category','LIABILITIES & PAYABLES'),'status'=>1]);
+    }
+
+    private function requestFor(array $data=[],int $project=1,int $actorProject=1): Request
+    {
+        $r=Request::create('/admin/dealers','POST',$data,['selected_action'=>$project]);
+        $actor=\Mockery::mock(\App\Models\User::class)->makePartial();
+        $actor->forceFill(['id'=>7,'project_id'=>$actorProject]);
+        $actor->shouldReceive('hasRole')->with('superadmin')->andReturn(false);
+        $actor->shouldReceive('can')->with('dealer link')->andReturn(true);
+        $r->setUserResolver(fn()=>$actor);$this->app->instance('request',$r);
+        auth()->setUser($actor);
+        return $r;
+    }
+    private function input(array $overrides=[]): array
+    {
+        return array_replace(['name'=>'Dealer A','phone'=>'03001234567','ntn_available'=>'0','lead_id'=>11,'account_mode'=>'new'],$overrides);
+    }
+    private function store(array $data): void
+    {
+        (new DealerController())->store($this->requestFor($data),new DealerAccountService());
+    }
+    public function test_new_dealer_uses_renamed_category_and_does_not_post_or_change_broker(): void
+    {
+        DB::table('bookings')->insert(['id'=>1,'project_id'=>1,'broker_id'=>55]);
+        $this->store($this->input());
+        $dealer=Dealer::firstOrFail();
+        self::assertSame('DLR-0000001',$dealer->code);
+        self::assertSame(11,(int)$dealer->lead_id);
+        self::assertSame(9,(int)DB::table('project_head_account_types')->value('account_type_id'));
+        self::assertSame('Dealers Commissions',DB::table('head_accountings')->value('name'));
+        self::assertSame('Dealer A',DB::table('subhead_accountings')->value('name'));
+        self::assertSame(55,(int)DB::table('bookings')->value('broker_id'));
+        self::assertSame(0,DB::table('ledgers')->count());
+    }
+    public function test_existing_mapping_is_reused_without_duplicate_accounts(): void
+    {
+        $account=DB::transaction(fn()=>(new DealerAccountService())->resolve(1,['account_mode'=>'new','name'=>'Existing'],7));
+        $this->store($this->input(['account_mode'=>'existing','account_id'=>$account]));
+        self::assertSame($account,(int)Dealer::first()->project_head_subhead_id);
+        self::assertSame(1,DB::table('project_head_subheads')->count());
+        self::assertSame(1,DB::table('subhead_accountings')->count());
+    }
+    public function test_duplicate_phone_is_rejected_before_new_account(): void
+    {
+        $this->store($this->input());
+        try{$this->store($this->input(['lead_id'=>12,'phone'=>'+92 300 1234567','name'=>'Other']));self::fail('Duplicate accepted');}
+        catch(ValidationException $e){self::assertArrayHasKey('phone',$e->errors());}
+        self::assertSame(1,Dealer::count());self::assertSame(1,DB::table('project_head_subheads')->count());
+    }
+    public function test_foreign_crm_and_foreign_account_are_rejected(): void
+    {
+        try{$this->store($this->input(['lead_id'=>21]));self::fail('Foreign lead accepted');}
+        catch(ValidationException $e){self::assertArrayHasKey('lead_id',$e->errors());}
+        $account=DB::transaction(fn()=>(new DealerAccountService())->resolve(2,['account_mode'=>'new','name'=>'Foreign'],7));
+        try{$this->store($this->input(['account_mode'=>'existing','account_id'=>$account]));self::fail('Foreign account accepted');}
+        catch(ValidationException $e){self::assertArrayHasKey('account_id',$e->errors());}
+        self::assertSame(0,Dealer::count());
+    }
+    public function test_ntn_required_and_project_cookie_cannot_bypass_actor_scope(): void
+    {
+        try{$this->store($this->input(['ntn_available'=>'1']));self::fail('Missing NTN accepted');}
+        catch(ValidationException $e){self::assertArrayHasKey('ntn_number',$e->errors());}
+        try{(new DealerController())->store($this->requestFor($this->input(),2),new DealerAccountService());self::fail('Foreign project accepted');}
+        catch(HttpException $e){self::assertSame(403,$e->getStatusCode());}
+        self::assertSame(0,Dealer::count());
+    }
+    public function test_status_and_edit_preserve_permanent_links(): void
+    {
+        $this->store($this->input());$dealer=Dealer::first();
+        $controller=new DealerController();
+        $controller->update($this->requestFor($this->input(['name'=>'New name','lead_id'=>21,'account_id'=>999])),(int)$dealer->id,new DealerAccountService());
+        $controller->status($this->requestFor(['is_active'=>'0']),(int)$dealer->id);
+        $fresh=$dealer->fresh();
+        self::assertSame('New name',$fresh->name);self::assertFalse($fresh->is_active);
+        self::assertSame((int)$dealer->lead_id,(int)$fresh->lead_id);
+        self::assertSame((int)$dealer->project_head_subhead_id,(int)$fresh->project_head_subhead_id);
+    }
+}

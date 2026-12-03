@@ -616,6 +616,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::prefix('dealers')->controller(\App\Http\Controllers\DealerController::class)->group(function(){
         Route::get('/', 'index')->middleware('permission:read dealer')->name('dealers.index');
         Route::post('/', 'store')->middleware(['permission:read dealer','permission:create dealer','permission:dealer link'])->name('dealers.store');
+        Route::get('/options', 'options')->middleware(['permission:read dealer','permission:create dealer','permission:dealer link'])->name('dealers.options');
+        Route::get('/{dealer}/history', 'history')->whereNumber('dealer')->middleware(['permission:read dealer','permission:read accounting'])->name('dealers.history');
         Route::put('/{dealer}', 'update')->whereNumber('dealer')->middleware(['permission:read dealer','permission:update dealer'])->name('dealers.update');
         Route::patch('/{dealer}/status', 'status')->whereNumber('dealer')->middleware(['permission:read dealer','permission:dealer status'])->name('dealers.status');
         Route::get('/{dealer}/document/{field}', 'document')->whereNumber('dealer')->middleware('permission:read dealer')->name('dealers.document');

@@ -36,3 +36,9 @@ Per-phase gate: source audit -> implementation -> automated checks -> commit -> 
 
 ### Chart dependency verification (2026-12-03)
 Owner output at 3b44c23a: migration already ran; default chart installed for 7 projects with 107 new project mappings, 5/5 contract tests (101 assertions), clean 7-project posting audit. This environment reported 7 projects, earlier baseline reported 8; do not conflate counts. Dealer liability selection now uses stable default_code, not mutable name; Manage Types copy updated. Retest and browser verification pending.
+
+### Phase 01 batch B — source implementation complete; owner gate pending
+- Remote searchable account/CRM pickers (30 results, server project scope), modal recovery after validation, explicit actor project authorization and archived-lead exclusion.
+- Dealer permanent-account history and exact legacy broker child-account reference count; no conversion/rewriting of historical bookings, no inferred commissions. Existing activity audit reused, safe identity/status fields only, no extra tables.
+- Added isolated SQLite integration tests for new/existing account, renamed category, duplicate phone, foreign project/CRM/account, NTN, immutable links and status. Local results pending.
+- Chart replacement and NOTICE_LETTERHEAD on HOLD. Detailed dealer commission creation/paid/outstanding history belongs to later agreement/voucher/payment phases. Phase 01 source gate ready for local and browser acceptance, not marked runtime complete.

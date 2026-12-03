@@ -28,6 +28,7 @@ final class ActivityAuditCapture
         'id', 'project_id', 'booking_id', 'plot_id', 'customer_id',
         'journal_voucher_id', 'journal_voucher_detail_id', 'customer_ledger_id',
         'account_id', 'project_head_subheads_id', 'type_id', 'role_id',
+        'project_head_subhead_id', 'lead_id', 'ntn_available', 'changed_by',
         'voucher_number', 'type', 'status', 'is_active', 'is_approve',
         'date', 'booking_date', 'due_date', 'passing_date',
         'total_debit', 'total_credit', 'debit', 'credit', 'amount_in',
