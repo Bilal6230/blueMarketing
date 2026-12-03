@@ -1,0 +1,30 @@
+# Booking & Dealer development tracker
+2026-12-03 | Phase 00 in progress | NOTICE_LETTERHEAD on hold and untouched.
+Baseline source: 98b6509537eef2a7c136f3e116deeb25011af9d2.
+## Phase 00
+- [x] P00-01 Booking model/controller and route source review (Blade file inventory only; detailed UI inspection P02).
+- [x] P00-02 Baseline booking/detail/hold schema and lifecycle review.
+- [x] P00-03 CRM Lead/Work relationship review (live schema/visibility pending).
+- [x] P00-04 CV workflow, direct posting and numbering source review.
+- [ ] P00-05 Confirm receipt/refund/reversal and dealer payment source evidence against runtime data; source review started.
+- [x] P00-06 Proposed minimal schema design; final DDL deferred to phase gates.
+- [x] P00-07 Historical compatibility and migration rehearsal plan.
+- [x] P00-08 Proposed permission mapping and web/API bypass review.
+- [x] P00-09 Architecture, database, tracker and acceptance documents.
+- [ ] P00-10 Local baseline automated tests and accounting audit; no runtime execution claimed.
+## Phases 01–11 (all pending)
+| Phase | Batches / scope |
+|---|---|
+| 01 Dealer Definition | master CRUD, ID, identity/contact/NTN/docs, existing/new payable ledger, CRM, active/inactive, legacy broker mapping, permissions |
+| 02 Unified Booking | create/edit shared form, global project, CRM search/autofill/new/sync/dedupe, plot filters/attributes, multiple dealer rows, declarations/witnesses, snapshots |
+| 03 Pricing/Schedule | rate and charges, discount authorization, decimal server calculator, regular frequencies, additional rows, advance separation, reconcile, atomic save, paid history |
+| 04 Draft/Approval | lifecycle, hold ownership, concurrency, submit/review/return/reject/finalize, numbering, sale posting, cancellation/refunds, revision lock, API enforcement |
+| 05 Proposal | directory, number, shared form, validity/status/revisions, availability warning, accepted-version conversion once, no hold/accounting |
+| 06 Printing | full/data-only, project settings/offsets, draft/proposal notices, continuation, declaration/signatures, immutable versions, customer/office copies, physical scale |
+| 07 Eligibility | original/revised agreement, approval history, threshold, verified net receipts, pending reservation, locks, recalculation |
+| 08 CV | sold customer/plot/dealer selection/history, agreement edit, amount/attachment, existing CV numbering, mandatory approval, direct posting, view/print/reverse |
+| 09 Payments/CRM | existing cash/bank vouchers, allocations, partial/multiple, posted status, reversal, dealer ledger, internal idempotent CRM events |
+| 10 Reports | eight summary metrics, dealer/customer/plot/sale/revisions/CV/payment/outstanding reports, filters/exports, permissions and modern UI |
+| 11 Release | regression, concurrency, security, accounting, migration rehearsal, performance, PDF and owner/client acceptance |
+Permissions by action: dealer view/create/edit/activate/link; proposal view/create/edit/print/revise/convert; draft view/create/edit/print/submit/cancel; approval review/approve/reject/return; final amend/cancel/reprint; special rate/charge/discount/schedule exception; CRM sync; agreement revise/approve; CV create/view/approve/reverse/print; existing payment permissions plus allocation; reports view/export; settings manage. Register exact names only after inspecting current catalog; no blanket grants.
+Per-phase gate: source audit -> implementation -> automated checks -> commit -> owner local/browser validation -> tracker evidence -> next phase. Never mark a runtime test passed without output. No migration or feature code in Phase 00.

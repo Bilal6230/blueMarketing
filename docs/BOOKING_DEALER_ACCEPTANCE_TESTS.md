@@ -1,0 +1,31 @@
+# Acceptance and baseline tests
+## Phase 00 owner baseline (PowerShell, local disposable test DB only)
+Review phpunit.xml and .env.testing first; never run tests against production or valuable data. Pull branch, verify migration status (read-only), run targeted existing tests and record actual output.
+```powershell
+cd C:\laragon\www\blueMarketing
+git -c gc.auto=0 pull --ff-only origin upgrade/laravel-framework
+php artisan migrate:status
+php artisan test --filter=BookingPriceCalculatorTest
+php artisan test --filter=BookingDomainFoundationTest
+php artisan test --filter=BookingAmendmentIntegrationTest
+php artisan test --filter=BookingCrossFlowLockingTest
+php artisan test --filter=BookingCrossFlowStaleWriteTest
+php artisan test --filter=BookingPlotCustomerIsolationTest
+php artisan test --filter=BookingVoucherDisplayPrintTest
+php artisan test --filter=CommissionVoucherSchemaGateTest
+php artisan test --filter=CommissionVoucherNumberingBaselineTest
+php artisan test --filter=CommissionLedgerSynchronizerTest
+php artisan test --filter=DailyVoucherApprovalWorkflowTest
+php artisan test --filter=BookingReceiptCashEditorTest
+php artisan test --filter=TypedPlotReceiptBankCustodyTest
+php artisan test --filter=CashPostingWriterTest
+php artisan test --filter=DefaultChartOfAccountsContractTest
+php artisan finance:audit-posting-balances
+```
+Audit command only on confirmed local DB; report errors rather than repairing data. Baseline pending; no tests run remotely.
+## Client booking acceptance (all pending)
+B01 global project enforced; B02 CRM mobile/name search and audited update; B03 residential/commercial plot auto-fill and unavailable blocked; B04 multiple dealer agreements, private fields absent from print; B05 price/charges/discount; B06 frequency and dynamic additional payments; B07 schedule reconciliation and permission exception; B08 draft editable and hold not sold; B09 full draft print/watermark/notice every page despite data-only default; B10 reject/return vs final approval; B11 proposal no dealer/Mukhtarnama/hold; B12 accepted proposal converts once with full schedule; B13 conflicting hold blocks conversion; B14 actual receipt/slip and CRM, no duplicate accounting; B15 complete print; B16 data-only physical alignment; B17 exact 8.5 x 13 page and no clipping; B18 edit/reprint historical revision.
+## Dealer commission acceptance (all pending)
+D01 required dealer fields, conditional NTN, attachments, unique ID; D02 existing account reuse vs new appropriate payable ledger; D03 inactive dealer unavailable for new sale but history retained; D04 multiple dealers and immutable original terms, no automatic voucher; D05 threshold 20%, collections 5/10/15/20% yield 25/50/75/100%; D06 pending/cancelled/refunded/reversed/unattributed receipts excluded or fail closed; D07 revisions permission/approval/history; D08 pending reservation and concurrent creation cannot exceed cap; D09 mandatory approval, reject leaves no posting; D10 CV unique own serial, balanced expense/payable entries, no JV, replay safe; D11 view/print and attachment authorization; D12 existing payment voucher debit payable/credit cash-bank, no new expense; D13 partial/multiple allocation exact sum, no duplicate accounting; D14 reversals adjust payment status; D15 internal CRM events idempotent and scoped; D16 all report/filter/export totals reconcile to ledgers.
+## Additional release gates
+Cross-project tampering and direct API approval bypass; duplicate draft/proposal conversion, simultaneous manual hold/booking, cancel with receipts, stale revision approval; legacy sales/resale/file transfer and notices read contracts; immutable posted/printed history; precision and overflow; migration on clean and representative cloned data; no data loss or unbalanced posting; physical print at 100%. Document actual evidence and owner browser acceptance. 
