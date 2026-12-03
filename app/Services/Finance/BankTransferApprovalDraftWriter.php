@@ -63,7 +63,15 @@ final class BankTransferApprovalDraftWriter
             if((int)$bank->account_mapping_id===$cashId){
                 throw new \DomainException('BANK_APPROVAL_COUNTER_ACCOUNT_DUPLICATES_BANK');
             }
-            if($passedSourceMethod===null){
+            if($passedSourceMethod===null && $kind === 'deposit'){
+                if (!(\Illuminate\Support\Facades\Schema::hasTable('project_cash_accounts')
+                    && DB::table('project_cash_accounts')->where('project_id', $projectId)
+                        ->where('account_mapping_id', $cashId)->where('is_active', 1)
+                        ->whereRaw('LOWER(TRIM(display_title)) = ?', ['cash in hand'])->exists()) || !ProjectHeadSubhead::availableForPosting()
+                    ->where('project_id',$projectId)->whereKey($cashId)->exists()) {
+                    throw new \DomainException('BANK_APPROVAL_CASH_ACCOUNT_INVALID');
+                }
+            }else if($passedSourceMethod===null){
                 if(!ProjectHeadSubhead::availableForPosting()->where('project_id',$projectId)
                     ->whereKey($cashId)->where(function($q){
                         $q->whereHas('headAccounting',fn($h)=>$h->where('name','LIKE','%cash%'))

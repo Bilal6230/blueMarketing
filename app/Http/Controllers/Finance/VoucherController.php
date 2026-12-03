@@ -1213,6 +1213,17 @@ class VoucherController extends Controller
     }
 
     /** Dedicated cash-to-bank deposit/withdrawal entry and register. */
+    private function depositCashProfile(int $projectId)
+    {
+        if (!Schema::hasTable('project_cash_accounts')) return null;
+        return DB::table('project_cash_accounts')
+            ->where('project_id', $projectId)->where('is_active', 1)
+            ->whereRaw('LOWER(TRIM(display_title)) = ?', ['cash in hand'])
+            ->whereIn('account_mapping_id', ProjectHeadSubhead::availableForPosting()
+                ->where('project_id', $projectId)->select('id'))
+            ->orderBy('id')->first();
+    }
+
     public function transferVoucherWorkspace(string $kind)
     {
         abort_unless(in_array($kind, ['deposit', 'withdrawal'], true), 404);
@@ -1229,8 +1240,9 @@ class VoucherController extends Controller
         $counterAccounts=ProjectHeadSubhead::availableForPosting()
             ->with(['headAccounting:id,name','subheadAccounting:id,name'])
             ->where('project_id',$projectId)->orderBy('id')->get();
+        $depositCash = $kind === 'deposit' ? $this->depositCashProfile($projectId) : null;
         return view('admin.finance.voucher.bank_transfer_workspace',
-            compact('kind','bankAccounts','cashAccounts','counterAccounts'));
+            compact('kind','bankAccounts','cashAccounts','counterAccounts','depositCash'));
     }
 
     /** Read-only fresh preview for Plot Receipt and Plot Purchase modals. */
@@ -1815,6 +1827,17 @@ class VoucherController extends Controller
         abort_unless(in_array($kind, ['deposit', 'withdrawal'], true), 404);
         $projectId = (int) getSelectedTown();
         \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
+        if ($kind === 'deposit') {
+            $cash = $this->depositCashProfile($projectId);
+            abort_unless($cash, 422, 'Configure an active Cash In Hand account in project Settings.');
+            abort_unless((int)$request->input('payment_type', 1) === 1
+                && !$request->filled('passed_source_method') && !$request->filled('passed_source_id')
+                && !$request->filled('cheque_source_id'), 422, 'BD accepts cash only.');
+            abort_unless(!$request->filled('cash_account_id')
+                || (string)$request->input('cash_account_id') === (string)$cash->account_mapping_id,
+                422, 'BD requires the configured Cash In Hand account.');
+            $request->merge(['cash_account_id' => $cash->account_mapping_id, 'payment_type' => 1]);
+        }
         $data = $request->validate([
             'bank_account_id' => ['required', 'integer', 'min:1'], 'cash_account_id' => ['required', 'integer', 'min:1'],
             'date' => ['required', 'date_format:Y-m-d'], 'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
@@ -1923,6 +1946,17 @@ class VoucherController extends Controller
         abort_unless(auth()->user()?->can('finance bank-'.$kind.' edit'),403);
         $projectId=(int)getSelectedTown();
         \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
+        if ($kind === 'deposit') {
+            $cash = $this->depositCashProfile($projectId);
+            abort_unless($cash, 422, 'Configure an active Cash In Hand account in project Settings.');
+            abort_unless((int)$request->input('payment_type', 1) === 1
+                && !$request->filled('passed_source_method') && !$request->filled('passed_source_id')
+                && !$request->filled('cheque_source_id'), 422, 'BD accepts cash only.');
+            abort_unless(!$request->filled('cash_account_id')
+                || (string)$request->input('cash_account_id') === (string)$cash->account_mapping_id,
+                422, 'BD requires the configured Cash In Hand account.');
+            $request->merge(['cash_account_id' => $cash->account_mapping_id, 'payment_type' => 1]);
+        }
         $data=$request->validate([
             'bank_account_id'=>['required','integer','min:1'],
             'cash_account_id'=>['required','integer','min:1'],

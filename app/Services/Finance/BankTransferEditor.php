@@ -107,6 +107,14 @@ final class BankTransferEditor
                     $query->whereHas('headAccounting',fn($head)=>$head->where('name','LIKE','%cash%'))
                         ->orWhereHas('subheadAccounting',fn($sub)=>$sub->where('name','LIKE','%cash%'));
                 })->exists();
+            if ($kind === 'deposit') {
+                $cash = \Illuminate\Support\Facades\Schema::hasTable('project_cash_accounts')
+                    && DB::table('project_cash_accounts')->where('project_id', $projectId)
+                        ->where('account_mapping_id', $cashAccountId)->where('is_active', 1)
+                        ->whereRaw('LOWER(TRIM(display_title)) = ?', ['cash in hand'])->exists()
+                    && \App\Models\ProjectHeadSubhead::availableForPosting()
+                        ->where('project_id',$projectId)->whereKey($cashAccountId)->exists();
+            }
             if (!$oldBank||!$newBank||!$cash
                 ||(int)$newBank->account_mapping_id===$cashAccountId) {
                 throw new \DomainException('Bank or cash account does not belong to this project.');

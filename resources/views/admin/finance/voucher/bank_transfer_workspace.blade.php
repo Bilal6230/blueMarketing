@@ -55,6 +55,11 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
 @media(max-width:991.98px){body:has(#bankTransferApp) .main-content.page-content{padding:66px 6px 0}}
 @media(max-width:520px){#bankTransferApp .bt-filter-row{grid-template-columns:1fr}#bankTransferApp .bt-footer{flex-wrap:wrap}}
 #bankTransferCreateForm #btAmountWords:disabled {background:#f1f5f9;color:#20364d;font-size:15px;font-weight:600;opacity:1}
+@if($kind === 'deposit')
+#bankTransferCreateModal .modal-dialog{max-width:min(1140px,calc(100vw - 24px))}
+#bankTransferCreateForm #btAmountWords:disabled{background:#000;color:#fff;-webkit-text-fill-color:#fff;font-weight:700;border-color:#000}
+#bankTransferCreateForm #btAmountWords::placeholder{color:#fff;opacity:1}
+@endif
 </style>
 <div class="container-fluid bm-ui bm-voucher-directory bt-page {{ $kind === 'deposit' ? 'bt-credit' : 'bt-debit' }}" style="--voucher-accent:{{ $kind === 'deposit' ? '#128044' : '#bd3140' }};--voucher-tint:{{ $kind === 'deposit' ? '#e9f8ef' : '#fff0f1' }}" id="bankTransferApp" data-kind="{{ $kind }}"
     data-post-url="{{ route('finance.voucher.transfer.post',['kind'=>$kind]) }}"
@@ -116,6 +121,33 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
             </div>
             <form id="bankTransferCreateForm" novalidate>
                 <div class="modal-body">
+                    @if($kind === 'deposit')
+                    <input type="hidden" id="btPaymentType" value="1">
+                    <div class="row">
+                        <div class="form-group col-md-4"><label for="btVoucherNumber">Voucher No.</label>
+                            <input id="btVoucherNumber" class="form-control" value="BD — loading" readonly></div>
+                        <div class="form-group col-md-4"><label for="voucherDate">Date <span class="text-danger">*</span></label>
+                            <input id="voucherDate" type="date" class="form-control" value="{{ now()->toDateString() }}" required></div>
+                        <div class="form-group col-md-4"><label for="bdCashDisplay">Counter Account (Cash) <span class="text-danger">*</span></label>
+                            <input id="bdCashDisplay" class="form-control" value="{{ $depositCash?->display_title ?? 'Cash In Hand not configured' }}" readonly>
+                            <input type="hidden" id="cashAccount" value="{{ $depositCash?->account_mapping_id }}">
+                            @unless($depositCash)<small class="text-danger">Configure an active Cash In Hand project account in Settings.</small>@endunless
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="form-group col-md-6"><label for="bankAccount">Bank account <span class="text-muted small">({{ $bankAccounts->count() }} available)</span></label>
+                            <select id="bankAccount" class="form-control fvc-tom-select" required><option value="">Choose bank account</option>
+                            @foreach($bankAccounts as $bank)<option value="{{ $bank->id }}">{{ $bank->bank_name }} · {{ $bank->account_title }}{{ $bank->branch ? ' · '.$bank->branch : '' }}</option>@endforeach</select>
+                            @if($bankAccounts->isEmpty())<small class="text-danger">Configure an active Project Bank Account mapping first.</small>@endif
+                        </div>
+                        <div class="form-group col-md-6"><label for="voucherAmount">Amount <span class="text-danger">*</span></label>
+                            <input id="voucherAmount" type="number" class="form-control" min="0.01" step="0.01" placeholder="0.00" required></div>
+                    </div>
+                    <div class="form-group">
+                        <input id="btAmountWords" type="text" class="form-control voucher-words-output" aria-label="Amount in Words"
+                            placeholder="Amount in words will appear automatically" disabled readonly>
+                    </div>
+                    @else
                     <div class="form-group">
                         <label for="btVoucherNumber">Voucher No.</label>
                         <input id="btVoucherNumber" class="form-control" value="{{ $kind === 'deposit' ? 'BD' : 'BW' }} — loading" readonly aria-readonly="true">
@@ -168,6 +200,7 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                             <input id="btAmountWords" type="text" class="form-control voucher-words-output"
                                 placeholder="Amount in words will appear automatically" disabled readonly></div>
                     </div>
+                    @endif
                     <div class="form-group"><label for="voucherReference">Reference number</label><input id="voucherReference" class="form-control" maxlength="120" placeholder="Optional reference"></div>
                     <div class="form-group"><label for="voucherDescription">Description / Narration <span class="text-danger">*</span></label>
                         <textarea id="voucherDescription" class="form-control" rows="3" maxlength="2000" required></textarea></div>
@@ -253,6 +286,7 @@ $(function () {
     var $save = $('#saveTransfer');
     var allRows = [], page = 1, busy = false, chequeLoading = false;
     var pendingRequestKey = null, editingBatch=null;
+    var isDeposit=$root.attr('data-kind')==='deposit', editReady=true;
     var btPassedRows=[],btPassedTimer=null,btPassedRequest=null,btPassedAmountMax=null;
     var clearBtPassed=function(){
         btPassedRows=[];btPassedAmountMax=null;
@@ -262,6 +296,7 @@ $(function () {
     var btBankMethod=function(){return $('#btPaymentType').val()==='2'?'online':
         ($('#btPaymentType').val()==='3'?'cheque':null);};
     var syncBtPayment=function(){
+        if(isDeposit)return;
         var verified=!!btBankMethod()&&!editingBatch;
         $('.bt-verified-source').toggleClass('d-none',!verified);
         $('#btCounterLabel').text(verified?'Counter Account (Verified source)':'Counter Account (Cash / Manual)');
@@ -414,7 +449,7 @@ $(function () {
         updateBtAmountWords();
         var amount = Number($('#voucherAmount').val());
         var verified=!!btBankMethod()&&!editingBatch;
-        var ok = !busy && !chequeLoading && !!$('#voucherDate').val()
+        var ok = editReady && !busy && !chequeLoading && !!$('#voucherDate').val()
             && Number.isFinite(amount) && amount > 0
             && (!verified || ($root.data('passed-source-id') && Number.isFinite(btPassedAmountMax)
                 && amount<=btPassedAmountMax))
@@ -617,7 +652,7 @@ $(function () {
         valid();
     });
     $('#bankTransferCreateModal').on('show.bs.modal',function(){
-        $form[0].reset();pendingRequestKey=null;clearBtPassed();
+        $form[0].reset();pendingRequestKey=null;clearBtPassed();editReady=!editingBatch;
         $('#btPaymentType').val('1').prop('disabled',!!editingBatch);
         $('#voucherAmount').removeAttr('max');syncBtPayment();
         $('#bankTransferCreateTitle').text((editingBatch?'Edit ':'Add ')+
@@ -649,10 +684,15 @@ $(function () {
                 var d=json.data;
                 $('#btVoucherNumber').val(d.voucher || 'Existing voucher');
                 $('#voucherDate').val(d.date);$('#voucherAmount').val(d.amount);
-                $('#cashAccount').val(String(d.cash_account_id));
+                if(!isDeposit) $('#cashAccount').val(String(d.cash_account_id));
+                else if(String(d.cash_account_id)!==String($('#cashAccount').val())){
+                    showError($('#transferFormError'),'Historical voucher uses a different counter-account.','Cannot edit this BD voucher.');return;
+                }
+                editReady=true;
                 $('#bankAccount').val(String(d.bank_account_id));
-                $('#voucherReference').val('');
-                $('#voucherDescription').val(d.narration);
+                var refMatch=isDeposit?String(d.narration||'').match(/^Ref: (.*?) \| ([\s\S]*)$/):null;
+                $('#voucherReference').val(refMatch?refMatch[1]:'');
+                $('#voucherDescription').val(refMatch?refMatch[2]:d.narration);
                 syncSelect('#cashAccount,#bankAccount');valid();
             }).fail(function(xhr){showError($('#transferFormError'),xhr,'Unable to open bank voucher');});
         }else{
