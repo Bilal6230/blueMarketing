@@ -2691,3 +2691,6 @@ Owner run at 1f5f57d4: contract 2/2 (19 assertions), integration 7/8 (39 asserti
 
 ## Dealer existing account linking — 2026-12-03
 Owner screenshot confirms Test Dealer A registered. Owner clarified existing-account mode accepts any active eligible project joint account, irrespective of category or category assignment; new-account mode alone requires standard liability category. Removed category joins from existing account lookup and validation; no reclassification, posting or duplicate mapping. Retained active/nonarchived, same-project, non-plot/customer and unused dealer mapping guards. Removed inherited form-control styling from Tom Select source selects and scoped single-border styling for account/CRM. Added regression cases. Browser and local tests pending.
+
+## Dealer editor layout — 2026-12-03
+Owner screenshot confirms single-field searchable controls; requested wider Add/Edit modal with three fields per desktop row. Shared editor now uses 1140px maximum width, compact responsive 3/2/1-column grid and viewport-bounded body with scrolling only when needed. No backend/schema changes. Browser verification pending.

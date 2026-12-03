@@ -13,7 +13,25 @@
 .bm-dealer-directory .dealer-form .ts-wrapper.focus .ts-control{border-color:#80bdff;box-shadow:0 0 0 .15rem rgba(0,123,255,.15)}
 .bm-dealer-directory .dealer-form .ts-dropdown{font-size:14px;z-index:1060}
 .bm-dealer-directory .dealer-form select.tomselected{position:absolute!important;clip:rect(0,0,0,0)!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;overflow:hidden!important}
-.bm-dealer-directory .dealer-form .modal-body{max-height:65vh;overflow:auto}
+.bm-dealer-directory .bm-dealer-editor .modal-dialog{
+    width:min(1140px,calc(100% - 32px))!important;
+    max-width:1140px!important;
+    margin:16px auto!important;
+    min-height:calc(100% - 32px);
+}
+.bm-dealer-directory .bm-dealer-editor .modal-content{max-height:calc(100dvh - 32px)}
+.bm-dealer-directory .bm-dealer-editor .dealer-form{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 38px)}
+.bm-dealer-directory .bm-dealer-editor .modal-header,
+.bm-dealer-directory .bm-dealer-editor .modal-footer{flex:0 0 auto}
+.bm-dealer-directory .bm-dealer-editor .modal-body{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;padding:14px 18px}
+.bm-dealer-directory .bm-dealer-editor .bm-dealer-fields>.form-group{min-width:0;margin-bottom:10px}
+.bm-dealer-directory .bm-dealer-editor .form-group label{margin-bottom:4px}
+.bm-dealer-directory .bm-dealer-editor textarea.form-control{min-height:54px!important;resize:vertical}
+.bm-dealer-directory .bm-dealer-editor .form-control-file{width:100%;max-width:100%;font-size:13px}
+@media(max-width:575px){
+    .bm-dealer-directory .bm-dealer-editor .modal-dialog{width:calc(100% - 16px)!important;margin:8px auto!important;min-height:calc(100% - 16px)}
+    .bm-dealer-directory .bm-dealer-editor .modal-content,.bm-dealer-directory .bm-dealer-editor .dealer-form{max-height:calc(100dvh - 20px)}
+}
 </style>
 @endpush
 @section('content')

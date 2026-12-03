@@ -34,4 +34,16 @@ final class DealerDirectoryUiContractTest extends TestCase
         self::assertStringNotContainsString('Existing Liability Account',$form);
         self::assertStringContainsString('.ts-wrapper .ts-control input',$view);
     }
+    public function test_add_and_edit_share_wide_responsive_three_column_editor(): void
+    {
+        $root=__DIR__.'/../..';
+        $form=file_get_contents($root.'/resources/views/admin/dealers/form.blade.php');
+        $view=file_get_contents($root.'/resources/views/admin/dealers/index.blade.php');
+        self::assertStringContainsString('bm-dealer-editor',$form);
+        self::assertStringContainsString('bm-dealer-fields',$form);
+        self::assertStringContainsString('col-12 col-md-6 col-lg-4',$form);
+        self::assertStringNotContainsString('max-height:65vh',$form);
+        self::assertStringContainsString('max-width:1140px!important',$view);
+        self::assertStringContainsString('max-height:none;overflow:auto',$view);
+    }
 }

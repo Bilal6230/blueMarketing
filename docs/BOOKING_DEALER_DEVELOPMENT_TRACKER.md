@@ -54,3 +54,6 @@ At 1f5f57d4 owner confirmed 9/10 tests passed; the remaining test failed before 
 
 ### Existing account clarification
 New-account browser creation confirmed by screenshot (DLR-0000001). Existing mode now category-independent; new mode still liability only. Single-border Tom Select styles for both pickers. No schema or posting changes. Local and browser retest pending.
+
+### Dealer editor layout follow-up
+Single-field dropdown appearance confirmed by owner screenshot; widened shared Add/Edit editor to 1140px and compact three-column desktop layout. Small screen/validation overflow remains scrollable. Local UI test and browser acceptance pending.

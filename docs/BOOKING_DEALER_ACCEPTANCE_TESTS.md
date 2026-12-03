@@ -44,3 +44,6 @@ Compare `/admin/dealers` against `/admin/user`: title and Add visible below navb
 
 ### Updated existing-account gate
 Supersedes liability-only existing selection: link an unused active ordinary joint account under any category (or pending category), retain its original mapping/type, and verify no new ledger transaction. New mode must still create under liabilities. Account and CRM controls must show one border/field each.
+
+### Wide dealer editor gate
+Open Add and Edit at normal desktop viewport: three fields per row where applicable, no unnecessary vertical scroll, visible footer and usable searchable controls. Verify smaller viewport and validation overflow remain scrollable; no change to save/linking rules.
