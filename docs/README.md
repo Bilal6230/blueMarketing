@@ -2685,3 +2685,6 @@ Owner reported header/Add hidden behind navbar. Prior gate: 31/31 tests (362 ass
 
 ## Dealer registration category dependency — 2026-12-03
 Owner screenshot confirms modern header and Add modal visible; registration blocked by unresolved active liability category. Stable identity remains primary; exact unclaimed global label may be reused and tagged transactionally, without creating new types, reclassifying accounts or enabling disabled categories. Missing/inactive dependency reported on account mode. Added integration cases; local DB state and browser retry pending. Chart replacement stays HOLD.
+
+## Dealer category regression fixture repair — 2026-12-03
+Owner run at 1f5f57d4: contract 2/2 (19 assertions), integration 7/8 (39 assertions), clean 8-project posting audit. Uncoded category test failed during SQLite fixture update because default_code was incorrectly NOT NULL; production identity migration is nullable. Corrected fixture only; no runtime service or schema change. Retest and actual dealer registration pending. Chart replacement and correspondence remain HOLD.

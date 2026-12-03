@@ -22,7 +22,7 @@ final class DealerDefinitionIntegrationTest extends TestCase
         Schema::dropAllTables();
         Schema::create('projects',function(Blueprint $t){$t->id();$t->boolean('is_active');$t->softDeletes();});
         Schema::create('leads',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->boolean('is_active');$t->softDeletes();foreach(['first_name','last_name','mobile_number','phone_number','nic_number'] as $c)$t->string($c)->nullable();});
-        Schema::create('account_types',function(Blueprint $t){$t->id();$t->string('name');$t->string('default_code')->unique();$t->unsignedBigInteger('project_id')->nullable();$t->boolean('status');});
+        Schema::create('account_types',function(Blueprint $t){$t->id();$t->string('name');$t->string('default_code')->nullable()->unique();$t->unsignedBigInteger('project_id')->nullable();$t->boolean('status');});
         foreach(['head_accountings','subhead_accountings'] as $table)Schema::create($table,function(Blueprint $t)use($table){$t->id();$t->string('name');$t->boolean('is_active');$t->unsignedBigInteger('create_by');if($table==='head_accountings')$t->unsignedBigInteger('acct_type')->nullable();$t->timestamps();$t->softDeletes();});
         Schema::create('project_head_account_types',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('head_accounting_id');$t->unsignedBigInteger('account_type_id');$t->timestamps();});
         Schema::create('project_head_subheads',function(Blueprint $t){$t->id();foreach(['project_id','head_accounting_id','subhead_accounting_id'] as $c)$t->unsignedBigInteger($c);$t->unsignedBigInteger('plot_id')->nullable();$t->unsignedBigInteger('customer_id')->nullable();$t->timestamps();$t->softDeletes();});

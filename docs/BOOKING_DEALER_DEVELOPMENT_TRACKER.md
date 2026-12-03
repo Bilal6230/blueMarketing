@@ -48,3 +48,6 @@ Owner terminal: 31/31 (362 assertions), 7 routes, migration and cache/lint PASS;
 
 ### Dealer save category repair
 UI visibility accepted by screenshot/checklist. Save dependency patch reuses exact existing global payable category when stable identity absent; no category insert or reactivation. Missing/inactive/ambiguous setup blocks safely. Tests added, local execution pending. Chart replacement remains HOLD.
+
+### Category regression retest
+At 1f5f57d4 owner confirmed 9/10 tests passed; the remaining test failed before service execution due to SQLite fixture default_code NOT NULL. Fixture corrected to match nullable production column. Retest pending; 8-project posting audit clean. Browser registration remains unverified.
