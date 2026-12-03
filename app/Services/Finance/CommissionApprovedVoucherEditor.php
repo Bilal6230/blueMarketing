@@ -210,6 +210,7 @@ final class CommissionApprovedVoucherEditor
                     ]);
                     $postingId=(int)DB::table('finance_posting_lines')->insertGetId([
                         'posting_batch_id'=>$batchId,
+                        'legacy_ledger_id'=>(int)$ledger->id,
                         'project_head_subhead_id'=>$line['account_id'],
                         'debit'=>$line['debit'],'credit'=>$line['credit'],
                         'description'=>$line['description'],'is_active'=>1,
@@ -255,6 +256,10 @@ final class CommissionApprovedVoucherEditor
                     'payload_sha256'=>$fingerprint,'effective_date'=>$date,
                     'updated_at'=>now(),
                 ]);
+            // Reconcile exact detail ownership and attribution before commit.
+            // Includes archived evidence, which retains its original ledger ID.
+            app(VoucherDetailLedgerLinker::class)->sync($projectId,$batchId);
+            PostedVoucherLedgerGate::assertLinked($projectId,$batchId);
         },3);
     }
 }

@@ -30,6 +30,13 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         DB::table('leads')->insert(['id' => 21, 'project_id' => 10, 'first_name' => 'New', 'last_name' => 'Customer']);
         DB::table('plots')->insert(['id' => 30, 'project_id' => 10, 'name' => 'A-1', 'sold' => 1]);
         $this->booking = Booking::create($this->bookingValues());
+        DB::table('head_accountings')->insert(['id' => 16, 'name' => 'Project Sales', 'is_active' => 1, 'acct_type' => 0]);
+        DB::table('subhead_accountings')->insert([
+            ['id'=>101,'name'=>'Old customer','is_active'=>1],
+            ['id'=>102,'name'=>'New customer','is_active'=>1],
+            ['id'=>123,'name'=>'Total Sale','is_active'=>1],
+            ['id'=>124,'name'=>'Party Profit','is_active'=>1],
+        ]);
         DB::table('head_accountings')->insert(['id' => 50, 'name' => 'Old Project Sales', 'is_active' => 1, 'acct_type' => 0]);
         DB::table('project_head_subheads')->insert([
             ['id' => 1, 'project_id' => 10, 'head_accounting_id' => 16, 'subhead_accounting_id' => 101, 'plot_id' => 30, 'customer_id' => 20],
@@ -96,7 +103,8 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $payload = $this->trueTransferPayload();
         $this->assertNotSame((int) $payload['expected_customer_id'], (int) $payload['customer_id']);
 
-        $this->callTransfer($payload);
+        $response = $this->callTransfer($payload);
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
 
         $current = $this->booking->fresh();
         $this->assertSame(21, (int) $current->customer_id);
@@ -166,12 +174,13 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertSame(3, DB::table('project_head_subheads')->count());
     }
 
-    private function callTransfer(array $payload): void
+    private function callTransfer(array $payload)
     {
         $request = Request::create('/admin/booking/plot/transfer', 'POST', $payload);
         $request->cookies->set('selected_action', '10');
         app()->instance('request', $request);
-        app(BookingController::class)->update($request);
+        $request->headers->set('Accept', 'application/json');
+        return app(BookingController::class)->update($request);
     }
 
     private function callSchedule(string $total): void
@@ -238,11 +247,12 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         Schema::create('bookings', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->integer('customer_id');$t->integer('plot_id');$t->integer('plot_type');$t->string('plot_size');$t->decimal('plot_rate',10,2);$t->integer('is_corner');$t->integer('is_park');$t->decimal('park_facing',10,2);$t->decimal('carner_price',10,2);$t->decimal('dicount_value',10,2);$t->decimal('total_price',10,2);$t->integer('broker_id')->nullable();$t->dateTime('booking_date');$t->string('status');$t->integer('user_id');$t->string('cancel_status');$t->timestamps();$t->softDeletes();});
         Schema::create('booking_details', function (Blueprint $t) {$t->id();$t->integer('booking_id');$t->string('installment_details');$t->decimal('amount',10,2);$t->date('due_date');$t->timestamps();$t->softDeletes();});
         Schema::create('head_accountings', function (Blueprint $t) {$t->id();$t->string('name');$t->integer('is_active');$t->integer('acct_type');$t->integer('create_by')->nullable();$t->timestamps();});
+        Schema::create('subhead_accountings', function (Blueprint $t) {$t->id();$t->string('name');$t->boolean('is_active');$t->timestamps();});
         Schema::create('project_head_subheads', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->integer('head_accounting_id');$t->integer('subhead_accounting_id');$t->integer('plot_id')->nullable();$t->integer('customer_id')->nullable();$t->timestamps();});
         Schema::create('journal_vouchers', function (Blueprint $t) {$t->id();$t->integer('voucher_number');$t->string('type');$t->string('reference');$t->date('date');$t->text('description');$t->decimal('total_debit',10,2);$t->decimal('total_credit',10,2);$t->integer('project_id');$t->integer('created_by')->nullable();$t->string('status');$t->timestamps();$t->softDeletes();});
         Schema::create('journal_voucher_details', function (Blueprint $t) {$t->id();$t->integer('journal_voucher_id');$t->integer('account_id');$t->decimal('debit',10,2);$t->decimal('credit',10,2);$t->text('description');$t->timestamps();$t->softDeletes();});
         Schema::create('customer_ledger', function (Blueprint $t) {$t->id();$t->integer('customer_id');$t->integer('project_id');$t->integer('plot_id');$t->integer('type_id')->nullable();$t->date('date');$t->string('transaction_type');$t->decimal('amount_in',10,2);$t->decimal('amount_out',10,2);$t->text('description');$t->integer('is_active');$t->integer('is_approve');$t->timestamps();});
-        Schema::create('ledgers', function (Blueprint $t) {$t->id();$t->string('type');$t->integer('type_id');$t->integer('voucher_number');$t->integer('project_head_subheads_id');$t->integer('customer_ledger_id')->nullable();$t->integer('reference');$t->decimal('amount_in',10,2);$t->decimal('amount_out',10,2);$t->text('detail');$t->date('date');$t->integer('is_active')->default(1);$t->integer('create_by')->nullable();$t->integer('update_by')->nullable();$t->integer('status')->default(0);$t->timestamps();});
+        Schema::create('ledgers', function (Blueprint $t) {$t->id();$t->string('type');$t->integer('type_id');$t->integer('voucher_number');$t->integer('project_head_subheads_id');$t->integer('customer_ledger_id')->nullable();$t->unsignedBigInteger('journal_voucher_detail_id')->nullable()->unique();$t->integer('reference');$t->decimal('amount_in',10,2);$t->decimal('amount_out',10,2);$t->text('detail');$t->date('date');$t->integer('is_active')->default(1);$t->integer('create_by')->nullable();$t->integer('update_by')->nullable();$t->integer('status')->default(0);$t->timestamps();});
         Schema::create('booking_edit_audits', function (Blueprint $t) {$t->id();});
     }
 }

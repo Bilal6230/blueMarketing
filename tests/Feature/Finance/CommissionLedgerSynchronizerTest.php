@@ -69,6 +69,13 @@ final class CommissionLedgerSynchronizerTest extends TestCase
             $t->string('status');$t->boolean('is_active');$t->unsignedBigInteger('create_by')->nullable();
             $t->timestamps();
         });
+        Schema::create('ledger_source_attributions',function(Blueprint $t) {
+            $t->id();$t->unsignedBigInteger('ledger_id')->unique();
+            $t->unsignedBigInteger('project_id');$t->string('source_kind');
+            $t->unsignedBigInteger('source_id');$t->string('evidence_kind');
+            $t->string('evidence_reference')->nullable();
+            $t->unsignedBigInteger('attributed_by')->nullable();$t->timestamps();
+        });
         Schema::create('finance_posting_batches',function(Blueprint $t) {
             $t->id();$t->unsignedBigInteger('project_id');
             $t->string('voucher_series')->nullable();
@@ -317,6 +324,10 @@ final class CommissionLedgerSynchronizerTest extends TestCase
             ->where('posting_batch_id',$batch)->where('is_active',1)->sum('credit'));
         self::assertSame(1200.0,(float)DB::table('finance_posting_lines')
             ->where('posting_batch_id',$batch)->where('is_active',1)->sum('debit'));
+        self::assertSame(0,DB::table('finance_posting_lines')
+            ->where('posting_batch_id',$batch)->whereNull('legacy_ledger_id')->count());
+        self::assertSame(4,DB::table('ledger_source_attributions')
+            ->where('source_kind','commission_voucher')->where('source_id',$id)->count());
         $current=DB::table('commision_voucher_details')->where('commision_voucher_id',$id)
             ->whereNull('deleted_at')->orderBy('id')->get();
         $submitted=$current->map(fn($item)=>[

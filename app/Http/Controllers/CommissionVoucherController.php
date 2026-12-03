@@ -248,7 +248,7 @@ class CommissionVoucherController extends Controller
             $statusMismatch = in_array((int) ($e->errorInfo[1] ?? 0), [1265, 1264], true);
             return response()->json([
                 'message' => $statusMismatch
-                    ? 'Commission status storage needs the approved local schema repair. Ask the administrator to run finance:repair-v2-commission-status.'
+                    ? 'Commission status storage needs the approved local schema repair. Ask the administrator to run finance:repair-commission-status.'
                     : 'Commission voucher could not be saved. Please contact the administrator.',
             ], 422);
         } catch (\Throwable $e) {

@@ -25,17 +25,17 @@ class BookingPriceCalculatorTest extends TestCase
     public static function validCalculations(): array
     {
         return [
-            'rate only and two decimals' => [
+            'four decimal size and two decimal money' => [
                 ['10', '500000', 0, '99', 0, '88', '0'],
-                ['plot_size' => '10.00', 'plot_rate' => '500000.00', 'base_amount' => '5000000.00', 'park_charge' => '0.00', 'corner_charge' => '0.00', 'discount' => '0.00', 'gross_amount' => '5000000.00', 'total_price' => '5000000.00'],
+                ['plot_size' => '10.0000', 'plot_rate' => '500000.00', 'base_amount' => '5000000.00', 'park_charge' => '0.00', 'corner_charge' => '0.00', 'discount' => '0.00', 'gross_amount' => '5000000.00', 'total_price' => '5000000.00'],
             ],
             'discount' => [
                 ['10', '500000', 0, '0', 0, '0', '25,000.50'],
-                ['plot_size' => '10.00', 'plot_rate' => '500000.00', 'base_amount' => '5000000.00', 'park_charge' => '0.00', 'corner_charge' => '0.00', 'discount' => '25000.50', 'gross_amount' => '5000000.00', 'total_price' => '4974999.50'],
+                ['plot_size' => '10.0000', 'plot_rate' => '500000.00', 'base_amount' => '5000000.00', 'park_charge' => '0.00', 'corner_charge' => '0.00', 'discount' => '25000.50', 'gross_amount' => '5000000.00', 'total_price' => '4974999.50'],
             ],
             'park and corner combined' => [
                 ['5.50', '1,000,000.25', 1, '100,000.10', 1, '75,000.20', '50,000.05'],
-                ['plot_size' => '5.50', 'plot_rate' => '1000000.25', 'base_amount' => '5500001.38', 'park_charge' => '100000.10', 'corner_charge' => '75000.20', 'discount' => '50000.05', 'gross_amount' => '5675001.68', 'total_price' => '5625001.63'],
+                ['plot_size' => '5.5000', 'plot_rate' => '1000000.25', 'base_amount' => '5500001.38', 'park_charge' => '100000.10', 'corner_charge' => '75000.20', 'discount' => '50000.05', 'gross_amount' => '5675001.68', 'total_price' => '5625001.63'],
             ],
         ];
     }
