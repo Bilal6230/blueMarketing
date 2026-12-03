@@ -9,7 +9,8 @@
 @if($canUpdateBroker && $booking->status==='active' && !$paymentAttributionRequired && !($pricingLifecycle['has_payment_activity']??true))
 <label><input type="checkbox" id="bm-replace-schedule" name="replace_payment_schedule" value="1"> Amend Payment Schedule</label>
 <input type="hidden" name="expected_schedule_version" value="{{ $scheduleVersion }}">
-<div id="bm-schedule-amendment" hidden>
+<div id="bm-schedule-amendment" hidden data-plan="{{ json_encode(\App\Services\Booking\IntegratedPaymentSchedule::editorPlan($booking,$scheduleRows),JSON_THROW_ON_ERROR) }}">
+<small class="text-muted d-block mb-2">Existing integrated plans are prefilled. Legacy rows are retained as named additional payments rather than guessing their original classification.</small>
 <label>Amendment Reason</label><input class="form-control mb-2" name="schedule_reason" maxlength="500" disabled required>
 @include('admin.booking.payment-plan',['embeddedPlan'=>true])
 </div>

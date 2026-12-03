@@ -256,7 +256,10 @@ class BookingController extends Controller
                 if($request->boolean('replace_payment_schedule')){
                     abort_unless(Auth::user()->can('update booking'),403);
                     $request->validate(['payment_schedule'=>'required|array','expected_schedule_version'=>'required|string|size:64','schedule_reason'=>'required|string|max:500']);
-                    if($result['price_changed'])throw new DomainException('SEPARATE_SCHEDULE_AMENDMENT_REQUIRED');
+                    if($result['price_changed']){
+                        if(empty($result['integrated_schedule_replaced']))throw new DomainException('SEPARATE_SCHEDULE_AMENDMENT_REQUIRED');
+                        return $result;
+                    }
                     $record=Booking::where('project_id',$projectId)->lockForUpdate()->findOrFail($id);
                     app(\App\Services\Booking\IntegratedPaymentSchedule::class)->replace($record,$request->input('payment_schedule'),$request->input('expected_schedule_version'),Auth::id(),$request->input('schedule_reason'));
                     $result['changed']=true;
@@ -274,6 +277,8 @@ class BookingController extends Controller
             ]);
             $errorMessage = match ($exception->getMessage()) {
                 'SCHEDULE_PAYMENT_ACTIVITY' => 'Payment activity exists. Schedule rows are protected until installment-level allocation is verified.',
+                'DEALER_AGREEMENT_REVISION_REQUIRED' => 'Existing dealer agreements require an authorized revision before price amendment.',
+                'INTEGRATED_PRICE_AMENDMENT_REQUIRED' => 'Enable schedule amendment and reconcile the replacement plan before changing this price.',
                 'SEPARATE_SCHEDULE_AMENDMENT_REQUIRED' => 'Save schedule changes separately from pricing amendments.',
                 'PAYMENT_ATTRIBUTION_REQUIRED' => 'Some historical payments cannot be linked safely to this booking. Please review payment attribution before changing the sale price.',
                 'STALE_BOOKING' => 'This booking was changed after you opened the page. Refresh and review the latest information before saving.',

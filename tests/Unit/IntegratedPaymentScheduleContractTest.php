@@ -28,6 +28,7 @@ final class IntegratedPaymentScheduleContractTest extends TestCase
         $source=file_get_contents(__DIR__.'/../../app/Services/Booking/IntegratedPaymentSchedule.php');
         self::assertStringContainsString('BookingDetail::create',$source);
         self::assertStringContainsString('transactionLevel()',$source);
-        self::assertStringNotContainsString('BookingVoucher::',$source);
+        self::assertStringContainsString("BookingVoucher::where(",$source);
+        self::assertDoesNotMatchRegularExpression('/BookingVoucher::(?:create|insert|update|delete|save)\s*\(/',$source);
     }
 }

@@ -16,15 +16,15 @@ $(function(){
         $('#bm-plan-sale').text(fmt(sale()));$('#bm-plan-total').text(fmt(total));
         $('#bm-plan-difference').text(fmt(difference)).toggleClass('text-danger',difference!==0).toggleClass('text-success',difference===0);
     }
-    function row(kind,date,amount){
+    function row(kind,date,amount,name='',details=''){
         const prefix='payment_schedule['+kind+']['+(index++)+']', $row=$('<tr>');
         function field(name,type,value,required){
             return $('<input>',{class:'form-control form-control-sm',name:prefix+'['+name+']',type:type,value:value||'',required:required});
         }
-        if(kind==='additional')$row.append($('<td>').append(field('name','text','',true).attr('maxlength',100)));
+        if(kind==='additional')$row.append($('<td>').append(field('name','text',name,true).attr('maxlength',100)));
         $row.append($('<td>').append(field('date','date',date,true)));
         $row.append($('<td>').append(field('amount','number',amount,true).attr({min:'.01',step:'.01','data-amount':'1'})));
-        if(kind==='additional')$row.append($('<td>').append(field('details','text','',false).attr('maxlength',1000)));
+        if(kind==='additional')$row.append($('<td>').append(field('details','text',details,false).attr('maxlength',1000)));
         $row.append($('<td>').append($('<button>',{type:'button',class:'btn btn-sm btn-outline-danger bm-plan-remove',text:'Remove'})));
         $('#bm-plan-'+kind).append($row);
     }
@@ -54,7 +54,16 @@ $(function(){
     $('#bm-tab-schedule').on('shown.bs.tab',refresh);
     const $amend=$('#bm-schedule-amendment');
     if($amend.length){
-        const sync=function(){const enabled=$('#bm-replace-schedule').is(':checked');$amend.prop('hidden',!enabled).find(':input').prop('disabled',!enabled);};
+        const plan=JSON.parse($amend.attr('data-plan')||'{}');
+        $('#bm-plan-advance').val(plan.advance??0);
+        $('#bm-plan-start').val(plan.start_date);
+        $('#bm-plan-frequency').val(plan.frequency??1);
+        const regular=Object.values(plan.regular||{}), additional=Object.values(plan.additional||{});
+        $('#bm-plan-count').val(regular.length||12);
+        $('#bm-plan-first').val(regular[0]?.date||plan.start_date);
+        regular.forEach(r=>row('regular',r.date,r.amount));
+        additional.forEach(r=>row('additional',r.date,r.amount,r.name,r.details));
+        const sync=function(){const enabled=$('#bm-replace-schedule').is(':checked');$amend.prop('hidden',!enabled).find(':input').prop('disabled',!enabled);refresh();};
         $('#bm-replace-schedule').on('change',sync);sync();
     }
     refresh();

@@ -35,6 +35,21 @@ final class IntegratedPaymentSchedule
         return $data;
     }
 
+    public static function editorPlan(Booking $booking,$rows): array
+    {
+        $plan=$booking->agreement_details['payment_plan']??null;
+        if(is_array($plan))return $plan;
+        // Legacy row names and dates are preserved; do not guess which
+        // historical advances or custom payments were regular installments.
+        $start=\Carbon\Carbon::parse($booking->booking_date)->toDateString();
+        $additional=[];
+        foreach($rows as $row){
+            $date=\Carbon\Carbon::parse($row->due_date)->toDateString();
+            $start=min($start,$date);
+            $additional[]=['name'=>$row->installment_details,'date'=>$date,'amount'=>(string)$row->amount,'details'=>''];
+        }
+        return ['advance'=>'0','start_date'=>$start,'frequency'=>1,'regular'=>[],'additional'=>$additional];
+    }
     public static function version(Booking $booking): string
     {
         return hash('sha256',json_encode([$booking->agreement_details['payment_plan']??null,

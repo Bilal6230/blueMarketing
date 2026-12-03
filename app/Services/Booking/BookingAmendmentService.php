@@ -175,8 +175,13 @@ final class BookingAmendmentService
                     : bccomp(str_replace(',', '', (string) $value), (string) $booking->{$field}, 2) !== 0;
                 $pricingChanged = $pricingChanged || $normalized;
             }
-            if ($pricingChanged && isset(($booking->agreement_details??[])['pricing_discount'])) {
-                throw new DomainException('INTEGRATED_PRICE_AMENDMENT_REQUIRED');
+            $integrated=isset(($booking->agreement_details??[])['pricing_discount'])||isset(($booking->agreement_details??[])['payment_plan']);
+            if ($pricingChanged && $integrated) {
+                if (!$mayBroker || !$mayPrice || !filter_var($input['replace_payment_schedule']??false,FILTER_VALIDATE_BOOLEAN))
+                    throw new DomainException('INTEGRATED_PRICE_AMENDMENT_REQUIRED');
+                IntegratedPaymentSchedule::assertNoPaymentActivity($booking);
+                if (\Illuminate\Support\Facades\Schema::hasTable('booking_dealer_agreements') && DB::table('booking_dealer_agreements')->where('booking_id',$booking->id)->exists())
+                    throw new DomainException('DEALER_AGREEMENT_REVISION_REQUIRED');
             }
             if ($pricingChanged && !$mayPrice) {
                 throw new DomainException('PRICING_PERMISSION_REQUIRED');
@@ -218,8 +223,10 @@ final class BookingAmendmentService
                 if (bccomp($newTotal, (string) $booking->total_price, 2) !== 0) {
                     $rows = BookingDetail::where('booking_id', $booking->id)->lockForUpdate()->get();
                     $scheduleBefore = $rows->map(fn ($row) => $row->only(['id', 'installment_details', 'amount', 'due_date']))->all();
-                    BookingDetail::where('booking_id', $booking->id)->delete();
-                    $scheduleReset = count($scheduleBefore) > 0;
+                    if(!$integrated){
+                        BookingDetail::where('booking_id', $booking->id)->delete();
+                        $scheduleReset = count($scheduleBefore) > 0;
+                    }
                 }
             }
 
@@ -236,6 +243,12 @@ final class BookingAmendmentService
                     $booking->{$field} = $value;
                 }
                 $booking->total_price = $newTotal;
+                if($integrated){
+                    $meta=$booking->agreement_details??[];
+                    $oldDiscount=$meta['pricing_discount']??null;
+                    $meta['pricing_discount']=['type'=>'fixed','percentage'=>null,'amount'=>$requested['dicount_value'],'reason'=>trim((string)$input['reason']),'approved_by'=>$userId,'gross'=>bcadd($newTotal,$requested['dicount_value'],2),'effective_rate'=>$this->calculator->roundMoneyHalfUp(bcdiv($newTotal,(string)$booking->plot_size,6))];
+                    $booking->agreement_details=$meta;
+                }
             }
             $booking->save();
             if($dateChanged||($pricingChanged && bccomp($oldTotal,$newTotal,2)!==0)){
@@ -244,6 +257,9 @@ final class BookingAmendmentService
                     $pricingChanged && bccomp($oldTotal,$newTotal,2)!==0);
             }
 
+            if($pricingChanged && $integrated){
+                app(IntegratedPaymentSchedule::class)->replace($booking,$input['payment_schedule']??[],(string)($input['expected_schedule_version']??''),$userId,(string)($input['schedule_reason']??''));
+            }
             BookingEditAudit::create([
                 'booking_id' => $booking->id,
                 'project_id' => $projectId,
@@ -253,18 +269,18 @@ final class BookingAmendmentService
                 'old_values' => ['broker_id' => $oldBroker, 'booking_date' => $oldBookingDate, 'status' => $oldStatus,
                     'pricing' => $oldPricing, 'paid_to_date' => $paid,
                     'old_outstanding' => $paid === null ? null : (bccomp($oldTotal, $paid, 2) === 1 ? bcsub($oldTotal, $paid, 2) : '0.00'),
-                    'schedule_before' => $scheduleBefore],
+                    'schedule_before' => $scheduleBefore, 'discount_metadata' => $oldDiscount??null],
                 'new_values' => ['broker_id' => $newBroker, 'booking_date' => $newBookingDate, 'status' => $newStatus,
                     'pricing' => $pricingChanged ? array_merge($requested, ['total_price' => $newTotal]) : $oldPricing,
                     'paid_to_date' => $paid, 'new_outstanding' => $outstanding, 'refund_due' => $refund,
-                    'schedule_reset' => $scheduleReset, 'schedule_after' => []],
+                    'schedule_reset' => $scheduleReset, 'schedule_after' => $pricingChanged&&$integrated?BookingDetail::where('booking_id',$booking->id)->get()->toArray():[], 'discount_metadata'=>$pricingChanged&&$integrated?$booking->agreement_details['pricing_discount']:null],
                 'old_total' => $oldTotal,
                 'new_total' => $newTotal,
                 'delta' => bcsub($newTotal, $oldTotal, 2),
             ]);
 
             return ['changed' => true, 'price_changed' => $pricingChanged, 'schedule_reset' => $scheduleReset, 'refund_due' => $refund,
-                'paid_to_date' => $paid, 'new_outstanding' => $outstanding];
+                'paid_to_date' => $paid, 'new_outstanding' => $outstanding, 'integrated_schedule_replaced'=>$pricingChanged&&$integrated];
         });
     }
 }

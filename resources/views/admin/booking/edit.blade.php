@@ -149,7 +149,7 @@
 
 @section('js')
 <script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
-<script src="{{ asset('js/booking-payment-plan.js') }}?v=2"></script>
+<script src="{{ asset('js/booking-payment-plan.js') }}?v=3"></script>
 <script>$(function(){$('.bm-buyer-edit').on('change',function(){const enabled=$(this).is(':checked');$('.bm-buyer-field').prop('readonly',!enabled);$('.bm-crm-sync').prop('disabled',!enabled);if(!enabled)$('.bm-crm-sync').prop('checked',false);});});</script>
     <script src="{{ asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js') }}"></script>
     @if ($pricingEnabled)
@@ -205,6 +205,7 @@
                     subTotal.value = format(base);
                     grandTotal.value = base === null || park === null || corner === null || less === null ? '' : format(base + park + corner - less);
                     const revised = base === null || park === null || corner === null || less === null ? null : base + park + corner - less;
+                    $(document).trigger('bm:booking-price-updated');
                 }
                 [rate, parkToggle, parkCharge, cornerToggle, cornerCharge, discount].forEach(function (field) {
                     $(field).on(field.tagName === 'SELECT' ? 'change' : 'input', updatePreview);
@@ -251,7 +252,7 @@
                         changes.push('Sale Price: ' + escape(format(originalTotal)) + ' → ' + escape(grandTotal.value));
                         changes.push('Already Paid: ' + escape(format(paid)));
                         changes.push(revised !== null && paid > revised ? 'Refund Due: ' + escape(format(paid - revised)) : 'New Outstanding: ' + escape(revised === null || paid === null ? '' : format(revised > paid ? revised - paid : 0n)));
-                        changes.push('Payment Schedule: ' + (revised !== originalTotal ? 'Will be reset' : 'Will remain unchanged'));
+                        changes.push('Payment Schedule: ' + ($('#bm-replace-schedule').is(':checked') ? 'Replacement plan will be validated' : (revised !== originalTotal ? 'Legacy schedule may be reset' : 'Will remain unchanged')));
                         changes.push('Existing Vouchers: Will remain unchanged');
                         if (revised !== null && paid > revised) changes.push('Accountant action will be required for the refund.');
                     }
