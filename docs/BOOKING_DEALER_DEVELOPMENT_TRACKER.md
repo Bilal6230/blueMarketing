@@ -1,5 +1,5 @@
 # Booking & Dealer development tracker
-2026-12-03 | Phase 00 in progress | NOTICE_LETTERHEAD on hold and untouched.
+2026-12-03 | Phase 01 in progress | NOTICE_LETTERHEAD on hold and untouched.
 Baseline source: 98b6509537eef2a7c136f3e116deeb25011af9d2.
 ## Phase 00
 - [x] P00-01 Booking model/controller and route source review (Blade file inventory only; detailed UI inspection P02).
@@ -33,3 +33,6 @@ Baseline source: 98b6509537eef2a7c136f3e116deeb25011af9d2.
 | 11 Release | regression, concurrency, security, accounting, migration rehearsal, performance, PDF and owner/client acceptance |
 Permissions by action: dealer view/create/edit/activate/link; proposal view/create/edit/print/revise/convert; draft view/create/edit/print/submit/cancel; approval review/approve/reject/return; final amend/cancel/reprint; special rate/charge/discount/schedule exception; CRM sync; agreement revise/approve; CV create/view/approve/reverse/print; existing payment permissions plus allocation; reports view/export; settings manage. Register exact names only after inspecting current catalog; no blanket grants.
 Per-phase gate: source audit -> implementation -> automated checks -> commit -> owner local/browser validation -> tracker evidence -> next phase. Never mark a runtime test passed without output. No migration or feature code in Phase 00.
+
+### Chart dependency verification (2026-12-03)
+Owner output at 3b44c23a: migration already ran; default chart installed for 7 projects with 107 new project mappings, 5/5 contract tests (101 assertions), clean 7-project posting audit. This environment reported 7 projects, earlier baseline reported 8; do not conflate counts. Dealer liability selection now uses stable default_code, not mutable name; Manage Types copy updated. Retest and browser verification pending.

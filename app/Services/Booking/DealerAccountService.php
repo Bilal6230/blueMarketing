@@ -1,10 +1,15 @@
 <?php
 namespace App\Services\Booking;
 use Illuminate\Support\Facades\DB;
+use App\Services\Finance\DefaultChartOfAccountsService;
 use Illuminate\Validation\ValidationException;
 
 final class DealerAccountService
 {
+    private function liabilityCode(): string
+    {
+        return DefaultChartOfAccountsService::defaultCode('category', 'LIABILITIES & PAYABLES');
+    }
     public function accounts(int $project)
     {
         return DB::table('project_head_subheads as p')
@@ -12,7 +17,7 @@ final class DealerAccountService
             ->join('subhead_accountings as s','s.id','=','p.subhead_accounting_id')
             ->join('project_head_account_types as pt',fn($j)=>$j->on('pt.project_id','=','p.project_id')->on('pt.head_accounting_id','=','h.id'))
             ->join('account_types as t','t.id','=','pt.account_type_id')
-            ->where('p.project_id',$project)->where('t.name','LIABILITIES & PAYABLES')->where('t.status',1)
+            ->where('p.project_id',$project)->where('t.default_code',$this->liabilityCode())->whereNull('t.project_id')->where('t.status',1)
             ->where(fn($q)=>$q->whereNull('t.project_id')->orWhere('t.project_id',$project))
             ->where('h.is_active',1)->where('s.is_active',1)
             ->whereNull('h.deleted_at')->whereNull('s.deleted_at')->whereNull('p.deleted_at')
@@ -28,7 +33,7 @@ final class DealerAccountService
             return $id;
         }
         // Category row serializes shared main-head creation across projects.
-        $cats=DB::table('account_types')->whereNull('project_id')->where('name','LIABILITIES & PAYABLES')->where('status',1)->lockForUpdate()->get();
+        $cats=DB::table('account_types')->whereNull('project_id')->where('default_code',$this->liabilityCode())->where('status',1)->lockForUpdate()->get();
         if($cats->count()!==1)$this->fail('Install or resolve the active LIABILITIES & PAYABLES category first.');
         $cat=(int)$cats->first()->id;
         $heads=DB::table('head_accountings')->where('name','Dealers Commissions')->lockForUpdate()->get();

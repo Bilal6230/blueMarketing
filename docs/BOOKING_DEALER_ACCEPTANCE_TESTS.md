@@ -32,3 +32,6 @@ Cross-project tampering and direct API approval bypass; duplicate draft/proposal
 
 ## Phase 01 A local gate
 Run targeted dealers migration and permission cache reset; verify route:list --name=dealers. Grant read dealer/create dealer/update dealer/dealer status/dealer link explicitly. Browser: Definitions & Settings > Plots & Inventory > Dealer Definition. Create with new ledger and with unused existing liability account; check CRM link, duplicate phone/CNIC/CRM rejection, NTN conditional validation, edit, document download, status filter, project isolation, view-only role. No commission posting expected. No runtime result yet.
+
+### Chart dependency regression
+On a disposable test database, rename the standard global LIABILITIES & PAYABLES category, register a dealer with new payable account and another with existing eligible payable account, and confirm original category ID is retained. Restore the label after testing. Run installer again and verify zero new mappings if no other changes occurred. Confirm six standard categories and retained referenced legacy categories in Manage Types.

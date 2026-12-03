@@ -54,3 +54,6 @@ php artisan accounts:install-default-chart --dry-run
 php artisan accounts:install-default-chart
 
 Do not overwrite live .env, vendor, storage or production data; do not run a fresh DB reset on the live server.
+
+## Owner verification — 2026-12-03
+At 3b44c23a, identity migration already applied; installer completed 7 projects and created 107 account mappings. Contract tests 5/5 (101 assertions); 7-project posting integrity audit clean. Rerun and new project browser validation not yet recorded. Dealer liability lookup uses the standard category's stable default_code so editable labels do not break it. Existing inactive categories are not reactivated.

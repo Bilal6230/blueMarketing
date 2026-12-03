@@ -224,7 +224,7 @@ final class DefaultChartOfAccountsService
             ]);
         }
     }
-    private function defaultCode(string $kind, string $originalName): string
+    public static function defaultCode(string $kind, string $originalName): string
     {
         // Stable, case-independent, shorter than the indexed varchar(100).
         return 'bm-default-' . $kind . '-' . sha1(mb_strtolower(trim($originalName)));

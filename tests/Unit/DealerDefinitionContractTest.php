@@ -18,6 +18,10 @@ final class DealerDefinitionContractTest extends TestCase
         $service=file_get_contents(__DIR__.'/../../app/Services/Booking/DealerAccountService.php');
         self::assertStringContainsString('LIABILITIES & PAYABLES',$service);
         self::assertStringContainsString('Dealers Commissions',$service);
+        self::assertStringContainsString("DefaultChartOfAccountsService::defaultCode('category', 'LIABILITIES & PAYABLES')",$service);
+        self::assertStringContainsString("where('t.default_code',",$service);
+        self::assertStringNotContainsString("where('t.name','LIABILITIES & PAYABLES')",$service);
+        self::assertStringNotContainsString("where('name','LIABILITIES & PAYABLES')",$service);
         self::assertStringNotContainsString("table('ledgers')->insert",$service);
     }
 }
