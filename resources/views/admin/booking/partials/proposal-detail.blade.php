@@ -3,7 +3,7 @@
 @php($plan=$snapshot['payment_schedule'] ?? [])
 <div class="alert alert-info">Nonbinding proposal — not a reservation, booking or payment receipt.</div>
 <div class="row">
-@foreach(['Proposal'=>$proposal->number(),'Status'=>ucfirst($proposal->status),'Valid until'=>$proposal->valid_until?->toDateString(),'Customer'=>$snapshot['buyer']['name']??'—','Plot'=>$snapshot['plot']['name']??'—','Size'=>$snapshot['plot']['size']??'—','Rate'=>$price['plot_rate']??'—','Base amount'=>$price['base_amount']??'—','Other charges'=>$snapshot['other_charges']??'0.00','Discount'=>$price['discount']??'0.00','Total'=>$proposal->total_price,'Planned advance'=>$plan['advance']??'0.00'] as $label=>$value)
+@foreach(['Proposal'=>$proposal->number(),'Status'=>ucfirst(\App\Services\Booking\ProposalLifecycle::status($proposal)),'Valid until'=>$proposal->valid_until?->toDateString(),'Customer'=>$snapshot['buyer']['name']??'—','Plot'=>$snapshot['plot']['name']??'—','Size'=>$snapshot['plot']['size']??'—','Rate'=>$price['plot_rate']??'—','Base amount'=>$price['base_amount']??'—','Other charges'=>$snapshot['other_charges']??'0.00','Discount'=>$price['discount']??'0.00','Total'=>$proposal->total_price,'Planned advance'=>$plan['advance']??'0.00'] as $label=>$value)
 <div class="col-md-3 col-sm-6 mb-3"><small class="text-muted d-block">{{ $label }}</small><strong>{{ $value }}</strong></div>
 @endforeach
 </div>
@@ -23,4 +23,35 @@
 </tbody></table></div>
 @if(isset($plan['exception']))
 <div class="alert alert-warning">Schedule exception: {{ $plan['exception']['reason'] ?? 'Approved exception' }} (difference: {{ $plan['exception']['difference'] ?? '—' }})</div>
+@endif
+
+<hr>
+<h6>Revision history</h6>
+<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>Version</th><th>Status</th><th>Validity</th><th>Total</th><th></th></tr></thead><tbody>
+@foreach($history as $version)
+<tr><td>{{ $version->number() }}</td><td>{{ ucfirst(\App\Services\Booking\ProposalLifecycle::status($version)) }}</td><td>{{ $version->valid_until->toDateString() }}</td><td>{{ $version->total_price }}</td><td><button type="button" class="btn btn-outline-primary btn-sm bm-proposal-view" data-url="{{ route('booking.proposals.show',$version->id) }}">View</button></td></tr>
+@endforeach
+</tbody></table></div>
+<h6>Status activity</h6>
+<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>Date</th><th>Action</th><th>Actor ID</th><th>Reason</th></tr></thead><tbody>
+@forelse($events as $event)
+<tr><td>{{ $event->created_at }}</td><td>{{ ucfirst($event->action) }} ({{ $event->old_status }} → {{ $event->new_status }})</td><td>{{ $event->actor_id }}</td><td>{{ $event->reason }}</td></tr>
+@empty
+<tr><td colspan="4">No recorded status changes.</td></tr>
+@endforelse
+</tbody></table></div>
+@if(count($actions))
+<form class="proposal-transition-form border rounded p-3" action="{{ route('booking.proposals.transition',$proposal->id) }}" method="POST">
+@csrf
+<input type="hidden" name="expected_version" value="{{ \App\Services\Booking\ProposalWriter::version($proposal) }}">
+<div class="proposal-transition-error text-danger" role="alert"></div>
+<div class="form-group"><label>Action</label><select name="action" class="form-control" required><option value="">Select action</option>
+@foreach($actions as $key=>$label)
+<option value="{{ $key }}">{{ $label }}</option>
+@endforeach
+</select></div>
+<div class="form-group proposal-revision-date" style="display:none"><label>New validity date</label><input type="date" name="valid_until" min="{{ now()->toDateString() }}" class="form-control" disabled></div>
+<div class="form-group"><label>Reason / customer decision reference</label><textarea name="reason" maxlength="1000" class="form-control" required></textarea></div>
+<button type="submit" class="btn btn-primary">Apply action</button>
+</form>
 @endif
