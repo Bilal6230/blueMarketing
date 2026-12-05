@@ -6,6 +6,34 @@
 .bm-proposals .bm-account-table thead th{position:sticky;top:0;z-index:2}
 .bm-proposals .modal-dialog{max-width:1000px;width:calc(100% - 32px)}
 .bm-proposals .modal-body{max-height:70vh;overflow:auto}
+#proposal-editor-modal .modal-dialog{max-width:1140px;margin:1rem auto;min-height:calc(100% - 2rem)}
+#proposal-editor-modal .modal-content{height: min(600px, calc(100dvh - 32px));display:flex;flex-direction:column}
+#proposal-editor-modal .modal-header{flex:0 0 auto}
+#proposal-editor-modal .modal-body{flex:1 1 0;min-height:0;max-height:none;overflow:hidden;display:flex;flex-direction:column;padding:0!important}
+#proposal-editor-modal .bm-proposal-form{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin:0}
+#proposal-editor-modal .proposal-form-head{flex:0 0 auto;padding:16px 20px 0}
+#proposal-editor-modal .proposal-form-head .alert{background:#eef5ff;color:#315477;border:1px solid #c8dbf1;font-size:13px;padding:10px 12px}
+#proposal-editor-modal .proposal-form-head .nav-tabs{margin-bottom:0!important}
+#proposal-editor-modal .nav-tabs .nav-link{font-weight:600;color:#315477;font-size:14px}
+#proposal-editor-modal .nav-tabs .nav-link.active{color:#174ea6;box-shadow:inset 0 3px #2563eb}
+#proposal-editor-modal .tab-content{flex:1 1 0;min-height:0;overflow:auto;padding:18px 20px}
+#proposal-editor-modal .proposal-form-footer{flex:0 0 auto;padding:12px 20px;border-top:1px solid #dce6f1;background:#fff}
+#proposal-editor-modal .form-control{height:38px;min-width:0;font-size:14px;border:1px solid #b8cbe0;border-radius:6px}
+#proposal-editor-modal .ts-wrapper{width:100%;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;height:auto!important}
+#proposal-editor-modal .ts-wrapper .ts-control{min-height:38px;border:1px solid #b8cbe0;border-radius:6px;padding:8px 12px;font-size:14px}
+#proposal-editor-modal .ts-wrapper .ts-control input{border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important;height:auto!important;background:transparent!important}
+#proposal-editor-modal .ts-wrapper.focus .ts-control{border-color:#80bdff;box-shadow:0 0 0 .15rem rgba(0,123,255,.15)}
+#proposal-editor-modal select.tomselected{position:absolute!important;clip:rect(0,0,0,0)!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;overflow:hidden!important}
+#proposal-editor-modal .ts-dropdown{z-index:1065;font-size:14px;border:1px solid #b8cbe0;border-radius:6px;box-shadow:0 8px 20px #173a7520}
+#proposal-editor-modal .ts-dropdown .option{padding:8px 12px}
+#proposal-editor-modal .ts-dropdown-content{max-height:220px}
+#proposal-editor-modal .proposal-skeleton{padding:18px 20px;display:flex;flex-direction:column;gap:20px;height:100%}
+#proposal-editor-modal .proposal-skeleton-line{display:block;height:16px;border-radius:5px;background:linear-gradient(90deg,#e6edf6 25%,#f5f9ff 50%,#e6edf6 75%);background-size:200% 100%;animation:bmAccountLoading 1.4s ease infinite}
+#proposal-editor-modal .proposal-skeleton-field{height:38px}
+#proposal-editor-modal .proposal-skeleton-footer{margin-top:auto;border-top:1px solid #dce6f1;padding-top:12px;display:flex;justify-content:flex-end;gap:8px}
+@media(prefers-reduced-motion:reduce){#proposal-editor-modal .proposal-skeleton-line{animation:none}}
+@media(max-width:575px){#proposal-editor-modal .modal-dialog{width:calc(100% - 16px);margin:8px auto;min-height:calc(100% - 16px)}#proposal-editor-modal .modal-content{height:calc(100dvh - 16px)}#proposal-editor-modal .tab-content{padding:12px}}
+
 </style>
 @endpush
 @section('content')
@@ -33,7 +61,7 @@
 <div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
 </div></div></div></div></section>
 <div class="modal fade" id="proposal-detail-modal" tabindex="-1" role="dialog" aria-labelledby="proposal-detail-title"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 id="proposal-detail-title" class="modal-title">Proposal Details</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div></div></div></div>
-<div class="modal fade" id="proposal-editor-modal" tabindex="-1" role="dialog" aria-label="Proposal editor" data-backdrop="static"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Proposal Editor</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body"></div></div></div></div>
+<div class="modal fade" id="proposal-editor-modal" tabindex="-1" role="dialog" aria-label="Proposal editor" data-backdrop="static"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Proposal Editor</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body"></div></div></div></div>
 </div>
 @endsection
 @section('js')
@@ -52,5 +80,5 @@ $(function(){
 });
 </script>
 <script src="{{ asset('js/modern-account-directory.js') }}"></script>
-<script src="{{ asset('js/booking-proposal-editor.js') }}"></script>
+<script src="{{ asset('js/booking-proposal-editor.js') }}?v=2"></script>
 @endsection
