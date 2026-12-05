@@ -109,3 +109,15 @@ Owner at a81b002d verified M09 HTTP authorization 8/8 tests (96 assertions), lin
 | P05-03 | Select unavailable plot and foreign project buyer | Availability warning; foreign buyer rejected | BLOCKED |
 | P05-04 | Revise, accept, expire and convert accepted version | Immutable revisions; conversion once to draft only if plot available | BLOCKED |
 | P05-05 | Print proposal | Nonbinding notice; no dealer/private signature content | BLOCKED |
+
+
+### P05-M02 — modern proposal directory (owner verification pending)
+Owner verified M01 at 1eb5f29b: migration, lint, 11 tests / 101 assertions and clean eight-project audit. M02 adds read-only project-scoped proposal list and AJAX detail, independent read permission, active project guard, sidebar entry, shared directory skeleton, column filters, status/date filters, exports, internal scroll and bottom pagination. Stored snapshot and availability-at-creation displayed, not live availability. No create/edit/status/conversion or print-document action yet; shared table export Print is list-only. No migration or financial writes. New BookingProposalDirectoryTest covers guest, missing permission, foreign/inactive project and detail isolation; local PHP/Blade/browser verification pending. Client cases below can run on empty directory; populated tests require legitimate proposal fixtures or M03 create flow. M09 combined acceptance and A-14/A-15 reconciliation remain open.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M02-01 | Grant read booking proposal, select assigned project, open Sales & Plot Management > Booking Proposals | Menu and directory visible, skeleton clears, empty state readable | Pending |
+| P05-M02-02 | On populated staging list, sort/filter proposal/customer/status/date, reset, change page size, scroll | Exact status, matching rows, bottom pager and card-only scroll | Pending fixture |
+| P05-M02-03 | Export filtered list, toggle columns | Correct filtered rows and selected columns, no foreign project data | Pending fixture |
+| P05-M02-04 | Action (+) > View proposal, close and open another | AJAX modal with correct snapshot, nonbinding notice, schedule and historical availability warning; no page reload | Pending fixture |
+| P05-M02-05 | Remove read permission or attempt foreign project/detail URL | Menu hidden, HTTP 403 or 404; no disclosure or mutation | Pending |
