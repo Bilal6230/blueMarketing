@@ -2963,3 +2963,6 @@ Owner approved centered modal visual appearance at f9ac1723; full M03 save/valid
 | P05-M04-06 | Open details in two sessions and change status in first; submit old action in second | Stale request rejected, no duplicate event/revision | Pending |
 | P05-M04-07 | Cancel eligible proposal with reason; test missing permissions | Cancelled, audit retained; unauthorized actions blocked | Pending |
 | P05-M04-08 | Inspect plot inventory and ledgers after all transitions | No hold, sold change, booking or financial posting | Pending |
+
+### P05-M03 editor follow-up — dropdown anchor and Save validation
+Owner screenshot showed Tom Select menu detached at viewport bottom and Save apparently inactive. Removed modal-level dropdown parent, scoped menu to relative field wrapper, fixed control height and initialized pickers on visible tabs only. Explicit submit validation checks all named controls, reveals invalid tab and displays error instead of relying on native hidden-tab focus. Server validation unchanged. Browser retest required: select and reopen customer/plot dropdowns, switch tabs, submit missing rate to reveal Pricing, submit unreconciled schedule to show server error, then save valid proposal and verify AJAX refresh. No migration or posting changes.
