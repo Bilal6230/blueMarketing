@@ -719,8 +719,10 @@ class BookingController extends Controller
     {
         abort_unless(config('booking.lifecycle_enabled', false),404);
         $data=$request->validate(['kind'=>'required|in:receipt,refund','amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
-            'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid']);
+            'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid',
+            'method'=>'nullable|in:cash,online,cheque','instrument_id'=>'nullable|required_if:method,online,cheque|integer|min:1']);
         abort_unless($request->user()->can('read booking') && $request->user()->can($data['kind']==='receipt'?'finance cr create':'finance dr create'),403);
+        try {
         $result=DB::transaction(function()use($id,$data,$request){
             $project=(int)getSelectedTown();
             DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
@@ -732,6 +734,9 @@ class BookingController extends Controller
             abort_unless($holds->count()===1 && (int)$holds->first()->booking_id===(int)$booking->id,409);
             return app(\App\Services\Booking\DraftAdvance::class)->movement($booking,$data,(int)$request->user()->id);
         },3);
+        } catch (\DomainException $e) {
+            return response()->json(['success'=>false,'message'=>$e->getMessage()],422);
+        }
         return response()->json(['success'=>true,'message'=>'Advance transaction recorded.']+$result);
     }
 

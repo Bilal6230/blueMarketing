@@ -136,3 +136,7 @@ Added non-cash PPR allocation on approval, debit Booking Advances and credit boo
 
 ### Phase 04 — voucher deletion regression repair
 Owner terminal: 30 passed, 9 failed across five suites; eight-project posting audit clean. Generic ledger deactivation now rejects unsupported types and unverified historic single-leg sources, returns stable error keys, checks optional approval table and explicitly protects draft advances. Existing approved cash void and verified balanced standard path retained. Draft deletion test fixture now includes project ownership, archive columns, explicit permission and withTrashed assertion. No production schema changes. Local rerun pending.
+
+
+### Phase 04 — verified online and cheque advance allocation
+Owner verified deletion regression repair: 26 tests / 120 assertions and eight-project audit clean. Draft advance receipt/refund accepts cash or existing verified online/cleared cheque source. Existing project-locked instrument inspection, partial allocation claim, bank settlement and posting writers reused. Pending/returned/rejected instruments remain in Bank Management and cannot count as advances. Exact allocation, cleared event, direction and bank account custody checked when reading the balance. Bank movement and audit roll back together; source correction/release is blocked by existing DA guards. No schema changes. UI picker and dedicated end-to-end tests require verification; lifecycle remains disabled. Separate pending-instrument attribution to drafts and non-cash settlement report classification remain open.

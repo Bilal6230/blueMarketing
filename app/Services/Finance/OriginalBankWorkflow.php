@@ -32,9 +32,19 @@ final class OriginalBankWorkflow
         return DB::transaction(function () use ($projectId, $id, $status, $key, $date, $note, $legs, $actor, $hash, $bankAccountId): array {
             DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
             $source = DB::table('customer_ledger')->where('id', $id)->where('project_id', $projectId)->lockForUpdate()->first();
+            // Reserved draft bank sources may only clear against their
+            // already verified, atomically claimed management allocation.
+            if($source && str_starts_with((string)$source->reference,'DA-')){
+                $claim=DB::table('finance_bank_voucher_allocations')->where('project_id',$projectId)
+                    ->where('voucher_id',$id)->where('voucher_type',$source->transaction_type)->first();
+                if(!$claim || $status!==1 || (int)$claim->bank_account_id!==$bankAccountId
+                    || $key!=='draft-bank-'.hash('sha256',(string)DB::table('finance_original_customer_requests')->where('project_id',$projectId)->where('customer_ledger_id',$id)->value('request_key'))){
+                    throw new \DomainException('Draft bank advance requires its verified booking allocation.');
+                }
+            }
             $custody = DB::table('finance_original_customer_requests')->where('customer_ledger_id', $id)->where('project_id', $projectId)->first();
             if (!$source || !in_array((int) $source->payment_type, [2, 3], true)
-                || !in_array($source->transaction_type, ['CR', 'CP', 'PPR', 'ECP'], true)
+                || !in_array($source->transaction_type, ['CR', 'CP', 'DR', 'PPR', 'ECP'], true)
                 || !$custody || !hash_equals($custody->source_sha256, OriginalCustomerWorkflow::fingerprint($source))) {
                 throw new \DomainException('V2_BANK_SOURCE_NOT_VERIFIED');
             }

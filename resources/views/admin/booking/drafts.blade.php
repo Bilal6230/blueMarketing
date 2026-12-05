@@ -29,7 +29,14 @@
 @csrf
 <input type="hidden" name="kind" value="{{ $kind }}">
 <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
-<label>{{ ucfirst($kind) }} (cash)</label>
+<label>{{ ucfirst($kind) }} payment method</label>
+<select name="method" class="form-control form-control-sm draft-method">
+<option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option>
+</select>
+<select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden>
+<option value="">Select verified source</option>
+</select>
+<small class="text-muted">Pending instruments must clear in Bank Management before allocation.</small>
 <input name="amount" type="number" min="0.01" step="0.01" required class="form-control form-control-sm">
 <input name="date" type="date" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required class="form-control form-control-sm">
 <input name="reason" maxlength="300" required placeholder="Reason / receipt reference" class="form-control form-control-sm">
@@ -58,6 +65,24 @@
 @section('js')
 <script>
 $(function(){
+    $(document).on('change','#draft-queue .draft-method',function(){
+        var $form=$(this).closest('form'),method=$(this).val(),$source=$form.find('.draft-instrument');
+        var old=$source.data('request');if(old)old.abort();
+        $source.empty().append($('<option>',{value:'',text:'Select verified source'})).prop('disabled',true).prop('required',false).prop('hidden',method==='cash');
+        if(method==='cash')return;
+        var direction=$form.find('[name=kind]').val()==='receipt'?'receipt':'payment';
+        var $button=$form.find('[type=submit]').prop('disabled',true);
+        var request=$.ajax({url:@json(route('finance.voucher.passed_sources')),dataType:'json',data:{method:method,direction:direction,voucher_series:direction==='receipt'?'CR':'DR'}});
+        $source.data('request',request);
+        request.done(function(result){
+            if($form.find('.draft-method').val()!==method)return;
+            $.each(result.items||result.data||result,function(i,item){
+                if(item&&item.id)$source.append($('<option>',{value:item.id,text:item.reference+' — '+(item.remaining_amount||item.amount)}));
+            });
+            $source.prop('disabled',false).prop('required',true);
+        }).fail(function(xhr,status){if(status!=='abort')$source.append($('<option>',{value:'',text:'Unable to load verified sources'}));})
+        .always(function(){if($source.data('request')===request)$button.prop('disabled',false);});
+    });
     $(document).on('submit','#draft-queue form',function(e){
         e.preventDefault();
         var $form=$(this),$button=$form.find('[type=submit]');
