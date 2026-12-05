@@ -74,7 +74,7 @@ final class BookingLifecycleHttpAuthorizationTest extends TestCase
     private function hit(array $case)
     {
         [$method,$name,,$data,$hasId]=$case;
-        return $this->json($method,route($name,$hasId?['id'=>99]:[]),$data);
+        return $this->withCredentials()->json($method,route($name,$hasId?['id'=>99]:[]),$data);
     }
 
     private function allPermissions(): array
@@ -98,6 +98,12 @@ final class BookingLifecycleHttpAuthorizationTest extends TestCase
     {
         $this->actor($this->allPermissions());
         $this->withCookie('selected_action','20');
+        foreach($this->cases() as $case) $this->hit($case)->assertForbidden();
+    }
+
+    public function test_missing_selected_project_is_rejected(): void
+    {
+        $this->actor($this->allPermissions());
         foreach($this->cases() as $case) $this->hit($case)->assertForbidden();
     }
 
