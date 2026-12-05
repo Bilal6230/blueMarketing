@@ -2857,3 +2857,6 @@ M07 concurrency probe follow-up (owner authorized existing local test database):
 
 ### B2-M01 — modern draft directory
 Owner verified B1 final MySQL probe 1/11 and financial lifecycle 3/38, eight-project audit clean. Full simultaneous application requests remain unverified. Draft queue now reuses shared account directory styles, heading filters, exports, pagination, cell skeleton, modal actions and AJAX refresh with retained page. Existing draft correction/advance/transition/refund forms and permissions retained. Status choices exact. No schema or accounting changes; lifecycle stays disabled. Browser parity and local lint/Blade regression pending; unified form and detailed workflow UI belong to subsequent Batch 2 milestones.
+
+
+B2-M01 owner verification at 3b8c20e8: 26 tests/163 assertions, JS syntax, Blade cache and eight-project posting audit PASS. Browser screenshots confirm skeleton and empty directory render, but New Draft and Cancelled booking refunds vanish when the export placeholder is replaced. Fixed by detaching permission-gated draft toolbar before export initialization and appending it to the mounted toolbar (10254a73). Browser retest pending; populated-row actions and filters not yet accepted. No schema or accounting changes.
