@@ -35,7 +35,7 @@ final class BookingRecoveryReport
             });
         }elseif(!$unique){return collect();}
         return $query->whereDate('date','>=',substr((string)$booking->booking_date,0,10))
-            ->when((int)$booking->cancel_status===1 && $booking->cancel_posted_at,fn($q)=>$q->whereDate('date','<=',substr((string)$booking->cancel_posted_at,0,10)))
+            ->when($booking->cancel_posted_at !== null,fn($q)=>$q->whereDate('date','<=',substr((string)$booking->cancel_posted_at,0,10)))
             ->orderBy('date')->orderBy('id')->get();
     }
 
@@ -47,7 +47,7 @@ final class BookingRecoveryReport
     public function project(int $project): array
     {
         $sale='0.00';$paid='0.00';$due='0.00';
-        foreach(Booking::where('project_id',$project)->where('cancel_status',0)->cursor() as $booking){
+        foreach(Booking::where('project_id',$project)->where('cancel_status','0')->whereNull('cancel_posted_at')->where('status','active')->cursor() as $booking){
             $received=$this->paid($booking);
             $sale=bcadd($sale,(string)$booking->total_price,2);$paid=bcadd($paid,$received,2);
             $outstanding=bcsub((string)$booking->total_price,$received,2);
