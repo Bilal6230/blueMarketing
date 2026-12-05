@@ -26,6 +26,7 @@ final class DraftAdvance
                 && ($batch->archived_at??null)===null
                 && DB::table('finance_posting_cash_sources')->where('posting_batch_id',$batch->id)->where('customer_ledger_id',$source->id)->exists()
                 && !DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists(),409,'Advance posting changed; reconcile before proceeding.');
+            \App\Services\Finance\PostedVoucherLedgerGate::assertLinked((int)$booking->project_id,(int)$batch->id);
             $amount=OriginalCustomerWorkflow::money($v['amount']);
             if(($v['method']??'cash')!=='cash'){
                 $allocation=DB::table('finance_bank_voucher_allocations')->where('project_id',$booking->project_id)
@@ -88,6 +89,7 @@ final class DraftAdvance
             ['account_id'=>(int)$accounts->first()->id,'debit'=>'0.00','credit'=>$amount],
         ],$actor);
         abort_if($result['replayed']||!$result['posting_batch_id'],409,'Settlement source conflict.');
+        \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project,(int)$result['posting_batch_id']);
         $source=DB::table('customer_ledger')->where('id',$result['source_id'])->first();
         $receivableLine=DB::table('finance_posting_lines')->where('posting_batch_id',$result['posting_batch_id'])
             ->where('project_head_subhead_id',$accounts->first()->id)->where('is_active',1)->first();
@@ -100,7 +102,7 @@ final class DraftAdvance
         ]);
         BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,
             'operation'=>'draft_settlement','reason'=>'Approval advance allocation','old_values'=>['balance'=>$amount],
-            'new_values'=>['balance'=>'0.00','amount'=>$amount,'source_id'=>$source->id,'batch_id'=>$result['posting_batch_id']],
+            'new_values'=>['balance'=>'0.00','amount'=>$amount,'source_id'=>$source->id,'batch_id'=>$result['posting_batch_id'],'account_id'=>(int)$accounts->first()->id,'liability_id'=>$liability,'reference'=>$reference,'posting_key'=>'draft-settle-'.hash('sha256',$project.':'.$booking->id)],
             'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
     }
 
@@ -117,6 +119,7 @@ final class DraftAdvance
     public function movement(Booking $booking,array $data,int $actor): array
     {
         if(DB::transactionLevel()<1)throw new \LogicException('Advance requires locked booking transaction.');
+        abort_unless(in_array($data['kind'],['receipt','refund'],true),422,'Invalid advance movement.');
         $receipt=$data['kind']==='receipt';
         abort_unless(in_array($booking->lifecycle_status,$receipt?['draft','returned']:['draft','returned','rejected'],true),409,'Advance action not allowed in this status.');
         $amount=OriginalCustomerWorkflow::money($data['amount']);
@@ -190,6 +193,7 @@ final class DraftAdvance
             'new_values'=>['balance'=>$next,'source_id'=>$result['source_id'],'batch_id'=>$result['posting_batch_id'],'amount'=>$amount,
                 'cash_id'=>$cashId,'liability_id'=>$liability,'key'=>$key,'posting_key'=>$postingKey,'reference'=>$reference,'date'=>$data['date'],'method'=>$method,'instrument_id'=>$instrumentId],
             'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
+        abort_unless($this->balance($booking)===$next,409,'Advance balance reconciliation failed.');
         return ['balance'=>$next,'source_id'=>$result['source_id'],'replayed'=>false];
     }
 }
