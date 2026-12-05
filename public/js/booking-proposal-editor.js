@@ -19,9 +19,9 @@ $(function(){
      $f.find('.proposal-errors').text('Search controls could not load. Refresh the page to retry.');
      return;
    }
-   $f.find('select.proposal-search').each(function(){
+   $f.find('.tab-pane.active select.proposal-search').each(function(){
      if(this.tomselect)return;
-     new window.TomSelect(this,{create:false,maxItems:1,maxOptions:100,allowEmptyOption:false,dropdownParent:'#proposal-editor-modal',placeholder:$(this).find('option[value=""]').text()||undefined});
+     new window.TomSelect(this,{create:false,maxItems:1,maxOptions:100,allowEmptyOption:false,placeholder:$(this).find('option[value=""]').text()||undefined});
    });
  }
  function val($f,name){return $f.find('[name="'+name+'"]').val();}
@@ -76,6 +76,7 @@ $(function(){
  });
  $modal.on('hide.bs.modal',function(e){if($body.find('form').data('saving')){e.preventDefault();return;}if(pending)pending.abort();});
  $modal.on('hidden.bs.modal',function(){destroyPickers();$body.empty().attr('aria-busy','false');pending=null;});
+ $modal.on('shown.bs.tab',function(){initPickers($body.find('form'));});
  $modal.on('hide.bs.tab',function(){$body.find('select.proposal-search').each(function(){if(this.tomselect)this.tomselect.close();});});
  $modal.on('change','[name=plot_id]',function(){plot($(this).closest('form'),true);});
  $modal.on('input change','form :input',function(){preview($(this).closest('form'));});
@@ -89,10 +90,22 @@ $(function(){
    var base=Math.floor(remain/n);
    for(var i=0;i<n;i++)add($f,'regular',dateAt(start,(i+1)*freq),((i===n-1?remain-base*(n-1):base)/100).toFixed(2));
  });
- $modal.on('invalid','form :input',function(){var id=$(this).closest('.tab-pane').attr('id');if(id)$modal.find('a[href="#'+id+'"]').tab('show');});
+ function validate($f){
+   var invalid=null;
+   $f.find(':input[name]').each(function(){
+     if(!invalid && !this.disabled && this.willValidate && !this.checkValidity())invalid=this;
+   });
+   if(!invalid)return true;
+   var $field=$(invalid),id=$field.closest('.tab-pane').attr('id');
+   var label=$field.closest('.form-group').find('label').first().text()||$field.attr('name');
+   $f.find('.proposal-errors').text(label+': '+(invalid.validationMessage||'Please enter a valid value.'));
+   if(id)$modal.find('a[href="#'+id+'"]').tab('show');
+   if(invalid.tomselect)invalid.tomselect.focus();else $field.trigger('focus');
+   return false;
+ }
  $modal.on('submit','form',function(e){
    e.preventDefault();var $f=$(this);if($f.data('saving'))return;
-   renumber($f);$f.data('saving',true);var $submit=$f.find(':submit').prop('disabled',true);
+   renumber($f);if(!validate($f))return;$f.data('saving',true);var $submit=$f.find(':submit').prop('disabled',true);
    $f.find('.proposal-errors').empty();
    $.ajax({url:$f.attr('action'),method:'POST',data:$f.serialize(),dataType:'json'}).done(function(res){
      $f.removeData('saving');$modal.modal('hide');if(window.toastr)toastr.success(res.message);$(document).trigger('bm:account-refresh',[true]);
