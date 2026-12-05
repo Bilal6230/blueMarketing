@@ -28,7 +28,7 @@
                     <div class="col-md-4">
                         <div class="card shadow" style="background-color: #fd7e14; color: #fff; border-radius: 10px;">
                             <div class="card-body text-center">
-                                <h5 style="font-weight: bold;">Total Due Amount ({{ \Carbon\Carbon::today()->format('d M Y') }})</h5>
+                                <h5 style="font-weight: bold;">Reconciled Due Amount ({{ \Carbon\Carbon::today()->format('d M Y') }})</h5>
                                 <p class="h4">{{ Setting::roundformatAmount($sum_due_amount) }}</p>
                             </div>
                         </div>
@@ -38,7 +38,7 @@
                     <div class="col-md-4">
                         <div class="card shadow" style="background-color: #4caf50; color: #fff; border-radius: 10px;">
                             <div class="card-body text-center">
-                                <h5 style="font-weight: bold;">Total Received</h5>
+                                <h5 style="font-weight: bold;">Counted Receipts</h5>
                                 <p class="h4">{{ Setting::roundformatAmount($sum_received) }}</p>
                             </div>
                         </div>
@@ -48,13 +48,14 @@
                     <div class="col-md-4">
                         <div class="card shadow" style="background-color: #2196f3; color: #fff; border-radius: 10px;">
                             <div class="card-body text-center">
-                                <h5 style="font-weight: bold;">Balance</h5>
-                                <p class="h4">{{ Setting::roundformatAmount($sum_due_amount - $sum_received) }}</p>
+                                <h5 style="font-weight: bold;">Outstanding Due</h5>
+                                <p class="h4">{{ Setting::roundformatAmount($sum_balance) }}</p>
                             </div>
                         </div>
                     </div>
                 </div>
 
+                @if($unreconciled)<div class="alert alert-warning">{{ $unreconciled }} booking(s) require reconciliation. Their amounts are excluded from summary totals; totals are partial.</div>@endif
                 <!-- Table -->
                 <div class="row">
                     <div class="col-12">
@@ -88,9 +89,9 @@
                                                 <td>{{ Setting::getPlotTypeShort($i->plot_type) }} - <a href="#">{{ $i->plot->name ?? 'N/A' }}</a></td>
                                                 <td>{{ $i->customer->first_name ?? 'N/A' }} {{ $i->customer->last_name ?? '' }}</td>
                                                 <td>{{ $i->customer->phone_number ?? 'N/A' }}</td>
-                                                <td>{{ Setting::roundformatAmount(getSumDueAmount($i->id)) }}</td>
-                                                <td>{{ Setting::roundformatAmount(app(\App\Services\Booking\BookingRecoveryReport::class)->paid($i)) }}</td>
-                                                <td>{{ Setting::roundformatAmount(getSumDueAmount($i->id) - app(\App\Services\Booking\BookingRecoveryReport::class)->paid($i)) }}</td>
+                                                <td>{{ Setting::roundformatAmount($recoveryRows[$i->id]['due']) }}</td>
+                                                <td>{{ $recoveryRows[$i->id]['paid']===null?'Reconciliation required':Setting::roundformatAmount($recoveryRows[$i->id]['paid']) }}</td>
+                                                <td>{{ $recoveryRows[$i->id]['balance']===null?'Unavailable':Setting::roundformatAmount($recoveryRows[$i->id]['balance']) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
