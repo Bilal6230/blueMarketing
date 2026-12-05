@@ -588,7 +588,7 @@ class BookingController extends Controller
                 if($priorSale->lifecycle_status==='approved'){
                     app(\App\Services\Booking\FinalBookingRefund::class)->state($priorSale);
                 }else{
-                    abort(409,'Legacy resale requires reviewed historical cancellation accounting.');
+                    app(\App\Services\Booking\HistoricalCancellation::class)->assertReconciled($priorSale);
                 }
             }
         }
