@@ -1338,11 +1338,13 @@ class LedgerController extends Controller
         try {
             $changed = DB::transaction(function () use ($validated, $projectId): bool {
                 $ledger = Ledger::query()->whereKey((int) $validated['id'])
-                    ->whereIn('type', ['CR','CP','DR','CCR','CDR','BOR','BOP'])
                     ->whereHas('projectHeadSubhead', fn ($query) => $query->where('project_id', $projectId))
                     ->lockForUpdate()->firstOrFail();
 
                 if ((int) $ledger->is_active === 0) return false;
+                if (!in_array($ledger->type,['CR','CP','DR','CCR','CDR','BOR','BOP'],true)) {
+                    throw new \DomainException('voucher_posted_to_ledger');
+                }
 
                 $reason = trim((string) $validated['delete_reason']);
                 if ($ledger->customer_ledger_id !== null) {
@@ -1359,10 +1361,11 @@ class LedgerController extends Controller
                             ->where('voucher_id',$source->id)->exists()) {
                         throw new \DomainException('Bank allocation vouchers require the audited Release/Void action.');
                     }
-                    $trackedApproval = \App\Models\DailyVoucherApproval::query()
+                    \App\Services\Booking\DraftAdvanceProtection::source($projectId,(int)$source->id);
+                    $trackedApproval = \Illuminate\Support\Facades\Schema::hasTable('daily_voucher_approvals') ? \App\Models\DailyVoucherApproval::query()
                         ->where('project_id', $projectId)
                         ->where('source_table', 'customer_ledger')
-                        ->where('source_id', $source->id)->lockForUpdate()->first();
+                        ->where('source_id', $source->id)->lockForUpdate()->first() : null;
                     $approvedCashVoid = $trackedApproval && $trackedApproval->status === 'approved'
                         && (int) $source->payment_type === 1
                         && (int) $source->is_active === 1;
@@ -1395,6 +1398,13 @@ class LedgerController extends Controller
                     if ($linked->isEmpty()) {
                         throw new \DomainException('Voucher accounting legs were not found.');
                     }
+                    // Untracked single-leg historical postings cannot be safely retired by this generic action.
+                    if (!$approvedCashVoid && $linked->count() !== 2) {
+                        throw new \DomainException('voucher_posted_to_ledger');
+                    }
+                    if (!$approvedCashVoid) {
+                        \App\Services\Finance\BalancedStandardVoucherIntegrity::assert((string)$source->transaction_type,$source,$linked);
+                    }
                     foreach ($linked as $leg) {
                         if (!$leg->projectHeadSubhead || (int) $leg->projectHeadSubhead->project_id !== $projectId) {
                             throw new \DomainException('Voucher contains a ledger entry outside this project.');
@@ -1412,10 +1422,7 @@ class LedgerController extends Controller
                         $source->save();
                     }
                 } else {
-                    $ledger->is_active = 0;
-                    $ledger->delete_reason = $reason;
-                    $ledger->update_by = auth()->id();
-                    $ledger->save();
+                    throw new \DomainException('voucher_posted_to_ledger');
                 }
                 return true;
             });
@@ -1425,11 +1432,11 @@ class LedgerController extends Controller
             Alert::success('Voucher Updated', $message)->toToast()->toHtml();
             return back();
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
-            if ($expectsJson) return response()->json(['status' => 'error', 'message' => 'Voucher not found in this project.'], 404);
+            if ($expectsJson) return response()->json(['status' => 'error', 'error_key'=>'not_found', 'message' => 'Voucher not found in this project.'], 404);
             Alert::error('Voucher not found', 'Voucher not found in this project.')->toToast()->toHtml();
             return back();
         } catch (\DomainException $exception) {
-            if ($expectsJson) return response()->json(['status' => 'error', 'message' => $exception->getMessage()], 422);
+            if ($expectsJson) return response()->json(['status' => 'error', 'error_key'=>$exception->getMessage()==='voucher_posted_to_ledger'?'voucher_posted_to_ledger':'voucher_deactivation_blocked', 'message' => $exception->getMessage()==='voucher_posted_to_ledger'?'Posted voucher requires its source-specific correction workflow.':$exception->getMessage()], 422);
             Alert::error('Cannot deactivate', $exception->getMessage())->toToast()->toHtml();
             return back();
         }

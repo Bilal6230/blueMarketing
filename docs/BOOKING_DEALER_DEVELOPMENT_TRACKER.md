@@ -144,3 +144,7 @@ Owner verified previous 26 tests/250 assertions, lint, Blade cache and eight-pro
 
 ### Phase 04 — staged advance allocation and source protection
 Added non-cash PPR allocation on approval, debit Booking Advances and credit booking receivable using existing writer; original cash movements are not repeated. Booking voucher linkage enables paid amount attribution. Added reserved DA source mutation guards to model, common cash correction, generic batch reversal and journal edit/archive boundaries. Remaining caveats: payment_type=1 compatibility classification requires cash report audit; protection coverage is not exhaustive; bank/cheque handling not implemented; integration tests pending. Lifecycle remains disabled. No schema changes.
+
+
+### Phase 04 — voucher deletion regression repair
+Owner terminal: 30 passed, 9 failed across five suites; eight-project posting audit clean. Generic ledger deactivation now rejects unsupported types and unverified historic single-leg sources, returns stable error keys, checks optional approval table and explicitly protects draft advances. Existing approved cash void and verified balanced standard path retained. Draft deletion test fixture now includes project ownership, archive columns, explicit permission and withTrashed assertion. No production schema changes. Local rerun pending.

@@ -187,6 +187,7 @@ class VoucherDeleteProtectionTest extends TestCase
     public function test_draft_ledger_delete_still_works(): void
     {
         $draftId = DB::table('draft_ledgers')->insertGetId([
+            'project_id' => $this->project->id,
             'detail' => 'Draft voucher',
             'name' => 'Draft voucher',
             'is_active' => 1,
@@ -199,12 +200,13 @@ class VoucherDeleteProtectionTest extends TestCase
         ]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
+        $request->setUserResolver(fn () => Auth::user());
         $this->app->instance('request', $request);
 
         $response = $this->app->make(LedgerController::class)->draftDestroy($request);
 
         TestResponse::fromBaseResponse($response)->assertStatus(302);
-        $this->assertSame(0, (int) DraftLedger::findOrFail($draftId)->is_active);
+        $this->assertSame(0, (int) DraftLedger::withTrashed()->findOrFail($draftId)->is_active);
     }
 
     private function createSchema(): void
@@ -325,6 +327,9 @@ class VoucherDeleteProtectionTest extends TestCase
 
         Schema::create('draft_ledgers', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('project_id');
+            $table->unsignedBigInteger('update_by')->nullable();
+            $table->softDeletes();
             $table->text('detail')->nullable();
             $table->string('name')->nullable();
             $table->boolean('is_active')->default(true);
@@ -360,6 +365,7 @@ class VoucherDeleteProtectionTest extends TestCase
         $mockUser = Mockery::mock($this->user)->makePartial();
         $mockUser->shouldReceive('hasRole')->andReturnFalse();
         $mockUser->shouldReceive('can')->with('direct-update')->andReturnTrue();
+        $mockUser->shouldReceive('can')->with('finance draft delete')->andReturnTrue();
         Auth::setUser($mockUser);
     }
 
