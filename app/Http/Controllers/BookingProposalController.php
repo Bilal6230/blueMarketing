@@ -28,7 +28,11 @@ final class BookingProposalController extends Controller
     public function show(Request $request,int $id)
     {
         $proposal=BookingProposal::where('project_id',$this->project($request))->findOrFail($id);
-        return response()->view('admin.booking.partials.proposal-detail',['proposal'=>$proposal])
+        $root=$proposal->root_id??$proposal->id;
+        $history=BookingProposal::where('project_id',$proposal->project_id)->where(fn($q)=>$q->where('id',$root)->orWhere('root_id',$root))->orderBy('revision')->get();
+        $events=\Illuminate\Support\Facades\DB::table('booking_proposal_events')->where('project_id',$proposal->project_id)->whereIn('proposal_id',$history->pluck('id'))->orderBy('id')->get();
+        $actions=(int)$history->last()->id===(int)$proposal->id?\App\Services\Booking\ProposalLifecycle::actions($proposal,$request->user()):[];
+        return response()->view('admin.booking.partials.proposal-detail',compact('proposal','history','events','actions'))
             ->header('Cache-Control','private, no-store');
     }
     public function editor(Request $request,?int $id=null)
@@ -53,5 +57,10 @@ final class BookingProposalController extends Controller
     {
         $proposal=app(\App\Services\Booking\ProposalWriter::class)->update($this->project($request),$id,$request->all(),$request->user());
         return response()->json(['message'=>'Proposal updated.','number'=>$proposal->number()]);
+    }
+    public function transition(Request $request,int $id)
+    {
+        $proposal=app(\App\Services\Booking\ProposalLifecycle::class)->transition($this->project($request),$id,$request->all(),$request->user());
+        return response()->json(['message'=>'Proposal status updated.','number'=>$proposal->number()]);
     }
 }
