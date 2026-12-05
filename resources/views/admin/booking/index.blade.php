@@ -164,6 +164,12 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 @media(max-width:767px){
   #bmBookingEditorModal.show,#actionBookingModal.show,#deleteBookingModal.show{padding:7px!important}
 }
+.bm-booking-directory .bm-booking-status{white-space:normal;max-width:128px;line-height:1.25;text-align:center;font-size:11px;font-weight:600;padding:4px 7px;vertical-align:middle;overflow-wrap:anywhere}
+.bm-booking-directory .bm-booking-status .d-block{font-weight:500;margin-top:2px}
+#bmBookingHistoryModal .modal-content{border:1px solid #c4d4e9;border-radius:11px}
+#bmBookingHistoryModal .modal-header{background:#eef5ff;color:#193e70}
+#bmBookingHistoryModal .modal-body{max-height:65vh;overflow:auto}
+#bmBookingHistoryModal .bm-history-value{overflow-wrap:anywhere;white-space:pre-wrap}
 </style>
 @endpush
 
@@ -209,7 +215,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                             <th>Sale Amount</th>
                                             <th>Booking Status</th>
                                             <th>Plot Status</th>
-                                            @canany(['update booking', 'delete booking', 'finance plot-receipt create'])
+                                            @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
                                                 <th>Action</th>
                                             @endcanany
                                         </tr>
@@ -261,12 +267,15 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                         {{ Setting::formatAmount($i->total_price) }}
                                                     @endif
                                                 </td>
-                                                <td><span class="badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':($bookingStatus==='File transferred'?'badge-info':'badge-secondary')) }}">{{ $bookingStatus }}</span></td>
+                                                <td><span class="bm-booking-status badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':($bookingStatus==='File transferred'?'badge-info':'badge-secondary')) }}">@if(str_contains($bookingStatus,' — ')){{ str($bookingStatus)->before(' — ') }}<span class="d-block">{{ str($bookingStatus)->after(' — ') }}</span>@else{{ $bookingStatus }}@endif</span></td>
                                                 <td><span class="badge {{ $plotStatus==='Available'?'badge-success':($plotStatus==='On Hold'?'badge-warning':'badge-secondary') }}">{{ $plotStatus }}</span></td>
-                                                @canany(['update booking', 'delete booking', 'finance plot-receipt create'])
+                                                @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
                                                     <td>
-                                                        @if(!$cancelled)
                                                         <div class="btn-group">
+                                                            @can('read booking')
+                                                            <button type="button" class="btn btn-xs btn-outline-primary bm-booking-history" title="Booking History" data-blue-action-label="Booking History" data-toggle="modal" data-target="#bmBookingHistoryModal" data-history="{{ json_encode(['Booking ID'=>$i->id,'Booking number'=>$i->final_booking_number ?? $i->id,'Plot'=>$i->plot?->name,'Booking date'=>Setting::getShortDate($i->booking_date),'Customer'=>trim(($i->customer?->first_name??'').' '.($i->customer?->last_name??'')),'Sale amount'=>Setting::formatAmount($i->total_price),'Booking status'=>$bookingStatus,'Current plot status'=>$plotStatus,'Cancellation date'=>$i->cancel_posted_at,'Cancellation effect'=>$cancelled?str_replace('_',' ',(string)$i->cancel_effect):null,'Adjustment'=>$cancelled?Setting::formatAmount($i->cancel_adjustment_amount??0):null,'Recorded cancellation amount'=>$cancelled?Setting::formatAmount($i->cancel_net_amount??0):null,'Reason'=>$cancelled?$i->reason:null,'File transfer recorded'=>$transferredBookings->has('TRANSFER-'.$i->id)?'Yes':'No']) }}"><i class="fas fa-history"></i></button>
+                                                            @endcan
+                                                            @if(!$cancelled)
                                                             @can('update booking')
                                                                 <a href="{{ route('booking.edit', ['id' => $i->id]) }}"
                                                                     class="btn btn-xs ml-1 btn-outline-primary bm-booking-modal-launch"
@@ -304,10 +313,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                                 </button>
                                                             @endcan
 
-                                                        </div>
-                                                        @else
-                                                        <span class="text-muted">—</span>
                                                         @endif
+                                                        </div>
                                                     </td>
                                                 @endcanany
                                             </tr>
@@ -330,6 +337,13 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 @endsection
 
 @section('modal')
+    <div class="modal fade" id="bmBookingHistoryModal" tabindex="-1" role="dialog" aria-labelledby="bmBookingHistoryTitle">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="bmBookingHistoryTitle">Booking History</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+            <div class="modal-body"><p class="text-muted small">Read-only recorded booking details. Current plot availability may differ from the historical booking.</p><div class="row" id="bmBookingHistoryFields"></div></div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div>
+        </div></div>
+    </div>
     <div class="modal fade bm-booking-editor-modal" id="bmBookingEditorModal" tabindex="-1" role="dialog" aria-labelledby="bmBookingEditorTitle" aria-hidden="true" data-backdrop="static">
         <div class="modal-dialog modal-xl" role="document">
             <div class="modal-content">
@@ -722,6 +736,14 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             refreshBookingRows();
         });
         // Match Users directory: one floating + action button per row.
+        $(document).on('click','.bm-booking-history',function(){
+            const data=JSON.parse($(this).attr('data-history')||'{}'),$fields=$('#bmBookingHistoryFields').empty();
+            $.each(data,function(label,value){
+                if(value===null||value==='')return;
+                $('<div>',{class:label==='Reason'?'col-12 mb-3':'col-12 col-sm-6 col-lg-3 mb-3'})
+                    .append($('<small>',{class:'text-muted d-block',text:label}),$('<strong>',{class:'bm-history-value',text:String(value)})).appendTo($fields);
+            });
+        });
         function enhanceBookingActions(){
             $('#bmBookingTable tbody td').filter(function(){
                 return $(this).find('.btn-group').length > 0;
@@ -735,6 +757,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     $item.attr('data-blue-action-label',$item.attr('title')||$item.attr('aria-label')||'Booking action');
                     const label=($item.attr('data-blue-action-label')||'').toLowerCase();
                     $item.attr('data-blue-action-type',
+                        $item.hasClass('bm-booking-history')?'view':
                         $item.hasClass('btn-warning')?'revise':
                         $item.hasClass('btn-danger')?'delete':
                         $item.hasClass('btn-success')?'approve':'edit');
