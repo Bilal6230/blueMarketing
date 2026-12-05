@@ -171,6 +171,36 @@ $(function(){
         $frame.removeAttr('src').css('height','440px');
         $loading.prop('hidden',true);
     });
+    function draftPreview($form){
+        function number(name){return Number($form.find('[name="'+name+'"]').val())||0;}
+        function cents(value){return Math.round((Number(value)||0)*100);}
+        function money(value){return (value/100).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2});}
+        var net=cents($form.attr('data-total')),discount=cents($form.attr('data-discount')),gross=net+discount;
+        if($form.find('[name=replace_pricing]').is(':checked')){
+            gross=Math.round(Number($form.attr('data-size'))*number('plot_rate')*100)+cents($form.attr('data-park'))+cents($form.attr('data-corner'))+cents(number('other_charges'));
+            discount=$form.find('[name=discount_type]').val()==='percentage'?Math.round(gross*number('discount_percentage')/100):cents(number('discount_value'));
+            net=gross-discount;
+        }
+        var planned=cents(number('payment_schedule[advance]'));
+        $form.find('input[name^="payment_schedule["][name$="[amount]"]').each(function(){planned+=cents($(this).val());});
+        $form.find('[data-draft-gross]').text(money(gross));
+        $form.find('[data-draft-discount]').text(money(discount));
+        $form.find('[data-draft-net]').text(money(net));
+        $form.find('[data-draft-planned]').text(money(planned));
+        $form.find('[data-draft-difference]').text(money(net-planned)).toggleClass('text-danger',net!==planned);
+    }
+    function revealDraftField($form,$field){
+        var id=$field.closest('.tab-pane').attr('id');
+        if(id)$form.find('.nav-link').filter(function(){return $(this).attr('href')==='#'+id;}).tab('show');
+    }
+    $(document).on('shown.bs.modal','#draft-queue-modals .modal',function(){
+        $(this).find('.draft-correction-form').each(function(){draftPreview($(this));});
+    });
+    $(document).on('input change','#draft-queue-modals .draft-correction-form :input',function(){draftPreview($(this).closest('form'));});
+    $(document).on('click','#draft-queue-modals .draft-correction-form [type=submit]',function(event){
+        var $form=$(this).closest('form'),$invalid=$form.find(':input').filter(function(){return this.willValidate&&!this.validity.valid;}).first();
+        if($invalid.length){event.preventDefault();revealDraftField($form,$invalid);$invalid.trigger('focus');$invalid[0].reportValidity();}
+    });
     $(document).on('change','#draft-queue-modals .draft-section-toggle',function(){
         $(this).closest('label').next('fieldset').prop('disabled',!this.checked);
     });
@@ -178,8 +208,9 @@ $(function(){
         var $parent=$(this).parent(),$rows=$parent.children('.draft-repeat'),index=Number($rows.attr('data-next'));
         $rows.append($parent.children('template').html().replace(/__INDEX__/g,String(index)));
         $rows.attr('data-next',index+1);
+        draftPreview($(this).closest('form'));
     });
-    $(document).on('click','#draft-queue-modals .draft-remove-row',function(){$(this).closest('.draft-editor-row').remove();});
+    $(document).on('click','#draft-queue-modals .draft-remove-row',function(){var $form=$(this).closest('form');$(this).closest('.draft-editor-row').remove();if($form.hasClass('draft-correction-form'))draftPreview($form);});
     $(document).on('change','#draft-queue-modals .draft-method',function(){
         var $form=$(this).closest('form'),method=$(this).val(),$source=$form.find('.draft-instrument');
         var old=$source.data('request');if(old)old.abort();
@@ -209,7 +240,14 @@ $(function(){
             $form.closest('.modal').modal('hide');
             $(document).trigger('bm:account-refresh',[true]);
         }).fail(function(xhr){var payload=xhr.responseJSON||{},message=payload.message||'Action failed.';
-            $.each(payload.errors||{},function(key,messages){message+=' '+messages.join(' ');});
+            var $first=$();
+            $.each(payload.errors||{},function(key,messages){
+                message+=' '+messages.join(' ');
+                var parts=key.split('.'),name=parts.shift()+parts.map(function(part){return '['+part+']';}).join('');
+                var $field=$form.find(':input').filter(function(){return $(this).attr('name')===name;}).first();
+                if($field.length&&!$first.length)$first=$field;
+            });
+            if($first.length)revealDraftField($form,$first);
             $form.find('.draft-error').remove();$form.prepend($('<div>',{'class':'draft-error text-danger',text:message}));
         }).always(function(){$button.prop('disabled',false);});
     });
