@@ -106,20 +106,33 @@
 <h5>Cancelled final bookings — Refunds</h5>
 @foreach($refundBookings as $refund)
 <div class="border p-2 mb-2">
-<strong>{{ $refund->final_booking_number }}</strong> — Original refund payable: {{ $refund->cancel_net_amount }}
+<strong>{{ $refund->final_booking_number }}</strong>
+@php($state=$refundStates[$refund->id]??null)
+@if($state)
+<div class="draft-fields-grid my-2">
+@foreach(['Original payable'=>$state['payable'],'Refunded'=>$state['refunded'],'Remaining refund'=>$state['remaining']] as $label=>$amount)
+<div class="draft-price-summary"><small class="d-block">{{ $label }}</small><strong>{{ number_format((float)$amount,2) }}</strong></div>
+@endforeach
+</div>
+@else
+<div class="alert alert-warning">Refund accounting requires reconciliation. Posting unavailable.</div>
+@endif
+@if($state && bccomp($state['remaining'],'0',2)>0)
 <form method="POST" action="{{ route('booking.final.refund',$refund->id) }}">
 @csrf
 <input type="hidden" name="kind" value="refund">
 <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
 <div class="draft-fields-grid draft-payment-grid">
 <div class="form-group"><label>Payment method</label><select name="method" class="form-control form-control-sm draft-method"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select></div>
-<div class="form-group"><label>Refund amount</label><input name="amount" type="number" min="0.01" step="0.01" required class="form-control form-control-sm"></div>
+<div class="form-group"><label>Refund amount</label><input name="amount" type="number" min="0.01" step="0.01" required max="{{ $state['remaining'] }}" class="form-control form-control-sm"></div>
 <div class="form-group"><label>Date</label><input name="date" type="date" value="{{ now()->toDateString() }}" required class="form-control form-control-sm"></div>
 <div class="form-group draft-source-group" hidden><label>Verified source</label><select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden><option value="">Select verified source</option></select></div>
 <div class="form-group draft-reason-field"><label>Refund reason</label><input name="reason" maxlength="300" required placeholder="Refund reason" class="form-control form-control-sm"></div>
 <div class="d-flex align-items-end justify-content-end draft-payment-actions"><button type="submit" class="btn btn-sm btn-outline-primary">Post refund</button></div>
 </div>
-</form></div>
+</form>
+@endif
+<div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th><th>Reason</th></tr></thead><tbody>@forelse($refundHistory->get($refund->id,collect()) as $event)<tr><td>{{ $event->new_values['date']??'—' }}</td><td>{{ ucfirst($event->new_values['method']??'cash') }}</td><td>{{ $event->new_values['amount']??'—' }}</td><td>{{ $event->new_values['reference']??'—' }}</td><td>{{ $event->reason }}</td></tr>@empty<tr><td colspan="5" class="text-muted text-center">No refund transactions recorded.</td></tr>@endforelse</tbody></table></div></div>
 @endforeach
 @endcan
 @endcan
