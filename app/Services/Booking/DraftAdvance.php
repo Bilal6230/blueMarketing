@@ -104,6 +104,8 @@ final class DraftAdvance
             'operation'=>'draft_settlement','reason'=>'Approval advance allocation','old_values'=>['balance'=>$amount],
             'new_values'=>['balance'=>'0.00','amount'=>$amount,'source_id'=>$source->id,'batch_id'=>$result['posting_batch_id'],'account_id'=>(int)$accounts->first()->id,'liability_id'=>$liability,'reference'=>$reference,'posting_key'=>'draft-settle-'.hash('sha256',$project.':'.$booking->id)],
             'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
+        $verified=app(BookingPaidAmountResolver::class)->resolve($booking,true);
+        abort_unless(in_array((int)$source->id,$verified['counted_receipt_ids']) && bccomp($verified['paid_to_date'],$amount,2)===0,409,'Settlement reconciliation failed.');
     }
 
     public function liability(Booking $booking): int
