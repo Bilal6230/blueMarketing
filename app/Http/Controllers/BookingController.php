@@ -750,7 +750,13 @@ class BookingController extends Controller
         $draftHistory=\App\Models\BookingEditAudit::where('project_id',$project)->whereIn('booking_id',$drafts->pluck('id'))
             ->where('operation','lifecycle_transition')->orderByDesc('id')->get()->groupBy('booking_id');
         $reviewActors=DB::table('users')->whereIn('id',$draftHistory->flatten(1)->pluck('user_id')->unique())->pluck('name','id');
-        $pendingByDraft=collect(\App\Services\Booking\PendingDraftInstrument::open($project))->groupBy('booking_id');
+        $pendingByDraft=collect(\App\Services\Booking\PendingDraftInstrument::describeOpen($project))->groupBy('booking_id');
+        $pendingCandidates=['online'=>[],'cheque'=>[]];
+        if(auth()->user()->can('update booking') && auth()->user()->can('finance cr create')
+            && $drafts->contains(fn($draft)=>in_array($draft->lifecycle_status,['draft','returned'],true))){
+            foreach(['online','cheque'] as $method)
+                $pendingCandidates[$method]=\App\Services\Booking\PendingDraftInstrument::candidates($project,$method);
+        }
         $draftAdvanceHistory=\App\Models\BookingEditAudit::where('project_id',$project)->whereIn('booking_id',$drafts->pluck('id'))
             ->whereIn('operation',['draft_receipt','draft_refund'])->orderByDesc('id')->get()->groupBy('booking_id');
         $draftReviewBalances=[];
@@ -761,7 +767,7 @@ class BookingController extends Controller
                 $draftReviewBalances[$draft->id]=['amount'=>null,'error'=>'Advance accounting requires reconciliation before approval or cancellation.'];
             }
         }
-        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings','draftHistory','reviewActors','pendingByDraft','draftReviewBalances','draftAdvanceHistory'));
+        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings','draftHistory','reviewActors','pendingByDraft','draftReviewBalances','draftAdvanceHistory','pendingCandidates'));
     }
 
     public function draftTransition(Request $request, int $id)
