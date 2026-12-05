@@ -724,6 +724,16 @@ class BookingController extends Controller
         return response()->json(['success'=>true,'message'=>'Installment receipt posted.']+$result);
     }
 
+    public function bookingHistory(Request $request,int $id)
+    {
+        abort_unless($request->user()->can('read booking') && $request->user()->can('view booking report'),403);
+        $project=(int)getSelectedTown();
+        abort_unless($request->user()->hasRole('superadmin') || (int)$request->user()->project_id===$project,403);
+        $booking=Booking::lifecycleQuery()->where('project_id',$project)->findOrFail($id);
+        return response()->json(app(\App\Services\Booking\BookingHistoryReport::class)->detail($booking))
+            ->header('Cache-Control','private, no-store');
+    }
+
     public function finalPaymentState(Request $request,int $id)
     {
         abort_unless(config('booking.lifecycle_enabled',false),404);
