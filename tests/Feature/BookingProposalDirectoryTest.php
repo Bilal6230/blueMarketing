@@ -43,8 +43,10 @@ final class BookingProposalDirectoryTest extends TestCase
             $t->id(); $t->integer('project_id'); $t->integer('customer_id'); $t->integer('plot_id');
             $t->integer('root_id')->nullable(); $t->integer('revision')->default(1);
             $t->string('status'); $t->date('valid_until'); $t->decimal('total_price',10,2);
-            $t->text('snapshot'); $t->integer('created_by'); $t->timestamps();
+            $t->text('snapshot'); $t->integer('created_by'); $t->unsignedBigInteger('converted_booking_id')->nullable(); $t->timestamps();
+            $t->unique(['root_id','revision']);
         });
+        (require database_path('migrations/2026_12_05_210000_create_booking_proposal_events_table.php'))->up();
         foreach([10,20] as $project) DB::table('booking_proposals')->insert([
             'id'=>$project,'project_id'=>$project,'customer_id'=>1,'plot_id'=>1,'status'=>'draft',
             'valid_until'=>'2027-01-01','total_price'=>'200.00','created_by'=>1,
@@ -108,5 +110,55 @@ final class BookingProposalDirectoryTest extends TestCase
             'expected_version'=>str_repeat('a',64)
         ])->assertNotFound();
         $this->assertDatabaseCount('booking_proposals',2);
+    }
+    private function transitionProposal(int $id,string $action,array $extra=[])
+    {
+        $proposal=\App\Models\BookingProposal::findOrFail($id);
+        return $this->postJson(route('booking.proposals.transition',$id),$extra+[
+            'action'=>$action,'reason'=>'Customer decision test',
+            'expected_version'=>\App\Services\Booking\ProposalWriter::version($proposal),
+        ]);
+    }
+
+    public function test_issue_accept_and_reject_invalid_repeat(): void
+    {
+        $this->actor(true,['update booking proposal','accept booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        DB::table('booking_proposals')->where('id',10)->update(['valid_until'=>now()->addDays(7)->toDateString()]);
+        $this->transitionProposal(10,'issue')->assertOk();
+        $this->transitionProposal(10,'accept')->assertOk();
+        $this->transitionProposal(10,'accept')->assertConflict();
+        $this->assertDatabaseHas('booking_proposals',['id'=>10,'status'=>'accepted']);
+        $this->assertDatabaseCount('booking_proposal_events',2);
+        $this->assertDatabaseCount('bookings',1);
+    }
+
+    public function test_revision_preserves_snapshot_and_rejects_repeat(): void
+    {
+        $this->actor(true,['update booking proposal','create booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        DB::table('booking_proposals')->where('id',10)->update(['valid_until'=>now()->addDays(7)->toDateString()]);
+        $this->transitionProposal(10,'issue')->assertOk();
+        $old=\App\Models\BookingProposal::findOrFail(10)->snapshot;
+        $extra=['valid_until'=>now()->addDays(14)->toDateString()];
+        $this->transitionProposal(10,'revise',$extra)->assertOk();
+        $this->transitionProposal(10,'revise',$extra)->assertConflict();
+        $new=\App\Models\BookingProposal::where('root_id',10)->firstOrFail();
+        self::assertSame($old,$new->snapshot);
+        self::assertSame($old,\App\Models\BookingProposal::findOrFail(10)->snapshot);
+        self::assertSame(2,(int)$new->revision);
+        $this->assertDatabaseHas('booking_proposals',['id'=>10,'status'=>'superseded']);
+        $this->assertDatabaseCount('bookings',1);
+    }
+
+    public function test_expired_and_unauthorized_transitions_are_blocked(): void
+    {
+        $this->actor(true,['update booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        DB::table('booking_proposals')->where('id',10)->update(['status'=>'issued','valid_until'=>now()->subDay()->toDateString()]);
+        $this->transitionProposal(10,'accept')->assertForbidden();
+        $this->transitionProposal(10,'issue')->assertConflict();
+        $this->transitionProposal(20,'cancel')->assertNotFound();
+        $this->assertDatabaseCount('booking_proposal_events',0);
     }
 }
