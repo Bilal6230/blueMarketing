@@ -27,7 +27,7 @@ class FormTokenAuth
         $tokenId=count($parts)===2?$parts[0]:null;
         if($secret==='' || ($tokenId!==null && !ctype_digit($tokenId)))return response()->json(['message'=>'Invalid token.'],401);
 
-        if (!$user || !$user->tokens()
+        if (!$user || (int)$user->status_id!==1 || !$user->tokens()
             ->where('token', hash('sha256', $secret))
             ->when($tokenId!==null,fn($q)=>$q->where('id',$tokenId))
             ->where(fn($q)=>$q->whereNull('expires_at')->orWhere('expires_at','>',now()))
