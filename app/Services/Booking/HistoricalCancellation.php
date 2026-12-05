@@ -22,7 +22,7 @@ final class HistoricalCancellation
         abort_unless($original->count()===1 && $cancel->count()===1,409,'Historical sale or cancellation journal missing or ambiguous.');
         $account=null;
         foreach([$original->first(),$cancel->first()] as $index=>$journal){
-            $details=DB::table('journal_voucher_details')->where('journal_voucher_id',$journal->id)->get();
+            $details=DB::table('journal_voucher_details')->where('journal_voucher_id',$journal->id)->whereNull('deleted_at')->get();
             $debit='0.00';$credit='0.00';$customerLines=0;$saleLines=0;
             foreach($details as $detail){
                 $mapping=DB::table('project_head_subheads')->where('project_id',$project)->where('id',$detail->account_id)->first();
