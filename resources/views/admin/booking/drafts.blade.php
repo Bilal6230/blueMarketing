@@ -50,7 +50,7 @@
 <tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<8;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>
 @endfor
 @foreach($drafts as $draft)
-<tr><td>{{ $loop->iteration }}</td><td>{{ $draft->draft_number }}</td><td>{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}</td><td>{{ $draft->plot?->name }}</td><td>{{ substr((string)$draft->booking_date,0,10) }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary" data-blue-action-label="View draft" data-blue-action-type="view" data-toggle="modal" data-target="#draft-modal-{{ $draft->id }}"><i class="fas fa-eye"></i></button></td></tr>
+<tr><td>{{ $loop->iteration }}</td><td>{{ $draft->draft_number }}</td><td>{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}</td><td>{{ $draft->plot?->name }}</td><td>{{ substr((string)$draft->booking_date,0,10) }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary" data-blue-action-label="View draft" data-blue-action-type="view" data-toggle="modal" data-target="#draft-modal-{{ $draft->id }}"><i class="fas fa-eye"></i></button><button type="button" class="btn btn-sm btn-outline-success" data-blue-action-label="Review / Decision" data-blue-action-type="view" data-toggle="modal" data-target="#draft-review-{{ $draft->id }}"><i class="fas fa-clipboard-check"></i></button></td></tr>
 @endforeach
 </tbody></table></div>
 <div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
@@ -92,20 +92,9 @@
 @endif
 @endforeach
 @endif
-@php($actions = [])
-@if(in_array($draft->lifecycle_status, ['draft','returned']) && auth()->user()->can('create booking')) @php($actions[] = 'submit') @endif
-@if($draft->lifecycle_status === 'submitted' && auth()->user()->can('approve booking draft')) @php($actions = ['approve','return','reject']) @endif
-@if(in_array($draft->lifecycle_status, ['draft','returned','rejected']) && auth()->user()->can('delete booking')) @php($actions[] = 'cancel') @endif
-@foreach($actions as $action)
-<form method="POST" action="{{ route('booking.drafts.transition', $draft->id) }}" class="mb-1">
-@csrf
-<input type="hidden" name="action" value="{{ $action }}">
-@if(in_array($action, ['return','reject','cancel'])) <input name="reason" required maxlength="1000" placeholder="Reason" class="form-control form-control-sm mb-1"> @endif
-<button type="submit" class="btn btn-sm btn-outline-primary">{{ ucfirst($action) }}</button>
-</form>
-@endforeach
 </div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div>
 </div></div></div>
+@include('admin.booking.partials.draft-review')
 @endforeach
 <div class="modal fade" id="draft-refunds-modal" tabindex="-1" role="dialog" aria-label="Cancelled booking refunds"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Cancelled final bookings</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body">
 @can('approve booking draft')
@@ -229,10 +218,20 @@ $(function(){
         }).fail(function(xhr,status){if(status!=='abort')$source.append($('<option>',{value:'',text:'Unable to load verified sources'}));})
         .always(function(){if($source.data('request')===request)$button.prop('disabled',false);});
     });
+    $(document).on('change','#draft-queue-modals .draft-review-action',function(){
+        var $form=$(this).closest('form');
+        $form.find('[name=reason]').prop('required',['return','reject','cancel'].indexOf($(this).val())!==-1);
+    });
     $(document).on('submit','#draft-queue-modals form',function(e){
         e.preventDefault();
         var $form=$(this),$button=$form.find('[type=submit]');
         if($button.prop('disabled'))return;
+        if($form.hasClass('draft-review-form')){
+            var action=$form.find('[name=action]').val();
+            if(!$form[0].checkValidity()){ $form[0].reportValidity();return; }
+            var prompts={approve:'Approve and post the final booking sale?',submit:'Submit this draft for approval?',return:'Return this draft for correction?',reject:'Reject this draft and retain its plot hold?',cancel:'Cancel this draft and release its plot hold?'};
+            if(!prompts[action]||!window.confirm(prompts[action]))return;
+        }
         $button.prop('disabled',true);
         $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
         .done(function(result){
