@@ -56,11 +56,12 @@ final class BookingProposalDirectoryTest extends TestCase
     }
 
 
-    private function actor(bool $permission=true): void
+    private function actor(bool $permission=true,array $extra=[]): void
     {
         $id=DB::table('users')->insertGetId(['name'=>'Test','email'=>uniqid().'@example.test','password'=>'unused','status_id'=>1,'project_id'=>10]);
         $user=User::findOrFail($id);
         if($permission)$user->givePermissionTo(Permission::findOrCreate('read booking proposal','web'));
+        foreach($extra as $name)$user->givePermissionTo(Permission::findOrCreate($name,'web'));
         $this->actingAs($user,'web');
     }
     public function test_guest_and_unpermitted_users_are_rejected(): void
@@ -85,5 +86,27 @@ final class BookingProposalDirectoryTest extends TestCase
         $this->getJson(route('booking.proposals.show',10))->assertOk()->assertSee('Buyer 10')->assertDontSee('Buyer 20')->assertSee('Nonbinding proposal');
         $this->assertDatabaseCount('booking_proposals',2);
         $this->assertDatabaseCount('bookings',1);
+    }
+    public function test_read_only_actor_cannot_open_editor_or_write(): void
+    {
+        $this->actor();
+        $this->withCookie('selected_action','10')->withCredentials();
+        $this->getJson(route('booking.proposals.create'))->assertForbidden();
+        $this->getJson(route('booking.proposals.edit',10))->assertForbidden();
+        $this->postJson(route('booking.proposals.store'),[])->assertForbidden();
+        $this->putJson(route('booking.proposals.update',10),[])->assertForbidden();
+        $this->assertDatabaseCount('booking_proposals',2);
+    }
+
+    public function test_foreign_editor_and_update_are_rejected(): void
+    {
+        $this->actor(true,['update booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $this->getJson(route('booking.proposals.edit',20))->assertNotFound();
+        $this->putJson(route('booking.proposals.update',20),[
+            'customer_id'=>1,'plot_id'=>1,'valid_until'=>now()->addDays(7)->toDateString(),
+            'expected_version'=>str_repeat('a',64)
+        ])->assertNotFound();
+        $this->assertDatabaseCount('booking_proposals',2);
     }
 }
