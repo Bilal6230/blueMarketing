@@ -533,6 +533,52 @@ class BookingController extends Controller
             $booking->agreement_details=$metadata;
             $booking->save();
 
+            if (config('booking.lifecycle_enabled', false)) {
+                app(\App\Services\Booking\DraftLifecycle::class)->reserve($booking, $plot, (int) Auth::id());
+                DB::commit();
+                if ($request->expectsJson()) {
+                    return response()->json(['success' => true, 'draft_number' => $booking->draft_number, 'message' => 'Draft booking saved.']);
+                }
+                return redirect()->route('booking.drafts');
+            }
+
+            $this->postBookingSale($booking, $plot, $customer);
+
+            DB::commit();
+
+            Alert::success('Notification', 'Data saved successfully')->toToast()->toHtml();
+            if ($request->expectsJson()) {
+                return response()->json(['success' => true, 'message' => 'Booking created successfully.']);
+            }
+            return redirect()->route('booking.plot.index');
+        } catch (\Throwable $th) {
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+
+            if($th instanceof ValidationException || $th instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface)throw $th;
+            Log::error('Error storing booking', [
+                'exception' => $th,
+                'user_id' => Auth::id(),
+                'project_id' => $request->input('project_id'),
+                'customer_id' => $request->input('customer_id'),
+                'plot_id' => $request->input('plot_id'),
+            ]);
+
+            $safeMessage = 'Booking could not be saved. Check the selected plot, active project accounts and sale price; review the server error log if it persists.';
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $safeMessage, 'errors' => ['booking' => [$safeMessage]]], 422);
+            }
+            return back()->withErrors(['booking' => $safeMessage])->withInput();
+        }
+
+        return back();
+    }
+
+    private function postBookingSale(Booking $booking, Plot $plot, Lead $customer): void
+    {
+        $projectId = (int) $booking->project_id;
+        $plotType = (int) $booking->plot_type === 1 ? 'R-' : 'C-';
             // Update the plot status
             Plot::whereKey($plot->id)->where('project_id', $projectId)->update(['sold' => 1]);
 
@@ -631,35 +677,36 @@ class BookingController extends Controller
             ]);
             $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
 
-            DB::commit();
+    }
 
-            Alert::success('Notification', 'Data saved successfully')->toToast()->toHtml();
-            if ($request->expectsJson()) {
-                return response()->json(['success' => true, 'message' => 'Booking created successfully.']);
-            }
-            return redirect()->route('booking.plot.index');
-        } catch (\Throwable $th) {
-            if (DB::transactionLevel() > 0) {
-                DB::rollBack();
-            }
+    public function draftDirectory()
+    {
+        abort_unless(config('booking.lifecycle_enabled', false), 404);
+        $drafts = Booking::query()->where('project_id', (int) getSelectedTown())
+            ->whereIn('lifecycle_status', ['draft', 'submitted', 'returned', 'rejected'])
+            ->with(['customer', 'plot'])->orderByDesc('id')->get();
+        return view('admin.booking.drafts', compact('drafts'));
+    }
 
-            if($th instanceof ValidationException || $th instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface)throw $th;
-            Log::error('Error storing booking', [
-                'exception' => $th,
-                'user_id' => Auth::id(),
-                'project_id' => $request->input('project_id'),
-                'customer_id' => $request->input('customer_id'),
-                'plot_id' => $request->input('plot_id'),
-            ]);
-
-            $safeMessage = 'Booking could not be saved. Check the selected plot, active project accounts and sale price; review the server error log if it persists.';
-            if ($request->expectsJson()) {
-                return response()->json(['message' => $safeMessage, 'errors' => ['booking' => [$safeMessage]]], 422);
-            }
-            return back()->withErrors(['booking' => $safeMessage])->withInput();
-        }
-
-        return back();
+    public function draftTransition(Request $request, int $id)
+    {
+        abort_unless(config('booking.lifecycle_enabled', false), 404);
+        $data = $request->validate(['action' => 'required|in:submit,approve,return,reject,cancel', 'reason' => 'nullable|string|max:1000']);
+        $review = in_array($data['action'], ['approve', 'return', 'reject'], true);
+        abort_unless($request->user()->can($review ? 'approve booking draft' : ($data['action'] === 'cancel' ? 'delete booking' : 'create booking')), 403);
+        DB::transaction(function () use ($id, $data, $request): void {
+            $project = (int) getSelectedTown();
+            $candidate = Booking::query()->where('project_id', $project)->whereNotNull('lifecycle_status')->findOrFail($id);
+            $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
+            $booking = Booking::query()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
+            abort_unless((int) $booking->plot_id === (int) $plot->id, 409);
+            app(\App\Services\Booking\DraftLifecycle::class)->transition($booking, $plot, $data['action'], $data['reason'] ?? null, (int) $request->user()->id,
+                function () use ($booking, $plot, $project): void {
+                    $customer = Lead::query()->where('project_id', $project)->where('is_active', 1)->lockForUpdate()->findOrFail($booking->customer_id);
+                    $this->postBookingSale($booking, $plot, $customer);
+                });
+        });
+        return redirect()->route('booking.drafts');
     }
 
     private function pvMoneyToDecimal2cancel($value): string

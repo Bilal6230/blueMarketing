@@ -184,7 +184,7 @@
 @include('admin.booking.payment-plan')
 @include('admin.booking.agreement-fields')
 </div>
-<div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">Submit</button></div>
+<div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">{{ config('booking.lifecycle_enabled', false) ? 'Save Draft Booking' : 'Submit' }}</button></div>
                 </div><!-- /.container-fluid -->
             </section><!-- /.content -->
         </form>

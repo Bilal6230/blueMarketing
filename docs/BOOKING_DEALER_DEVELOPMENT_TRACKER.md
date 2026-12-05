@@ -112,3 +112,7 @@ Additive nullable booking lifecycle/draft/final identity columns and hold owners
 
 ### Phase 04 A — inventory hold protection
 Owner confirmed lifecycle migration Ran (batch 19), 13/13 cross-flow tests (77 assertions), clean 8-project audit. Manual hold and release now serialize on the project-scoped plot row, reject sold/inactive plots on hold, prevent duplicate holds, and reject release of booking-owned holds. New tests and owner browser checks pending. Draft creation remains disabled until legacy sale consumers and approval path are protected. No new migration.
+
+
+### Phase 04 A–C — staged lifecycle implementation
+Owner verified hold patch: 15 tests, 95 assertions; audit clean across 8 projects. Draft reserve, unique identity, submit/review/cancel transitions, shared sale posting and basic queue implemented behind config/booking.php lifecycle_enabled=false. Do not enable until all raw booking/report/receipt consumers, returned-draft editing, approval permission registration, receipt/refund handling and actual integration/browser tests are completed. Legacy flow remains default. No new tables or migration in this increment.
