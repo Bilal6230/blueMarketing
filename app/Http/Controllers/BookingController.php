@@ -245,6 +245,7 @@ class BookingController extends Controller
             $booking = Booking::where('project_id', $projectId)->findOrFail($id);
             $this->validateImmutableBookingFields($request, $booking);
             $result = DB::transaction(function()use($service,$id,$projectId,$request){
+                DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
                 $result=$service->update((int)$id,$projectId,$request->all(),Auth::user()->can('update booking'),Auth::user()->can('update booking price'),Auth::id());
                 if($request->boolean('buyer_edit')||$request->boolean('crm_sync')||$request->has('agreement')||$request->has('dealers')){
                     abort_unless(Auth::user()->can('update booking'),403);
@@ -2558,6 +2559,7 @@ class BookingController extends Controller
         ]);
 
         DB::transaction(function () use ($request) {
+            DB::table('projects')->where('id',(int)getSelectedTown())->lockForUpdate()->firstOrFail();
             $booking = Booking::query()
                 ->where('id', $request->input('booking_id'))
                 ->where('project_id', getSelectedTown())
@@ -4777,6 +4779,7 @@ class BookingController extends Controller
         $data = $request->validate(['booking_id' => ['required','integer','min:1']]);
 
         return DB::transaction(function () use ($data, $projectId) {
+            DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
             $booking = Booking::query()
                 ->where('project_id', $projectId)
                 ->lockForUpdate()
