@@ -1,0 +1,89 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Permission;
+use Tests\TestCase;
+
+final class BookingProposalDirectoryTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
+        DB::purge('sqlite');
+        DB::reconnect('sqlite');
+        Schema::create('users',function(Blueprint $t){
+            $t->id();$t->string('name');$t->string('email')->unique();$t->string('password');
+            $t->timestamp('email_verified_at')->nullable();$t->rememberToken();$t->integer('status_id');
+            $t->integer('project_id');$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('personal_access_tokens',function(Blueprint $t){
+            $t->id();$t->morphs('tokenable');$t->string('name');$t->string('token',64)->unique();
+            $t->text('abilities')->nullable();$t->timestamp('last_used_at')->nullable();
+            $t->timestamp('expires_at')->nullable();$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('projects',function(Blueprint $t){$t->id();$t->string('project');$t->boolean('is_active');});
+        DB::table('projects')->insert([['id'=>10,'project'=>'A','is_active'=>1],['id'=>20,'project'=>'B','is_active'=>1]]);
+        Schema::create('permissions',function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();});
+        Schema::create('roles',function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();});
+        Schema::create('model_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('permission_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
+        Schema::create('model_has_roles',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
+        Schema::create('role_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->unsignedBigInteger('permission_id');});
+        Schema::create('bookings',function(Blueprint $t){
+            $t->id(); $t->integer('project_id'); $t->integer('plot_id');
+            $t->string('lifecycle_status')->nullable(); $t->softDeletes();
+        });
+        DB::table('bookings')->insert(['id'=>99,'project_id'=>20,'plot_id'=>1,'lifecycle_status'=>'approved']);
+        Schema::create('booking_proposals',function(Blueprint $t){
+            $t->id(); $t->integer('project_id'); $t->integer('customer_id'); $t->integer('plot_id');
+            $t->integer('root_id')->nullable(); $t->integer('revision')->default(1);
+            $t->string('status'); $t->date('valid_until'); $t->decimal('total_price',10,2);
+            $t->text('snapshot'); $t->integer('created_by'); $t->timestamps();
+        });
+        foreach([10,20] as $project) DB::table('booking_proposals')->insert([
+            'id'=>$project,'project_id'=>$project,'customer_id'=>1,'plot_id'=>1,'status'=>'draft',
+            'valid_until'=>'2027-01-01','total_price'=>'200.00','created_by'=>1,
+            'snapshot'=>json_encode(['buyer'=>['name'=>'Buyer '.$project],'plot'=>['name'=>'Plot '.$project],'availability_at_creation'=>true]),
+            'created_at'=>now(),'updated_at'=>now()
+        ]);
+        config(['session.driver'=>'array']);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+
+    private function actor(bool $permission=true): void
+    {
+        $id=DB::table('users')->insertGetId(['name'=>'Test','email'=>uniqid().'@example.test','password'=>'unused','status_id'=>1,'project_id'=>10]);
+        $user=User::findOrFail($id);
+        if($permission)$user->givePermissionTo(Permission::findOrCreate('read booking proposal','web'));
+        $this->actingAs($user,'web');
+    }
+    public function test_guest_and_unpermitted_users_are_rejected(): void
+    {
+        $this->getJson(route('booking.proposals.index'))->assertUnauthorized();
+        $this->actor(false);
+        $this->withCookie('selected_action','10')->withCredentials()->getJson(route('booking.proposals.index'))->assertForbidden();
+        $this->getJson(route('booking.proposals.show',10))->assertForbidden();
+    }
+    public function test_foreign_and_inactive_projects_are_rejected(): void
+    {
+        $this->actor();
+        $this->withCookie('selected_action','20')->withCredentials()->getJson(route('booking.proposals.index'))->assertForbidden();
+        $this->withCookie('selected_action','10');
+        DB::table('projects')->where('id',10)->update(['is_active'=>0]);
+        $this->getJson(route('booking.proposals.show',10))->assertForbidden();
+    }
+    public function test_detail_is_scoped_and_read_only(): void
+    {
+        $this->actor();
+        $this->withCookie('selected_action','10')->withCredentials()->getJson(route('booking.proposals.show',20))->assertNotFound();
+        $this->getJson(route('booking.proposals.show',10))->assertOk()->assertSee('Buyer 10')->assertDontSee('Buyer 20')->assertSee('Nonbinding proposal');
+        $this->assertDatabaseCount('booking_proposals',2);
+        $this->assertDatabaseCount('bookings',1);
+    }
+}
