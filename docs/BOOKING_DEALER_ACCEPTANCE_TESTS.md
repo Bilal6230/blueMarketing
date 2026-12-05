@@ -120,3 +120,7 @@ Owner accepted modern Hold Plots visual design; reported full document reload on
 
 ### Phase 04 — staged finalized-only model isolation and draft corrections
 Owner accepted Hold Plots AJAX 5/5 browser scenarios. Added finalized-only Booking model global scope (legacy null and approved), explicit lifecycle queries, seven BookingController join filters, draft/returned snapshot and office corrections with permissions, hold lock, stale fingerprint and audit. Queue writes use AJAX. Full raw SQL/report audit remains incomplete; pricing/dealer/schedule draft editing, actual draft receipts/refunds and finalized reversal integration remain open. Lifecycle stays disabled. Added isolation regression; local execution pending. No schema changes.
+
+
+### Phase 04 — guarded draft pricing/schedule corrections and final cancellation checks
+Owner confirmed prior 29/29 tests (266 assertions), three routes, lint, view cache and clean eight-project audit. New draft correction service supports fixed-discount manual rate changes, reconciled schedule replacement through API, and full before/after audit. Configured rates, percentage discounts and dealer-linked rate revisions fail closed. Approved lifecycle cancellation now requires reason, review permission, exact original BO/SV reconciliation and exclusive plot custody before existing reversal engine. No schema changes. Actual draft advance receipts/refunds and approval settlement remain unimplemented; full report audit and complete edit UI remain open. Lifecycle disabled. Runtime verification pending.

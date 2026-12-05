@@ -15,6 +15,9 @@
 <label>Buyer name (booking snapshot)</label><input name="buyer[buyer_name]" value="{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}" class="form-control form-control-sm" required maxlength="255">
 <input type="hidden" name="buyer_edit" value="1">
 @endif
+@can('update booking price')
+<label>Rate per unit (fixed discount drafts without dealer agreements)</label><input name="plot_rate" type="number" min="0.01" step="0.01" class="form-control form-control-sm" placeholder="Leave blank to retain current rate">
+@endcan
 <input name="reason" required maxlength="1000" placeholder="Correction reason" class="form-control form-control-sm">
 <button type="submit" class="btn btn-sm btn-outline-primary">Save correction</button>
 </form>

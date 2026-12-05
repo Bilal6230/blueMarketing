@@ -721,8 +721,8 @@ class BookingController extends Controller
             'buyer' => 'nullable|array',
             'agreement' => 'nullable|array',
             'project_id' => 'prohibited', 'plot_id' => 'prohibited', 'customer_id' => 'prohibited',
-            'total_price' => 'prohibited', 'plot_rate' => 'prohibited', 'dealers' => 'prohibited',
-            'payment_schedule' => 'prohibited', 'crm_sync' => 'prohibited',
+            'total_price' => 'prohibited', 'plot_rate' => 'nullable|numeric|gt:0|decimal:0,2|max:99999999.99', 'dealers' => 'prohibited',
+            'payment_schedule' => 'nullable|array', 'crm_sync' => 'prohibited',
         ]);
         DB::transaction(function () use ($id, $data, $request): void {
             $project = (int) getSelectedTown();
@@ -735,13 +735,16 @@ class BookingController extends Controller
             abort_unless($holds->count() === 1 && (int)$holds->first()->booking_id === (int)$booking->id, 409, 'Booking hold ownership changed.');
             abort_unless(hash_equals(\App\Services\Booking\DraftLifecycle::editVersion($booking), $data['expected_version']), 409, 'Draft changed. Refresh and review.');
             $lead = Lead::query()->where('project_id', $project)->where('is_active', 1)->lockForUpdate()->findOrFail($booking->customer_id);
+            $oldTotal = (string)$booking->total_price;
+            $oldValues = $booking->getAttributes();
+            app(\App\Services\Booking\DraftCorrection::class)->apply($booking, $data, $request->user());
             app(\App\Services\Booking\BookingAgreementFields::class)->capture($booking, $lead, $data, $request->user(), false);
             \App\Models\BookingEditAudit::create([
                 'booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$request->user()->id,
                 'operation'=>'draft_correction','reason'=>$data['reason'],
-                'old_values'=>['version'=>$data['expected_version']],
-                'new_values'=>['version'=>\App\Services\Booking\DraftLifecycle::editVersion($booking)],
-                'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00',
+                'old_values'=>$oldValues,
+                'new_values'=>$booking->getAttributes(),
+                'old_total'=>$oldTotal,'new_total'=>$booking->total_price,'delta'=>bcsub((string)$booking->total_price,$oldTotal,2),
             ]);
         });
         return response()->json(['success'=>true,'message'=>'Draft corrected.']);
@@ -4727,6 +4730,13 @@ class BookingController extends Controller
                 if ((int) $booking->cancel_status === 1) {
                     return;
                 }
+                if ($booking->lifecycle_status === 'approved') {
+                    abort_unless(trim((string)$request->reason) !== '', 422, 'Cancellation reason is required.');
+                    abort_unless($request->user()->can('approve booking draft'), 403, 'Booking cancellation approval permission required.');
+                    $original = app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
+                    abort_unless($original->isStructurallyValid() && $original->amountsConsistent, 409, 'Original booking sale must reconcile before cancellation.');
+                    abort_if($request->input('action_type') === 'payment_not_received', 409, 'Approved booking requires sale reversal.');
+                }
 
                 // No-payment cancellation must not silently hide an existing
                 // financial source; paid bookings require the reversal workflow.
@@ -4768,7 +4778,11 @@ class BookingController extends Controller
                 }
 
                 // Lock plot row too (consistent state)
-                $plot = Plot::where('id', $booking->plot_id)->lockForUpdate()->first();
+                $plot = Plot::where('id', $booking->plot_id)->where('project_id', $projectId)->lockForUpdate()->first();
+                if ($booking->lifecycle_status === 'approved') {
+                    abort_unless($plot && $plot->sold && !$plot->holdPlots()->exists(), 409, 'Plot custody changed.');
+                    abort_if(Booking::where('project_id',$projectId)->where('plot_id',$booking->plot_id)->where('cancel_status','0')->where('id','<>',$booking->id)->exists(),409,'Another active booking owns this plot.');
+                }
 
                 // Update plot history + reset sold
                 if ($plot) {
@@ -4974,6 +4988,7 @@ class BookingController extends Controller
 
             return response()->json(['message' => 'Booking canceled successfully.']);
         } catch (\Throwable $e) {
+            if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) throw $e;
             if ($e instanceof \DomainException && in_array($e->getMessage(), [
                 'CANCEL_NO_PAYMENT_HAS_FINANCIAL_HISTORY',
                 'CANCEL_PRIOR_POSTING_CONFLICT',
