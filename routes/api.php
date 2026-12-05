@@ -39,9 +39,9 @@ Route::post('/v1/attendance/push/{device}/{token}', [\App\Http\Controllers\Api\A
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout']);
-Route::post('/project/booking/detail', [ProjectController::class, 'bookingByid']);
+Route::post('/project/booking/detail', [ProjectController::class, 'bookingByid'])->middleware(['form.token.auth','throttle:60,1']);
 
-Route::post('/project/booking/list', [ProjectController::class, 'bookingList']);
+Route::post('/project/booking/list', [ProjectController::class, 'bookingList'])->middleware(['form.token.auth','throttle:60,1']);
 
 
 Route::middleware('form.token.auth')->group(function () {
