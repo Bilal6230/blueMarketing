@@ -677,6 +677,13 @@ class BookingController extends Controller
             ]);
             if($booking->lifecycle_status==='approved'){
                 abort_if(Booking::where('project_id',$projectId)->where('plot_id',$plot->id)->where('cancel_status',1)->where('id','<>',$booking->id)->exists(),409,'Resale requires reconciled historical sale allocation.');
+                $salesVoucher->forceFill(['status'=>'approved'])->save();
+                $batch=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($projectId,(int)$salesVoucher->id,'booking-sale-'.hash('sha256',$projectId.':'.$booking->id),(int)Auth::id());
+                $resolved=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
+                abort_unless($resolved->isStructurallyValid() && $resolved->amountsConsistent,409,'Approved sale failed accounting reconciliation.');
+                \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>Auth::id(),
+                    'operation'=>'final_sale_posted','new_values'=>['journal_id'=>$salesVoucher->id,'batch_id'=>$batch,'customer_source_id'=>$customerLedger->id,'customer_account_id'=>$pivot->id],
+                    'old_total'=>'0.00','new_total'=>$booking->total_price,'delta'=>$booking->total_price,'journal_voucher_id'=>$salesVoucher->id]);
             }else $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
 
     }
@@ -4810,18 +4817,22 @@ class BookingController extends Controller
                     abort_unless($request->user()->can('approve booking draft'), 403, 'Booking cancellation approval permission required.');
                     $original = app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
                     abort_unless($original->isStructurallyValid() && $original->amountsConsistent, 409, 'Original booking sale must reconcile before cancellation.');
-                    abort_if($request->input('action_type') === 'payment_not_received', 409, 'Approved booking requires sale reversal.');
+                    // Even an unpaid approved booking owns an actual sale journal and must reverse it.
                     $paid=app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
                     abort_if(count($paid['excluded_pending_ids'])>0,409,'Resolve pending receipts before cancellation.');
                     $refundSummary=\App\Services\Booking\CancellationAmounts::calculate(
                         (string)$booking->total_price,$paid['paid_to_date'],(string)$request->cancel_effect,
                         $this->pvMoneyToDecimal2($request->input('deduction_amount')));
+                    abort_if($request->input('action_type')==='payment_not_received' && ($paid['paid_to_date']!=='0.00' || $request->cancel_effect!=='none'),422,'Unpaid cancellation requires zero receipts and no adjustment.');
                     $refundSummary['receipt_ids']=$paid['counted_receipt_ids'];
+                    $refundSummary['original_journal_id']=$original->data['voucher_id'];
+                    $refundSummary['original_customer_account_id']=$original->data['customer_pivot_id'];
+                    $refundSummary['original_sale_account_id']=$original->data['total_sale_pivot_id'];
                 }
 
                 // No-payment cancellation must not silently hide an existing
                 // financial source; paid bookings require the reversal workflow.
-                if ($request->input('action_type') === 'payment_not_received') {
+                if ($refundSummary===null && $request->input('action_type') === 'payment_not_received') {
                     $hasCustomerSource = CustomerLedger::query()
                         ->where('project_id', $projectId)
                         ->where('customer_id', $booking->customer_id)
@@ -4850,7 +4861,7 @@ class BookingController extends Controller
                 // A pre-existing cancellation posting with an unmarked booking is
                 // a reconciliation conflict. Never change booking/plot state and
                 // then return early while leaving the source ledger ambiguous.
-                if ($request->input('action_type') !== 'payment_not_received' &&
+                if (($refundSummary!==null || $request->input('action_type') !== 'payment_not_received') &&
                     Ledger::query()
                         ->where('reference', $booking->id)
                         ->where('detail', 'like', 'CANCEL#' . $booking->id . '%')
@@ -4912,7 +4923,7 @@ class BookingController extends Controller
                  */
                 // A genuine unposted/no-payment cancellation ends after booking
                 // and plot state changes; it must never emit a refund or SV.
-                if ($request->input('action_type') === 'payment_not_received') {
+                if ($refundSummary===null && $request->input('action_type') === 'payment_not_received') {
                     return;
                 }
 
@@ -4940,6 +4951,10 @@ class BookingController extends Controller
                     $customerCredit = bcadd($sale, $adj, 2);
                 }
 
+                if($refundSummary!==null){
+                    $reversal=\App\Services\Booking\CancellationAmounts::reversal($refundSummary);
+                    $customerCredit=$reversal['customer_credit'];
+                }
                 // Resolve plot label (for detail)
                 $plotName = Plot::where('id', $booking->plot_id)->value('name') ?: '';
                 $plotPrefix = $this->plotTypePrefix((int) $booking->plot_type); // "R-" / "C-"
@@ -4964,6 +4979,7 @@ class BookingController extends Controller
 
                 // System accounts under Project Sale (head=16)
                 $totalSaleId = $this->totalSaleAccountId((int) $booking->project_id);
+                if($refundSummary!==null)abort_unless((int)$totalSaleId===(int)$refundSummary['original_sale_account_id'] && (int)$phsCustomer->id===(int)$refundSummary['original_customer_account_id'],409,'Original sale account mapping changed.');
                 // Marker to avoid duplicates (optional but safe)
                 $marker = 'CANCEL#' . $booking->id;
                 $alreadyPosted = Ledger::where('reference', $booking->id)
@@ -4971,7 +4987,7 @@ class BookingController extends Controller
                     ->exists();
 
                 if ($alreadyPosted) {
-                    return;
+                    throw new \DomainException('CANCEL_PRIOR_POSTING_CONFLICT');
                 }
                 $cancelDate=$refundSummary!==null?now()->toDateString():$booking->booking_date;
                 $salesVoucher = $this->createSalesVoucher([
@@ -5002,8 +5018,9 @@ class BookingController extends Controller
                     'customer_id' => $booking->customer_id,
                     'project_id' => $booking->project_id,
                     'transaction_type' => 'CR',
-                    'amount_in' => $customerCredit,
-                    'amount_out' => 0,
+                    'amount_in' => $refundSummary!==null?0:$customerCredit,
+                    'amount_out' => $refundSummary!==null?$customerCredit:0,
+                    ...($refundSummary!==null?['reference'=>'DA-CANCEL-'.$booking->id,'plot_id'=>$booking->plot_id,'is_active'=>1,'is_approve'=>1,'type_id'=>get_new_typeID('CR')]:[]),
                     'description' => "Plot Cancellation Credit (non-cash) {$plotPrefix}{$plotName}",
                 ]);
                 app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
@@ -5067,6 +5084,11 @@ class BookingController extends Controller
                 }
                 $this->syncSalesVoucherTotals($salesVoucher);
                 if($refundSummary!==null){
+                    $salesVoucher->forceFill(['status'=>'approved'])->save();
+                    $batch=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($projectId,(int)$salesVoucher->id,'booking-cancel-'.hash('sha256',$projectId.':'.$booking->id),(int)$userId);
+                    $refundSummary['batch_id']=$batch;
+                    $refundSummary['sale_account_id']=$totalSaleId;
+                    $refundSummary['adjustment_account_id']=$deductionAccId??$partyProfitAccId??null;
                     $booking->cancel_net_amount=$refundSummary['refund_payable'];
                     $booking->save();
                     \App\Models\BookingEditAudit::create([
@@ -5076,6 +5098,7 @@ class BookingController extends Controller
                         'new_values'=>$refundSummary+['customer_credit_source_id'=>$cl->id,'journal_id'=>$salesVoucher->id,'customer_account_id'=>$phsCustomer->id],
                         'old_total'=>$sale,'new_total'=>'0.00','delta'=>bcsub('0',$sale,2),'journal_voucher_id'=>$salesVoucher->id,
                     ]);
+                    app(\App\Services\Booking\FinalBookingRefund::class)->state($booking);
                     // Keep the exact customer receivable mapping for refund
                     // reconciliation rather than moving historical ledger rows.
                 } else {
@@ -5085,7 +5108,7 @@ class BookingController extends Controller
 
             return response()->json(['message' => 'Booking canceled successfully.']);
         } catch (\Throwable $e) {
-            if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) throw $e;
+            if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface || $e instanceof \Illuminate\Validation\ValidationException) throw $e;
             if ($e instanceof \DomainException && in_array($e->getMessage(), [
                 'CANCEL_NO_PAYMENT_HAS_FINANCIAL_HISTORY',
                 'CANCEL_PRIOR_POSTING_CONFLICT',

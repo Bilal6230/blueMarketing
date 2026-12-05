@@ -25,4 +25,13 @@ final class CancellationAmounts
         return ['sale'=>$sale,'paid'=>$paid,'outstanding'=>bcsub($sale,$paid,2),
             'effect'=>$effect,'adjustment'=>$adjustment,'refund_payable'=>$payable];
     }
+
+    public static function reversal(array $summary): array
+    {
+        $s=self::calculate($summary['sale'],$summary['paid'],$summary['effect'],$summary['adjustment']);
+        $deduction=$s['effect']==='charge_customer'?$s['adjustment']:'0.00';
+        $profit=$s['effect']==='give_profit'?$s['adjustment']:'0.00';
+        return ['sale_debit'=>$s['sale'],'customer_credit'=>bcadd(bcsub($s['sale'],$deduction,2),$profit,2),
+            'deduction_credit'=>$deduction,'profit_debit'=>$profit,'journal_total'=>bcadd($s['sale'],$profit,2)];
+    }
 }

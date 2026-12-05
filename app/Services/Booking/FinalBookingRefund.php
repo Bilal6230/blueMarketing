@@ -26,7 +26,28 @@ final class FinalBookingRefund
         $journal=DB::table('journal_vouchers')->where('project_id',$project)->where('id',$v['journal_id'])
             ->where('type','SV')->where('reference','like','CANCEL-'.$booking->id.'-%')->whereNull('deleted_at')->first();
         abort_unless($account && $journal,409,'Cancellation account or journal missing.');
-        $credit=$v['effect']==='charge_customer'?bcsub($v['sale'],$v['adjustment'],2):bcadd($v['sale'],$v['adjustment'],2);
+        $reversal=CancellationAmounts::reversal($summary);
+        $credit=$reversal['customer_credit'];
+        $original=app(BookingSalesAccountingResolver::class)->resolve($booking);
+        abort_unless($original->isStructurallyValid() && $original->amountsConsistent
+            && (int)$original->data['voucher_id']===(int)$v['original_journal_id']
+            && (int)$original->data['customer_pivot_id']===$accountId
+            && (int)$original->data['total_sale_pivot_id']===(int)$v['sale_account_id'],409,'Original sale changed.');
+        $batch=DB::table('finance_posting_batches')->where('project_id',$project)->where('id',$v['batch_id'])->where('voucher_series','SV')->whereNull('reversal_of_batch_id')->first();
+        abort_unless($batch && DB::table('finance_posting_journal_sources')->where('posting_batch_id',$batch->id)->where('journal_voucher_id',$journal->id)->exists()
+            && !DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists(),409,'Cancellation posting custody changed.');
+        \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
+        $expected=[(int)$v['sale_account_id']=>[$reversal['sale_debit'],'0.00'],$accountId=>['0.00',$credit]];
+        if($reversal['deduction_credit']!=='0.00')$expected[(int)$v['adjustment_account_id']]=['0.00',$reversal['deduction_credit']];
+        if($reversal['profit_debit']!=='0.00')$expected[(int)$v['adjustment_account_id']]=[$reversal['profit_debit'],'0.00'];
+        $posted=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->where('is_active',1)->get();
+        abort_unless($posted->count()===count($expected) && $posted->pluck('project_head_subhead_id')->unique()->count()===count($expected),409,'Cancellation posting leg count changed.');
+        foreach($posted as $line){
+            abort_unless(($expected[(int)$line->project_head_subhead_id]??null)===[OriginalCustomerWorkflow::money($line->debit),OriginalCustomerWorkflow::money($line->credit)],409,'Cancellation posting amount or account changed.');
+        }
+        abort_unless(OriginalCustomerWorkflow::money($journal->total_debit)===$reversal['journal_total'] && OriginalCustomerWorkflow::money($journal->total_credit)===$reversal['journal_total'],409,'Cancellation journal total changed.');
+        $creditSource=DB::table('customer_ledger')->where('project_id',$project)->where('id',$v['customer_credit_source_id'])->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)->where('reference','DA-CANCEL-'.$booking->id)->where('is_active',1)->first();
+        abort_unless($creditSource && OriginalCustomerWorkflow::money($creditSource->amount_in)==='0.00' && OriginalCustomerWorkflow::money($creditSource->amount_out)===$credit,409,'Cancellation customer credit changed.');
         $legs=DB::table('ledgers')->where('type','SV')->where('type_id',$journal->id)->where('is_active',1)->get();
         $customer=$legs->where('project_head_subheads_id',$accountId)->values();
         abort_unless($customer->count()===1 && (int)$customer->first()->customer_ledger_id===(int)$v['customer_credit_source_id']
@@ -34,7 +55,9 @@ final class FinalBookingRefund
             && OriginalCustomerWorkflow::money($customer->first()->amount_in)==='0.00'
             && bccomp((string)$legs->sum('amount_in'),(string)$legs->sum('amount_out'),2)===0,409,'Cancellation reversal does not reconcile.');
         $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
-        abort_unless($paid['paid_to_date']===$summary['paid'] && count($paid['excluded_pending_ids'])===0,409,'Original received payments changed.');
+        $currentIds=array_map('intval',$paid['counted_receipt_ids']);$originalIds=array_map('intval',$v['receipt_ids']);
+        sort($currentIds);sort($originalIds);
+        abort_unless($paid['paid_to_date']===$summary['paid'] && $currentIds===$originalIds && count($paid['excluded_pending_ids'])===0,409,'Original received payments changed.');
         $remaining=$payable;
         $rows=BookingEditAudit::where('project_id',$project)->where('booking_id',$booking->id)->where('operation','final_refund')->orderBy('id')->get();
         foreach($rows as $row){
@@ -46,6 +69,7 @@ final class FinalBookingRefund
                 && OriginalCustomerWorkflow::money($source->amount_in)==='0.00'
                 && DB::table('finance_posting_cash_sources')->where('posting_batch_id',$batch->id)->where('customer_ledger_id',$source->id)->exists()
                 && !DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists(),409,'Refund source changed.');
+            \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
             $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->where('is_active',1)->get();
             abort_unless($lines->count()===2 && $lines->contains(fn($l)=>(int)$l->project_head_subhead_id===$accountId && OriginalCustomerWorkflow::money($l->debit)===$amount && OriginalCustomerWorkflow::money($l->credit)==='0.00')
                 && $lines->contains(fn($l)=>(int)$l->project_head_subhead_id===(int)$r['cash_id'] && OriginalCustomerWorkflow::money($l->credit)===$amount && OriginalCustomerWorkflow::money($l->debit)==='0.00'),409,'Refund accounting changed.');
@@ -59,6 +83,11 @@ final class FinalBookingRefund
             $remaining=bcsub($remaining,$amount,2);
             abort_if(bccomp($remaining,'0',2)<0,409,'Refund history exceeds payable.');
         }
+        $balance='0.00';
+        foreach(DB::table('ledgers')->where('project_head_subheads_id',$accountId)->where('is_active',1)->get(['amount_in','amount_out']) as $line){
+            $balance=bcadd($balance,bcsub((string)$line->amount_out,(string)$line->amount_in,2),2);
+        }
+        abort_unless(bccomp($balance,$remaining,2)===0,409,'Customer account credit does not equal remaining refund payable.');
         return ['payable'=>$payable,'remaining'=>$remaining,'refunded'=>bcsub($payable,$remaining,2),'account_id'=>$accountId];
     }
 
@@ -114,7 +143,7 @@ final class FinalBookingRefund
         ]:['payment_type'=>1];
         $result=app(OriginalCustomerWorkflow::class)->create($project,$series,$key,$metadata+[
 
-            'date'=>$data['date'],'amount'=>$amount,'reference'=>$reference,'description'=>$booking->final_booking_number.' '.$operation.' '.$data['reason'],
+            'date'=>$data['date'],'amount'=>$amount,'reference'=>$reference,'customer_id'=>$booking->customer_id,'plot_id'=>$booking->plot_id,'description'=>$booking->final_booking_number.' '.$operation.' '.$data['reason'],
             'request_context'=>['booking_id'=>$booking->id,'operation'=>$operation,'method'=>$method,'instrument_id'=>$instrumentId],
         ],$legs,$actor);
         abort_if($result['replayed'],409,'Advance source requires reconciliation.');
@@ -137,6 +166,6 @@ final class FinalBookingRefund
             'new_values'=>['remaining'=>$remaining,'amount'=>$amount,'source_id'=>$result['source_id'],'batch_id'=>$result['posting_batch_id'],
                 'cash_id'=>$cashId,'posting_key'=>$postingKey,'reference'=>$reference,'method'=>$method,'instrument_id'=>$instrumentId,'date'=>$data['date']],
             'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
-        return ['payable'=>$state['payable'],'remaining'=>$remaining,'refunded'=>bcsub($state['payable'],$remaining,2),'source_id'=>$result['source_id'],'replayed'=>false];
+        return $this->state($booking)+['source_id'=>$result['source_id'],'replayed'=>false];
     }
 }

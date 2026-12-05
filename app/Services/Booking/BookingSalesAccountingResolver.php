@@ -105,6 +105,13 @@ final class BookingSalesAccountingResolver
         $totalSaleLedgerLine = $this->resolveLedger($ledgers, $data['total_sale_pivot_id'], 'total_sale', $data, $reasons);
 
         $conventional=$booking->lifecycle_status==='approved';
+        if($conventional){
+            $batch=\Illuminate\Support\Facades\DB::table('finance_posting_journal_sources as s')->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
+                ->where('s.journal_voucher_id',$voucher->id)->where('b.project_id',$booking->project_id)->where('b.voucher_series','SV')->whereNull('b.reversal_of_batch_id')->first(['b.id']);
+            if(!$batch || \Illuminate\Support\Facades\DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists())$reasons[]='ORIGINAL_POSTING_CUSTODY_INVALID';
+            else \App\Services\Finance\PostedVoucherLedgerGate::assertLinked((int)$booking->project_id,(int)$batch->id);
+            if($ledgers->contains(fn($line)=>(int)$line->is_active!==1))$reasons[]='ORIGINAL_LEDGER_INACTIVE';
+        }
         if ($customerDetail) {
             $data['customer_jv_total'] = $this->decimal($conventional?$customerDetail->debit:$customerDetail->credit);
             if (bccomp($this->decimal($conventional?$customerDetail->credit:$customerDetail->debit), '0.00', 2) !== 0) {
