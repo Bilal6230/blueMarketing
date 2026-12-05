@@ -42,6 +42,49 @@ final class DraftAdvance
         return $net;
     }
 
+    /**
+     * Reclassify verified advances without moving cash a second time.
+     * The PPR source is a non-cash allocation, backed by liability/receivable legs.
+     */
+    public function settle(Booking $booking,int $actor): void
+    {
+        if(DB::transactionLevel()<1)throw new \LogicException('Settlement requires booking transaction.');
+        $amount=$this->balance($booking);
+        if(bccomp($amount,'0',2)===0)return;
+        abort_if(bccomp($amount,(string)$booking->total_price,2)>0,409,'Advance exceeds sale.');
+        $project=(int)$booking->project_id;
+        $liability=$this->liability($booking);
+        $rows=BookingEditAudit::where('booking_id',$booking->id)->where('project_id',$project)
+            ->whereIn('operation',['draft_receipt','draft_refund'])->get();
+        abort_if($rows->contains(fn($r)=>(int)$r->new_values['liability_id']!==$liability),409,'Advance liability mapping changed.');
+        $accounts=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)
+            ->where('head_accounting_id',16)->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)->lockForUpdate()->get();
+        abort_unless($accounts->count()===1,409,'Booking receivable account is ambiguous.');
+        $reference='DA-SETTLE-'.$booking->id;
+        abort_if(BookingEditAudit::where('booking_id',$booking->id)->where('operation','draft_settlement')->exists(),409,'Advance already settled.');
+        $date=now()->toDateString();
+        $result=app(OriginalCustomerWorkflow::class)->create($project,'PPR','draft-settle-'.hash('sha256',$project.':'.$booking->id),[
+            'date'=>$date,'amount'=>$amount,'reference'=>$reference,'description'=>'Non-cash advance allocation '.$booking->draft_number,
+            'customer_id'=>$booking->customer_id,'plot_id'=>$booking->plot_id,'payment_type'=>1,
+            'request_context'=>['draft_booking_id'=>$booking->id,'operation'=>'draft_settlement'],
+        ],[
+            ['account_id'=>$liability,'debit'=>$amount,'credit'=>'0.00'],
+            ['account_id'=>(int)$accounts->first()->id,'debit'=>'0.00','credit'=>$amount],
+        ],$actor);
+        abort_if($result['replayed']||!$result['posting_batch_id'],409,'Settlement source conflict.');
+        $source=DB::table('customer_ledger')->where('id',$result['source_id'])->first();
+        DB::table('booking_vouchers')->insert([
+            'booking_id'=>$booking->id,'project_id'=>$project,'customer_id'=>$booking->customer_id,'plot_id'=>$booking->plot_id,
+            'customer_ledger_id'=>$source->id,'ledger_id'=>null,'voucher_series'=>'PPR','voucher_number'=>$source->type_id,
+            'amount'=>$amount,'receipt_date'=>$date,'description'=>'Non-cash advance allocation','slip_reference'=>$reference,
+            'payment_type'=>1,'is_active'=>1,'is_approve'=>1,'create_by'=>$actor,'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,
+            'operation'=>'draft_settlement','reason'=>'Approval advance allocation','old_values'=>['balance'=>$amount],
+            'new_values'=>['balance'=>'0.00','amount'=>$amount,'source_id'=>$source->id,'batch_id'=>$result['posting_batch_id']],
+            'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
+    }
+
     public function liability(Booking $booking): int
     {
         $accounts=ProjectHeadSubhead::availableForPosting()->where('project_id',$booking->project_id)

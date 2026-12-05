@@ -702,13 +702,13 @@ class BookingController extends Controller
             abort_unless((int) $booking->plot_id === (int) $plot->id, 409);
             if(in_array($data['action'],['approve','cancel'],true)){
                 $advance=app(\App\Services\Booking\DraftAdvance::class)->balance($booking);
-                // Until settlement is integrated, never release or finalize a funded draft.
-                abort_if(bccomp($advance,'0',2)>0,409,$data['action']==='cancel'?'Refund remaining advance before cancellation.':'Advance settlement is required before approval.');
+                abort_if($data['action']==='cancel' && bccomp($advance,'0',2)>0,409,'Refund remaining advance before cancellation.');
             }
             app(\App\Services\Booking\DraftLifecycle::class)->transition($booking, $plot, $data['action'], $data['reason'] ?? null, (int) $request->user()->id,
                 function () use ($booking, $plot, $project): void {
                     $customer = Lead::query()->where('project_id', $project)->where('is_active', 1)->lockForUpdate()->findOrFail($booking->customer_id);
                     $this->postBookingSale($booking, $plot, $customer);
+                    app(\App\Services\Booking\DraftAdvance::class)->settle($booking,(int)Auth::id());
                 });
         });
         if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Booking status updated.']);

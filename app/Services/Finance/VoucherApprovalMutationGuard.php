@@ -18,6 +18,7 @@ final class VoucherApprovalMutationGuard
      */
     public function assertNoPendingCorrection(int $projectId, int $sourceId): void
     {
+        \App\Services\Booking\DraftAdvanceProtection::source($projectId,$sourceId);
         if ($projectId < 1 || $sourceId < 1 ||
             !Schema::hasTable('daily_voucher_approvals') ||
             !Schema::hasTable('daily_voucher_approval_events')) return;
@@ -46,6 +47,7 @@ final class VoucherApprovalMutationGuard
         if (!in_array($sourceTable, ['journal_vouchers', 'customer_ledger'], true)) {
             throw new \InvalidArgumentException('Unsupported voucher source for lifecycle guard.');
         }
+        if ($sourceTable === 'journal_vouchers') \App\Services\Booking\DraftAdvanceProtection::journal($projectId,$sourceId);
         // In explicitly selected local NORMAL ERP test mode the JV writer
         // already appends reversal + replacement lines in one transaction.
         // Permit exercising that audited edit/reverse path on approval-tracked

@@ -1,0 +1,34 @@
+<?php
+namespace App\Services\Booking;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+final class DraftAdvanceProtection
+{
+    public static function source(int $project,int $id): void
+    {
+        if (!Schema::hasTable('customer_ledger') || !Schema::hasColumn('customer_ledger','reference')) return;
+        if(DB::table('customer_ledger')->where('project_id',$project)->where('id',$id)->where('reference','like','DA-%')->exists())
+            throw new \DomainException('Draft advance source is immutable; use the booking refund workflow.');
+    }
+
+    public static function journal(int $project,int $id): void
+    {
+        if (!Schema::hasTable('journal_vouchers') || !Schema::hasColumn('journal_vouchers','reference')) return;
+        if(DB::table('journal_vouchers')->where('project_id',$project)->where('id',$id)->where('reference','like','DA-SETTLE-%')->exists())
+            throw new \DomainException('Booking advance settlement is protected.');
+    }
+
+    public static function batch(int $project,int $id): void
+    {
+        if(Schema::hasTable('finance_posting_cash_sources')){
+            $source=DB::table('finance_posting_cash_sources')->where('posting_batch_id',$id)->value('customer_ledger_id');
+            if($source)self::source($project,(int)$source);
+        }
+        if(Schema::hasTable('finance_posting_journal_sources')){
+            $source=DB::table('finance_posting_journal_sources')->where('posting_batch_id',$id)->value('journal_voucher_id');
+            if($source)self::journal($project,(int)$source);
+        }
+    }
+}

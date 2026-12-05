@@ -25,6 +25,7 @@ final class SameSourceCashVoucherEdit
                 ->where('id',$sourceId)->whereIn('transaction_type',['CR','DR','CP','CCR','CDR'])
                 ->lockForUpdate()->first();
             if (!$source) throw new \DomainException('Voucher not found.');
+            \App\Services\Booking\DraftAdvanceProtection::source($projectId,$sourceId);
             $isBank=(int)$source->payment_type!==1;
             if ($isBank && !in_array((int)$source->payment_type,[2,3],true)) {
                 throw new \DomainException('Unsupported instrument payment method.');

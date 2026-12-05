@@ -42,6 +42,7 @@ final class PostedVoucherArchiver
         DB::transaction(function()use($projectId,$kind,$voucherId):void {
             DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
             $cv=$kind==='commission';
+            if(!$cv)\App\Services\Booking\DraftAdvanceProtection::journal($projectId,$voucherId);
             $headerTable=$cv?'commision_vouchers':'journal_vouchers';
             $detailTable=$cv?'commision_voucher_details':'journal_voucher_details';
             $sourceTable=$cv?'finance_posting_commission_sources':'finance_posting_journal_sources';

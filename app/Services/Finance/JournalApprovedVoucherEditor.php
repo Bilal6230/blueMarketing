@@ -66,6 +66,7 @@ final class JournalApprovedVoucherEditor
         }
         DB::transaction(function()use($projectId,$voucherId,$date,$submitted,$metadata,$actor):void {
             DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
+            \App\Services\Booking\DraftAdvanceProtection::journal($projectId,$voucherId);
             $header=DB::table('journal_vouchers')
                 ->where('id',$voucherId)->where('project_id',$projectId)->whereNull('deleted_at')
                 ->lockForUpdate()->first();

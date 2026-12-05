@@ -65,6 +65,7 @@ final class PostingReversalWriter
                 throw new \DomainException('V2_REVERSAL_ORIGINAL_NOT_POSTED');
             }
 
+            \App\Services\Booking\DraftAdvanceProtection::batch($projectId,$originalBatchId);
             // Settings are enforced at the write boundary, not just in UI.
             // Disabling reversals cannot affect ordinary voucher Edit/Delete.
             if (!$ordinaryDelete) {

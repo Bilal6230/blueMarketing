@@ -81,6 +81,7 @@ class CustomerLedger extends Model
         });
 
         static::updating(function (self $source): void {
+            \App\Services\Booking\DraftAdvanceProtection::source((int)$source->getOriginal('project_id'),(int)$source->getKey());
             if (!Schema::hasTable('ledgers') || !Ledger::query()
                 ->where('customer_ledger_id', $source->getKey())->exists()) {
                 return;
