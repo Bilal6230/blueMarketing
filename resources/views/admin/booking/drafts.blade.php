@@ -72,7 +72,7 @@
 <tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<8;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>
 @endfor
 @foreach($drafts as $draft)
-<tr><td>{{ $loop->iteration }}</td><td>{{ $draft->draft_number }}</td><td>{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}</td><td>{{ $draft->plot?->name }}</td><td>{{ substr((string)$draft->booking_date,0,10) }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary" data-blue-action-label="View draft" data-blue-action-type="view" data-toggle="modal" data-target="#draft-modal-{{ $draft->id }}"><i class="fas fa-eye"></i></button><button type="button" class="btn btn-sm btn-outline-success" data-blue-action-label="Review / Decision" data-blue-action-type="view" data-toggle="modal" data-target="#draft-review-{{ $draft->id }}"><i class="fas fa-clipboard-check"></i></button></td></tr>
+<tr><td>{{ $loop->iteration }}</td><td>{{ $draft->draft_number }}</td><td>{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}</td><td>{{ $draft->plot?->name }}</td><td>{{ substr((string)$draft->booking_date,0,10) }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary" data-blue-action-label="View draft" data-blue-action-type="view" data-toggle="modal" data-target="#draft-modal-{{ $draft->id }}"><i class="fas fa-eye"></i></button><button type="button" class="btn btn-sm btn-outline-success" data-blue-action-label="Review / Decision" data-blue-action-type="view" data-toggle="modal" data-target="#draft-review-{{ $draft->id }}"><i class="fas fa-clipboard-check"></i></button><button type="button" class="btn btn-sm btn-outline-primary" data-blue-action-label="Advance Payments" data-blue-action-type="view" data-toggle="modal" data-target="#draft-advance-{{ $draft->id }}"><i class="fas fa-wallet"></i></button></td></tr>
 @endforeach
 </tbody></table></div>
 <div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
@@ -91,29 +91,10 @@
 @if(in_array($draft->lifecycle_status,['draft','returned'],true) && auth()->user()->can('update booking'))
 @include('admin.booking.partials.draft-editor')
 @endif
-@if(in_array($draft->lifecycle_status,['draft','returned','rejected'],true))
-@foreach(['receipt'=>'finance cr create','refund'=>'finance dr create'] as $kind=>$permission)
-@if(auth()->user()->can($permission) && ($kind==='refund'||$draft->lifecycle_status!=='rejected'))
-<form method="POST" action="{{ route('booking.drafts.advance',$draft->id) }}" class="mb-2">
-@csrf
-<input type="hidden" name="kind" value="{{ $kind }}">
-<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
-<div class="draft-fields-grid draft-payment-grid">
-<div class="form-group"><label>{{ ucfirst($kind) }} payment method</label><select name="method" class="form-control form-control-sm draft-method"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select></div>
-<div class="form-group"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" required class="form-control form-control-sm"></div>
-<div class="form-group"><label>Date</label><input name="date" type="date" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required class="form-control form-control-sm"></div>
-<div class="form-group draft-source-group" hidden><label>Verified source</label><select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden><option value="">Select verified source</option></select></div>
-<div class="form-group draft-reason-field"><label>Reason / receipt reference</label><input name="reason" maxlength="300" required placeholder="Reason / receipt reference" class="form-control form-control-sm"></div>
-<div class="d-flex align-items-end justify-content-end draft-payment-actions"><button type="submit" class="btn btn-sm btn-outline-primary">{{ ucfirst($kind) }}</button></div>
-</div>
-<small class="text-muted">Pending instruments must clear in Bank Management before allocation.</small>
-</form>
-@endif
-@endforeach
-@endif
 </div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div>
 </div></div></div>
 @include('admin.booking.partials.draft-review')
+@include('admin.booking.partials.draft-advance')
 @endforeach
 <div class="modal fade" id="draft-refunds-modal" tabindex="-1" role="dialog" aria-label="Cancelled booking refunds"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Cancelled final bookings</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body">
 @can('approve booking draft')
@@ -221,24 +202,49 @@ $(function(){
         draftPreview($(this).closest('form'));
     });
     $(document).on('click','#draft-queue-modals .draft-remove-row',function(){var $form=$(this).closest('form');$(this).closest('.draft-editor-row').remove();if($form.hasClass('draft-correction-form'))draftPreview($form);});
+    function updateAdvance($form){
+        if(!$form.hasClass('draft-advance-form'))return;
+        var kind=$form.find('.draft-kind').val(),method=$form.find('.draft-method').val();
+        var limit=Number($form.attr(kind==='receipt'?'data-receipt-limit':'data-refund-limit'))||0;
+        var $source=$form.find('.draft-instrument'),item=$source.find(':selected').data('source');
+        var $amount=$form.find('[name=amount]'),amount=Number($amount.val())||0;
+        var max=method==='cash'?limit:(item?Math.min(limit,Number(item.remaining_amount)):0);
+        $amount.attr('max',max.toFixed(2));
+        $form.find('.draft-after').val((limit-amount).toFixed(2));
+        $form.find('.draft-source-remaining').val(item?item.remaining_amount:'');
+        $form.find('.draft-source-bank').val(item?(item.bank||'')+' / '+(item.passing_date||''):'');
+        $form.find('[name=date]').attr('min',item?String(item.passing_date||'').slice(0,10):'');
+        $form.find('[type=submit]').prop('disabled',!kind||max<=0||(method!=='cash'&&!item)||amount>max);
+    }
+    $(document).on('shown.bs.modal','#draft-queue-modals .draft-advance-modal',function(){updateAdvance($(this).find('.draft-advance-form'));});
+    $(document).on('input change','#draft-queue-modals .draft-advance-form [name=amount],#draft-queue-modals .draft-advance-form .draft-instrument',function(){updateAdvance($(this).closest('form'));});
+    $(document).on('change','#draft-queue-modals .draft-kind',function(){$(this).closest('form').find('.draft-method').trigger('change');});
     $(document).on('change','#draft-queue-modals .draft-method',function(){
-        var $form=$(this).closest('form'),method=$(this).val(),$source=$form.find('.draft-instrument');
-        var old=$source.data('request');if(old)old.abort();
+        var $form=$(this).closest('form'),method=$(this).val(),$source=$form.find('.draft-instrument'),$button=$form.find('[type=submit]');
+        var old=$source.data('request');$source.removeData('request');if(old)old.abort();
         $source.empty().append($('<option>',{value:'',text:'Select verified source'})).prop('disabled',true).prop('required',false).prop('hidden',method==='cash');
-        $source.closest('.draft-source-group').prop('hidden',method==='cash');
-        if(method==='cash'){$form.find('[type=submit]').prop('disabled',false);return;}
+        $form.find('.draft-source-group').prop('hidden',method==='cash');
+        var $message=$form.find('.draft-source-message');
+        if(method==='cash'){$button.prop('disabled',false);$message.text('Only posted movements count toward verified advances.');updateAdvance($form);return;}
         var direction=$form.find('[name=kind]').val()==='receipt'?'receipt':'payment';
-        var $button=$form.find('[type=submit]').prop('disabled',true);
+        $button.prop('disabled',true);
+        $message.text('Loading verified sources...');
         var request=$.ajax({url:@json(route('finance.voucher.passed_sources')),dataType:'json',data:{method:method,direction:direction,voucher_series:direction==='receipt'?'CR':'DR'}});
         $source.data('request',request);
         request.done(function(result){
-            if($form.find('.draft-method').val()!==method)return;
-            $.each(result.items||result.data||result,function(i,item){
-                if(item&&item.id)$source.append($('<option>',{value:item.id,text:item.reference+' — '+(item.remaining_amount||item.amount)}));
+            if($source.data('request')!==request)return;
+            $.each(result.data||[],function(i,item){
+                if(item&&item.id)$source.append($('<option>',{value:item.id,text:item.reference+' — '+item.remaining_amount}).data('source',item));
             });
             $source.prop('disabled',false).prop('required',true);
-        }).fail(function(xhr,status){if(status!=='abort')$source.append($('<option>',{value:'',text:'Unable to load verified sources'}));})
-        .always(function(){if($source.data('request')===request)$button.prop('disabled',false);});
+            $message.text($source.children().length>1?'Select a verified source.':'No verified sources available.');
+            if($form.hasClass('draft-advance-form'))updateAdvance($form);else $button.prop('disabled',$source.children().length<=1);
+        }).fail(function(xhr,status){
+            if(status==='abort'||$source.data('request')!==request)return;
+            $source.empty().append($('<option>',{value:'',text:'Unable to load verified sources'}));
+            $message.text((xhr.responseJSON||{}).message||'Unable to load verified sources. Change method to retry.');
+            $button.prop('disabled',true);
+        });
     });
     $(document).on('change','#draft-queue-modals .draft-review-action',function(){
         var $form=$(this).closest('form');
@@ -248,6 +254,10 @@ $(function(){
         e.preventDefault();
         var $form=$(this),$button=$form.find('[type=submit]');
         if($button.prop('disabled'))return;
+        if($form.hasClass('draft-advance-form')){
+            if(!$form[0].checkValidity()){$form[0].reportValidity();return;}
+            if(!window.confirm('Post this advance transaction?'))return;
+        }
         if($form.hasClass('draft-review-form')){
             var action=$form.find('[name=action]').val();
             if(!$form[0].checkValidity()){ $form[0].reportValidity();return; }
