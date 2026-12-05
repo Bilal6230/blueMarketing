@@ -147,3 +147,18 @@ Owner screenshots confirm index parse repair and New Proposal editor opening. Ow
 | P05-M03-UI01 | Open New and Edit on normal and small viewport; switch all tabs | Centered stable-height modal, internal scroll, visible footer | Pending |
 | P05-M03-UI02 | Open modal with throttled network | Skeleton occupies same shell; form replaces skeleton without resize | Pending |
 | P05-M03-UI03 | Search customer and plot; select discount and frequency; close and reopen | Tom Select single border, search and selection work, no duplicate dropdowns or orphan menus | Pending |
+
+
+### P05-M04 — proposal validity, status and revision history
+Owner approved centered modal visual appearance at f9ac1723; full M03 save/validation and latest automated results not supplied. Added ProposalLifecycle with project lock, expected version, latest revision guard, permission-specific issue/accept/reject/cancel/revise and required reason. Expiry is derived on read for draft/issued/accepted after validity date (no scheduled mutation). New revision copies snapshot, marks prior version superseded, and remains draft; accepted nonexpired proposals cannot be revised directly. Added append-only application event records in one new table booking_proposal_events, no role grants. Detail modal shows revision list, event history and AJAX actions, directory displays effective status. Existing issued terms remain locked by writer. Existing update permission controls issue/cancel/revise; acceptance permission controls accept/reject; revise additionally requires create permission. Conversion and print remain pending. Local migration, tests and browser verification pending. No booking, hold or posting mutations. Tests extend BookingProposalDirectoryTest; no real concurrency or full M03 persistence verification yet.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M04-01 | Save draft, open View Proposal, issue with reason | Issued status and event; edit unavailable | Pending |
+| P05-M04-02 | Record acceptance on issued valid proposal | Accepted with reason; repeat action blocked | Pending |
+| P05-M04-03 | Reject separate issued proposal | Rejected status and reason in history | Pending |
+| P05-M04-04 | Create revision of issued or rejected proposal with new validity, edit new draft | R2 created, R1 superseded; original terms unchanged and viewable | Pending |
+| P05-M04-05 | Inspect expired test proposal, try acceptance | Expired display/filter; acceptance blocked; eligible revision available | Pending |
+| P05-M04-06 | Open details in two sessions and change status in first; submit old action in second | Stale request rejected, no duplicate event/revision | Pending |
+| P05-M04-07 | Cancel eligible proposal with reason; test missing permissions | Cancelled, audit retained; unauthorized actions blocked | Pending |
+| P05-M04-08 | Inspect plot inventory and ledgers after all transitions | No hold, sold change, booking or financial posting | Pending |
