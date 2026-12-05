@@ -109,6 +109,7 @@ final class PassedBankVoucherClaim
         if (!Schema::hasTable('finance_bank_voucher_allocations')) {
             throw new \DomainException('Bank partial allocation migration is required.');
         }
+        \App\Services\Booking\PendingDraftInstrument::assertAvailable($projectId,$kind,$intakeId);
         DB::table('finance_bank_voucher_allocations')->insert([
             'project_id'=>$projectId,
             'source_method'=>$kind,'source_id'=>$intakeId,

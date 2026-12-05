@@ -19,7 +19,11 @@ final class OriginalBookingDepositWorkflow
             }
             $booking = $bookings->first(); $charge = null;
             if($booking->lifecycle_status==='approved' && $series==='PPR'){
-                throw new \DomainException('FINAL_BOOKING_RECEIPT_REQUIRES_LIFECYCLE_WORKFLOW');
+                return app(\App\Services\Booking\FinalBookingReceipt::class)->post($booking,[
+                    'amount'=>$data['amount'],'date'=>$data['date'],'reason'=>$data['detail'],
+                    'request_key'=>$data['request_key'],'method'=>match((int)$data['payment_type']){1=>'cash',2=>'online',3=>'cheque',default=>throw new \DomainException('Invalid payment method.')},
+                    'instrument_id'=>(int)($data['passed_source_id']??0),
+                ],(int)$actor);
             }
             if ($series === 'EC' && (!\App\Models\ChargeType::whereKey($data['charge_type_id'])->exists() || !in_array((int) $data['payment_type'], [0, 1], true))) {
                 throw new \DomainException('V2_CHARGE_TYPE_OR_PAYMENT_INVALID');

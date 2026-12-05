@@ -45,7 +45,7 @@ final class OriginalCustomerWorkflow
             throw new \DomainException('V2_SOURCE_DATE_OR_AMOUNT_INVALID');
         }
         if(str_starts_with((string)($source['reference']??''),'DA-')
-            && !preg_match('/^(?:draft-|draft-settle-|final-refund-)[a-f0-9]{64}$/D',$key)){
+            && !preg_match('/^(?:draft-|draft-settle-|final-refund-|final-receipt-)[a-f0-9]{64}$/D',$key)){
             throw new \DomainException('Reserved booking financial reference.');
         }
         $metadata = array_intersect_key($source, array_flip([

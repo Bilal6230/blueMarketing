@@ -64,6 +64,14 @@ final class BookingPaidAmountResolver
                 continue;
             }
 
+            if($booking->lifecycle_status==='approved' && ((int)$receipt->payment_type===1 || (int)$receipt->passing_status===1)){
+                $batch=\Illuminate\Support\Facades\DB::table('finance_posting_cash_sources')->where('customer_ledger_id',$receipt->id)->value('posting_batch_id');
+                $account=\Illuminate\Support\Facades\DB::table('project_head_subheads')->where('project_id',$booking->project_id)->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)->where('head_accounting_id',16)->pluck('id');
+                if(!$batch || $account->count()!==1 || \Illuminate\Support\Facades\DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch)->exists()
+                    || !\Illuminate\Support\Facades\DB::table('finance_posting_lines')->where('posting_batch_id',$batch)->where('project_head_subhead_id',$account->first())->where('is_active',1)->where('debit',0)->where('credit',$receipt->amount_out)->exists()){
+                    throw new DomainException('FINAL_RECEIPT_POSTING_RECONCILIATION_REQUIRED');
+                }
+            }
             $status = $receipt->passing_status;
             if ((int) $receipt->payment_type === 1 && $status === null) {
                 $result['paid_to_date'] = bcadd($result['paid_to_date'], (string) $receipt->amount_out, 2);

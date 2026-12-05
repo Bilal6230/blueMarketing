@@ -60,7 +60,8 @@ final class DraftLifecycle
 
     public static function editVersion(Booking $booking): string
     {
-        return hash('sha256', json_encode($booking->getAttributes(), JSON_THROW_ON_ERROR));
+        $revision=BookingEditAudit::where('project_id',$booking->project_id)->where('booking_id',$booking->id)->max('id');
+        return hash('sha256', json_encode([$booking->getAttributes(),$revision], JSON_THROW_ON_ERROR));
     }
 
     private function assertTransaction(): void

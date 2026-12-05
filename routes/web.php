@@ -751,6 +751,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('booking/plot/file-transfer/{id}', 'fileTransfer')->middleware(['permission:read booking'])->name('booking.plot.file-transfer');
         Route::post('booking/plot/sale', 'store')->middleware(['permission:create booking'])->name('bookings.store');
         Route::post('booking/final/{id}/refund', 'finalRefund')->middleware(['permission:read booking'])->name('booking.final.refund');
+        Route::post('booking/drafts/{id}/bank-attribution','draftBankAttribution')->middleware(['permission:read booking'])->name('booking.drafts.bank-attribution');
         Route::get('booking/drafts', 'draftDirectory')->middleware(['permission:read booking'])->name('booking.drafts');
         Route::post('booking/drafts/{id}/transition', 'draftTransition')->middleware(['permission:read booking'])->name('booking.drafts.transition');
         Route::post('booking/drafts/{id}/advance', 'draftAdvance')->middleware(['permission:read booking'])->name('booking.drafts.advance');

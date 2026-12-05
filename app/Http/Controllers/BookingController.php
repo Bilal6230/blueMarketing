@@ -699,6 +699,20 @@ class BookingController extends Controller
         return response()->json(['success'=>true,'message'=>'Refund posted.']+$result);
     }
 
+    public function draftBankAttribution(Request $request,int $id)
+    {
+        abort_unless(config('booking.lifecycle_enabled',false),404);
+        abort_unless($request->user()->can('update booking') && $request->user()->can('finance cr create'),403);
+        $data=$request->validate(['action'=>'required|in:link,release','method'=>'required|in:online,cheque','instrument_id'=>'required|integer|min:1','reason'=>'required|string|max:300']);
+        DB::transaction(function()use($id,$data,$request){
+            $project=(int)getSelectedTown();
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+            $booking=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($id);
+            \App\Services\Booking\PendingDraftInstrument::change($booking,$data,(int)$request->user()->id);
+        },3);
+        return response()->json(['success'=>true,'message'=>'Bank attribution updated.']);
+    }
+
     public function draftDirectory()
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
@@ -728,6 +742,7 @@ class BookingController extends Controller
             $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
             abort_unless((int) $booking->plot_id === (int) $plot->id, 409);
             if(in_array($data['action'],['approve','cancel'],true)){
+                abort_if(\App\Services\Booking\PendingDraftInstrument::open($project,$booking->id)!==[],409,'Resolve attributed pending bank instruments before approval or cancellation.');
                 $advance=app(\App\Services\Booking\DraftAdvance::class)->balance($booking);
                 abort_if($data['action']==='cancel' && bccomp($advance,'0',2)>0,409,'Refund remaining advance before cancellation.');
             }
@@ -3410,7 +3425,14 @@ class BookingController extends Controller
                         if ($bookings->count() !== 1) {
                             throw new \RuntimeException('Selected booking was not found for this project.');
                         }
-                        abort_if($bookings->first()->lifecycle_status==='approved',409,'Use the lifecycle-aware receipt workflow; legacy receipt polarity differs.');
+                        if($bookings->first()->lifecycle_status==='approved'){
+                            $method=$payment_type==1?'cash':($payment_type==2?'online':'cheque');
+                            app(\App\Services\Booking\FinalBookingReceipt::class)->post($bookings->first(),[
+                                'amount'=>$rawAmount,'date'=>$receiptDate,'reason'=>(string)$request->input('detail'),
+                                'request_key'=>hash('sha256',$reference),'method'=>$method,'instrument_id'=>$passedId,
+                            ],(int)Auth::id());
+                            return;
+                        }
                         $bookingId = $bookings->first()->id;
 
                         $plotExistsInProject = Plot::where('id', $plotId)
