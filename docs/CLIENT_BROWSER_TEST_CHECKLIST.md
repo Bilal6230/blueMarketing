@@ -93,3 +93,7 @@ Do not mark unimplemented features as failed regressions; use BLOCKED until deli
 | | | | | | | |
 
 Owner M08: 38 tests / 270 assertions, lint and Blade cache PASS, eight-project posting audit clean at 2c0602e5; owner reports M08 browser checklist PASS. Client independent acceptance not yet performed. M09 remains open until combined evidence and unresolved release gates are reviewed.
+
+
+## B2-M09 — HTTP acceptance increment (2026-12-05)
+Owner confirms M08 browser PASS and 38 tests / 270 assertions at 2c0602e5; eight-project posting audit clean. Added BookingLifecycleHttpAuthorizationTest (8 methods, 12 request variants) against named web routes with encrypted selected-project cookie, isolated SQLite, real permission checks, guest/foreign/inactive/missing project and foreign booking rejection, independent action permissions and disabled lifecycle gates. Runtime not executed remotely. Run php artisan test --filter=BookingLifecycleHttpAuthorizationTest before claiming PASS. Combined browser scenarios M09-01 through M09-09 in CLIENT_BROWSER_TEST_CHECKLIST.md remain pending, including simultaneous application writes and actual refund. A-14/A-15 reconciliation remains open; no historical repair, schema change or production activation. Later phases remain pending. Maintain client checklist alongside every future implementation, retaining independent client results.
