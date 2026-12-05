@@ -51,6 +51,9 @@ class BookingController extends Controller
         $x['title'] = 'Plots Sale List';
         $x['data'] = Booking::with('customer', 'plot.holdPlots', 'project', 'broker')->where('project_id', $projectId)->get();
         $x['role'] = Role::get();
+        $x['transferredBookings'] = JournalVoucher::where('project_id',$projectId)
+            ->whereIn('reference',$x['data']->map(fn($booking)=>'TRANSFER-'.$booking->id)->all())
+            ->pluck('reference')->flip();
 
         // Calculate the sum of the sale amount
         $x['totalSaleAmount'] = $x['data']->filter(fn($booking)=>(string)$booking->cancel_status==='0' && !$booking->cancel_posted_at && $booking->status==='active')->sum('total_price');
