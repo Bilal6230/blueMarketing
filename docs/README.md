@@ -2906,3 +2906,15 @@ Owner accepted compact sale directory presentation at f07b5cda. Added read-only 
 
 ### B2-M08 — permissions and AJAX consistency
 Owner verified M07 at 57b27e1b: 25 tests/155 assertions, PHP lint, route and Blade cache, eight-project posting audit PASS; screenshots confirm history for active legacy and cancelled lifecycle records. Shared lifecycle project guard now covers draft directory, transitions, correction, advances, bank attribution, final payment state/receipt/refund, history and final cancellation. Requires read booking, active selected project and assigned project or superadmin. Existing action permissions retained; final cancellation button now also requires approval permission. Recorded cancellation date blocks repeat cancellation if historical flag inconsistent. Draft and final cancellation AJAX submissions use in-flight guards; 5xx errors no longer expose raw SQL in affected dialogs. Added source contract tests; no schema changes. Local runtime and restricted-role browser acceptance pending; full HTTP authorization matrix, M06 historical flag reconciliation and actual refund acceptance remain unresolved. M09 combined acceptance remains pending.
+
+
+### P05-M02 — modern proposal directory (owner verification pending)
+Owner verified M01 at 1eb5f29b: migration, lint, 11 tests / 101 assertions and clean eight-project audit. M02 adds read-only project-scoped proposal list and AJAX detail, independent read permission, active project guard, sidebar entry, shared directory skeleton, column filters, status/date filters, exports, internal scroll and bottom pagination. Stored snapshot and availability-at-creation displayed, not live availability. No create/edit/status/conversion or print-document action yet; shared table export Print is list-only. No migration or financial writes. New BookingProposalDirectoryTest covers guest, missing permission, foreign/inactive project and detail isolation; local PHP/Blade/browser verification pending. Client cases below can run on empty directory; populated tests require legitimate proposal fixtures or M03 create flow. M09 combined acceptance and A-14/A-15 reconciliation remain open.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M02-01 | Grant read booking proposal, select assigned project, open Sales & Plot Management > Booking Proposals | Menu and directory visible, skeleton clears, empty state readable | Pending |
+| P05-M02-02 | On populated staging list, sort/filter proposal/customer/status/date, reset, change page size, scroll | Exact status, matching rows, bottom pager and card-only scroll | Pending fixture |
+| P05-M02-03 | Export filtered list, toggle columns | Correct filtered rows and selected columns, no foreign project data | Pending fixture |
+| P05-M02-04 | Action (+) > View proposal, close and open another | AJAX modal with correct snapshot, nonbinding notice, schedule and historical availability warning; no page reload | Pending fixture |
+| P05-M02-05 | Remove read permission or attempt foreign project/detail URL | Menu hidden, HTTP 403 or 404; no disclosure or mutation | Pending |
