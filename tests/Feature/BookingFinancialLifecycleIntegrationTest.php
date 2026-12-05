@@ -168,14 +168,14 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $booking=$this->prepare();$this->bankSchema();
         DB::table('finance_cheque_intakes')->insert(['id'=>77,'project_id'=>1,'status'=>'received','direction'=>'in','account_mapping_id'=>101,'cheque_number'=>'CHQ-77','amount'=>100]);
         $reservation=['method'=>'cheque','instrument_id'=>77,'action'=>'link','reason'=>'Reserve incoming cheque'];
-        DB::transaction(fn()=>\\App\\Services\\Booking\\PendingDraftInstrument::change($booking,$reservation,7));
+        DB::transaction(fn()=>\App\Services\Booking\PendingDraftInstrument::change($booking,$reservation,7));
         DB::table('finance_cheque_intakes')->where('id',77)->update(['status'=>'cleared']);
         DB::table('finance_cheque_intake_actions')->insert(['project_id'=>1,'cheque_intake_id'=>77,'action'=>'cleared','verification_confirmed_at'=>now(),'action_date'=>'2026-12-01']);
         $input=array_replace($this->movement('bank-advance-1','100.00'),['method'=>'cheque','instrument_id'=>77]);
         $advance=app(DraftAdvance::class);
         $result=DB::transaction(fn()=>$advance->movement($booking,$input,7));
         self::assertSame('100.00',$result['balance']);
-        self::assertSame([],\\App\\Services\\Booking\\PendingDraftInstrument::open(1));
+        self::assertSame([],\App\Services\Booking\PendingDraftInstrument::open(1));
         self::assertTrue(DB::transaction(fn()=>$advance->movement($booking,$input,7))['replayed']);
         self::assertSame(1,DB::table('finance_bank_voucher_allocations')->count());
         self::assertSame(1,DB::table('finance_bank_settlement_events')->count());
