@@ -65,12 +65,8 @@ final class BookingPaidAmountResolver
             }
 
             if($booking->lifecycle_status==='approved' && ((int)$receipt->payment_type===1 || (int)$receipt->passing_status===1)){
-                $batch=\Illuminate\Support\Facades\DB::table('finance_posting_cash_sources')->where('customer_ledger_id',$receipt->id)->value('posting_batch_id');
-                $account=\Illuminate\Support\Facades\DB::table('project_head_subheads')->where('project_id',$booking->project_id)->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)->where('head_accounting_id',16)->pluck('id');
-                if(!$batch || $account->count()!==1 || \Illuminate\Support\Facades\DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch)->exists()
-                    || !\Illuminate\Support\Facades\DB::table('finance_posting_lines')->where('posting_batch_id',$batch)->where('project_head_subhead_id',$account->first())->where('is_active',1)->where('debit',0)->where('credit',$receipt->amount_out)->exists()){
-                    throw new DomainException('FINAL_RECEIPT_POSTING_RECONCILIATION_REQUIRED');
-                }
+                $this->assertFinalReceipt($booking,$link,$receipt);
+
             }
             $status = $receipt->passing_status;
             if ((int) $receipt->payment_type === 1 && $status === null) {
@@ -91,5 +87,35 @@ final class BookingPaidAmountResolver
         }
 
         return $result;
+    }
+    private function assertFinalReceipt(Booking $booking, BookingVoucher $link, CustomerLedger $receipt): void
+    {
+        $db = \Illuminate\Support\Facades\DB::class;
+        $money = \App\Services\Finance\OriginalCustomerWorkflow::class;
+        $fail = static function (): never { throw new DomainException('FINAL_RECEIPT_POSTING_RECONCILIATION_REQUIRED'); };
+        $project = (int) $booking->project_id;
+        $amount = $money::money($receipt->amount_out);
+        if ($amount === '0.00' || $money::money($receipt->amount_in) !== '0.00'
+            || (int) $link->project_id !== $project || (int) $link->customer_id !== (int) $booking->customer_id
+            || (int) $link->plot_id !== (int) $booking->plot_id || (int) $link->is_active !== 1
+            || $money::money($link->amount) !== $amount || !$link->ledger_id) {
+            $fail();
+        }
+        $links = BookingVoucher::where('customer_ledger_id', $receipt->id)->where('voucher_series', 'PPR')->count();
+        $batches = $db::table('finance_posting_cash_sources')->where('customer_ledger_id', $receipt->id)->pluck('posting_batch_id');
+        if ($links !== 1 || $batches->count() !== 1) $fail();
+        $batch = $db::table('finance_posting_batches')->where('id', $batches->first())->where('project_id', $project)->first();
+        if (!$batch || !$batch->posted_at || ($batch->archived_at ?? null) !== null || $batch->reversal_of_batch_id !== null
+            || $db::table('finance_posting_batches')->where('reversal_of_batch_id', $batch->id)->exists()) $fail();
+        $accounts = $db::table('project_head_subheads')->where('project_id', $project)->where('customer_id', $booking->customer_id)
+            ->where('plot_id', $booking->plot_id)->where('head_accounting_id', 16)->pluck('id');
+        if ($accounts->count() !== 1) $fail();
+        $lines = $db::table('finance_posting_lines')->where('posting_batch_id', $batch->id)->where('is_active', 1)->get();
+        if ($lines->count() !== 2 || !$lines->contains(fn ($line) => (int) $line->project_head_subhead_id === (int) $accounts->first()
+            && (int) $line->legacy_ledger_id === (int) $link->ledger_id
+            && $money::money($line->debit) === '0.00' && $money::money($line->credit) === $amount)
+            || !$lines->contains(fn ($line) => (int) $line->project_head_subhead_id !== (int) $accounts->first()
+            && $money::money($line->debit) === $amount && $money::money($line->credit) === '0.00')) $fail();
+        \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project, (int) $batch->id);
     }
 }
