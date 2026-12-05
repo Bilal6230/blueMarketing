@@ -41,4 +41,16 @@ final class CorrespondencePermissionContractTest extends TestCase
    $this->assertNotContains('permission:update setting',$route->gatherMiddleware());
   }
  }
+ public function test_editor_visibility_and_routes_use_shared_configuration():void
+ {
+  $sidebar=file_get_contents(resource_path('views/admin/layouts/sidebar-menu.blade.php'));
+  $routes=file_get_contents(base_path('routes/web.php'));
+  $this->assertStringContainsString("config('correspondence.enabled') && auth()->user()->canAny",$sidebar);
+  $this->assertSame(2,substr_count($routes,"abort_unless(config('correspondence.enabled'), 404);"));
+  foreach(['correspondence.prototype','correspondence.prototype.frame'] as $name){
+   $route=app('router')->getRoutes()->getByName($name);
+   $this->assertNotNull($route);
+   $this->assertContains('permission:correspondence template view|correspondence profile view|correspondence letter print',$route->gatherMiddleware());
+  }
+ }
 }
