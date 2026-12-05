@@ -209,4 +209,26 @@ final class BookingDraftLifecycleTest extends TestCase
         self::assertSame(1,\App\Services\Booking\PendingDraftInstrument::open(5)['online:9']['booking_id']);
         self::assertSame([],\App\Services\Booking\PendingDraftInstrument::open(6));
     }
+
+    public function test_review_version_rejects_returned_and_resubmitted_draft(): void
+    {
+        $this->reserve();
+        $this->transition('submit');
+        $version=DraftLifecycle::editVersion(Booking::lifecycleQuery()->findOrFail(1));
+        $this->transition('return','Revise terms');
+        $this->transition('submit');
+        try {
+            DB::transaction(function()use($version){
+                $booking=Booking::lifecycleQuery()->lockForUpdate()->findOrFail(1);
+                DraftLifecycle::assertReviewVersion($booking,$version);
+                self::fail('Stale review accepted.');
+            });
+            self::fail('Expected conflict.');
+        } catch(HttpException $e){self::assertSame(409,$e->getStatusCode());}
+        $booking=Booking::lifecycleQuery()->findOrFail(1);
+        self::assertSame('submitted',$booking->lifecycle_status);
+        self::assertNull($booking->final_booking_number);
+        self::assertSame(1,HoldPlot::count());
+        DraftLifecycle::assertReviewVersion($booking,DraftLifecycle::editVersion($booking));
+    }
 }
