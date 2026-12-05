@@ -44,6 +44,10 @@ final class OriginalCustomerWorkflow
         if (!$date || $date->format('Y-m-d') !== $source['date'] || $amount === '0.00') {
             throw new \DomainException('V2_SOURCE_DATE_OR_AMOUNT_INVALID');
         }
+        if(str_starts_with((string)($source['reference']??''),'DA-')
+            && !preg_match('/^(?:draft-|draft-settle-|final-refund-)[a-f0-9]{64}$/D',$key)){
+            throw new \DomainException('Reserved booking financial reference.');
+        }
         $metadata = array_intersect_key($source, array_flip([
             'reference', 'description', 'customer_id', 'contractor_id', 'plot_id', 'payment_type', 'custom_payment_method_id', 't_number', 'bank_id', 'passing_date', 'cheque_purpose',
         ]));

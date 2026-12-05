@@ -104,27 +104,28 @@ final class BookingSalesAccountingResolver
         $customerLedgerLine = $this->resolveLedger($ledgers, $data['customer_pivot_id'], 'customer', $data, $reasons);
         $totalSaleLedgerLine = $this->resolveLedger($ledgers, $data['total_sale_pivot_id'], 'total_sale', $data, $reasons);
 
+        $conventional=$booking->lifecycle_status==='approved';
         if ($customerDetail) {
-            $data['customer_jv_total'] = $this->decimal($customerDetail->credit);
-            if (bccomp($this->decimal($customerDetail->debit), '0.00', 2) !== 0) {
+            $data['customer_jv_total'] = $this->decimal($conventional?$customerDetail->debit:$customerDetail->credit);
+            if (bccomp($this->decimal($conventional?$customerDetail->credit:$customerDetail->debit), '0.00', 2) !== 0) {
                 $reasons[] = 'CUSTOMER_DETAIL_DIRECTION_INVALID';
             }
         }
         if ($totalSaleDetail) {
-            $data['total_sale_jv_total'] = $this->decimal($totalSaleDetail->debit);
-            if (bccomp($this->decimal($totalSaleDetail->credit), '0.00', 2) !== 0) {
+            $data['total_sale_jv_total'] = $this->decimal($conventional?$totalSaleDetail->credit:$totalSaleDetail->debit);
+            if (bccomp($this->decimal($conventional?$totalSaleDetail->debit:$totalSaleDetail->credit), '0.00', 2) !== 0) {
                 $reasons[] = 'TOTAL_SALE_DETAIL_DIRECTION_INVALID';
             }
         }
         if ($customerLedgerLine) {
-            $data['customer_sv_ledger_total'] = $this->decimal($customerLedgerLine->amount_out);
-            if (bccomp($this->decimal($customerLedgerLine->amount_in), '0.00', 2) !== 0) {
+            $data['customer_sv_ledger_total'] = $this->decimal($conventional?$customerLedgerLine->amount_in:$customerLedgerLine->amount_out);
+            if (bccomp($this->decimal($conventional?$customerLedgerLine->amount_out:$customerLedgerLine->amount_in), '0.00', 2) !== 0) {
                 $reasons[] = 'CUSTOMER_LEDGER_LINE_DIRECTION_INVALID';
             }
         }
         if ($totalSaleLedgerLine) {
-            $data['total_sale_ledger_total'] = $this->decimal($totalSaleLedgerLine->amount_in);
-            if (bccomp($this->decimal($totalSaleLedgerLine->amount_out), '0.00', 2) !== 0) {
+            $data['total_sale_ledger_total'] = $this->decimal($conventional?$totalSaleLedgerLine->amount_out:$totalSaleLedgerLine->amount_in);
+            if (bccomp($this->decimal($conventional?$totalSaleLedgerLine->amount_in:$totalSaleLedgerLine->amount_out), '0.00', 2) !== 0) {
                 $reasons[] = 'TOTAL_SALE_LEDGER_LINE_DIRECTION_INVALID';
             }
         }

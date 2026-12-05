@@ -44,6 +44,7 @@ final class BookingEditLifecycleInspector
 
         $warnings = array_values(array_filter($accounting->blockReasons, fn (string $reason) => $reason === 'VOUCHER_NOT_PENDING'));
         $reasons = array_values(array_filter($accounting->blockReasons, fn (string $reason) => $reason !== 'VOUCHER_NOT_PENDING'));
+        if($booking->lifecycle_status==='approved')$reasons[]='FINAL_BOOKING_REVIEW_REQUIRED';
         if (!$isActive) {
             $reasons[] = 'BOOKING_NOT_ACTIVE';
         }

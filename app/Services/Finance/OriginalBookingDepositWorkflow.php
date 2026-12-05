@@ -18,6 +18,9 @@ final class OriginalBookingDepositWorkflow
                 throw new \DomainException('V2_BOOKING_DEPOSIT_CONTEXT_INVALID');
             }
             $booking = $bookings->first(); $charge = null;
+            if($booking->lifecycle_status==='approved' && $series==='PPR'){
+                throw new \DomainException('FINAL_BOOKING_RECEIPT_REQUIRES_LIFECYCLE_WORKFLOW');
+            }
             if ($series === 'EC' && (!\App\Models\ChargeType::whereKey($data['charge_type_id'])->exists() || !in_array((int) $data['payment_type'], [0, 1], true))) {
                 throw new \DomainException('V2_CHARGE_TYPE_OR_PAYMENT_INVALID');
             }

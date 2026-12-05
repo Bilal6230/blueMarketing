@@ -49,7 +49,7 @@ final class DraftCorrection
             $booking->save();
         }
         if($plan!==null){
-            abort_unless(hash_equals(IntegratedPaymentSchedule::version($booking),$data['schedule_version']??'') || $pricing,409,'Payment schedule changed. Refresh and review.');
+            // The controller compares the original schedule fingerprint before pricing writes.
             IntegratedPaymentSchedule::assertNoPaymentActivity($booking);
             IntegratedPaymentSchedule::reconcile($plan,(string)$booking->total_price,$actor);
             BookingDetail::where('booking_id',$booking->id)->delete();

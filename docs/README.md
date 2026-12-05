@@ -2799,3 +2799,7 @@ Owner verified returned draft editor regression: 28 tests / 254 assertions, eigh
 
 ### Phase 04 — final refund disbursement (staged)
 Owner verified prior 30 tests/255 assertions and eight-project audit. Added project-locked final refund endpoint and queue form using existing cash and verified bank posting writers, cancellation audit payable, original receipt attribution, balanced cancellation and refund source checks, idempotency and partial refund cap. Protected bank release boundary. No new schema. Refund polarity against historical sales ledger and real end-to-end posting must be validated before activation; remaining report isolation and pending bank attribution remain open. No local runtime test execution.
+
+
+### Phase 04 — consolidated backend reconciliation
+Owner verified 36 tests / 159 assertions at 14a0b22d, eight-project audit clean. New lifecycle sale/cancellation GL uses conventional receivable debit and cancellation credit; legacy sales retain prior convention. Original sale resolver distinguishes lifecycle polarity. Settlement preserves exact receivable ledger FK. Final refund verifies credit reversal. Project locks added to draft correction/transition; inactive approval-pending receipt detection and journal/source protection strengthened. Historical resale and ordinary receipt writers for new lifecycle bookings fail closed pending compatible receipt path; do not activate. Pending bank attribution and exhaustive report/API audit remain incomplete. No schema changes; no local runtime execution.

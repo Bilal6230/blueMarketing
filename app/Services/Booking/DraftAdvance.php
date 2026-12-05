@@ -89,9 +89,12 @@ final class DraftAdvance
         ],$actor);
         abort_if($result['replayed']||!$result['posting_batch_id'],409,'Settlement source conflict.');
         $source=DB::table('customer_ledger')->where('id',$result['source_id'])->first();
+        $receivableLine=DB::table('finance_posting_lines')->where('posting_batch_id',$result['posting_batch_id'])
+            ->where('project_head_subhead_id',$accounts->first()->id)->where('is_active',1)->first();
+        abort_unless($receivableLine && $receivableLine->legacy_ledger_id,409,'Settlement receivable custody missing.');
         DB::table('booking_vouchers')->insert([
             'booking_id'=>$booking->id,'project_id'=>$project,'customer_id'=>$booking->customer_id,'plot_id'=>$booking->plot_id,
-            'customer_ledger_id'=>$source->id,'ledger_id'=>null,'voucher_series'=>'PPR','voucher_number'=>$source->type_id,
+            'customer_ledger_id'=>$source->id,'ledger_id'=>$receivableLine->legacy_ledger_id,'voucher_series'=>'PPR','voucher_number'=>$source->type_id,
             'amount'=>$amount,'receipt_date'=>$date,'description'=>'Non-cash advance allocation','slip_reference'=>$reference,
             'payment_type'=>1,'is_active'=>1,'is_approve'=>1,'create_by'=>$actor,'created_at'=>now(),'updated_at'=>now(),
         ]);

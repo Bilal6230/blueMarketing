@@ -16,6 +16,11 @@ final class DraftAdvanceProtection
     public static function journal(int $project,int $id): void
     {
         if (!Schema::hasTable('journal_vouchers') || !Schema::hasColumn('journal_vouchers','reference')) return;
+        $journal=DB::table('journal_vouchers')->where('project_id',$project)->where('id',$id)->first();
+        if($journal && preg_match('/^(?:BOOKING-|CANCEL-)(\d+)(?:-|$)/',(string)$journal->reference,$match)
+            && Schema::hasTable('bookings') && Schema::hasColumn('bookings','lifecycle_status')
+            && DB::table('bookings')->where('project_id',$project)->where('id',(int)$match[1])->where('lifecycle_status','approved')->exists())
+            throw new \DomainException('Final booking sale and cancellation journal are protected.');
         if(DB::table('journal_vouchers')->where('project_id',$project)->where('id',$id)->where('reference','like','DA-SETTLE-%')->exists())
             throw new \DomainException('Booking advance settlement is protected.');
     }

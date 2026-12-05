@@ -56,6 +56,11 @@ final class BookingPaidAmountResolver
                 throw new DomainException('PAYMENT_ATTRIBUTION_REQUIRED');
             }
             if ((int) $receipt->is_active !== 1) {
+                if(\Illuminate\Support\Facades\Schema::hasTable('daily_voucher_approvals') &&
+                    \Illuminate\Support\Facades\DB::table('daily_voucher_approvals')->where('project_id',$booking->project_id)
+                        ->where('source_table','customer_ledger')->where('source_id',$receipt->id)->where('status','pending')->exists()){
+                    $result['excluded_pending_ids'][]=$receipt->id;
+                }
                 continue;
             }
 

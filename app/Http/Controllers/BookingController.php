@@ -643,8 +643,8 @@ class BookingController extends Controller
                 'account_id' => $pivot->id,
                 'reference' => $booking->id,
                 'customer_ledger_id' => $customerLedger->id,
-                'amount_in' => 0,
-                'amount_out' => $booking->total_price,
+                'amount_in' => $booking->lifecycle_status==='approved'?$booking->total_price:0,
+                'amount_out' => $booking->lifecycle_status==='approved'?0:$booking->total_price,
                 'date' => $booking->booking_date,
                 'description' => 'Booking for plot ' . $plotType . $plotName,
                 'update_by' => Auth::user()->id,
@@ -667,15 +667,17 @@ class BookingController extends Controller
                 'account_id' => $creditAccountId,
                 'reference' => $booking->id,
                 'customer_ledger_id' => $customerLedger->id,
-                'amount_in' => $booking->total_price,
-                'amount_out' => 0,
+                'amount_in' => $booking->lifecycle_status==='approved'?0:$booking->total_price,
+                'amount_out' => $booking->lifecycle_status==='approved'?$booking->total_price:0,
                 'date' => $booking->booking_date,
                 'description' => 'Booking for plot ' . $plotType . $plotName,
                 'update_by' => Auth::user()->id,
                 'create_by' => Auth::user()->id,
                 'status' => 0,
             ]);
-            $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
+            if($booking->lifecycle_status==='approved'){
+                abort_if(Booking::where('project_id',$projectId)->where('plot_id',$plot->id)->where('cancel_status',1)->where('id','<>',$booking->id)->exists(),409,'Resale requires reconciled historical sale allocation.');
+            }else $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
 
     }
 
@@ -720,6 +722,7 @@ class BookingController extends Controller
         abort_unless($request->user()->can($review ? 'approve booking draft' : ($data['action'] === 'cancel' ? 'delete booking' : 'create booking')), 403);
         DB::transaction(function () use ($id, $data, $request): void {
             $project = (int) getSelectedTown();
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             $candidate = Booking::lifecycleQuery()->where('project_id', $project)->whereNotNull('lifecycle_status')->findOrFail($id);
             $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
@@ -786,6 +789,7 @@ class BookingController extends Controller
         ]);
         DB::transaction(function () use ($id, $data, $request): void {
             $project = (int) getSelectedTown();
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             $candidate = Booking::lifecycleQuery()->where('project_id', $project)->findOrFail($id);
             $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
@@ -3406,6 +3410,7 @@ class BookingController extends Controller
                         if ($bookings->count() !== 1) {
                             throw new \RuntimeException('Selected booking was not found for this project.');
                         }
+                        abort_if($bookings->first()->lifecycle_status==='approved',409,'Use the lifecycle-aware receipt workflow; legacy receipt polarity differs.');
                         $bookingId = $bookings->first()->id;
 
                         $plotExistsInProject = Plot::where('id', $plotId)
@@ -4983,8 +4988,8 @@ class BookingController extends Controller
                 $this->recordSalesVoucherEntry($salesVoucher, [
                     'account_id' => $totalSaleId,
                     'reference' => $booking->id,
-                    'amount_in' => 0,
-                    'amount_out' => $sale,
+                    'amount_in' => $refundSummary!==null?$sale:0,
+                    'amount_out' => $refundSummary!==null?0:$sale,
                     'date' => $cancelDate,
                     'description' => $marker . " | Cancel Reverse Total Sale | {$plotPrefix}{$plotName}",
                     'update_by' => $userId,
@@ -5011,8 +5016,8 @@ class BookingController extends Controller
                     'account_id' => $phsCustomer->id,
                     'reference' => $booking->id,
                     'customer_ledger_id' => $cl->id,
-                    'amount_in' => $customerCredit,
-                    'amount_out' => 0,
+                    'amount_in' => $refundSummary!==null?0:$customerCredit,
+                    'amount_out' => $refundSummary!==null?$customerCredit:0,
                     'date' => $cancelDate,
                     'description' => $marker . " | Customer Credit | {$plotPrefix}{$plotName}",
                     'update_by' => $userId,
@@ -5033,8 +5038,8 @@ class BookingController extends Controller
                         $this->recordSalesVoucherEntry($salesVoucher, [
                             'account_id' => $deductionAccId,
                             'reference' => $booking->id,
-                            'amount_in' => $adj,
-                            'amount_out' => 0,
+                            'amount_in' => $refundSummary!==null?0:$adj,
+                            'amount_out' => $refundSummary!==null?$adj:0,
                             'date' => $cancelDate,
                             'description' => $marker . " | Deduction Credit | {$plotPrefix}{$plotName}",
                             'update_by' => $userId,
@@ -5052,8 +5057,8 @@ class BookingController extends Controller
                         $this->recordSalesVoucherEntry($salesVoucher, [
                             'account_id' => $partyProfitAccId,
                             'reference' => $booking->id,
-                            'amount_in' => 0,
-                            'amount_out' => $adj,
+                            'amount_in' => $refundSummary!==null?$adj:0,
+                            'amount_out' => $refundSummary!==null?0:$adj,
                             'date' => $cancelDate,
                             'description' => $marker . " | Party Profit Debit | {$plotPrefix}{$plotName}",
                             'update_by' => $userId,
@@ -5062,6 +5067,7 @@ class BookingController extends Controller
                         ]);
                     }
                 }
+                $this->syncSalesVoucherTotals($salesVoucher);
                 if($refundSummary!==null){
                     $booking->cancel_net_amount=$refundSummary['refund_payable'];
                     $booking->save();

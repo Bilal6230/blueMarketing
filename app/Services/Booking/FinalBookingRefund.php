@@ -30,8 +30,8 @@ final class FinalBookingRefund
         $legs=DB::table('ledgers')->where('type','SV')->where('type_id',$journal->id)->where('is_active',1)->get();
         $customer=$legs->where('project_head_subheads_id',$accountId)->values();
         abort_unless($customer->count()===1 && (int)$customer->first()->customer_ledger_id===(int)$v['customer_credit_source_id']
-            && OriginalCustomerWorkflow::money($customer->first()->amount_in)===$credit
-            && OriginalCustomerWorkflow::money($customer->first()->amount_out)==='0.00'
+            && OriginalCustomerWorkflow::money($customer->first()->amount_out)===$credit
+            && OriginalCustomerWorkflow::money($customer->first()->amount_in)==='0.00'
             && bccomp((string)$legs->sum('amount_in'),(string)$legs->sum('amount_out'),2)===0,409,'Cancellation reversal does not reconcile.');
         $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
         abort_unless($paid['paid_to_date']===$summary['paid'] && count($paid['excluded_pending_ids'])===0,409,'Original received payments changed.');
