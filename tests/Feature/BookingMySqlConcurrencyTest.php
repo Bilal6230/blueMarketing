@@ -8,20 +8,23 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Opt-in MySQL/InnoDB lock acceptance. Uses a uniquely named disposable
- * table, never existing ERP tables or Laravel's default connection.
+ * table in an explicitly authorized local testing database, never existing ERP tables.
  */
 final class BookingMySqlConcurrencyTest extends TestCase
 {
     public function test_project_lock_serializes_competing_booking_writes(): void
     {
         $dsn=getenv('BOOKING_TEST_MYSQL_DSN');
-        if (!$dsn) self::markTestSkipped('Set BOOKING_TEST_MYSQL_DSN for a disposable MySQL test database.');
+        if (!$dsn) self::markTestSkipped('Set BOOKING_TEST_MYSQL_DSN for the authorized local MySQL test database.');
         self::assertStringStartsWith('mysql:',$dsn);
+        self::assertSame('1',getenv('BOOKING_TEST_MYSQL_ALLOW_EXISTING'),'Explicitly authorize the existing local test database.');
+        self::assertMatchesRegularExpression('/(?:^mysql:|;)host=(?:127\.0\.0\.1|localhost)(?:;|$)/i',$dsn,'Only local MySQL connections are allowed.');
         $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false];
         $a=new PDO($dsn,getenv('BOOKING_TEST_MYSQL_USER')?:'',getenv('BOOKING_TEST_MYSQL_PASSWORD')?:'',$options);
         $b=new PDO($dsn,getenv('BOOKING_TEST_MYSQL_USER')?:'',getenv('BOOKING_TEST_MYSQL_PASSWORD')?:'',$options);
         $database=(string)$a->query('SELECT DATABASE()')->fetchColumn();
-        self::assertMatchesRegularExpression('/(?:^|_)test(?:ing)?$/i',$database,'Explicit disposable test database required.');
+        self::assertNotSame('',$database,'A local test database must be selected.');
+        self::assertSame($database,(string)$b->query('SELECT DATABASE()')->fetchColumn());
         $table='bm_lock_test_'.bin2hex(random_bytes(8));
         $a->exec("CREATE TABLE $table (id BIGINT PRIMARY KEY, owner_id BIGINT NULL) ENGINE=InnoDB");
         try {
