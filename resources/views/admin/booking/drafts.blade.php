@@ -209,15 +209,17 @@ $(function(){
         var $source=$form.find('.draft-instrument'),item=$source.find(':selected').data('source');
         var $amount=$form.find('[name=amount]'),amount=Number($amount.val())||0;
         var max=method==='cash'?limit:(item?Math.min(limit,Number(item.remaining_amount)):0);
+        var reserved=!!(item&&item.reserved_for_draft);
+        $amount.attr('min',reserved?item.remaining_amount:'0.01');
         $amount.attr('max',max.toFixed(2));
         $form.find('.draft-after').val((limit-amount).toFixed(2));
         $form.find('.draft-source-remaining').val(item?item.remaining_amount:'');
         $form.find('.draft-source-bank').val(item?(item.bank||'')+' / '+(item.passing_date||''):'');
         $form.find('[name=date]').attr('min',item?String(item.passing_date||'').slice(0,10):'');
-        $form.find('[type=submit]').prop('disabled',!kind||max<=0||(method!=='cash'&&!item)||amount>max);
+        $form.find('[type=submit]').prop('disabled',!kind||max<=0||(method!=='cash'&&!item)||amount>max||(reserved&&amount!==Number(item.remaining_amount)));
     }
     $(document).on('shown.bs.modal','#draft-queue-modals .draft-advance-modal',function(){updateAdvance($(this).find('.draft-advance-form'));});
-    $(document).on('input change','#draft-queue-modals .draft-advance-form [name=amount],#draft-queue-modals .draft-advance-form .draft-instrument',function(){updateAdvance($(this).closest('form'));});
+    $(document).on('input change','#draft-queue-modals .draft-advance-form [name=amount],#draft-queue-modals .draft-advance-form .draft-instrument',function(){var $form=$(this).closest('form'),item=$(this).is('.draft-instrument')?$(this).find(':selected').data('source'):null;if(item&&item.reserved_for_draft)$form.find('[name=amount]').val(item.remaining_amount);updateAdvance($form);});
     $(document).on('change','#draft-queue-modals .draft-kind',function(){$(this).closest('form').find('.draft-method').trigger('change');});
     $(document).on('change','#draft-queue-modals .draft-method',function(){
         var $form=$(this).closest('form'),method=$(this).val(),$source=$form.find('.draft-instrument'),$button=$form.find('[type=submit]');
@@ -229,12 +231,14 @@ $(function(){
         var direction=$form.find('[name=kind]').val()==='receipt'?'receipt':'payment';
         $button.prop('disabled',true);
         $message.text('Loading verified sources...');
-        var request=$.ajax({url:@json(route('finance.voucher.passed_sources')),dataType:'json',data:{method:method,direction:direction,voucher_series:direction==='receipt'?'CR':'DR'}});
+        var query={method:method,direction:direction,voucher_series:direction==='receipt'?'CR':'DR'};
+        if(direction==='receipt'&&$form.hasClass('draft-advance-form'))query.draft_booking_id=$form.attr('data-booking-id');
+        var request=$.ajax({url:@json(route('finance.voucher.passed_sources')),dataType:'json',data:query});
         $source.data('request',request);
         request.done(function(result){
             if($source.data('request')!==request)return;
             $.each(result.data||[],function(i,item){
-                if(item&&item.id)$source.append($('<option>',{value:item.id,text:item.reference+' — '+item.remaining_amount}).data('source',item));
+                if(item&&item.id)$source.append($('<option>',{value:item.id,text:item.reference+' — '+item.remaining_amount+(item.reserved_for_draft?' (Reserved for this draft)':'')}).data('source',item));
             });
             $source.prop('disabled',false).prop('required',true);
             $message.text($source.children().length>1?'Select a verified source.':'No verified sources available.');
