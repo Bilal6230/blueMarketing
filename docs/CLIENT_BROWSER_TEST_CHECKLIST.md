@@ -97,3 +97,15 @@ Owner M08: 38 tests / 270 assertions, lint and Blade cache PASS, eight-project p
 
 ## B2-M09 — HTTP acceptance increment (2026-12-05)
 Owner confirms M08 browser PASS and 38 tests / 270 assertions at 2c0602e5; eight-project posting audit clean. Added BookingLifecycleHttpAuthorizationTest (8 methods, 12 request variants) against named web routes with encrypted selected-project cookie, isolated SQLite, real permission checks, guest/foreign/inactive/missing project and foreign booking rejection, independent action permissions and disabled lifecycle gates. Runtime not executed remotely. Run php artisan test --filter=BookingLifecycleHttpAuthorizationTest before claiming PASS. Combined browser scenarios M09-01 through M09-09 in CLIENT_BROWSER_TEST_CHECKLIST.md remain pending, including simultaneous application writes and actual refund. A-14/A-15 reconciliation remains open; no historical repair, schema change or production activation. Later phases remain pending. Maintain client checklist alongside every future implementation, retaining independent client results.
+
+
+## Phase 05 A — proposal foundation
+Owner at a81b002d verified M09 HTTP authorization 8/8 tests (96 assertions), lint and eight-project audit clean; combined browser acceptance remains pending. Owner authorized starting Phase 05. Added independent booking_proposals table, model, proposal-specific permission definitions (no grants), scoped snapshot writer, current configured rate check and exact base rate/discount/other-charge and schedule calculation. No hold, booking, receipt or posting created by proposal writer. Revision and conversion columns reserved, not implemented. No routes, directory, shared editor, park/corner charge parity, revision transitions, conversion or print yet; do not expose feature or claim phase complete. Migration and three terms tests require local verification. Client browser cases below BLOCKED until UI implemented.
+
+| ID | Steps | Expected | Client status |
+|---|---|---|---|
+| P05-01 | Create two proposals for same plot | Independent numbers; no hold or accounting | BLOCKED |
+| P05-02 | Create proposal with plan, discount and charges | Exact server price and reconciled schedule; no dealer or final signatures | BLOCKED |
+| P05-03 | Select unavailable plot and foreign project buyer | Availability warning; foreign buyer rejected | BLOCKED |
+| P05-04 | Revise, accept, expire and convert accepted version | Immutable revisions; conversion once to draft only if plot available | BLOCKED |
+| P05-05 | Print proposal | Nonbinding notice; no dealer/private signature content | BLOCKED |
