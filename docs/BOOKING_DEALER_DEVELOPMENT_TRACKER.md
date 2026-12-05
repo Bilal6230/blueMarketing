@@ -120,3 +120,7 @@ Owner verified hold patch: 15 tests, 95 assertions; audit clean across 8 project
 
 ### Phase 04 — lifecycle service verification gate
 Owner at d14967cf confirmed 24/24 legacy regression tests (243 assertions), lint, Blade cache, two routes, and clean eight-project posting audit. Added explicit approval permission registration (no role grants) and isolated lifecycle service integration tests for reserve, submit, return, reject, cancel, approval, invalid transition and rollback. Test execution pending. Lifecycle remains disabled; raw report/receipt consumers, returned draft edit, full HTTP/accounting integration and refund/reversal are still open. Do not enable for browser testing yet.
+
+
+### Phase 04 — owner hold acceptance and UI parity
+Owner confirmed 5/5 lifecycle service tests (24 assertions), approval permission migration and clean eight-project audit. Four manual hold browser scenarios accepted (A-14 hold, unavailable, release, selectable). Hold Plot directory now uses shared modern directory styles, filters, pagination, skeleton and scoped release action. Booking-owned holds display source and no manual release action. UI retest pending; lifecycle remains disabled and financial consumer audit remains open.
