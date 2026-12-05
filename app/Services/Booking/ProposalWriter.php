@@ -13,16 +13,37 @@ final class ProposalWriter
 {
     public function create(int $project,array $input,$actor): BookingProposal
     {
-        abort_unless($actor && $actor->can('create booking proposal') && $actor->can('read booking proposal'),403);
+        return $this->save($project,$input,$actor,null);
+    }
+
+    public function update(int $project,int $id,array $input,$actor): BookingProposal
+    {
+        return $this->save($project,$input,$actor,$id);
+    }
+
+    public static function version(BookingProposal $proposal): string
+    {
+        return hash('sha256',json_encode($proposal->getAttributes(),JSON_THROW_ON_ERROR));
+    }
+
+    private function save(int $project,array $input,$actor,?int $id): BookingProposal
+    {
+        abort_unless($actor && $actor->can($id===null?'create booking proposal':'update booking proposal') && $actor->can('read booking proposal'),403);
         abort_unless($project>0 && ($actor->hasRole('superadmin') || (int)$actor->project_id===$project),403);
         $data=Validator::make($input,[
             'customer_id'=>'required|integer|min:1','plot_id'=>'required|integer|min:1',
             'valid_until'=>'required|date_format:Y-m-d|after_or_equal:today',
+            'expected_version'=>$id===null?'prohibited':'required|string|size:64',
             'project_id'=>'prohibited','dealer_id'=>'prohibited','dealers'=>'prohibited',
             'converted_booking_id'=>'prohibited','status'=>'prohibited',
         ])->validate();
-        return DB::transaction(function()use($project,$input,$actor,$data){
+        return DB::transaction(function()use($project,$input,$actor,$data,$id){
             $town=Project::whereKey($project)->where('is_active',1)->lockForUpdate()->firstOrFail();
+            $existing=$id===null?null:BookingProposal::where('project_id',$project)->lockForUpdate()->findOrFail($id);
+            if($existing){
+                abort_unless($existing->status==='draft' && !$existing->converted_booking_id,409,'Only unissued drafts may be edited.');
+                abort_unless(hash_equals(self::version($existing),$data['expected_version']),409,'Proposal changed. Reopen the editor.');
+            }
             $plot=Plot::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['plot_id']);
             $buyer=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['customer_id']);
             $rate=ProjectBookingRates::resolve($town->booking_sale_rates,(int)$plot->type,(string)$plot->unit);
@@ -38,9 +59,11 @@ final class ProposalWriter
                 'availability_at_creation'=>!$plot->sold && !$plot->holdPlots()->exists(),
                 'rate_source'=>$rate!==null?'project_current':'manual',
             ];
-            return BookingProposal::create(['project_id'=>$project,'customer_id'=>$buyer->id,'plot_id'=>$plot->id,
+            $values=['project_id'=>$project,'customer_id'=>$buyer->id,'plot_id'=>$plot->id,
                 'valid_until'=>$data['valid_until'],'total_price'=>$terms['pricing']['total_price'],
-                'snapshot'=>$snapshot,'created_by'=>$actor->id]);
+                'snapshot'=>$snapshot];
+            if($existing){$existing->fill($values)->save();return $existing;}
+            return BookingProposal::create($values+['created_by'=>$actor->id]);
         },3);
     }
 }
