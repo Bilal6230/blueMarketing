@@ -29,13 +29,15 @@
 @can('update booking price')
 <label class="d-block"><input type="checkbox" name="replace_pricing" value="1" class="draft-section-toggle"> Revise price and discount</label>
 <fieldset disabled class="draft-edit-section">
-<label>Rate per unit</label><input name="plot_rate" type="number" min="0.01" step="0.01" value="{{ $draft->plot_rate }}" class="form-control form-control-sm" @readonly(($draft->agreement_details['sale_rate_source']??'')==='project_current') required>
-<label>Other charges</label><input name="other_charges" type="number" min="0" step="0.01" value="{{ $draft->agreement_details['other_charges']['amount']??0 }}" class="form-control form-control-sm">
-<label>Other charges reason</label><input name="other_charges_reason" value="{{ $draft->agreement_details['other_charges']['reason']??'' }}" class="form-control form-control-sm">
-<label>Discount type</label><select name="discount_type" class="form-control form-control-sm"><option value="fixed">Fixed</option><option value="percentage" @selected(($draft->agreement_details['pricing_discount']['type']??'')==='percentage')>Percentage</option></select>
-<label>Fixed discount</label><input name="discount_value" type="number" min="0" step="0.01" value="{{ $draft->dicount_value }}" class="form-control form-control-sm">
-<label>Percentage</label><input name="discount_percentage" type="number" min="0" max="100" step="0.0001" value="{{ $draft->agreement_details['pricing_discount']['percentage']??0 }}" class="form-control form-control-sm">
-<label>Discount reason</label><input name="discount_reason" value="{{ $draft->agreement_details['pricing_discount']['reason']??'' }}" class="form-control form-control-sm">
+<div class="draft-fields-grid">
+<div class="form-group"><label>Rate per unit</label><input name="plot_rate" type="number" min="0.01" step="0.01" value="{{ $draft->plot_rate }}" class="form-control form-control-sm" @readonly(($draft->agreement_details['sale_rate_source']??'')==='project_current') required></div>
+<div class="form-group"><label>Other charges</label><input name="other_charges" type="number" min="0" step="0.01" value="{{ $draft->agreement_details['other_charges']['amount']??0 }}" class="form-control form-control-sm"></div>
+<div class="form-group"><label>Other charges reason</label><input name="other_charges_reason" value="{{ $draft->agreement_details['other_charges']['reason']??'' }}" class="form-control form-control-sm"></div>
+<div class="form-group"><label>Discount type</label><select name="discount_type" class="form-control form-control-sm"><option value="fixed">Fixed</option><option value="percentage" @selected(($draft->agreement_details['pricing_discount']['type']??'')==='percentage')>Percentage</option></select></div>
+<div class="form-group"><label>Fixed discount</label><input name="discount_value" type="number" min="0" step="0.01" value="{{ $draft->dicount_value }}" class="form-control form-control-sm"></div>
+<div class="form-group"><label>Percentage</label><input name="discount_percentage" type="number" min="0" max="100" step="0.0001" value="{{ $draft->agreement_details['pricing_discount']['percentage']??0 }}" class="form-control form-control-sm"></div>
+<div class="form-group"><label>Discount reason</label><input name="discount_reason" value="{{ $draft->agreement_details['pricing_discount']['reason']??'' }}" class="form-control form-control-sm"></div>
+</div>
 </fieldset>
 @endcan
 <p class="text-muted">Server recalculates all amounts. Changing the price may require replacing the schedule and dealer terms.</p></div>
@@ -43,9 +45,11 @@
 <fieldset disabled class="draft-edit-section">
 @php($plan=\App\Services\Booking\IntegratedPaymentSchedule::editorPlan($draft,$draftSchedules->get($draft->id,collect())))
 <input type="hidden" name="schedule_version" value="{{ \App\Services\Booking\IntegratedPaymentSchedule::version($draft) }}">
-<label>Advance</label><input name="payment_schedule[advance]" type="number" min="0" step="0.01" value="{{ $plan['advance']??0 }}" required class="form-control form-control-sm">
-<label>Start date</label><input name="payment_schedule[start_date]" type="date" value="{{ $plan['start_date'] }}" required class="form-control form-control-sm">
-<label>Frequency</label><select name="payment_schedule[frequency]" class="form-control form-control-sm">@foreach([1,3,6,12] as $freq)<option value="{{ $freq }}" @selected((int)$plan['frequency']===$freq)>{{ $freq }} month(s)</option>@endforeach</select>
+<div class="draft-fields-grid">
+<div class="form-group"><label>Advance</label><input name="payment_schedule[advance]" type="number" min="0" step="0.01" value="{{ $plan['advance']??0 }}" required class="form-control form-control-sm"></div>
+<div class="form-group"><label>Start date</label><input name="payment_schedule[start_date]" type="date" value="{{ $plan['start_date'] }}" required class="form-control form-control-sm"></div>
+<div class="form-group"><label>Frequency</label><select name="payment_schedule[frequency]" class="form-control form-control-sm">@foreach([1,3,6,12] as $freq)<option value="{{ $freq }}" @selected((int)$plan['frequency']===$freq)>{{ $freq }} month(s)</option>@endforeach</select></div>
+</div>
 @foreach(['regular','additional'] as $group)
 <div class="border p-2 mb-2"><strong>{{ ucfirst($group) }} payments</strong>
 <div class="draft-repeat" data-next="{{ count($plan[$group]??[]) }}">
@@ -58,7 +62,7 @@
 </div>
 @endforeach
 @can('approve booking schedule exception')
-<label>Schedule exception reason</label><input name="payment_schedule[exception_reason]" class="form-control form-control-sm" value="{{ $plan['exception_reason']??'' }}">
+<div class="form-group"><label>Schedule exception reason</label><input name="payment_schedule[exception_reason]" class="form-control form-control-sm" value="{{ $plan['exception_reason']??'' }}"></div>
 @endcan
 </fieldset>
 <small class="text-muted">Schedule changes remain subject to the existing payment activity and reconciliation checks.</small></div>
@@ -95,6 +99,6 @@
 <p class="text-muted">Declaration details are read-only for your role.</p>
 @endcan</div>
 </div>
-<div class="form-group mt-3"><label>Correction reason *</label><input name="reason" required maxlength="1000" placeholder="Explain the correction" class="form-control"></div>
-<div class="d-flex justify-content-end"><button type="submit" class="btn btn-primary btn-sm">Save Draft Changes</button></div>
+<div class="draft-correction-footer"><div class="form-group mb-0"><label>Correction reason *</label><input name="reason" required maxlength="1000" placeholder="Explain the correction" class="form-control"></div>
+<div class="d-flex justify-content-end align-items-end"><button type="submit" class="btn btn-primary">Save Draft Changes</button></div></div>
 </form>
