@@ -2938,3 +2938,13 @@ Owner verified M02 at 0242678e: 6 tests / 17 assertions, lint, Blade cache, two 
 
 ### P05-M03 — Blade parse regression repair
 Owner at a7156f68: 8 tests / 25 assertions, controller/writer lint, Blade cache and six routes PASS; eight-project posting audit clean. Browser index failed with unexpected endforeach. Separated adjacent Blade directives and combined nested edit permission/status condition. Added BookingProposalBladeSyntaxTest to parse compiled PHP for directory, editor and detail templates. Local execution and browser retest pending; no schema or accounting changes. Existing M03 client checklist remains applicable.
+
+
+### P05-M03 — proposal modal UI follow-up
+Owner screenshots confirm index parse repair and New Proposal editor opening. Owner requested centered fixed-height modal, skeleton and Tom Select instead of Select2. Both New/Edit now share centered responsive 600px shell (1140px maximum width), scrollable tab body, fixed tabs/footer, skeleton during AJAX, single-border 38px Tom Select controls and picker disposal on close. No pricing, validation, schema or posting changes. Source UI regression assertions added; runtime/browser retest pending.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M03-UI01 | Open New and Edit on normal and small viewport; switch all tabs | Centered stable-height modal, internal scroll, visible footer | Pending |
+| P05-M03-UI02 | Open modal with throttled network | Skeleton occupies same shell; form replaces skeleton without resize | Pending |
+| P05-M03-UI03 | Search customer and plot; select discount and frequency; close and reopen | Tom Select single border, search and selection work, no duplicate dropdowns or orphan menus | Pending |
