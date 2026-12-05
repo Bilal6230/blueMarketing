@@ -696,6 +696,7 @@ class BookingController extends Controller
                 \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>Auth::id(),
                     'operation'=>'final_sale_posted','new_values'=>['journal_id'=>$salesVoucher->id,'batch_id'=>$batch,'customer_source_id'=>$customerLedger->id,'customer_account_id'=>$pivot->id,'prior_booking_id'=>$priorSale?->id,'prior_sale_amount'=>$priorSale?->total_price],
                     'old_total'=>'0.00','new_total'=>$booking->total_price,'delta'=>$booking->total_price,'journal_voucher_id'=>$salesVoucher->id]);
+                if($priorSale) $this->postLifecycleResaleAllocation($booking,$priorSale,(int)$creditAccountId);
             }else $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
 
     }
@@ -907,6 +908,67 @@ class BookingController extends Controller
 
         return (int) $phs->id;
     }
+    private function postLifecycleResaleAllocation(Booking $booking, Booking $prior, int $saleAccount): void
+    {
+        $split=\App\Services\Booking\ResaleAmounts::split((string)$prior->cancel_sale_amount,(string)$booking->total_price,
+            $prior->cancel_effect==='give_profit'?(string)$prior->cancel_adjustment_amount:'0');
+        if($split['difference']==='0.00')return;
+        $project=(int)$booking->project_id;
+        $voucher=$this->createSalesVoucher(['project_id'=>$project,'reference'=>'RESALE-ALLOCATION-'.$booking->id,
+            'date'=>$booking->booking_date,'description'=>'Resale profit reclassification','total_amount'=>$split['difference']]);
+        abort_if($voucher->details()->exists(),409,'Resale allocation already exists.');
+        $legs=[$saleAccount=>[$split['difference'],'0.00']];
+        foreach(['party_profit'=>'Party Profit','resale_profit'=>'Resale Profit'] as $key=>$name){
+            if($split[$key]==='0.00')continue;
+            $account=$this->ensureProjectSaleSystemAccountId($project,$name);
+            abort_if(isset($legs[$account]),409,'Resale accounts must differ.');
+            $legs[$account]=['0.00',$split[$key]];
+        }
+        foreach($legs as $account=>[$debit,$credit]){
+            $this->recordSalesVoucherEntry($voucher,['account_id'=>$account,'reference'=>$booking->id,
+                'amount_in'=>$debit,'amount_out'=>$credit,'date'=>$booking->booking_date,'description'=>'RESALE_PROFIT#'.$booking->id]);
+        }
+        $voucher->forceFill(['status'=>'approved'])->save();
+        $batch=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($project,(int)$voucher->id,
+            'booking-resale-'.hash('sha256',$project.':'.$booking->id),(int)Auth::id());
+        \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>Auth::id(),
+            'operation'=>'resale_allocation','new_values'=>['prior_booking_id'=>$prior->id,'journal_id'=>$voucher->id,'batch_id'=>$batch,'legs'=>$legs]+$split,
+            'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00','journal_voucher_id'=>$voucher->id]);
+    }
+
+    private function reverseLifecycleResaleAllocation(Booking $booking): void
+    {
+        $project=(int)$booking->project_id;
+        $audits=\App\Models\BookingEditAudit::where('project_id',$project)->where('booking_id',$booking->id)->where('operation','resale_allocation')->get();
+        if($audits->isEmpty()){
+            abort_if(JournalVoucher::where('project_id',$project)->where('reference','RESALE-ALLOCATION-'.$booking->id)->exists(),409,'Resale allocation audit missing.');
+            return;
+        }
+        abort_unless($audits->count()===1,409,'Ambiguous resale allocation.');
+        $v=$audits->first()->new_values;
+        $batch=DB::table('finance_posting_batches')->where('project_id',$project)->where('id',$v['batch_id'])->first();
+        abort_unless($batch && DB::table('finance_posting_journal_sources')->where('posting_batch_id',$batch->id)->where('journal_voucher_id',$v['journal_id'])->exists()
+            && !DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists(),409,'Resale posting custody changed.');
+        \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
+        $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->where('is_active',1)->get();
+        abort_unless($lines->count()===count($v['legs']) && $lines->pluck('project_head_subhead_id')->unique()->count()===$lines->count(),409,'Resale legs changed.');
+        $voucher=$this->createSalesVoucher(['project_id'=>$project,'reference'=>'RESALE-REVERSAL-'.$booking->id,'date'=>now()->toDateString(),
+            'description'=>'Reverse resale profit reclassification','total_amount'=>$v['difference']]);
+        abort_if($voucher->details()->exists(),409,'Resale reversal already exists.');
+        foreach($lines as $line){
+            $expected=$v['legs'][$line->project_head_subhead_id]??null;
+            abort_unless($expected && bccomp((string)$line->debit,$expected[0],2)===0 && bccomp((string)$line->credit,$expected[1],2)===0,409,'Resale amounts changed.');
+            $this->recordSalesVoucherEntry($voucher,['account_id'=>$line->project_head_subhead_id,'reference'=>$booking->id,
+                'amount_in'=>$line->credit,'amount_out'=>$line->debit,'date'=>now()->toDateString(),'description'=>'Reverse resale allocation']);
+        }
+        $voucher->forceFill(['status'=>'approved'])->save();
+        $reversal=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($project,(int)$voucher->id,
+            'booking-resale-reverse-'.hash('sha256',$project.':'.$booking->id),(int)Auth::id());
+        \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>Auth::id(),
+            'operation'=>'resale_allocation_reversed','new_values'=>['original_batch_id'=>$batch->id,'batch_id'=>$reversal,'journal_id'=>$voucher->id],
+            'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00','journal_voucher_id'=>$voucher->id]);
+    }
+
     private function postResaleProfitSplit($booking, int $totalSaleAccountId, string $plotType, string $plotName, JournalVoucher $salesVoucher): void
     {
         // Find latest cancelled booking for this plot (excluding current booking)
@@ -5111,6 +5173,7 @@ class BookingController extends Controller
                         'new_values'=>$refundSummary+['customer_credit_source_id'=>$cl->id,'journal_id'=>$salesVoucher->id,'customer_account_id'=>$phsCustomer->id],
                         'old_total'=>$sale,'new_total'=>'0.00','delta'=>bcsub('0',$sale,2),'journal_voucher_id'=>$salesVoucher->id,
                     ]);
+                    $this->reverseLifecycleResaleAllocation($booking);
                     app(\App\Services\Booking\FinalBookingRefund::class)->state($booking);
                     // Keep the exact customer receivable mapping for refund
                     // reconciliation rather than moving historical ledger rows.
