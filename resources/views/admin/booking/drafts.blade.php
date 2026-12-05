@@ -233,7 +233,7 @@ $(function(){
         $form.find('.draft-source-remaining').val(item?item.remaining_amount:'');
         $form.find('.draft-source-bank').val(item?(item.bank||'')+' / '+(item.passing_date||''):'');
         $form.find('[name=date]').attr('min',item?String(item.passing_date||'').slice(0,10):'');
-        $form.find('[type=submit]').prop('disabled',!kind||max<=0||(method!=='cash'&&!item)||amount>max||(reserved&&amount!==Number(item.remaining_amount)));
+        $form.find('[type=submit]').prop('disabled',!!$form.data('saving')||!kind||max<=0||(method!=='cash'&&!item)||amount>max||(reserved&&amount!==Number(item.remaining_amount)));
     }
     $(document).on('shown.bs.modal','#draft-queue-modals .draft-advance-modal',function(){updateAdvance($(this).find('.draft-advance-form'));});
     $(document).on('input change','#draft-queue-modals .draft-advance-form [name=amount],#draft-queue-modals .draft-advance-form .draft-instrument',function(){var $form=$(this).closest('form'),item=$(this).is('.draft-instrument')?$(this).find(':selected').data('source'):null;if(item&&item.reserved_for_draft)$form.find('[name=amount]').val(item.remaining_amount);updateAdvance($form);});
@@ -300,7 +300,7 @@ $(function(){
     $(document).on('submit','#draft-queue-modals form',function(e){
         e.preventDefault();
         var $form=$(this),$button=$form.find('[type=submit]');
-        if($button.prop('disabled'))return;
+        if($form.data('saving')||$button.prop('disabled'))return;
         if($form.hasClass('draft-bank-form')){
             if(!$form[0].checkValidity()){$form[0].reportValidity();return;}
             if(!window.confirm($form.hasClass('draft-bank-release')?'Release this instrument reservation?':'Reserve this instrument for the draft?'))return;
@@ -315,13 +315,14 @@ $(function(){
             var prompts={approve:'Approve and post the final booking sale?',submit:'Submit this draft for approval?',return:'Return this draft for correction?',reject:'Reject this draft and retain its plot hold?',cancel:'Cancel this draft and release its plot hold?'};
             if(!prompts[action]||!window.confirm(prompts[action]))return;
         }
+        $form.data('saving',true);
         $button.prop('disabled',true);
         $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
         .done(function(result){
             if(window.toastr)toastr.success(result.message);
             $form.closest('.modal').modal('hide');
             $(document).trigger('bm:account-refresh',[true]);
-        }).fail(function(xhr){var payload=xhr.responseJSON||{},message=payload.message||'Action failed.';
+        }).fail(function(xhr){var payload=xhr.responseJSON||{},message=xhr.status>=500?'Action failed on the server. No successful posting has been confirmed. Refresh before retrying.':xhr.status===403?'You do not have permission for this action.':xhr.status===419?'Session expired. Refresh and sign in again.':xhr.status===401?'Sign in again before continuing.':payload.message||'Action failed.';
             var $first=$();
             $.each(payload.errors||{},function(key,messages){
                 message+=' '+messages.join(' ');
@@ -331,7 +332,7 @@ $(function(){
             });
             if($first.length)revealDraftField($form,$first);
             $form.find('.draft-error').remove();$form.prepend($('<div>',{'class':'draft-error text-danger',text:message}));
-        }).always(function(){$button.prop('disabled',false);});
+        }).always(function(){$form.removeData('saving');$button.prop('disabled',false);if($form.hasClass('draft-advance-form'))updateAdvance($form);});
     });
 });
 </script>
