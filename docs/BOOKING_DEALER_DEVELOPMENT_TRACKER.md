@@ -224,3 +224,13 @@ Owner verified M02 at 0242678e: 6 tests / 17 assertions, lint, Blade cache, two 
 | P05-M03-07 | Remove create/update permission and attempt direct requests | Actions hidden and server denies access | Pending |
 | P05-M03-08 | Create two proposals for same plot; inspect inventory and ledger | Independent proposal numbers, no new hold, booking or posting | Pending |
 | P05-M03-09 | Test populated M02 filters, exports and details | Correct rows, snapshot and schedule | Pending |
+
+
+### P05-M03 — proposal modal UI follow-up
+Owner screenshots confirm index parse repair and New Proposal editor opening. Owner requested centered fixed-height modal, skeleton and Tom Select instead of Select2. Both New/Edit now share centered responsive 600px shell (1140px maximum width), scrollable tab body, fixed tabs/footer, skeleton during AJAX, single-border 38px Tom Select controls and picker disposal on close. No pricing, validation, schema or posting changes. Source UI regression assertions added; runtime/browser retest pending.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M03-UI01 | Open New and Edit on normal and small viewport; switch all tabs | Centered stable-height modal, internal scroll, visible footer | Pending |
+| P05-M03-UI02 | Open modal with throttled network | Skeleton occupies same shell; form replaces skeleton without resize | Pending |
+| P05-M03-UI03 | Search customer and plot; select discount and frequency; close and reopen | Tom Select single border, search and selection work, no duplicate dropdowns or orphan menus | Pending |
