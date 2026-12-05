@@ -96,3 +96,7 @@ Owner at 9a65d060 reports both migrations, Blade cache and PHP lint PASS; 47/48 
 
 ### Phase 04 A — lifecycle foundation
 Additive nullable booking lifecycle/draft/final identity columns and hold ownership column; existing bookings remain legacy finalized records. No draft creation route is enabled by this foundation. Owner migration and test execution pending. Phase 03 owner retest: 13 passed (77 assertions), 8-project audit clean; residuals remain open.
+
+
+### Phase 04 A — inventory hold protection
+Owner confirmed lifecycle migration Ran (batch 19), 13/13 cross-flow tests (77 assertions), clean 8-project audit. Manual hold and release now serialize on the project-scoped plot row, reject sold/inactive plots on hold, prevent duplicate holds, and reject release of booking-owned holds. New tests and owner browser checks pending. Draft creation remains disabled until legacy sale consumers and approval path are protected. No new migration.

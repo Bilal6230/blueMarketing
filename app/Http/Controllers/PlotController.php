@@ -114,30 +114,17 @@ class PlotController extends Controller
 
     public function hold(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'plot_id'      => ['required'],
-            'reason'      => ['required', 'string'],
-
-        ]);
-        if ($validator->fails()) {
-            return back()->withErrors($validator)
-                ->withInput();
-        }
-
-        try {
-            $data = HoldPlot::create([
-                'plot_id'         => $request->plot_id,
-                'reason'     => $request->reason,
-                'user_id'     => Auth::user()->id
-            ]);
-            Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
-        } catch (\Throwable $th) {
-            DB::rollback();
-            Alert::error('Notification', 'Data <b>' .  $th->getMessage())->toToast()->toHtml();
-        }
+        $data = $request->validate(['plot_id' => 'required|integer', 'reason' => 'required|string']);
+        DB::transaction(function () use ($data): void {
+            $plot = Plot::query()->whereKey($data['plot_id'])
+                ->where('project_id', (int) getSelectedTown())
+                ->where('sold', 0)->where('is_active', 1)->lockForUpdate()->firstOrFail();
+            abort_if($plot->holdPlots()->exists(), 409, 'Plot is already on hold.');
+            HoldPlot::create(['plot_id' => $plot->id, 'reason' => $data['reason'], 'user_id' => Auth::id()]);
+        });
+        Alert::success('Notification', 'Plot placed on hold.')->toToast()->toHtml();
         return back();
     }
-
 
     public function show(Request $request)
     {
@@ -313,29 +300,20 @@ class PlotController extends Controller
     }
     public function unHold(Request $request)
     {
-        // Find the plot by ID where sold is not 1
-        $plot = HoldPlot::where('plot_id', $request->id)
-            ->whereHas('plot', fn ($query) => $query->where('project_id', getSelectedTown()))->first();
-
-        // Check if the plot exists and is not sold
-        if (!$plot) {
-            Alert::error('Error', 'Plot not found or it is already sold!')->toToast()->toHtml();
-            return back();
-        }
-
-        DB::beginTransaction();
-
-        try {
-            // Delete the plot
-            $plot->delete();
-
-            DB::commit();
-            Alert::success('Notification', 'Plot <b>' . $plot->name . '</b> deleted successfully!')->toToast()->toHtml();
-        } catch (\Throwable $th) {
-            DB::rollBack();
-            Alert::error('Error', 'An error occurred while deleting the plot: ' . $th->getMessage())->toToast()->toHtml();
-        }
-
+        $data = $request->validate(['id' => 'required|integer']);
+        DB::transaction(function () use ($data): void {
+            $plot = Plot::query()->whereKey($data['id'])
+                ->where('project_id', (int) getSelectedTown())->where('sold', 0)
+                ->lockForUpdate()->firstOrFail();
+            $holds = HoldPlot::where('plot_id', $plot->id)->lockForUpdate()->get();
+            abort_if($holds->isEmpty(), 404, 'Plot is not on hold.');
+            abort_if($holds->contains(fn ($hold) => $hold->booking_id !== null), 409,
+                'Booking-owned holds must be released through the booking workflow.');
+            foreach ($holds as $hold) {
+                $hold->delete();
+            }
+        });
+        Alert::success('Notification', 'Plot hold released.')->toToast()->toHtml();
         return back();
     }
 
