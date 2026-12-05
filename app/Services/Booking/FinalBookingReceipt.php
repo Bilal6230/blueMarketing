@@ -15,6 +15,8 @@ final class FinalBookingReceipt
         abort_unless($booking->lifecycle_status==='approved' && (int)$booking->cancel_status===0 && $booking->status==='active',409,'Active final booking required.');
         $project=(int)$booking->project_id;
         $amount=OriginalCustomerWorkflow::money($data['amount']);
+        abort_if($amount==='0.00',422,'Amount must be positive.');
+        abort_if($data['date']<substr((string)$booking->booking_date,0,10),422,'Receipt date cannot precede booking date.');
         $method=$data['method']??'cash';
         $instrumentId=(int)($data['instrument_id']??0);
         abort_unless(in_array($method,['cash','online','cheque'],true) && ($method==='cash'?$instrumentId===0:$instrumentId>0),422,'Select valid payment source.');
@@ -80,7 +82,8 @@ final class FinalBookingReceipt
                 $legs,$actor,(int)$bank->id);
             $result['posting_batch_id']=$cleared['posting_batch_id'];
         }
-        abort_unless($result['posting_batch_id'],409,'Advance posting missing.');
+        abort_unless($result['posting_batch_id'],409,'Receipt posting missing.');
+        \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project,(int)$result['posting_batch_id']);
         $line=DB::table('finance_posting_lines')->where('posting_batch_id',$result['posting_batch_id'])->where('project_head_subhead_id',$accountId)->where('is_active',1)->first();
         abort_unless($line && $line->legacy_ledger_id,409,'Receipt ledger custody missing.');
         $row=DB::table('customer_ledger')->where('id',$result['source_id'])->first();
@@ -94,6 +97,8 @@ final class FinalBookingReceipt
         BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>$operation,'reason'=>$data['reason'],'request_key'=>$key,
             'old_values'=>['paid'=>$paid['paid_to_date']],'new_values'=>['paid'=>$next,'source_id'=>$row->id,'batch_id'=>$result['posting_batch_id'],'amount'=>$amount,'method'=>$method,'instrument_id'=>$instrumentId,'date'=>$data['date'],'cash_id'=>$cashId,'account_id'=>$accountId,'posting_key'=>$postingKey,'reference'=>$reference],
             'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
+        $verified=app(BookingPaidAmountResolver::class)->resolve($booking,true);
+        abort_unless($verified['paid_to_date']===$next && in_array((int)$row->id,$verified['counted_receipt_ids']),409,'Receipt reconciliation failed.');
         return ['source_id'=>$row->id,'paid'=>$next,'replayed'=>false];
     }
 }
