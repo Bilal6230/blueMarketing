@@ -163,6 +163,7 @@ class BookingAmendmentIntegrationTest extends TestCase
 
     private function seedPristine(): void
     {
+        DB::table('projects')->insert(['id'=>10,'project'=>'Amendment test project','is_active'=>1]);
         $this->booking = Booking::create(['project_id'=>10,'customer_id'=>20,'plot_id'=>30,'plot_type'=>1,'plot_size'=>'10','plot_rate'=>500000,'is_corner'=>0,'is_park'=>0,'park_facing'=>0,'carner_price'=>0,'dicount_value'=>0,'total_price'=>5000000,'broker_id'=>null,'booking_date'=>'2026-09-08','status'=>'active','user_id'=>1,'cancel_status'=>'0']);
         $this->customerPivotId = DB::table('project_head_subheads')->insertGetId($this->customerPivotRow());
         $this->totalSalePivotId = DB::table('project_head_subheads')->insertGetId($this->totalSalePivotRow());
@@ -181,6 +182,7 @@ class BookingAmendmentIntegrationTest extends TestCase
 
     private function createSchema(): void
     {
+        Schema::create('projects', function(Blueprint $t){$t->id();$t->string('project');$t->boolean('is_active')->default(true);});
         Schema::create('users', function(Blueprint $t){$t->id();$t->string('name');$t->string('email')->unique();$t->timestamp('email_verified_at')->nullable();$t->string('password');$t->integer('status_id')->nullable();$t->string('avatar')->nullable();$t->rememberToken();$t->timestamps();});
         Schema::create('permissions', function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();$t->unique(['name','guard_name']);});
         Schema::create('roles', function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();});
