@@ -747,22 +747,36 @@ class BookingController extends Controller
         $draftDealers=DB::table('booking_dealer_agreements')->whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
         $draftSchedules=\App\Models\BookingDetail::whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
         $refundBookings=Booking::lifecycleQuery()->where('project_id',$project)->where('lifecycle_status','approved')->where('cancel_status',1)->orderByDesc('id')->get();
-        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings'));
+        $draftHistory=\App\Models\BookingEditAudit::where('project_id',$project)->whereIn('booking_id',$drafts->pluck('id'))
+            ->where('operation','lifecycle_transition')->orderByDesc('id')->get()->groupBy('booking_id');
+        $reviewActors=DB::table('users')->whereIn('id',$draftHistory->flatten(1)->pluck('user_id')->unique())->pluck('name','id');
+        $pendingByDraft=collect(\App\Services\Booking\PendingDraftInstrument::open($project))->groupBy('booking_id');
+        $draftReviewBalances=[];
+        foreach($drafts as $draft){
+            try {
+                $draftReviewBalances[$draft->id]=['amount'=>app(\App\Services\Booking\DraftAdvance::class)->balance($draft),'error'=>null];
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException | \DomainException $e) {
+                $draftReviewBalances[$draft->id]=['amount'=>null,'error'=>'Advance accounting requires reconciliation before approval or cancellation.'];
+            }
+        }
+        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings','draftHistory','reviewActors','pendingByDraft','draftReviewBalances'));
     }
 
     public function draftTransition(Request $request, int $id)
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
-        $data = $request->validate(['action' => 'required|in:submit,approve,return,reject,cancel', 'reason' => 'nullable|string|max:1000']);
+        $data = $request->validate(['action' => 'required|in:submit,approve,return,reject,cancel', 'reason' => 'nullable|string|max:1000', 'expected_version' => 'required|string|size:64']);
         $review = in_array($data['action'], ['approve', 'return', 'reject'], true);
         abort_unless($request->user()->can($review ? 'approve booking draft' : ($data['action'] === 'cancel' ? 'delete booking' : 'create booking')), 403);
-        DB::transaction(function () use ($id, $data, $request): void {
+        try {
+        $result = DB::transaction(function () use ($id, $data, $request): array {
             $project = (int) getSelectedTown();
             DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             $candidate = Booking::lifecycleQuery()->where('project_id', $project)->whereNotNull('lifecycle_status')->findOrFail($id);
             $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
             abort_unless((int) $booking->plot_id === (int) $plot->id, 409);
+            \App\Services\Booking\DraftLifecycle::assertReviewVersion($booking, $data['expected_version']);
             if(in_array($data['action'],['approve','cancel'],true)){
                 abort_if(\App\Services\Booking\PendingDraftInstrument::open($project,$booking->id)!==[],409,'Resolve attributed pending bank instruments before approval or cancellation.');
                 $advance=app(\App\Services\Booking\DraftAdvance::class)->balance($booking);
@@ -774,8 +788,12 @@ class BookingController extends Controller
                     $this->postBookingSale($booking, $plot, $customer);
                     app(\App\Services\Booking\DraftAdvance::class)->settle($booking,(int)Auth::id());
                 });
+            return ['status'=>$booking->lifecycle_status,'final_booking_number'=>$booking->final_booking_number];
         });
-        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Booking status updated.']);
+        } catch (\DomainException $e) {
+            return response()->json(['success'=>false,'message'=>$e->getMessage()],422);
+        }
+        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>$result['status']==='approved'?'Booking approved: '.$result['final_booking_number']:'Booking status updated.']+$result);
         return redirect()->route('booking.drafts');
     }
 
