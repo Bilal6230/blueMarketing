@@ -2867,3 +2867,6 @@ B2-M01 browser follow-up: owner screenshot confirms toolbar buttons remain visib
 
 ### B2-M02 — unified draft editor
 Owner confirms remaining M01 browser checks PASS after modal repair. Existing Create editor reused; draft correction now presents matching seven tabs in modal with prefills, immutable plot/customer identity, explicit buyer edit opt-in, guarded price/dealer/schedule replacement, office and declaration fields, live price/schedule previews, correction reason and tab-aware validation. Create displays assigned-on-save draft identity instead of BO preview when lifecycle enabled. Existing correction endpoint, permission checks, fingerprints and financial guards retained. Added BookingDraftEditorContractTest. Client previews are advisory; server remains authoritative. Dealer live commission preview and further review/payment UX remain later work; no schema changes, feature disabled by default, local runtime and browser acceptance pending.
+
+
+B2-M02 owner verification at b41dfc0c: 35 tests/335 assertions, Blade cache and eight-project posting audit PASS; owner reports browser tests pass but missing menu access. Added Draft Bookings & Approval link to the active permission-filtered Plot Management navigation (9f0b8abd), visible only with lifecycle enabled and read booking permission. Menu browser retest pending. No schema or accounting changes.
