@@ -454,6 +454,7 @@ class BookingController extends Controller
         DB::beginTransaction();
 
         try {
+            DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
             $plot = Plot::query()->whereKey((int) $request->input('plot_id'))
                 ->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1)
                 ->lockForUpdate()->firstOrFail();
@@ -1128,6 +1129,7 @@ class BookingController extends Controller
                 if (empty($request->id)) {
                     throw new \RuntimeException('Transfer update requires an existing booking record.');
                 }
+                DB::table('projects')->where('id',(int)getSelectedTown())->lockForUpdate()->firstOrFail();
                 $existingBooking = Booking::query()
                     ->where('id', $request->id)
                     ->where('project_id', getSelectedTown())
@@ -4431,10 +4433,11 @@ class BookingController extends Controller
 
         $today = Carbon::today()->toDateString();
 
-        $booking = Booking::where('project_id',$projectId)->where('customer_id', $customerLedger->customer_id)
-            ->where('cancel_status', '0')
-            ->where('plot_id', $customerLedger->plot_id)
-            ->first();
+        $bookingQuery = Booking::withTrashed()->where('project_id',$projectId)->where('customer_id',$customerLedger->customer_id)
+            ->where('plot_id',$customerLedger->plot_id);
+        $linkedId=$customerLedger->bookingVoucher?->booking_id;
+        $matches=$bookingQuery->when($linkedId,fn($q)=>$q->whereKey($linkedId))->get();
+        $booking=$matches->count()===1?$matches->first():null;
 
         if (!$booking) {
             $x['balance'] = 0;
