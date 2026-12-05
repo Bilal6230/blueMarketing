@@ -64,6 +64,12 @@ final class DraftLifecycle
         return hash('sha256', json_encode([$booking->getAttributes(),$revision], JSON_THROW_ON_ERROR));
     }
 
+    public static function assertReviewVersion(Booking $booking, string $expected): void
+    {
+        abort_unless(hash_equals(self::editVersion($booking), $expected), 409,
+            'Draft changed since review. Close and reopen the draft before taking action.');
+    }
+
     private function assertTransaction(): void
     {
         if (DB::transactionLevel() < 1) {
