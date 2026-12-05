@@ -71,7 +71,7 @@ $(function(){
      return Object.keys(filters).every(function(key){
        var value=cellValue(row,Number(key)).toLowerCase(), wanted=filters[key].toLowerCase();
        // Status options are categorical; Active must never match Inactive.
-       if(kind==='dealer' && /^status$/i.test($.trim($table.find('thead th').eq(Number(key)).text())))return value===wanted;
+       if((kind==='dealer'||kind==='booking-draft') && /^status$/i.test($.trim($table.find('thead th').eq(Number(key)).text())))return value===wanted;
        return value.indexOf(wanted)>=0;
      })&&Object.keys(dateRanges).every(function(key){
        var range=dateRanges[key],value=cellValue(row,Number(key)).slice(0,10);
@@ -109,7 +109,7 @@ $(function(){
    var start=(currentPage-1)*pageSize,shown=matches.slice(start,start+pageSize);
    if($.blueActionMenu)$.blueActionMenu.close();
    $body.empty();
-   if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':kind==='dealer'?'No matching dealers found':'No matching accounts found'})));
+   if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':kind==='dealer'?'No matching dealers found':kind==='booking-draft'?'No matching drafts found':'No matching accounts found'})));
    else $.each(shown,function(_,row){$body.append(row);});
    if(exportControls)exportControls.refresh();
    if($.blueActionMenu)$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
@@ -223,6 +223,10 @@ $(function(){
        var $modals=$html.find('#dealer-modals');
        if($modals.length){$root.find('#dealer-modals').find('select').each(function(){if(this.tomselect)this.tomselect.destroy();});$root.find('#dealer-modals').replaceWith($modals);}
      }
+     if(kind==='booking-draft'){
+       var $draftModals=$html.find('#draft-queue-modals');
+       if($draftModals.length)$root.find('#draft-queue-modals').replaceWith($draftModals);
+     }
      rows=$fresh.detach().toArray();
      prepareRows();if(preservePage!==true)currentPage=1;render();
    }).fail(function(){notify('Table refresh failed. Please try again.',true);})
@@ -329,9 +333,9 @@ $(function(){
      });
    }
  }
- $(document).on('bm:account-refresh',function(){reloadRows();});
+ $(document).on('bm:account-refresh',function(event,preservePage){reloadRows(preservePage===true);});
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
-   card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='dealer'?'Dealer Definition':'Accountants List',
+   card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':'Accountants List',
    getRows:function(){
      return visibleRows().map(function(row){
        return $(row).children('td').map(function(){return $.trim($(this).text()).replace(/\s+/g,' ');}).get();
