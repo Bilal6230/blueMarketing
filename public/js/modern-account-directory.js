@@ -140,7 +140,7 @@ $(function(){
    if(/status/i.test(label)){
      var options=kind==='lead-approvals'
        ?[['','All statuses'],['Pending','Pending'],['Approved','Approved'],['Rejected','Rejected']]
-       :[['','All statuses'],['Active','Active'],['Inactive','Inactive']];
+       :kind==='booking-draft'?[['','All statuses'],['Draft','Draft'],['Submitted','Submitted'],['Returned','Returned'],['Rejected','Rejected']]:[['','All statuses'],['Active','Active'],['Inactive','Inactive']];
      var $status=$('<select>',{'class':'form-control form-control-sm','aria-label':'Filter status'});
      $.each(options,function(_,entry){$status.append($('<option>',{value:entry[0],text:entry[1]}));});
      $status.val(filters[col]||'');
