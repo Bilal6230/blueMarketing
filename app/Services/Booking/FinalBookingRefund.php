@@ -1,0 +1,142 @@
+<?php
+namespace App\Services\Booking;
+
+use App\Models\Booking;
+use App\Models\BookingEditAudit;
+use App\Models\ProjectHeadSubhead;
+use App\Services\Finance\OriginalCustomerWorkflow;
+use Illuminate\Support\Facades\DB;
+
+final class FinalBookingRefund
+{
+    public function state(Booking $booking): array
+    {
+        abort_unless($booking->lifecycle_status==='approved' && (int)$booking->cancel_status===1,409,'Only cancelled final bookings may be refunded.');
+        $project=(int)$booking->project_id;
+        $audit=BookingEditAudit::where('project_id',$project)->where('booking_id',$booking->id)->where('operation','final_cancellation')->get();
+        abort_unless($audit->count()===1,409,'Cancellation accounting evidence missing or ambiguous.');
+        $v=$audit->first()->new_values;
+        $summary=CancellationAmounts::calculate($v['sale'],$v['paid'],$v['effect'],$v['adjustment']);
+        $payable=$summary['refund_payable'];
+        abort_unless($payable===OriginalCustomerWorkflow::money($booking->cancel_net_amount)
+            && $payable===$v['refund_payable'],409,'Cancellation payable changed.');
+        $accountId=(int)$v['customer_account_id'];
+        $account=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)->whereKey($accountId)
+            ->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)->first();
+        $journal=DB::table('journal_vouchers')->where('project_id',$project)->where('id',$v['journal_id'])
+            ->where('type','SV')->where('reference','like','CANCEL-'.$booking->id.'-%')->whereNull('deleted_at')->first();
+        abort_unless($account && $journal,409,'Cancellation account or journal missing.');
+        $credit=$v['effect']==='charge_customer'?bcsub($v['sale'],$v['adjustment'],2):bcadd($v['sale'],$v['adjustment'],2);
+        $legs=DB::table('ledgers')->where('type','SV')->where('type_id',$journal->id)->where('is_active',1)->get();
+        $customer=$legs->where('project_head_subheads_id',$accountId)->values();
+        abort_unless($customer->count()===1 && (int)$customer->first()->customer_ledger_id===(int)$v['customer_credit_source_id']
+            && OriginalCustomerWorkflow::money($customer->first()->amount_in)===$credit
+            && OriginalCustomerWorkflow::money($customer->first()->amount_out)==='0.00'
+            && bccomp((string)$legs->sum('amount_in'),(string)$legs->sum('amount_out'),2)===0,409,'Cancellation reversal does not reconcile.');
+        $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
+        abort_unless($paid['paid_to_date']===$summary['paid'] && count($paid['excluded_pending_ids'])===0,409,'Original received payments changed.');
+        $remaining=$payable;
+        $rows=BookingEditAudit::where('project_id',$project)->where('booking_id',$booking->id)->where('operation','final_refund')->orderBy('id')->get();
+        foreach($rows as $row){
+            $r=$row->new_values;
+            $source=DB::table('customer_ledger')->where('project_id',$project)->where('id',$r['source_id'])->where('transaction_type','DR')->where('is_active',1)->first();
+            $batch=DB::table('finance_posting_batches')->where('project_id',$project)->where('id',$r['batch_id'])->where('request_key',$r['posting_key'])->first();
+            $amount=OriginalCustomerWorkflow::money($r['amount']);
+            abort_unless($source && $batch && $source->reference===$r['reference'] && OriginalCustomerWorkflow::money($source->amount_out)===$amount
+                && OriginalCustomerWorkflow::money($source->amount_in)==='0.00'
+                && DB::table('finance_posting_cash_sources')->where('posting_batch_id',$batch->id)->where('customer_ledger_id',$source->id)->exists()
+                && !DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists(),409,'Refund source changed.');
+            $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->where('is_active',1)->get();
+            abort_unless($lines->count()===2 && $lines->contains(fn($l)=>(int)$l->project_head_subhead_id===$accountId && OriginalCustomerWorkflow::money($l->debit)===$amount && OriginalCustomerWorkflow::money($l->credit)==='0.00')
+                && $lines->contains(fn($l)=>(int)$l->project_head_subhead_id===(int)$r['cash_id'] && OriginalCustomerWorkflow::money($l->credit)===$amount && OriginalCustomerWorkflow::money($l->debit)==='0.00'),409,'Refund accounting changed.');
+            if($r['method']!=='cash'){
+                $claim=DB::table('finance_bank_voucher_allocations')->where('project_id',$project)->where('voucher_type','DR')->where('voucher_id',$source->id)->first();
+                abort_unless($claim && $claim->source_method===$r['method'] && (int)$claim->source_id===(int)$r['instrument_id']
+                    && OriginalCustomerWorkflow::money($claim->amount)===$amount && (int)$source->passing_status===1
+                    && !DB::table('finance_bank_voucher_allocation_releases')->where('allocation_id',$claim->id)->exists()
+                    && DB::table('finance_bank_settlement_events')->where('project_id',$project)->where('customer_ledger_id',$source->id)->where('posting_batch_id',$batch->id)->where('to_status',1)->exists(),409,'Refund bank allocation changed.');
+            }
+            $remaining=bcsub($remaining,$amount,2);
+            abort_if(bccomp($remaining,'0',2)<0,409,'Refund history exceeds payable.');
+        }
+        return ['payable'=>$payable,'remaining'=>$remaining,'refunded'=>bcsub($payable,$remaining,2),'account_id'=>$accountId];
+    }
+
+    public function refund(Booking $booking,array $data,int $actor): array
+    {
+        if(DB::transactionLevel()<1)throw new \LogicException('Refund requires locked transaction.');
+        $state=$this->state($booking);
+        $accountId=$state['account_id'];
+        $amount=OriginalCustomerWorkflow::money($data['amount']);
+        $method=$data['method']??'cash';
+        $instrumentId=(int)($data['instrument_id']??0);
+        abort_unless(in_array($method,['cash','online','cheque'],true) && ($method==='cash'?$instrumentId===0:$instrumentId>0),422,'Select a valid payment source.');
+        abort_if($data['date']<substr((string)$booking->cancel_posted_at,0,10),422,'Refund date cannot precede cancellation.');
+        $key='final-refund-'.hash('sha256',$booking->project_id.':'.$booking->id.':'.$data['request_key']);
+        $previous=BookingEditAudit::where('project_id',$booking->project_id)->where('booking_id',$booking->id)->where('request_key',$key)->first();
+        if($previous){
+            $v=$previous->new_values;
+            abort_unless($previous->operation==='final_refund' && $v['amount']===$amount && $v['method']===$method && (int)$v['instrument_id']===$instrumentId && $v['date']===$data['date'] && $previous->reason===$data['reason'],409,'Refund request changed.');
+            return $state+['source_id'=>$v['source_id'],'replayed'=>true];
+        }
+        abort_if($amount==='0.00'||bccomp($amount,$state['remaining'],2)>0,422,'Refund exceeds remaining payable.');
+        $receipt=false;$operation='final_refund';
+        $project=(int)$booking->project_id;
+        $series=$receipt?'CR':'DR';
+        $instrument=null;$bank=null;
+        if($method!=='cash'){
+            $instrument=app(\App\Services\Finance\VerifiedBankInstrument::class)->inspectLocked($project,$series,$method,$instrumentId,$amount);
+            abort_unless($instrument['passing_date']<=$data['date'],422,'Voucher date cannot precede verified clearance.');
+            $banks=DB::table('project_bank_accounts')->where('project_id',$project)->where('account_mapping_id',$instrument['account_mapping_id'])
+                ->where('is_active',1)->lockForUpdate()->get();
+            abort_unless($banks->count()===1,409,'Verified instrument requires one active project bank account.');
+            $bank=$banks->first();
+            $cashId=(int)$instrument['account_mapping_id'];
+        } else {
+        $cash=ProjectHeadSubhead::availableForPosting()->where('project_id',$booking->project_id)
+            ->whereNull('customer_id')->whereNull('plot_id')
+            ->whereHas('headAccounting',fn($q)=>$q->where('name','Cash & Bank'))
+            ->whereHas('subheadAccounting',fn($q)=>$q->where('name','Cash In Hand'))->lockForUpdate()->get();
+        abort_unless($cash->count()===1,409,'Configure one active Cash In Hand account.');
+        $cashId=(int)$cash->first()->id;
+        }
+        $liability=$accountId;
+        abort_if($cashId===$liability,409,'Bank and liability accounts must differ.');
+        $reference='DA-'.substr(hash('sha256',$key),0,24);
+        $legs=[
+            ['account_id'=>$cashId,'debit'=>$receipt?$amount:'0.00','credit'=>$receipt?'0.00':$amount],
+            ['account_id'=>$liability,'debit'=>$receipt?'0.00':$amount,'credit'=>$receipt?$amount:'0.00'],
+        ];
+        $metadata=$instrument?[
+            'payment_type'=>$method==='online'?2:3,'t_number'=>$instrument['reference'],
+            'bank_id'=>(int)$bank->id,'passing_date'=>$instrument['passing_date'],
+            'cheque_purpose'=>$method==='cheque'?'Booking advance '.$operation:null,
+        ]:['payment_type'=>1];
+        $result=app(OriginalCustomerWorkflow::class)->create($project,$series,$key,$metadata+[
+
+            'date'=>$data['date'],'amount'=>$amount,'reference'=>$reference,'description'=>$booking->final_booking_number.' '.$operation.' '.$data['reason'],
+            'request_context'=>['booking_id'=>$booking->id,'operation'=>$operation,'method'=>$method,'instrument_id'=>$instrumentId],
+        ],$legs,$actor);
+        abort_if($result['replayed'],409,'Advance source requires reconciliation.');
+        $postingKey=$key;
+        if($instrument){
+            // The management instrument has already cleared. Record its exact
+            // allocation and use the existing bank settlement writer atomically.
+            app(\App\Services\Finance\PassedBankVoucherClaim::class)->claim($project,$method,$instrumentId,$series,
+                (int)$result['source_id'],$actor,(float)$amount,(int)$bank->id);
+            $postingKey='draft-bank-'.hash('sha256',$key);
+            $cleared=app(\App\Services\Finance\OriginalBankWorkflow::class)->settle($project,(int)$result['source_id'],
+                1,$postingKey,$instrument['passing_date'],'Verified booking advance '.$booking->final_booking_number,
+                $legs,$actor,(int)$bank->id);
+            $result['posting_batch_id']=$cleared['posting_batch_id'];
+        }
+        abort_unless($result['posting_batch_id'],409,'Advance posting missing.');
+        $remaining=bcsub($state['remaining'],$amount,2);
+        BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>'final_refund',
+            'reason'=>$data['reason'],'request_key'=>$key,'old_values'=>$state,
+            'new_values'=>['remaining'=>$remaining,'amount'=>$amount,'source_id'=>$result['source_id'],'batch_id'=>$result['posting_batch_id'],
+                'cash_id'=>$cashId,'posting_key'=>$postingKey,'reference'=>$reference,'method'=>$method,'instrument_id'=>$instrumentId,'date'=>$data['date']],
+            'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
+        return ['payable'=>$state['payable'],'remaining'=>$remaining,'refunded'=>bcsub($state['payable'],$remaining,2),'source_id'=>$result['source_id'],'replayed'=>false];
+    }
+}

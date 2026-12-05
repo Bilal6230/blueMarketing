@@ -27,6 +27,7 @@ final class BankVoucherAllocationRelease
         return DB::transaction(function()use($projectId,$voucherId,$actorId,$reason,$cancelPendingForSourceCorrection): array {
             DB::table('projects')->where('id',$projectId)->lockForUpdate()->first()
                 ?: throw new \DomainException('Project not found.');
+            \App\Services\Booking\DraftAdvanceProtection::source($projectId,$voucherId);
             $identity=DB::table('project_voucher_display_numbers')
                 ->where('project_id',$projectId)->where('source_kind','customer_ledger')
                 ->where('source_id',$voucherId)->whereIn('series',['CR','DR','BOR','BOP','PPR'])

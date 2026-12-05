@@ -679,6 +679,24 @@ class BookingController extends Controller
 
     }
 
+    public function finalRefund(Request $request,int $id)
+    {
+        abort_unless(config('booking.lifecycle_enabled',false),404);
+        abort_unless($request->user()->can('read booking') && $request->user()->can('finance dr create') && $request->user()->can('approve booking draft'),403);
+        $data=$request->validate(['amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
+            'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid',
+            'method'=>'required|in:cash,online,cheque','instrument_id'=>'nullable|required_if:method,online,cheque|integer|min:1']);
+        try{
+            $result=DB::transaction(function()use($id,$data,$request){
+                $project=(int)getSelectedTown();
+                DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+                $booking=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($id);
+                return app(\App\Services\Booking\FinalBookingRefund::class)->refund($booking,$data,(int)$request->user()->id);
+            },3);
+        }catch(\DomainException $e){return response()->json(['success'=>false,'message'=>$e->getMessage()],422);}
+        return response()->json(['success'=>true,'message'=>'Refund posted.']+$result);
+    }
+
     public function draftDirectory()
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
@@ -690,7 +708,8 @@ class BookingController extends Controller
         $employeeOptions=DB::table('users')->where('project_id',$project)->whereNull('deleted_at')->orderBy('name')->get(['id','name']);
         $draftDealers=DB::table('booking_dealer_agreements')->whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
         $draftSchedules=\App\Models\BookingDetail::whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
-        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules'));
+        $refundBookings=Booking::lifecycleQuery()->where('project_id',$project)->where('lifecycle_status','approved')->where('cancel_status',1)->orderByDesc('id')->get();
+        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings'));
     }
 
     public function draftTransition(Request $request, int $id)

@@ -111,7 +111,28 @@
 @endforeach
 </td></tr>
 @empty <tr><td colspan="6">No drafts found.</td></tr> @endforelse
-</tbody></table></div></div></div>
+</tbody></table>
+@can('approve booking draft')
+@can('finance dr create')
+<h5>Cancelled final bookings — Refunds</h5>
+@foreach($refundBookings as $refund)
+<div class="border p-2 mb-2">
+<strong>{{ $refund->final_booking_number }}</strong> — Original refund payable: {{ $refund->cancel_net_amount }}
+<form method="POST" action="{{ route('booking.final.refund',$refund->id) }}">
+@csrf
+<input type="hidden" name="kind" value="refund">
+<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
+<select name="method" class="form-control form-control-sm draft-method"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select>
+<select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden><option value="">Select verified source</option></select>
+<input name="amount" type="number" min="0.01" step="0.01" required placeholder="Refund amount" class="form-control form-control-sm">
+<input name="date" type="date" value="{{ now()->toDateString() }}" required class="form-control form-control-sm">
+<input name="reason" maxlength="300" required placeholder="Refund reason" class="form-control form-control-sm">
+<button type="submit" class="btn btn-sm btn-outline-primary">Post refund</button>
+</form></div>
+@endforeach
+@endcan
+@endcan
+</div></div></div>
 @endsection
 
 @section('js')
