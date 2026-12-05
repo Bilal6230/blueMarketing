@@ -273,7 +273,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                     <td>
                                                         <div class="btn-group">
                                                             @can('read booking')
-                                                            <button type="button" class="btn btn-xs btn-outline-primary bm-booking-history" title="Booking History" data-blue-action-label="Booking History" data-toggle="modal" data-target="#bmBookingHistoryModal" data-history="{{ json_encode(['Booking ID'=>$i->id,'Booking number'=>$i->final_booking_number ?? $i->id,'Plot'=>$i->plot?->name,'Booking date'=>Setting::getShortDate($i->booking_date),'Customer'=>trim(($i->customer?->first_name??'').' '.($i->customer?->last_name??'')),'Sale amount'=>Setting::formatAmount($i->total_price),'Booking status'=>$bookingStatus,'Current plot status'=>$plotStatus,'Cancellation date'=>$i->cancel_posted_at,'Cancellation effect'=>$cancelled?str_replace('_',' ',(string)$i->cancel_effect):null,'Adjustment'=>$cancelled?Setting::formatAmount($i->cancel_adjustment_amount??0):null,'Recorded cancellation amount'=>$cancelled?Setting::formatAmount($i->cancel_net_amount??0):null,'Reason'=>$cancelled?$i->reason:null,'File transfer recorded'=>$transferredBookings->has('TRANSFER-'.$i->id)?'Yes':'No']) }}"><i class="fas fa-history"></i></button>
+                                                            <button type="button" class="btn btn-xs btn-outline-primary bm-booking-history" title="Booking History" data-blue-action-label="Booking History" data-toggle="modal" data-target="#bmBookingHistoryModal" @can('view booking report') data-report-url="{{ route('booking.history',$i->id) }}" @endcan data-history="{{ json_encode(['Booking ID'=>$i->id,'Booking number'=>$i->final_booking_number ?? $i->id,'Plot'=>$i->plot?->name,'Booking date'=>Setting::getShortDate($i->booking_date),'Customer'=>trim(($i->customer?->first_name??'').' '.($i->customer?->last_name??'')),'Sale amount'=>Setting::formatAmount($i->total_price),'Booking status'=>$bookingStatus,'Current plot status'=>$plotStatus,'Cancellation date'=>$i->cancel_posted_at,'Cancellation effect'=>$cancelled?str_replace('_',' ',(string)$i->cancel_effect):null,'Adjustment'=>$cancelled?Setting::formatAmount($i->cancel_adjustment_amount??0):null,'Recorded cancellation amount'=>$cancelled?Setting::formatAmount($i->cancel_net_amount??0):null,'Reason'=>$cancelled?$i->reason:null,'File transfer recorded'=>$transferredBookings->has('TRANSFER-'.$i->id)?'Yes':'No']) }}"><i class="fas fa-history"></i></button>
                                                             @endcan
                                                             @if(!$cancelled)
                                                             @can('update booking')
@@ -340,7 +340,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
     <div class="modal fade" id="bmBookingHistoryModal" tabindex="-1" role="dialog" aria-labelledby="bmBookingHistoryTitle">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
             <div class="modal-header"><h5 class="modal-title" id="bmBookingHistoryTitle">Booking History</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-            <div class="modal-body"><p class="text-muted small">Read-only recorded booking details. Current plot availability may differ from the historical booking.</p><div class="row" id="bmBookingHistoryFields"></div></div>
+            <div class="modal-body"><p class="text-muted small">Read-only recorded booking details. Current plot availability may differ from the historical booking.</p><div class="row" id="bmBookingHistoryFields"></div><div id="bmBookingFinancialHistory" hidden><hr><h6>Financial summary</h6><div class="row" id="bmHistorySummary"></div><p id="bmHistoryWarning" class="text-warning small" role="status"></p><h6>Transaction and activity history</h6><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Date</th><th>Activity</th><th>Reference</th><th>Amount</th><th>Remarks</th></tr></thead><tbody id="bmHistoryEvents"></tbody></table></div></div></div>
             <div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div>
         </div></div>
     </div>
@@ -736,12 +736,35 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             refreshBookingRows();
         });
         // Match Users directory: one floating + action button per row.
+        let historyRequest=null;
         $(document).on('click','.bm-booking-history',function(){
+            if(historyRequest)historyRequest.abort();
             const data=JSON.parse($(this).attr('data-history')||'{}'),$fields=$('#bmBookingHistoryFields').empty();
             $.each(data,function(label,value){
                 if(value===null||value==='')return;
                 $('<div>',{class:label==='Reason'?'col-12 mb-3':'col-12 col-sm-6 col-lg-3 mb-3'})
                     .append($('<small>',{class:'text-muted d-block',text:label}),$('<strong>',{class:'bm-history-value',text:String(value)})).appendTo($fields);
+            });
+            const url=$(this).attr('data-report-url'),$panel=$('#bmBookingFinancialHistory'),$summary=$('#bmHistorySummary').empty(),$events=$('#bmHistoryEvents').empty(),$warning=$('#bmHistoryWarning');
+            $panel.prop('hidden',!url);$warning.text('');
+            if(!url)return;
+            $warning.text('Loading financial history...');
+            const money=value=>value===null||value===undefined?'Unavailable':Number(value).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2});
+            const req=$.getJSON(url);historyRequest=req;
+            req.done(function(report){
+                if(historyRequest!==req)return;
+                const labels={sale:'Recorded sale',paid:'Counted receipts',outstanding:'Outstanding',payable:'Refund payable',refunded:'Refunded',remaining:'Remaining refund'};
+                $.each(labels,function(key,label){
+                    $('<div>',{class:'col-12 col-sm-6 col-lg-3 mb-2'}).append($('<div>',{class:'border rounded p-2'}).append($('<small>',{class:'text-muted d-block',text:label}),$('<strong>',{text:money(report.summary[key])}))).appendTo($summary);
+                });
+                $warning.text(report.summary.warning||'');
+                $.each(report.events,function(i,event){
+                    const $tr=$('<tr>');
+                    $.each([event.date,event.type,event.reference,event.amount==null?'—':money(event.amount),event.note],function(j,v){$tr.append($('<td>',{text:v||'—'}));});
+                    $events.append($tr);
+                });
+            }).fail(function(xhr,status){
+                if(status!=='abort'&&historyRequest===req)$warning.text('Unable to load financial history. Reopen the modal to retry.');
             });
         });
         function enhanceBookingActions(){
