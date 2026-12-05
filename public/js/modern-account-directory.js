@@ -334,6 +334,8 @@ $(function(){
    }
  }
  $(document).on('bm:account-refresh',function(event,preservePage){reloadRows(preservePage===true);});
+ // Preserve permission-gated draft actions before the export mount replaces its placeholder.
+ var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
    card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':'Accountants List',
    getRows:function(){
@@ -342,6 +344,9 @@ $(function(){
      });
    }
  });
+ if($draftToolbar.length){
+   $draftToolbar.appendTo($card.find('.bm-modern-export-toolbar').first());
+ }
  if(kind==='user'){
    var $userActions=$root.find('.bm-user-card-actions .card-title');
    var $exportBar=$card.find('.bm-modern-export-toolbar');
