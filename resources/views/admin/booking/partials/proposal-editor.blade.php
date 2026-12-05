@@ -2,7 +2,7 @@
 @php($p=$s['pricing']??[])
 @php($d=$s['discount']??[])
 @php($plan=$s['payment_schedule']??[])
-<form class="bm-proposal-form" action="{{ $proposal?route('booking.proposals.update',$proposal->id):route('booking.proposals.store') }}" method="POST">
+<form novalidate class="bm-proposal-form" action="{{ $proposal?route('booking.proposals.update',$proposal->id):route('booking.proposals.store') }}" method="POST">
 @csrf
 @if($proposal)
 @method('PUT')
