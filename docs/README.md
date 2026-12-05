@@ -2838,3 +2838,7 @@ Owner verified M05 at 3a176988: 94 tests/474 assertions and clean eight-project 
 
 
 M06 verification follow-up: owner run at cbfa37e1 passed lint, route inspection, Blade cache, seven other targeted suites (97 tests) and eight-project posting audit. Six amendment cases failed because the isolated SQLite fixture lacked the projects table required by the new transaction lock. Added test-only projects schema and seeded project 10; production locks and existing assertions unchanged. Amendment rerun pending.
+
+
+### B1-M07 — combined backend acceptance (first test batch)
+Owner verified M06 fixture repair at 9b04dbc7: amendment 7/144, stale-write 13/77 and eight-project audit clean. Added HTTP negative coverage for all legacy booking reads (missing credentials, foreign project, missing permission, expired/revoked/inactive token and mismatched identity), draft hold collision/foreign project/stale approval tests, and reservation audit release rollback. Fixed inactive form-token user handling and legacy recovery schema fallback. Nine new test cases, runtime pending. These SQLite sequential tests do not demonstrate simultaneous MySQL locks or actual financial posting; real cash/bank advance-to-sale-to-refund and resale/cancellation acceptance still required. No schema changes; lifecycle remains disabled.
