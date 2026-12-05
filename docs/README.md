@@ -2895,3 +2895,6 @@ M06 browser follow-up: owner verified A-15 approval after non-null audit snapsho
 
 
 M06 status follow-up: specific cancellation types (payment not received, plot purchase, resale) and file transfer evidence from project-scoped TRANSFER journals now drive booking status labels. Cancellation takes precedence over transfer; current plot availability remains separate. Corrected holdPlots hasOne check. Added BookingDirectoryStatusTest. No database changes; archived/draft records remain outside finalized sale directory and transfer labels indicate recorded transfer, not independent financial reconciliation. Runtime/browser retest pending.
+
+
+M06 directory presentation follow-up: compact two-line cancellation badges, 11px font and 128px maximum width; restored Action (+) with permission-gated read-only Booking History modal for active and cancelled rows. Modal displays recorded booking/cancellation details and transfer indicator, not a complete transaction timeline or independently reconciled refund statement. Existing cancelled mutation restrictions retained. Commit aa429262; browser/Blade verification pending. No schema or accounting changes.
