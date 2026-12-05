@@ -48,7 +48,7 @@ final class VerifiedBankInstrument
      *   amount:string,remaining_amount:string}
      */
     public function inspectLocked(int $projectId, string $series, string $method,
-        int $sourceId, string $requestedAmount): array
+        int $sourceId, string $requestedAmount, ?int $draftBookingId = null): array
     {
         $direction = self::direction($series);
         if ($projectId < 1 || $sourceId < 1 || !in_array($method, ['online','cheque'], true)) {
@@ -81,6 +81,7 @@ final class VerifiedBankInstrument
         if (!$source) {
             throw new \DomainException('Bank source does not belong to the selected project.');
         }
+        \App\Services\Booking\PendingDraftInstrument::assertAvailable($projectId,$method,$sourceId,$draftBookingId);
         if (Schema::hasTable('finance_bank_correction_requests')
             && DB::table('finance_bank_correction_requests')
                 ->where('project_id',$projectId)->where('source_method',$method)
