@@ -19,12 +19,12 @@
 #proposal-editor-modal .tab-content{flex:1 1 0;min-height:0;overflow:auto;padding:18px 20px}
 #proposal-editor-modal .proposal-form-footer{flex:0 0 auto;padding:12px 20px;border-top:1px solid #dce6f1;background:#fff}
 #proposal-editor-modal .form-control{height:38px;min-width:0;font-size:14px;border:1px solid #b8cbe0;border-radius:6px}
-#proposal-editor-modal .ts-wrapper{width:100%;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;height:auto!important}
-#proposal-editor-modal .ts-wrapper .ts-control{min-height:38px;border:1px solid #b8cbe0;border-radius:6px;padding:8px 12px;font-size:14px}
+#proposal-editor-modal .ts-wrapper{position:relative;width:100%;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;height:auto!important}
+#proposal-editor-modal .ts-wrapper .ts-control{height:38px;min-height:38px;flex-wrap:nowrap;align-items:center;border:1px solid #b8cbe0;border-radius:6px;padding:6px 12px;font-size:14px}
 #proposal-editor-modal .ts-wrapper .ts-control input{border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important;height:auto!important;background:transparent!important}
 #proposal-editor-modal .ts-wrapper.focus .ts-control{border-color:#80bdff;box-shadow:0 0 0 .15rem rgba(0,123,255,.15)}
 #proposal-editor-modal select.tomselected{position:absolute!important;clip:rect(0,0,0,0)!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;overflow:hidden!important}
-#proposal-editor-modal .ts-dropdown{z-index:1065;font-size:14px;border:1px solid #b8cbe0;border-radius:6px;box-shadow:0 8px 20px #173a7520}
+#proposal-editor-modal .ts-dropdown{position:absolute;top:100%;left:0;width:100%;z-index:1065;font-size:14px;border:1px solid #b8cbe0;border-radius:6px;box-shadow:0 8px 20px #173a7520}
 #proposal-editor-modal .ts-dropdown .option{padding:8px 12px}
 #proposal-editor-modal .ts-dropdown-content{max-height:220px}
 #proposal-editor-modal .proposal-skeleton{padding:18px 20px;display:flex;flex-direction:column;gap:20px;height:100%}
@@ -100,5 +100,5 @@ $(function(){
 });
 </script>
 <script src="{{ asset('js/modern-account-directory.js') }}"></script>
-<script src="{{ asset('js/booking-proposal-editor.js') }}?v=2"></script>
+<script src="{{ asset('js/booking-proposal-editor.js') }}?v=3"></script>
 @endsection
