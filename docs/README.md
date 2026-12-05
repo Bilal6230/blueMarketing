@@ -2877,3 +2877,7 @@ Dedicated Review / Decision modal added to Draft Bookings & Approval directory, 
 
 
 B2-M03 owner verification at 38b0dc88: 29 tests/195 assertions, PHP lint, Blade cache and eight-project audit PASS. Browser feedback: draft view/edit modal fields too vertically stacked. Compacted pricing, schedule and dealer row fields into responsive three-column groups; compacted advance and final refund forms, preserved dynamic instrument visibility, widened queue modals and aligned correction reason/save controls. Commits efbd8756, 4dfd2a3c, 662fbfc5, 23a1106b. Presentation only; browser retest pending, no schema or posting changes.
+
+
+### B2-M04 — advance payment interface
+Owner accepted compact four-column layout at 305460a0. Dedicated Advance Payments modal replaces embedded receipt/refund forms, shows planned vs reconciled advance and transaction audit history, uses existing CR/DR permissions and posting endpoint, displays available amount and bank clearance metadata, retains request UUID and AJAX refresh. Shared verified picker excludes instruments reserved by other drafts and allows owning editable draft receipt selection only; reserved amount must be fully consumed as already required by backend. UI contract test added. No schema changes. PHP/Blade, runtime regression and browser tests pending; pending instrument link/release management remains M05. M03 full approval browser workflow not separately confirmed.
