@@ -1,11 +1,54 @@
 @extends('admin.layouts.master')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
+<style>
+.bm-draft-directory .bm-account-table thead th{position:sticky;top:0;z-index:2}
+.bm-draft-directory .bm-draft-toolbar{margin-left:auto;display:flex;gap:8px;align-items:center}
+.bm-draft-directory .modal-dialog{max-width:1140px;width:calc(100% - 32px)}
+.bm-draft-directory .modal-body{max-height:70vh;overflow:auto}
+.bm-draft-directory .draft-edit-section{padding:12px;border:1px solid #becfe0;margin:8px 0}
+.bm-draft-directory .modal-body form{margin-bottom:12px;padding:12px;border:1px solid #dce6f1;border-radius:6px}
+</style>
+@endpush
 @section('content')
-<div class="card"><div class="card-body">
-<h4>Draft Booking &amp; Approval Queue</h4>
-<a href="{{ route('booking.plot.sale') }}" class="btn btn-primary mb-3">New Draft</a>
-<div id="draft-queue" class="table-responsive"><table class="table table-striped"><thead><tr><th>Draft</th><th>Customer</th><th>Plot</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-@forelse($drafts as $draft)
-<tr><td>{{ $draft->draft_number }}</td><td>{{ $draft->customer?->first_name }} {{ $draft->customer?->last_name }}</td><td>{{ $draft->plot?->name }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td>
+<div class="content-wrapper bm-modern-accounts bm-user-directory bm-draft-directory" data-account-kind="booking-draft">
+<div class="content-header"><div class="container-fluid"><div class="row"><div class="col-sm-8"><h1 class="m-0">Draft Booking &amp; Approval Queue</h1></div></div></div></div>
+<section class="content"><div class="container-fluid"><div class="row"><div class="col-12">
+<div class="card bm-account-card">
+<div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table export toolbar loading">
+@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)
+<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>
+@endforeach
+<div class="bm-draft-toolbar">
+@can('create booking')
+<a href="{{ route('booking.plot.sale') }}" class="btn btn-success btn-sm"><i class="fas fa-plus"></i> New Draft</a>
+@endcan
+@can('approve booking draft')
+@can('finance dr create')
+<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#draft-refunds-modal">Cancelled booking refunds</button>
+@endcan
+@endcan
+</div>
+</div>
+<div class="card-body table-responsive bm-account-table-wrap">
+<table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
+<thead><tr><th>#</th><th>Draft</th><th>Customer</th><th>Plot</th><th>Booking Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+<tbody>
+@for($i=0;$i<6;$i++)
+<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<8;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>
+@endfor
+@foreach($drafts as $draft)
+<tr><td>{{ $loop->iteration }}</td><td>{{ $draft->draft_number }}</td><td>{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}</td><td>{{ $draft->plot?->name }}</td><td>{{ substr((string)$draft->booking_date,0,10) }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary" data-blue-action-label="View draft" data-blue-action-type="view" data-toggle="modal" data-target="#draft-modal-{{ $draft->id }}"><i class="fas fa-eye"></i></button></td></tr>
+@endforeach
+</tbody></table></div>
+<div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
+</div></div></div></div></section>
+<div id="draft-queue-modals">
+@foreach($drafts as $draft)
+<div class="modal fade" id="draft-modal-{{ $draft->id }}" tabindex="-1" role="dialog" aria-label="Draft booking actions"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">{{ $draft->draft_number }} — {{ ucfirst($draft->lifecycle_status) }}</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+<div class="modal-body"><p><strong>Sale amount:</strong> {{ $draft->total_price }}</p>
 @if(in_array($draft->lifecycle_status,['draft','returned'],true) && auth()->user()->can('update booking'))
 <details class="mb-2"><summary>Edit draft</summary>
 <form method="POST" action="{{ route('booking.drafts.update',$draft->id) }}" class="mb-2">
@@ -109,9 +152,10 @@
 <button type="submit" class="btn btn-sm btn-outline-primary">{{ ucfirst($action) }}</button>
 </form>
 @endforeach
-</td></tr>
-@empty <tr><td colspan="6">No drafts found.</td></tr> @endforelse
-</tbody></table>
+</div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div>
+</div></div></div>
+@endforeach
+<div class="modal fade" id="draft-refunds-modal" tabindex="-1" role="dialog" aria-label="Cancelled booking refunds"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Cancelled final bookings</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body">
 @can('approve booking draft')
 @can('finance dr create')
 <h5>Cancelled final bookings — Refunds</h5>
@@ -132,26 +176,28 @@
 @endforeach
 @endcan
 @endcan
-</div></div></div>
+
+</div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div></div></div></div>
+</div></div>
 @endsection
 
 @section('js')
 <script>
 $(function(){
-    $(document).on('change','#draft-queue .draft-section-toggle',function(){
+    $(document).on('change','#draft-queue-modals .draft-section-toggle',function(){
         $(this).closest('label').next('fieldset').prop('disabled',!this.checked);
     });
-    $(document).on('click','#draft-queue .draft-add-row',function(){
+    $(document).on('click','#draft-queue-modals .draft-add-row',function(){
         var $parent=$(this).parent(),$rows=$parent.children('.draft-repeat'),index=Number($rows.attr('data-next'));
         $rows.append($parent.children('template').html().replace(/__INDEX__/g,String(index)));
         $rows.attr('data-next',index+1);
     });
-    $(document).on('click','#draft-queue .draft-remove-row',function(){$(this).closest('.draft-editor-row').remove();});
-    $(document).on('change','#draft-queue .draft-method',function(){
+    $(document).on('click','#draft-queue-modals .draft-remove-row',function(){$(this).closest('.draft-editor-row').remove();});
+    $(document).on('change','#draft-queue-modals .draft-method',function(){
         var $form=$(this).closest('form'),method=$(this).val(),$source=$form.find('.draft-instrument');
         var old=$source.data('request');if(old)old.abort();
         $source.empty().append($('<option>',{value:'',text:'Select verified source'})).prop('disabled',true).prop('required',false).prop('hidden',method==='cash');
-        if(method==='cash')return;
+        if(method==='cash'){$form.find('[type=submit]').prop('disabled',false);return;}
         var direction=$form.find('[name=kind]').val()==='receipt'?'receipt':'payment';
         var $button=$form.find('[type=submit]').prop('disabled',true);
         var request=$.ajax({url:@json(route('finance.voucher.passed_sources')),dataType:'json',data:{method:method,direction:direction,voucher_series:direction==='receipt'?'CR':'DR'}});
@@ -165,7 +211,7 @@ $(function(){
         }).fail(function(xhr,status){if(status!=='abort')$source.append($('<option>',{value:'',text:'Unable to load verified sources'}));})
         .always(function(){if($source.data('request')===request)$button.prop('disabled',false);});
     });
-    $(document).on('submit','#draft-queue form',function(e){
+    $(document).on('submit','#draft-queue-modals form',function(e){
         e.preventDefault();
         var $form=$(this),$button=$form.find('[type=submit]');
         if($button.prop('disabled'))return;
@@ -173,15 +219,14 @@ $(function(){
         $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
         .done(function(result){
             if(window.toastr)toastr.success(result.message);
-            $.ajax({url:@json(route('booking.drafts')),dataType:'html'}).done(function(html){
-                var $queue=$('<div>').append($.parseHTML(html)).find('#draft-queue');
-                if($queue.length)$('#draft-queue').replaceWith($queue);
-                else if(window.toastr)toastr.error('Unable to refresh queue.');
-            }).fail(function(){if(window.toastr)toastr.error('Saved, but queue refresh failed.');});
-        }).fail(function(xhr){var message=(xhr.responseJSON||{}).message||'Action failed.';
+            $form.closest('.modal').modal('hide');
+            $(document).trigger('bm:account-refresh',[true]);
+        }).fail(function(xhr){var payload=xhr.responseJSON||{},message=payload.message||'Action failed.';
+            $.each(payload.errors||{},function(key,messages){message+=' '+messages.join(' ');});
             $form.find('.draft-error').remove();$form.prepend($('<div>',{'class':'draft-error text-danger',text:message}));
         }).always(function(){$button.prop('disabled',false);});
     });
 });
 </script>
+<script src="{{ asset('js/modern-account-directory.js') }}"></script>
 @endsection
