@@ -2,6 +2,28 @@
 'use strict';
 $(function(){
  var $modal=$('#proposal-editor-modal'),$body=$modal.find('.modal-body'),pending=null;
+ function destroyPickers(){
+   $body.find('select.proposal-search').each(function(){if(this.tomselect)this.tomselect.destroy();});
+ }
+ function skeleton(){
+   var $shell=$('<div>',{'class':'proposal-skeleton',role:'status','aria-label':'Loading proposal editor'});
+   function line(width,field){return $('<span>',{'class':'proposal-skeleton-line'+(field?' proposal-skeleton-field':'')}).css('width',width);}
+   $shell.append(line('100%',true),line('48%',false));
+   var $row=$('<div>',{'class':'row'});
+   for(var i=0;i<3;i++)$row.append($('<div>',{'class':'col-md-4 mb-3'}).append(line('40%',false).addClass('mb-2'),line('100%',true)));
+   $shell.append($row,line('65%',false),$('<div>',{'class':'proposal-skeleton-footer'}).append(line('80px',true),line('120px',true)));
+   $body.empty().append($shell).attr('aria-busy','true');
+ }
+ function initPickers($f){
+   if(typeof window.TomSelect!=='function'){
+     $f.find('.proposal-errors').text('Search controls could not load. Refresh the page to retry.');
+     return;
+   }
+   $f.find('select.proposal-search').each(function(){
+     if(this.tomselect)return;
+     new window.TomSelect(this,{create:false,maxItems:1,maxOptions:100,allowEmptyOption:false,dropdownParent:'#proposal-editor-modal',placeholder:$(this).find('option[value=""]').text()||undefined});
+   });
+ }
  function val($f,name){return $f.find('[name="'+name+'"]').val();}
  function cents(v){return Math.round((Number(v)||0)*100);}
  function total($f){
@@ -45,15 +67,16 @@ $(function(){
  }
  $(document).on('click','.bm-proposal-edit',function(){
    if(pending)pending.abort();
-   $body.text('Loading proposal editor...');$modal.modal('show');
-   pending=$.ajax({url:$(this).attr('data-url'),dataType:'html'}).done(function(html){
-     $body.html(html);var $f=$body.find('form');
-     if($.fn.select2)$f.find('.proposal-search').select2({dropdownParent:$modal,width:'100%'});
+   destroyPickers();skeleton();$modal.find('.modal-title').text($(this).attr('data-blue-action-type')==='edit'?'Edit Proposal':'New Proposal');$modal.modal('show');
+   pending=$.ajax({url:$(this).attr('data-url'),dataType:'html',timeout:30000}).done(function(html){
+     $body.html(html).attr('aria-busy','false');var $f=$body.find('form');
+     initPickers($f);
      renumber($f);plot($f,false);
-   }).fail(function(x,status){if(status!=='abort')$body.text('Unable to open editor. Check permissions and try again.');});
+   }).fail(function(x,status){if(status!=='abort')$body.attr('aria-busy','false').empty().append($('<div>',{'class':'alert alert-danger m-3',text:'Unable to open editor. Check permissions and try again.'}));});
  });
  $modal.on('hide.bs.modal',function(e){if($body.find('form').data('saving')){e.preventDefault();return;}if(pending)pending.abort();});
- $modal.on('hidden.bs.modal',function(){$body.empty();});
+ $modal.on('hidden.bs.modal',function(){destroyPickers();$body.empty().attr('aria-busy','false');pending=null;});
+ $modal.on('hide.bs.tab',function(){$body.find('select.proposal-search').each(function(){if(this.tomselect)this.tomselect.close();});});
  $modal.on('change','[name=plot_id]',function(){plot($(this).closest('form'),true);});
  $modal.on('input change','form :input',function(){preview($(this).closest('form'));});
  $modal.on('click','.proposal-remove',function(){var $f=$(this).closest('form');$(this).closest('tr').remove();renumber($f);preview($f);});
