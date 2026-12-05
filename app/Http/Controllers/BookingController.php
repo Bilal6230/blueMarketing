@@ -78,17 +78,26 @@ class BookingController extends Controller
             }
         ])
             ->where('project_id', getSelectedTown())
-            ->where('cancel_status', '0')
+            ->where('cancel_status', '0')->whereNull('cancel_posted_at')->where('status','active')
             ->get();
 
-        // Calculate the sum of Due Amounts and Received
-        $x['sum_due_amount'] = $x['data']->sum(function ($booking) {
-            return getSumDueAmount($booking->id); // Helper to calculate due amount
-        });
-
-        $x['sum_received'] = $x['data']->sum(function ($booking) {
-            return app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
-        });
+        $x['recoveryRows']=[];
+        $x['sum_due_amount']='0.00';$x['sum_received']='0.00';$x['sum_balance']='0.00';$x['unreconciled']=0;
+        foreach($x['data'] as $booking){
+            $due=number_format((float)getSumDueAmount($booking->id),2,'.','');
+            try {
+                $paid=app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
+                $balance=bcsub($due,$paid,2);
+                if(bccomp($balance,'0',2)<0)$balance='0.00';
+                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>$paid,'balance'=>$balance];
+                $x['sum_due_amount']=bcadd($x['sum_due_amount'],$due,2);
+                $x['sum_received']=bcadd($x['sum_received'],$paid,2);
+                $x['sum_balance']=bcadd($x['sum_balance'],$balance,2);
+            }catch(\DomainException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|\Illuminate\Validation\ValidationException $e){
+                $x['unreconciled']++;
+                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>null,'balance'=>null];
+            }
+        }
 
         $x['role'] = Role::get();
 
