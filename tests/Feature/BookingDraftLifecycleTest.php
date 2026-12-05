@@ -180,4 +180,33 @@ final class BookingDraftLifecycleTest extends TestCase
         self::assertFalse((bool)Plot::findOrFail(1)->sold);
         self::assertSame(4,DB::table('booking_edit_audits')->count());
     }
+
+    public function test_pending_instrument_reservation_is_project_scoped_and_release_rolls_back(): void
+    {
+        $this->reserve();
+        $record=['booking_id'=>1,'project_id'=>5,'user_id'=>7,'operation'=>'draft_bank_link',
+            'old_values'=>null,'new_values'=>['method'=>'online','instrument_id'=>9,'status'=>'pending'],
+            'old_total'=>'500000.00','new_total'=>'500000.00','delta'=>'0.00'];
+        $record['old_values']=[];
+        \App\Models\BookingEditAudit::create($record);
+        \App\Services\Booking\PendingDraftInstrument::assertAvailable(5,'online',9,1);
+        \App\Services\Booking\PendingDraftInstrument::assertAvailable(6,'online',9);
+        try {
+            \App\Services\Booking\PendingDraftInstrument::assertAvailable(5,'online',9,2);
+            self::fail('Foreign draft must not consume reservation.');
+        } catch (\DomainException $e) {
+            self::assertSame('Bank instrument is reserved for a draft booking.',$e->getMessage());
+        }
+        try {
+            DB::transaction(function()use($record){
+                \App\Models\BookingEditAudit::create(array_replace($record,['operation'=>'draft_bank_release']));
+                self::assertSame([],\App\Services\Booking\PendingDraftInstrument::open(5));
+                throw new \RuntimeException('Simulated posting failure');
+            });
+        } catch (\RuntimeException $e) {
+            self::assertSame('Simulated posting failure',$e->getMessage());
+        }
+        self::assertSame(1,\App\Services\Booking\PendingDraftInstrument::open(5)['online:9']['booking_id']);
+        self::assertSame([],\App\Services\Booking\PendingDraftInstrument::open(6));
+    }
 }
