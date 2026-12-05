@@ -1,0 +1,84 @@
+(function($){
+'use strict';
+$(function(){
+ var $modal=$('#proposal-editor-modal'),$body=$modal.find('.modal-body'),pending=null;
+ function val($f,name){return $f.find('[name="'+name+'"]').val();}
+ function cents(v){return Math.round((Number(v)||0)*100);}
+ function total($f){
+   var size=Number($f.find('[name=plot_id] option:selected').attr('data-size'))||0;
+   var gross=Math.round(size*cents(val($f,'plot_rate')))+cents(val($f,'other_charges'));
+   return gross-(val($f,'discount_type')==='percentage'?Math.round(gross*(Number(val($f,'discount_percentage'))||0)/100):cents(val($f,'discount_value')));
+ }
+ function renumber($f){
+   var counts={regular:0,additional:0};
+   $f.find('.proposal-rows tr').each(function(){
+     var $row=$(this),kind=$row.attr('data-kind'),i=counts[kind]++;
+     $row.find('[data-field]').each(function(){$(this).attr('name','payment_schedule['+kind+']['+i+']['+$(this).attr('data-field')+']');});
+   });
+ }
+ function preview($f){
+   var sum=cents(val($f,'payment_schedule[advance]'));
+   $f.find('[data-field=amount]').each(function(){sum+=cents($(this).val());});
+   $f.find('.proposal-total').text((total($f)/100).toFixed(2));
+   $f.find('.proposal-difference').text(((total($f)-sum)/100).toFixed(2));
+ }
+ function plot($f,changed){
+   var $opt=$f.find('[name=plot_id] option:selected'),rate=$opt.attr('data-rate');
+   $f.find('.proposal-size').val(($opt.attr('data-size')||'')+' / '+($opt.attr('data-unit')||''));
+   $f.find('[name=plot_rate]').prop('readonly',!!rate);
+   if(rate)$f.find('[name=plot_rate]').val(rate);
+   else if(changed)$f.find('[name=plot_rate]').val('');
+   $f.find('.proposal-availability').text($opt.attr('data-unavailable')==='1'?'Plot currently unavailable. Proposal does not reserve it.':'Proposal does not guarantee plot availability.');
+   preview($f);
+ }
+ function add($f,kind,date,amount){
+   if($f.find('.proposal-rows tr[data-kind='+kind+']').length>=240)return;
+   var $r=$('<tr>').attr('data-kind',kind);
+   function input(field,type,value){return $('<input>',{'class':'form-control',type:type,'data-field':field,value:value||'',required:field!=='details',step:field==='amount'?'0.01':undefined,min:field==='amount'?'0.01':undefined});}
+   $r.append($('<td>').append(kind==='additional'?input('name','text',''):'Installment'),$('<td>').append(input('date','date',date)),$('<td>').append(input('amount','number',amount)),$('<td>').append(kind==='additional'?input('details','text',''):''),$('<td>').append($('<button>',{type:'button','class':'btn btn-sm btn-outline-danger proposal-remove',text:'Remove'})));
+   $f.find('.proposal-rows').append($r);renumber($f);preview($f);
+ }
+ function dateAt(start,offset){
+   var p=start.split('-').map(Number),d=new Date(Date.UTC(p[0],p[1]-1+offset,1));
+   d.setUTCDate(Math.min(p[2],new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));
+   return d.toISOString().slice(0,10);
+ }
+ $(document).on('click','.bm-proposal-edit',function(){
+   if(pending)pending.abort();
+   $body.text('Loading proposal editor...');$modal.modal('show');
+   pending=$.ajax({url:$(this).attr('data-url'),dataType:'html'}).done(function(html){
+     $body.html(html);var $f=$body.find('form');
+     if($.fn.select2)$f.find('.proposal-search').select2({dropdownParent:$modal,width:'100%'});
+     renumber($f);plot($f,false);
+   }).fail(function(x,status){if(status!=='abort')$body.text('Unable to open editor. Check permissions and try again.');});
+ });
+ $modal.on('hide.bs.modal',function(e){if($body.find('form').data('saving')){e.preventDefault();return;}if(pending)pending.abort();});
+ $modal.on('hidden.bs.modal',function(){$body.empty();});
+ $modal.on('change','[name=plot_id]',function(){plot($(this).closest('form'),true);});
+ $modal.on('input change','form :input',function(){preview($(this).closest('form'));});
+ $modal.on('click','.proposal-remove',function(){var $f=$(this).closest('form');$(this).closest('tr').remove();renumber($f);preview($f);});
+ $modal.on('click','.proposal-add-regular,.proposal-add-extra',function(){var $f=$(this).closest('form');add($f,$(this).hasClass('proposal-add-extra')?'additional':'regular',val($f,'payment_schedule[start_date]'),'');});
+ $modal.on('click','.proposal-generate',function(){
+   var $f=$(this).closest('form'),n=Number($f.find('.proposal-count').val()),start=val($f,'payment_schedule[start_date]'),freq=Number(val($f,'payment_schedule[frequency]')),remain=total($f)-cents(val($f,'payment_schedule[advance]'));
+   $f.find('tr[data-kind=additional] [data-field=amount]').each(function(){remain-=cents($(this).val());});
+   if(!start||!Number.isInteger(n)||n<1||n>240||remain<n){$f.find('.proposal-errors').text('Enter a valid date, count and positive remaining installment balance.');return;}
+   $f.find('.proposal-errors').empty();$f.find('tr[data-kind=regular]').remove();
+   var base=Math.floor(remain/n);
+   for(var i=0;i<n;i++)add($f,'regular',dateAt(start,(i+1)*freq),((i===n-1?remain-base*(n-1):base)/100).toFixed(2));
+ });
+ $modal.on('invalid','form :input',function(){var id=$(this).closest('.tab-pane').attr('id');if(id)$modal.find('a[href="#'+id+'"]').tab('show');});
+ $modal.on('submit','form',function(e){
+   e.preventDefault();var $f=$(this);if($f.data('saving'))return;
+   renumber($f);$f.data('saving',true);var $submit=$f.find(':submit').prop('disabled',true);
+   $f.find('.proposal-errors').empty();
+   $.ajax({url:$f.attr('action'),method:'POST',data:$f.serialize(),dataType:'json'}).done(function(res){
+     $f.removeData('saving');$modal.modal('hide');if(window.toastr)toastr.success(res.message);$(document).trigger('bm:account-refresh',[true]);
+   }).fail(function(x){
+     var res=x.responseJSON||{},messages=[],first=null;
+     $.each(res.errors||{},function(k,v){if(!first)first=k;messages=messages.concat(v);});
+     $f.find('.proposal-errors').text(messages.join(' ')||(x.status>=500?'Server error. Check the list before retrying.':res.message||'Unable to save proposal.'));
+     if(first){var tab=first.indexOf('payment_schedule')===0?'schedule':/customer|plot_id|valid_until/.test(first)?'buyer':'pricing';$modal.find('a[href="#proposal-'+tab+'"]').tab('show');}
+   }).always(function(){$f.removeData('saving');$submit.prop('disabled',false);});
+ });
+});
+})(window.jQuery);
