@@ -718,6 +718,7 @@ class BookingController extends Controller
     public function finalReceipt(Request $request,int $id)
     {
         abort_unless(config('booking.lifecycle_enabled',false),404);
+        $this->authorizeLifecycleProject($request);
         abort_unless($request->user()->can('read booking') && $request->user()->can('finance plot-receipt create'),403);
         $data=$request->validate(['amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
             'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid',
@@ -746,6 +747,7 @@ class BookingController extends Controller
     public function finalPaymentState(Request $request,int $id)
     {
         abort_unless(config('booking.lifecycle_enabled',false),404);
+        $this->authorizeLifecycleProject($request);
         abort_unless($request->user()->can('read booking'),403);
         $booking=Booking::lifecycleQuery()->where('project_id',(int)getSelectedTown())->where('lifecycle_status','approved')->findOrFail($id);
         $original=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
@@ -760,6 +762,7 @@ class BookingController extends Controller
     public function finalRefund(Request $request,int $id)
     {
         abort_unless(config('booking.lifecycle_enabled',false),404);
+        $this->authorizeLifecycleProject($request);
         abort_unless($request->user()->can('read booking') && $request->user()->can('finance dr create') && $request->user()->can('approve booking draft'),403);
         $data=$request->validate(['amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
             'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid',
@@ -778,6 +781,7 @@ class BookingController extends Controller
     public function draftBankAttribution(Request $request,int $id)
     {
         abort_unless(config('booking.lifecycle_enabled',false),404);
+        $this->authorizeLifecycleProject($request);
         abort_unless($request->user()->can('update booking') && $request->user()->can('finance cr create'),403);
         $data=$request->validate(['action'=>'required|in:link,release','method'=>'required|in:online,cheque','instrument_id'=>'required|integer|min:1','reason'=>'required|string|max:300']);
         DB::transaction(function()use($id,$data,$request){
@@ -835,9 +839,19 @@ class BookingController extends Controller
         return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings','draftHistory','reviewActors','pendingByDraft','draftReviewBalances','draftAdvanceHistory','pendingCandidates','refundStates','refundHistory'));
     }
 
+    private function authorizeLifecycleProject(Request $request): void
+    {
+        $user=$request->user();
+        $project=(int)getSelectedTown();
+        abort_unless($user && $user->can('read booking') && $project>0
+            && ($user->hasRole('superadmin') || (int)$user->project_id===$project),403);
+        abort_unless(Project::whereKey($project)->where('is_active',1)->exists(),403);
+    }
+
     public function draftTransition(Request $request, int $id)
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
+        $this->authorizeLifecycleProject($request);
         $data = $request->validate(['action' => 'required|in:submit,approve,return,reject,cancel', 'reason' => 'nullable|string|max:1000', 'expected_version' => 'required|string|size:64']);
         $review = in_array($data['action'], ['approve', 'return', 'reject'], true);
         abort_unless($request->user()->can($review ? 'approve booking draft' : ($data['action'] === 'cancel' ? 'delete booking' : 'create booking')), 403);
@@ -873,6 +887,7 @@ class BookingController extends Controller
     public function draftAdvance(Request $request, int $id)
     {
         abort_unless(config('booking.lifecycle_enabled', false),404);
+        $this->authorizeLifecycleProject($request);
         $data=$request->validate(['kind'=>'required|in:receipt,refund','amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
             'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid',
             'method'=>'nullable|in:cash,online,cheque','instrument_id'=>'nullable|required_if:method,online,cheque|integer|min:1']);
@@ -898,6 +913,7 @@ class BookingController extends Controller
     public function updateDraft(Request $request, int $id)
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
+        $this->authorizeLifecycleProject($request);
         abort_unless($request->user()->can('update booking'), 403);
         $data = $request->validate([
             'expected_version' => 'required|string|size:64',
@@ -4979,9 +4995,10 @@ class BookingController extends Controller
                     ->lockForUpdate()->firstOrFail();
 
                 // If already canceled, don’t repost ledgers (idempotency)
-                if ((int) $booking->cancel_status === 1) {
+                if ((string) $booking->cancel_status === '1') {
                     return;
                 }
+                abort_if($booking->cancel_posted_at!==null,409,'Recorded cancellation requires reconciliation before any further action.');
                 $refundSummary=null;
                 if ($booking->lifecycle_status === 'approved') {
                     abort_unless(trim((string)$request->reason) !== '', 422, 'Cancellation reason is required.');
@@ -5301,7 +5318,6 @@ class BookingController extends Controller
 
             return response()->json([
                 'message' => 'Cancellation failed',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
