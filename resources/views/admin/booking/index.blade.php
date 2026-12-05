@@ -207,7 +207,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                             <th>Customer</th>
                                             <th>Phone</th>
                                             <th>Sale Amount</th>
-                                            @canany(['update booking', 'delete booking'])
+                                            @canany(['update booking', 'delete booking', 'finance plot-receipt create'])
                                                 <th>Action</th>
                                             @endcanany
                                         </tr>
@@ -254,7 +254,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                         {{ Setting::formatAmount($i->total_price) }}
                                                     @endcan
                                                 </td>
-                                                @canany(['update booking', 'delete booking'])
+                                                @canany(['update booking', 'delete booking', 'finance plot-receipt create'])
                                                     <td>
                                                         <div class="btn-group">
                                                             @can('update booking')
@@ -272,7 +272,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                                     </a>
                                                                     <button
                                                                         class="btn btn-xs ml-1 btn-danger btn-schedule  btn-cancel-booking"
-                                                                        data-id="{{ $i->id }}" data-total="{{ $i->total_price }}"
+                                                                        data-id="{{ $i->id }}" data-total="{{ $i->total_price }}" data-final="{{ $i->lifecycle_status==='approved' ? 1 : 0 }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}"
                                                                         title="Payment not received" data-toggle="modal"
                                                                         data-target="#actionBookingModal">
                                                                         <i class="fas fa-times fa-xs"></i>
@@ -280,6 +280,11 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                                 @endif
                                                             @endcan
 
+                                                            @if(config('booking.lifecycle_enabled',false) && $i->lifecycle_status==='approved' && (int)$i->cancel_status===0 && $i->status==='active')
+                                                            @can('finance plot-receipt create')
+                                                            <button type="button" class="btn btn-xs btn-outline-primary bm-final-receipt" data-id="{{ $i->id }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}" data-post-url="{{ route('booking.final.receipt',$i->id) }}" data-blue-action-label="Installment Receipt" title="Installment Receipt"><i class="fas fa-money-bill"></i></button>
+                                                            @endcan
+                                                            @endif
                                                             @can('delete booking')
                                                                 <!-- Delete Button -->
                                                                 <button class="btn btn-xs ml-1 btn-danger btn-delete-booking"
@@ -380,6 +385,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 
                     <div class="modal-body">
                         <input type="hidden" name="booking_id" id="cancel_booking_id">
+                        <input type="hidden" id="cancel_expected_version">
+                        <div id="finalCancelSummary" hidden class="alert alert-light border"><div class="row"><div class="col-md-4">Verified receipts: <strong id="finalCancelPaid"></strong></div><div class="col-md-4">Outstanding: <strong id="finalCancelOutstanding"></strong></div><div class="col-md-4">Refund payable: <strong id="finalCancelRefund"></strong></div></div><small id="finalCancelError" class="text-danger"></small></div>
 
                         <!-- Existing Actions -->
                         <div class="mb-3">
@@ -442,7 +449,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                     <label for="deduction_amount"><strong>Deduction Amount</strong></label>
                                     <input type="text" class="form-control" id="deduction_amount" name="deduction_amount"
                                         value="" placeholder="Enter deduction"
-                                        oninput="pvFormatAmountNoDecimal(this); pvRecalcCancellationPreview();">
+                                        oninput="if(!$('#actionBookingForm').data('final'))pvFormatAmountNoDecimal(this); pvRecalcCancellationPreview();">
                                     <small class="text-muted">Will be subtracted from Sale Amount.</small>
                                 </div>
 
@@ -765,12 +772,25 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 $("#deleteError").hide(); // Hide error message
             });
             $(document).on('click', '.btn-cancel-booking', function () {
-                let bookingId = $(this).data("id");
-                $("#cancel_booking_id").val(bookingId);
-                let total = $(this).data("total");
-                $('#sale_amount')[0].value = total;
-                pvFormatAmountNoDecimal($('#sale_amount')[0]);
-                pvRecalcCancellationPreview();
+                const $form=$("#actionBookingForm"),$btn=$form.find('[type=submit]');
+                const id=$(this).data('id'),isFinal=Number($(this).data('final'))===1;
+                const old=$form.data('stateRequest');if(old)old.abort();
+                $form[0].reset();$form.data('final',isFinal).removeData('paymentState');
+                $('#cancel_booking_id').val(id);$('#cancel_expected_version').val('');
+                $('#sale_amount').val($(this).data('total'));
+                $('#finalCancelSummary').prop('hidden',!isFinal);
+                $('#reason').prop('required',isFinal);
+                $('#finalCancelError').text('');$('#finalCancelPaid,#finalCancelOutstanding,#finalCancelRefund').text('—');
+                $btn.prop('disabled',isFinal);
+                if(!isFinal){pvFormatAmountNoDecimal($('#sale_amount')[0]);pvRecalcCancellationPreview();return;}
+                const req=$.getJSON($(this).data('state-url'));
+                $form.data('stateRequest',req);
+                req.done(function(state){
+                    if($form.data('stateRequest')!==req)return;
+                    $form.data('paymentState',state);$('#cancel_expected_version').val(state.version);
+                    $('#sale_amount').val(state.sale);$('#finalCancelPaid').text(state.paid);$('#finalCancelOutstanding').text(state.outstanding);
+                    pvRecalcCancellationPreview();
+                }).fail(function(xhr,status){if(status!=='abort'&&$form.data('stateRequest')===req)$('#finalCancelError').text(xhr.responseJSON?.message||'Unable to reconcile booking.');});
 
             });
 
@@ -826,6 +846,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 const payload = {
                     _token: "{{ csrf_token() }}",
                     booking_id: bookingId,
+                    expected_version: $("#cancel_expected_version").val(),
 
                     // existing fields
                     action_type: $('input[name="action_type"]:checked').val(),
@@ -838,6 +859,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     net_amount: $("#net_amount").val(),       // formatted
                 };
 
+                if($form.data('final') && (!$form.data('paymentState') || !payload.expected_version || !String(payload.reason||'').trim()))return;
+                if($form.data('final') && !window.confirm('Cancel this final booking and post its accounting reversal?'))return;
                 // Basic front validation (optional)
                 if (!payload.action_type) {
                     Swal.fire({ icon: "warning", title: "Action required", text: "Please select an action type." });
@@ -912,6 +935,24 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             return v ? (parseInt(v, 10) || 0) : 0;
         }
         function pvRecalcCancellationPreview() {
+            const $form=$('#actionBookingForm');
+            if($form.data('final')){
+                const state=$form.data('paymentState');if(!state)return;
+                const effect=$('#cancel_effect').val(),raw=String($('#deduction_amount').val()||'0').replace(/,/g,'');
+                const paid=Math.round(Number(state.paid)*100),adjust=Math.round(Number(raw)*100);
+                const unpaid=$form.find('[name=action_type]:checked').val()==='payment_not_received';
+                const valid=/^\d{1,10}(\.\d{1,2})?$/.test(raw)&&Number.isFinite(adjust)&&
+                    (effect!=='none'||adjust===0)&&(effect!=='charge_customer'||adjust<=paid)&&
+                    (!unpaid||(paid===0&&effect==='none'))&&!state.pending&&!state.cancelled;
+                const refund=effect==='give_profit'?paid+adjust:effect==='charge_customer'?paid-adjust:paid;
+                $('#finalCancelRefund,#net_amount').val((refund/100).toFixed(2));$('#finalCancelRefund').text(valid?(refund/100).toFixed(2):'—');
+                $('#net_amount_hint').text('Refund payable from verified receipts');
+                $('#pv_preview_text').text('Final refund payable: '+(valid?(refund/100).toFixed(2):'Unavailable'));
+                $('#finalCancelError').text(valid?'':state.pending?'Resolve pending receipts first.':'Review cancellation action and adjustment.');
+                $form.find('[type=submit]').prop('disabled',!valid);
+                return;
+            }
+
             const sale = pvParseIntAmount($('#sale_amount')[0]?.value);
             const amount = pvParseIntAmount($('#deduction_amount')[0]?.value); // same input used for both
             const effect = $('#cancel_effect')[0]?.value || 'charge_customer';
@@ -965,7 +1006,9 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             const effectEl = $('#cancel_effect')[0];
             if (effectEl) $(effectEl).on('change', pvRecalcCancellationPreview);
 
+            $('#actionBookingForm').on('change','[name=action_type]',pvRecalcCancellationPreview);
             $('#actionBookingModal').on('shown.bs.modal', function () {
+                if($('#actionBookingForm').data('final')){pvRecalcCancellationPreview();return;}
                 ['sale_amount', 'deduction_amount', 'net_amount'].forEach(id => {
                     const el = $('#'+$.escapeSelector(id))[0];
                     if (el && el.value) pvFormatAmountNoDecimal(el);
