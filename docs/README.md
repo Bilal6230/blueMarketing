@@ -2853,3 +2853,7 @@ Verification: php artisan test --filter=BookingFinancialLifecycleIntegrationTest
 
 
 M07 concurrency probe follow-up (owner authorized existing local test database): removed the test database name suffix requirement; explicit BOOKING_TEST_MYSQL_ALLOW_EXISTING=1 and loopback host are required with the supplied DSN. Both connections must select the same nonempty database. The probe creates/drops only its own uniquely named table, without modifying existing application tables. No new database needed. Runtime remains pending.
+
+
+### B2-M01 — modern draft directory
+Owner verified B1 final MySQL probe 1/11 and financial lifecycle 3/38, eight-project audit clean. Full simultaneous application requests remain unverified. Draft queue now reuses shared account directory styles, heading filters, exports, pagination, cell skeleton, modal actions and AJAX refresh with retained page. Existing draft correction/advance/transition/refund forms and permissions retained. Status choices exact. No schema or accounting changes; lifecycle stays disabled. Browser parity and local lint/Blade regression pending; unified form and detailed workflow UI belong to subsequent Batch 2 milestones.
