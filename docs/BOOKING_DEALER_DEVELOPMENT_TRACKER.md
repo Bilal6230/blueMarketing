@@ -124,3 +124,7 @@ Owner at d14967cf confirmed 24/24 legacy regression tests (243 assertions), lint
 
 ### Phase 04 — owner hold acceptance and UI parity
 Owner confirmed 5/5 lifecycle service tests (24 assertions), approval permission migration and clean eight-project audit. Four manual hold browser scenarios accepted (A-14 hold, unavailable, release, selectable). Hold Plot directory now uses shared modern directory styles, filters, pagination, skeleton and scoped release action. Booking-owned holds display source and no manual release action. UI retest pending; lifecycle remains disabled and financial consumer audit remains open.
+
+
+### Held Plots AJAX and universal same-page UI rule
+Owner accepted modern Hold Plots visual design; reported full document reload on Save/Release. Both writes now use shared jQuery JSON submission and scoped table refresh, retaining filter/sort/page state (clamped when needed), duplicate-submit guard and modal feedback. Non-AJAX fallback retained. AGENTS.md explicitly requires every same-page action to use AJAX and update the current page without document navigation. No schema or financial changes. Runtime/browser retest pending.

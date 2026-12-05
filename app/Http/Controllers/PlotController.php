@@ -122,6 +122,9 @@ class PlotController extends Controller
             abort_if($plot->holdPlots()->exists(), 409, 'Plot is already on hold.');
             HoldPlot::create(['plot_id' => $plot->id, 'reason' => $data['reason'], 'user_id' => Auth::id()]);
         });
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Plot placed on hold.'], 201);
+        }
         Alert::success('Notification', 'Plot placed on hold.')->toToast()->toHtml();
         return back();
     }
@@ -313,6 +316,9 @@ class PlotController extends Controller
                 $hold->delete();
             }
         });
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Plot hold released.'], 200);
+        }
         Alert::success('Notification', 'Plot hold released.')->toToast()->toHtml();
         return back();
     }

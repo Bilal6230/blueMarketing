@@ -210,7 +210,7 @@ $(function(){
    if(window.toastr){isError?window.toastr.error(message):window.toastr.success(message);}
    else if(window.Swal)window.Swal.fire({icon:isError?'error':'success',text:message});
  }
- function reloadRows(){
+ function reloadRows(preservePage){
    var stopSkeleton=$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
    return $.ajax({url:window.location.pathname+window.location.search,type:'GET',dataType:'html',
      headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}}).done(function(html){
@@ -224,12 +224,13 @@ $(function(){
        if($modals.length){$root.find('#dealer-modals').find('select').each(function(){if(this.tomselect)this.tomselect.destroy();});$root.find('#dealer-modals').replaceWith($modals);}
      }
      rows=$fresh.detach().toArray();
-     prepareRows();currentPage=1;render();
+     prepareRows();if(preservePage!==true)currentPage=1;render();
    }).fail(function(){notify('Table refresh failed. Please try again.',true);})
    .always(function(){stopSkeleton();});
  }
- function submitAjax($form,onSuccess){
+ function submitAjax($form,onSuccess,preservePage){
    var $submit=$form.find('[type=submit]').first();
+   if($submit.prop('disabled'))return;
    var oldLabel=$submit.html();
    $form.find('.bm-account-form-error').remove();
    $form.find('.is-invalid').removeClass('is-invalid');
@@ -237,8 +238,9 @@ $(function(){
    $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',
      headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
    .done(function(data){
+     if(data.success===false){notify(data.message||'Operation failed.',true);return;}
      notify(data.message||'Account saved.',false);
-     onSuccess();reloadRows();
+     onSuccess();reloadRows(preservePage);
    }).fail(function(xhr){
      var payload=xhr.responseJSON||{},errors=payload.errors||{};
      $.each(errors,function(name,messages){
@@ -246,7 +248,7 @@ $(function(){
        $control.after($('<small>',{'class':'bm-account-form-error text-danger d-block',
          text:messages[0]||'Invalid value'}));
      });
-     var message=payload.message||'Unable to save account. Please review the fields.';
+     var message=payload.message||(kind==='hold-plot'?'Unable to update plot hold. Please try again.':'Unable to save account. Please review the fields.');
      if(!Object.keys(errors).length)$form.prepend($('<div>',{'class':'bm-account-form-error text-danger p-2',text:message}));
      notify(message,true);
    }).always(function(){$submit.prop('disabled',false).html(oldLabel);});
@@ -269,6 +271,18 @@ $(function(){
        headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
      .done(function(data){notify(data.message||'Action completed.',false);$('#modal-delete').modal('hide');reloadRows();})
      .fail(function(xhr){notify((xhr.responseJSON||{}).message||'This accounting definition cannot be deleted.',true);});
+   });
+ }
+ // Held plots use the same JSON write / in-card refresh flow, retaining filters and page.
+ if(kind==='hold-plot'){
+   $(document).on('submit.bmHoldDirectory','#modal-tambah form,#modal-delete form',function(event){
+     event.preventDefault();
+     var $form=$(this),$modal=$form.closest('.modal');
+     submitAjax($form,function(){
+       $modal.modal('hide');
+       $form[0].reset();
+       if($modal.attr('id')==='modal-tambah')$form.find('#plot_type').trigger('change');
+     },true);
    });
  }
  // Shared no-navigation CRUD for modern User and Permission directories.

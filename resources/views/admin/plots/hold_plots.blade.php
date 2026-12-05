@@ -162,7 +162,7 @@
 @endsection
 
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=hold1"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=hold2"></script>
     <script>
         $(document).ready(function() {
 
@@ -182,7 +182,8 @@
             let plotRequest;
             function fetch_plot_list(plot_type) {
                 if(plotRequest) plotRequest.abort();
-                $('#plot_id').empty().append(new Option('Loading plots...', '')).prop('disabled',true);
+                $('#plot_id').empty().append($('<option>',{value:'',text:'Loading plots...'})).prop('disabled',true).trigger('change');
+                $('#modal-tambah [type=submit]').prop('disabled',true);
                 plotRequest = $.ajax({
                     url: '/admin/get-plots', // URL to your route
                     type: 'POST', // Use POST method for sending data
@@ -196,11 +197,14 @@
                         $('#plot_id').empty();
                         $('#plot_id').append('<option value="">Select Plot</option>');
                         $.each(data, function(key, plot) {
-                            $('#plot_id').append(new Option(plot.name, plot.id));
+                            $('#plot_id').append($('<option>',{value:plot.id,text:plot.name}));
                         });
                     },
-                    error: function(xhr,status){if(status!=='abort')$('#plot_id').empty().append(new Option('Unable to load plots',''));},
-                    complete: function(xhr,status){if(status!=='abort')$('#plot_id').prop('disabled',false).trigger('change');}
+                    error: function(xhr,status){if(status!=='abort')$('#plot_id').empty().append($('<option>',{value:'',text:'Unable to load plots'}));},
+                    complete: function(xhr,status){if(status!=='abort'){
+                            $('#plot_id').prop('disabled',false).trigger('change');
+                            $('#modal-tambah [type=submit]').prop('disabled',false);
+                        }}
                 });
             }
             $(document).on("change", '#plot_type', function() {
@@ -212,7 +216,8 @@
                 } else {
                     if(plotRequest) plotRequest.abort();
                     $('#plot_id').prop('disabled',false).empty();
-                    $('#plot_id').append('<option value="">Select Plot</option>');
+                    $('#modal-tambah [type=submit]').prop('disabled',false);
+                    $('#plot_id').append('<option value="">Select Plot</option>').trigger('change');
                 }
             });
         })
