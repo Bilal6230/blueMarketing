@@ -32,6 +32,7 @@ final class BookingPaidAmountResolver
             ->where('transaction_type', 'PPR')
             ->where('is_active', 1)
             ->whereDate('date', '>=', Carbon::parse($booking->booking_date)->toDateString())
+            ->when((int)$booking->cancel_status === 1 && $booking->cancel_posted_at, fn ($query) => $query->whereDate('date', '<=', Carbon::parse($booking->cancel_posted_at)->toDateString()))
             ->whereDoesntHave('bookingVoucher', fn ($query) => $query->whereNotNull('booking_id'))
             ->when($lock, fn ($query) => $query->lockForUpdate())
             ->exists();
