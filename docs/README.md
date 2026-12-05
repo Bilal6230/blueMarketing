@@ -2863,3 +2863,7 @@ B2-M01 owner verification at 3b8c20e8: 26 tests/163 assertions, JS syntax, Blade
 
 
 B2-M01 browser follow-up: owner screenshot confirms toolbar buttons remain visible after loading. New Draft previously navigated to standalone sale form; now opens the existing booking editor through booking_modal=1 inside a modal, handles same-origin/frame-scoped save/size messages and refreshes the draft table without page reload. Existing draft edit actions already modal-based; unified edit redesign remains B2-M02. Owner mandates all Add/Edit listing forms use modals going forward; AGENTS.md updated. Browser save/close and populated-row retest pending. No database or accounting change.
+
+
+### B2-M02 — unified draft editor
+Owner confirms remaining M01 browser checks PASS after modal repair. Existing Create editor reused; draft correction now presents matching seven tabs in modal with prefills, immutable plot/customer identity, explicit buyer edit opt-in, guarded price/dealer/schedule replacement, office and declaration fields, live price/schedule previews, correction reason and tab-aware validation. Create displays assigned-on-save draft identity instead of BO preview when lifecycle enabled. Existing correction endpoint, permission checks, fingerprints and financial guards retained. Added BookingDraftEditorContractTest. Client previews are advisory; server remains authoritative. Dealer live commission preview and further review/payment UX remain later work; no schema changes, feature disabled by default, local runtime and browser acceptance pending.
