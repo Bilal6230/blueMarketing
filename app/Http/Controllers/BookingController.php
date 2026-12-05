@@ -736,9 +736,9 @@ class BookingController extends Controller
 
     public function bookingHistory(Request $request,int $id)
     {
-        abort_unless($request->user()->can('read booking') && $request->user()->can('view booking report'),403);
+        $this->authorizeLifecycleProject($request);
+        abort_unless($request->user()->can('view booking report'),403);
         $project=(int)getSelectedTown();
-        abort_unless($request->user()->hasRole('superadmin') || (int)$request->user()->project_id===$project,403);
         $booking=Booking::lifecycleQuery()->where('project_id',$project)->findOrFail($id);
         return response()->json(app(\App\Services\Booking\BookingHistoryReport::class)->detail($booking))
             ->header('Cache-Control','private, no-store');
@@ -793,9 +793,10 @@ class BookingController extends Controller
         return response()->json(['success'=>true,'message'=>'Bank attribution updated.']);
     }
 
-    public function draftDirectory()
+    public function draftDirectory(Request $request)
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
+        $this->authorizeLifecycleProject($request);
         $drafts = Booking::lifecycleQuery()->where('project_id', (int) getSelectedTown())
             ->whereIn('lifecycle_status', ['draft', 'submitted', 'returned', 'rejected'])
             ->with(['customer', 'plot'])->orderByDesc('id')->get();
@@ -5001,6 +5002,7 @@ class BookingController extends Controller
                 abort_if($booking->cancel_posted_at!==null,409,'Recorded cancellation requires reconciliation before any further action.');
                 $refundSummary=null;
                 if ($booking->lifecycle_status === 'approved') {
+                    $this->authorizeLifecycleProject($request);
                     abort_unless(trim((string)$request->reason) !== '', 422, 'Cancellation reason is required.');
                     abort_unless($request->user()->can('approve booking draft'), 403, 'Booking cancellation approval permission required.');
                     $original = app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
