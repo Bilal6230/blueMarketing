@@ -28,6 +28,7 @@ final class PassedBankSourcePickerController extends Controller
             'method'=>['required',Rule::in(['online','cheque'])],
             'direction'=>['required',Rule::in(['receipt','payment'])],
             'search'=>['nullable','string','max:120'],
+            'draft_booking_id'=>['nullable','integer','min:1'],
         ]);
         abort_unless(Schema::hasTable('finance_bank_voucher_allocations')
             && Schema::hasTable('finance_bank_voucher_allocation_releases'),409,
@@ -158,6 +159,25 @@ final class PassedBankSourcePickerController extends Controller
             $row['status']=$allocated>0?'Partial':'Available';
             return $row;
         })->filter(fn(array $row)=>(float)$row['remaining_amount']>0)->values();
+        // Reserved instruments must not be offered to another booking or a normal voucher.
+        $draftId=(int)($input['draft_booking_id']??0);
+        if($draftId){
+            abort_unless(config('booking.lifecycle_enabled',false) && $request->user()->can('read booking')
+                && ($input['voucher_series']??null)==='CR' && $direction==='receipt',403);
+            abort_unless(\App\Models\Booking::lifecycleQuery()->where('project_id',$project)
+                ->whereIn('lifecycle_status',['draft','returned'])->whereKey($draftId)->exists(),404);
+        }
+        if(Schema::hasTable('booking_edit_audits')){
+            $open=\App\Services\Booking\PendingDraftInstrument::open($project);
+            $method=$input['method'];
+            $items=$items->filter(function(array $row)use($open,$method,$draftId){
+                $owner=$open[$method.':'.$row['id']]??null;
+                return !$owner || ($draftId>0 && (int)$owner['booking_id']===$draftId);
+            })->map(function(array $row)use($open,$method){
+                $row['reserved_for_draft']=isset($open[$method.':'.$row['id']]);
+                return $row;
+            })->values();
+        }
         $mappingIds=$items->pluck('account_mapping_id')->filter()->unique()->all();
         $mappings=$mappingIds
             ? DB::table('project_head_subheads as p')
