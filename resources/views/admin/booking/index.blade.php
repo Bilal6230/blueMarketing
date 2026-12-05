@@ -338,6 +338,22 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             </div>
         </div>
     </div>
+    <div class="modal fade" id="finalReceiptModal" tabindex="-1" role="dialog" aria-label="Installment receipt"><div class="modal-dialog modal-xl"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Installment Receipt (PPR)</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+    <form id="finalReceiptForm">@csrf
+    <div class="modal-body">
+    <div class="row mb-2"><div class="col-md-4">Sale: <strong data-sale></strong></div><div class="col-md-4">Verified paid: <strong data-paid></strong></div><div class="col-md-4">Outstanding: <strong data-outstanding></strong></div></div>
+    <input type="hidden" name="request_key">
+    <div class="row">
+    <div class="col-md-3 form-group"><label>Method</label><select name="method" class="form-control"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select></div>
+    <div class="col-md-3 form-group"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" required class="form-control"></div>
+    <div class="col-md-3 form-group"><label>Outstanding after receipt</label><input readonly class="form-control" data-after></div>
+    <div class="col-md-3 form-group"><label>Date</label><input name="date" type="date" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}" required class="form-control"></div>
+    <div class="col-md-6 form-group" data-source-group hidden><label>Verified source</label><select name="instrument_id" class="form-control" disabled></select></div>
+    <div class="col-md-6 form-group"><label>Reason / reference</label><input name="reason" maxlength="300" required class="form-control"></div>
+    </div><div class="text-danger" role="alert" data-error></div>
+    </div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button><button type="submit" class="btn btn-primary" disabled>Post receipt</button></div>
+    </form></div></div></div>
     <!-- Delete Confirmation Modal -->
     <div class="modal fade" id="deleteBookingModal" tabindex="-1" role="dialog" aria-labelledby="deleteBookingModalLabel"
         aria-hidden="true">
@@ -498,6 +514,50 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 
 @section('js')
     <script>
+
+    $(function(){
+        const $f=$('#finalReceiptForm'),$modal=$('#finalReceiptModal'),$source=$f.find('[name=instrument_id]'),$button=$f.find('[type=submit]');
+        let state=null,request=null,sourceRequest=null,saving=false;
+        function preview(){
+            const method=$f.find('[name=method]').val(),item=$source.find(':selected').data('item');
+            const outstanding=state?Number(state.outstanding):0,amount=Number($f.find('[name=amount]').val())||0;
+            const max=method==='cash'?outstanding:item?Math.min(outstanding,Number(item.remaining_amount)):0;
+            $f.find('[name=amount]').attr('max',max.toFixed(2));
+            $f.find('[data-after]').val((outstanding-amount).toFixed(2));
+            $button.prop('disabled',saving||!state||state.pending>0||state.cancelled||max<=0||amount>max);
+        }
+        $(document).on('click','.bm-final-receipt',function(){
+            if(saving)return;
+            if(request)request.abort();if(sourceRequest)sourceRequest.abort();
+            state=null;$f[0].reset();$f.attr('action',$(this).attr('data-post-url'));
+            $f.find('[name=request_key]').val(crypto.randomUUID());
+            $f.find('[data-error]').text('');$f.find('[data-sale],[data-paid],[data-outstanding]').text('Loading...');
+            $source.empty().prop('disabled',true).prop('required',false);$f.find('[data-source-group]').prop('hidden',true);
+            preview();$modal.modal('show');
+            const req=$.getJSON($(this).attr('data-state-url'));request=req;
+            req.done(function(data){if(request!==req)return;state=data;$f.find('[data-sale]').text(data.sale);$f.find('[data-paid]').text(data.paid);$f.find('[data-outstanding]').text(data.outstanding);if(data.pending)$f.find('[data-error]').text('Resolve pending receipts first.');preview();})
+            .fail(function(xhr,status){if(status!=='abort'&&request===req)$f.find('[data-error]').text(xhr.responseJSON?.message||'Unable to reconcile booking.');});
+        });
+        $f.on('input change','[name=amount],[name=instrument_id]',preview);
+        $f.on('change','[name=method]',function(){
+            if(sourceRequest)sourceRequest.abort();
+            const method=this.value;
+            $source.empty().prop('disabled',true).prop('required',false);$f.find('[data-source-group]').prop('hidden',method==='cash');preview();
+            if(method==='cash')return;
+            const req=$.getJSON(@json(route('finance.voucher.passed_sources')),{method:method,direction:'receipt',voucher_series:'PPR'});sourceRequest=req;
+            req.done(function(result){if(sourceRequest!==req)return;$source.append($('<option>',{value:'',text:'Select verified source'}));$.each(result.data||[],function(i,item){$source.append($('<option>',{value:item.id,text:item.reference+' — '+item.remaining_amount+' — '+item.bank}).data('item',item));});$source.prop('disabled',false).prop('required',true);preview();})
+            .fail(function(xhr,status){if(status!=='abort'&&sourceRequest===req)$f.find('[data-error]').text(xhr.responseJSON?.message||'Unable to load verified sources.');});
+        });
+        $f.on('submit',function(e){
+            e.preventDefault();if($button.prop('disabled')||!$f[0].reportValidity()||!window.confirm('Post this installment receipt?'))return;
+            saving=true;preview();
+            $.ajax({url:$f.attr('action'),type:'POST',data:$f.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+            .done(function(result){$modal.modal('hide');$(document).trigger('bm-booking-refresh');Swal.fire({icon:'success',text:result.message});})
+            .fail(function(xhr){$f.find('[data-error]').text(xhr.responseJSON?.message||'Receipt could not be posted.');})
+            .always(function(){saving=false;preview();});
+        });
+    });
+
     $(function () {
         if (!$.fn.DataTable || !$('#bmBookingTable').length) return;
         const table = $('#bmBookingTable').DataTable({
