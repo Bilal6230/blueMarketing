@@ -38,4 +38,17 @@ final class BookingProposalBladeSyntaxTest extends TestCase
         self::assertStringContainsString('skeleton();',$script);
         self::assertStringNotContainsString('.select2(',$script);
     }
+    public function test_proposal_editor_anchors_dropdown_and_validates_all_tabs(): void
+    {
+        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php'));
+        $editor=file_get_contents(resource_path('views/admin/booking/partials/proposal-editor.blade.php'));
+        $script=file_get_contents(public_path('js/booking-proposal-editor.js'));
+        self::assertStringContainsString('.ts-wrapper{position:relative;', $directory);
+        self::assertStringContainsString('top:100%;left:0;width:100%', $directory);
+        self::assertStringNotContainsString('dropdownParent:', $script);
+        self::assertStringContainsString('shown.bs.tab', $script);
+        self::assertStringContainsString('form novalidate', $editor);
+        self::assertStringContainsString('this.checkValidity()', $script);
+        self::assertStringContainsString('if(!validate($f))return;', $script);
+    }
 }
