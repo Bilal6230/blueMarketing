@@ -132,4 +132,52 @@ final class BookingDraftLifecycleTest extends TestCase
         $this->expectException(HttpException::class);
         $this->transition('approve');
     }
+
+    public function test_second_booking_cannot_take_existing_plot_hold(): void
+    {
+        $this->reserve();
+        DB::table('bookings')->insert(['id'=>2,'project_id'=>5,'plot_id'=>1,'plot_type'=>1,'plot_size'=>5,'total_price'=>500000]);
+        try {
+            DB::transaction(fn()=>app(DraftLifecycle::class)->reserve(Booking::lifecycleQuery()->findOrFail(2),Plot::query()->lockForUpdate()->findOrFail(1),8));
+            self::fail('Duplicate reservation must be rejected.');
+        } catch (HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+        }
+        self::assertNull(Booking::lifecycleQuery()->findOrFail(2)->lifecycle_status);
+        self::assertSame(1,HoldPlot::count());
+        self::assertSame(1,(int)HoldPlot::firstOrFail()->booking_id);
+        self::assertSame(1,DB::table('booking_edit_audits')->count());
+    }
+
+    public function test_foreign_project_booking_cannot_reserve_plot(): void
+    {
+        DB::table('bookings')->where('id',1)->update(['project_id'=>9]);
+        try {
+            $this->reserve();
+            self::fail('Foreign project reservation must be rejected.');
+        } catch (HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+        }
+        self::assertSame(0,HoldPlot::count());
+        self::assertSame(0,DB::table('booking_edit_audits')->count());
+        self::assertNull(Booking::lifecycleQuery()->findOrFail(1)->lifecycle_status);
+    }
+
+    public function test_stale_approval_cannot_post_after_return_and_cancel(): void
+    {
+        $this->reserve();
+        $this->transition('submit');
+        $this->transition('return','Correction');
+        $this->transition('cancel','Withdrawn');
+        try {
+            $this->transition('approve',null,static function(){self::fail('Stale approval reached posting.');});
+            self::fail('Stale approval must be rejected.');
+        } catch (HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+        }
+        self::assertSame('cancelled',Booking::lifecycleQuery()->findOrFail(1)->lifecycle_status);
+        self::assertSame(0,HoldPlot::count());
+        self::assertFalse((bool)Plot::findOrFail(1)->sold);
+        self::assertSame(4,DB::table('booking_edit_audits')->count());
+    }
 }
