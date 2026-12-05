@@ -26,7 +26,7 @@ final class BookingRecoveryReport
             $ids=app(BookingPaidAmountResolver::class)->resolve($booking)['counted_receipt_ids'];
             return $query->whereIn('id',$ids)->orderBy('date')->orderBy('id')->get();
         }
-        $unique=Booking::withTrashed()->where('project_id',$booking->project_id)->where('customer_id',$booking->customer_id)
+        $unique=Booking::lifecycleQuery()->withTrashed()->where(function($q){$q->whereNull('lifecycle_status')->orWhere('lifecycle_status','approved');})->where('project_id',$booking->project_id)->where('customer_id',$booking->customer_id)
             ->where('plot_id',$booking->plot_id)->count()===1;
         if(Schema::hasTable('booking_vouchers')){
             $query->where(function($q)use($booking,$unique){
@@ -34,7 +34,9 @@ final class BookingRecoveryReport
                 if($unique)$q->orWhereDoesntHave('bookingVoucher',fn($link)=>$link->whereNotNull('booking_id'));
             });
         }elseif(!$unique){return collect();}
-        return $query->whereDate('date','>=',substr((string)$booking->booking_date,0,10))->orderBy('date')->orderBy('id')->get();
+        return $query->whereDate('date','>=',substr((string)$booking->booking_date,0,10))
+            ->when((int)$booking->cancel_status===1 && $booking->cancel_posted_at,fn($q)=>$q->whereDate('date','<=',substr((string)$booking->cancel_posted_at,0,10)))
+            ->orderBy('date')->orderBy('id')->get();
     }
 
     public function paid(Booking $booking): string
