@@ -129,7 +129,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-skeleton[hidden]{display:none!important}
 .bm-booking-skeleton-line{display:block;height:13px;border-radius:5px;background:linear-gradient(90deg,#e1eaf5 15%,#f5f9ff 48%,#e1eaf5 80%);background-size:220% 100%;animation:bm-booking-skeleton-shimmer 1.25s ease infinite}
 @keyframes bm-booking-skeleton-shimmer{to{background-position-x:-220%}}
-.bm-booking-skeleton-row{display:grid;grid-template-columns:6% 12% 15% 12% 31% 12% 12%;gap:10px;align-items:center;padding:16px 12px;border-bottom:1px solid #ccdaea;height:59px}
+.bm-booking-skeleton-row{display:grid;grid-template-columns:4% 10% 12% 10% 22% 10% 12% 10% 10%;gap:10px;align-items:center;padding:16px 12px;border-bottom:1px solid #ccdaea;height:59px}
 .bm-booking-skeleton-row:nth-child(even){background:#edf3fa}
 .bm-booking-skeleton-row .bm-booking-skeleton-line:nth-child(3n){width:72%}
 .bm-booking-modal-skeleton{padding:20px;background:#f6f9fd;min-height:180px}
@@ -178,7 +178,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 </div>
             </div>
             <div class="bm-booking-summary">
-                <div><div class="bm-booking-summary-label">TOTAL SALE AMOUNT</div>
+                <div><div class="bm-booking-summary-label">TOTAL ACTIVE SALE AMOUNT</div>
                     <div class="bm-booking-summary-amount">{{ Setting::formatAmount($totalSaleAmount) }}</div></div>
 
             </div>
@@ -193,7 +193,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     <div id="bmBookingTableSkeleton" class="bm-booking-skeleton" aria-label="Loading bookings">
                         @for($s=0;$s<8;$s++)
                         <div class="bm-booking-skeleton-row" aria-hidden="true">
-                            @for($col=0;$col<7;$col++)<span class="bm-booking-skeleton-line"></span>@endfor
+                            @for($col=0;$col<9;$col++)<span class="bm-booking-skeleton-line"></span>@endfor
                         </div>
                         @endfor
                     </div>
@@ -207,6 +207,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                             <th>Customer</th>
                                             <th>Phone</th>
                                             <th>Sale Amount</th>
+                                            <th>Booking Status</th>
+                                            <th>Plot Status</th>
                                             @canany(['update booking', 'delete booking', 'finance plot-receipt create'])
                                                 <th>Action</th>
                                             @endcanany
@@ -214,6 +216,11 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                     </thead>
                                     <tbody>
                                         @foreach ($data as $i)
+                                            @php
+                                                $cancelled=(string)$i->cancel_status==='1' || $i->cancel_posted_at!==null;
+                                                $bookingStatus=$cancelled?'Cancelled':($i->status==='active'?'Active':ucfirst((string)$i->status));
+                                                $plotStatus=!$i->plot || !$i->plot->is_active || $i->plot->trashed()?'Unavailable':($i->plot->sold?'Sold':($i->plot->holdPlots->isNotEmpty()?'On Hold':'Available'));
+                                            @endphp
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
                                                 <td data-order="{{ \Illuminate\Support\Carbon::parse($i->booking_date)->format('Y-m-d') }}">{{ Setting::getShortDate($i->booking_date) }}</td>
@@ -245,17 +252,20 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                 </td>
                                                 <td>{{ $i->customer->phone_number }}</td>
                                                 <td data-order="{{ $i->total_price }}">
-                                                    @can('update booking price')
+                                                    @if(!$cancelled && auth()->user()->can('update booking price'))
                                                         <a href="{{ route('booking.edit', ['id' => $i->id]) }}#pricing"
                                                             class="bm-booking-price-link bm-booking-modal-launch" data-booking-modal-title="Edit Booking Pricing">
                                                             {{ Setting::formatAmount($i->total_price) }}
                                                         </a>
                                                     @else
                                                         {{ Setting::formatAmount($i->total_price) }}
-                                                    @endcan
+                                                    @endif
                                                 </td>
+                                                <td><span class="badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':'badge-secondary') }}">{{ $bookingStatus }}</span></td>
+                                                <td><span class="badge {{ $plotStatus==='Available'?'badge-success':($plotStatus==='On Hold'?'badge-warning':'badge-secondary') }}">{{ $plotStatus }}</span></td>
                                                 @canany(['update booking', 'delete booking', 'finance plot-receipt create'])
                                                     <td>
+                                                        @if(!$cancelled)
                                                         <div class="btn-group">
                                                             @can('update booking')
                                                                 <a href="{{ route('booking.edit', ['id' => $i->id]) }}"
@@ -295,6 +305,9 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                             @endcan
 
                                                         </div>
+                                                        @else
+                                                        <span class="text-muted">—</span>
+                                                        @endif
                                                     </td>
                                                 @endcanany
                                             </tr>
@@ -564,9 +577,9 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             dom: 't', autoWidth: false, responsive: false, pageLength: 25, lengthChange: false,
             order: [[1, 'desc']], deferRender: true,
             buttons: [
-                {extend:'copyHtml5',text:'Copy',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'csvHtml5',text:'CSV',exportOptions:{columns:':visible:not(:last-child)'}},
-                {extend:'excelHtml5',text:'Excel',exportOptions:{columns:':visible:not(:last-child)'}}, {extend:'pdfHtml5',text:'PDF',exportOptions:{columns:':visible:not(:last-child)'}},
-                {extend:'print',text:'Print',exportOptions:{columns:':visible:not(:last-child)'}}
+                {extend:'copyHtml5',text:'Copy',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}}, {extend:'csvHtml5',text:'CSV',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}},
+                {extend:'excelHtml5',text:'Excel',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}}, {extend:'pdfHtml5',text:'PDF',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}},
+                {extend:'print',text:'Print',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}}
             ],
             language: {emptyTable:'No bookings found',zeroRecords:'No matching bookings found'}
         });
@@ -733,8 +746,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
         // All column filters stay in the heading, never in a separate filter row.
         const columnFilters={};
         let $filterMenu=null;
-        const columnLabels=['#','Date','Broker','Plot','Customer','Phone','Sale Amount','Actions'];
-        const actionColumn=$('#bmBookingTable thead th').length-1;
+        const columnLabels=['#','Date','Broker','Plot','Customer','Phone','Sale Amount','Booking Status','Plot Status','Actions'];
+        const actionColumn=$('#bmBookingTable thead th').toArray().findIndex(th=>$(th).text().trim()==='Action');
         $('#bmBookingTable thead th').removeClass('sorting sorting_asc sorting_desc').off('click.DT keypress.DT');
         function closeColumnFilter(){
             if($filterMenu){$filterMenu.remove();$filterMenu=null;}
