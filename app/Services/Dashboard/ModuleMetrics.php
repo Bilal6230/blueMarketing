@@ -13,6 +13,8 @@ final class ModuleMetrics
         if (!Schema::hasTable('customer_ledger')) return [];
         $start = now()->startOfMonth()->subMonths($months - 1);
         $totals = DB::table('customer_ledger')->where('project_id', $projectId)->where('is_active', 1)
+            ->when(Schema::hasTable('booking_vouchers') && Schema::hasColumn('bookings','lifecycle_status'),fn($q)=>$q->whereNotExists(fn($sub)=>$sub->selectRaw('1')->from('booking_vouchers as v')->join('bookings as b','b.id','=','v.booking_id')->whereColumn('v.customer_ledger_id','customer_ledger.id')->whereNotNull('b.lifecycle_status')->where('b.lifecycle_status','<>','approved')))
+            ->where('transaction_type','PPR')->where(fn($q)=>$q->where(fn($cash)=>$cash->where('payment_type',1)->whereNull('passing_status'))->orWhere(fn($bank)=>$bank->whereIn('payment_type',[2,3])->where('passing_status',1)))
             ->whereDate('date', '>=', $start->toDateString())->get(['date', 'amount_out'])
             ->groupBy(fn ($row) => Carbon::parse($row->date)->format('Y-m'))
             ->map(fn ($rows) => (float) $rows->sum('amount_out'));
@@ -59,9 +61,11 @@ final class ModuleMetrics
             ->whereColumn('hold_plots.plot_id', 'plots.id')->whereNull('hold_plots.deleted_at'))->count();
         $booked = Schema::hasTable('bookings') ? DB::table('bookings as b')->join('plots as p', 'p.id', '=', 'b.plot_id')
             ->where('p.project_id', $projectId)->where('p.sold', 0)->where('b.cancel_status', '0')
+            ->where('b.project_id',$projectId)->whereNull('b.deleted_at')->when(Schema::hasColumn('bookings','lifecycle_status'),fn($q)=>$q->where(fn($life)=>$life->whereNull('b.lifecycle_status')->orWhere('b.lifecycle_status','approved')))
             ->distinct()->count('b.plot_id') : 0;
         $cancelled = Schema::hasTable('bookings') ? DB::table('bookings as b')->join('plots as p', 'p.id', '=', 'b.plot_id')
             ->where('p.project_id', $projectId)->where('b.cancel_status', '1')
+            ->where('b.project_id',$projectId)->whereNull('b.deleted_at')->when(Schema::hasColumn('bookings','lifecycle_status'),fn($q)=>$q->where(fn($life)=>$life->whereNull('b.lifecycle_status')->orWhere('b.lifecycle_status','approved')))
             ->distinct()->count('b.plot_id') : 0;
         return ['total' => $total, 'sold' => $sold, 'hold' => $hold, 'booked' => $booked,
             'cancelled' => $cancelled, 'available' => max(0, $total - $sold - $hold - $booked)];

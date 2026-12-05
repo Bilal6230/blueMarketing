@@ -533,7 +533,7 @@ function get_new_typeID($type, $id = null)
 function getSumAmountForBooking($booking_id = null)
 {
     // Get the sum of the amount column from the CustomerLedger model
-    $sum = App\Models\BookingDetail::where('booking_id', $booking_id)->sum('amount');
+    $sum = App\Models\BookingDetail::where('booking_id', $booking_id)->whereHas('booking')->sum('amount');
 
     return $sum;
 }
@@ -541,7 +541,7 @@ function getSumAmountForBooking($booking_id = null)
 function getSumDueAmount($booking_id = null)
 {
     // Get the sum of the amount column from the BookingDetail model where due_date <= today
-    $sum = App\Models\BookingDetail::where('booking_id', $booking_id)
+    $sum = App\Models\BookingDetail::where('booking_id', $booking_id)->whereHas('booking')
         ->where('due_date', '<=', Carbon::today())
         ->sum('amount');
 
@@ -552,7 +552,11 @@ function getSumDueAmount($booking_id = null)
 function getSumRecovery($plot_id = null, $value = null)
 {
     // Get the sum of the amount column from the CustomerLedger model
-    $sum = App\Models\CustomerLedger::where('plot_id', $plot_id)->where('is_active', 1)->sum($value);
+    if($value==='amount_out'){
+        $bookings=App\Models\Booking::where('project_id',(int)getSelectedTown())->where('plot_id',$plot_id)->where('cancel_status',0)->get();
+        return $bookings->count()===1?app(\App\Services\Booking\BookingRecoveryReport::class)->paid($bookings->first()):'0.00';
+    }
+    $sum = App\Models\CustomerLedger::where('project_id',(int)getSelectedTown())->where('plot_id', $plot_id)->where('is_active', 1)->sum($value);
 
     return $sum;
 }

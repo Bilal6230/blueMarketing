@@ -89,8 +89,8 @@
                                                 <td>{{ $i->customer->first_name ?? 'N/A' }} {{ $i->customer->last_name ?? '' }}</td>
                                                 <td>{{ $i->customer->phone_number ?? 'N/A' }}</td>
                                                 <td>{{ Setting::roundformatAmount(getSumDueAmount($i->id)) }}</td>
-                                                <td>{{ Setting::roundformatAmount(getSumRecovery($i->plot_id, 'amount_out')) }}</td>
-                                                <td>{{ Setting::roundformatAmount(getSumDueAmount($i->id) - getSumRecovery($i->plot_id, 'amount_out')) }}</td>
+                                                <td>{{ Setting::roundformatAmount(app(\App\Services\Booking\BookingRecoveryReport::class)->paid($i)) }}</td>
+                                                <td>{{ Setting::roundformatAmount(getSumDueAmount($i->id) - app(\App\Services\Booking\BookingRecoveryReport::class)->paid($i)) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

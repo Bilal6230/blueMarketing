@@ -502,20 +502,10 @@ class MobileReportsController extends BaseMobileController
         $holdPlots = (clone $plotsBase)->where('sold', 0)->whereHas('holdPlots')->count();
         $availablePlots = (clone $plotsBase)->where('sold', 0)->whereDoesntHave('holdPlots')->count();
 
-        $bookingsBase = Booking::query()
-            ->where('project_id', $projectId)
-            ->where('cancel_status', '0');
-
-        $totalSale = (float) (clone $bookingsBase)->sum('total_price');
-
-        // Mirrors web recovery logic: received payments are tracked as amount_out on customer ledger.
-        $receivedAmount = (float) CustomerLedger::query()
-            ->where('project_id', $projectId)
-            ->where('is_active', 1)
-            ->whereNotNull('plot_id')
-            ->sum('amount_out');
-
-        $dueAmount = max(0, $totalSale - $receivedAmount);
+        $recovery=app(\App\Services\Booking\BookingRecoveryReport::class)->project($projectId);
+        $totalSale=(float)$recovery['sale'];
+        $receivedAmount=(float)$recovery['paid'];
+        $dueAmount=(float)$recovery['due'];
 
         return [
             'total_plots' => $totalPlots,
@@ -602,10 +592,7 @@ class MobileReportsController extends BaseMobileController
 
     protected function transformRecoveryRow(Booking $booking): array
     {
-        $receivedAmount = (float) CustomerLedger::query()
-            ->where('plot_id', $booking->plot_id)
-            ->where('is_active', 1)
-            ->sum('amount_out');
+        $receivedAmount=(float)app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
 
         $totalPrice = (float) $booking->total_price;
         $dueAmount = max(0, $totalPrice - $receivedAmount);
@@ -626,7 +613,7 @@ class MobileReportsController extends BaseMobileController
             'total_price' => $this->money($totalPrice),
             'received_amount' => $this->money($receivedAmount),
             'due_amount' => $this->money($dueAmount),
-            'overdue_amount' => $this->money((float) getSumDueAmount($booking->id)),
+            'overdue_amount' => $this->money(max(0,(float)getSumDueAmount($booking->id)-$receivedAmount)),
         ];
     }
 

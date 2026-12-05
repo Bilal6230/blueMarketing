@@ -84,7 +84,7 @@ class BookingController extends Controller
         });
 
         $x['sum_received'] = $x['data']->sum(function ($booking) {
-            return getSumRecovery($booking->plot_id, 'amount_out'); // Helper to calculate received amount
+            return app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
         });
 
         $x['role'] = Role::get();
@@ -4062,6 +4062,7 @@ class BookingController extends Controller
                     $plot_id = $request->input('plot_id');
                     $x['title'] = 'Payment Plan';
                     $x['data'] = $booking = Booking::with('customer', 'plot', 'project', 'bookingDetails')
+                        ->where('project_id',getSelectedTown())
                         ->where('cancel_status', '0')
                         ->where('customer_id', $customer_id)
                         ->where('plot_id', $plot_id)
@@ -4093,21 +4094,15 @@ class BookingController extends Controller
                             $query->whereDate('due_date', '<=', $today);
                         }
                     ])
+                        ->where('project_id',getSelectedTown())
                         ->where('customer_id', $customer_id)
                         ->where('cancel_status', '0')
                         ->where('plot_id', $plot_id)
                         ->first();
 
                     // dd($x['data']);
-                    $customerLedgers = CustomerLedger::where('customer_id', $customer_id)->where('is_active', 1)
-                        ->when($request->input('plot_id'), function ($query) use ($request) {
-                            return $query->where('plot_id', $request->input('plot_id'));
-                        })
-                        ->orderBy('plot_id')
-                        ->orderBy('id')
-                        ->get();
-
-                    $sumAmountOut = $customerLedgers->sum('amount_out');
+                    abort_unless($x['data'],404);
+                    $sumAmountOut=app(\App\Services\Booking\BookingRecoveryReport::class)->paid($x['data']);
                     // dd($sumAmountOut);
 
                     $x['recovery'] = $sumAmountOut;
@@ -4136,21 +4131,15 @@ class BookingController extends Controller
                             $query->whereDate('due_date', '<=', $today);
                         }
                     ])
+                        ->where('project_id',getSelectedTown())
                         ->where('customer_id', $customer_id)
                         ->where('cancel_status', '0')
                         ->where('plot_id', $plot_id)
                         ->first();
                     $x['data'] = $booking;
 
-                    $customerLedgers = CustomerLedger::where('customer_id', $customer_id)
-                        ->where('is_active', 1)
-                        ->where('transaction_type', "PPR")
-                        ->when($request->input('plot_id'), function ($query) use ($request) {
-                            return $query->where('plot_id', $request->input('plot_id'));
-                        })
-                        ->orderBy('plot_id')
-                        ->orderBy('id')
-                        ->get();
+                    abort_unless($booking,404);
+                    $customerLedgers=app(\App\Services\Booking\BookingRecoveryReport::class)->receipts($booking);
                     $bookingDetails = BookingDetail::where('booking_id', $booking->id)->whereDate('due_date', '<=', $today)->get();
 
                     $customer_ledger_record = [];
@@ -4205,21 +4194,15 @@ class BookingController extends Controller
                             $query->whereDate('due_date', '<=', $today);
                         }
                     ])
+                        ->where('project_id',getSelectedTown())
                         ->where('customer_id', $customer_id)
                         ->where('cancel_status', '0')
                         ->where('plot_id', $plot_id)
                         ->first();
                     $x['data'] = $booking;
 
-                    $customerLedgers = CustomerLedger::where('customer_id', $customer_id)
-                        ->where('is_active', 1)
-                        ->where('transaction_type', "PPR")
-                        ->when($request->input('plot_id'), function ($query) use ($request) {
-                            return $query->where('plot_id', $request->input('plot_id'));
-                        })
-                        ->orderBy('plot_id')
-                        ->orderBy('id')
-                        ->get();
+                    abort_unless($booking,404);
+                    $customerLedgers=app(\App\Services\Booking\BookingRecoveryReport::class)->receipts($booking);
                     $bookingDetails = BookingDetail::where('booking_id', $booking->id)->get();
 
                     $customer_ledger_record = [];
@@ -4367,7 +4350,7 @@ class BookingController extends Controller
 
         $today = Carbon::today()->toDateString();
 
-        $booking = Booking::where('customer_id', $customerLedger->customer_id)
+        $booking = Booking::where('project_id',$projectId)->where('customer_id', $customerLedger->customer_id)
             ->where('cancel_status', '0')
             ->where('plot_id', $customerLedger->plot_id)
             ->first();
@@ -4379,15 +4362,8 @@ class BookingController extends Controller
             return view('admin.booking.print_receive', $x);
         }
 
-        $customerLedgersQuery = CustomerLedger::where('customer_id', $customerLedger->customer_id)
-            ->where('is_active', 1)
-            ->where('transaction_type', 'PPR')
-            ->when($customerLedger->plot_id, function ($query) use ($customerLedger) {
-                return $query->where('plot_id', $customerLedger->plot_id);
-            });
-
-        $ledgerAmountIn = (float) (clone $customerLedgersQuery)->sum('amount_in');
-        $ledgerAmountOut = (float) (clone $customerLedgersQuery)->sum('amount_out');
+        $ledgerAmountIn=0;
+        $ledgerAmountOut=(float)app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
 
         $allBookingAmount = (float) BookingDetail::where('booking_id', $booking->id)
             ->sum('amount');
