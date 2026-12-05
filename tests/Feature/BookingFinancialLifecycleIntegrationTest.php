@@ -30,7 +30,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             $t->string('reference')->nullable(); $t->text('description')->nullable(); $t->unsignedBigInteger('custom_payment_method_id')->nullable();
             $t->string('t_number')->nullable(); $t->unsignedBigInteger('bank_id')->nullable(); $t->dateTime('passing_date')->nullable(); $t->string('cheque_purpose')->nullable();
             $t->decimal('amount_in', 18, 2)->default(0); $t->decimal('amount_out', 18, 2)->default(0);
-            $t->boolean('is_active')->default(true); $t->unsignedTinyInteger('passing_status')->nullable(); $t->boolean('is_approve')->default(true); $t->timestamps();
+            $t->boolean('is_active')->default(true); $t->unsignedTinyInteger('passing_status')->nullable(); $t->boolean('is_approve')->default(true); $t->dateTime('bank_post_at')->nullable(); $t->text('note')->nullable(); $t->timestamps();
         });
         // The cheque integrity guard queries legacy ledger custody before posting.
         // Model only the columns needed by this isolated in-memory integration test.
@@ -137,6 +137,50 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             foreach(['operation','reason','request_key','old_values','new_values'] as $f)$t->text($f)->nullable();
             foreach(['old_total','new_total','delta'] as $f)$t->decimal($f,15,2);$t->timestamps();
         });
+    }
+
+    private function bankSchema(): void
+    {
+        Schema::create('finance_cheque_intakes',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->string('status');$t->string('direction');
+            $t->integer('account_mapping_id');$t->string('cheque_number');$t->decimal('amount',15,2);
+        });
+        Schema::create('finance_cheque_intake_actions',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->integer('cheque_intake_id');$t->string('action');
+            $t->timestamp('verification_confirmed_at')->nullable();$t->date('action_date');
+        });
+        Schema::create('finance_cheque_voucher_claims',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('cheque_intake_id');});
+        Schema::create('finance_bank_voucher_allocations',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->string('source_method');$t->integer('source_id');
+            $t->string('voucher_type');$t->integer('voucher_id');$t->integer('bank_account_id');
+            $t->decimal('amount',15,2);$t->integer('allocated_by');$t->timestamp('allocated_at');$t->timestamps();
+            $t->unique(['project_id','voucher_type','voucher_id']);
+        });
+        Schema::create('finance_bank_voucher_allocation_releases',function(Blueprint $t){$t->id();$t->integer('allocation_id')->unique();});
+        Schema::create('finance_bank_settlement_events',function(Blueprint $t){
+            $t->id();foreach(['project_id','customer_ledger_id','actor_id','posting_batch_id','bank_account_id','from_status','to_status'] as $f)$t->integer($f)->nullable();
+            $t->string('request_key');$t->string('payload_sha256');$t->date('effective_date')->nullable();$t->text('note');$t->timestamp('created_at');
+        });
+    }
+
+    public function test_reserved_cheque_converts_once_to_verified_advance(): void
+    {
+        $booking=$this->prepare();$this->bankSchema();
+        DB::table('finance_cheque_intakes')->insert(['id'=>77,'project_id'=>1,'status'=>'received','direction'=>'in','account_mapping_id'=>101,'cheque_number'=>'CHQ-77','amount'=>100]);
+        $reservation=['method'=>'cheque','instrument_id'=>77,'action'=>'link','reason'=>'Reserve incoming cheque'];
+        DB::transaction(fn()=>\\App\\Services\\Booking\\PendingDraftInstrument::change($booking,$reservation,7));
+        DB::table('finance_cheque_intakes')->where('id',77)->update(['status'=>'cleared']);
+        DB::table('finance_cheque_intake_actions')->insert(['project_id'=>1,'cheque_intake_id'=>77,'action'=>'cleared','verification_confirmed_at'=>now(),'action_date'=>'2026-12-01']);
+        $input=array_replace($this->movement('bank-advance-1','100.00'),['method'=>'cheque','instrument_id'=>77]);
+        $advance=app(DraftAdvance::class);
+        $result=DB::transaction(fn()=>$advance->movement($booking,$input,7));
+        self::assertSame('100.00',$result['balance']);
+        self::assertSame([],\\App\\Services\\Booking\\PendingDraftInstrument::open(1));
+        self::assertTrue(DB::transaction(fn()=>$advance->movement($booking,$input,7))['replayed']);
+        self::assertSame(1,DB::table('finance_bank_voucher_allocations')->count());
+        self::assertSame(1,DB::table('finance_bank_settlement_events')->count());
+        self::assertSame(1,DB::table('finance_posting_batches')->count());
+        self::assertSame(2,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
     }
 
     private function prepare(): Booking
