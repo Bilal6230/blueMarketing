@@ -273,6 +273,15 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $input=$this->movement('refund-1','150.00');
         self::assertSame('0.00',DB::transaction(fn()=>$refund->refund($booking,$input,7))['remaining']);
         self::assertTrue(DB::transaction(fn()=>$refund->refund($booking,$input,7))['replayed']);
+        $history=app(\App\Services\Booking\BookingHistoryReport::class)->detail($booking);
+        self::assertSame('150.00',$history['summary']['paid']);
+        self::assertSame('150.00',$history['summary']['payable']);
+        self::assertSame('150.00',$history['summary']['refunded']);
+        self::assertSame('0.00',$history['summary']['remaining']);
+        self::assertNull($history['summary']['outstanding']);
+        self::assertNull($history['summary']['warning']);
+        self::assertCount(2,array_filter($history['events'],fn($row)=>$row['type']==='Counted plot receipt'));
+        self::assertTrue(collect($history['events'])->contains(fn($row)=>$row['type']==='Final refund'));
         self::assertSame(6,DB::table('finance_posting_batches')->count());
         self::assertSame(12,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
         foreach([102,103,104,105] as $account){
