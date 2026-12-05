@@ -60,6 +60,8 @@ final class BookingSalesAccountingResolver
             ->where('head_accounting_id', 16)
             ->where('plot_id', $booking->plot_id)
             ->where('customer_id', $booking->customer_id)
+            ->when($booking->lifecycle_status === 'approved' && $vouchers->count() === 1,
+                fn ($query) => $query->whereIn('id', JournalVoucherDetail::where('journal_voucher_id', $vouchers->first()->id)->pluck('account_id')))
             ->get();
         $data['customer_pivot_count'] = $customerPivots->count();
         $data['customer_pivot_id'] = $customerPivots->count() === 1 ? $customerPivots->first()->id : null;
