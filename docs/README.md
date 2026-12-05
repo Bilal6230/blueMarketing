@@ -2898,3 +2898,7 @@ M06 status follow-up: specific cancellation types (payment not received, plot pu
 
 
 M06 directory presentation follow-up: compact two-line cancellation badges, 11px font and 128px maximum width; restored Action (+) with permission-gated read-only Booking History modal for active and cancelled rows. Modal displays recorded booking/cancellation details and transfer indicator, not a complete transaction timeline or independently reconciled refund statement. Existing cancelled mutation restrictions retained. Commit aa429262; browser/Blade verification pending. No schema or accounting changes.
+
+
+### B2-M07 — financial reports and booking history
+Owner accepted compact sale directory presentation at f07b5cda. Added read-only project-scoped booking history endpoint requiring read booking and view booking report; existing history modal now loads financial summary and receipt/audit/transfer activity. Audit events are not counted as extra receipts. Cancelled refund totals use FinalBookingRefund state; legacy and unreconciled amounts carry warnings. Project recovery totals exclude cancellation dates and inactive rows, calculate nonnegative due balance per booking, and disclose partial totals when reconciliation fails. Added financial lifecycle history assertions. No schema changes. Historical A-14 and A-15 flag repair, actual refund browser acceptance, full report modernization and local runtime verification remain pending. Existing historical evidence is not rewritten.
