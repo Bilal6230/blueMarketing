@@ -26,7 +26,7 @@ final class BookingRecoveryReport
             $ids=app(BookingPaidAmountResolver::class)->resolve($booking)['counted_receipt_ids'];
             return $query->whereIn('id',$ids)->orderBy('date')->orderBy('id')->get();
         }
-        $unique=Booking::lifecycleQuery()->withTrashed()->where(function($q){$q->whereNull('lifecycle_status')->orWhere('lifecycle_status','approved');})->where('project_id',$booking->project_id)->where('customer_id',$booking->customer_id)
+        $unique=Booking::lifecycleQuery()->withTrashed()->when(Schema::hasColumn('bookings','lifecycle_status'),fn($query)=>$query->where(function($q){$q->whereNull('lifecycle_status')->orWhere('lifecycle_status','approved');}))->where('project_id',$booking->project_id)->where('customer_id',$booking->customer_id)
             ->where('plot_id',$booking->plot_id)->count()===1;
         if(Schema::hasTable('booking_vouchers')){
             $query->where(function($q)use($booking,$unique){
