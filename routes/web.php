@@ -743,6 +743,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::controller(App\Http\Controllers\BookingProposalController::class)->middleware('permission:read booking proposal')->group(function () {
         Route::get('booking/proposals', 'index')->name('booking.proposals.index');
+        Route::get('booking/proposals/create', 'editor')->middleware('permission:create booking proposal')->name('booking.proposals.create');
+        Route::get('booking/proposals/{id}/edit', 'editor')->whereNumber('id')->middleware('permission:update booking proposal')->name('booking.proposals.edit');
+        Route::post('booking/proposals', 'store')->middleware('permission:create booking proposal')->name('booking.proposals.store');
+        Route::put('booking/proposals/{id}', 'update')->whereNumber('id')->middleware('permission:update booking proposal')->name('booking.proposals.update');
         Route::get('booking/proposals/{id}', 'show')->whereNumber('id')->name('booking.proposals.show');
     });
 
