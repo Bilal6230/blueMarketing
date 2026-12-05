@@ -2934,3 +2934,7 @@ Owner verified M02 at 0242678e: 6 tests / 17 assertions, lint, Blade cache, two 
 | P05-M03-07 | Remove create/update permission and attempt direct requests | Actions hidden and server denies access | Pending |
 | P05-M03-08 | Create two proposals for same plot; inspect inventory and ledger | Independent proposal numbers, no new hold, booking or posting | Pending |
 | P05-M03-09 | Test populated M02 filters, exports and details | Correct rows, snapshot and schedule | Pending |
+
+
+### P05-M03 — Blade parse regression repair
+Owner at a7156f68: 8 tests / 25 assertions, controller/writer lint, Blade cache and six routes PASS; eight-project posting audit clean. Browser index failed with unexpected endforeach. Separated adjacent Blade directives and combined nested edit permission/status condition. Added BookingProposalBladeSyntaxTest to parse compiled PHP for directory, editor and detail templates. Local execution and browser retest pending; no schema or accounting changes. Existing M03 client checklist remains applicable.
