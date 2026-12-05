@@ -1,0 +1,216 @@
+<?php
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Services\Booking\{DraftAdvance,FinalBookingReceipt,FinalBookingRefund,BookingPaidAmountResolver};
+use App\Services\Finance\PostingGateway;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\{DB,Schema};
+use Tests\TestCase;
+
+final class BookingFinancialLifecycleIntegrationTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('app.env', 'testing');
+        config()->set('database.default', 'sqlite');
+        config()->set('database.connections.sqlite.database', ':memory:');
+        config()->set('database.connections.sqlite.foreign_key_constraints', true);
+        DB::purge('sqlite'); DB::setDefaultConnection('sqlite'); DB::statement('PRAGMA foreign_keys = ON');
+        foreach ([
+            'projects', 'users', 'journal_vouchers', 'journal_voucher_details', 'commision_vouchers',
+            'stock_entries', 'stock_bills', 'booking_vouchers', 'labour_ledgers',
+        ] as $name) {
+            Schema::create($name, function (Blueprint $t): void { $t->id(); });
+        }
+        Schema::create('customer_ledger', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->string('transaction_type'); $t->unsignedTinyInteger('payment_type');
+            $t->unsignedBigInteger('type_id'); $t->date('date'); $t->unsignedBigInteger('customer_id')->nullable(); $t->unsignedBigInteger('plot_id')->nullable();
+            $t->string('reference')->nullable(); $t->text('description')->nullable(); $t->unsignedBigInteger('custom_payment_method_id')->nullable();
+            $t->string('t_number')->nullable(); $t->unsignedBigInteger('bank_id')->nullable(); $t->dateTime('passing_date')->nullable(); $t->string('cheque_purpose')->nullable();
+            $t->decimal('amount_in', 18, 2)->default(0); $t->decimal('amount_out', 18, 2)->default(0);
+            $t->boolean('is_active')->default(true); $t->unsignedTinyInteger('passing_status')->nullable(); $t->boolean('is_approve')->default(true); $t->timestamps();
+        });
+        // The cheque integrity guard queries legacy ledger custody before posting.
+        // Model only the columns needed by this isolated in-memory integration test.
+        Schema::create('ledgers', function (Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('customer_ledger_id')->nullable()->index();
+            // Authentic legacy ledger identity fields needed by the shared
+            // project/series voucher allocator.
+            $t->unsignedBigInteger('project_head_subheads_id')->nullable();
+            $t->string('type',12)->nullable();
+            $t->unsignedBigInteger('voucher_number')->nullable();
+            $t->unsignedBigInteger('type_id')->nullable();
+            $t->string('reference')->nullable();
+            $t->decimal('amount_in',18,2)->default(0);
+            $t->decimal('amount_out',18,2)->default(0);
+            $t->text('detail')->nullable();
+            $t->unsignedBigInteger('create_by')->nullable();
+            $t->date('date')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->string('status')->default('0');
+            $t->timestamps();
+        });
+        // Typed backfill requires a real legacy ledger row for every typed
+        // posting leg. Keep its 1:1 attribution fixture, not a bypass of the
+        // production PostedVoucherLedgerGate.
+        Schema::create('ledger_source_attributions', function (Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('ledger_id')->unique();
+            $t->unsignedBigInteger('project_id');
+            $t->string('source_kind');
+            $t->unsignedBigInteger('source_id');
+            $t->string('evidence_kind');
+            $t->string('evidence_reference')->nullable();
+            $t->unsignedBigInteger('attributed_by')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('finance_original_customer_requests', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('customer_ledger_id'); $t->string('source_sha256'); $t->string('request_key'); $t->string('payload_sha256'); $t->timestamps();
+        });
+        Schema::create('head_accountings', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->boolean('is_active')->default(true); });
+        Schema::create('subhead_accountings', function (Blueprint $t): void { $t->id(); $t->string('name')->nullable(); $t->boolean('is_active')->default(true); });
+        Schema::create('project_head_subheads', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('head_accounting_id');
+            $t->unsignedBigInteger('subhead_accounting_id'); $t->unique(['id', 'project_id']);
+        });
+        (require base_path('database/finance_legacy_migrations/2026_10_30_000100_create_finance_finance_posting_core.php'))->up();
+        if (!Schema::hasColumn('finance_posting_lines','is_active')) {
+            Schema::table('finance_posting_lines',function(Blueprint $table){
+                $table->boolean('is_active')->default(true);
+            });
+        }
+        Schema::create('project_bank_accounts', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id');
+            $t->boolean('is_active')->default(true); $t->unique(['id', 'project_id']);
+            $t->foreign(['account_mapping_id', 'project_id'])->references(['id', 'project_id'])->on('project_head_subheads');
+        });
+        (require base_path('database/finance_legacy_migrations/2026_11_05_000200_create_finance_bank_transfer_sources.php'))->up();
+        Schema::table('finance_bank_transfer_sources',function(Blueprint $table){
+            $table->boolean('is_active')->default(true);
+            $table->softDeletes();
+        });
+        $this->extendBookingSchema();
+        DB::table('projects')->insert([['id' => 1], ['id' => 2]]);
+        DB::table('head_accountings')->insert([['id' => 10, 'name' => 'Bank Account'], ['id' => 20, 'name' => 'Cash in Hand']]);
+        DB::table('subhead_accountings')->insert([['id' => 10], ['id' => 20]]);
+        DB::table('project_head_subheads')->insert([
+            ['id' => 101, 'project_id' => 1, 'head_accounting_id' => 10, 'subhead_accounting_id' => 10],
+            ['id' => 102, 'project_id' => 1, 'head_accounting_id' => 20, 'subhead_accounting_id' => 20],
+            ['id' => 201, 'project_id' => 2, 'head_accounting_id' => 10, 'subhead_accounting_id' => 10],
+        ]);
+        Schema::create('project_cash_accounts', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id');
+            $t->string('display_title'); $t->boolean('is_active')->default(true);
+            $t->foreign(['account_mapping_id', 'project_id'])->references(['id', 'project_id'])->on('project_head_subheads');
+        });
+        DB::table('project_cash_accounts')->insert([
+            ['project_id' => 1, 'account_mapping_id' => 102, 'display_title' => 'Cash In Hand'],
+        ]);
+        DB::table('project_bank_accounts')->insert([
+            ['id' => 1, 'project_id' => 1, 'account_mapping_id' => 101],
+            ['id' => 2, 'project_id' => 2, 'account_mapping_id' => 201],
+        ]);
+    }
+
+
+    private function extendBookingSchema(): void
+    {
+        Schema::table('project_head_subheads',function(Blueprint $t){$t->integer('customer_id')->nullable();$t->integer('plot_id')->nullable();});
+        Schema::table('journal_vouchers',function(Blueprint $t){
+            $t->integer('project_id');$t->string('type');$t->string('reference');$t->integer('voucher_number');
+            $t->date('date');$t->string('status');$t->decimal('total_debit',15,2);$t->decimal('total_credit',15,2);$t->softDeletes();$t->timestamps();
+        });
+        Schema::table('journal_voucher_details',function(Blueprint $t){
+            $t->integer('journal_voucher_id');$t->integer('account_id');$t->decimal('debit',15,2);$t->decimal('credit',15,2);$t->string('description')->nullable();$t->softDeletes();$t->timestamps();
+        });
+        Schema::table('ledgers',fn(Blueprint $t)=>$t->integer('journal_voucher_detail_id')->nullable());
+        Schema::table('booking_vouchers',function(Blueprint $t){
+            foreach(['booking_id','project_id','customer_id','plot_id','customer_ledger_id','ledger_id','voucher_number','payment_type','is_active','is_approve','create_by','bank_id'] as $f)$t->integer($f)->nullable();
+            foreach(['voucher_series','description','slip_reference','t_number'] as $f)$t->string($f)->nullable();
+            $t->date('receipt_date');$t->date('passing_date')->nullable();$t->decimal('amount',15,2);$t->timestamps();
+        });
+        Schema::create('booking_edit_audits',function(Blueprint $t){
+            $t->id();foreach(['booking_id','project_id','user_id','journal_voucher_id'] as $f)$t->integer($f)->nullable();
+            foreach(['operation','reason','request_key','old_values','new_values'] as $f)$t->text($f)->nullable();
+            foreach(['old_total','new_total','delta'] as $f)$t->decimal($f,15,2);$t->timestamps();
+        });
+    }
+
+    private function prepare(): Booking
+    {
+        DB::table('users')->insert(['id'=>7]);
+        DB::table('head_accountings')->where('id',20)->update(['name'=>'Cash & Bank']);
+        DB::table('subhead_accountings')->where('id',20)->update(['name'=>'Cash In Hand']);
+        DB::table('head_accountings')->insert([['id'=>16,'name'=>'Sales'],['id'=>30,'name'=>'Other Payables']]);
+        DB::table('subhead_accountings')->insert([['id'=>123,'name'=>'Total Sale'],['id'=>124,'name'=>'Buyer'],['id'=>125,'name'=>'Booking Advances']]);
+        DB::table('project_head_subheads')->insert([
+            ['id'=>103,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>123,'customer_id'=>null,'plot_id'=>null],
+            ['id'=>104,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>124,'customer_id'=>8,'plot_id'=>9],
+            ['id'=>105,'project_id'=>1,'head_accounting_id'=>30,'subhead_accounting_id'=>125,'customer_id'=>null,'plot_id'=>null],
+        ]);
+        return (new Booking)->forceFill(['id'=>1,'project_id'=>1,'customer_id'=>8,'plot_id'=>9,'total_price'=>'500.00','booking_date'=>'2026-12-01','status'=>'active','cancel_status'=>0,'lifecycle_status'=>'draft','draft_number'=>'DRF-1-00000001']);
+    }
+
+    private function journal(string $reference,array $legs,?int $customerSource=null): array
+    {
+        $total=array_sum(array_column($legs,1));
+        $id=DB::table('journal_vouchers')->insertGetId(['project_id'=>1,'type'=>'SV','reference'=>$reference,'voucher_number'=>DB::table('journal_vouchers')->count()+1,'date'=>'2026-12-01','status'=>'approved','total_debit'=>$total,'total_credit'=>$total]);
+        foreach($legs as [$account,$debit,$credit]){
+            $detail=DB::table('journal_voucher_details')->insertGetId(['journal_voucher_id'=>$id,'account_id'=>$account,'debit'=>$debit,'credit'=>$credit]);
+            DB::table('ledgers')->insert(['type'=>'SV','type_id'=>$id,'voucher_number'=>$id,'reference'=>'1','journal_voucher_detail_id'=>$detail,'customer_ledger_id'=>$account===104?$customerSource:null,'project_head_subheads_id'=>$account,'amount_in'=>$debit,'amount_out'=>$credit,'is_active'=>1]);
+        }
+        $batch=app(PostingGateway::class)->postSalesVoucher(1,$id,'booking-test-journal-'.$id,7);
+        return [$id,$batch];
+    }
+
+    private function source(string $series,string $reference,int $in,int $out): int
+    {
+        return DB::table('customer_ledger')->insertGetId(['project_id'=>1,'customer_id'=>8,'plot_id'=>9,'transaction_type'=>$series,'type_id'=>1,'date'=>'2026-12-01','payment_type'=>1,'reference'=>$reference,'amount_in'=>$in,'amount_out'=>$out,'is_active'=>1,'is_approve'=>1]);
+    }
+
+    private function movement(string $key,string $amount): array
+    {
+        return ['kind'=>'receipt','amount'=>$amount,'date'=>'2026-12-01','method'=>'cash','request_key'=>$key,'reason'=>'Integration test'];
+    }
+
+    public function test_cash_advance_sale_settlement_installment_cancellation_and_refund(): void
+    {
+        $booking=$this->prepare();
+        $advance=app(DraftAdvance::class);
+        $input=$this->movement('advance-1','100.00');
+        $receipt=DB::transaction(fn()=>$advance->movement($booking,$input,7));
+        self::assertSame('100.00',$receipt['balance']);
+        self::assertTrue(DB::transaction(fn()=>$advance->movement($booking,$input,7))['replayed']);
+        $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001']);
+        $source=$this->source('Bo','sale',500,0);
+        [$saleId]=$this->journal('BOOKING-1',[[104,500,0],[103,0,500]],$source);
+        DB::transaction(fn()=>$advance->settle($booking,7));
+        self::assertSame('100.00',app(BookingPaidAmountResolver::class)->resolve($booking)['paid_to_date']);
+        $installment=$this->movement('installment-1','50.00');
+        $final=app(FinalBookingReceipt::class);
+        self::assertSame('150.00',DB::transaction(fn()=>$final->post($booking,$installment,7))['paid']);
+        self::assertTrue(DB::transaction(fn()=>$final->post($booking,$installment,7))['replayed']);
+        $paid=app(BookingPaidAmountResolver::class)->resolve($booking);
+        $credit=$this->source('CR','DA-CANCEL-1',0,500);
+        [$cancelId,$batch]=$this->journal('CANCEL-1-RE_SALE',[[103,500,0],[104,0,500]],$credit);
+        $booking->forceFill(['cancel_status'=>1,'cancel_net_amount'=>'150.00','cancel_posted_at'=>'2026-12-01']);
+        \App\Models\BookingEditAudit::create(['booking_id'=>1,'project_id'=>1,'user_id'=>7,'operation'=>'final_cancellation',
+            'old_values'=>[],'new_values'=>['sale'=>'500.00','paid'=>'150.00','effect'=>'none','adjustment'=>'0.00','refund_payable'=>'150.00',
+            'customer_account_id'=>104,'sale_account_id'=>103,'original_journal_id'=>$saleId,'journal_id'=>$cancelId,'batch_id'=>$batch,
+            'customer_credit_source_id'=>$credit,'receipt_ids'=>$paid['counted_receipt_ids']],
+            'old_total'=>500,'new_total'=>0,'delta'=>-500]);
+        $refund=app(FinalBookingRefund::class);
+        $input=$this->movement('refund-1','150.00');
+        self::assertSame('0.00',DB::transaction(fn()=>$refund->refund($booking,$input,7))['remaining']);
+        self::assertTrue(DB::transaction(fn()=>$refund->refund($booking,$input,7))['replayed']);
+        self::assertSame(6,DB::table('finance_posting_batches')->count());
+        self::assertSame(12,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
+        foreach([102,103,104,105] as $account){
+            $rows=DB::table('ledgers')->where('project_head_subheads_id',$account);
+            self::assertSame('0.00',bcsub((string)$rows->sum('amount_in'),(string)$rows->sum('amount_out'),2));
+        }
+    }
+}
