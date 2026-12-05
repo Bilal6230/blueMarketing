@@ -287,7 +287,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                             @endif
                                                             @can('delete booking')
                                                                 <!-- Delete Button -->
-                                                                <button class="btn btn-xs ml-1 btn-danger btn-delete-booking"
+                                                                <button class="btn btn-xs ml-1 btn-danger btn-delete-booking" title="Delete Booking" aria-label="Delete Booking" data-blue-action-label="Delete Booking"
                                                                     data-id="{{ $i->id }}" data-plot="{{ $i->plot->name }}"
                                                                     data-toggle="modal" data-target="#deleteBookingModal">
                                                                     <i class="fas fa-trash fa-xs"></i>
