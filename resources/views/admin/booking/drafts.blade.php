@@ -3,9 +3,22 @@
 <div class="card"><div class="card-body">
 <h4>Draft Booking &amp; Approval Queue</h4>
 <a href="{{ route('booking.plot.sale') }}" class="btn btn-primary mb-3">New Draft</a>
-<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Draft</th><th>Customer</th><th>Plot</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+<div id="draft-queue" class="table-responsive"><table class="table table-striped"><thead><tr><th>Draft</th><th>Customer</th><th>Plot</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
 @forelse($drafts as $draft)
 <tr><td>{{ $draft->draft_number }}</td><td>{{ $draft->customer?->first_name }} {{ $draft->customer?->last_name }}</td><td>{{ $draft->plot?->name }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td>
+@if(in_array($draft->lifecycle_status,['draft','returned'],true) && auth()->user()->can('update booking') && auth()->user()->can('update booking agreement'))
+<form method="POST" action="{{ route('booking.drafts.update',$draft->id) }}" class="mb-2">
+@csrf @method('PUT')
+<input type="hidden" name="expected_version" value="{{ \App\Services\Booking\DraftLifecycle::editVersion($draft) }}">
+<label>Office remarks</label><textarea name="agreement[remarks]" class="form-control form-control-sm" maxlength="5000">{{ $draft->agreement_details['remarks'] ?? '' }}</textarea>
+@if(auth()->user()->can('update booking buyer'))
+<label>Buyer name (booking snapshot)</label><input name="buyer[buyer_name]" value="{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}" class="form-control form-control-sm" required maxlength="255">
+<input type="hidden" name="buyer_edit" value="1">
+@endif
+<input name="reason" required maxlength="1000" placeholder="Correction reason" class="form-control form-control-sm">
+<button type="submit" class="btn btn-sm btn-outline-primary">Save correction</button>
+</form>
+@endif
 @php($actions = [])
 @if(in_array($draft->lifecycle_status, ['draft','returned']) && auth()->user()->can('create booking')) @php($actions[] = 'submit') @endif
 @if($draft->lifecycle_status === 'submitted' && auth()->user()->can('approve booking draft')) @php($actions = ['approve','return','reject']) @endif
@@ -21,4 +34,28 @@
 </td></tr>
 @empty <tr><td colspan="6">No drafts found.</td></tr> @endforelse
 </tbody></table></div></div></div>
+@endsection
+
+@section('js')
+<script>
+$(function(){
+    $(document).on('submit','#draft-queue form',function(e){
+        e.preventDefault();
+        var $form=$(this),$button=$form.find('[type=submit]');
+        if($button.prop('disabled'))return;
+        $button.prop('disabled',true);
+        $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+        .done(function(result){
+            if(window.toastr)toastr.success(result.message);
+            $.ajax({url:@json(route('booking.drafts')),dataType:'html'}).done(function(html){
+                var $queue=$('<div>').append($.parseHTML(html)).find('#draft-queue');
+                if($queue.length)$('#draft-queue').replaceWith($queue);
+                else if(window.toastr)toastr.error('Unable to refresh queue.');
+            }).fail(function(){if(window.toastr)toastr.error('Saved, but queue refresh failed.');});
+        }).fail(function(xhr){var message=(xhr.responseJSON||{}).message||'Action failed.';
+            $form.find('.draft-error').remove();$form.prepend($('<div>',{'class':'draft-error text-danger',text:message}));
+        }).always(function(){$button.prop('disabled',false);});
+    });
+});
+</script>
 @endsection

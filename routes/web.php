@@ -752,6 +752,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('booking/plot/sale', 'store')->middleware(['permission:create booking'])->name('bookings.store');
         Route::get('booking/drafts', 'draftDirectory')->middleware(['permission:read booking'])->name('booking.drafts');
         Route::post('booking/drafts/{id}/transition', 'draftTransition')->middleware(['permission:read booking'])->name('booking.drafts.transition');
+        Route::put('booking/drafts/{id}', 'updateDraft')->middleware(['permission:update booking'])->name('booking.drafts.update');
         Route::post('booking/plot/transfer', 'update')->middleware(['permission:update booking'])->name('bookings.transfer');
         Route::post('charge-type-store', 'chargeTypeStore')->middleware(['permission:create booking'])->name('charge-type.store');
 

@@ -56,6 +56,11 @@ final class DraftLifecycle
         $this->audit($booking, $actor, $old, $next, $reason);
     }
 
+    public static function editVersion(Booking $booking): string
+    {
+        return hash('sha256', json_encode($booking->getAttributes(), JSON_THROW_ON_ERROR));
+    }
+
     private function assertTransaction(): void
     {
         if (DB::transactionLevel() < 1) {

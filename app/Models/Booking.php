@@ -48,6 +48,22 @@ class Booking extends Model
 
 
 
+    protected static function booted(): void
+    {
+        static::addGlobalScope('finalized_booking', function (\Illuminate\Database\Eloquent\Builder $query): void {
+            $model = $query->getModel();
+            if ($model->getConnection()->getSchemaBuilder()->hasColumn($model->getTable(), 'lifecycle_status')) {
+                $column = $model->qualifyColumn('lifecycle_status');
+                $query->where(fn ($q) => $q->whereNull($column)->orWhere($column, 'approved'));
+            }
+        });
+    }
+
+    public static function lifecycleQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return static::withoutGlobalScope('finalized_booking');
+    }
+
     public function bookingDetails()
     {
         return $this->hasMany(BookingDetail::class);

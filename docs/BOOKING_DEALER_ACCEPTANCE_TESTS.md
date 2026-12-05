@@ -116,3 +116,7 @@ Owner confirmed 5/5 lifecycle service tests (24 assertions), approval permission
 
 ### Held Plots AJAX and universal same-page UI rule
 Owner accepted modern Hold Plots visual design; reported full document reload on Save/Release. Both writes now use shared jQuery JSON submission and scoped table refresh, retaining filter/sort/page state (clamped when needed), duplicate-submit guard and modal feedback. Non-AJAX fallback retained. AGENTS.md explicitly requires every same-page action to use AJAX and update the current page without document navigation. No schema or financial changes. Runtime/browser retest pending.
+
+
+### Phase 04 — staged finalized-only model isolation and draft corrections
+Owner accepted Hold Plots AJAX 5/5 browser scenarios. Added finalized-only Booking model global scope (legacy null and approved), explicit lifecycle queries, seven BookingController join filters, draft/returned snapshot and office corrections with permissions, hold lock, stale fingerprint and audit. Queue writes use AJAX. Full raw SQL/report audit remains incomplete; pricing/dealer/schedule draft editing, actual draft receipts/refunds and finalized reversal integration remain open. Lifecycle stays disabled. Added isolation regression; local execution pending. No schema changes.

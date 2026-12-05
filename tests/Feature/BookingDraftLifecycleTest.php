@@ -48,28 +48,40 @@ final class BookingDraftLifecycleTest extends TestCase
 
     private function reserve(): void
     {
-        DB::transaction(fn()=>app(DraftLifecycle::class)->reserve(Booking::findOrFail(1),Plot::query()->lockForUpdate()->findOrFail(1),7));
+        DB::transaction(fn()=>app(DraftLifecycle::class)->reserve(Booking::lifecycleQuery()->findOrFail(1),Plot::query()->lockForUpdate()->findOrFail(1),7));
     }
 
     private function transition(string $action, ?string $reason=null, ?callable $post=null): void
     {
-        DB::transaction(fn()=>app(DraftLifecycle::class)->transition(Booking::query()->lockForUpdate()->findOrFail(1),Plot::query()->lockForUpdate()->findOrFail(1),$action,$reason,7,$post??static function(){throw new \LogicException('Unexpected posting');}));
+        DB::transaction(fn()=>app(DraftLifecycle::class)->transition(Booking::lifecycleQuery()->lockForUpdate()->findOrFail(1),Plot::query()->lockForUpdate()->findOrFail(1),$action,$reason,7,$post??static function(){throw new \LogicException('Unexpected posting');}));
     }
 
     public function test_reserve_submit_return_and_cancel_preserve_hold_until_release(): void
     {
         $this->reserve();
-        self::assertSame('DRF-5-00000001',Booking::findOrFail(1)->draft_number);
+        self::assertSame('DRF-5-00000001',Booking::lifecycleQuery()->findOrFail(1)->draft_number);
         self::assertSame(1,(int)HoldPlot::firstOrFail()->booking_id);
         self::assertFalse((bool)Plot::findOrFail(1)->sold);
         $this->transition('submit');
         $this->transition('return','Correct buyer');
-        self::assertSame('returned',Booking::findOrFail(1)->lifecycle_status);
+        self::assertSame('returned',Booking::lifecycleQuery()->findOrFail(1)->lifecycle_status);
         self::assertSame(1,HoldPlot::count());
         $this->transition('cancel','Cancelled by customer');
-        self::assertSame('cancelled',Booking::findOrFail(1)->lifecycle_status);
+        self::assertSame('cancelled',Booking::lifecycleQuery()->findOrFail(1)->lifecycle_status);
         self::assertSame(0,HoldPlot::count());
         self::assertSame(4,DB::table('booking_edit_audits')->count());
+    }
+
+    public function test_unapproved_bookings_are_excluded_from_legacy_model_queries(): void
+    {
+        self::assertSame(1, Booking::count());
+        $this->reserve();
+        self::assertSame(0, Booking::count());
+        self::assertSame(1, Booking::lifecycleQuery()->count());
+        $this->transition('submit');
+        self::assertSame(0, Booking::count());
+        $this->transition('approve',null,fn()=>DB::table('plots')->where('id',1)->update(['sold'=>1]));
+        self::assertSame(1, Booking::count());
     }
 
     public function test_reject_preserves_hold(): void
@@ -77,7 +89,7 @@ final class BookingDraftLifecycleTest extends TestCase
         $this->reserve();
         $this->transition('submit');
         $this->transition('reject','Not accepted');
-        self::assertSame('rejected',Booking::findOrFail(1)->lifecycle_status);
+        self::assertSame('rejected',Booking::lifecycleQuery()->findOrFail(1)->lifecycle_status);
         self::assertSame(1,HoldPlot::count());
         self::assertFalse((bool)Plot::findOrFail(1)->sold);
     }
@@ -89,8 +101,8 @@ final class BookingDraftLifecycleTest extends TestCase
         $calls=0;
         $this->transition('approve',null,function()use(&$calls){$calls++; DB::table('plots')->where('id',1)->update(['sold'=>1]);});
         self::assertSame(1,$calls);
-        self::assertSame('approved',Booking::findOrFail(1)->lifecycle_status);
-        self::assertSame('BK-5-00000001',Booking::findOrFail(1)->final_booking_number);
+        self::assertSame('approved',Booking::lifecycleQuery()->findOrFail(1)->lifecycle_status);
+        self::assertSame('BK-5-00000001',Booking::lifecycleQuery()->findOrFail(1)->final_booking_number);
         self::assertSame(0,HoldPlot::count());
         self::assertTrue((bool)Plot::findOrFail(1)->sold);
         $this->expectException(HttpException::class);
@@ -107,8 +119,8 @@ final class BookingDraftLifecycleTest extends TestCase
         } catch (\RuntimeException $e) {
             self::assertSame('Posting failure',$e->getMessage());
         }
-        self::assertSame('submitted',Booking::findOrFail(1)->lifecycle_status);
-        self::assertNull(Booking::findOrFail(1)->final_booking_number);
+        self::assertSame('submitted',Booking::lifecycleQuery()->findOrFail(1)->lifecycle_status);
+        self::assertNull(Booking::lifecycleQuery()->findOrFail(1)->final_booking_number);
         self::assertSame(1,HoldPlot::count());
         self::assertFalse((bool)Plot::findOrFail(1)->sold);
         self::assertSame(2,DB::table('booking_edit_audits')->count());

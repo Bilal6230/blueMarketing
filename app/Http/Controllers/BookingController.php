@@ -682,7 +682,7 @@ class BookingController extends Controller
     public function draftDirectory()
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
-        $drafts = Booking::query()->where('project_id', (int) getSelectedTown())
+        $drafts = Booking::lifecycleQuery()->where('project_id', (int) getSelectedTown())
             ->whereIn('lifecycle_status', ['draft', 'submitted', 'returned', 'rejected'])
             ->with(['customer', 'plot'])->orderByDesc('id')->get();
         return view('admin.booking.drafts', compact('drafts'));
@@ -696,9 +696,9 @@ class BookingController extends Controller
         abort_unless($request->user()->can($review ? 'approve booking draft' : ($data['action'] === 'cancel' ? 'delete booking' : 'create booking')), 403);
         DB::transaction(function () use ($id, $data, $request): void {
             $project = (int) getSelectedTown();
-            $candidate = Booking::query()->where('project_id', $project)->whereNotNull('lifecycle_status')->findOrFail($id);
+            $candidate = Booking::lifecycleQuery()->where('project_id', $project)->whereNotNull('lifecycle_status')->findOrFail($id);
             $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
-            $booking = Booking::query()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
+            $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
             abort_unless((int) $booking->plot_id === (int) $plot->id, 409);
             app(\App\Services\Booking\DraftLifecycle::class)->transition($booking, $plot, $data['action'], $data['reason'] ?? null, (int) $request->user()->id,
                 function () use ($booking, $plot, $project): void {
@@ -706,7 +706,45 @@ class BookingController extends Controller
                     $this->postBookingSale($booking, $plot, $customer);
                 });
         });
+        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Booking status updated.']);
         return redirect()->route('booking.drafts');
+    }
+
+    public function updateDraft(Request $request, int $id)
+    {
+        abort_unless(config('booking.lifecycle_enabled', false), 404);
+        abort_unless($request->user()->can('update booking'), 403);
+        $data = $request->validate([
+            'expected_version' => 'required|string|size:64',
+            'reason' => 'required|string|max:1000',
+            'buyer_edit' => 'nullable|boolean',
+            'buyer' => 'nullable|array',
+            'agreement' => 'nullable|array',
+            'project_id' => 'prohibited', 'plot_id' => 'prohibited', 'customer_id' => 'prohibited',
+            'total_price' => 'prohibited', 'plot_rate' => 'prohibited', 'dealers' => 'prohibited',
+            'payment_schedule' => 'prohibited', 'crm_sync' => 'prohibited',
+        ]);
+        DB::transaction(function () use ($id, $data, $request): void {
+            $project = (int) getSelectedTown();
+            $candidate = Booking::lifecycleQuery()->where('project_id', $project)->findOrFail($id);
+            $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
+            $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
+            abort_unless(in_array($booking->lifecycle_status, ['draft','returned'], true), 409, 'Only editable drafts may be corrected.');
+            abort_unless((int)$booking->plot_id === (int)$plot->id && !$plot->sold && $plot->is_active, 409);
+            $holds = $plot->holdPlots()->lockForUpdate()->get();
+            abort_unless($holds->count() === 1 && (int)$holds->first()->booking_id === (int)$booking->id, 409, 'Booking hold ownership changed.');
+            abort_unless(hash_equals(\App\Services\Booking\DraftLifecycle::editVersion($booking), $data['expected_version']), 409, 'Draft changed. Refresh and review.');
+            $lead = Lead::query()->where('project_id', $project)->where('is_active', 1)->lockForUpdate()->findOrFail($booking->customer_id);
+            app(\App\Services\Booking\BookingAgreementFields::class)->capture($booking, $lead, $data, $request->user(), false);
+            \App\Models\BookingEditAudit::create([
+                'booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$request->user()->id,
+                'operation'=>'draft_correction','reason'=>$data['reason'],
+                'old_values'=>['version'=>$data['expected_version']],
+                'new_values'=>['version'=>\App\Services\Booking\DraftLifecycle::editVersion($booking)],
+                'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00',
+            ]);
+        });
+        return response()->json(['success'=>true,'message'=>'Draft corrected.']);
     }
 
     private function pvMoneyToDecimal2cancel($value): string
@@ -2237,7 +2275,7 @@ class BookingController extends Controller
         $projectId = $request->input('project_id');
 
         // Query the database to get customers associated with the project
-        $customers = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')->where('leads.project_id', $projectId)
+        $customers = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))->where('leads.project_id', $projectId)
             ->select('leads.*') // Select all columns from the leads table
             ->get();
 
@@ -2251,7 +2289,7 @@ class BookingController extends Controller
         $projectId = (int) getSelectedTown();
 
         // Query the database to get unique customers associated with the project
-        $customers = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')
+        $customers = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))
             ->where('leads.project_id', $projectId)
             ->whereNull('bookings.deleted_at') // Exclude soft-deleted bookings
             ->select('leads.*') // Select all columns from the leads table
@@ -2297,7 +2335,7 @@ class BookingController extends Controller
         $projectId = (int) getSelectedTown();
         $customerId = $request->input('customer_id');
 
-        $customers = Plot::join('bookings', 'plots.id', '=', 'bookings.plot_id')
+        $customers = Plot::join('bookings', 'plots.id', '=', 'bookings.plot_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))
             ->where('plots.project_id', $projectId)
             ->where('bookings.customer_id', $customerId)
             ->get();
@@ -2311,7 +2349,7 @@ class BookingController extends Controller
         $projectId = (int) getSelectedTown();
         abort_unless($projectId > 0, 403, 'Select a project before looking up a plot customer.');
 
-        $customer = Plot::join('bookings', 'plots.id', '=', 'bookings.plot_id')
+        $customer = Plot::join('bookings', 'plots.id', '=', 'bookings.plot_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))
             ->join('leads', 'bookings.customer_id', '=', 'leads.id') // if you want customer data
             ->where('plots.project_id', $projectId)
             ->where('plots.id', $plotId)
@@ -2909,7 +2947,7 @@ class BookingController extends Controller
             $item->display_voucher_number = $displayRows->get($item->id)?->display_number;
         });
         // Query the database to get unique customers associated with the project
-        $x['customers'] = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')
+        $x['customers'] = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))
             ->where('leads.project_id', $projectId)
             ->whereNull('bookings.deleted_at') // Exclude soft-deleted bookings
             ->select('leads.*') // Select all columns from the leads table
@@ -3000,13 +3038,13 @@ class BookingController extends Controller
         $x['role'] = Role::get();
         // dd("asda");
         $selectedProjectId = getSelectedTown();
-        $x['customers'] = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')
+        $x['customers'] = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))
             ->where('leads.project_id', $selectedProjectId)
             ->whereNull('bookings.deleted_at') // Exclude soft-deleted bookings
             ->select('leads.*') // Select all columns from the leads table
             ->distinct() // Ensure uniqueness by lead id
             ->get();
-        $x['plots'] = Plot::join('bookings', 'plots.id', '=', 'bookings.plot_id')
+        $x['plots'] = Plot::join('bookings', 'plots.id', '=', 'bookings.plot_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))
             ->where('plots.project_id', $selectedProjectId)
             ->get();
 
