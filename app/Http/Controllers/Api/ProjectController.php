@@ -14,13 +14,24 @@ use App\Models\ProjectHeadSubhead;
 
 class ProjectController extends Controller
 {
+    private function authorizeBookingProject(Request $request): void
+    {
+        $user=$request->attributes->get('verified_form_user');
+        abort_unless($user instanceof \App\Models\User,401);
+        abort_unless($user->can('view booking report'),403);
+        $project=(int)$request->input('project_id');
+        abort_unless($project>0 && ($user->hasRole('superadmin') || (int)$user->project_id===$project)
+            && \App\Models\Project::whereKey($project)->where('is_active',1)->exists(),403);
+    }
+
     public function bookingDetails(Request $request)
     {
         $request->validate([
-            'project_id' => 'required',
+            'project_id' => 'required|integer|min:1',
             'searchvalue' => 'required|string',
         ]);
 
+        $this->authorizeBookingProject($request);
         $today = Carbon::today()->toDateString();
 
         $bookings = Booking::with(['customer', 'plot', 'project'])
@@ -87,12 +98,7 @@ class ProjectController extends Controller
 
                 ];
 
-                $customerLedgerSum = CustomerLedger::where('customer_id', $booking->customer_id)
-                    ->where('is_active', 1)
-                    ->when($booking->plot_id, function ($query) use ($booking) {
-                        return $query->where('plot_id', $booking->plot_id);
-                    })
-                    ->sum('amount_out');
+                $customerLedgerSum = app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
 
                 return [
                     'booking_id'   => $booking->id,
@@ -127,6 +133,7 @@ class ProjectController extends Controller
             'project_id' => ['required', 'integer', 'min:1', 'exists:projects,id'],
         ]);
         $projectId = (int) $validated['project_id'];
+        $this->authorizeBookingProject($request);
         $today = Carbon::today()->toDateString();
 
         // Start the query builder
@@ -182,7 +189,7 @@ class ProjectController extends Controller
 
         // Add sum_received and sum_due_amount for each booking
         $data = $data->map(function ($booking) {
-            $booking->received = getSumRecovery($booking->plot_id, 'amount_out'); // existing helper
+            $booking->received = app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking); // existing helper
             $booking->dueAmount = getSumDueAmount($booking->id); // existing helper
             return $booking;
         });
@@ -193,7 +200,7 @@ class ProjectController extends Controller
         });
 
         $sumReceived = $data->sum(function ($booking) {
-            return getSumRecovery($booking->plot_id, 'amount_out'); // Your existing helper
+            return app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking); // Your existing helper
         });
 
         $totalSaleAmount = $data->sum('total_price');
@@ -240,9 +247,10 @@ class ProjectController extends Controller
     public function bookingByid(Request $request)
     {
         $request->validate([
-            'project_id' => 'required',
-            'booking_id' => 'required',
+            'project_id' => 'required|integer|min:1',
+            'booking_id' => 'required|integer|min:1',
         ]);
+        $this->authorizeBookingProject($request);
         $today = Carbon::today()->toDateString();
 
         // Start the query builder
@@ -288,7 +296,7 @@ class ProjectController extends Controller
         });
 
         $sumReceived = $data->sum(function ($booking) {
-            return getSumRecovery($booking->plot_id, 'amount_out'); // Your existing helper
+            return app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking); // Your existing helper
         });
 
         $totalSaleAmount = $data->sum('total_price');
