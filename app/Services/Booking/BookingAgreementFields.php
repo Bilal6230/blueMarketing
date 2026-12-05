@@ -92,7 +92,14 @@ final class BookingAgreementFields
         if($creating||$edited)$booking->buyer_snapshot=$next;
         $booking->agreement_details=$details;
         if($booking->isDirty())$booking->save();
-        if($creating&&!empty($data['dealers'])){
+        $replaceDraftDealers=!$creating && !empty($input['replace_dealers']) && in_array($booking->lifecycle_status,['draft','returned'],true);
+        if($replaceDraftDealers){
+            abort_unless($actor->can('update booking agreement'),403);
+            // Only unposted drafts may replace proposed agreements. The caller
+            // retains complete before/after agreement snapshots in the audit.
+            DB::table('booking_dealer_agreements')->where('booking_id',$booking->id)->delete();
+        }
+        if(($creating||$replaceDraftDealers)&&!empty($data['dealers'])){
             abort_unless($actor->can('update booking agreement'),403);
             foreach($data['dealers'] as $row){
                 $dealer=DB::table('dealers')->where('id',$row['dealer_id'])->where('project_id',$booking->project_id)->where('is_active',1)->lockForUpdate()->first();

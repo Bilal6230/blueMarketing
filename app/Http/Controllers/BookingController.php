@@ -685,7 +685,12 @@ class BookingController extends Controller
         $drafts = Booking::lifecycleQuery()->where('project_id', (int) getSelectedTown())
             ->whereIn('lifecycle_status', ['draft', 'submitted', 'returned', 'rejected'])
             ->with(['customer', 'plot'])->orderByDesc('id')->get();
-        return view('admin.booking.drafts', compact('drafts'));
+        $project=(int)getSelectedTown();
+        $dealerOptions=DB::table('dealers')->where('project_id',$project)->where('is_active',1)->orderBy('name')->get(['id','name']);
+        $employeeOptions=DB::table('users')->where('project_id',$project)->whereNull('deleted_at')->orderBy('name')->get(['id','name']);
+        $draftDealers=DB::table('booking_dealer_agreements')->whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
+        $draftSchedules=\App\Models\BookingDetail::whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
+        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules'));
     }
 
     public function draftTransition(Request $request, int $id)
@@ -751,7 +756,13 @@ class BookingController extends Controller
             'buyer' => 'nullable|array',
             'agreement' => 'nullable|array',
             'project_id' => 'prohibited', 'plot_id' => 'prohibited', 'customer_id' => 'prohibited',
-            'total_price' => 'prohibited', 'plot_rate' => 'nullable|numeric|gt:0|decimal:0,2|max:99999999.99', 'dealers' => 'prohibited',
+            'total_price' => 'prohibited', 'plot_rate' => 'nullable|numeric|gt:0|decimal:0,2|max:99999999.99',
+            'replace_pricing'=>'nullable|boolean','discount_type'=>'nullable|in:fixed,percentage',
+            'discount_value'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
+            'discount_percentage'=>'nullable|numeric|min:0|max:100|decimal:0,4','discount_reason'=>'nullable|string|max:1000',
+            'other_charges'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99','other_charges_reason'=>'nullable|string|max:1000',
+            'replace_dealers'=>'nullable|boolean','dealers'=>'nullable|array|max:20',
+            'replace_schedule'=>'nullable|boolean','schedule_version'=>'nullable|string|size:64',
             'payment_schedule' => 'nullable|array', 'crm_sync' => 'prohibited',
         ]);
         DB::transaction(function () use ($id, $data, $request): void {
@@ -766,14 +777,23 @@ class BookingController extends Controller
             abort_unless(hash_equals(\App\Services\Booking\DraftLifecycle::editVersion($booking), $data['expected_version']), 409, 'Draft changed. Refresh and review.');
             $lead = Lead::query()->where('project_id', $project)->where('is_active', 1)->lockForUpdate()->findOrFail($booking->customer_id);
             $oldTotal = (string)$booking->total_price;
-            $oldValues = $booking->getAttributes();
+            if(!empty($data['replace_schedule'])){
+                abort_unless(hash_equals(\App\Services\Booking\IntegratedPaymentSchedule::version($booking),$data['schedule_version']??''),409,'Schedule changed. Refresh and review.');
+            }
+            if(empty($data['replace_dealers']))unset($data['dealers']);
+            $snapshot=function()use($booking){
+                return ['booking'=>$booking->getAttributes(),
+                    'dealers'=>DB::table('booking_dealer_agreements')->where('booking_id',$booking->id)->orderBy('id')->get()->toArray(),
+                    'schedule'=>\App\Models\BookingDetail::where('booking_id',$booking->id)->orderBy('id')->get()->toArray()];
+            };
+            $oldValues = $snapshot();
             app(\App\Services\Booking\DraftCorrection::class)->apply($booking, $data, $request->user());
             app(\App\Services\Booking\BookingAgreementFields::class)->capture($booking, $lead, $data, $request->user(), false);
             \App\Models\BookingEditAudit::create([
                 'booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$request->user()->id,
                 'operation'=>'draft_correction','reason'=>$data['reason'],
                 'old_values'=>$oldValues,
-                'new_values'=>$booking->getAttributes(),
+                'new_values'=>$snapshot(),
                 'old_total'=>$oldTotal,'new_total'=>$booking->total_price,'delta'=>bcsub((string)$booking->total_price,$oldTotal,2),
             ]);
         });
