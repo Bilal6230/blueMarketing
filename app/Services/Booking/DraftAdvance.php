@@ -74,8 +74,10 @@ final class DraftAdvance
         $rows=BookingEditAudit::where('booking_id',$booking->id)->where('project_id',$project)
             ->whereIn('operation',['draft_receipt','draft_refund'])->get();
         abort_if($rows->contains(fn($r)=>(int)$r->new_values['liability_id']!==$liability),409,'Advance liability mapping changed.');
+        $sale=app(BookingSalesAccountingResolver::class)->resolve($booking);
+        abort_unless($sale->isStructurallyValid() && $sale->amountsConsistent,409,'Original sale requires reconciliation.');
         $accounts=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)
-            ->where('head_accounting_id',16)->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)->lockForUpdate()->get();
+            ->whereKey($sale->data['customer_pivot_id'])->where('head_accounting_id',16)->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)->lockForUpdate()->get();
         abort_unless($accounts->count()===1,409,'Booking receivable account is ambiguous.');
         $reference='DA-SETTLE-'.$booking->id;
         abort_if(BookingEditAudit::where('booking_id',$booking->id)->where('operation','draft_settlement')->exists(),409,'Advance already settled.');
