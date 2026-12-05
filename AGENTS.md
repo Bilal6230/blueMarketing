@@ -176,6 +176,9 @@ For finance-related tasks:
 - Use one normal application workflow across the configured database. Do not recreate former V2 namespaces, pilot-only code paths, or database-name restrictions.
 - Do not introduce new architectural patterns for a small bug fix.
 
+
+**Universal Add/Edit modal rule (owner reaffirmed 2026-12-05):** All application listing pages must open Add/Create and Edit forms in a modal on the current page, not navigate to a separate form page. Reuse existing working editor modal, validation, permission checks and AJAX save/refresh patterns. Keep modal header, scrollable body and footer usable; after successful save close the modal and refresh the relevant table without document reload, preserving filters/page where valid. Standalone URLs may remain for direct access or non-JavaScript fallback only. Include this rule in all future directory design and browser acceptance checks.
+
 ## Global list-page modernization contract (owner accepted design standard)
 
 **Mandatory visual reference (owner reaffirmed 2026-12-02):** `/admin/user` and `resources/views/admin/user.blade.php` are the reference for every new or modified admin listing, including Correspondence. Before implementing, inspect that Blade, `public/css/modern-account-directory.css`, `public/css/modern-user-directory.css`, `public/js/modern-account-directory.js` and shared directory tools. Reuse actual shared components rather than approximating their appearance. Match export toolbar, caret heading filters, sort/clear, action speed-dial (+), alternating rows, borders, font sizes, modal header/body/footer, AJAX validation/toasts, cell skeletons, page-size selector, numbered pagination and footer-safe internal scrolling. Use established enhanced dropdown integration where applicable. No custom alternate listing design without explicit owner approval. Browser parity is an acceptance gate; do not mark complete on syntax tests alone.
