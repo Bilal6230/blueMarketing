@@ -703,6 +703,38 @@ class BookingController extends Controller
 
     }
 
+    public function finalReceipt(Request $request,int $id)
+    {
+        abort_unless(config('booking.lifecycle_enabled',false),404);
+        abort_unless($request->user()->can('read booking') && $request->user()->can('finance plot-receipt create'),403);
+        $data=$request->validate(['amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
+            'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid',
+            'method'=>'required|in:cash,online,cheque','instrument_id'=>'nullable|required_if:method,online,cheque|integer|min:1']);
+        try {
+            $result=DB::transaction(function()use($id,$data,$request){
+                $project=(int)getSelectedTown();
+                DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+                $booking=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($id);
+                return app(\App\Services\Booking\FinalBookingReceipt::class)->post($booking,$data,(int)$request->user()->id);
+            },3);
+        }catch(\DomainException $e){return response()->json(['success'=>false,'message'=>$e->getMessage()],422);}
+        return response()->json(['success'=>true,'message'=>'Installment receipt posted.']+$result);
+    }
+
+    public function finalPaymentState(Request $request,int $id)
+    {
+        abort_unless(config('booking.lifecycle_enabled',false),404);
+        abort_unless($request->user()->can('read booking'),403);
+        $booking=Booking::lifecycleQuery()->where('project_id',(int)getSelectedTown())->where('lifecycle_status','approved')->findOrFail($id);
+        $original=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
+        abort_unless($original->isStructurallyValid() && $original->amountsConsistent,409,'Original booking sale requires reconciliation.');
+        $paid=app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
+        return response()->json(['sale'=>(string)$booking->total_price,'paid'=>$paid['paid_to_date'],
+            'outstanding'=>bcsub((string)$booking->total_price,$paid['paid_to_date'],2),
+            'pending'=>count($paid['excluded_pending_ids']),'cancelled'=>(int)$booking->cancel_status===1,
+            'version'=>\App\Services\Booking\DraftLifecycle::editVersion($booking)])->header('Cache-Control','private, no-store');
+    }
+
     public function finalRefund(Request $request,int $id)
     {
         abort_unless(config('booking.lifecycle_enabled',false),404);
@@ -767,7 +799,18 @@ class BookingController extends Controller
                 $draftReviewBalances[$draft->id]=['amount'=>null,'error'=>'Advance accounting requires reconciliation before approval or cancellation.'];
             }
         }
-        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings','draftHistory','reviewActors','pendingByDraft','draftReviewBalances','draftAdvanceHistory','pendingCandidates'));
+        $refundStates=[];$refundHistory=collect();
+        if(auth()->user()->can('approve booking draft') && auth()->user()->can('finance dr create')){
+            $refundHistory=\App\Models\BookingEditAudit::where('project_id',$project)->whereIn('booking_id',$refundBookings->pluck('id'))
+                ->where('operation','final_refund')->orderByDesc('id')->get()->groupBy('booking_id');
+            foreach($refundBookings as $refund){
+                try {$refundStates[$refund->id]=app(\App\Services\Booking\FinalBookingRefund::class)->state($refund);}
+                catch(\Symfony\Component\HttpKernel\Exception\HttpException | \DomainException | \Illuminate\Validation\ValidationException $e){
+                    $refundStates[$refund->id]=null;
+                }
+            }
+        }
+        return view('admin.booking.drafts', compact('drafts','dealerOptions','employeeOptions','draftDealers','draftSchedules','refundBookings','draftHistory','reviewActors','pendingByDraft','draftReviewBalances','draftAdvanceHistory','pendingCandidates','refundStates','refundHistory'));
     }
 
     public function draftTransition(Request $request, int $id)
@@ -4926,6 +4969,7 @@ class BookingController extends Controller
                     // Even an unpaid approved booking owns an actual sale journal and must reverse it.
                     $paid=app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
                     abort_if(count($paid['excluded_pending_ids'])>0,409,'Resolve pending receipts before cancellation.');
+                    \App\Services\Booking\DraftLifecycle::assertReviewVersion($booking,(string)$request->input('expected_version',''));
                     $refundSummary=\App\Services\Booking\CancellationAmounts::calculate(
                         (string)$booking->total_price,$paid['paid_to_date'],(string)$request->cancel_effect,
                         $this->pvMoneyToDecimal2($request->input('deduction_amount')));
