@@ -20,6 +20,16 @@
 .bm-draft-directory .draft-correction-form .tab-pane{padding:12px;border:1px solid #c3d5eb;border-radius:6px}
 .bm-draft-directory .draft-price-summary{background:#eef5ff;padding:10px;border-radius:6px}
 @media(max-width:767px){.bm-draft-directory .draft-fields-grid{grid-template-columns:1fr}}
+.bm-draft-directory .draft-fields-grid>.form-group{min-width:0;margin:0}
+.bm-draft-directory .draft-fields-grid label{display:block;margin-bottom:4px}
+.bm-draft-directory .draft-fields-grid .form-control{width:100%;min-width:0}
+.bm-draft-directory .draft-correction-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-top:12px}
+.bm-draft-directory .draft-reason-field{grid-column:span 2}
+.bm-draft-directory .draft-source-group[hidden]{display:none!important}
+.bm-draft-directory .draft-review-modal .draft-fields-grid>div{min-width:0;overflow-wrap:anywhere}
+.bm-draft-directory #draft-queue-modals .modal-dialog{max-width:1360px;width:calc(100% - 36px)}
+.bm-draft-directory #draft-queue-modals .modal-body{max-height:calc(100dvh - 180px)}
+@media(max-width:767px){.bm-draft-directory .draft-reason-field{grid-column:auto}.bm-draft-directory .draft-correction-footer{grid-template-columns:1fr}}
 </style>
 @endpush
 @section('content')
@@ -76,18 +86,15 @@
 @csrf
 <input type="hidden" name="kind" value="{{ $kind }}">
 <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
-<label>{{ ucfirst($kind) }} payment method</label>
-<select name="method" class="form-control form-control-sm draft-method">
-<option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option>
-</select>
-<select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden>
-<option value="">Select verified source</option>
-</select>
+<div class="draft-fields-grid">
+<div class="form-group"><label>{{ ucfirst($kind) }} payment method</label><select name="method" class="form-control form-control-sm draft-method"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select></div>
+<div class="form-group"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" required class="form-control form-control-sm"></div>
+<div class="form-group"><label>Date</label><input name="date" type="date" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required class="form-control form-control-sm"></div>
+<div class="form-group draft-source-group" hidden><label>Verified source</label><select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden><option value="">Select verified source</option></select></div>
+<div class="form-group draft-reason-field"><label>Reason / receipt reference</label><input name="reason" maxlength="300" required placeholder="Reason / receipt reference" class="form-control form-control-sm"></div>
+<div class="d-flex align-items-end justify-content-end"><button type="submit" class="btn btn-sm btn-outline-primary">{{ ucfirst($kind) }}</button></div>
+</div>
 <small class="text-muted">Pending instruments must clear in Bank Management before allocation.</small>
-<input name="amount" type="number" min="0.01" step="0.01" required class="form-control form-control-sm">
-<input name="date" type="date" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required class="form-control form-control-sm">
-<input name="reason" maxlength="300" required placeholder="Reason / receipt reference" class="form-control form-control-sm">
-<button type="submit" class="btn btn-sm btn-outline-primary">{{ ucfirst($kind) }}</button>
 </form>
 @endif
 @endforeach
@@ -107,12 +114,14 @@
 @csrf
 <input type="hidden" name="kind" value="refund">
 <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
-<select name="method" class="form-control form-control-sm draft-method"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select>
-<select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden><option value="">Select verified source</option></select>
-<input name="amount" type="number" min="0.01" step="0.01" required placeholder="Refund amount" class="form-control form-control-sm">
-<input name="date" type="date" value="{{ now()->toDateString() }}" required class="form-control form-control-sm">
-<input name="reason" maxlength="300" required placeholder="Refund reason" class="form-control form-control-sm">
-<button type="submit" class="btn btn-sm btn-outline-primary">Post refund</button>
+<div class="draft-fields-grid">
+<div class="form-group"><label>Payment method</label><select name="method" class="form-control form-control-sm draft-method"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select></div>
+<div class="form-group"><label>Refund amount</label><input name="amount" type="number" min="0.01" step="0.01" required class="form-control form-control-sm"></div>
+<div class="form-group"><label>Date</label><input name="date" type="date" value="{{ now()->toDateString() }}" required class="form-control form-control-sm"></div>
+<div class="form-group draft-source-group" hidden><label>Verified source</label><select name="instrument_id" class="form-control form-control-sm draft-instrument" disabled hidden><option value="">Select verified source</option></select></div>
+<div class="form-group draft-reason-field"><label>Refund reason</label><input name="reason" maxlength="300" required placeholder="Refund reason" class="form-control form-control-sm"></div>
+<div class="d-flex align-items-end justify-content-end"><button type="submit" class="btn btn-sm btn-outline-primary">Post refund</button></div>
+</div>
 </form></div>
 @endforeach
 @endcan
@@ -204,6 +213,7 @@ $(function(){
         var $form=$(this).closest('form'),method=$(this).val(),$source=$form.find('.draft-instrument');
         var old=$source.data('request');if(old)old.abort();
         $source.empty().append($('<option>',{value:'',text:'Select verified source'})).prop('disabled',true).prop('required',false).prop('hidden',method==='cash');
+        $source.closest('.draft-source-group').prop('hidden',method==='cash');
         if(method==='cash'){$form.find('[type=submit]').prop('disabled',false);return;}
         var direction=$form.find('[name=kind]').val()==='receipt'?'receipt':'payment';
         var $button=$form.find('[type=submit]').prop('disabled',true);
