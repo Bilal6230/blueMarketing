@@ -143,6 +143,7 @@ final class DraftAdvance
         $series=$receipt?'CR':'DR';
         $instrument=null;$bank=null;
         if($method!=='cash'){
+            if($receipt) PendingDraftInstrument::consume($booking,$method,$instrumentId,$actor,$amount);
             $instrument=app(\App\Services\Finance\VerifiedBankInstrument::class)->inspectLocked($project,$series,$method,$instrumentId,$amount);
             abort_unless($instrument['passing_date']<=$data['date'],422,'Voucher date cannot precede verified clearance.');
             $banks=DB::table('project_bank_accounts')->where('project_id',$project)->where('account_mapping_id',$instrument['account_mapping_id'])
