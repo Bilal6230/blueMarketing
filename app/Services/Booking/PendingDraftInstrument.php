@@ -19,6 +19,50 @@ final class PendingDraftInstrument
         }
         return $open;
     }
+    /** Read-only project-scoped picker; change() revalidates under locks. */
+    public static function candidates(int $project,string $method): array
+    {
+        abort_unless(in_array($method,['online','cheque'],true),422);
+        $online=$method==='online';
+        $table=$online?'finance_online_intakes':'finance_cheque_intakes';
+        $claims=$online?'finance_online_voucher_claims':'finance_cheque_voucher_claims';
+        $claimKey=$online?'online_intake_id':'cheque_intake_id';
+        $reference=$online?'reference':'cheque_number';
+        $open=self::open($project);
+        $rows=DB::table($table.' as i')->where('i.project_id',$project)
+            ->where($online?'i.type':'i.direction',$online?'receipt':'in')
+            ->whereIn('i.status',$online?['pending']:['received','deposited'])
+            ->whereNotExists(fn($q)=>$q->selectRaw('1')->from($claims.' as c')
+                ->whereColumn('c.'.$claimKey,'i.id')->where('c.project_id',$project))
+            ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('finance_bank_voucher_allocations as a')
+                ->whereColumn('a.source_id','i.id')->where('a.project_id',$project)->where('a.source_method',$method));
+        $reserved=[];
+        foreach($open as $v)if($v['method']===$method)$reserved[]=(int)$v['instrument_id'];
+        return $rows->whereNotIn('i.id',$reserved)->orderByDesc('i.id')->limit(100)
+            ->get(['i.id','i.'.$reference.' as reference','i.amount','i.status'])
+            ->map(fn($row)=>(array)$row)->all();
+    }
+
+    public static function describeOpen(int $project): array
+    {
+        $open=self::open($project);
+        foreach(['online','cheque'] as $method){
+            $ids=[];
+            foreach($open as $row)if($row['method']===$method)$ids[]=(int)$row['instrument_id'];
+            if(!$ids)continue;
+            $rows=DB::table($method==='online'?'finance_online_intakes':'finance_cheque_intakes')
+                ->where('project_id',$project)->whereIn('id',$ids)
+                ->get(['id',($method==='online'?'reference':'cheque_number').' as reference','amount','status'])->keyBy('id');
+            foreach($ids as $id){
+                $row=$rows->get($id);
+                $open[$method.':'.$id]['current_status']=$row->status??'missing';
+                $open[$method.':'.$id]['reference']=$row->reference??('#'.$id);
+                $open[$method.':'.$id]['amount']=$row->amount??null;
+            }
+        }
+        return $open;
+    }
+
     public static function change(Booking $booking,array $data,int $actor): void
     {
         abort_unless(DB::transactionLevel()>0 && in_array($booking->lifecycle_status,['draft','returned','rejected'],true),409,'Draft bank attribution unavailable.');
