@@ -71,10 +71,10 @@ final class BookingPaidAmountResolver
             $status = $receipt->passing_status;
             if ((int) $receipt->payment_type === 1 && $status === null) {
                 $result['paid_to_date'] = bcadd($result['paid_to_date'], (string) $receipt->amount_out, 2);
-                $result['counted_receipt_ids'][] = $receipt->id;
+                $result['counted_receipt_ids'][] = (int) $receipt->id;
             } elseif (in_array((int) $receipt->payment_type, [2, 3], true) && (int) $status === 1) {
                 $result['paid_to_date'] = bcadd($result['paid_to_date'], (string) $receipt->amount_out, 2);
-                $result['counted_receipt_ids'][] = $receipt->id;
+                $result['counted_receipt_ids'][] = (int) $receipt->id;
             } elseif ($status === null || (int) $status === 0) {
                 $result['excluded_pending_ids'][] = $receipt->id;
             } elseif ((int) $status === 2) {
