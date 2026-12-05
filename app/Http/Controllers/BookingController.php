@@ -579,6 +579,19 @@ class BookingController extends Controller
     {
         $projectId = (int) $booking->project_id;
         $plotType = (int) $booking->plot_type === 1 ? 'R-' : 'C-';
+        $priorSale=null;
+        if($booking->lifecycle_status==='approved'){
+            $priorSale=Booking::withTrashed()->where('project_id',$projectId)->where('plot_id',$plot->id)
+                ->where('id','<>',$booking->id)->where('cancel_status',1)->orderByDesc('cancel_posted_at')->orderByDesc('id')->lockForUpdate()->first();
+            if($priorSale){
+                abort_unless($priorSale->cancel_posted_at && !$priorSale->trashed(),409,'Historical cancellation requires reconciliation.');
+                if($priorSale->lifecycle_status==='approved'){
+                    app(\App\Services\Booking\FinalBookingRefund::class)->state($priorSale);
+                }else{
+                    abort(409,'Legacy resale requires reviewed historical cancellation accounting.');
+                }
+            }
+        }
             // Update the plot status
             Plot::whereKey($plot->id)->where('project_id', $projectId)->update(['sold' => 1]);
 
@@ -676,13 +689,12 @@ class BookingController extends Controller
                 'status' => 0,
             ]);
             if($booking->lifecycle_status==='approved'){
-                abort_if(Booking::where('project_id',$projectId)->where('plot_id',$plot->id)->where('cancel_status',1)->where('id','<>',$booking->id)->exists(),409,'Resale requires reconciled historical sale allocation.');
                 $salesVoucher->forceFill(['status'=>'approved'])->save();
                 $batch=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($projectId,(int)$salesVoucher->id,'booking-sale-'.hash('sha256',$projectId.':'.$booking->id),(int)Auth::id());
                 $resolved=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
                 abort_unless($resolved->isStructurallyValid() && $resolved->amountsConsistent,409,'Approved sale failed accounting reconciliation.');
                 \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>Auth::id(),
-                    'operation'=>'final_sale_posted','new_values'=>['journal_id'=>$salesVoucher->id,'batch_id'=>$batch,'customer_source_id'=>$customerLedger->id,'customer_account_id'=>$pivot->id],
+                    'operation'=>'final_sale_posted','new_values'=>['journal_id'=>$salesVoucher->id,'batch_id'=>$batch,'customer_source_id'=>$customerLedger->id,'customer_account_id'=>$pivot->id,'prior_booking_id'=>$priorSale?->id,'prior_sale_amount'=>$priorSale?->total_price],
                     'old_total'=>'0.00','new_total'=>$booking->total_price,'delta'=>$booking->total_price,'journal_voucher_id'=>$salesVoucher->id]);
             }else $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
 
@@ -743,7 +755,6 @@ class BookingController extends Controller
         abort_unless($request->user()->can($review ? 'approve booking draft' : ($data['action'] === 'cancel' ? 'delete booking' : 'create booking')), 403);
         DB::transaction(function () use ($id, $data, $request): void {
             $project = (int) getSelectedTown();
-            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             $candidate = Booking::lifecycleQuery()->where('project_id', $project)->whereNotNull('lifecycle_status')->findOrFail($id);
             $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
@@ -899,11 +910,11 @@ class BookingController extends Controller
     private function postResaleProfitSplit($booking, int $totalSaleAccountId, string $plotType, string $plotName, JournalVoucher $salesVoucher): void
     {
         // Find latest cancelled booking for this plot (excluding current booking)
-        $lastCancelled = Booking::where('plot_id', $booking->plot_id)
+        $lastCancelled = Booking::where('project_id', $booking->project_id)->where('plot_id', $booking->plot_id)
             ->where('cancel_status', 1)
             ->whereNotNull('cancel_posted_at')
             ->where('id', '!=', $booking->id)
-            ->orderByDesc('cancel_posted_at')
+            ->orderByDesc('cancel_posted_at')->orderByDesc('id')
             ->first();
 
         if (!$lastCancelled) {
@@ -4969,6 +4980,7 @@ class BookingController extends Controller
 
                 // Customer pivot (must exist)
                 $phsCustomer = ProjectHeadSubhead::where('project_id', $booking->project_id)
+                    ->when($refundSummary!==null,fn($q)=>$q->whereKey($refundSummary['original_customer_account_id']))
                     ->where('head_accounting_id', 16)
                     ->where('plot_id', $booking->plot_id)
                     ->where('customer_id', $booking->customer_id)
