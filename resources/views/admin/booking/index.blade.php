@@ -289,6 +289,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                                         title="File Transfer">
                                                                         <i class="fas fa-exchange-alt fa-xs"></i>
                                                                     </a>
+                                                                    @if($i->lifecycle_status!=='approved' || auth()->user()->can('approve booking draft'))
                                                                     <button
                                                                         class="btn btn-xs ml-1 btn-danger btn-schedule  btn-cancel-booking"
                                                                         data-id="{{ $i->id }}" data-total="{{ $i->total_price }}" data-final="{{ $i->lifecycle_status==='approved' ? 1 : 0 }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}"
@@ -296,6 +297,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                                         data-target="#actionBookingModal">
                                                                         <i class="fas fa-times fa-xs"></i>
                                                                     </button>
+                                                                    @endif
                                                                 @endif
                                                             @endcan
 
@@ -580,7 +582,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             saving=true;preview();
             $.ajax({url:$f.attr('action'),type:'POST',data:$f.serialize(),dataType:'json',headers:{Accept:'application/json'}})
             .done(function(result){$modal.modal('hide');$(document).trigger('bm-booking-refresh');Swal.fire({icon:'success',text:result.message});})
-            .fail(function(xhr){$f.find('[data-error]').text(xhr.responseJSON?.message||'Receipt could not be posted.');})
+            .fail(function(xhr){$f.find('[data-error]').text(xhr.status>=500?'Receipt could not be confirmed. Refresh and check history before retrying.':xhr.responseJSON?.message||'Receipt could not be posted.');})
             .always(function(){saving=false;preview();});
         });
     });
@@ -951,6 +953,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 e.preventDefault();
 
                 const $form = $(this);
+                if($form.data("saving")||$form.find("[type=submit]").prop("disabled"))return;
                 const bookingId = $("#cancel_booking_id").val();
 
                 if (!bookingId) {
@@ -987,6 +990,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 }
 
                 const $submitBtn = $form.find('button[type="submit"]');
+                $form.data("saving",true);
                 $submitBtn.prop("disabled", true).text("Updating...");
 
                 $.ajax({
@@ -1026,11 +1030,13 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                         Swal.fire({
                             icon: "error",
                             title: "Failed",
-                            text: msg,
+                            text: xhr.status>=500?'Cancellation could not be confirmed. Refresh and check booking status before retrying.':msg,
                         });
                     },
                     complete: function () {
+                        $form.removeData("saving");
                         $submitBtn.prop("disabled", false).text("Update");
+                        if($form.data("final"))pvRecalcCancellationPreview();
                     }
                 });
             });
@@ -1068,7 +1074,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 $('#net_amount_hint').text('Refund payable from verified receipts');
                 $('#pv_preview_text').text('Final refund payable: '+(valid?(refund/100).toFixed(2):'Unavailable'));
                 $('#finalCancelError').text(valid?'':state.pending?'Resolve pending receipts first.':'Review cancellation action and adjustment.');
-                $form.find('[type=submit]').prop('disabled',!valid);
+                $form.find('[type=submit]').prop('disabled',!!$form.data('saving')||!valid);
                 return;
             }
 
