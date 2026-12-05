@@ -1,0 +1,56 @@
+@php($s=$proposal?->snapshot??[])
+@php($p=$s['pricing']??[])
+@php($d=$s['discount']??[])
+@php($plan=$s['payment_schedule']??[])
+<form class="bm-proposal-form" action="{{ $proposal?route('booking.proposals.update',$proposal->id):route('booking.proposals.store') }}" method="POST">
+@csrf
+@if($proposal)
+@method('PUT')
+<input type="hidden" name="expected_version" value="{{ \App\Services\Booking\ProposalWriter::version($proposal) }}">
+@endif
+<div class="alert alert-info">Nonbinding proposal for {{ $town->project }}. No plot hold or financial posting.</div>
+<div class="proposal-errors text-danger" role="alert"></div>
+<ul class="nav nav-tabs mb-3" role="tablist">
+@foreach(['buyer'=>'Buyer & Plot','pricing'=>'Pricing','schedule'=>'Payment Schedule'] as $key=>$label)
+<li class="nav-item"><a class="nav-link {{ $loop->first?'active':'' }}" data-toggle="tab" href="#proposal-{{ $key }}">{{ $label }}</a></li>
+@endforeach
+</ul>
+<div class="tab-content">
+<div class="tab-pane active" id="proposal-buyer">
+<div class="row">
+<div class="col-md-4 form-group"><label>Customer</label><select name="customer_id" class="form-control proposal-search" required><option value="">Select customer</option>@foreach($buyers as $buyer)<option value="{{ $buyer->id }}" @selected($proposal?->customer_id==$buyer->id)>{{ $buyer->first_name }} {{ $buyer->last_name }} — {{ $buyer->mobile_number ?? $buyer->phone_number }}</option>@endforeach</select></div>
+<div class="col-md-4 form-group"><label>Plot</label><select name="plot_id" class="form-control proposal-search" required><option value="">Select plot</option>@foreach($plots as $plot)<option value="{{ $plot->id }}" data-size="{{ $plot->size }}" data-unit="{{ $plot->unit }}" data-rate="{{ \App\Services\Booking\ProjectBookingRates::resolve($town->booking_sale_rates,(int)$plot->type,(string)$plot->unit) }}" data-unavailable="{{ ($plot->sold||$plot->hold_plots_exists)?1:0 }}" @selected($proposal?->plot_id==$plot->id)>{{ $plot->name }} — {{ (int)$plot->type===1?'Residential':'Commercial' }} ({{ $plot->size }})</option>@endforeach</select></div>
+<div class="col-md-4 form-group"><label>Valid until</label><input type="date" name="valid_until" class="form-control" min="{{ now()->toDateString() }}" value="{{ $proposal?->valid_until?->toDateString()??now()->addDays(7)->toDateString() }}" required></div>
+</div><p class="proposal-availability text-warning"></p>
+</div>
+<div class="tab-pane" id="proposal-pricing"><div class="row">
+<div class="col-md-3 form-group"><label>Plot size</label><input class="form-control proposal-size" readonly></div>
+<div class="col-md-3 form-group"><label>Rate per inventory unit</label><input name="plot_rate" type="number" min="0.01" step="0.01" class="form-control" value="{{ $p['plot_rate']??'' }}" required></div>
+<div class="col-md-3 form-group"><label>Other charges</label><input name="other_charges" type="number" min="0" step="0.01" class="form-control" value="{{ $s['other_charges']??0 }}"></div>
+<div class="col-md-3 form-group"><label>Charges reason</label><input name="other_charges_reason" class="form-control" value="{{ $s['other_charges_reason']??'' }}"></div>
+<div class="col-md-3 form-group"><label>Discount type</label><select name="discount_type" class="form-control"><option value="fixed">Fixed</option><option value="percentage" @selected(($d['type']??'')==='percentage')>Percentage</option></select></div>
+<div class="col-md-3 form-group"><label>Fixed discount</label><input name="discount_value" type="number" min="0" step="0.01" class="form-control" value="{{ $d['amount']??0 }}"></div>
+<div class="col-md-3 form-group"><label>Discount %</label><input name="discount_percentage" type="number" min="0" max="100" step="0.0001" class="form-control" value="{{ $d['percentage']??0 }}"></div>
+<div class="col-md-3 form-group"><label>Discount reason</label><input name="discount_reason" class="form-control" value="{{ $d['reason']??'' }}"></div>
+</div><div class="alert alert-light">Estimated total: <strong class="proposal-total">0.00</strong></div></div>
+<div class="tab-pane" id="proposal-schedule"><div class="row">
+<div class="col-md-3 form-group"><label>Planned advance</label><input name="payment_schedule[advance]" type="number" min="0" step="0.01" class="form-control" value="{{ $plan['advance']??0 }}" required></div>
+<div class="col-md-3 form-group"><label>Plan start date</label><input name="payment_schedule[start_date]" type="date" class="form-control" value="{{ $plan['start_date']??now()->toDateString() }}" required></div>
+<div class="col-md-3 form-group"><label>Frequency (months)</label><select name="payment_schedule[frequency]" class="form-control">@foreach([1,3,6,12] as $f)<option value="{{ $f }}" @selected(($plan['frequency']??1)==$f)>{{ $f }}</option>@endforeach</select></div>
+<div class="col-md-3 form-group"><label>Installment count</label><input class="form-control proposal-count" type="number" min="1" max="240" value="{{ max(1,count($plan['regular']??[])) }}"></div>
+</div>
+<button type="button" class="btn btn-outline-primary btn-sm proposal-generate">Generate installments</button>
+<button type="button" class="btn btn-outline-primary btn-sm proposal-add-regular">Add installment</button>
+<button type="button" class="btn btn-outline-primary btn-sm proposal-add-extra">Add additional payment</button>
+<div class="table-responsive mt-2"><table class="table table-bordered table-sm"><thead><tr><th>Payment</th><th>Date</th><th>Amount</th><th>Details</th><th></th></tr></thead><tbody class="proposal-rows">
+@foreach(['regular','additional'] as $kind)
+@foreach($plan[$kind]??[] as $i=>$row)
+<tr data-kind="{{ $kind }}"><td>@if($kind==='additional')<input data-field="name" class="form-control" value="{{ $row['name'] }}" required>@else Installment @endif</td><td><input data-field="date" type="date" class="form-control" value="{{ $row['date'] }}" required></td><td><input data-field="amount" type="number" min="0.01" step="0.01" class="form-control" value="{{ $row['amount'] }}" required></td><td>@if($kind==='additional')<input data-field="details" class="form-control" value="{{ $row['details']??'' }}">@endif</td><td><button type="button" class="btn btn-sm btn-outline-danger proposal-remove">Remove</button></td></tr>
+@endforeach
+@endforeach
+</tbody></table></div>
+<div class="alert alert-light">Difference: <strong class="proposal-difference">0.00</strong></div>
+@can('approve booking schedule exception')<label>Schedule exception reason</label><input name="payment_schedule[exception_reason]" class="form-control" value="{{ $plan['exception_reason']??'' }}">@endcan
+</div></div>
+<div class="d-flex justify-content-end mt-3"><button type="button" class="btn btn-secondary mr-2" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save proposal</button></div>
+</form>
