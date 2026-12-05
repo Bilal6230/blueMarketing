@@ -1,0 +1,95 @@
+# BlueMarketing — client browser acceptance checklist
+Revision: 2026-12-05 | Booking & Dealer phases 01–04 / Batch 1–2
+Use a disposable staging project and dummy customers, plots and instruments. Never test financial writes on production. Record build SHA, project, tester, date, role, actual result, evidence and PASS/FAIL/BLOCKED per ID. All client results start blank even where owner previously passed. Do not enable lifecycle in production on the strength of this checklist. Existing detailed requirements: [Acceptance tests](BOOKING_DEALER_ACCEPTANCE_TESTS.md), [Development tracker](BOOKING_DEALER_DEVELOPMENT_TRACKER.md).
+
+## Setup
+- Confirm staging backup, permissions, assigned project, lifecycle enabled only in staging, cash/bank/advance account mappings and authorized reviewer.
+- Prepare two projects, two users with different access, two browser sessions, available plots, test CRM buyers, dealers, pending and verified bank instruments.
+- Use a new record for each destructive scenario; record IDs and voucher numbers. No historical repair or direct SQL changes. For failures preserve screenshots and inform developer.
+- Status column: blank = not run; PASS = expected result observed; FAIL = deviation; BLOCKED = prerequisite unavailable.
+
+## Dealer definition (Phase 01)
+| ID | Steps | Expected | Client status |
+|---|---|---|---|
+| D-01 | Definitions & Settings > Plots & Inventory > Dealer Definition; open Add | Modal, readable fields, required identity/contact and conditional NTN validation | |
+| D-02 | Create dealer with new payable account; create another with eligible existing unused account | Unique dealer code; correct account link; no posting | |
+| D-03 | Search CRM and link; repeat duplicate phone/CNIC/CRM | Correct link; duplicates rejected | |
+| D-04 | Edit, upload/download allowed documents, open History | Prefill, immutable links, authorized document access and history modal | |
+| D-05 | Deactivate dealer; filter Active/Inactive/All | Exact filters; inactive unavailable for new agreements; history preserved | |
+| D-06 | Read-only and foreign-project users attempt actions | No unauthorized mutation or disclosure | |
+| D-07 | Filter, sort, export, paginate and scroll; save edit | Internal card scroll, bottom pager, modal AJAX refresh, no full-page navigation | |
+
+## Unified booking and schedule (Phases 02–03)
+| ID | Steps | Expected | Client status |
+|---|---|---|---|
+| B-01 | Plot Management > New Booking; change global project | Project reflected; no duplicate selector or foreign records | |
+| B-02 | Search CRM by name/phone/CNIC/ID; select, clear, switch buyer | Correct autofill and no stale buyer fields | |
+| B-03 | Open authorized CRM creation, create dummy buyer, return and search | Buyer selectable; no duplicate record | |
+| B-04 | Change Residential/Commercial plot type and select plot | Available plots only, correct size/unit/corner; stale plot cleared | |
+| B-05 | Set current project sale rate for exact inventory unit; select plot | Matching rate applied; unmatched unit manual fallback; stale configured rate rejected | |
+| B-06 | Enter quantity/rate, other charges, fixed then percentage discount | Gross, discount and net recomputed; reason and permission enforced | |
+| B-07 | Add multiple dealer agreements with fixed/percentage and before/after-discount basis | Live correct commission previews; no automatic CV | |
+| B-08 | Enter planned advance, frequency and first date; generate schedule including month-end | Dates and rounding correct; planned advance is not actual receipt | |
+| B-09 | Add/remove additional payments; change price after generation | Reconciliation difference updates; invalid total blocked unless authorized exception with reason | |
+| B-10 | Enter invalid field on hidden tab and save | Correct tab revealed; errors readable; values retained | |
+| B-11 | Edit buyer snapshot/office/declaration; opt in to CRM sync | Authorized audited changes, stale/duplicate sync blocked, identity retained | |
+| B-12 | Edit unpaid booking schedule with explicit replacement and reason | Prefilled rows, exact reconciliation, atomic save | |
+| B-13 | Attempt replacement after payment or with stale editor | Rejected; existing schedule and receipts unchanged | |
+| B-14 | Edit unpaid pricing/schedule on booking without dealer agreements | Authorized changes atomic; existing dealer agreement revisions blocked pending supported flow | |
+
+## Booking lifecycle (Phase 04, B1 and B2)
+| ID | Steps | Expected | Client status |
+|---|---|---|---|
+| M01-01 | Plot Management > Draft Bookings & Approval | Menu available only with lifecycle and permission; skeleton, toolbar, filters and pager visible | |
+| M01-02 | Open New Draft, save, close; reopen row | Modal, no page reload; list refreshes | |
+| M01-03 | Reserve available plot; view Hold Plots; attempt manual release | Booking-owned hold visible, plot unavailable elsewhere, manual release blocked | |
+| M01-04 | Manually hold/release separate disposable plot | AJAX refresh; availability follows hold | |
+| M02-01 | Open draft Edit/Correction | Seven tabs, prefilled data, compact layout, immutable project/plot/customer | |
+| M02-02 | Correct pricing/dealer/schedule and buyer fields with reason | Valid changes saved and audited; unauthorized edits rejected | |
+| M03-01 | Submit draft; reviewer opens Review / Decision | Read-only terms, schedule, advances, history and allowed actions | |
+| M03-02 | Return with reason, edit, resubmit; try old review from another session | Hold preserved; stale decision rejected | |
+| M03-03 | Reject draft with reason; inspect hold | Rejected status and hold retained until authorized release/cancel | |
+| M03-04 | Approve eligible draft; repeat submission | One final booking number and one sale posting; plot sold, hold released | |
+| M04-01 | Open Advance Payments; enter cash receipt on draft | Actual advance increases once, CR linked, planned amount separate | |
+| M04-02 | Refund part of draft advance; try excessive refund | DR reduces balance; cap enforced; audit/history visible | |
+| M04-03 | Attempt cancel with remaining advance; refund balance and cancel | Initially blocked; zero-balance cancellation releases hold | |
+| M05-01 | Link pending incoming online source with reason | Linked status visible; no receipt/posting; excluded from competing draft | |
+| M05-02 | Link pending cheque; attempt approval/cancel then release with reason | Blocked while linked; release restores source eligibility without posting | |
+| M05-03 | Clear reserved cheque through Bank Management then convert full reserved balance to advance | Exactly one verified CR; reservation consumed; duplicate claim blocked | |
+| M05-04 | Try foreign, rejected, already claimed or allocated source | Not selectable or server rejects; no posting | |
+| M06-01 | Approve funded draft then inspect Plot Sales and ledger | Noncash settlement once; no second cash movement | |
+| M06-02 | Plot Sales > Installment Receipt; post cash and separate verified bank receipt | PPR linked, paid increases and due decreases; excessive receipt blocked | |
+| M06-03 | Cancel finalized booking with reason and reviewed version | Correct cancellation status, plot available, original principal reversed, refund payable based on actual eligible receipts | |
+| M06-04 | Cancelled booking refunds > pay partial then remaining amount | DR linked; remaining payable reduces to zero; duplicate/over-refund rejected | |
+| M06-05 | Resell released plot to another buyer and reverse disposable resale | Separate booking identity; correct principal/profit allocation and reversal, old history retained | |
+| M07-01 | Plot Sales > Action (+) > Booking History on active and cancelled rows | Read-only modal shows correct sale, receipt, cancellation, transfer and refund activity; no double counting | |
+| M07-02 | Compare project/customer recovery, receipt print and mobile summary where available | Same attributable paid/due amounts; cancelled/draft excluded from active recovery; incomplete evidence warned | |
+| M07-03 | Inspect legacy and inconsistent historical cancellation records | Clear warning, no duplicate cancellation or automatic repair | |
+| M08-01 | Turn Read Booking OFF for restricted user | Draft directory inaccessible | |
+| M08-02 | Turn Update Booking OFF | Draft correction unavailable and direct request denied | |
+| M08-03 | Turn Approve Booking Draft OFF | Approval decision unavailable and direct request denied | |
+| M08-04 | Turn Finance CR Create OFF | Advance receipt unavailable and direct request denied | |
+| M08-05 | Turn Finance DR Create OFF | Advance refund unavailable and direct request denied | |
+| M08-06 | Turn Plot Receipt Create OFF | Installment receipt unavailable and direct request denied | |
+| M08-07 | Turn View Booking Report OFF | Detailed financial history unavailable and direct request denied | |
+| M08-08 | Rapidly click save/approve/payment on disposable record | Single mutation/posting | |
+| M08-09 | Complete successful action with active filter/page | AJAX list refresh; no full page reload | |
+| M09-01 | Two sessions attempt same available plot reservation | Exactly one hold; loser sees clear conflict | |
+| M09-02 | Two sessions approve same submitted draft | One final number and posting; no duplicate | |
+| M09-03 | Two sessions attempt refund exceeding combined remaining amount | Aggregate refund never exceeds payable | |
+| M09-04 | Restricted user switches project or requests foreign booking ID | Server denies read/write; no data or ledger changes | |
+| M09-05 | Open stale transfer/schedule editor, change booking in second session then save old form | Stale write blocked; original data preserved | |
+| M09-06 | Complete draft → cash advance → approval → installment → cancellation → full refund | Every stage and exact voucher/ledger linkage reconciles; no duplicate cash | |
+| M09-07 | Complete pending instrument → clearance → advance → approval | No posting before verification; one allocation and settlement | |
+| M09-08 | Compare active legacy sale, transferred sale, cancelled sale and new resale | Correct status, separate plot availability, historical identity preserved | |
+| M09-09 | Developer runs read-only posting audit after scenarios | No invalid/imbalanced active batches; attach output, not a substitute for per-booking reconciliation | |
+
+## Deferred feature acceptance
+Do not mark unimplemented features as failed regressions; use BLOCKED until delivered. Original acceptance IDs B09–B18 and D04–D16 in linked acceptance document cover proposal, full/data-only printing, physical alignment, dealer eligibility/revisions, CV, payment allocations, CRM events and reports. Append executable browser steps here as each milestone is implemented. A-14/A-15 historical reconciliation requires reviewed evidence and separate repair approval; do not use those records for destructive testing.
+
+## Evidence / sign-off
+| Test ID | Build SHA | Tester/date | Project/record/voucher IDs | Actual result | Evidence | Status |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+Owner M08: 38 tests / 270 assertions, lint and Blade cache PASS, eight-project posting audit clean at 2c0602e5; owner reports M08 browser checklist PASS. Client independent acceptance not yet performed. M09 remains open until combined evidence and unresolved release gates are reviewed.
