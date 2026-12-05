@@ -49,11 +49,11 @@ class BookingController extends Controller
     {
         $projectId = getSelectedTown();
         $x['title'] = 'Plots Sale List';
-        $x['data'] = Booking::with('customer', 'plot', 'project', 'broker')->where('cancel_status', '0')->where('project_id', $projectId)->get();
+        $x['data'] = Booking::with('customer', 'plot.holdPlots', 'project', 'broker')->where('project_id', $projectId)->get();
         $x['role'] = Role::get();
 
         // Calculate the sum of the sale amount
-        $x['totalSaleAmount'] = $x['data']->sum('total_price'); // Sum of the total_price field
+        $x['totalSaleAmount'] = $x['data']->filter(fn($booking)=>(string)$booking->cancel_status==='0' && !$booking->cancel_posted_at && $booking->status==='active')->sum('total_price');
 
         return view('admin.booking.index', $x);
     }
@@ -584,7 +584,7 @@ class BookingController extends Controller
         $priorSale=null;
         if($booking->lifecycle_status==='approved'){
             $priorSale=Booking::withTrashed()->where('project_id',$projectId)->where('plot_id',$plot->id)
-                ->where('id','<>',$booking->id)->where('cancel_status',1)->orderByDesc('cancel_posted_at')->orderByDesc('id')->lockForUpdate()->first();
+                ->where('id','<>',$booking->id)->where('cancel_status','1')->orderByDesc('cancel_posted_at')->orderByDesc('id')->lockForUpdate()->first();
             if($priorSale){
                 abort_unless($priorSale->cancel_posted_at && !$priorSale->trashed(),409,'Historical cancellation requires reconciliation.');
                 if($priorSale->lifecycle_status==='approved'){
@@ -778,7 +778,7 @@ class BookingController extends Controller
         $employeeOptions=DB::table('users')->where('project_id',$project)->whereNull('deleted_at')->orderBy('name')->get(['id','name']);
         $draftDealers=DB::table('booking_dealer_agreements')->whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
         $draftSchedules=\App\Models\BookingDetail::whereIn('booking_id',$drafts->pluck('id'))->orderBy('id')->get()->groupBy('booking_id');
-        $refundBookings=Booking::lifecycleQuery()->where('project_id',$project)->where('lifecycle_status','approved')->where('cancel_status',1)->orderByDesc('id')->get();
+        $refundBookings=Booking::lifecycleQuery()->where('project_id',$project)->where('lifecycle_status','approved')->where('cancel_status','1')->orderByDesc('id')->get();
         $draftHistory=\App\Models\BookingEditAudit::where('project_id',$project)->whereIn('booking_id',$drafts->pluck('id'))
             ->where('operation','lifecycle_transition')->orderByDesc('id')->get()->groupBy('booking_id');
         $reviewActors=DB::table('users')->whereIn('id',$draftHistory->flatten(1)->pluck('user_id')->unique())->pluck('name','id');
@@ -5056,7 +5056,7 @@ class BookingController extends Controller
                 $adjustment = $effect === 'none' ? 0 : $this->pvMoneyToDecimal2($request->input('deduction_amount')); // fine/profit input
                 // Mark booking canceled
                 $booking->update([
-                    'cancel_status' => 1,
+                    'cancel_status' => '1',
                     'cancel_type' => $request->action_type,
                     'reason' => $request->reason,
 
@@ -5067,6 +5067,8 @@ class BookingController extends Controller
                     'cancel_net_amount' => $saleAmount,
                     'cancel_posted_at' => now(),
                 ]);
+                $booking->refresh();
+                abort_unless((string)$booking->cancel_status==='1',409,'Cancellation status could not be persisted.');
                 /**
                  * If payment was not received, we only cancel plot/booking and stop here.
                  * (No financial reversals)
