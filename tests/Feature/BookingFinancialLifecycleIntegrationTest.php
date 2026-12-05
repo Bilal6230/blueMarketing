@@ -163,6 +163,29 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         });
     }
 
+    public function test_pending_picker_and_release_are_project_scoped_and_do_not_post(): void
+    {
+        $booking=$this->prepare();$this->bankSchema();
+        $base=['project_id'=>1,'status'=>'received','direction'=>'in','account_mapping_id'=>101,'cheque_number'=>'CHQ','amount'=>100];
+        foreach([77=>[],78=>['project_id'=>2],79=>['direction'=>'out'],80=>['status'=>'cleared'],81=>[],82=>[]] as $id=>$changes)
+            DB::table('finance_cheque_intakes')->insert(array_replace($base,['id'=>$id,'cheque_number'=>'CHQ-'.$id],$changes));
+        DB::table('finance_cheque_voucher_claims')->insert(['project_id'=>1,'cheque_intake_id'=>81]);
+        DB::table('finance_bank_voucher_allocations')->insert(['project_id'=>1,'source_method'=>'cheque','source_id'=>82,'voucher_type'=>'CR','voucher_id'=>999,'bank_account_id'=>1,'amount'=>10,'allocated_by'=>7,'allocated_at'=>now()]);
+        self::assertSame([77],array_map(fn($row)=>(int)$row['id'],\App\Services\Booking\PendingDraftInstrument::candidates(1,'cheque')));
+        $data=['method'=>'cheque','instrument_id'=>77,'action'=>'link','reason'=>'Reserve'];
+        DB::transaction(fn()=>\App\Services\Booking\PendingDraftInstrument::change($booking,$data,7));
+        self::assertSame([],\App\Services\Booking\PendingDraftInstrument::candidates(1,'cheque'));
+        self::assertSame('received',\App\Services\Booking\PendingDraftInstrument::describeOpen(1)['cheque:77']['current_status']);
+        DB::table('finance_cheque_intakes')->where('id',77)->update(['status'=>'deposited']);
+        self::assertSame('deposited',\App\Services\Booking\PendingDraftInstrument::describeOpen(1)['cheque:77']['current_status']);
+        DB::transaction(fn()=>\App\Services\Booking\PendingDraftInstrument::change($booking,array_replace($data,['action'=>'release','reason'=>'Release']),7));
+        self::assertSame([],\App\Services\Booking\PendingDraftInstrument::open(1));
+        self::assertSame([77],array_map(fn($row)=>(int)$row['id'],\App\Services\Booking\PendingDraftInstrument::candidates(1,'cheque')));
+        self::assertSame(0,DB::table('finance_posting_batches')->count());
+        self::assertSame('deposited',DB::table('finance_cheque_intakes')->where('id',77)->value('status'));
+        self::assertSame('0.00',app(DraftAdvance::class)->balance($booking));
+    }
+
     public function test_reserved_cheque_converts_once_to_verified_advance(): void
     {
         $booking=$this->prepare();$this->bankSchema();
