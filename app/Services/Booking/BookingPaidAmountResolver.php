@@ -107,8 +107,9 @@ final class BookingPaidAmountResolver
         $batch = $db::table('finance_posting_batches')->where('id', $batches->first())->where('project_id', $project)->first();
         if (!$batch || !$batch->posted_at || ($batch->archived_at ?? null) !== null || $batch->reversal_of_batch_id !== null
             || $db::table('finance_posting_batches')->where('reversal_of_batch_id', $batch->id)->exists()) $fail();
-        $accounts = $db::table('project_head_subheads')->where('project_id', $project)->where('customer_id', $booking->customer_id)
-            ->where('plot_id', $booking->plot_id)->where('head_accounting_id', 16)->pluck('id');
+        $sale = app(BookingSalesAccountingResolver::class)->resolve($booking);
+        if (!$sale->isStructurallyValid() || !$sale->amountsConsistent) $fail();
+        $accounts = collect([$sale->data['customer_pivot_id']]);
         if ($accounts->count() !== 1) $fail();
         $lines = $db::table('finance_posting_lines')->where('posting_batch_id', $batch->id)->where('is_active', 1)->get();
         if ($lines->count() !== 2 || !$lines->contains(fn ($line) => (int) $line->project_head_subhead_id === (int) $accounts->first()
