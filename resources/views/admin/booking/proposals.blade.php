@@ -54,13 +54,13 @@
 <tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<9;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>
 @endfor
 @foreach($proposals as $proposal)
-<tr><td>{{ $loop->iteration }}</td><td>{{ $proposal->number() }}</td><td>{{ $proposal->snapshot['buyer']['name'] ?? '—' }}</td><td>{{ $proposal->snapshot['plot']['name'] ?? '—' }}</td><td>{{ $proposal->created_at?->toDateString() }}</td><td>{{ $proposal->valid_until?->toDateString() }}</td><td>{{ $proposal->total_price }}</td><td>{{ ucfirst($proposal->status) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary bm-proposal-view" data-blue-action-label="View proposal" data-blue-action-type="view" data-url="{{ route('booking.proposals.show',$proposal->id) }}"><i class="fas fa-eye"></i></button>@if(auth()->user()->can('update booking proposal') && $proposal->status==='draft' && !$proposal->converted_booking_id)<button type="button" class="btn btn-sm btn-outline-primary bm-proposal-edit" data-blue-action-label="Edit proposal" data-blue-action-type="edit" data-url="{{ route('booking.proposals.edit',$proposal->id) }}"><i class="fas fa-edit"></i></button>@endif
+<tr><td>{{ $loop->iteration }}</td><td>{{ $proposal->number() }}</td><td>{{ $proposal->snapshot['buyer']['name'] ?? '—' }}</td><td>{{ $proposal->snapshot['plot']['name'] ?? '—' }}</td><td>{{ $proposal->created_at?->toDateString() }}</td><td>{{ $proposal->valid_until?->toDateString() }}</td><td>{{ $proposal->total_price }}</td><td>{{ ucfirst(\App\Services\Booking\ProposalLifecycle::status($proposal)) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary bm-proposal-view" data-blue-action-label="View proposal" data-blue-action-type="view" data-url="{{ route('booking.proposals.show',$proposal->id) }}"><i class="fas fa-eye"></i></button>@if(auth()->user()->can('update booking proposal') && $proposal->status==='draft' && !$proposal->converted_booking_id)<button type="button" class="btn btn-sm btn-outline-primary bm-proposal-edit" data-blue-action-label="Edit proposal" data-blue-action-type="edit" data-url="{{ route('booking.proposals.edit',$proposal->id) }}"><i class="fas fa-edit"></i></button>@endif
 </td></tr>
 @endforeach
 </tbody></table></div>
 <div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
 </div></div></div></div></section>
-<div class="modal fade" id="proposal-detail-modal" tabindex="-1" role="dialog" aria-labelledby="proposal-detail-title"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 id="proposal-detail-title" class="modal-title">Proposal Details</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div></div></div></div>
+<div class="modal fade" id="proposal-detail-modal" tabindex="-1" role="dialog" aria-labelledby="proposal-detail-title"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 id="proposal-detail-title" class="modal-title">Proposal Details</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div></div></div></div>
 <div class="modal fade" id="proposal-editor-modal" tabindex="-1" role="dialog" aria-label="Proposal editor" data-backdrop="static"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Proposal Editor</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body"></div></div></div></div>
 </div>
 @endsection
@@ -76,7 +76,27 @@ $(function(){
             .done(function(html){$body.html(html);})
             .fail(function(xhr,status){if(status!=='abort')$body.empty().append($('<p>',{'class':'text-danger',text:'Unable to load proposal. Check permissions and try again.'}));});
     });
-    $modal.on('hide.bs.modal',function(){if(pending)pending.abort();pending=null;$body.empty();});
+    $modal.on('submit','.proposal-transition-form',function(e){
+        e.preventDefault();
+        var $form=$(this);
+        if($form.data('saving'))return;
+        $form.data('saving',true);
+        var $submit=$form.find(':submit').prop('disabled',true);
+        $form.find('.proposal-transition-error').empty();
+        $.ajax({url:$form.attr('action'),method:'POST',data:$form.serialize(),dataType:'json'}).done(function(res){
+            $form.removeData('saving');$modal.modal('hide');
+            if(window.toastr)toastr.success(res.message);
+            $(document).trigger('bm:account-refresh',[true]);
+        }).fail(function(xhr){
+            var res=xhr.responseJSON||{};
+            $form.find('.proposal-transition-error').text(xhr.status>=500?'Server error. Refresh and check status before retrying.':res.message||'Action failed.');
+        }).always(function(){$form.removeData('saving');$submit.prop('disabled',false);});
+    });
+    $modal.on('change','[name=action]',function(){
+        var revise=$(this).val()==='revise';
+        $(this).closest('form').find('.proposal-revision-date').toggle(revise).find('input').prop('disabled',!revise).prop('required',revise);
+    });
+    $modal.on('hide.bs.modal',function(e){if($body.find('form').data('saving')){e.preventDefault();return;}if(pending)pending.abort();pending=null;$body.empty();});
 });
 </script>
 <script src="{{ asset('js/modern-account-directory.js') }}"></script>
