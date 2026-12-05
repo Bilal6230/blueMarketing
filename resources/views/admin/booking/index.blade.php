@@ -218,8 +218,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                         @foreach ($data as $i)
                                             @php
                                                 $cancelled=(string)$i->cancel_status==='1' || $i->cancel_posted_at!==null;
-                                                $bookingStatus=$cancelled?'Cancelled':($i->status==='active'?'Active':ucfirst((string)$i->status));
-                                                $plotStatus=!$i->plot || !$i->plot->is_active || $i->plot->trashed()?'Unavailable':($i->plot->sold?'Sold':($i->plot->holdPlots->isNotEmpty()?'On Hold':'Available'));
+                                                $bookingStatus=\App\Services\Booking\BookingDirectoryStatus::label($i,$transferredBookings->has('TRANSFER-'.$i->id));
+                                                $plotStatus=!$i->plot || !$i->plot->is_active || $i->plot->trashed()?'Unavailable':($i->plot->sold?'Sold':($i->plot->holdPlots !== null?'On Hold':'Available'));
                                             @endphp
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
@@ -261,7 +261,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                         {{ Setting::formatAmount($i->total_price) }}
                                                     @endif
                                                 </td>
-                                                <td><span class="badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':'badge-secondary') }}">{{ $bookingStatus }}</span></td>
+                                                <td><span class="badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':($bookingStatus==='File transferred'?'badge-info':'badge-secondary')) }}">{{ $bookingStatus }}</span></td>
                                                 <td><span class="badge {{ $plotStatus==='Available'?'badge-success':($plotStatus==='On Hold'?'badge-warning':'badge-secondary') }}">{{ $plotStatus }}</span></td>
                                                 @canany(['update booking', 'delete booking', 'finance plot-receipt create'])
                                                     <td>
