@@ -17,7 +17,7 @@
 .bm-booking-directory .bm-booking-table-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 .bm-booking-directory .bm-booking-table{width:100%!important;min-width:1070px;margin:0!important;border-collapse:separate;border-spacing:0;font-size:13.5px}
 .bm-booking-directory .bm-booking-table th{position:sticky;top:0;z-index:2;background:#e8f1fc;color:#153c69;border-top:0!important;border-bottom:2px solid #2878f0!important;font-weight:750;white-space:nowrap;padding:12px 10px!important}
-.bm-booking-directory .bm-booking-table td{padding:9px 10px!important;vertical-align:middle!important;color:#243a56;border-color:#c5d3e4!important;line-height:1.35}
+.bm-booking-directory .bm-booking-table td{padding:5px 10px!important;vertical-align:middle!important;color:#243a56;border-color:#c5d3e4!important;line-height:1.35}
 .bm-booking-directory .bm-booking-table th{border-color:#b9cce3!important}
 .bm-booking-directory .bm-booking-table tbody tr:nth-child(odd){background:#fff}
 .bm-booking-directory .bm-booking-table tbody tr:nth-child(even){background:#edf3fa}
@@ -47,7 +47,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-directory .bm-booking-table-scroll{flex:1 1 0!important;height:0!important;min-height:0!important;overflow-y:auto!important;overflow-x:auto!important;scrollbar-gutter:stable}
 .bm-booking-directory .bm-booking-table th{z-index:3!important}
 .bm-booking-directory .bm-booking-bottom{flex:0 0 auto!important;min-height:48px}
-.bm-booking-directory .bm-booking-table tbody td{height:50px!important;font-size:14px!important;border-right:1.5px solid #becfe0!important;border-top:1.5px solid #becfe0!important}
+.bm-booking-directory .bm-booking-table tbody td{height:42px!important;font-size:14px!important;border-right:1.5px solid #becfe0!important;border-top:1.5px solid #becfe0!important}
 .bm-booking-directory .bm-booking-table thead th{font-size:13px!important;border-right:1.5px solid #aebfd3!important}
 .bm-booking-directory .bm-booking-table td.blue-actions-cell{width:75px;min-width:75px;text-align:center}
 .bm-booking-directory .bm-booking-table td.blue-actions-cell .blue-actions-toggle{margin:auto}
@@ -129,7 +129,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-skeleton[hidden]{display:none!important}
 .bm-booking-skeleton-line{display:block;height:13px;border-radius:5px;background:linear-gradient(90deg,#e1eaf5 15%,#f5f9ff 48%,#e1eaf5 80%);background-size:220% 100%;animation:bm-booking-skeleton-shimmer 1.25s ease infinite}
 @keyframes bm-booking-skeleton-shimmer{to{background-position-x:-220%}}
-.bm-booking-skeleton-row{display:grid;grid-template-columns:4% 10% 12% 10% 22% 10% 12% 10% 10%;gap:10px;align-items:center;padding:16px 12px;border-bottom:1px solid #ccdaea;height:59px}
+.bm-booking-skeleton-row{display:grid;grid-template-columns:4% 10% 12% 10% 22% 10% 12% 10% 10%;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #ccdaea;height:42px}
 .bm-booking-skeleton-row:nth-child(even){background:#edf3fa}
 .bm-booking-skeleton-row .bm-booking-skeleton-line:nth-child(3n){width:72%}
 .bm-booking-modal-skeleton{padding:20px;background:#f6f9fd;min-height:180px}
@@ -155,7 +155,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-directory .bm-booking-table .bm-booking-plot-link{
   display:inline-flex!important;align-items:center;justify-content:center;
   box-sizing:border-box;width:74px!important;min-width:74px!important;
-  max-width:74px!important;height:33px!important;padding:5px 6px!important;
+  max-width:74px!important;height:29px!important;padding:3px 6px!important;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle
 }
 .bm-booking-directory .bm-booking-table tbody td:nth-child(4){
@@ -213,7 +213,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                             <th>Customer</th>
                                             <th>Phone</th>
                                             <th>Sale Amount</th>
-                                            <th>Booking Status</th>
+                                            <th class="text-center">Booking Status</th>
                                             <th>Plot Status</th>
                                             @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
                                                 <th>Action</th>
@@ -267,7 +267,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                         {{ Setting::formatAmount($i->total_price) }}
                                                     @endif
                                                 </td>
-                                                <td><span class="bm-booking-status badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':($bookingStatus==='File transferred'?'badge-info':'badge-secondary')) }}">@if(str_contains($bookingStatus,' — ')){{ str($bookingStatus)->before(' — ') }}<span class="d-block">{{ str($bookingStatus)->after(' — ') }}</span>@else{{ $bookingStatus }}@endif</span></td>
+                                                <td class="text-center"><span class="bm-booking-status badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':($bookingStatus==='File transferred'?'badge-info':'badge-secondary')) }}">@if(str_contains($bookingStatus,' — ')){{ str($bookingStatus)->before(' — ') }}<span class="d-block">{{ str($bookingStatus)->after(' — ') }}</span>@else{{ $bookingStatus }}@endif</span></td>
                                                 <td><span class="badge {{ $plotStatus==='Available'?'badge-success':($plotStatus==='On Hold'?'badge-warning':'badge-secondary') }}">{{ $plotStatus }}</span></td>
                                                 @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
                                                     <td>
