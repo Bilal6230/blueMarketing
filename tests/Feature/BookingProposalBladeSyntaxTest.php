@@ -24,4 +24,18 @@ final class BookingProposalBladeSyntaxTest extends TestCase
             }
         }
     }
+    public function test_editor_keeps_centered_shell_and_tom_select_lifecycle(): void
+    {
+        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php'));
+        $editor=file_get_contents(resource_path('views/admin/booking/partials/proposal-editor.blade.php'));
+        $script=file_get_contents(public_path('js/booking-proposal-editor.js'));
+        self::assertStringContainsString('modal-dialog-centered',$directory);
+        self::assertStringContainsString('height: min(600px, calc(100dvh - 32px))',$directory);
+        self::assertStringContainsString('proposal-form-head',$editor);
+        self::assertStringContainsString('proposal-form-footer',$editor);
+        self::assertStringContainsString('new window.TomSelect(this,',$script);
+        self::assertStringContainsString('this.tomselect.destroy()',$script);
+        self::assertStringContainsString('skeleton();',$script);
+        self::assertStringNotContainsString('.select2(',$script);
+    }
 }
