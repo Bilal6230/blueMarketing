@@ -120,13 +120,13 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
     {
         Schema::table('project_head_subheads',function(Blueprint $t){$t->integer('customer_id')->nullable();$t->integer('plot_id')->nullable();});
         Schema::table('journal_vouchers',function(Blueprint $t){
-            $t->integer('project_id');$t->string('type');$t->string('reference');$t->integer('voucher_number');
+            $t->integer('project_id');$t->string('type');$t->string('reference');$t->integer('voucher_number');$t->text('description')->nullable();$t->integer('created_by')->nullable();
             $t->date('date');$t->string('status');$t->decimal('total_debit',15,2);$t->decimal('total_credit',15,2);$t->softDeletes();$t->timestamps();
         });
         Schema::table('journal_voucher_details',function(Blueprint $t){
             $t->integer('journal_voucher_id');$t->integer('account_id');$t->decimal('debit',15,2);$t->decimal('credit',15,2);$t->string('description')->nullable();$t->softDeletes();$t->timestamps();
         });
-        Schema::table('ledgers',fn(Blueprint $t)=>$t->integer('journal_voucher_detail_id')->nullable());
+        Schema::table('ledgers',function(Blueprint $t){$t->integer('journal_voucher_detail_id')->nullable();$t->integer('update_by')->nullable();});
         Schema::table('booking_vouchers',function(Blueprint $t){
             foreach(['booking_id','project_id','customer_id','plot_id','customer_ledger_id','ledger_id','voucher_number','payment_type','is_active','is_approve','create_by','bank_id'] as $f)$t->integer($f)->nullable();
             foreach(['voucher_series','description','slip_reference','t_number'] as $f)$t->string($f)->nullable();
@@ -256,5 +256,47 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             $rows=DB::table('ledgers')->where('project_head_subheads_id',$account);
             self::assertSame('0.00',bcsub((string)$rows->sum('amount_in'),(string)$rows->sum('amount_out'),2));
         }
+    }
+
+    public function test_actual_resale_allocation_and_reversal_preserve_principal(): void
+    {
+        $booking=$this->prepare();
+        $booking->forceFill(['lifecycle_status'=>'approved','total_price'=>'500.00']);
+        $prior=(new Booking)->forceFill(['id'=>2,'project_id'=>1,'plot_id'=>9,'cancel_sale_amount'=>'400.00','cancel_effect'=>'give_profit','cancel_adjustment_amount'=>'30.00']);
+        DB::table('subhead_accountings')->insert([['id'=>126,'name'=>'Party Profit'],['id'=>127,'name'=>'Resale Profit']]);
+        DB::table('project_head_subheads')->insert([
+            ['id'=>106,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>126],
+            ['id'=>107,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>127],
+        ]);
+        \Illuminate\Support\Facades\Auth::setUser((new \App\Models\User)->forceFill(['id'=>7]));
+        $controller=app(\App\Http\Controllers\BookingController::class);
+        $post=new \ReflectionMethod($controller,'postLifecycleResaleAllocation');
+        $reverse=new \ReflectionMethod($controller,'reverseLifecycleResaleAllocation');
+        DB::transaction(fn()=>$post->invoke($controller,$booking,$prior,103));
+        self::assertSame(1,DB::table('finance_posting_batches')->count());
+        self::assertSame(3,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
+        foreach([103=>[100,0],106=>[0,30],107=>[0,70]] as $account=>[$debit,$credit]){
+            $line=DB::table('finance_posting_lines')->where('project_head_subhead_id',$account)->first();
+            self::assertSame((float)$debit,(float)$line->debit);
+            self::assertSame((float)$credit,(float)$line->credit);
+        }
+        try {
+            DB::transaction(fn()=>$post->invoke($controller,$booking,$prior,103));
+            self::fail('Duplicate resale allocation accepted');
+        } catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(409,$e->getStatusCode());}
+        DB::transaction(fn()=>$reverse->invoke($controller,$booking));
+        self::assertSame(2,DB::table('finance_posting_batches')->count());
+        self::assertSame(6,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
+        foreach([103,106,107] as $account){
+            $rows=DB::table('ledgers')->where('project_head_subheads_id',$account);
+            self::assertSame('0.00',bcsub((string)$rows->sum('amount_in'),(string)$rows->sum('amount_out'),2));
+        }
+        try {
+            DB::transaction(fn()=>$reverse->invoke($controller,$booking));
+            self::fail('Duplicate resale reversal accepted');
+        } catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(409,$e->getStatusCode());}
+        self::assertSame(2,DB::table('finance_posting_batches')->count());
+        self::assertSame(2,DB::table('booking_edit_audits')->count());
+        self::assertSame('500.00',$booking->total_price);
     }
 }
