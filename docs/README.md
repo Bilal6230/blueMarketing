@@ -2751,3 +2751,7 @@ Owner confirmed lifecycle migration Ran (batch 19), 13/13 cross-flow tests (77 a
 
 ### Phase 04 A–C — staged lifecycle implementation
 Owner verified hold patch: 15 tests, 95 assertions; audit clean across 8 projects. Draft reserve, unique identity, submit/review/cancel transitions, shared sale posting and basic queue implemented behind config/booking.php lifecycle_enabled=false. Do not enable until all raw booking/report/receipt consumers, returned-draft editing, approval permission registration, receipt/refund handling and actual integration/browser tests are completed. Legacy flow remains default. No new tables or migration in this increment.
+
+
+### Phase 04 — lifecycle service verification gate
+Owner at d14967cf confirmed 24/24 legacy regression tests (243 assertions), lint, Blade cache, two routes, and clean eight-project posting audit. Added explicit approval permission registration (no role grants) and isolated lifecycle service integration tests for reserve, submit, return, reject, cancel, approval, invalid transition and rollback. Test execution pending. Lifecycle remains disabled; raw report/receipt consumers, returned draft edit, full HTTP/accounting integration and refund/reversal are still open. Do not enable for browser testing yet.

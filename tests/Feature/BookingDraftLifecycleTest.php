@@ -1,0 +1,123 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Plot;
+use App\Models\HoldPlot;
+use App\Services\Booking\DraftLifecycle;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+final class BookingDraftLifecycleTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
+        DB::purge('sqlite');
+        DB::reconnect('sqlite');
+        Schema::create('plots', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->integer('type');
+            $t->decimal('size',10,4); $t->boolean('sold'); $t->boolean('is_active');
+            $t->timestamps(); $t->softDeletes();
+        });
+        Schema::create('bookings', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('plot_id');
+            $t->integer('plot_type'); $t->decimal('plot_size',10,4); $t->decimal('total_price',14,2);
+            $t->string('lifecycle_status')->nullable(); $t->string('draft_number')->nullable()->unique();
+            $t->string('final_booking_number')->nullable()->unique(); $t->timestamps(); $t->softDeletes();
+        });
+        Schema::create('hold_plots', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('plot_id'); $t->unsignedBigInteger('user_id');
+            $t->unsignedBigInteger('booking_id')->nullable()->unique(); $t->text('reason')->nullable();
+            $t->timestamps(); $t->softDeletes();
+        });
+        Schema::create('booking_edit_audits', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('booking_id'); $t->unsignedBigInteger('project_id');
+            $t->unsignedBigInteger('user_id'); $t->string('operation'); $t->text('reason')->nullable();
+            $t->text('old_values'); $t->text('new_values'); $t->decimal('old_total',14,2);
+            $t->decimal('new_total',14,2); $t->decimal('delta',14,2); $t->timestamps();
+        });
+        DB::table('plots')->insert(['id'=>1,'project_id'=>5,'type'=>1,'size'=>5,'sold'=>0,'is_active'=>1]);
+        DB::table('bookings')->insert(['id'=>1,'project_id'=>5,'plot_id'=>1,'plot_type'=>1,'plot_size'=>5,'total_price'=>500000]);
+    }
+
+    private function reserve(): void
+    {
+        DB::transaction(fn()=>app(DraftLifecycle::class)->reserve(Booking::findOrFail(1),Plot::query()->lockForUpdate()->findOrFail(1),7));
+    }
+
+    private function transition(string $action, ?string $reason=null, ?callable $post=null): void
+    {
+        DB::transaction(fn()=>app(DraftLifecycle::class)->transition(Booking::query()->lockForUpdate()->findOrFail(1),Plot::query()->lockForUpdate()->findOrFail(1),$action,$reason,7,$post??static function(){throw new \LogicException('Unexpected posting');}));
+    }
+
+    public function test_reserve_submit_return_and_cancel_preserve_hold_until_release(): void
+    {
+        $this->reserve();
+        self::assertSame('DRF-5-00000001',Booking::findOrFail(1)->draft_number);
+        self::assertSame(1,(int)HoldPlot::firstOrFail()->booking_id);
+        self::assertFalse((bool)Plot::findOrFail(1)->sold);
+        $this->transition('submit');
+        $this->transition('return','Correct buyer');
+        self::assertSame('returned',Booking::findOrFail(1)->lifecycle_status);
+        self::assertSame(1,HoldPlot::count());
+        $this->transition('cancel','Cancelled by customer');
+        self::assertSame('cancelled',Booking::findOrFail(1)->lifecycle_status);
+        self::assertSame(0,HoldPlot::count());
+        self::assertSame(4,DB::table('booking_edit_audits')->count());
+    }
+
+    public function test_reject_preserves_hold(): void
+    {
+        $this->reserve();
+        $this->transition('submit');
+        $this->transition('reject','Not accepted');
+        self::assertSame('rejected',Booking::findOrFail(1)->lifecycle_status);
+        self::assertSame(1,HoldPlot::count());
+        self::assertFalse((bool)Plot::findOrFail(1)->sold);
+    }
+
+    public function test_approval_calls_posting_once_and_releases_hold(): void
+    {
+        $this->reserve();
+        $this->transition('submit');
+        $calls=0;
+        $this->transition('approve',null,function()use(&$calls){$calls++; DB::table('plots')->where('id',1)->update(['sold'=>1]);});
+        self::assertSame(1,$calls);
+        self::assertSame('approved',Booking::findOrFail(1)->lifecycle_status);
+        self::assertSame('BK-5-00000001',Booking::findOrFail(1)->final_booking_number);
+        self::assertSame(0,HoldPlot::count());
+        self::assertTrue((bool)Plot::findOrFail(1)->sold);
+        $this->expectException(HttpException::class);
+        $this->transition('approve');
+    }
+
+    public function test_failed_posting_rolls_back_plot_and_preserves_submitted_draft(): void
+    {
+        $this->reserve();
+        $this->transition('submit');
+        try {
+            $this->transition('approve',null,function(){DB::table('plots')->where('id',1)->update(['sold'=>1]); throw new \RuntimeException('Posting failure');});
+            self::fail('Expected failure');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Posting failure',$e->getMessage());
+        }
+        self::assertSame('submitted',Booking::findOrFail(1)->lifecycle_status);
+        self::assertNull(Booking::findOrFail(1)->final_booking_number);
+        self::assertSame(1,HoldPlot::count());
+        self::assertFalse((bool)Plot::findOrFail(1)->sold);
+        self::assertSame(2,DB::table('booking_edit_audits')->count());
+    }
+
+    public function test_draft_cannot_be_approved_without_submission(): void
+    {
+        $this->reserve();
+        $this->expectException(HttpException::class);
+        $this->transition('approve');
+    }
+}
