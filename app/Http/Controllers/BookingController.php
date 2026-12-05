@@ -744,6 +744,7 @@ class BookingController extends Controller
         DB::transaction(function () use ($id, $data, $request): void {
             $project = (int) getSelectedTown();
             DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             $candidate = Booking::lifecycleQuery()->where('project_id', $project)->whereNotNull('lifecycle_status')->findOrFail($id);
             $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
