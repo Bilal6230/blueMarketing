@@ -2860,3 +2860,6 @@ Owner verified B1 final MySQL probe 1/11 and financial lifecycle 3/38, eight-pro
 
 
 B2-M01 owner verification at 3b8c20e8: 26 tests/163 assertions, JS syntax, Blade cache and eight-project posting audit PASS. Browser screenshots confirm skeleton and empty directory render, but New Draft and Cancelled booking refunds vanish when the export placeholder is replaced. Fixed by detaching permission-gated draft toolbar before export initialization and appending it to the mounted toolbar (10254a73). Browser retest pending; populated-row actions and filters not yet accepted. No schema or accounting changes.
+
+
+B2-M01 browser follow-up: owner screenshot confirms toolbar buttons remain visible after loading. New Draft previously navigated to standalone sale form; now opens the existing booking editor through booking_modal=1 inside a modal, handles same-origin/frame-scoped save/size messages and refreshes the draft table without page reload. Existing draft edit actions already modal-based; unified edit redesign remains B2-M02. Owner mandates all Add/Edit listing forms use modals going forward; AGENTS.md updated. Browser save/close and populated-row retest pending. No database or accounting change.
