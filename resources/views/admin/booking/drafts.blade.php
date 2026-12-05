@@ -9,6 +9,10 @@
 .bm-draft-directory .modal-body{max-height:70vh;overflow:auto}
 .bm-draft-directory .draft-edit-section{padding:12px;border:1px solid #becfe0;margin:8px 0}
 .bm-draft-directory .modal-body form{margin-bottom:12px;padding:12px;border:1px solid #dce6f1;border-radius:6px}
+.bm-draft-directory #draft-create-modal .modal-dialog{max-width:1360px;width:calc(100% - 36px);margin:20px auto}
+.bm-draft-directory #draft-create-modal .modal-body{padding:0!important;max-height:calc(100dvh - 102px);overflow:auto}
+#draft-create-frame{display:block;width:100%;height:440px;border:0}
+#draft-create-loading{padding:20px}
 </style>
 @endpush
 @section('content')
@@ -22,7 +26,7 @@
 @endforeach
 <div class="bm-draft-toolbar">
 @can('create booking')
-<a href="{{ route('booking.plot.sale') }}" class="btn btn-success btn-sm"><i class="fas fa-plus"></i> New Draft</a>
+<a href="{{ route('booking.plot.sale') }}" class="btn btn-success btn-sm bm-draft-create"><i class="fas fa-plus"></i> New Draft</a>
 @endcan
 @can('approve booking draft')
 @can('finance dr create')
@@ -44,6 +48,12 @@
 </tbody></table></div>
 <div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
 </div></div></div></div></section>
+@can('create booking')
+<div class="modal fade" id="draft-create-modal" tabindex="-1" role="dialog" aria-labelledby="draft-create-title" data-backdrop="static"><div class="modal-dialog modal-xl"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="draft-create-title">New Draft Booking</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body">
+<div id="draft-create-loading" role="status">Loading booking form...</div>
+<iframe id="draft-create-frame" title="New draft booking editor"></iframe>
+</div></div></div></div>
+@endcan
 <div id="draft-queue-modals">
 @foreach($drafts as $draft)
 <div class="modal fade" id="draft-modal-{{ $draft->id }}" tabindex="-1" role="dialog" aria-label="Draft booking actions"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
@@ -184,6 +194,41 @@
 @section('js')
 <script>
 $(function(){
+    var $editor=$('#draft-create-modal'),$frame=$('#draft-create-frame'),$loading=$('#draft-create-loading');
+    function resizeDraftEditor(){
+        var frame=$frame[0];
+        if(!frame||!$frame.attr('src'))return;
+        try{
+            var $wrapper=$frame.contents().find('.content-wrapper').first();
+            if($wrapper.length)$frame.css('height',Math.min(Math.max(Math.ceil($wrapper.outerHeight()+12),180),Math.max(250,window.innerHeight-106))+'px');
+            $loading.prop('hidden',true);
+        }catch(error){$loading.prop('hidden',true);}
+    }
+    $(document).on('click','.bm-draft-create',function(event){
+        event.preventDefault();
+        var url=new URL($(this).attr('href'),window.location.href);
+        url.searchParams.set('booking_modal','1');
+        $loading.prop('hidden',false);
+        $frame.css('height','440px').attr('src',url.toString());
+        $editor.modal('show');
+    });
+    $frame.on('load',resizeDraftEditor);
+    $(window).on('resize.bmDraftEditor',resizeDraftEditor);
+    $(window).on('message.bmDraftEditor',function(event){
+        var message=event.originalEvent;
+        if(!$frame.length||!message||message.origin!==window.location.origin||message.source!==$frame[0].contentWindow||!message.data)return;
+        if(message.data.type==='bm-booking-editor-size')resizeDraftEditor();
+        if(message.data.type==='bm-booking-editor-saving')$loading.prop('hidden',!message.data.saving);
+        if(message.data.type==='bm-booking-saved'){
+            $editor.modal('hide');
+            if(window.toastr)toastr.success(message.data.message||'Draft booking saved.');
+            $(document).trigger('bm:account-refresh',[true]);
+        }
+    });
+    $editor.on('hidden.bs.modal',function(){
+        $frame.removeAttr('src').css('height','440px');
+        $loading.prop('hidden',true);
+    });
     $(document).on('change','#draft-queue-modals .draft-section-toggle',function(){
         $(this).closest('label').next('fieldset').prop('disabled',!this.checked);
     });
