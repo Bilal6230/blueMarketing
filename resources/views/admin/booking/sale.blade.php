@@ -43,7 +43,7 @@
                                         <div class="col-md-4">
                                             <div class="form-group">
                                                 <input type="text" class="form-control" id="booking_id" name="booking_id"
-                                                    value="{{ get_new_booking_number() }}" disabled>
+                                                    value="{{ config('booking.lifecycle_enabled', false) ? 'Assigned on draft save' : get_new_booking_number() }}" disabled>
                                             </div>
                                         </div>
 
