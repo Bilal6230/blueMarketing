@@ -121,3 +121,19 @@ Owner verified M01 at 1eb5f29b: migration, lint, 11 tests / 101 assertions and c
 | P05-M02-03 | Export filtered list, toggle columns | Correct filtered rows and selected columns, no foreign project data | Pending fixture |
 | P05-M02-04 | Action (+) > View proposal, close and open another | AJAX modal with correct snapshot, nonbinding notice, schedule and historical availability warning; no page reload | Pending fixture |
 | P05-M02-05 | Remove read permission or attempt foreign project/detail URL | Menu hidden, HTTP 403 or 404; no disclosure or mutation | Pending |
+
+
+### P05-M03 — proposal create/edit modal (runtime pending)
+Owner verified M02 at 0242678e: 6 tests / 17 assertions, lint, Blade cache, two routes and clean eight-project audit. Screenshot confirms empty directory, heading filter and bottom pager. New and Edit now use the same AJAX-loaded three-tab proposal editor, searchable project buyers/plots, configured rate, fixed/percentage discounts, other charges, dynamic regular/additional payment rows and live advisory reconciliation. Existing BookingPriceCalculator, BookingDiscount, IntegratedPaymentSchedule and ProjectBookingRates reused. Only unissued drafts editable, project lock and expected-version hash reject stale changes; no issued snapshot changes. No booking/hold/ledger writes or schema changes. Added independent write/editor permission and foreign identity tests. Local runtime and successful persistence integration still pending. Existing booking editor markup is not directly reused; park/corner charge parity, revisions, issuance/acceptance, conversion and document printing remain pending. Picker currently loads active project options in modal; large-project scalability not tested.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M03-01 | Grant read/create proposal, open New Proposal | Three-tab modal, selected project, searchable buyers/plots | Pending |
+| P05-M03-02 | Select buyer/plot, switch selection, select held/sold plot | Correct size/rate and availability warning; no hold | Pending |
+| P05-M03-03 | Enter rate, authorized charges and fixed/percentage discount | Correct preview and server total; permission/reason enforced | Pending |
+| P05-M03-04 | Set advance, frequency and count; generate installments, add named payment | Correct dates, rounding and difference; invalid plan rejected | Pending |
+| P05-M03-05 | Save and reopen Edit; change plan, save | Prefills preserved, same draft identity, AJAX refresh | Pending |
+| P05-M03-06 | Open two edit sessions, change one then save stale form | Stale write rejected; first change preserved | Pending |
+| P05-M03-07 | Remove create/update permission and attempt direct requests | Actions hidden and server denies access | Pending |
+| P05-M03-08 | Create two proposals for same plot; inspect inventory and ledger | Independent proposal numbers, no new hold, booking or posting | Pending |
+| P05-M03-09 | Test populated M02 filters, exports and details | Correct rows, snapshot and schedule | Pending |
