@@ -44,13 +44,13 @@ Auth::routes([
 Route::middleware(['auth'])->get('/home', [DashboardController::class, 'index'])->name('home');
 
 Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action', \App\Http\Middleware\EnforceVoucherAvailability::class, \App\Http\Middleware\RecordActivityAudit::class])->group(function () {
-    // Temporary local-only correspondence feasibility workspace; never exposes customer data.
+    // Opt-in correspondence editor workspace; existing permissions remain required.
     Route::get('correspondence/editor', function () {
-        abort_unless(app()->environment('local', 'testing'), 404);
+        abort_unless(config('correspondence.enabled'), 404);
         return view('admin.correspondence.prototype');
     })->middleware('permission:correspondence template view|correspondence profile view|correspondence letter print')->name('correspondence.prototype');
     Route::get('correspondence/editor/frame', function () {
-        abort_unless(app()->environment('local', 'testing'), 404);
+        abort_unless(config('correspondence.enabled'), 404);
         return response(file_get_contents(base_path('tools/correspondence/phase01_editor_print.html')), 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Cache-Control' => 'no-store',
