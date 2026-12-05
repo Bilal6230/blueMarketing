@@ -4676,6 +4676,7 @@ class BookingController extends Controller
                 ->lockForUpdate()
                 ->findOrFail((int) $data['booking_id']);
 
+            abort_if($booking->lifecycle_status==='approved',409,'Approved booking requires reviewed cancellation, not archive.');
             // Only the untouched initial BO/SV is eligible for same-source
             // archive; all other financial history requires cancellation.
             $linkedBookingVoucherExists = BookingVoucher::query()
@@ -4772,6 +4773,7 @@ class BookingController extends Controller
 
                 // Lock booking row to avoid double cancellation posting
                 $projectId = (int) getSelectedTown();
+                DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
                 $booking = Booking::where('id', $bookingId)
                     ->where('project_id', $projectId)
                     ->lockForUpdate()->firstOrFail();
@@ -4780,12 +4782,19 @@ class BookingController extends Controller
                 if ((int) $booking->cancel_status === 1) {
                     return;
                 }
+                $refundSummary=null;
                 if ($booking->lifecycle_status === 'approved') {
                     abort_unless(trim((string)$request->reason) !== '', 422, 'Cancellation reason is required.');
                     abort_unless($request->user()->can('approve booking draft'), 403, 'Booking cancellation approval permission required.');
                     $original = app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
                     abort_unless($original->isStructurallyValid() && $original->amountsConsistent, 409, 'Original booking sale must reconcile before cancellation.');
                     abort_if($request->input('action_type') === 'payment_not_received', 409, 'Approved booking requires sale reversal.');
+                    $paid=app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
+                    abort_if(count($paid['excluded_pending_ids'])>0,409,'Resolve pending receipts before cancellation.');
+                    $refundSummary=\App\Services\Booking\CancellationAmounts::calculate(
+                        (string)$booking->total_price,$paid['paid_to_date'],(string)$request->cancel_effect,
+                        $this->pvMoneyToDecimal2($request->input('deduction_amount')));
+                    $refundSummary['receipt_ids']=$paid['counted_receipt_ids'];
                 }
 
                 // No-payment cancellation must not silently hide an existing
@@ -4942,10 +4951,11 @@ class BookingController extends Controller
                 if ($alreadyPosted) {
                     return;
                 }
+                $cancelDate=$refundSummary!==null?now()->toDateString():$booking->booking_date;
                 $salesVoucher = $this->createSalesVoucher([
                     'project_id' => (int) $booking->project_id,
                     'reference' => $cancelReference,
-                    'date' => $booking->booking_date,
+                    'date' => $cancelDate,
                     'description' => $cancelDescription,
                     'total_amount' => $sale,
                     'source_type' => 'CANCEL',
@@ -4956,7 +4966,7 @@ class BookingController extends Controller
                     'reference' => $booking->id,
                     'amount_in' => 0,
                     'amount_out' => $sale,
-                    'date' => $booking->booking_date,
+                    'date' => $cancelDate,
                     'description' => $marker . " | Cancel Reverse Total Sale | {$plotPrefix}{$plotName}",
                     'update_by' => $userId,
                     'create_by' => $userId,
@@ -4966,17 +4976,17 @@ class BookingController extends Controller
                 // 2) Credit Customer (CR in) = customerCredit
                 // (Optional customer_ledger record if you want to track customer side too)
                 $cl = CustomerLedger::create([
-                    'date' => $booking->booking_date,
+                    'date' => $cancelDate,
                     'customer_id' => $booking->customer_id,
                     'project_id' => $booking->project_id,
                     'transaction_type' => 'CR',
                     'amount_in' => $customerCredit,
                     'amount_out' => 0,
-                    'description' => "Plot Cancellation Refund {$plotPrefix}{$plotName}",
+                    'description' => "Plot Cancellation Credit (non-cash) {$plotPrefix}{$plotName}",
                 ]);
                 app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
                     (int) $booking->project_id, 'customer_ledger', (int) $cl->id, 'CR',
-                    Carbon::parse($booking->booking_date)->toDateString()
+                    Carbon::parse($cancelDate)->toDateString()
                 );
                 $this->recordSalesVoucherEntry($salesVoucher, [
                     'account_id' => $phsCustomer->id,
@@ -4984,7 +4994,7 @@ class BookingController extends Controller
                     'customer_ledger_id' => $cl->id,
                     'amount_in' => $customerCredit,
                     'amount_out' => 0,
-                    'date' => $booking->booking_date,
+                    'date' => $cancelDate,
                     'description' => $marker . " | Customer Credit | {$plotPrefix}{$plotName}",
                     'update_by' => $userId,
                     'create_by' => $userId,
@@ -5006,7 +5016,7 @@ class BookingController extends Controller
                             'reference' => $booking->id,
                             'amount_in' => $adj,
                             'amount_out' => 0,
-                            'date' => $booking->booking_date,
+                            'date' => $cancelDate,
                             'description' => $marker . " | Deduction Credit | {$plotPrefix}{$plotName}",
                             'update_by' => $userId,
                             'create_by' => $userId,
@@ -5025,7 +5035,7 @@ class BookingController extends Controller
                             'reference' => $booking->id,
                             'amount_in' => 0,
                             'amount_out' => $adj,
-                            'date' => $booking->booking_date,
+                            'date' => $cancelDate,
                             'description' => $marker . " | Party Profit Debit | {$plotPrefix}{$plotName}",
                             'update_by' => $userId,
                             'create_by' => $userId,
@@ -5033,7 +5043,21 @@ class BookingController extends Controller
                         ]);
                     }
                 }
-                $this->attechCustomerToOldProjectSale($booking->project_id, $booking->customer_id, $booking->plot_id);
+                if($refundSummary!==null){
+                    $booking->cancel_net_amount=$refundSummary['refund_payable'];
+                    $booking->save();
+                    \App\Models\BookingEditAudit::create([
+                        'booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>$userId,
+                        'operation'=>'final_cancellation','reason'=>$request->reason,
+                        'old_values'=>['sale'=>$sale,'paid'=>$refundSummary['paid']],
+                        'new_values'=>$refundSummary+['customer_credit_source_id'=>$cl->id,'journal_id'=>$salesVoucher->id,'customer_account_id'=>$phsCustomer->id],
+                        'old_total'=>$sale,'new_total'=>'0.00','delta'=>bcsub('0',$sale,2),'journal_voucher_id'=>$salesVoucher->id,
+                    ]);
+                    // Keep the exact customer receivable mapping for refund
+                    // reconciliation rather than moving historical ledger rows.
+                } else {
+                    $this->attechCustomerToOldProjectSale($booking->project_id, $booking->customer_id, $booking->plot_id);
+                }
             });
 
             return response()->json(['message' => 'Booking canceled successfully.']);

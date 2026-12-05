@@ -46,6 +46,8 @@ final class DraftLifecycle
         if ($action === 'approve') {
             abort_unless($plot->is_active && (int) $plot->type === (int) $booking->plot_type && bccomp((string) $plot->size, (string) $booking->plot_size, 4) === 0, 409, 'Plot definition changed.');
             $booking->final_booking_number = 'BK-'.$booking->project_id.'-'.str_pad((string) $booking->id, 8, '0', STR_PAD_LEFT);
+            $booking->lifecycle_status = 'approved';
+            $booking->save();
             $post();
         }
         if (in_array($action, ['approve', 'cancel'], true)) {

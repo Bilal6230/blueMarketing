@@ -11,7 +11,8 @@ final class OriginalCashReport
         $reader = new OriginalLedgerReport();
         $lines = collect($reader->rows($project, $from, $through))->where('source_kind', 'cash');
         $sources = DB::table('customer_ledger')->where('project_id', $project)->whereIn('id', $lines->pluck('source_id'))
-            ->whereIn('transaction_type', $incoming ? ['CR', 'PPR', 'ECP'] : ['CP'])->get()->keyBy('id');
+            ->whereIn('transaction_type', $incoming ? ['CR', 'PPR', 'ECP'] : ['CP','DR'])
+            ->where(fn($q)=>$q->whereNull('reference')->orWhere('reference','not like','DA-SETTLE-%'))->get()->keyBy('id');
         $result = [];
         foreach ($lines->groupBy('source_id') as $id => $group) {
             $source = $sources->get($id); if (!$source) { continue; }

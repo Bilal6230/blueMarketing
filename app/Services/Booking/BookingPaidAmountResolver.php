@@ -51,7 +51,8 @@ final class BookingPaidAmountResolver
             $receipt = $receipts->get($link->customer_ledger_id);
             if (!$receipt || (string) $receipt->transaction_type !== 'PPR'
                 || (int) $receipt->project_id !== (int) $booking->project_id
-                || (int) $receipt->plot_id !== (int) $booking->plot_id) {
+                || (int) $receipt->plot_id !== (int) $booking->plot_id
+                || (int) $receipt->customer_id !== (int) $booking->customer_id) {
                 throw new DomainException('PAYMENT_ATTRIBUTION_REQUIRED');
             }
             if ((int) $receipt->is_active !== 1) {
