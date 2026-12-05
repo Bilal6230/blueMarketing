@@ -700,6 +700,11 @@ class BookingController extends Controller
             $plot = Plot::query()->where('project_id', $project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::lifecycleQuery()->where('project_id', $project)->lockForUpdate()->findOrFail($id);
             abort_unless((int) $booking->plot_id === (int) $plot->id, 409);
+            if(in_array($data['action'],['approve','cancel'],true)){
+                $advance=app(\App\Services\Booking\DraftAdvance::class)->balance($booking);
+                // Until settlement is integrated, never release or finalize a funded draft.
+                abort_if(bccomp($advance,'0',2)>0,409,$data['action']==='cancel'?'Refund remaining advance before cancellation.':'Advance settlement is required before approval.');
+            }
             app(\App\Services\Booking\DraftLifecycle::class)->transition($booking, $plot, $data['action'], $data['reason'] ?? null, (int) $request->user()->id,
                 function () use ($booking, $plot, $project): void {
                     $customer = Lead::query()->where('project_id', $project)->where('is_active', 1)->lockForUpdate()->findOrFail($booking->customer_id);
@@ -708,6 +713,26 @@ class BookingController extends Controller
         });
         if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Booking status updated.']);
         return redirect()->route('booking.drafts');
+    }
+
+    public function draftAdvance(Request $request, int $id)
+    {
+        abort_unless(config('booking.lifecycle_enabled', false),404);
+        $data=$request->validate(['kind'=>'required|in:receipt,refund','amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
+            'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid']);
+        abort_unless($request->user()->can('read booking') && $request->user()->can($data['kind']==='receipt'?'finance cr create':'finance dr create'),403);
+        $result=DB::transaction(function()use($id,$data,$request){
+            $project=(int)getSelectedTown();
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+            $candidate=Booking::lifecycleQuery()->where('project_id',$project)->findOrFail($id);
+            $plot=Plot::where('project_id',$project)->whereKey($candidate->plot_id)->lockForUpdate()->firstOrFail();
+            $booking=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($id);
+            abort_unless((int)$booking->plot_id===(int)$plot->id && !$plot->sold,409);
+            $holds=$plot->holdPlots()->lockForUpdate()->get();
+            abort_unless($holds->count()===1 && (int)$holds->first()->booking_id===(int)$booking->id,409);
+            return app(\App\Services\Booking\DraftAdvance::class)->movement($booking,$data,(int)$request->user()->id);
+        },3);
+        return response()->json(['success'=>true,'message'=>'Advance transaction recorded.']+$result);
     }
 
     public function updateDraft(Request $request, int $id)

@@ -31,6 +31,7 @@ final class DraftCorrection
             } catch (\InvalidArgumentException $e) {
                 throw ValidationException::withMessages(['plot_rate'=>$e->getMessage()]);
             }
+            abort_if(bccomp(app(DraftAdvance::class)->balance($booking),$price->totalPrice,2)>0,422,'New sale amount is below received advance.');
             $booking->plot_rate = $price->plotRate;
             $booking->total_price = $price->totalPrice;
             $metadata['pricing_discount']['gross'] = $price->grossAmount;

@@ -22,6 +22,22 @@
 <button type="submit" class="btn btn-sm btn-outline-primary">Save correction</button>
 </form>
 @endif
+@if(in_array($draft->lifecycle_status,['draft','returned','rejected'],true))
+@foreach(['receipt'=>'finance cr create','refund'=>'finance dr create'] as $kind=>$permission)
+@if(auth()->user()->can($permission) && ($kind==='refund'||$draft->lifecycle_status!=='rejected'))
+<form method="POST" action="{{ route('booking.drafts.advance',$draft->id) }}" class="mb-2">
+@csrf
+<input type="hidden" name="kind" value="{{ $kind }}">
+<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
+<label>{{ ucfirst($kind) }} (cash)</label>
+<input name="amount" type="number" min="0.01" step="0.01" required class="form-control form-control-sm">
+<input name="date" type="date" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required class="form-control form-control-sm">
+<input name="reason" maxlength="300" required placeholder="Reason / receipt reference" class="form-control form-control-sm">
+<button type="submit" class="btn btn-sm btn-outline-primary">{{ ucfirst($kind) }}</button>
+</form>
+@endif
+@endforeach
+@endif
 @php($actions = [])
 @if(in_array($draft->lifecycle_status, ['draft','returned']) && auth()->user()->can('create booking')) @php($actions[] = 'submit') @endif
 @if($draft->lifecycle_status === 'submitted' && auth()->user()->can('approve booking draft')) @php($actions = ['approve','return','reject']) @endif
