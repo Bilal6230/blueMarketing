@@ -33,6 +33,7 @@ final class PassedBankVoucherClaim
         $source=DB::table($intake)->where('project_id',$projectId)->where('id',$id)
             ->lockForUpdate()->first();
         if(!$source)throw new \DomainException('Bank source is not available in selected project.');
+        \App\Services\Booking\PendingDraftInstrument::assertAvailable($projectId,$kind,$id);
         if (Schema::hasTable('finance_bank_correction_requests') &&
             DB::table('finance_bank_correction_requests')->where('project_id',$projectId)
                 ->where('source_method',$kind)->where('source_id',$id)
