@@ -60,10 +60,8 @@ class JournalVoucherPostingIntegrationTest extends TestCase
             $t->decimal('debit', 15, 2); $t->decimal('credit', 15, 2); $t->text('description')->nullable();
             $t->unsignedBigInteger('created_by')->nullable(); $t->softDeletes(); $t->timestamps();
         });
-        // ProjectVoucherAllocator::nextJournal() checks the actual
-        // customer_ledger source sequence, even when no customer voucher
-        // exists. Keep this isolated SQLite fixture faithful to that query.
-        // Do not change production numbering or bypass the source lookup.
+        // Retain the legacy customer source fixture to verify that its row IDs
+        // do not inflate the independent journal header number sequence.
         Schema::create('customer_ledger', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('project_id');
@@ -203,15 +201,14 @@ class JournalVoucherPostingIntegrationTest extends TestCase
         $this->assertSame(4, DB::table('ledgers')->count());
     }
 
-    public function test_jv_number_reserves_existing_customer_source_series_identity(): void
+    public function test_jv_number_is_independent_of_customer_source_series_identity(): void
     {
-        // Legacy customer_ledger.type_id is NOT a V2 source FK, but the V1
-        // voucher allocator intentionally reserves its project+series number.
+        // Customer source IDs are not journal header display numbers.
         DB::table('customer_ledger')->insert([
             'project_id' => 7, 'transaction_type' => 'JV', 'type_id' => 55,
         ]);
         app(JournalVoucherController::class)->store($this->request($this->payload()));
-        $this->assertSame('56', (string) DB::table('journal_vouchers')
+        $this->assertSame('1', (string) DB::table('journal_vouchers')
             ->where('project_id', 7)->value('voucher_number'));
         $this->assertSame(2, DB::table('ledgers')->count());
         $this->assertSame(1, DB::table('customer_ledger')->count());
@@ -589,8 +586,30 @@ class JournalVoucherPostingIntegrationTest extends TestCase
     }
     private function installFinanceMetadata(): void
     {
-        $migration = require base_path('database/migrations/2026_10_27_000001_create_financial_source_identity_tables.php');
-        $migration->up();
+        // Isolated SQLite equivalents of the active MySQL one-table migrations.
+        Schema::create('financial_posting_requests', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('project_id');
+            $t->string('source_kind', 32);
+            $t->string('request_key', 128);
+            $t->char('payload_hash', 64);
+            $t->string('status', 16);
+            $t->unsignedBigInteger('voucher_id')->nullable();
+            $t->timestamps();
+            $t->unique(['project_id', 'source_kind', 'request_key'], 'financial_request_unique_scope');
+        });
+        Schema::create('ledger_source_attributions', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('ledger_id')->unique();
+            $t->unsignedBigInteger('project_id');
+            $t->string('source_kind', 32);
+            $t->unsignedBigInteger('source_id');
+            $t->string('evidence_kind', 48);
+            $t->string('evidence_reference', 191)->nullable();
+            $t->unsignedBigInteger('attributed_by')->nullable();
+            $t->timestamps();
+            $t->index(['project_id', 'source_kind', 'source_id'], 'ledger_source_project_kind_id_idx');
+        });
     }
 
     public function test_typed_jv_posting_records_both_source_rows_atomically(): void
