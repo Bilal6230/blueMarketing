@@ -38,7 +38,7 @@ final class DealerCommissionPolicy
             $state=$this->read($project);
             abort_unless(hash_equals(self::version($state),$version),409,'Policy changed. Review the latest policy before saving.');
             if($sourceRevision!==null)abort_unless(collect($state['history'])->contains(fn($row)=>(int)$row['revision']===$sourceRevision && ($row['action']??'set')==='set'),409,'Source policy revision unavailable.');
-            if(($state['current']['threshold']??null)===$threshold)return $state;
+            if(($state['current']['threshold']??null)===$threshold)throw \Illuminate\Validation\ValidationException::withMessages(['threshold'=>'Recovery threshold is already set to '.rtrim(rtrim($threshold,'0'),'.').'%. No changes were made.']);
             $next=['revision'=>((int)collect($state['history'])->max('revision'))+1,'threshold'=>$threshold,'reason'=>$reason,'actor_id'=>$actor,'changed_at'=>now()->toDateTimeString()];
             if($sourceRevision!==null)$next['source_revision']=$sourceRevision;
             $state['current']=$next;
