@@ -272,9 +272,9 @@ Bank/cheque revision requires verified instrument allocation and a supported vou
 </div>
 <div class="commission-edit-history">
  @if(!empty($commissionAllocations))
- <table class="table table-sm table-bordered mb-1"><thead><tr><th>Commission Voucher</th><th>Allocated amount</th></tr></thead>
+ <table class="table table-sm table-bordered mb-1"><thead><tr><th>Commission Voucher</th><th>Allocated amount</th><th>Payment status</th></tr></thead>
  <tbody>@foreach($commissionAllocations as $allocation)
- <tr><td>CV-{{ $allocation['voucher_number'] }} (detail #{{ $allocation['commision_voucher_detail_id'] }})</td><td>{{ number_format($allocation['amount'],2) }}</td></tr>
+ <tr><td>CV-{{ $allocation['voucher_number'] }} (detail #{{ $allocation['commision_voucher_detail_id'] }})</td><td>{{ number_format($allocation['amount'],2) }}</td><td>{{ ucfirst($allocation['payment_status'] ?? 'held') }}</td></tr>
  @endforeach</tbody></table>
  @endif
  <small class="text-muted">Description and attachment may be corrected. Date, amount, accounts and allocations remain protected.</small>
