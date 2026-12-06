@@ -402,6 +402,42 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame([], $service->options(1,1));
         self::assertSame('25.00',$eligibility->estimate(1,1)['approved']);
         self::assertSame(4,DB::table($service::TABLE)->count());
+        // Pending allocation reserves capacity but is not a posted payment.
+        Schema::create('daily_voucher_approvals',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->string('source_table');$t->integer('source_id');
+            $t->string('voucher_type');$t->string('status');
+        });
+        foreach([$id=>'DR',$bankId=>'BOP'] as $paymentId=>$series){
+            DB::transaction(function()use($service,$paymentId,$series,$a){
+                DB::table('customer_ledger')->where('id',$paymentId)->update(['is_active'=>0,'is_approve'=>0]);
+                DB::table('ledgers')->where('customer_ledger_id',$paymentId)->update(['is_active'=>0]);
+                $approval=DB::table('daily_voucher_approvals')->insertGetId([
+                    'project_id'=>1,'source_table'=>'customer_ledger','source_id'=>$paymentId,
+                    'voucher_type'=>$series,'status'=>'pending',
+                ]);
+                $state=$service->available(1,1,$a);
+                self::assertSame($series==='DR'?'7.23':'7.77',$state['pending']);
+                self::assertSame($series==='DR'?'7.77':'7.23',$state['posted']);
+                self::assertSame('0.00',$state['available']);
+                $service->assertPendingApproval(1,$paymentId,$series);
+                $allocation=DB::table($service::TABLE)->where('customer_ledger_id',$paymentId)->first();
+                DB::table($service::TABLE)->where('id',$allocation->id)->update(['amount'=>'0.01']);
+                try{
+                    $service->assertPendingApproval(1,$paymentId,$series);
+                    self::fail('Tampered allocation must not post.');
+                }catch(\DomainException $e){self::assertSame('Commission payment amount mismatch.',$e->getMessage());}
+                DB::table($service::TABLE)->where('id',$allocation->id)->update(['amount'=>$allocation->amount]);
+                DB::table('daily_voucher_approvals')->where('id',$approval)->update(['status'=>'rejected']);
+                $state=$service->available(1,1,$a);
+                self::assertSame('0.00',$state['pending']);
+                self::assertSame($series==='DR'?'7.23':'7.77',$state['held']);
+                self::assertSame('0.00',$state['available']);
+                DB::table('daily_voucher_approvals')->where('id',$approval)->update(['status'=>'approved']);
+                DB::table('customer_ledger')->where('id',$paymentId)->update(['is_active'=>1,'is_approve'=>1]);
+                DB::table('ledgers')->where('customer_ledger_id',$paymentId)->update(['is_active'=>1]);
+                self::assertSame('15.00',$service->available(1,1,$a)['posted']);
+            });
+        }
         foreach([$id,$bankId] as $paymentId){
             DB::transaction(function()use($service,$paymentId,$reject){
                 $before=$service->correctionEvidence(1,$paymentId);
