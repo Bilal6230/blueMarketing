@@ -44,7 +44,8 @@ final class BookingProposalController extends Controller
         $town=Project::findOrFail($project);
         $buyers=\App\Models\Lead::where('project_id',$project)->where('is_active',1)->orderBy('first_name')->get(['id','first_name','last_name','phone_number','mobile_number']);
         $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->withExists('holdPlots')->orderBy('name')->get();
-        return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots'))->header('Cache-Control','private, no-store');
+        $chargeRates=\App\Services\Booking\ProjectPropertyChargeRates::resolve($project,now()->toDateString());
+        return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots','chargeRates'))->header('Cache-Control','private, no-store');
     }
 
     public function store(Request $request)
