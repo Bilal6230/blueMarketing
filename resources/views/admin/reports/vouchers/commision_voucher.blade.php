@@ -169,7 +169,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 @endsection
 
 @section('js')
-<script src="{{ asset('js/commission-booking-selector.js') }}?v=3"></script>
+<script src="{{ asset('js/commission-booking-selector.js') }}?v=4"></script>
     <script>
         $(document).ready(function() {
             var feedback=$.financeVoucherFeedback;
