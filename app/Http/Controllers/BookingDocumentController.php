@@ -74,7 +74,7 @@ final class BookingDocumentController extends Controller
         $rows=$b->bookingDetails()->orderBy('id')->lockForUpdate()->get(['installment_details','due_date','amount'])->map(fn($r)=>[
             'name'=>$r->installment_details,'date'=>(string)$r->due_date,'amount'=>(string)$r->amount])->all();
         return ['number'=>$draft?$b->draft_number:($b->final_booking_number??('Legacy #'.$b->id)),
-            'status'=>(string)$b->cancel_status==='1'?'cancelled':($b->lifecycle_status??$b->status),
+            'status'=>(string)$b->cancel_status==='1'?'cancelled':($b->status==='inactive'?'inactive':($b->lifecycle_status??$b->status)),
             'date'=>substr((string)$b->booking_date,0,10),'buyer'=>$buyer,
             'plot'=>['name'=>$plot?->name,'size'=>$b->plot_size,'type'=>$b->plot_type,'unit'=>$plot?->unit],
             'pricing'=>['plot_rate'=>$b->plot_rate,'park_charge'=>$b->park_facing,'corner_charge'=>$b->carner_price,'discount'=>$b->dicount_value],
