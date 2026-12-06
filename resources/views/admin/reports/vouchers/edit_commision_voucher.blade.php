@@ -94,8 +94,14 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
     $selectedAgreementIds = $voucher->details->pluck('booking_dealer_agreement_id')->filter()->unique()->values();
 @endphp
 @if($selectedAgreementIds->count()>1)<div class="alert alert-warning">This voucher has multiple booking agreements. Reviewed correction is required.</div>@endif
-                            @include('admin.reports.vouchers.partials.commission-booking-selector')
-                            @include('admin.reports.vouchers.partials.commission-supporting-documents')
+                            <div class="row align-items-start">
+                                <div class="col-12 col-md-4">
+                                    @include('admin.reports.vouchers.partials.commission-supporting-documents')
+                                </div>
+                                <div class="col-12 col-md-8">
+                                    @include('admin.reports.vouchers.partials.commission-booking-selector')
+                                </div>
+                            </div>
                             <!-- Dynamic Table for Journal Entries -->
                             <div class="table-responsive mb-4">
                                 <table class="table table-bordered fvc-entry-table" id="journalTable">
