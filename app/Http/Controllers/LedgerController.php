@@ -750,6 +750,7 @@ class LedgerController extends Controller
                     throw new \DomainException('BANK_VOUCHER_IDENTITY_REQUIRES_VERIFIED_SOURCE');
                 }
                 if($commissionDetail){
+                    if(!Auth::user()?->can('finance cv view'))throw new \DomainException('Commission view permission required.');
                     app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)->allocate(
                         (int)$selectedProjectId,$dealerId,$commissionDetail,(int)$customerLedger->id,
                         $displaySeries,number_format($cleanAmount,2,'.',''),(int)Auth::id());
@@ -1020,7 +1021,7 @@ class LedgerController extends Controller
 
     public function saveAsDraft(Request $request)
     {
-        abort_if($request->filled('dealer_payment_id'),409,'Save dealer payments through the audited voucher workflow.');
+        abort_if($request->filled('dealer_payment_id')||$request->filled('commission_payment_detail_id'),409,'Save dealer payments through the audited voucher workflow.');
         $fixedPaymentType = $request->route('paymentType');
         if ($fixedPaymentType !== null) {
             abort_unless((int) $request->input('payment_type') === (int) $fixedPaymentType, 422,
