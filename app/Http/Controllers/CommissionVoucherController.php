@@ -490,7 +490,7 @@ class CommissionVoucherController extends Controller
             ->where('project_id', $selectedProjectId)
             ->get();
 
-        $x['commissionAgreements']=app(\App\Services\Booking\DealerCommissionReservation::class)->options((int)$selectedProjectId);
+        $x['commissionAgreements']=app(\App\Services\Booking\DealerCommissionReservation::class)->options((int)$selectedProjectId,$voucher->details->pluck('booking_dealer_agreement_id')->filter()->map(fn($id)=>(int)$id)->all());
         return view('admin.reports.vouchers.edit_commision_voucher', $x);
     }
 
