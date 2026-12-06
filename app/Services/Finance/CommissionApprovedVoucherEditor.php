@@ -46,6 +46,7 @@ final class CommissionApprovedVoucherEditor
         app(CommissionLedgerSynchronizer::class)->assertEnforcedDetailForeignKey();
         DB::transaction(function()use($projectId,$voucherId,$date,$submitted,$metadata,$actorId):void {
             DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
+            DealerCommissionPaymentAllocation::assertCommissionMutable($projectId,$voucherId);
             $header=DB::table('commision_vouchers')->where('id',$voucherId)
                 ->where('project_id',$projectId)->whereNull('deleted_at')
                 ->lockForUpdate()->first();
