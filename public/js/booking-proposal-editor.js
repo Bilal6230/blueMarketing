@@ -28,7 +28,13 @@ $(function(){
  function cents(v){return Math.round((Number(v)||0)*100);}
  function total($f){
    var size=Number($f.find('[name=plot_id] option:selected').attr('data-size'))||0;
-   var gross=Math.round(size*cents(val($f,'plot_rate')))+cents(val($f,'other_charges'));
+   var base=Math.round(size*cents(val($f,'plot_rate')));
+   function charge(flag,name,percent){
+     var $amount=$f.find('[name="'+name+'"]'),enabled=$f.find('[name="'+flag+'"]').is(':checked');
+     if(percent!==undefined && percent!=='')$amount.val((enabled?Math.round(base*Number(percent)/100)/100:0).toFixed(2));
+     return enabled?cents($amount.val()):0;
+   }
+   var gross=base+charge('is_park','park_facing',$f.attr('data-facing-percent'))+charge('is_corner','carner_price',$f.attr('data-corner-percent'))+cents(val($f,'other_charges'));
    return gross-(val($f,'discount_type')==='percentage'?Math.round(gross*(Number(val($f,'discount_percentage'))||0)/100):cents(val($f,'discount_value')));
  }
  function renumber($f){
