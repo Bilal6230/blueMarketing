@@ -46,8 +46,8 @@ final class DealerCommissionEligibility
             $ambiguous=count($commitments['unattributed_detail_ids'])>0;
             if($ambiguous){$result['available']=null;$result['excess']=null;}
             return $result+$commitments+['agreement_id'=>$agreementId,'booking_id'=>$booking->id,'receipt_ids'=>$paid['counted_receipt_ids'],
-                'recovery_evidence'=>$paid,'authorization_ready'=>false,
-                'blocker'=>$ambiguous?'CV_ATTRIBUTION_REQUIRED':'COMMISSION_RESERVATION_GATE_PENDING'];
+                'recovery_evidence'=>$paid,'authorization_ready'=>!$ambiguous,
+                'blocker'=>$ambiguous?'CV_ATTRIBUTION_REQUIRED':null];
         },3);
     }
 }
