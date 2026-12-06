@@ -193,14 +193,16 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                     <td><input type="text" name="line_description[]" class="form-control"></td>
                     <td><input type="number" name="debit[]" class="form-control" step="0.01"></td>
                     <td><input type="number" name="credit[]" class="form-control" step="0.01"></td>
-                    <td><select name="agreement_ids[]" class="form-control"><option value="">General / no booking</option>@foreach($commissionAgreements??[] as $agreement)<option value="{{ $agreement->id }}" >{{ $agreement->final_booking_number }} — {{ $agreement->dealer_name }}</option>@endforeach</select></td>
+                    <td><select name="agreement_ids[]" class="form-control"></select></td>
 <td>
                         <button type="button" class="btn btn-danger btn-sm remove-row">
                             <i class="fas fa-trash"></i>
                         </button>
                     </td>
                 </tr>`;
-                $('#journalTable tbody').append(newRow);
+                var $newRow=$(newRow);
+                $newRow.find('select[name="agreement_ids[]"]').append($('#journalTable tbody select[name="agreement_ids[]"]').first().find('option').clone()).val('');
+                $('#journalTable tbody').append($newRow);
                 updateSelects($('#journalTable tbody tr:last'));
             });
             // Populate the minimum two lines after the delegated handler exists.
