@@ -88,12 +88,16 @@
                 <form id="deleteForm" method="POST">
                     @csrf
                     @method('DELETE')
+                    <input type="hidden" name="operation" value="">
+                    <input type="hidden" name="reverse" value="0">
                     <input type="hidden" name="request_key" value="{{ old('request_key', (string) \Illuminate\Support\Str::uuid()) }}">
                     <div class="modal-body">
-                        <p class="text-muted mb-3">
+                        <div id="cv-delete-error" class="alert alert-danger d-none" role="alert"></div>
+                        <p id="cv-delete-description" class="text-muted mb-3">
                             Reverse this posted Commission Voucher? Its original accounting
                             entries will remain in history.
                         </p>
+                        <div class="cv-reversal-fields">
                         <div class="form-group">
                             <label for="reversalDate" class="font-weight-bold">Reversal date *</label>
                             <input id="reversalDate" type="date" name="effective_date"
@@ -104,6 +108,7 @@
                             <textarea id="reversalReason" name="reason" rows="3"
                                       class="form-control" maxlength="200" required
                                       placeholder="Explain why this voucher is being reversed">{{ old('reason') }}</textarea>
+                        </div>
                         </div>
                     </div>
                     <div class="modal-footer d-flex justify-content-end">
@@ -142,13 +147,49 @@
             renderDataTable();
 
         });
-        // Delete Button Click
-        $(document).on('click', '.delete-btn', function() {
-            const id = $(this).data('id');
-            const deleteUrl = `{{ route('commision.voucher.delete', ':id') }}`.replace(':id', id);
-            $('#deleteForm').attr('action', deleteUrl);
+        // Draft deletion and posted reversal share a modal, not a lifecycle action.
+        $(document).on('click.cvLifecycle', '.cv-directory .delete-btn, .blue-actions-source .delete-btn[data-operation]', function(e) {
+            e.preventDefault();
+            var operation=$(this).attr('data-operation');
+            if(operation!=='delete_draft' && operation!=='reverse')return;
+            var draft=operation==='delete_draft', $form=$('#deleteForm');
+            if($form.data('fvc-busy'))return;
+            var url=@json(route('commision.voucher.delete', ':id')).replace(':id', $(this).data('id'));
+            $form.attr('action',url);
+            $form.find('[name=operation]').val(operation);
+            $form.find('[name=reverse]').val(draft?'0':'1');
+            $form.find('[name=request_key]').val(window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : 'cv-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+            $form.find('[name=reason]').val('');
+            $('#reversalDate').val(@json(now()->toDateString()));
+            $form.find('.cv-reversal-fields').toggle(!draft).find(':input').prop('disabled',draft).prop('required',!draft);
+            $('#deleteModalLabel').text(draft?'Delete Draft Commission Voucher':'Reverse Commission Voucher');
+            $('#cv-delete-description').text(draft?'Delete this unposted draft? Its pending commission reservation will be released.':'Reverse this posted Commission Voucher? Its original accounting entries will remain in history.');
+            $form.find(':submit').text(draft?'Delete draft':'Reverse voucher');
+            $('#cv-delete-error').addClass('d-none').text('');
             $('#deleteModal').modal('show');
         });
+        $('#deleteForm').on('submit.cvLifecycle',function(e){
+            e.preventDefault();
+            var $form=$(this),$button=$form.find(':submit'),$error=$('#cv-delete-error');
+            if($form.data('fvc-busy')||!$form.attr('action'))return;
+            $form.data('fvc-busy',true);$button.prop('disabled',true);
+            $error.addClass('d-none').text('');
+            $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+            .done(function(response){
+                if(!response||response.status!=='success'){
+                    $error.text('Voucher operation was not confirmed.').removeClass('d-none');return;
+                }
+                $form.data('fvc-busy',false);
+                $('#deleteModal').modal('hide');
+                if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('success',response.message);
+                $('#journalTable').DataTable().ajax.reload(null,false);
+            }).fail(function(xhr){
+                var payload=xhr.responseJSON||{},message=payload.message;
+                if(!message)message=xhr.status===403?'You do not have permission for this action.':xhr.status===419?'Session expired. Refresh and sign in again.':'Voucher operation failed. Please retry.';
+                $error.text(message).removeClass('d-none');
+            }).always(function(){$form.data('fvc-busy',false);$button.prop('disabled',false);});
+        });
+        $('#deleteModal').on('hide.bs.modal.cvLifecycle',function(e){if($('#deleteForm').data('fvc-busy'))e.preventDefault();});
 
         function renderDataTable() {
             $('#cv-list-error').addClass('d-none').text('');
