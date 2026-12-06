@@ -6,11 +6,14 @@ use Illuminate\Validation\ValidationException;
 
 final class ProposalTerms
 {
-    // First increment supports base rate, authorized other charges and discounts.
+    // Shared booking calculator, configured/manual property charges and authorized discounts.
     // No dealer, signature, receipt or hold data is accepted into the snapshot.
-    public static function calculate(array $input,string $size,$actor): array
+    public static function calculate(array $input,string $size,$actor,?array $rates=null): array
     {
         $data=Validator::make($input,[
+            'is_park'=>'nullable|boolean','is_corner'=>'nullable|boolean',
+            'park_facing'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
+            'carner_price'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
             'plot_rate'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
             'other_charges'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
             'other_charges_reason'=>'nullable|string|max:1000',
@@ -24,13 +27,20 @@ final class ProposalTerms
         }
         $calc=new BookingPriceCalculator();
         try {
-            $gross=$calc->calculate($size,(string)$data['plot_rate'],false,'0',false,'0','0',$other);
+            $park=(bool)($data['is_park']??false);
+            $corner=(bool)($data['is_corner']??false);
+            $base=$calc->calculate($size,(string)$data['plot_rate'],false,'0',false,'0','0')->totalPrice;
+            $charge=fn($key,$manual)=>$rates===null?bcadd((string)($data[$manual]??'0'),'0',2):
+                $calc->roundMoneyHalfUp(bcdiv(bcmul($base,$rates[$key],6),'100',4));
+            $facing=$park?$charge('facing','park_facing'):'0.00';
+            $cornerPrice=$corner?$charge('corner','carner_price'):'0.00';
+            $gross=$calc->calculate($size,(string)$data['plot_rate'],$park,$facing,$corner,$cornerPrice,'0',$other);
             $discount=BookingDiscount::resolve($input,$gross->grossAmount,$actor);
-            $price=$calc->calculate($size,(string)$data['plot_rate'],false,'0',false,'0',$discount['amount'],$other);
+            $price=$calc->calculate($size,(string)$data['plot_rate'],$park,$facing,$corner,$cornerPrice,$discount['amount'],$other);
         }catch(\InvalidArgumentException $e){
             throw ValidationException::withMessages(['plot_rate'=>$e->getMessage()]);
         }
-        return ['pricing'=>$price->toArray(),'other_charges'=>$other,'other_charges_reason'=>$reason,
+        return ['charge_flags'=>['is_park'=>$park,'is_corner'=>$corner],'pricing'=>$price->toArray(),'other_charges'=>$other,'other_charges_reason'=>$reason,
             'discount'=>$discount,'payment_schedule'=>IntegratedPaymentSchedule::reconcile($data['payment_schedule'],$price->totalPrice,$actor)];
     }
 }
