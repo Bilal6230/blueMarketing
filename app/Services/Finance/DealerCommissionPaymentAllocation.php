@@ -72,17 +72,32 @@ final class DealerCommissionPaymentAllocation
 
     public function allocate(int $project,int $dealer,int $detail,int $source,string $series,string $amount,int $actor):void
     {
+        $this->allocateMany($project,$dealer,$source,$series,$amount,[['detail_id'=>$detail,'amount'=>$amount]],$actor);
+    }
+
+    public function allocateMany(int $project,int $dealer,int $source,string $series,string $amount,array $allocations,int $actor):void
+    {
         if(DB::transactionLevel()<1)throw new \LogicException('Project-locked transaction required.');
         DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
         if(!in_array($series,['DR','BOP'],true))throw new \DomainException('Unsupported commission payment series.');
-        $target=$this->available($project,$dealer,$detail);
         $amount=$this->money($amount);
-        if(bccomp($amount,'0',2)<=0||bccomp($amount,$target['available'],2)>0)
-            throw new \DomainException('Payment exceeds remaining approved commission credit.');
+        if(count($allocations)<1||count($allocations)>100)throw new \DomainException('Select 1–100 commission credits.');
+        $total='0.00';$prepared=[];$account=null;
+        foreach($allocations as $allocation){
+            $detail=(int)($allocation['detail_id']??0);
+            if($detail<1||isset($prepared[$detail]))throw new \DomainException('Duplicate or invalid commission credit.');
+            $part=$this->money($allocation['amount']??'');
+            $target=$this->available($project,$dealer,$detail);
+            if(bccomp($part,'0',2)<=0||bccomp($part,$target['available'],2)>0)
+                throw new \DomainException('Payment exceeds remaining approved commission credit.');
+            if($account!==null&&$account!==$target['account'])throw new \DomainException('Commission credits must use the same dealer account.');
+            $account=$target['account'];$prepared[$detail]=$part;$total=bcadd($total,$part,2);
+        }
+        if(bccomp($total,$amount,2)!==0)throw new \DomainException('Allocated total must equal payment amount.');
         $payment=DB::table('customer_ledger')->where('project_id',$project)->where('id',$source)->lockForUpdate()->first();
         $legs=DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
             ->where('a.project_id',$project)->where('l.customer_ledger_id',$source)->get(['l.*']);
-        $debit=$legs->where('project_head_subheads_id',$target['account'])->values();
+        $debit=$legs->where('project_head_subheads_id',$account)->values();
         if(!$payment||$this->money($payment->amount_out)!==$amount||$this->money($payment->amount_in)!=='0.00'
             ||$legs->count()!==2||DB::table('ledgers')->where('customer_ledger_id',$source)->count()!==2
             ||$debit->count()!==1||$this->money($debit[0]->amount_in)!==$amount||$this->money($debit[0]->amount_out)!=='0.00'
@@ -92,8 +107,8 @@ final class DealerCommissionPaymentAllocation
             ||($series==='DR'?(int)$payment->payment_type!==1:!in_array((int)$payment->payment_type,[2,3],true))
             ||DB::table(self::TABLE)->where('customer_ledger_id',$source)->exists())
             throw new \DomainException('Commission payment ledger evidence does not match allocation.');
-        DB::table(self::TABLE)->insert(['project_id'=>$project,'dealer_id'=>$dealer,'customer_ledger_id'=>$source,
-            'commision_voucher_detail_id'=>$detail,'dealer_ledger_id'=>$debit[0]->id,'series'=>$series,'amount'=>$amount,
+        foreach($prepared as $detail=>$part)DB::table(self::TABLE)->insert(['project_id'=>$project,'dealer_id'=>$dealer,'customer_ledger_id'=>$source,
+            'commision_voucher_detail_id'=>$detail,'dealer_ledger_id'=>$debit[0]->id,'series'=>$series,'amount'=>$part,
             'allocated_by'=>$actor,'created_at'=>now(),'updated_at'=>now()]);
     }
 
