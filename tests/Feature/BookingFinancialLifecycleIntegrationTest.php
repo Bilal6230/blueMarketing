@@ -461,9 +461,33 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(4,DB::table($service::TABLE)->count());
         self::assertSame(0,DB::table('ledgers')->where('customer_ledger_id',$id)->where('is_active',1)->count());
         $reject(fn()=>$service->voidCash(1,$id,7,'Duplicate cash payment'),'Commission payment already released.');
+        // Exercise the production BOP release service with full custody evidence.
+        Schema::create('project_voucher_display_numbers',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->string('source_kind');$t->integer('source_id');
+            $t->string('series');$t->string('display_number');
+        });
+        DB::table('project_voucher_display_numbers')->insert(['project_id'=>1,'source_kind'=>'customer_ledger',
+            'source_id'=>$bankId,'series'=>'BOP','display_number'=>'BOP-99']);
+        Schema::create('finance_online_intakes',function(Blueprint $t){$t->id();$t->integer('project_id');});
+        DB::table('finance_online_intakes')->insert(['id'=>82,'project_id'=>1]);
+        Schema::table('finance_bank_voucher_allocation_releases',function(Blueprint $t){
+            foreach(['project_id','source_id','voucher_id','released_by'] as $f)$t->integer($f);
+            foreach(['source_method','voucher_type','action','reason'] as $f)$t->string($f);
+            $t->decimal('amount',15,2);$t->timestamp('released_at');$t->timestamps();
+        });
+        $bankRelease=app(\App\Services\Finance\BankVoucherAllocationRelease::class)
+            ->release(1,$bankId,7,'Duplicate bank payment');
+        self::assertSame('posted_void_release',$bankRelease['action']);
+        self::assertSame('15.00',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
+        self::assertSame('10.00',DB::transaction(fn()=>$service->available(1,1,$b))['available']);
+        self::assertSame(2,DB::table($service::RELEASES)->count());
+        self::assertSame(1,DB::table('finance_bank_voucher_allocation_releases')->count());
+        self::assertSame(0,DB::table('ledgers')->where('customer_ledger_id',$bankId)->where('is_active',1)->count());
+        $reject(fn()=>app(\App\Services\Finance\BankVoucherAllocationRelease::class)
+            ->release(1,$bankId,7,'Repeated bank release'),'Allocation already released. Repeated release is blocked.');
         $replacement=$pay('7.23',[$row($a,'7.23')]);
         self::assertGreaterThan(0,$replacement);
-        self::assertSame('0.00',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
+        self::assertSame('7.77',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
     }
 
     public function test_dealer_commission_payment_allocation_exact_credit_and_rollback():void
