@@ -88,6 +88,17 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                 </div>
                             </div>
 
+
+                            <div class="form-group mb-3">
+                                <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
+                                <select id="bookingAgreement" name="booking_agreement_id" class="form-control">
+                                    <option value="">General / no booking</option>
+                                    @foreach($commissionAgreements??[] as $agreement)
+                                    <option value="{{ $agreement->id }}" >{{ $agreement->final_booking_number }} — {{ $agreement->dealer_name }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">Applies only to the selected dealer’s credit account. Debit and other accounting rows are not linked.</small>
+                            </div>
                             <!-- Dynamic Table for Journal Entries -->
                             <div class="table-responsive mb-4">
                                 <table class="table table-bordered fvc-entry-table" id="journalTable">
@@ -98,7 +109,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                             <th>Description</th>
                                             <th>Debit (Out)</th>
                                             <th>Credit (IN)</th>
-                                            <th>Booking agreement</th><th>Action</th>
+                                            <th>Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -124,7 +135,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                             </td>
                                             <td><input type="number" name="credit[]" class="form-control" step="0.01">
                                             </td>
-                                            <td><select name="agreement_ids[]" class="form-control"><option value="">General / no booking</option>@foreach($commissionAgreements??[] as $agreement)<option value="{{ $agreement->id }}" >{{ $agreement->final_booking_number }} — {{ $agreement->dealer_name }}</option>@endforeach</select></td>
+                                            
 <td>
                                                 <button type="button" class="btn btn-success btn-sm add-row">
                                                     <i class="fas fa-plus"></i>
@@ -140,7 +151,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                             <td colspan="3" class="text-end"><strong>Total:</strong></td>
                                             <td><input type="text" id="totalDebit" class="form-control" readonly></td>
                                             <td><input type="text" id="totalCredit" class="form-control" readonly></td>
-                                            <td></td><td></td>
+                                            <td></td>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -193,7 +204,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                     <td><input type="text" name="line_description[]" class="form-control"></td>
                     <td><input type="number" name="debit[]" class="form-control" step="0.01"></td>
                     <td><input type="number" name="credit[]" class="form-control" step="0.01"></td>
-                    <td><select name="agreement_ids[]" class="form-control"></select></td>
+                    
 <td>
                         <button type="button" class="btn btn-danger btn-sm remove-row">
                             <i class="fas fa-trash"></i>
@@ -201,7 +212,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                     </td>
                 </tr>`;
                 var $newRow=$(newRow);
-                $newRow.find('select[name="agreement_ids[]"]').append($('#journalTable tbody select[name="agreement_ids[]"]').first().find('option').clone()).val('');
+
                 $('#journalTable tbody').append($newRow);
                 updateSelects($('#journalTable tbody tr:last'));
             });
