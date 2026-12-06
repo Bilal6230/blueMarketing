@@ -239,6 +239,11 @@ final class DailyVoucherApprovalWorkflow
                     ]);
                 }
             }
+            if($decision==='approved' && $locked->source_table==='customer_ledger'
+                && in_array($locked->voucher_type,['DR','BOP'],true)){
+                app(DealerCommissionPaymentAllocation::class)->assertPendingApproval(
+                    (int)$locked->project_id,(int)$locked->source_id,(string)$locked->voucher_type);
+            }
             $this->setPostingState($locked, $decision === 'approved', $actorId);
             }
             $previousStatus=null;
