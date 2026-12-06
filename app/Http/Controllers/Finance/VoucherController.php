@@ -797,6 +797,13 @@ class VoucherController extends Controller
             && Auth::user()->can('finance '.strtolower($displaySeries).' create')
             ? \App\Services\Finance\DealerPaymentAccount::options((int)$selectedProjectId) : [];
 
+        $x['dealerCommissionOptions']=[];
+        if(Auth::user()->can('finance cv view')){
+            foreach($x['dealerPaymentOptions'] as $dealer){
+                $x['dealerCommissionOptions'][(string)$dealer['id']]=app(
+                    \App\Services\Finance\DealerCommissionPaymentAllocation::class)->options((int)$selectedProjectId,$dealer['id']);
+            }
+        }
         return view('admin.finance.voucher.cash_voucher', $x);
     }
 
