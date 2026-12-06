@@ -21,13 +21,35 @@ $(function(){
    }
    $f.find('.tab-pane.active select.proposal-search').each(function(){
      if(this.tomselect)return;
-     new window.TomSelect(this,{create:false,maxItems:1,maxOptions:100,allowEmptyOption:false,placeholder:$(this).find('option[value=""]').text()||undefined});
+     var $select=$(this),kind=$select.attr('data-lookup'),settings={create:false,maxItems:1,maxOptions:40,allowEmptyOption:false,placeholder:$select.find('option[value=""]').text()||undefined};
+     if(kind){
+       settings.preload='focus';settings.loadThrottle=250;
+       settings.shouldLoad=function(){return true;};
+       settings.searchField=['text'];settings.load=function(query,callback){
+         $.ajax({url:$select.attr('data-url'),data:{kind:kind,q:query},dataType:'json'}).done(function(rows){callback(rows);}).fail(function(){callback();});
+       };
+       if(kind==='plot')settings.onInitialize=function(){
+         var self=this;
+         $select.find('option[value!=""]').each(function(){
+           var $o=$(this),key=$o.val();
+           if(self.options[key])$.extend(self.options[key],{size:$o.attr('data-size'),unit:$o.attr('data-unit'),rate:$o.attr('data-rate'),unavailable:$o.attr('data-unavailable')});
+         });
+       };
+     }
+     new window.TomSelect(this,settings);
    });
  }
  function val($f,name){return $f.find('[name="'+name+'"]').val();}
  function cents(v){return Math.round((Number(v)||0)*100);}
+ function selectedPlot($f){
+   var $select=$f.find('[name=plot_id]'),control=$select[0]&&$select[0].tomselect;
+   var data=control&&control.options[control.getValue()];
+   if(data && data.size!==undefined)return data;
+   var $opt=$select.find('option:selected');
+   return {size:$opt.attr('data-size'),unit:$opt.attr('data-unit'),rate:$opt.attr('data-rate'),unavailable:$opt.attr('data-unavailable')};
+ }
  function total($f){
-   var size=Number($f.find('[name=plot_id] option:selected').attr('data-size'))||0;
+   var size=Number(selectedPlot($f).size)||0;
    var base=Math.round(size*cents(val($f,'plot_rate')));
    function charge(flag,name,percent){
      var $amount=$f.find('[name="'+name+'"]'),enabled=$f.find('[name="'+flag+'"]').is(':checked');
@@ -47,24 +69,25 @@ $(function(){
  function preview($f){
    var sum=cents(val($f,'payment_schedule[advance]'));
    $f.find('[data-field=amount]').each(function(){sum+=cents($(this).val());});
-   $f.find('.proposal-total').text((total($f)/100).toFixed(2));
-   $f.find('.proposal-difference').text(((total($f)-sum)/100).toFixed(2));
+   var value=total($f);
+   $f.find('.proposal-total').text((value/100).toFixed(2));
+   $f.find('.proposal-difference').text(((value-sum)/100).toFixed(2));
  }
  function plot($f,changed){
-   var $opt=$f.find('[name=plot_id] option:selected'),rate=$opt.attr('data-rate');
-   $f.find('.proposal-size').val(($opt.attr('data-size')||'')+' / '+($opt.attr('data-unit')||''));
+   var option=selectedPlot($f),rate=option.rate;
+   $f.find('.proposal-size').val((option.size||'')+' / '+(option.unit||''));
    $f.find('[name=plot_rate]').prop('readonly',!!rate);
    if(rate)$f.find('[name=plot_rate]').val(rate);
    else if(changed)$f.find('[name=plot_rate]').val('');
-   $f.find('.proposal-availability').text($opt.attr('data-unavailable')==='1'?'Plot currently unavailable. Proposal does not reserve it.':'Proposal does not guarantee plot availability.');
+   $f.find('.proposal-availability').text(option.unavailable==='1'?'Plot currently unavailable. Proposal does not reserve it.':'Proposal does not guarantee plot availability.');
    preview($f);
  }
- function add($f,kind,date,amount){
+ function add($f,kind,date,amount,batch){
    if($f.find('.proposal-rows tr[data-kind='+kind+']').length>=240)return;
    var $r=$('<tr>').attr('data-kind',kind);
    function input(field,type,value){return $('<input>',{'class':'form-control',type:type,'data-field':field,value:value||'',required:field!=='details',step:field==='amount'?'0.01':undefined,min:field==='amount'?'0.01':undefined});}
    $r.append($('<td>').append(kind==='additional'?input('name','text',''):'Installment'),$('<td>').append(input('date','date',date)),$('<td>').append(input('amount','number',amount)),$('<td>').append(kind==='additional'?input('details','text',''):''),$('<td>').append($('<button>',{type:'button','class':'btn btn-sm btn-outline-danger proposal-remove',text:'Remove'})));
-   $f.find('.proposal-rows').append($r);renumber($f);preview($f);
+   $f.find('.proposal-rows').append($r);if(!batch){renumber($f);preview($f);}
  }
  function dateAt(start,offset){
    var p=start.split('-').map(Number),d=new Date(Date.UTC(p[0],p[1]-1+offset,1));
@@ -85,7 +108,7 @@ $(function(){
  $modal.on('shown.bs.tab',function(){initPickers($body.find('form'));});
  $modal.on('hide.bs.tab',function(){$body.find('select.proposal-search').each(function(){if(this.tomselect)this.tomselect.close();});});
  $modal.on('change','[name=plot_id]',function(){plot($(this).closest('form'),true);});
- $modal.on('input change','form :input',function(){preview($(this).closest('form'));});
+ $modal.on('input change','[name=plot_rate],[name=is_park],[name=is_corner],[name=park_facing],[name=carner_price],[name=other_charges],[name=discount_type],[name=discount_value],[name=discount_percentage],[name="payment_schedule[advance]"],[data-field=amount]',function(){preview($(this).closest('form'));});
  $modal.on('click','.proposal-remove',function(){var $f=$(this).closest('form');$(this).closest('tr').remove();renumber($f);preview($f);});
  $modal.on('click','.proposal-add-regular,.proposal-add-extra',function(){var $f=$(this).closest('form');add($f,$(this).hasClass('proposal-add-extra')?'additional':'regular',val($f,'payment_schedule[start_date]'),'');});
  $modal.on('click','.proposal-generate',function(){
@@ -94,7 +117,8 @@ $(function(){
    if(!start||!Number.isInteger(n)||n<1||n>240||remain<n){$f.find('.proposal-errors').text('Enter a valid date, count and positive remaining installment balance.');return;}
    $f.find('.proposal-errors').empty();$f.find('tr[data-kind=regular]').remove();
    var base=Math.floor(remain/n);
-   for(var i=0;i<n;i++)add($f,'regular',dateAt(start,(i+1)*freq),((i===n-1?remain-base*(n-1):base)/100).toFixed(2));
+   for(var i=0;i<n;i++)add($f,'regular',dateAt(start,(i+1)*freq),((i===n-1?remain-base*(n-1):base)/100).toFixed(2),true);
+   renumber($f);preview($f);
  });
  function validate($f){
    var invalid=null;
