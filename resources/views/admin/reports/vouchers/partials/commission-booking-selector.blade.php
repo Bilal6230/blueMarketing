@@ -1,9 +1,14 @@
 @php
     $selectedAgreement = (int)(($selectedAgreementIds ?? collect())->first() ?? 0);
 @endphp
+<style>
+#journalForm #bookingAgreement.tomselected{display:none!important}
+#journalForm #bookingAgreement + .ts-wrapper{width:100%;padding:0!important;border:0!important;background:transparent!important;height:auto!important;min-height:0!important;box-shadow:none!important}
+#journalForm #bookingAgreement + .ts-wrapper .ts-control{width:100%;min-height:34px;box-sizing:border-box}
+</style>
 <div class="form-group mb-3">
     <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
-    <select id="bookingAgreement" name="booking_agreement_id" class="form-control fvc-tom-select" aria-describedby="cvAgreementHint">
+    <select id="bookingAgreement" name="booking_agreement_id" class="form-control" aria-describedby="cvAgreementHint">
         <option value="">General / no booking</option>
         @foreach($commissionAgreements ?? [] as $agreement)
             <option value="{{ $agreement->id }}" @selected($selectedAgreement === (int)$agreement->id)
