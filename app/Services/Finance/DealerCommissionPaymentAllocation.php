@@ -62,6 +62,16 @@ final class DealerCommissionPaymentAllocation
             ||DB::table('ledgers')->where('customer_ledger_id',$sourceId)->count()!==2
             ||!$legs->firstWhere('id',$debitId)||$legs->contains(fn($l)=>$l->type!==$series))
             return 'held';
+        $debit=$legs->firstWhere('id',$debitId);
+        $funding=$legs->first(fn($l)=>(int)$l->id!==$debitId);
+        try{
+            $amount=$this->money($source->amount_out);
+            if(bccomp($amount,'0',2)<=0||$this->money($source->amount_in)!=='0.00'
+                ||$this->money($debit->amount_in)!==$amount||$this->money($debit->amount_out)!=='0.00'
+                ||$this->money($funding->amount_in)!=='0.00'||$this->money($funding->amount_out)!==$amount
+                ||(int)$debit->project_head_subheads_id===(int)$funding->project_head_subheads_id)
+                return 'held';
+        }catch(\DomainException $e){return 'held';}
         $approval=Schema::hasTable('daily_voucher_approvals')
             ?DB::table('daily_voucher_approvals')->where('project_id',$project)->where('source_table','customer_ledger')
                 ->where('source_id',$sourceId)->where('voucher_type',$series)->orderByDesc('id')->first():null;
