@@ -79,6 +79,22 @@ final class DealerCommissionAttributionTest extends TestCase
             ['account_id'=>13,'debit'=>'0.00','credit'=>'100.00'],
         ],1);
     }
+    public function test_deleted_draft_releases_capacity_without_counting_other_dealer():void
+    {
+        $this->voucher(1,11,1,'draft');$this->voucher(2,12,2,'draft');
+        DB::table('commision_vouchers')->where('id',1)->update(['deleted_at'=>now()]);
+        self::assertSame('0.00',$this->resolve(1)['pending']);
+        self::assertSame([10],$this->resolve(1)['excluded_detail_ids']);
+        self::assertSame('100.00',$this->resolve(2)['pending']);
+    }
+    public function test_rejected_draft_with_active_ledger_fails_closed():void
+    {
+        $this->voucher(1,11,1,'draft');
+        DB::table('daily_voucher_approvals')->insert(['project_id'=>10,'voucher_type'=>'CV','source_table'=>'commision_vouchers','source_id'=>1,'status'=>'rejected']);
+        DB::table('ledgers')->insert(['commision_voucher_detail_id'=>10,'is_active'=>1]);
+        $this->expectExceptionMessage('CV_INACTIVE_SOURCE_RECONCILIATION_REQUIRED');
+        $this->resolve(1);
+    }
     public function test_foreign_dealer_link_is_rejected():void
     {
         $this->voucher(1,11,2);
