@@ -35,8 +35,12 @@ final class DealerCommissionPaymentAllocation
         $position=app(\App\Services\Booking\DealerCommissionAttribution::class)->resolve($project,$agreement);
         if(!in_array($detail,$position['approved_detail_ids'],true))
             throw new \DomainException('Commission credit is not verified or has been reversed.');
-        $used=$this->money(DB::table(self::TABLE)->where('project_id',$project)
-            ->where('commision_voucher_detail_id',$detail)->sum('amount'));
+        $used='0.00';
+        foreach(DB::table(self::TABLE)->where('commision_voucher_detail_id',$detail)->lockForUpdate()->get() as $allocation){
+            if((int)$allocation->project_id!==$project||(int)$allocation->dealer_id!==$dealer)
+                throw new \DomainException('Commission allocation scope mismatch.');
+            $used=bcadd($used,$this->money($allocation->amount),2);
+        }
         $available=bcsub($this->money($row->credit),$used,2);
         if(bccomp($available,'0',2)<0)throw new \DomainException('Commission allocation reconciliation required.');
         return ['id'=>$detail,'voucher_id'=>(int)$row->commision_voucher_id,'date'=>$row->voucher_date,
@@ -68,6 +72,8 @@ final class DealerCommissionPaymentAllocation
 
     public function allocate(int $project,int $dealer,int $detail,int $source,string $series,string $amount,int $actor):void
     {
+        if(DB::transactionLevel()<1)throw new \LogicException('Project-locked transaction required.');
+        DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
         if(!in_array($series,['DR','BOP'],true))throw new \DomainException('Unsupported commission payment series.');
         $target=$this->available($project,$dealer,$detail);
         $amount=$this->money($amount);
@@ -81,7 +87,9 @@ final class DealerCommissionPaymentAllocation
             ||$legs->count()!==2||DB::table('ledgers')->where('customer_ledger_id',$source)->count()!==2
             ||$debit->count()!==1||$this->money($debit[0]->amount_in)!==$amount||$this->money($debit[0]->amount_out)!=='0.00'
             ||$legs->contains(fn($l)=>$l->type!==$series)
-            ||$this->money($legs->sum('amount_out'))!==$amount||$this->money($legs->sum('amount_in'))!==$amount
+            ||$legs->reject(fn($l)=>(int)$l->id===(int)$debit[0]->id)->contains(fn($l)=>$this->money($l->amount_in)!=='0.00'||$this->money($l->amount_out)!==$amount)
+            ||!in_array((string)$payment->transaction_type,['CP',$series],true)
+            ||($series==='DR'?(int)$payment->payment_type!==1:!in_array((int)$payment->payment_type,[2,3],true))
             ||DB::table(self::TABLE)->where('customer_ledger_id',$source)->exists())
             throw new \DomainException('Commission payment ledger evidence does not match allocation.');
         DB::table(self::TABLE)->insert(['project_id'=>$project,'dealer_id'=>$dealer,'customer_ledger_id'=>$source,
