@@ -766,10 +766,11 @@
                                                     </div>
                                                     <div class="d-none" id="commission-payment-field">
                                                         <label class="fbox mb-1" for="commission_payment_detail_id">Approved Commission Voucher</label>
-                                                        <select id="commission_payment_detail_id" name="commission_payment_detail_id" class="js-tomselect">
+                                                        <select id="commission_payment_detail_id" class="js-tomselect">
                                                             <option value="">Select approved commission credit</option>
                                                         </select>
                                                         <small id="commission-payment-remaining" class="text-muted" aria-live="polite"></small>
+                                                        <button type="button" class="btn btn-sm btn-outline-primary mt-1" id="commission-add-credit">Add CV</button>
                                                     </div>
                                                     <div class="voucher-attachment-field">
                                                             <label for="cash-voucher-attachment" class="fbox mb-1">Attachment / File Uploader (optional)</label>
@@ -779,6 +780,13 @@
                                                             <small class="text-muted">PDF or image, maximum 5 MB. Optional for every voucher.</small>
                                                             @endunless
                                                         </div>
+                                                    </div>
+                                                    <div class="col-12 d-none" id="commission-allocation-list">
+                                                        <table class="table table-sm table-bordered mb-1">
+                                                            <thead><tr><th>Commission Voucher</th><th>Available</th><th>Allocated Amount</th><th></th></tr></thead>
+                                                            <tbody></tbody>
+                                                        </table>
+                                                        <small id="commission-allocation-total" aria-live="polite"></small>
                                                     </div>
                                                     @else
                                                     <div class="col-12 col-md-6 col-lg-4 voucher-attachment-field">
@@ -3236,9 +3244,32 @@
             const $form=$('#voucherForm'),$picker=$('#dealer_payment_id'),$context=$('#dealer-payment-context');
             if(!$picker.length)return;
             const $cv=$('#commission_payment_detail_id'),$cvField=$('#commission-payment-field'),$remaining=$('#commission-payment-remaining');
-            let applying=false,cvRequest=null,cvGeneration=0;
+            let applying=false,cvRequest=null,cvGeneration=0,cvOptions=[];
+            const $list=$('#commission-allocation-list');
+            function updateAllocationTotal(){
+                let cents=0;
+                $list.find('input[data-allocation-amount]').each(function(){cents+=Math.round(Number($(this).val()||0)*100);});
+                const payment=Math.round(Number(String($('#numberInput').val()||'0').replace(/,/g,''))*100);
+                $('#commission-allocation-total').text('Allocated: Rs. '+(cents/100).toFixed(2)+' / Payment: Rs. '+(payment/100).toFixed(2));
+                $list.toggleClass('d-none',!$list.find('tbody tr').length);
+            }
+            $('#commission-add-credit').on('click',function(){
+                const id=String($cv.val()||''),item=cvOptions.find(x=>String(x.id)===id);
+                if(!item||$list.find('tr[data-detail="'+id+'"]').length)return;
+                const $row=$('<tr>').attr('data-detail',id);
+                $('<td>').text(item.number+' — '+item.date).appendTo($row);
+                $('<td>').text(item.available).appendTo($row);
+                const $cell=$('<td>').appendTo($row);
+                $('<input>',{type:'hidden',name:'commission_allocations['+id+'][detail_id]',value:id}).appendTo($cell);
+                $('<input>',{type:'number',step:'0.01',min:'0.01',max:item.available,required:true,name:'commission_allocations['+id+'][amount]',class:'form-control form-control-sm'}).attr('data-allocation-amount','1').appendTo($cell);
+                $('<td>').append($('<button>',{type:'button',class:'btn btn-sm btn-outline-danger commission-remove-credit',text:'Remove'})).appendTo($row);
+                $list.find('tbody').append($row);updateAllocationTotal();
+            });
+            $list.on('click','.commission-remove-credit',function(){$(this).closest('tr').remove();updateAllocationTotal();});
+            $form.on('input change','[data-allocation-amount],#numberInput',updateAllocationTotal);
             function refreshCV(){
                 const token=++cvGeneration, dealer=String($picker.val()||'');
+                cvOptions=[];$list.find('tbody').empty();updateAllocationTotal();
                 if(cvRequest)cvRequest.abort();
                 const ts=$cv.prop('tomselect');
                 if(ts){ts.clear(true);ts.clearOptions();ts.disable();}
@@ -3251,7 +3282,7 @@
                     data:{dealer_id:dealer,series:series},dataType:'json',cache:false
                 }).done(function(response){
                     if(token!==cvGeneration)return;
-                    const options=response.items||[];
+                    const options=response.items||[];cvOptions=options;
                     options.forEach(function(item){
                         const option={value:String(item.id),text:item.number+' — '+item.date+' — Available Rs. '+item.available,available:item.available};
                         if(ts)ts.addOption(option);
