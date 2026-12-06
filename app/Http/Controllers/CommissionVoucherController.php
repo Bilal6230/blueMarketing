@@ -377,6 +377,29 @@ class CommissionVoucherController extends Controller
     {
         $projectId = (int) getSelectedTown();
         abort_if($projectId < 1, 403, 'Select a project.');
+        $voucher = CommisionVoucher::query()->where('project_id',$projectId)->whereKey((int)$id)->firstOrFail();
+        $json = request()->expectsJson() || request()->ajax();
+        if ((string)$voucher->status === 'draft') {
+            \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
+            try {
+                app(\App\Services\Finance\CommissionDraftWorkflow::class)->cancelDraft($projectId,(int)$id);
+            } catch (\DomainException $e) {
+                $message = $e->getMessage() === 'CV_PENDING_CENTRAL_APPROVAL_LOCKED'
+                    ? 'This draft is awaiting centralized approval. Reject it through the approval workflow before deleting.'
+                    : 'Commission draft cannot be deleted in its current state. Refresh and try again.';
+                if ($json) return response()->json(['status'=>'error','message'=>$message],409);
+                return back()->withErrors(['voucher'=>$message]);
+            }
+            $message = 'Commission draft deleted. Any pending commission reservation has been released.';
+            if ($json) return response()->json(['status'=>'success','message'=>$message]);
+            return redirect()->route('commision.voucher.index')->with('success',$message);
+        }
+        // A stale draft-delete modal must never archive a newly approved voucher.
+        if (request()->input('operation') === 'delete_draft') {
+            $message = 'Voucher status changed. Refresh the register before taking another action.';
+            if ($json) return response()->json(['status'=>'error','message'=>$message],409);
+            return back()->withErrors(['voucher'=>$message]);
+        }
         if (request()->boolean('reverse')) {
             abort_unless(auth()->user()?->can('finance cv reverse'),403);
         }
@@ -395,17 +418,6 @@ class CommissionVoucherController extends Controller
         } elseif (\App\Services\Finance\FinanceWorkflowAccess::selected()
             || $this->isMergedTypedCommission($projectId,(int)$id)) {
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
-            $typedDraft = CommisionVoucher::query()->where('project_id', $projectId)
-                ->whereKey((int) $id)->where('status', 'draft')->exists();
-            if ($typedDraft) {
-                try {
-                    (new \App\Services\Finance\CommissionDraftWorkflow())->cancelDraft($projectId, (int) $id);
-                } catch (\DomainException $exception) {
-                    abort(409, 'Commission draft cancellation rejected to protect accounting history.');
-                }
-                return redirect()->route('commision.voucher.index')
-                    ->with('success', 'Commission draft cancelled.');
-            }
             $data = request()->validate([
                 'request_key' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{16,128}$/D'],
                 'effective_date' => ['nullable', 'date_format:Y-m-d'],
