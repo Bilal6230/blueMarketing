@@ -51,4 +51,12 @@ final class BookingProposalBladeSyntaxTest extends TestCase
         self::assertStringContainsString('this.checkValidity()', $script);
         self::assertStringContainsString('if(!validate($f))return;', $script);
     }
+    public function test_picker_search_and_preview_are_bounded():void
+    {
+        $script=file_get_contents(public_path('js/booking-proposal-editor.js'));
+        self::assertStringContainsString("settings.preload='focus'",$script);
+        self::assertStringContainsString('settings.loadThrottle=250',$script);
+        self::assertStringNotContainsString("'form :input'",$script);
+        self::assertStringContainsString('if(!batch){renumber($f);preview($f);}',$script);
+    }
 }
