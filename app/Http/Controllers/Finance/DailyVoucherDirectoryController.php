@@ -362,7 +362,7 @@ final class DailyVoucherDirectoryController extends Controller
                     'amount' => is_array($proposed)
                         ? max((float)($proposed['amount_in']??0),(float)($proposed['amount_out']??0))
                         : (float) max((float) ($source->amount_in ?? 0), (float) ($source->amount_out ?? 0)),
-                    'status' => $commissionRelease ? 'Voided' : ($typedPosting && $typedPosting->reversal_id
+                    'status' => $commissionRelease ? ($commissionRelease->action==='posted_void_release'?'Voided':'Released') : ($typedPosting && $typedPosting->reversal_id
                         ? 'Reversed'
                         : ($bankRelease
                             ? ($bankRelease->action==='posted_void_release'?'Voided':'Released')
@@ -418,6 +418,7 @@ final class DailyVoucherDirectoryController extends Controller
                         && (\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                             || (int)auth()->user()->project_id===$projectId)
                         ? route('finance.daily-vouchers.revise.edit',['customerLedger'=>$source->id]) : null,
+                    'commission_void' => $commissionPayments->has($source->id) && $displayType==='DR',
                     'reverse_url' => (($commissionPayments->has($source->id) && !$commissionRelease && $displayType==='DR' && (int)$source->is_active===1 && in_array(($sourceApprovals[$source->id]['status']??'posted'),['posted','approved'],true)) || (!$commissionPayments->has($source->id) && $typedPosting && !$typedPosting->reversal_id))
                         && in_array((int) ($source->payment_type ?? 1), [0,1], true)
                         && !$pendingEdits->has($source->id)
@@ -830,6 +831,7 @@ final class DailyVoucherDirectoryController extends Controller
         try {
             if(Schema::hasTable('dealer_commission_payment_allocations') && DB::table('dealer_commission_payment_allocations')
                 ->where('project_id',$projectId)->where('customer_ledger_id',$customerLedger)->exists()){
+                if($data['effective_date']!==now()->toDateString())throw new \DomainException('Administrative commission void uses today’s date.');
                 $releaseId=app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)
                     ->voidCash($projectId,$customerLedger,(int)auth()->id(),$data['reason']);
                 return response()->json(['status'=>'success','message'=>'Commission payment voided; capacity restored.','data'=>['release_id'=>$releaseId]]);
