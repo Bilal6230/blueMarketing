@@ -326,6 +326,80 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         });
     }
 
+    public function test_dealer_commission_multiple_payment_allocations_are_atomic():void
+    {
+        $booking=$this->prepare();$this->commissionSchema();
+        $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001',
+            'dicount_value'=>'0.00','agreement_details'=>['dealer_commission_policy'=>['threshold'=>'20.0000']]]);
+        DB::table('bookings')->insert(array_intersect_key($booking->getAttributes(),array_flip([
+            'id','project_id','customer_id','plot_id','total_price','booking_date','status','cancel_status','lifecycle_status',
+            'final_booking_number','dicount_value','agreement_details'])));
+        $source=$this->source('Bo','sale',500,0);
+        $this->journal('BOOKING-1',[[104,500,0],[103,0,500]],$source);
+        DB::table('dealers')->insert(['id'=>1,'project_id'=>1,'project_head_subhead_id'=>105]);
+        DB::table('booking_dealer_agreements')->insert(['id'=>1,'booking_id'=>1,'dealer_id'=>1,'agreed_amount'=>50]);
+        $eligibility=app(\App\Services\Booking\DealerCommissionEligibility::class);
+        $workflow=app(\App\Services\Finance\CommissionDraftWorkflow::class);
+        $lines=fn(string $amount)=>[
+            ['account_id'=>103,'debit'=>$amount,'credit'=>'0.00','description'=>'Commission expense'],
+            ['account_id'=>105,'debit'=>'0.00','credit'=>$amount,'description'=>'Dealer credit','booking_dealer_agreement_id'=>1],
+        ];
+        $reject=function(callable $action,string $message):void{
+            try{$action();self::fail('Expected rejection: '.$message);}
+            catch(\DomainException $e){self::assertSame($message,$e->getMessage());}
+        };
+        self::assertSame('0.00',$eligibility->estimate(1,1)['available']);
+        $reject(fn()=>$workflow->createDraft(1,'1','2026-12-01',$lines('0.01'),7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
+        self::assertSame(0,DB::table('commision_vouchers')->count());
+        $input=$this->movement('commission-receipt-1','50.00');
+        DB::transaction(fn()=>app(FinalBookingReceipt::class)->post($booking,$input,7));
+        $state=$eligibility->estimate(1,1);
+        self::assertSame('50.00',$state['paid']);self::assertSame('25.00',$state['available']);
+        $first=$workflow->createDraft(1,'1','2026-12-01',$lines('15.00'),7);
+        $second=$workflow->createDraft(1,'1','2026-12-01',$lines('10.00'),7);
+
+        $workflow->approveAndPost(1,$first,'multi-cv-first',7);
+        $workflow->approveAndPost(1,$second,'multi-cv-second',7);
+        (require database_path('migrations/2026_12_06_210000_create_dealer_commission_payment_allocations.php'))->up();
+        $service=app(\App\Services\Finance\DealerCommissionPaymentAllocation::class);
+        $detail=fn($voucher)=>(int)DB::table('commision_voucher_details')->where('commision_voucher_id',$voucher)->where('account_id',105)->whereNull('deleted_at')->value('id');
+        $a=$detail($first);$b=$detail($second);
+        $pay=function(string $amount,array $rows,string $series='DR')use($service):int{
+            return DB::transaction(function()use($service,$amount,$rows,$series){
+                $id=DB::table('customer_ledger')->insertGetId([
+                    'project_id'=>1,'transaction_type'=>$series==='BOP'?'CP':'DR','payment_type'=>$series==='BOP'?2:1,'type_id'=>99,
+                    'date'=>'2026-12-01','amount_in'=>0,'amount_out'=>$amount,'is_active'=>1,'is_approve'=>1,
+                ]);
+                $legs=$series==='BOP'?[[105,$amount,0],[103,0,$amount]]:[[103,0,$amount],[105,$amount,0]];
+                foreach($legs as [$account,$dr,$cr])DB::table('ledgers')->insert([
+                    'customer_ledger_id'=>$id,'type'=>$series,'type_id'=>99,'voucher_number'=>99,
+                    'project_head_subheads_id'=>$account,'amount_in'=>$dr,'amount_out'=>$cr,'is_active'=>1,
+                ]);
+                $service->allocateMany(1,1,$id,$series,$amount,$rows,7);
+                return $id;
+            });
+        };
+        $row=fn($id,$amount)=>['detail_id'=>$id,'amount'=>$amount];
+        $id=$pay('12.34',[$row($a,'7.23'),$row($b,'5.11')]);
+        $stored=DB::table($service::TABLE)->where('customer_ledger_id',$id)->orderBy('id')->get();
+        self::assertCount(2,$stored);
+        self::assertSame([$a,$b],$stored->pluck('commision_voucher_detail_id')->map(fn($id)=>(int)$id)->all());
+        self::assertSame(1,$stored->pluck('dealer_ledger_id')->unique()->count());
+        self::assertSame('7.77',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
+        self::assertSame('4.89',DB::transaction(fn()=>$service->available(1,1,$b))['available']);
+        $count=DB::table('customer_ledger')->count();$legs=DB::table('ledgers')->count();
+        $reject(fn()=>$pay('2.00',[$row($a,'1.00'),$row($a,'1.00')]),'Duplicate or invalid commission credit.');
+        $reject(fn()=>$pay('2.01',[$row($a,'1.00'),$row($b,'1.00')]),'Allocated total must equal payment amount.');
+        $reject(fn()=>$pay('5.90',[$row($a,'1.00'),$row($b,'4.90')]),'Payment exceeds remaining approved commission credit.');
+        self::assertSame($count,DB::table('customer_ledger')->count());
+        self::assertSame($legs,DB::table('ledgers')->count());
+        self::assertSame(2,DB::table($service::TABLE)->count());
+        $pay('12.66',[$row($a,'7.77'),$row($b,'4.89')],'BOP');
+        self::assertSame([], $service->options(1,1));
+        self::assertSame('25.00',$eligibility->estimate(1,1)['approved']);
+        self::assertSame(4,DB::table($service::TABLE)->count());
+    }
+
     public function test_dealer_commission_payment_allocation_exact_credit_and_rollback():void
     {
         $booking=$this->prepare();$this->commissionSchema();
