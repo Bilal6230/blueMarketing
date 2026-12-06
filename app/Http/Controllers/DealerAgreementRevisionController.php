@@ -19,7 +19,7 @@ final class DealerAgreementRevisionController extends Controller
         $p=$this->project($r);
         $rows=DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
             ->leftJoin('plots as pl','pl.id','=','b.plot_id')->where('b.project_id',$p)->whereNull('b.deleted_at')
-            ->where('b.lifecycle_status','approved')->select('a.*','b.final_booking_number','pl.name as plot_name','b.status as booking_status','b.cancel_status')->orderByDesc('a.id')->get();
+            ->where('b.lifecycle_status','approved')->when($r->filled('agreement'),fn($q)=>$q->where('a.id',(int)$r->query('agreement')))->select('a.*','b.final_booking_number','pl.name as plot_name','b.status as booking_status','b.cancel_status')->orderByDesc('a.id')->get();
         return response()->view('admin.booking.dealer-agreement-revisions',['rows'=>$rows,'title'=>'Dealer Agreement Revisions'])->header('Cache-Control','private, no-store');
     }
     public function show(Request $r,Revision $service,int $id)
