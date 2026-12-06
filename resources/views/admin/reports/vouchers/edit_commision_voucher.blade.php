@@ -94,16 +94,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
     $selectedAgreementIds = $voucher->details->pluck('booking_dealer_agreement_id')->filter()->unique()->values();
 @endphp
 @if($selectedAgreementIds->count()>1)<div class="alert alert-warning">This voucher has multiple booking agreements. Reviewed correction is required.</div>@endif
-                            <div class="form-group mb-3">
-                                <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
-                                <select id="bookingAgreement" name="booking_agreement_id" class="form-control">
-                                    <option value="">General / no booking</option>
-                                    @foreach($commissionAgreements??[] as $agreement)
-                                    <option value="{{ $agreement->id }}" @selected((int)$selectedAgreementIds->first()===(int)$agreement->id)>{{ $agreement->final_booking_number }} — {{ $agreement->dealer_name }}</option>
-                                    @endforeach
-                                </select>
-                                <small class="text-muted">Applies only to the selected dealer’s credit account. Debit and other accounting rows are not linked.</small>
-                            </div>
+                            @include('admin.reports.vouchers.partials.commission-booking-selector')
                             <!-- Dynamic Table for Journal Entries -->
                             <div class="table-responsive mb-4">
                                 <table class="table table-bordered fvc-entry-table" id="journalTable">
@@ -274,6 +265,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 @endsection
 
 @section('js')
+<script src="{{ asset('js/commission-booking-selector.js') }}?v=1"></script>
     <script>
         $(document).ready(function() {
             var fvcFeedback=$.financeVoucherFeedback;
