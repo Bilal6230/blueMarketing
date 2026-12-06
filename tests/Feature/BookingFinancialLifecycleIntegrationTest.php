@@ -454,6 +454,12 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         (require database_path('migrations/2026_12_06_220000_create_dealer_commission_payment_releases.php'))->up();
         Schema::table('customer_ledger',fn(Blueprint $t)=>$t->string('delete_reason')->nullable());
         Schema::table('ledgers',fn(Blueprint $t)=>$t->string('delete_reason')->nullable());
+        $reject(fn()=>DB::transaction(fn()=>$service->assertPendingRejection(1,$id)),
+            'Commission payment rejection requires inactive posting evidence.');
+        DB::table('daily_voucher_approvals')->where('source_id',$id)->where('source_table','customer_ledger')->update(['status'=>'pending']);
+        $reject(fn()=>$service->voidCash(1,$id,7,'Pending correction'),'Decide pending approval before release.');
+        DB::table('daily_voucher_approvals')->where('source_id',$id)->where('source_table','customer_ledger')->update(['status'=>'approved']);
+        self::assertSame(0,DB::table($service::RELEASES)->count());
         $release=$service->voidCash(1,$id,7,'Duplicate cash payment');
         self::assertGreaterThan(0,$release);
         self::assertSame('7.23',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
