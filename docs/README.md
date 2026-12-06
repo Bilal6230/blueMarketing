@@ -3032,3 +3032,7 @@ Owner screenshots confirm draft full print borders/watermark and continuation, b
 
 ### P06 print centre card layout refinement
 Owner accepted the compact print centre and requested equal viewport-height cards, project settings in the configuration card, and a history-only right card. Shared preview now uses a desktop viewport-height flex/grid shell with independent internal card/table scrolling and a stacked mobile fallback. Settings remain permission gated and AJAX saved. No schema, accounting or print-renderer changes. Local browser verification pending.
+
+
+### P06 remaining functional acceptance
+Owner accepted latest two-card print centre layout. Added draft/final HTTP regression coverage for correct lifecycle scope, full-only draft, explicit final data-only, office copy, project offsets, snapshot replay, twenty schedule rows and nonmutation of source bookings/schedules/holds. All five Blade components included in compilation test. Added inactive final warning and remaining representative fields/remarks. No new tables or columns. Latest tests not executed remotely. Original BOOKING FORM TEMPLATE could not be retrieved in current project/library search; exact physical alignment, long-content page fit, independent client acceptance and visual historical fidelity remain release gates. Do not mark physical stationery or complete phase acceptance passed. Phase 07 can proceed after local regression verification while physical acceptance remains tracked.
