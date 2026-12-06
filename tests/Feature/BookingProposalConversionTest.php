@@ -212,15 +212,40 @@ final class BookingProposalConversionTest extends TestCase
         $this->assertDatabaseCount('booking_edit_audits',0);
         $this->assertDatabaseCount('booking_proposal_events',0);
     }
-    public function test_picker_options_are_project_scoped_and_label_unavailable_plots():void
+    public function test_picker_options_are_project_scoped_and_exclude_unavailable_plots():void
     {
         $this->actor(true,['create booking proposal']);
         $this->withCookie('selected_action','10')->withCredentials();
         DB::table('plots')->where('id',1)->update(['sold'=>1]);
         $this->getJson(route('booking.proposals.options',['kind'=>'plot','q'=>'P1']))
-            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.unavailable','1');
+            ->assertOk()->assertJsonCount(0);
+        DB::table('plots')->where('id',1)->update(['sold'=>0,'is_active'=>0]);
+        $this->getJson(route('booking.proposals.options',['kind'=>'plot','q'=>'P1']))->assertOk()->assertJsonCount(0);
+        DB::table('plots')->where('id',1)->update(['is_active'=>1]);
+        DB::table('hold_plots')->insert(['plot_id'=>1,'user_id'=>1]);
+        $this->getJson(route('booking.proposals.options',['kind'=>'plot','q'=>'P1']))->assertOk()->assertJsonCount(0);
+        DB::table('hold_plots')->where('plot_id',1)->delete();
+        $this->getJson(route('booking.proposals.options',['kind'=>'plot','q'=>'P1']))->assertOk()->assertJsonCount(1)->assertJsonPath('0.unavailable','0');
         $this->getJson(route('booking.proposals.options',['kind'=>'customer','q'=>'Buyer']))
             ->assertOk()->assertJsonCount(1)->assertJsonPath('0.value','1');
         $this->withCookie('selected_action','20')->getJson(route('booking.proposals.options',['kind'=>'plot']))->assertForbidden();
+    }
+    public function test_unavailable_plot_cannot_be_saved_and_historical_detail_remains_visible():void
+    {
+        $this->actor(true,['create booking proposal','update booking proposal','convert booking proposal','read booking','create booking']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $data=['customer_id'=>1,'plot_id'=>1,'valid_until'=>now()->addDays(7)->toDateString(),'plot_rate'=>'100.00',
+            'payment_schedule'=>['advance'=>'200.00','start_date'=>now()->toDateString(),'frequency'=>1]];
+        DB::table('plots')->where('id',1)->update(['sold'=>1]);
+        $this->postJson(route('booking.proposals.store'),$data)->assertUnprocessable()->assertJsonValidationErrors('plot_id');
+        $this->getJson(route('booking.proposals.show',10))->assertOk()->assertSee('Current plot status')->assertSee('Sold')->assertSee('Conversion unavailable');
+        DB::table('booking_proposals')->where('id',10)->update(['status'=>'draft']);
+        $version=\App\Services\Booking\ProposalWriter::version(\App\Models\BookingProposal::findOrFail(10));
+        $this->putJson(route('booking.proposals.update',10),$data+['expected_version'=>$version])->assertUnprocessable()->assertJsonValidationErrors('plot_id');
+        DB::table('plots')->where('id',1)->update(['sold'=>0]);
+        DB::table('hold_plots')->insert(['plot_id'=>1,'user_id'=>1]);
+        $this->postJson(route('booking.proposals.store'),$data)->assertUnprocessable()->assertJsonValidationErrors('plot_id');
+        $this->assertDatabaseCount('booking_proposals',2);
+        $this->assertDatabaseCount('bookings',1);
     }
 }
