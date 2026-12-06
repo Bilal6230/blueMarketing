@@ -73,6 +73,20 @@ final class DealerCommissionPaymentAllocation
                 ||(int)$debit->project_head_subheads_id===(int)$funding->project_head_subheads_id)
                 return 'held';
         }catch(\DomainException $e){return 'held';}
+        $dealer=DealerPaymentAccount::dealer($project,(int)$debit->project_head_subheads_id);
+        if(!$dealer||!in_array((string)$source->transaction_type,['CP',$series],true)
+            ||($series==='DR'?(int)$source->payment_type!==1:!in_array((int)$source->payment_type,[2,3],true)))return 'held';
+        $total='0.00';
+        foreach(DB::table(self::TABLE)->where('customer_ledger_id',$sourceId)->get() as $row){
+            if((int)$row->project_id!==$project||(int)$row->dealer_id!==(int)$dealer->id
+                ||(int)$row->dealer_ledger_id!==$debitId||$row->series!==$series)return 'held';
+            try{
+                $part=$this->money($row->amount);
+                if(bccomp($part,'0',2)<=0)return 'held';
+                $total=bcadd($total,$part,2);
+            }catch(\DomainException $e){return 'held';}
+        }
+        if($total!==$amount)return 'held';
         $approval=Schema::hasTable('daily_voucher_approvals')
             ?DB::table('daily_voucher_approvals')->where('project_id',$project)->where('source_table','customer_ledger')
                 ->where('source_id',$sourceId)->where('voucher_type',$series)->orderByDesc('id')->first():null;
@@ -82,6 +96,14 @@ final class DealerCommissionPaymentAllocation
             if((int)$release->project_id!==$project||$release->series!==$series
                 ||$this->money($release->amount)!==$amount||(int)$source->is_active!==0
                 ||$legs->contains(fn($l)=>(int)$l->is_active!==0))return 'held';
+            if($series==='BOP'){
+                if(!$release->bank_release_id||!Schema::hasTable('finance_bank_voucher_allocation_releases')
+                    ||!DB::table('finance_bank_voucher_allocation_releases as r')
+                        ->join('finance_bank_voucher_allocations as b','b.id','=','r.allocation_id')
+                        ->where('r.id',$release->bank_release_id)->where('b.project_id',$project)
+                        ->where('b.voucher_type','BOP')->where('b.voucher_id',$sourceId)
+                        ->where('b.amount',$amount)->exists())return 'held';
+            }
             return 'released';
         }
         if((int)$source->is_active===1&&(int)$source->is_approve===1
@@ -119,6 +141,9 @@ final class DealerCommissionPaymentAllocation
             app(VoucherReversalPolicy::class)->assertEnabled($project,'DR');
             $this->assertReleaseAvailable($project,$source);
             $evidence=$this->correctionEvidence($project,$source);
+            $first=$evidence['commission_allocations'][0];
+            if($this->paymentStatus($project,$source,$first['ledger_id'],$first['series'])!=='posted')
+                throw new \DomainException('Only verified posted commission payments can be voided.');
             if($evidence['series']!=='DR')throw new \DomainException('Only cash DR can use cash void.');
             DB::table('customer_ledger')->where('project_id',$project)->where('id',$source)
                 ->update(['is_active'=>0,'delete_reason'=>$reason,'updated_at'=>now()]);
@@ -146,6 +171,13 @@ final class DealerCommissionPaymentAllocation
     public function recordRelease(int $project,int $source,int $actor,string $reason,array $evidence,string $action,?int $bankRelease=null):int
     {
         if(DB::transactionLevel()<1)throw new \LogicException('Project-locked transaction required.');
+        if(!in_array($action,['posted_void_release','rejected_release'],true)
+            ||($evidence['series']==='BOP')!==($bankRelease!==null))
+            throw new \DomainException('Commission release action or bank evidence invalid.');
+        if(DB::table('customer_ledger')->where('id',$source)->where('project_id',$project)->where('is_active',0)->count()!==1
+            ||DB::table('ledgers')->where('customer_ledger_id',$source)->where('is_active',0)->count()!==2
+            ||DB::table('ledgers')->where('customer_ledger_id',$source)->count()!==2)
+            throw new \DomainException('Commission release requires inactive source and both ledger legs.');
         return DB::table(self::RELEASES)->insertGetId([
             'project_id'=>$project,'customer_ledger_id'=>$source,'series'=>$evidence['series'],
             'amount'=>$evidence['amount_out'],'action'=>$action,'reason'=>$reason,'released_by'=>$actor,
