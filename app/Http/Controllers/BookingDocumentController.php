@@ -163,7 +163,7 @@ final class BookingDocumentController extends Controller
         abort_unless($row,404);
         $record=$this->recordPayload($row,$kind);$payload=$record['payload'];
         abort_unless($payload['kind']===$kind && hash_equals($record['fingerprint'],self::version($payload)),409,'Document integrity check failed.');
-        return response()->view('admin.booking.documents.print',['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at])
+        return response()->view('admin.booking.documents.print',['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at,'previewUrl'=>route('booking.documents.preview',[$kind,$kind==='proposal'?$row->proposal_id:$row->booking_id])])
             ->header('Cache-Control','private, no-store');
     }
 }
