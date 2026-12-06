@@ -2992,3 +2992,6 @@ Owner baseline 68f2ae30: migration already applied, eight routes, lint and Blade
 | P05-M06-03 | Submit two accepted proposals for same plot simultaneously from independent sessions | One draft/hold/event, other conflict | Pending |
 | P05-M06-04 | Submit converted draft through normal approval in disposable staging | Final booking and balanced sale posted once; hold released | Pending |
 | P05-M06-05 | Run complete prior P05 checklist and posting audit | No unauthorized changes, all filters and modals work without reload | Pending |
+
+### P05-M06 owner browser follow-up
+Owner screenshots confirm proposal save, zero schedule difference, issue and acceptance; conversion on A-11 rejected as unavailable. Exact local inventory status unknown. Retain all inventory guards; separate sold, held and inactive conflict messages. Replace full customer/plot option lists with project-scoped permission-checked AJAX lookup limited to 40 results, available plots prioritized and unavailable labeled. Prefill only selected edit records. Limit preview handlers to relevant fields and batch installment calculations. Browser latency, search, prefill and conversion on a genuinely available plot remain retest gates. No schema or posting changes. Added lookup and source regression cases; not yet executed remotely.
