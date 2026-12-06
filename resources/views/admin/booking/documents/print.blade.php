@@ -5,13 +5,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>{{ $d['number'] }} — document {{ $revision }}</title>
 <style>
-@page{size:8.5in 13in;margin:0}*{box-sizing:border-box}body{margin:0;background:#e6ebf0;font:11pt Arial,sans-serif;color:#000}
+@@page{size:8.5in 13in;margin:0}*{box-sizing:border-box}body{margin:0;background:#e6ebf0;font:11pt Arial,sans-serif;color:#000}
 .sheet{position:relative;width:8.5in;min-height:13in;padding:20mm;margin:12px auto;background:white;overflow-wrap:anywhere}
 .content{position:relative;left:{{ $payload['offset_x'] }}mm;top:{{ $payload['offset_y'] }}mm}
 h1{font-size:20pt;margin:0 0 3mm}h2{font-size:13pt;margin:5mm 0 2mm}.notice{border:1px solid #000;padding:3mm;font-weight:bold;text-align:center;margin:3mm 0}.watermark{position:absolute;top:45%;left:8%;width:84%;text-align:center;transform:rotate(-30deg);font-size:42pt;font-weight:bold;color:#ddd;pointer-events:none}
 table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:2mm;vertical-align:top;text-align:left;border:1px solid #777}th{font-weight:bold}.money{text-align:right}.data td,.data th{border-color:transparent}.label{font-weight:bold}.signatures{display:flex;gap:12mm;margin-top:16mm;break-inside:avoid}.signature{flex:1;border-top:1px solid #000;padding-top:2mm}.meta{font-size:9pt;margin-top:3mm}.toolbar{position:sticky;top:0;background:#fff;padding:12px;text-align:center;z-index:1}
 .section{break-inside:avoid}tr{break-inside:avoid}.sheet{break-after:page}.sheet:last-of-type{break-after:auto}
-@media print{body{background:white}.toolbar{display:none}.sheet{margin:0;box-shadow:none}.watermark{color:#ddd;print-color-adjust:exact}}
+@@media print{body{background:white}.toolbar{display:none}.sheet{margin:0;box-shadow:none}.watermark{color:#ddd;print-color-adjust:exact}}
 </style></head><body>
 <div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button> — 8.5 × 13 in, 100% scale, headers/footers off</div>
 <section class="sheet {{ $full?'full':'data' }}">
@@ -73,5 +73,5 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:2mm;v
 @endif
 </div></section>
 @endforeach
-<script src="{{ asset('js/jquery.min.js') }}"></script><script src="{{ asset('js/booking-document-print.js') }}"></script>
+<script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script><script src="{{ asset('js/booking-document-print.js') }}"></script>
 </body></html>
