@@ -2,7 +2,7 @@
 @php($p=$s['pricing']??[])
 @php($d=$s['discount']??[])
 @php($plan=$s['payment_schedule']??[])
-<form novalidate class="bm-proposal-form" action="{{ $proposal?route('booking.proposals.update',$proposal->id):route('booking.proposals.store') }}" method="POST">
+<form novalidate class="bm-proposal-form" data-facing-percent="{{ $chargeRates['facing']??'' }}" data-corner-percent="{{ $chargeRates['corner']??'' }}" action="{{ $proposal?route('booking.proposals.update',$proposal->id):route('booking.proposals.store') }}" method="POST">
 @csrf
 @if($proposal)
 @method('PUT')
@@ -28,6 +28,8 @@
 <div class="tab-pane" id="proposal-pricing"><div class="row">
 <div class="col-md-3 form-group"><label>Plot size</label><input class="form-control proposal-size" readonly></div>
 <div class="col-md-3 form-group"><label>Rate per inventory unit</label><input name="plot_rate" type="number" min="0.01" step="0.01" class="form-control" value="{{ $p['plot_rate']??'' }}" required></div>
+<div class="col-md-3 form-group"><label><input type="checkbox" name="is_park" value="1" @checked($s['charge_flags']['is_park']??false)> Park-facing charge</label><input name="park_facing" type="number" min="0" step="0.01" class="form-control" value="{{ $p['park_charge']??0 }}" @readonly($chargeRates!==null)></div>
+<div class="col-md-3 form-group"><label><input type="checkbox" name="is_corner" value="1" @checked($s['charge_flags']['is_corner']??false)> Corner charge</label><input name="carner_price" type="number" min="0" step="0.01" class="form-control" value="{{ $p['corner_charge']??0 }}" @readonly($chargeRates!==null)></div>
 <div class="col-md-3 form-group"><label>Other charges</label><input name="other_charges" type="number" min="0" step="0.01" class="form-control" value="{{ $s['other_charges']??0 }}"></div>
 <div class="col-md-3 form-group"><label>Charges reason</label><input name="other_charges_reason" class="form-control" value="{{ $s['other_charges_reason']??'' }}"></div>
 <div class="col-md-3 form-group"><label>Discount type</label><select name="discount_type" class="form-control proposal-search"><option value="fixed">Fixed</option><option value="percentage" @selected(($d['type']??'')==='percentage')>Percentage</option></select></div>
