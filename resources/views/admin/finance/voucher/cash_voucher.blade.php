@@ -568,6 +568,18 @@
                                                             value="" disabled readonly>
                                                     </div>
 
+                                                    @if(in_array($displaySeries ?? '', ['DR','BOP'], true))
+                                                    <div class="col-12 dealer-payment-picker">
+                                                        <label class="fbox mb-1" for="dealer_payment_id">Dealer Payment (optional)</label>
+                                                        <select id="dealer_payment_id" name="dealer_payment_id" class="js-tomselect">
+                                                            <option value="">General payment / no dealer selection</option>
+                                                            @foreach($dealerPaymentOptions ?? [] as $dealerOption)
+                                                                <option value="{{ $dealerOption['id'] }}">DLR-{{ str_pad((string)$dealerOption['id'],7,'0',STR_PAD_LEFT) }} — {{ $dealerOption['name'] }} — {{ $dealerOption['sub_name'] }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                        <small id="dealer-payment-context" class="text-muted d-block" aria-live="polite"></small>
+                                                    </div>
+                                                    @endif
                                                     {{-- Account Type (small) --}}
                                                     <div class="col-6 col-md-3 col-lg-2">
                                                         <label class="fbox mb-1">Account Type</label>
@@ -3175,6 +3187,66 @@
         }
         $(document).on('input change', '#voucherForm #numberInput', updateVoucherAmountWords);
         $(updateVoucherAmountWords);
+
+        @if(in_array($displaySeries ?? '', ['DR','BOP'], true))
+        $(function(){
+            const dealers=@json($dealerPaymentOptions ?? []);
+            const cashAccounts=@json($cashSettlementAccounts ?? []);
+            const partyAccounts=@json($partyaccounts ?? []);
+            const series=@json($displaySeries);
+            const $form=$('#voucherForm'),$picker=$('#dealer_payment_id'),$context=$('#dealer-payment-context');
+            if(!$picker.length)return;
+            let applying=false;
+            function selectValue(selector,value){
+                const $field=$(selector),ts=$field.prop('tomselect');
+                if(ts)ts.setValue(String(value));
+                else $field.val(String(value)).trigger('change');
+            }
+            function clearDealer(){
+                if(applying||!$picker.val())return;
+                const ts=$picker.prop('tomselect');
+                if(ts)ts.clear(true);else $picker.val('');
+                $context.empty();
+            }
+            function applyDealer(){
+                const dealer=dealers.find(d=>String(d.id)===String($picker.val()));
+                if(!dealer){$context.empty();return;}
+                applying=true;
+                let account=dealer;
+                if(series==='DR'){
+                    const cash=cashAccounts.map(c=>partyAccounts.find(a=>String(a.id)===String(c.account_mapping_id))).find(Boolean);
+                    if(!cash||!cash.head_accounting){
+                        $context.text('Configure an active project Cash Account before saving.');
+                        applying=false;return;
+                    }
+                    if(String($('#payment_type').val())!=='1')selectValue('#payment_type',1);
+                    account={type:cash.head_accounting.acct_type,head:cash.head_accounting_id,sub:cash.subhead_accounting_id};
+                    selectValue('#voucher_counter_account',dealer.mapping);
+                }
+                applying=true;
+                $form.data('dealer-payment-pair',account);
+                // Existing dependent Tom Select AJAX handlers load head/child options.
+                const typeControl=$('#acct_type').prop('tomselect');
+                if(typeControl)typeControl.setValue(String(account.type),true);
+                else $('#acct_type').val(String(account.type));
+                $('#acct_type').trigger('change');
+                $context.text(series==='DR'?'Dealer debit / configured cash credit':'Dealer debit / selected verified bank credit');
+            }
+            $form.on('passed-bank:heads-loaded.dealerPayment',function(){
+                const pair=$form.data('dealer-payment-pair');
+                if(pair)selectValue('#accounts_id',pair.head);
+            }).on('passed-bank:subheads-loaded.dealerPayment',function(){
+                const pair=$form.data('dealer-payment-pair');
+                if(!pair)return;
+                selectValue('#subaccounts_id',pair.sub);
+                $form.removeData('dealer-payment-pair');applying=false;
+            });
+            $picker.on('change.dealerPayment',function(){
+                applying=false;$form.removeData('dealer-payment-pair');applyDealer();
+            });
+            $form.on('change.dealerPayment','#acct_type,#accounts_id,#subaccounts_id,#voucher_counter_account,#payment_type',clearDealer);
+        });
+        @endif
 
         // Six-series counter account default: choose the first configured real option,
         // never silently overwrite a pre-existing selection or an Edit source mapping.
