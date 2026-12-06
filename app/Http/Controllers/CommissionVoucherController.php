@@ -94,7 +94,13 @@ class CommissionVoucherController extends Controller
                     ->whereIn('source_id',$vouchers->pluck('id'))
                     ->pluck('status','source_id')
                 :collect();
-            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses) {
+            $reversedIds=DB::table('finance_posting_commission_sources as s')
+                ->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
+                ->join('finance_posting_batches as r','r.reversal_of_batch_id','=','b.id')
+                ->where('b.project_id',(int)$selectedProjectId)->where('r.project_id',(int)$selectedProjectId)
+                ->whereIn('s.commision_voucher_id',$vouchers->pluck('id'))->pluck('s.commision_voucher_id')->map(fn($id)=>(int)$id)->all();
+            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$reversedIds) {
+                $isReversed=in_array((int)$voucher->id,$reversedIds,true);
                 $centralStatus=$approvalStatuses[$voucher->id]??null;
                 $approvalPending=in_array($centralStatus,['pending','rejected'],true);
                 return [
@@ -105,11 +111,11 @@ class CommissionVoucherController extends Controller
                     'date' => $voucher->date,
                     'description' => $voucher->description,
                     'total_debit' => $voucher->total_debit,
-                    'approval_status'=>$centralStatus
+                    'approval_status'=>$isReversed?'Reversed':($centralStatus
                         ? ucfirst((string)$centralStatus)
-                        : ($voucher->status==='approved'?'Posted':'Draft'),
+                        : ($voucher->status==='approved'?'Posted':'Draft')),
                     'actions' => view('admin.reports.vouchers.actions',
-                        compact('voucher','approvalPending'))->render(),
+                        compact('voucher','approvalPending','isReversed'))->render(),
                 ];
             });
             return response()->json([
@@ -413,6 +419,8 @@ class CommissionVoucherController extends Controller
         $voucher = CommisionVoucher::query()->where('project_id',$projectId)->whereKey((int)$id)->firstOrFail();
         $json = request()->expectsJson() || request()->ajax();
         if ((string)$voucher->status === 'draft') {
+            abort_if(request()->boolean('reverse'),409,'Draft vouchers cannot be reversed.');
+            abort_unless(auth()->user()?->can('finance cv delete'),403);
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
             try {
                 app(\App\Services\Finance\CommissionDraftWorkflow::class)->cancelDraft($projectId,(int)$id);
@@ -433,9 +441,9 @@ class CommissionVoucherController extends Controller
             if ($json) return response()->json(['status'=>'error','message'=>$message],409);
             return back()->withErrors(['voucher'=>$message]);
         }
-        if (request()->boolean('reverse')) {
-            abort_unless(auth()->user()?->can('finance cv reverse'),403);
-        }
+        abort_unless(request()->boolean('reverse'),409,'Posted Commission vouchers require explicit reversal.');
+        abort_unless(auth()->user()?->can('finance cv reverse'),403);
+        abort_unless($this->isMergedTypedCommission($projectId,(int)$id),409,'Legacy Commission posting requires reconciliation before reversal.');
         if ($this->isMergedTypedCommission($projectId,(int)$id)
             && !request()->boolean('reverse')) {
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
@@ -453,8 +461,8 @@ class CommissionVoucherController extends Controller
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
             $data = request()->validate([
                 'request_key' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{16,128}$/D'],
-                'effective_date' => ['nullable', 'date_format:Y-m-d'],
-                'reason' => ['nullable', 'string', 'max:200'],
+                'effective_date' => ['required', 'date_format:Y-m-d'],
+                'reason' => ['required', 'string', 'max:200'],
             ]);
             $data['request_key'] = $data['request_key'] ?? (string) \Illuminate\Support\Str::uuid();
             $data['effective_date'] = $data['effective_date'] ?? now()->toDateString();
@@ -707,13 +715,27 @@ class CommissionVoucherController extends Controller
         return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
     }
 
-    public function print($id)
+    public function show($id)
+    {
+        return $this->print($id,true);
+    }
+
+    public function print($id,bool $viewOnly=false)
     {
         $voucher = CommisionVoucher::with('details.account.headAccounting', 'details.account.subheadAccounting')->where('project_id', getSelectedTown())->findOrFail($id);
         $voucherDisplayNumber = app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)
             ->lookup((int) getSelectedTown(), 'commission_voucher', (int) $voucher->id)
             ?: \App\Services\Finance\CommissionVoucherNumber::display($voucher->voucher_number);
-        return view('admin.reports.vouchers.print_journal_voucher', compact('voucher', 'voucherDisplayNumber') + ['sourceVoucherType' => 'CV']);
+        $project=(int)getSelectedTown();
+        \App\Services\Finance\FinanceWorkflowAccess::authorizeRead($project);
+        $reversed=DB::table('finance_posting_commission_sources as s')->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
+            ->join('finance_posting_batches as r','r.reversal_of_batch_id','=','b.id')
+            ->where('b.project_id',$project)->where('r.project_id',$project)->where('s.commision_voucher_id',$id)->exists();
+        $documents=app(\App\Services\Finance\CommissionSupportingDocuments::class)->list($voucher);
+        $approval=DB::table('daily_voucher_approvals')->where('project_id',$project)->where('voucher_type','CV')
+            ->where('source_table','commision_vouchers')->where('source_id',$id)->value('status');
+        $cvStatus=$reversed?'Reversed':($approval?ucfirst($approval):($voucher->status==='approved'?'Posted':'Draft'));
+        return view('admin.reports.vouchers.print_journal_voucher', compact('voucher', 'voucherDisplayNumber','viewOnly','documents','cvStatus') + ['sourceVoucherType' => 'CV']);
     }
 
     private function getCommonData($title, $type = 'CV')
