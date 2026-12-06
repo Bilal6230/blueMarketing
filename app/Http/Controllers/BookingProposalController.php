@@ -63,4 +63,9 @@ final class BookingProposalController extends Controller
         $proposal=app(\App\Services\Booking\ProposalLifecycle::class)->transition($this->project($request),$id,$request->all(),$request->user());
         return response()->json(['message'=>'Proposal status updated.','number'=>$proposal->number()]);
     }
+    public function convert(Request $request,int $id)
+    {
+        $booking=app(\App\Services\Booking\ProposalConversion::class)->convert($this->project($request),$id,$request->all(),$request->user());
+        return response()->json(['message'=>'Draft booking created: '.$booking->draft_number,'draft_number'=>$booking->draft_number],201);
+    }
 }
