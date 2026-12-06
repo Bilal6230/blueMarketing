@@ -13,21 +13,31 @@ final class DealerPaymentAccount
             ->where('project_head_subhead_id',$account)->first();
     }
 
-    /** Legacy DR/BOP party leg is credit; its counter leg is debit.
-     * A dealer payable must therefore be the debit leg, not the party leg.
-     * Bank BOP fixes the counter to the bank, so dealer settlement cannot
-     * safely use that legacy polarity without a dedicated allocation contract.
+    /** DR uses the existing debit counter; BOP uses an explicit dealer
+     * debit party and the verified bank credit. Never infer CV allocation.
      */
     public static function assertOutgoing(int $project,string $series,int $party,int $counter):void
     {
         if(!in_array($series,['DR','CP','BOP'],true))return;
-        if(self::dealer($project,$party))
-            throw new \DomainException('Dealer payable must be debited. Select the cash account as Child Account and dealer as Counter Account on DR.');
-        $dealer=self::dealer($project,$counter);
-        if(!$dealer)return;
-        if($series==='BOP')throw new \DomainException('Dealer bank payment requires the dedicated dealer allocation workflow.');
+        $partyDealer=self::dealer($project,$party);
+        $counterDealer=self::dealer($project,$counter);
+        if($series==='BOP'){
+            if($counterDealer)throw new \DomainException('A dealer payable cannot be the bank account.');
+            return;
+        }
+        if($partyDealer)
+            throw new \DomainException('Select the cash account as Child Account and dealer as Debit Account for DR.');
+        if(!$counterDealer)return;
         if(!Schema::hasTable('project_cash_accounts')||!DB::table('project_cash_accounts')
             ->where('project_id',$project)->where('account_mapping_id',$party)->where('is_active',1)->exists())
             throw new \DomainException('Select a configured project Cash Account for the credit leg of a dealer payment.');
+    }
+
+    /** Existing dealer identities remain usable for settlement even if their
+     * registration is inactive; the account itself must be posting-enabled.
+     */
+    public static function bankDealerDebit(int $project,string $series,int $party):bool
+    {
+        return $series==='BOP' && self::dealer($project,$party)!==null;
     }
 }
