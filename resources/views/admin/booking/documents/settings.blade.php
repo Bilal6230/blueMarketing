@@ -8,4 +8,4 @@
 <label>Vertical offset (mm) <input type="number" name="offset_y" min="-15" max="15" step="0.01" value="{{ $settings['offset_y'] }}" required></label>
 <p>Offsets apply to data-only mode. Drafts and proposals always print complete documents. Test alignment on actual stationery at 100% scale.</p>
 <div id="print-error" role="alert"></div><button type="submit">Save settings</button>
-</form></main><script src="{{ asset('js/jquery.min.js') }}"></script><script src="{{ asset('js/booking-document-print.js') }}"></script></body></html>
+</form></main><script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script><script src="{{ asset('js/booking-document-print.js') }}"></script></body></html>
