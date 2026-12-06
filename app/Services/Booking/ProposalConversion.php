@@ -36,7 +36,9 @@ final class ProposalConversion
             $versions=BookingProposal::where('project_id',$project)->where(fn($q)=>$q->where('id',$root)->orWhere('root_id',$root))->orderByDesc('revision')->lockForUpdate()->get();
             abort_unless((int)$versions->first()->id===$id && !$versions->contains(fn($v)=>$v->converted_booking_id!==null),409,'Proposal family has changed or has already been converted.');
             $plot=Plot::where('project_id',$project)->lockForUpdate()->findOrFail($proposal->plot_id);
-            abort_if(!$plot->is_active || $plot->sold || $plot->holdPlots()->exists(),409,'Plot is no longer available.');
+            abort_if(!$plot->is_active,409,'Plot is inactive. Select an active plot for a new proposal.');
+            abort_if($plot->sold,409,'Plot is already sold. Conversion cannot proceed.');
+            abort_if($plot->holdPlots()->exists(),409,'Plot is currently held. Conversion cannot proceed until the existing hold is legitimately released.');
             $buyer=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($proposal->customer_id);
             $snapshot=$proposal->snapshot;
             $p=$snapshot['pricing']??[];
