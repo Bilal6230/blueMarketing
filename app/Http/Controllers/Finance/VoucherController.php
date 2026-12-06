@@ -797,14 +797,20 @@ class VoucherController extends Controller
             && Auth::user()->can('finance '.strtolower($displaySeries).' create')
             ? \App\Services\Finance\DealerPaymentAccount::options((int)$selectedProjectId) : [];
 
-        $x['dealerCommissionOptions']=[];
-        if(Auth::user()->can('finance cv view')){
-            foreach($x['dealerPaymentOptions'] as $dealer){
-                $x['dealerCommissionOptions'][(string)$dealer['id']]=app(
-                    \App\Services\Finance\DealerCommissionPaymentAllocation::class)->options((int)$selectedProjectId,$dealer['id']);
-            }
-        }
         return view('admin.finance.voucher.cash_voucher', $x);
+    }
+
+    public function dealerCommissionOptions(Request $request)
+    {
+        $data=$request->validate(['dealer_id'=>'required|integer|min:1','series'=>'required|in:DR,BOP']);
+        abort_unless($request->user()?->can('finance '.strtolower($data['series']).' create')
+            && $request->user()->can('finance cv view'),403);
+        $project=(int)getSelectedTown();
+        abort_unless($project>0 && DB::table('projects')->where('id',$project)->where('is_active',1)->exists(),403);
+        abort_unless(DB::table('dealers')->where('project_id',$project)->where('id',$data['dealer_id'])->exists(),404);
+        abort_unless(Schema::hasTable(\App\Services\Finance\DealerCommissionPaymentAllocation::TABLE),409,'Commission payment allocation migration required.');
+        return response()->json(['items'=>app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)
+            ->options($project,(int)$data['dealer_id'])])->header('Cache-Control','private, no-store');
     }
 
     public function cash_out_data(Request $request, ?string $method = null)
