@@ -13,6 +13,31 @@ final class DealerPaymentAccount
             ->where('project_head_subhead_id',$account)->first();
     }
 
+    public static function options(int $project): array
+    {
+        if(!Schema::hasTable('dealers'))return [];
+        $accounts=\App\Models\ProjectHeadSubhead::availableForPosting()->where('project_id',$project)
+            ->with(['headAccounting','subheadAccounting'])->get()->keyBy('id');
+        return DB::table('dealers')->where('project_id',$project)->orderBy('name')->get()
+            ->filter(fn($d)=>$accounts->has($d->project_head_subhead_id))
+            ->map(function($d)use($accounts){
+                $a=$accounts->get($d->project_head_subhead_id);
+                return ['id'=>(int)$d->id,'name'=>$d->name,'mapping'=>(int)$a->id,
+                    'type'=>(int)$a->headAccounting->acct_type,'head'=>(int)$a->head_accounting_id,
+                    'sub'=>(int)$a->subhead_accounting_id,'head_name'=>$a->headAccounting->name,
+                    'sub_name'=>$a->subheadAccounting->name];
+            })->values()->all();
+    }
+
+    public static function assertSelection(int $project,string $series,int $dealerId,int $party,int $counter):void
+    {
+        if(!$dealerId)return;
+        $mapping=$series==='BOP'?$party:$counter;
+        $dealer=self::dealer($project,$mapping);
+        if(!in_array($series,['DR','CP','BOP'],true)||!$dealer||(int)$dealer->id!==$dealerId)
+            throw new \DomainException('Selected dealer does not match the project payable account.');
+    }
+
     /** DR uses the existing debit counter; BOP uses an explicit dealer
      * debit party and the verified bank credit. Never infer CV allocation.
      */
