@@ -75,8 +75,20 @@ final class BankVoucherAllocationRelease
             if($approval && (string)$approval->voucher_type!==$series) {
                 throw new \DomainException('Legacy/mismatched approval requires manual reconciliation.');
             }
+            $commission=app(DealerCommissionPaymentAllocation::class);
+            $commissionEvidence=null;
+            $allocated=Schema::hasTable(DealerCommissionPaymentAllocation::TABLE)
+                &&DB::table(DealerCommissionPaymentAllocation::TABLE)->where('customer_ledger_id',$voucherId)->exists();
+            if($allocated){
+                if($series!=='BOP'||$cancelPendingForSourceCorrection)
+                    throw new \DomainException('Allocated commission payment requires explicit BOP release.');
+                $commission->assertReleaseAvailable($projectId,$voucherId);
+                if((int)$source->is_active===1)app(VoucherReversalPolicy::class)->assertEnabled($projectId,'BOP');
+                $commissionEvidence=$commission->correctionEvidence($projectId,$voucherId,(int)$source->is_active);
+            }else{
             app(VoucherApprovalMutationGuard::class)
                 ->assertNoPendingCorrection($projectId,$voucherId);
+            }
             if(Schema::hasTable('daily_voucher_edit_snapshots') &&
                 DB::table('daily_voucher_edit_snapshots')
                   ->where('project_id',$projectId)->where('source_id',$voucherId)
@@ -210,6 +222,9 @@ final class BankVoucherAllocationRelease
                 'action'=>$action,'reason'=>$reason,'released_by'=>$actorId,
                 'released_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
             ]);
+            if($commissionEvidence!==null){
+                $commission->recordRelease($projectId,$voucherId,$actorId,$reason,$commissionEvidence,$action,$releaseId);
+            }
             if($approval && Schema::hasTable('daily_voucher_approval_events')) {
                 DB::table('daily_voucher_approval_events')->insert([
                     'approval_id'=>$approval->id,'event'=>$action,'actor_id'=>$actorId,
