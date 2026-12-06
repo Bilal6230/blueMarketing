@@ -56,10 +56,9 @@ final class VoucherLifecycleService
                 $effectiveDate, $reason, $actorId
             );
             if ($kind === 'commission') {
-                // The same posted accounting legs also appear in the legacy
-                // ledger report. Reverse must retire that projection in the
-                // identical transaction or balances would remain overstated.
-                app(CommissionLedgerSynchronizer::class)->deactivate($projectId,$sourceId);
+                // Keep original ledger legs active alongside their exact inverse.
+                // Retiring only the original would leave a spurious negative balance.
+                app(CommissionReversalEvidence::class)->assertVerified($projectId,$sourceId,(int)$batch->id);
             }
             return $reversal;
         }, 3);
