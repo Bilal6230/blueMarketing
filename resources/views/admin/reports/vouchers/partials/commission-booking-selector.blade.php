@@ -1,5 +1,5 @@
 @php
-    $selectedAgreement = (int)($selectedAgreementIds->first() ?? 0);
+    $selectedAgreement = (int)(($selectedAgreementIds ?? collect())->first() ?? 0);
 @endphp
 <div class="form-group mb-3">
     <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
