@@ -358,8 +358,8 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $first=$workflow->createDraft(1,'1','2026-12-01',$lines('15.00'),7);
         $second=$workflow->createDraft(1,'1','2026-12-01',$lines('10.00'),7);
 
-        $workflow->approveAndPost(1,$first,'multi-cv-first',7);
-        $workflow->approveAndPost(1,$second,'multi-cv-second',7);
+        $workflow->approveAndPost(1,$first,'multi-cv-first-approval',7);
+        $workflow->approveAndPost(1,$second,'multi-cv-second-approval',7);
         (require database_path('migrations/2026_12_06_210000_create_dealer_commission_payment_allocations.php'))->up();
         $service=app(\App\Services\Finance\DealerCommissionPaymentAllocation::class);
         $detail=fn($voucher)=>(int)DB::table('commision_voucher_details')->where('commision_voucher_id',$voucher)->where('account_id',105)->whereNull('deleted_at')->value('id');
