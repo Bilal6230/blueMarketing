@@ -1,0 +1,2 @@
+<div class="signatures"><div class="signature">Buyer signature</div><div class="signature">Authorized representative</div></div>
+<div class="signatures"><div class="signature">Witness 1</div><div class="signature">Witness 2</div></div>
