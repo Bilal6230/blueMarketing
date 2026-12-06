@@ -60,7 +60,7 @@ tr,.signatures{break-inside:avoid}.sheet{break-after:page}.sheet:last-of-type{br
 @if($kind!=='proposal')
 <h2 class="{{ $full?'':'stationery-label' }}">Agreement and witnesses</h2>
 <table class="fields"><tbody>
-@foreach(array_chunk(['Reference'=>'reference','Token date'=>'token_date','Declaration recorded'=>'declaration','Representative'=>'representative_name','Representative CNIC'=>'representative_cnic','Witness 1'=>'witness1_name','Witness 1 CNIC'=>'witness1_cnic','Witness 2'=>'witness2_name','Witness 2 CNIC'=>'witness2_cnic'],2,true) as $pair)
+@foreach(array_chunk(['Reference'=>'reference','Token date'=>'token_date','Declaration recorded'=>'declaration','Representative'=>'representative_name','Representative CNIC'=>'representative_cnic','Representative father'=>'representative_father','Representative mobile'=>'representative_mobile','Representative address'=>'representative_address','Witness 1'=>'witness1_name','Witness 1 CNIC'=>'witness1_cnic','Witness 2'=>'witness2_name','Witness 2 CNIC'=>'witness2_cnic'],2,true) as $pair)
 <tr>
 @foreach($pair as $label=>$key)
 <td class="{{ $full?'':'stationery-label' }}">{{ $label }}</td><td>{{ $key==='declaration'?(isset($d['agreement'][$key])?($d['agreement'][$key]?'Yes':'No'):($full?'—':'')):($d['agreement'][$key]??($full?'—':'')) }}</td>
@@ -68,6 +68,9 @@ tr,.signatures{break-inside:avoid}.sheet{break-after:page}.sheet:last-of-type{br
 </tr>
 @endforeach
 </tbody></table>
+@if($full && !empty($d['agreement']['remarks']))
+<p class="meta">Remarks: {{ $d['agreement']['remarks'] }}</p>
+@endif
 @endif
 @if($full)
 <h2>Payment schedule (PKR)</h2>
