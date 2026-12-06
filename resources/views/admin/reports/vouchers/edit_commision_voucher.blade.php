@@ -37,7 +37,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                 workflow to change a posted voucher.
                             </div>
                         @endif
-                        <form id="journalForm" action="{{ route('commision.voucher.update', request()->boolean('embed') ? ['id'=>$voucher->id,'embed'=>1] : ['id'=>$voucher->id]) }}" method="POST">
+                        <form id="journalForm" enctype="multipart/form-data" action="{{ route('commision.voucher.update', request()->boolean('embed') ? ['id'=>$voucher->id,'embed'=>1] : ['id'=>$voucher->id]) }}" method="POST">
                             @csrf
                             @method('PUT')
                             <fieldset @if($readOnly ?? false) disabled @endif>
@@ -95,6 +95,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 @endphp
 @if($selectedAgreementIds->count()>1)<div class="alert alert-warning">This voucher has multiple booking agreements. Reviewed correction is required.</div>@endif
                             @include('admin.reports.vouchers.partials.commission-booking-selector')
+                            @include('admin.reports.vouchers.partials.commission-supporting-documents')
                             <!-- Dynamic Table for Journal Entries -->
                             <div class="table-responsive mb-4">
                                 <table class="table table-bordered fvc-entry-table" id="journalTable">
@@ -374,7 +375,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                 if(fvcFeedback)fvcFeedback.skeleton($body,true);
                 $.ajax({
                     url:$form.attr('action'),type:'POST',
-                    data:$form.serialize(),dataType:'json',
+                    data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',
                     headers:{Accept:'application/json'}
                 }).done(function(response){
                     if(response && response.status==='success'){
