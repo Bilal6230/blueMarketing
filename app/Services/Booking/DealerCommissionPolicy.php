@@ -16,26 +16,48 @@ final class DealerCommissionPolicy
     }
     public static function version(array $state):string
     {
-        return hash('sha256',json_encode($state,JSON_THROW_ON_ERROR));
+        $normalize=function(array $value)use(&$normalize):array{
+            if(!array_is_list($value))ksort($value);
+            foreach($value as &$item)if(is_array($item))$item=$normalize($item);
+            return $value;
+        };
+        return hash('sha256',json_encode($normalize($state),JSON_THROW_ON_ERROR));
     }
     public function read(int $project):array
     {
         $raw=DB::table('projects')->where('id',$project)->value('dealer_commission_policy');
         return $raw===null?['current'=>null,'history'=>[]]:json_decode($raw,true,512,JSON_THROW_ON_ERROR);
     }
-    public function change(int $project,string $threshold,string $reason,int $actor,string $version):array
+    public function change(int $project,string $threshold,string $reason,int $actor,string $version,?int $sourceRevision=null):array
     {
         $threshold=self::threshold($threshold);
         $reason=trim($reason);
         abort_if($reason===''||mb_strlen($reason)>1000,422,'A valid change reason is required.');
-        return DB::transaction(function()use($project,$threshold,$reason,$actor,$version){
+        return DB::transaction(function()use($project,$threshold,$reason,$actor,$version,$sourceRevision){
             abort_unless(DB::table('projects')->where('id',$project)->where('is_active',1)->lockForUpdate()->first(),404);
             $state=$this->read($project);
-            abort_unless(hash_equals(self::version($state),$version),409,'Policy changed. Reload before saving.');
+            abort_unless(hash_equals(self::version($state),$version),409,'Policy changed. Review the latest policy before saving.');
+            if($sourceRevision!==null)abort_unless(collect($state['history'])->contains(fn($row)=>(int)$row['revision']===$sourceRevision && ($row['action']??'set')==='set'),409,'Source policy revision unavailable.');
             if(($state['current']['threshold']??null)===$threshold)return $state;
-            $next=['revision'=>($state['current']['revision']??0)+1,'threshold'=>$threshold,'reason'=>$reason,'actor_id'=>$actor,'changed_at'=>now()->toDateTimeString()];
+            $next=['revision'=>((int)collect($state['history'])->max('revision'))+1,'threshold'=>$threshold,'reason'=>$reason,'actor_id'=>$actor,'changed_at'=>now()->toDateTimeString()];
+            if($sourceRevision!==null)$next['source_revision']=$sourceRevision;
             $state['current']=$next;
             $state['history'][]=$next;
+            DB::table('projects')->where('id',$project)->update(['dealer_commission_policy'=>json_encode($state,JSON_THROW_ON_ERROR)]);
+            return $state;
+        },3);
+    }
+    public function deactivate(int $project,int $revision,string $reason,int $actor,string $version):array
+    {
+        $reason=trim($reason);
+        abort_if($reason===''||mb_strlen($reason)>1000,422,'A valid change reason is required.');
+        return DB::transaction(function()use($project,$revision,$reason,$actor,$version){
+            abort_unless(DB::table('projects')->where('id',$project)->where('is_active',1)->lockForUpdate()->first(),404);
+            $state=$this->read($project);
+            abort_unless(hash_equals(self::version($state),$version),409,'Policy changed. Review the latest policy before saving.');
+            abort_unless((int)($state['current']['revision']??0)===$revision,409,'Only the current policy can be deactivated. Historical revisions are retained.');
+            $state['history'][]=['revision'=>((int)collect($state['history'])->max('revision'))+1,'threshold'=>$state['current']['threshold'],'action'=>'deactivate','source_revision'=>$revision,'reason'=>$reason,'actor_id'=>$actor,'changed_at'=>now()->toDateTimeString()];
+            $state['current']=null;
             DB::table('projects')->where('id',$project)->update(['dealer_commission_policy'=>json_encode($state,JSON_THROW_ON_ERROR)]);
             return $state;
         },3);
