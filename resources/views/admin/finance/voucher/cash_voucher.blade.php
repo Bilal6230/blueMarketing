@@ -368,6 +368,25 @@
             min-height:35px!important;display:flex;align-items:center;font-weight:600
         }
         @endif
+
+        @if(in_array($displaySeries ?? '', ['DR','BOP'], true))
+        #voucherForm .voucher-amount-words-layout > .dealer-payment-attachment-row{
+            grid-column:1 / -1!important;
+            order:11!important;
+            display:grid;
+            grid-template-columns:minmax(0,2fr) minmax(0,1fr);
+            align-items:start;
+            gap:14px 16px;
+        }
+        #voucherForm .dealer-payment-attachment-row > div{min-width:0}
+        #voucherForm .dealer-payment-attachment-row .ts-wrapper{width:100%}
+        #voucherForm .dealer-payment-attachment-row .form-control{width:100%}
+        @media(max-width:575px){
+            #voucherForm .voucher-amount-words-layout > .dealer-payment-attachment-row{
+                grid-template-columns:minmax(0,1fr);
+            }
+        }
+        @endif
 </style>
 
 
@@ -568,18 +587,6 @@
                                                             value="" disabled readonly>
                                                     </div>
 
-                                                    @if(in_array($displaySeries ?? '', ['DR','BOP'], true))
-                                                    <div class="col-12 dealer-payment-picker">
-                                                        <label class="fbox mb-1" for="dealer_payment_id">Dealer Payment (optional)</label>
-                                                        <select id="dealer_payment_id" name="dealer_payment_id" class="js-tomselect">
-                                                            <option value="">General payment / no dealer selection</option>
-                                                            @foreach($dealerPaymentOptions ?? [] as $dealerOption)
-                                                                <option value="{{ $dealerOption['id'] }}">DLR-{{ str_pad((string)$dealerOption['id'],7,'0',STR_PAD_LEFT) }} — {{ $dealerOption['name'] }} — {{ $dealerOption['sub_name'] }}</option>
-                                                            @endforeach
-                                                        </select>
-                                                        <small id="dealer-payment-context" class="text-muted d-block" aria-live="polite"></small>
-                                                    </div>
-                                                    @endif
                                                     {{-- Account Type (small) --}}
                                                     <div class="col-6 col-md-3 col-lg-2">
                                                         <label class="fbox mb-1">Account Type</label>
@@ -743,6 +750,28 @@
                                                             <div class="error-message">{{ $message }}</div>
                                                         @enderror
                                                     </div>
+                                                    @if(in_array($displaySeries ?? '', ['DR','BOP'], true))
+                                                    <div class="col-12 dealer-payment-attachment-row">
+                                                    <div class="dealer-payment-picker">
+                                                        <label class="fbox mb-1" for="dealer_payment_id">Dealer Payment (optional)</label>
+                                                        <select id="dealer_payment_id" name="dealer_payment_id" class="js-tomselect">
+                                                            <option value="">General payment / no dealer selection</option>
+                                                            @foreach($dealerPaymentOptions ?? [] as $dealerOption)
+                                                                <option value="{{ $dealerOption['id'] }}">DLR-{{ str_pad((string)$dealerOption['id'],7,'0',STR_PAD_LEFT) }} — {{ $dealerOption['name'] }} — {{ $dealerOption['sub_name'] }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                        <small id="dealer-payment-context" class="text-muted d-block" aria-live="polite"></small>
+                                                    </div>
+                                                    <div class="voucher-attachment-field">
+                                                            <label for="cash-voucher-attachment" class="fbox mb-1">Attachment / File Uploader (optional)</label>
+                                                            <input type="file" class="form-control form-control-sm" id="cash-voucher-attachment"
+                                                                name="attachment" accept=".pdf,.jpg,.jpeg,.png,.webp">
+                                                            @unless(in_array($displaySeries ?? '', ['CCR','CDR'], true))
+                                                            <small class="text-muted">PDF or image, maximum 5 MB. Optional for every voucher.</small>
+                                                            @endunless
+                                                        </div>
+                                                    </div>
+                                                    @else
                                                     <div class="col-12 col-md-6 col-lg-4 voucher-attachment-field">
                                                             <label for="cash-voucher-attachment" class="fbox mb-1">Attachment / File Uploader (optional)</label>
                                                             <input type="file" class="form-control form-control-sm" id="cash-voucher-attachment"
@@ -751,6 +780,7 @@
                                                             <small class="text-muted">PDF or image, maximum 5 MB. Optional for every voucher.</small>
                                                             @endunless
                                                         </div>
+                                                    @endif
                                                     @if (in_array($voucherType, ['CP','DR'], true))
                                                         <div class="col-12 mt-3" id="pendingPaymentsSection"
                                                             style="display: none;">
