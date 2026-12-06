@@ -144,6 +144,11 @@ class CommissionVoucherController extends Controller
         \App\Services\Finance\FinanceWorkflowAccess::authorizeRead($project);
         $data=$request->validate(['page'=>'nullable|integer|min:1|max:100000']);
         $summary=app(\App\Services\Booking\CommissionAgreementSummary::class)->read($project,$id,(int)($data['page']??1));
+        if($request->boolean('availability')){
+            $e=$summary['evidence'];
+            return response()->json(['available'=>($e['authorization_ready']??false)?($e['available']??null):null])
+                ->header('Cache-Control','private, no-store');
+        }
         return response()->view('admin.reports.vouchers.partials.commission-agreement-summary',$summary)->header('Cache-Control','private, no-store');
     }
 
