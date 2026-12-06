@@ -90,7 +90,9 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                 </div>
                             </div>
 
-@php($selectedAgreementIds=$voucher->details->pluck('booking_dealer_agreement_id')->filter()->unique()->values())
+@php
+    $selectedAgreementIds = $voucher->details->pluck('booking_dealer_agreement_id')->filter()->unique()->values();
+@endphp
 @if($selectedAgreementIds->count()>1)<div class="alert alert-warning">This voucher has multiple booking agreements. Reviewed correction is required.</div>@endif
                             <div class="form-group mb-3">
                                 <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
