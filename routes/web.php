@@ -869,6 +869,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::put('commision-vouchers/{id}', 'update')->name('commision.voucher.update');
         Route::delete('commision-vouchers/delete/{id}', 'destroy')->name('commision.voucher.delete');
 
+        Route::get('commision-voucher/{id}/view', 'show')->whereNumber('id')->name('commision.voucher.view');
         Route::get('/commision-voucher/print/{id}', 'print')->name('commision.voucher.print');
 
 
