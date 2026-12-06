@@ -178,6 +178,10 @@ final class SameSourceCashVoucherEdit
                     throw new \DomainException('Select a different project account for the opposite ledger leg.');
                 }
             }
+            if(in_array((string)$source->transaction_type,['DR','CP'],true) && !$isBank){
+                DealerPaymentAccount::assertOutgoing($projectId,(string)$source->transaction_type,
+                    (int)$proposed['account_id'],(int)($proposed['counter_account_id']??0),1);
+            }
             $attachment=$data['attachment_metadata']??null;
             if ($attachment) {
                 if(!VoucherAttachmentRules::supportsSourceType((string)$source->transaction_type) ||
@@ -420,6 +424,10 @@ final class SameSourceCashVoucherEdit
         }
         $account=ProjectHeadSubhead::availableForPosting()
             ->where('project_id',$projectId)->whereKey((int)$next['account_id'])->firstOrFail();
+        if(in_array((string)$source->transaction_type,['DR','CP'],true) && (int)$source->payment_type===1){
+            DealerPaymentAccount::assertOutgoing($projectId,(string)$source->transaction_type,
+                (int)$next['account_id'],(int)($next['counter_account_id']??0),1);
+        }
         // Controlled direct SQL is intentionally restricted to this locked,
         // auditable two-row transaction; normal model immutability still guards
         // every other writer. No new customer_ledger/ledger rows or numbers.
