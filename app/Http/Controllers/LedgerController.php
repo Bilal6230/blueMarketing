@@ -165,6 +165,7 @@ class LedgerController extends Controller
             'passed_source_method' => ['nullable','in:online,cheque'],
             'passed_source_id' => ['nullable','integer','min:1'],
             'dealer_payment_id' => ['nullable','integer','min:1'],
+            'commission_payment_detail_id' => ['nullable','integer','min:1','required_with:dealer_payment_id'],
             'bank_counter_account_id' => ['nullable','integer','min:1'],
             'counter_account_id' => ['nullable','integer','min:1'],
             'custom_payment_method_id' => ['nullable', 'integer', 'min:1'],
@@ -386,6 +387,8 @@ class LedgerController extends Controller
                 }
                 $dealerDebit=false;
                 $dealerId=(int)$request->input('dealer_payment_id',0);
+                $commissionDetail=(int)$request->input('commission_payment_detail_id',0);
+                if($commissionDetail && !$dealerId)throw new \DomainException('Select the dealer for commission payment allocation.');
                 if($dealerId && $isCashOutPendingClearance)
                     throw new \DomainException('Receipt clearance cannot settle dealer commission.');
                 $counterMapping=(int)($bankCounter->account_mapping_id??$standardCounter->id??0);
@@ -745,6 +748,11 @@ class LedgerController extends Controller
                 if (in_array($displaySeries, ['BOR','BOP'], true)
                     && ($displaySeries !== $requestedDisplaySeries || !$linkedVerifiedSource)) {
                     throw new \DomainException('BANK_VOUCHER_IDENTITY_REQUIRES_VERIFIED_SOURCE');
+                }
+                if($commissionDetail){
+                    app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)->allocate(
+                        (int)$selectedProjectId,$dealerId,$commissionDetail,(int)$customerLedger->id,
+                        $displaySeries,number_format($cleanAmount,2,'.',''),(int)Auth::id());
                 }
                 $approvalPolicyType = $displaySeries;
                 $approvalPending = app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)
