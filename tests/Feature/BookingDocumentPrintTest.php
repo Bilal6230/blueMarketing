@@ -76,7 +76,7 @@ final class BookingDocumentPrintTest extends TestCase
         Schema::create('booking_edit_audits',function(Blueprint $t){
             $t->id();$t->integer('booking_id');$t->integer('project_id');$t->integer('user_id');$t->string('operation');
             $t->text('reason')->nullable();$t->text('old_values');$t->text('new_values');
-            foreach(['old_total','new_total','delta'] as $c)$t->decimal($c,14,2);$t->timestamps();
+            foreach(['old_total','new_total','delta'] as $c)$t->decimal($c,14,2)->nullable();$t->timestamps();
         });
         DB::table('plots')->insert(['id'=>1,'project_id'=>10,'name'=>'P1','type'=>1,'size'=>2,'unit'=>1,'is_corner'=>0,'sold'=>0,'is_active'=>1]);
         DB::table('leads')->insert(['id'=>1,'project_id'=>10,'is_active'=>1,'first_name'=>'Test','last_name'=>'Buyer','father_name'=>'Test Father','nic_number'=>'12345','mobile_number'=>'123','home_address'=>'Test Address']);
@@ -137,9 +137,53 @@ final class BookingDocumentPrintTest extends TestCase
     }
     public function test_document_templates_compile_to_valid_php():void
     {
-        foreach(['preview','print','settings'] as $name){
+        foreach(['preview','print','settings','schedule-table','signatures'] as $name){
             $compiled=\Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/admin/booking/documents/'.$name.'.blade.php')));
             self::assertNotEmpty(token_get_all($compiled,TOKEN_PARSE));
         }
+    }
+    public function test_draft_and_final_documents_preserve_scope_modes_and_schedule():void
+    {
+        $this->actor(true,['read booking','print booking','manage booking print settings']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        foreach([31=>'submitted',32=>'approved'] as $id=>$status){
+            DB::table('bookings')->insert(['id'=>$id,'project_id'=>10,'plot_id'=>1,'customer_id'=>1,
+                'lifecycle_status'=>$status,'booking_date'=>'2026-12-06','total_price'=>2000,'plot_rate'=>1000,'plot_size'=>'2',
+                'draft_number'=>'DRF-'.$id,'final_booking_number'=>'BK-'.$id,
+                'buyer_snapshot'=>json_encode(['buyer_name'=>'Frozen Buyer']),
+                'agreement_details'=>json_encode(['witness1_name'=>'Witness Alpha','declaration'=>true,'representative_name'=>'Representative Alpha'])]);
+            for($i=1;$i<=20;$i++)DB::table('booking_details')->insert(['booking_id'=>$id,'installment_details'=>'Unique payment '.$i,'due_date'=>'2027-01-01','amount'=>100]);
+        }
+        $before=DB::table('bookings')->orderBy('id')->get()->toArray();
+        $this->putJson(route('booking.documents.settings.update'),['mode'=>'full','offset_x'=>5,'offset_y'=>-3])->assertOk();
+        self::assertNull(DB::table('projects')->where('id',20)->value('booking_print_settings'));
+        $controller=app(\App\Http\Controllers\BookingDocumentController::class);
+        $method=new \ReflectionMethod($controller,'source');
+        foreach(['draft'=>31,'final'=>32] as $kind=>$id){
+            $this->get(route('booking.documents.preview',[$kind,$id]))->assertOk()->assertSee('Project print settings');
+            $data=$method->invoke($controller,10,$kind,$id);
+            $input=['mode'=>'full','copy'=>'office','expected_version'=>$controller::version($data)];
+            $response=$this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk();
+            $this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk()->assertJsonPath('url',$response->json('url'));
+            $page=$this->get($response->json('url'))->assertOk()->assertSee('Frozen Buyer')->assertSee('OFFICE COPY')->assertSee('Unique payment 20');
+            if($kind==='draft'){
+                $page->assertSee('DRAFT — NOT AN APPROVED BOOKING OR RECEIPT')->assertDontSee('Buyer signature');
+                $this->postJson(route('booking.documents.issue',[$kind,$id]),array_replace($input,['mode'=>'data']))->assertOk()->assertJsonPath('url',$response->json('url'));
+            }else{
+                $page->assertSee('Buyer signature')->assertSee('Witness Alpha');
+                $dataPrint=$this->postJson(route('booking.documents.issue',[$kind,$id]),array_replace($input,['mode'=>'data']))->assertOk();
+                $this->get($dataPrint->json('url'))->assertOk()->assertSee('Show alignment guides');
+                $record=json_decode(DB::table('booking_edit_audits')->where('operation','print_final')->orderByDesc('id')->value('new_values'),true);
+                self::assertEquals(5,$record['payload']['offset_x']);
+                self::assertEquals(-3,$record['payload']['offset_y']);
+            }
+        }
+        $this->get(route('booking.documents.preview',['final',31]))->assertNotFound();
+        $this->get(route('booking.documents.preview',['draft',32]))->assertNotFound();
+        $this->get(route('booking.documents.preview',['final',99]))->assertNotFound();
+        self::assertEquals($before,DB::table('bookings')->orderBy('id')->get()->toArray());
+        $this->assertDatabaseCount('booking_details',40);
+        $this->assertDatabaseCount('hold_plots',0);
+        $this->assertDatabaseCount('booking_edit_audits',3);
     }
 }
