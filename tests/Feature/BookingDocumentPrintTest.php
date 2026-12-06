@@ -135,4 +135,11 @@ final class BookingDocumentPrintTest extends TestCase
         $c=\App\Http\Controllers\BookingDocumentController::class;
         self::assertSame($c::version(['x'=>['b'=>2,'a'=>1],'y'=>3]),$c::version(['y'=>3,'x'=>['a'=>1,'b'=>2]]));
     }
+    public function test_document_templates_compile_to_valid_php():void
+    {
+        foreach(['preview','print','settings'] as $name){
+            $compiled=\Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/admin/booking/documents/'.$name.'.blade.php')));
+            self::assertNotEmpty(token_get_all($compiled,TOKEN_PARSE));
+        }
+    }
 }
