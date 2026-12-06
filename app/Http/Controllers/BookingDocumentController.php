@@ -28,8 +28,8 @@ final class BookingDocumentController extends Controller
 
     private function settings(int $project):array
     {
-        $row=DB::table('booking_print_settings')->where('project_id',$project)->first();
-        return ['mode'=>$row?->mode??'full','offset_x'=>(float)($row?->offset_x??0),'offset_y'=>(float)($row?->offset_y??0)];
+        $row=json_decode((string)DB::table('projects')->where('id',$project)->value('booking_print_settings'),true)??[];
+        return ['mode'=>$row['mode']??'full','offset_x'=>(float)($row['offset_x']??0),'offset_y'=>(float)($row['offset_y']??0)];
     }
 
     public function settingsForm(Request $request)
@@ -47,7 +47,7 @@ final class BookingDocumentController extends Controller
         $data=$request->validate(['mode'=>'required|in:full,data','offset_x'=>'required|numeric|between:-15,15|decimal:0,2','offset_y'=>'required|numeric|between:-15,15|decimal:0,2']);
         DB::transaction(function()use($project,$data,$request){
             Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
-            DB::table('booking_print_settings')->upsert([['project_id'=>$project->id]+$data+['updated_by'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]],['project_id'],['mode','offset_x','offset_y','updated_by','updated_at']);
+            DB::table('projects')->where('id',$project->id)->update(['booking_print_settings'=>json_encode($data+['updated_by'=>$request->user()->id,'updated_at'=>now()->toDateTimeString()],JSON_THROW_ON_ERROR)]);
         });
         return response()->json(['message'=>'Print settings saved.']);
     }
@@ -83,6 +83,20 @@ final class BookingDocumentController extends Controller
             'legacy_buyer_missing'=>!$buyer];
     }
 
+    private function printRecords(int $project,string $kind,?int $id=null)
+    {
+        $proposal=$kind==='proposal';
+        $q=DB::table($proposal?'booking_proposal_events':'booking_edit_audits')->where('project_id',$project)
+            ->where($proposal?'action':'operation',$proposal?'print_document':'print_'.$kind);
+        if($id!==null)$q->where($proposal?'proposal_id':'booking_id',$id);
+        return $q;
+    }
+
+    private function recordPayload(object $row,string $kind):array
+    {
+        return json_decode($kind==='proposal'?$row->print_payload:$row->new_values,true,512,JSON_THROW_ON_ERROR);
+    }
+
     public function preview(Request $request,string $kind,int $id)
     {
         $this->authorizeKind($request,$kind);$project=$this->project($request);
@@ -90,7 +104,10 @@ final class BookingDocumentController extends Controller
             Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
             return $this->source($project->id,$kind,$id);
         });
-        $history=DB::table('booking_document_snapshots')->where('project_id',$project->id)->where('kind',$kind)->where('source_id',$id)->orderByDesc('revision')->get(['id','revision','created_at']);
+        $history=$this->printRecords($project->id,$kind,$id)->orderByDesc('id')->get()->map(function($row)use($kind){
+            $record=$this->recordPayload($row,$kind);
+            return (object)['id'=>$row->id,'revision'=>$record['revision'],'created_at'=>$row->created_at];
+        });
         return response()->view('admin.booking.documents.preview',['project'=>$project,'kind'=>$kind,'id'=>$id,'data'=>$data,'history'=>$history,'settings'=>$this->settings($project->id)])
             ->header('Cache-Control','private, no-store');
     }
@@ -108,13 +125,24 @@ final class BookingDocumentController extends Controller
             $payload=['template'=>1,'kind'=>$kind,'project'=>$project->project,'mode'=>$mode,'copy'=>$data['copy'],
                 'offset_x'=>$mode==='data'?$settings['offset_x']:0,'offset_y'=>$mode==='data'?$settings['offset_y']:0,'data'=>$source];
             $fingerprint=self::version($payload);
-            $query=fn()=>DB::table('booking_document_snapshots')->where('project_id',$project->id)->where('kind',$kind)->where('source_id',$id);
-            if($old=$query()->where('fingerprint',$fingerprint)->first())return $old->id;
-            return DB::table('booking_document_snapshots')->insertGetId(['project_id'=>$project->id,'kind'=>$kind,'source_id'=>$id,
-                'revision'=>1+(int)$query()->max('revision'),'fingerprint'=>$fingerprint,'payload'=>json_encode($payload,JSON_THROW_ON_ERROR),
-                'created_by'=>$request->user()->id,'created_at'=>now()]);
+            $revision=0;
+            foreach($this->printRecords($project->id,$kind,$id)->orderBy('id')->cursor() as $row){
+                $record=$this->recordPayload($row,$kind);
+                if(hash_equals($record['fingerprint'],$fingerprint))return $row->id;
+                $revision=max($revision,(int)$record['revision']);
+            }
+            $record=json_encode(['revision'=>$revision+1,'fingerprint'=>$fingerprint,'payload'=>$payload],JSON_THROW_ON_ERROR);
+            if($kind==='proposal'){
+                $status=BookingProposal::where('project_id',$project->id)->whereKey($id)->value('status');
+                return DB::table('booking_proposal_events')->insertGetId(['project_id'=>$project->id,'proposal_id'=>$id,'actor_id'=>$request->user()->id,
+                    'action'=>'print_document','old_status'=>$status,'new_status'=>$status,'reason'=>'Print snapshot generated',
+                    'print_payload'=>$record,'created_at'=>now()]);
+            }
+            return DB::table('booking_edit_audits')->insertGetId(['project_id'=>$project->id,'booking_id'=>$id,'user_id'=>$request->user()->id,
+                'operation'=>'print_'.$kind,'reason'=>'Print snapshot generated','old_values'=>'[]','new_values'=>$record,
+                'created_at'=>now(),'updated_at'=>now()]);
         },3);
-        return response()->json(['url'=>route('booking.documents.show',$snapshot)]);
+        return response()->json(['url'=>route('booking.documents.show',[$kind,$snapshot])]);
     }
 
     public static function version(array $data):string
@@ -127,14 +155,15 @@ final class BookingDocumentController extends Controller
         return hash('sha256',json_encode($normalize($data),JSON_THROW_ON_ERROR));
     }
 
-    public function show(Request $request,int $snapshot)
+    public function show(Request $request,string $kind,int $snapshot)
     {
         $project=$this->project($request);
-        $row=DB::table('booking_document_snapshots')->where('project_id',$project->id)->where('id',$snapshot)->first();
-        abort_unless($row,404);$this->authorizeKind($request,$row->kind);
-        $payload=json_decode($row->payload,true,512,JSON_THROW_ON_ERROR);
-        abort_unless(hash_equals($row->fingerprint,self::version($payload)),409,'Document integrity check failed.');
-        return response()->view('admin.booking.documents.print',['payload'=>$payload,'revision'=>$row->revision,'issuedAt'=>$row->created_at])
+        $this->authorizeKind($request,$kind);
+        $row=$this->printRecords($project->id,$kind)->where('id',$snapshot)->first();
+        abort_unless($row,404);
+        $record=$this->recordPayload($row,$kind);$payload=$record['payload'];
+        abort_unless($payload['kind']===$kind && hash_equals($record['fingerprint'],self::version($payload)),409,'Document integrity check failed.');
+        return response()->view('admin.booking.documents.print',['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at])
             ->header('Cache-Control','private, no-store');
     }
 }
