@@ -3192,7 +3192,7 @@
         $(function(){
             const dealers=@json($dealerPaymentOptions ?? []);
             const cashAccounts=@json($cashSettlementAccounts ?? []);
-            const partyAccounts=@json($partyaccounts ?? []);
+            const cashMappings=@json($dealerPaymentCashOptions ?? []);
             const series=@json($displaySeries);
             const $form=$('#voucherForm'),$picker=$('#dealer_payment_id'),$context=$('#dealer-payment-context');
             if(!$picker.length)return;
@@ -3214,13 +3214,13 @@
                 applying=true;
                 let account=dealer;
                 if(series==='DR'){
-                    const cash=cashAccounts.map(c=>partyAccounts.find(a=>String(a.id)===String(c.account_mapping_id))).find(Boolean);
-                    if(!cash||!cash.head_accounting){
+                    const cash=cashAccounts.map(c=>cashMappings.find(a=>String(a.id)===String(c.account_mapping_id))).find(Boolean);
+                    if(!cash){
                         $context.text('Configure an active project Cash Account before saving.');
                         applying=false;return;
                     }
                     if(String($('#payment_type').val())!=='1')selectValue('#payment_type',1);
-                    account={type:cash.head_accounting.acct_type,head:cash.head_accounting_id,sub:cash.subhead_accounting_id};
+                    account=cash;
                     selectValue('#voucher_counter_account',dealer.mapping);
                 }
                 applying=true;
@@ -3240,6 +3240,7 @@
                 if(!pair)return;
                 selectValue('#subaccounts_id',pair.sub);
                 $form.removeData('dealer-payment-pair');applying=false;
+                if(String($('#subaccounts_id').val())!==String(pair.sub))$context.text('Account unavailable. Refresh and reselect dealer.');
             });
             $picker.on('change.dealerPayment',function(){
                 applying=false;$form.removeData('dealer-payment-pair');applyDealer();
