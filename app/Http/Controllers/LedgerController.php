@@ -383,6 +383,15 @@ class LedgerController extends Controller
                         (int)$projectHeadSubhead->id
                     );
                 }
+                $dealerDebit=false;
+                if(in_array($voucherPrefix,['DR','CP','BOP'],true)){
+                    if($isCashOutPendingClearance && \App\Services\Finance\DealerPaymentAccount::dealer((int)$selectedProjectId,(int)$projectHeadSubhead->id))
+                        throw new \DomainException('Receipt clearance cannot settle dealer commission.');
+                    \App\Services\Finance\DealerPaymentAccount::assertOutgoing((int)$selectedProjectId,$voucherPrefix,
+                        (int)$projectHeadSubhead->id,(int)($bankCounter->account_mapping_id??$standardCounter->id??0));
+                    $dealerDebit=\App\Services\Finance\DealerPaymentAccount::bankDealerDebit((int)$selectedProjectId,$voucherPrefix,(int)$projectHeadSubhead->id);
+                    if($dealerDebit && !$bankCounter)throw new \DomainException('Verified bank credit account is required.');
+                }
                 $verifiedNarrationSource = null;
                 if($linkedVerifiedSource) {
                     $verifiedNarrationSource = app(\App\Services\Finance\PassedBankVoucherClaim::class)->verify(
@@ -666,7 +675,7 @@ class LedgerController extends Controller
                 }
 
                 $partyAmounts = $bankCounter
-                    ? \App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,false,$cleanAmount)
+                    ? \App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,false,$cleanAmount,$dealerDebit)
                     : ['amount_in'=>$amount_in,'amount_out'=>$amount_out];
                 $data = Ledger::create([
                     'customer_ledger_id' => $customerLedger->id,
@@ -688,7 +697,7 @@ class LedgerController extends Controller
                 if($bankCounter){
                     // The two linked general-ledger rows are the authoritative
                     // debit and credit postings. Both remain approval-dependent.
-                    $bankAmounts=\App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,true,$cleanAmount);
+                    $bankAmounts=\App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,true,$cleanAmount,$dealerDebit);
                     Ledger::create([
                         'customer_ledger_id'=>$customerLedger->id,
                         'voucher_number'=>$resolvedVoucherNumber,
@@ -1031,6 +1040,10 @@ class LedgerController extends Controller
                 ->where('project_id', $selectedProjectId)
                 ->first();
 
+            if(in_array($firstTwoDigits,['DR','CP','BOP'],true) &&
+                (\App\Services\Finance\DealerPaymentAccount::dealer((int)$selectedProjectId,(int)($projectHeadSubhead?->id??0))
+                 || \App\Services\Finance\DealerPaymentAccount::dealer((int)$selectedProjectId,(int)$request->input('counter_account_id'))))
+                abort(409,'Save dealer payments directly through the audited voucher workflow; legacy drafts do not retain both accounts.');
             // if (!$projectHeadSubhead) {
             //     throw new \Exception('Credit account ID not found.');
             // }
