@@ -129,6 +129,18 @@ class CommissionVoucherController extends Controller
     }
 
 
+    public function agreementSummary(Request $request,int $id)
+    {
+        $project=(int)getSelectedTown();
+        $user=$request->user();
+        abort_unless($user && $project>0 && $user->can('finance cv view')
+            && ($user->can('finance cv create') || $user->can('finance cv edit')),403);
+        \App\Services\Finance\FinanceWorkflowAccess::authorizeRead($project);
+        $data=$request->validate(['page'=>'nullable|integer|min:1|max:100000']);
+        $summary=app(\App\Services\Booking\CommissionAgreementSummary::class)->read($project,$id,(int)($data['page']??1));
+        return response()->view('admin.reports.vouchers.partials.commission-agreement-summary',$summary)->header('Cache-Control','private, no-store');
+    }
+
     public function create()
     {
         $power = Auth::user()->roles->first()?->name ?? '';
