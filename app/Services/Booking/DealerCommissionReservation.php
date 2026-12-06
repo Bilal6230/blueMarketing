@@ -36,7 +36,7 @@ final class DealerCommissionReservation
             ->where(function($q)use($retainedIds){
                 $q->where(function($active){
                     $active->whereNull('b.deleted_at')->where('b.lifecycle_status','approved')
-                        ->where('b.status','active')->where('b.cancel_status',0)->whereNull('b.cancel_posted_at')
+                        ->where('b.status','active')->where('b.cancel_status','0')->whereNull('b.cancel_posted_at')
                         ->whereExists(function($account){
                             $account->selectRaw('1')->from('project_head_subheads as p')
                                 ->whereColumn('p.id','d.project_head_subhead_id')->whereColumn('p.project_id','b.project_id');
