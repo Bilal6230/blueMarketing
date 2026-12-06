@@ -94,7 +94,8 @@ final class SameSourceCashVoucherEdit
                 ->where('source_id',$sourceId)->where('status','pending')->lockForUpdate()->exists()) {
                 throw new \DomainException('This voucher already has a pending edit.');
             }
-            app(VoucherApprovalMutationGuard::class)->assertNoPendingCorrection($projectId,$sourceId);
+            $allocationSnapshot=DealerCommissionPaymentAllocation::snapshot($projectId,$sourceId);
+            app(VoucherApprovalMutationGuard::class)->assertNoPendingCorrection($projectId,$sourceId,!empty($allocationSnapshot));
             // Earlier append-only corrections may have already offset this
             // source with active reversal rows. Those require a one-time
             // ledger reconciliation before they can be edited in place.
@@ -181,6 +182,10 @@ final class SameSourceCashVoucherEdit
             if(in_array((string)$source->transaction_type,['DR','CP'],true) && !$isBank){
                 DealerPaymentAccount::assertOutgoing($projectId,(string)$source->transaction_type,
                     (int)$proposed['account_id'],(int)($proposed['counter_account_id']??0),1);
+            }
+            if($allocationSnapshot){
+                DealerCommissionPaymentAllocation::assertMetadataCorrection($before,$proposed);
+                $before['commission_allocations']=$allocationSnapshot;
             }
             $attachment=$data['attachment_metadata']??null;
             if ($attachment) {
@@ -333,6 +338,10 @@ final class SameSourceCashVoucherEdit
                 collect([$leg,$counter]));
         }
         if ($decision==='approved') {
+            $currentAllocations=DealerCommissionPaymentAllocation::snapshot((int)$approval->project_id,(int)$approval->source_id);
+            if($currentAllocations!==($before['commission_allocations']??[]))
+                throw new \DomainException('Commission allocations changed while correction was pending.');
+            if($currentAllocations)DealerCommissionPaymentAllocation::assertMetadataCorrection($before,$proposed);
             if (in_array((string)$approval->voucher_type,['BOR','BOP'],true)) {
                 $allocation=DB::table('finance_bank_voucher_allocations')
                     ->where('project_id',$approval->project_id)
@@ -381,6 +390,10 @@ final class SameSourceCashVoucherEdit
 
     private function applyLocked(int $projectId,object $source,object $leg,array $before,array $next): void
     {
+        $currentAllocations=DealerCommissionPaymentAllocation::snapshot($projectId,(int)$source->id);
+        if($currentAllocations!==($before['commission_allocations']??[]))
+            throw new \DomainException('Commission allocation evidence changed.');
+        if($currentAllocations)DealerCommissionPaymentAllocation::assertMetadataCorrection($before,$next);
         if (!in_array($source->transaction_type,['CR','DR','CP','CCR','CDR'],true)) {
             throw new \DomainException('Unsupported original voucher accounting type.');
         }
