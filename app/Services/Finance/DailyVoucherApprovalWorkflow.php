@@ -244,6 +244,11 @@ final class DailyVoucherApprovalWorkflow
                 app(DealerCommissionPaymentAllocation::class)->assertPendingApproval(
                     (int)$locked->project_id,(int)$locked->source_id,(string)$locked->voucher_type);
             }
+            if($decision==='rejected' && $locked->source_table==='customer_ledger'
+                && in_array($locked->voucher_type,['DR','BOP'],true)){
+                app(DealerCommissionPaymentAllocation::class)->assertPendingRejection(
+                    (int)$locked->project_id,(int)$locked->source_id);
+            }
             $this->setPostingState($locked, $decision === 'approved', $actorId);
             }
             $previousStatus=null;
