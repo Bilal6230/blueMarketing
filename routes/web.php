@@ -741,6 +741,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     });
 
+    Route::controller(App\Http\Controllers\DealerCommissionEligibilityController::class)->middleware('permission:read dealer commission eligibility')->group(function () {
+        Route::get('booking/dealer-commission-eligibility','index')->name('booking.dealer-eligibility.index');
+        Route::get('booking/dealer-commission-eligibility/{id}','show')->whereNumber('id')->name('booking.dealer-eligibility.show');
+    });
     Route::controller(App\Http\Controllers\DealerAgreementRevisionController::class)->middleware('permission:read dealer agreement revision')->group(function () {
         Route::get('booking/dealer-agreement-revisions','index')->name('booking.dealer-revisions.index');
         Route::get('booking/dealer-agreement-revisions/{id}','show')->whereNumber('id')->name('booking.dealer-revisions.show');
