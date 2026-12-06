@@ -27,7 +27,7 @@
                         <div><h4 class="mb-0">{{ $title }}</h4><small>Selected project records · Commission voucher register</small></div>
                         <x-finance.voucher-directory-actions :approvals="true">
                             @can('finance cv create')
-                            <a href="{{ route('commision.voucher.create') }}" class="btn btn-primary btn-sm"><i class="fas fa-plus mr-1"></i> New voucher</a>
+                            <a href="{{ route('commision.voucher.create',['embed'=>1]) }}" class="btn btn-primary btn-sm cv-open-editor"><i class="fas fa-plus mr-1"></i> New voucher</a>
                             @endcan
                         </x-finance.voucher-directory-actions>
                     </div>
@@ -65,6 +65,14 @@
 @endsection
 
 @section('modal')
+    <div class="modal fade fvc-modern-modal fvc-modal-blue" id="cvEditorModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width:95vw">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title">Commission Voucher</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+                <div class="modal-body p-0"><iframe id="cvEditorFrame" title="Commission voucher editor" style="width:100%;height:76vh;border:0" src="about:blank"></iframe></div>
+            </div>
+        </div>
+    </div>
     {{-- Reversal is a lifecycle write: keep the request key and the original
          DELETE route, but put the form fields inside the modal body. --}}
     <div class="modal fade fvc-modern-modal fvc-modal-blue" id="deleteModal"
@@ -111,6 +119,19 @@
 @section('js')
     <script>
         let isDateChanged = false;
+        $(document).on('click.cvEditor','.cv-open-editor, #journalTable a[href*="/commision-vouchers/"][href*="/edit"]',function(e){
+            e.preventDefault();
+            var url=$(this).attr('href');
+            if(!/[?&]embed=1(?:&|$)/.test(url))url+=(url.indexOf('?')>=0?'&':'?')+'embed=1';
+            $('#cvEditorFrame').attr('src',url);
+            $('#cvEditorModal').modal('show');
+        });
+        $('#cvEditorModal').on('hidden.bs.modal',function(){$('#cvEditorFrame').attr('src','about:blank');});
+        $(document).on('finance:commission-saved.cvEditor',function(e,response){
+            $('#cvEditorModal').modal('hide');
+            if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('success',response.message||'Commission voucher saved.');
+            if($.fn.DataTable.isDataTable('#journalTable'))$('#journalTable').DataTable().ajax.reload(null,false);
+        });
 
         $(document).ready(function() {
             // Bind before the very first AJAX request so initial loading and
