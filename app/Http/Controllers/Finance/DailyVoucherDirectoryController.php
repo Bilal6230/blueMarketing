@@ -131,6 +131,12 @@ final class DailyVoucherDirectoryController extends Controller
                               ->whereColumn('approval.source_id','source.id')
                               ->whereIn('approval.status',['pending','rejected']);
                         });
+                    if(Schema::hasTable('dealer_commission_payment_releases')){
+                        $visible->orWhereExists(function($released)use($projectId){
+                            $released->selectRaw('1')->from('dealer_commission_payment_releases as cr')
+                                ->where('cr.project_id',$projectId)->whereColumn('cr.customer_ledger_id','source.id');
+                        });
+                    }
                     if ($reversedTypedVisible) {
                         $visible->orWhereExists($reversedTypedExists);
                     }
@@ -146,7 +152,14 @@ final class DailyVoucherDirectoryController extends Controller
             }else $query->where(function ($visible) use ($reversedTypedVisible, $reversedTypedExists) {
                 $visible->where('source.is_active', 1);
                 if ($reversedTypedVisible) $visible->orWhereExists($reversedTypedExists);
+                if(Schema::hasTable('dealer_commission_payment_releases')){
+                    $visible->orWhereExists(function($released)use($projectId){
+                        $released->selectRaw('1')->from('dealer_commission_payment_releases as cr')
+                            ->where('cr.project_id',$projectId)->whereColumn('cr.customer_ledger_id','source.id');
+                    });
+                }
             });
+            // Released commission sources remain visible for audit, even with no approval.
             if (!empty($filters['from'])) $query->whereDate('source.date', '>=', $filters['from']);
             if (!empty($filters['to'])) $query->whereDate('source.date', '<=', $filters['to']);
             if (!empty($filters['type'])) {
@@ -247,6 +260,9 @@ final class DailyVoucherDirectoryController extends Controller
                     ->orderByDesc('id')->get(['id','customer_ledger_id','original_name'])
                     ->unique('customer_ledger_id')->keyBy('customer_ledger_id');
             }
+            $commissionReleases=Schema::hasTable('dealer_commission_payment_releases')
+                ?DB::table('dealer_commission_payment_releases')->where('project_id',$projectId)
+                    ->whereIn('customer_ledger_id',$sources->pluck('id'))->get()->keyBy('customer_ledger_id'):collect();
             $commissionPayments=Schema::hasTable('dealer_commission_payment_allocations')?DB::table('dealer_commission_payment_allocations')->where('project_id',$projectId)->whereIn('customer_ledger_id',$sources->pluck('id'))->pluck('customer_ledger_id')->flip():collect();
             $bankAllocations=collect();
             if(Schema::hasTable('finance_bank_voucher_allocations') && $sources->isNotEmpty()){
@@ -286,6 +302,7 @@ final class DailyVoucherDirectoryController extends Controller
             $reversalBySeries=[];
             foreach ($sources as $source) {
                 $bankRelease=$bankReleases->get($source->id);
+                $commissionRelease=$commissionReleases->get($source->id);
                 $typedPosting=$typedCash->get($source->id);
                 $series = $identities->series($projectId, 'customer_ledger', (int) $source->id);
                 $display = $identities->lookup($projectId, 'customer_ledger', (int) $source->id)
@@ -345,11 +362,11 @@ final class DailyVoucherDirectoryController extends Controller
                     'amount' => is_array($proposed)
                         ? max((float)($proposed['amount_in']??0),(float)($proposed['amount_out']??0))
                         : (float) max((float) ($source->amount_in ?? 0), (float) ($source->amount_out ?? 0)),
-                    'status' => $typedPosting && $typedPosting->reversal_id
+                    'status' => $commissionRelease ? 'Voided' : ($typedPosting && $typedPosting->reversal_id
                         ? 'Reversed'
                         : ($bankRelease
                             ? ($bankRelease->action==='posted_void_release'?'Voided':'Released')
-                            : ucfirst((string)($sourceApprovals[$source->id]['status']??(!empty($source->is_active)?'posted':'inactive')))),
+                            : ucfirst((string)($sourceApprovals[$source->id]['status']??(!empty($source->is_active)?'posted':'inactive'))))),
                     'approval_approver' => $sourceApprovals[$source->id]['approver']??null,
                     'approved_by' => \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                         ? ($sourceApprovals[$source->id]['approved_by'] ?? null) : null,
@@ -370,6 +387,7 @@ final class DailyVoucherDirectoryController extends Controller
                         'Bank passing date' => (int) ($source->payment_type ?? 0) === 2 ? $source->passing_date : null,
                         'Bank status' => (int) ($source->payment_type ?? 0) === 2 ? $source->passing_status : null,
                         'Rejection Reason' => $sourceApprovals[$source->id]['reason'] ?? null,
+                        'Commission release' => $commissionRelease ? (string)$commissionRelease->reason : null,
                         'Allocation release' => $bankRelease
                             ? 'Audited '.(string)$bankRelease->action.' · '.(string)$bankRelease->reason : null,
                         'Last Edit Decision' => ($sourceApprovals[$source->id]['last_edit_status'] ?? '') === 'rejected' ? 'Rejected' : null,
@@ -377,7 +395,7 @@ final class DailyVoucherDirectoryController extends Controller
                         'Pending Edit' => $pending ? 'Proposed fields shown; original ledger posting unchanged until decision' : null,
                         'Original Amount' => $pending ? max((float)$source->amount_in,(float)$source->amount_out) : null,
                     ], fn ($value) => $value !== null && $value !== ''),
-                    'release_url' => !$commissionPayments->has($source->id) && !$bankRelease
+                    'release_url' => !$commissionRelease && !$bankRelease
                         && $bankAllocations->has($source->id)
                         && in_array($displayType,['CR','DR','BOR','BOP'],true)
                         && in_array((int)$source->payment_type,[2,3],true)
@@ -388,6 +406,7 @@ final class DailyVoucherDirectoryController extends Controller
                                 && in_array(($sourceApprovals[$source->id]['status']??'posted'),
                                     ['posted','approved'],true))
                         )
+                        && (!$commissionPayments->has($source->id) || ($displayType==='BOP' && ((int)$source->is_active===0 || $reversalBySeries[$reversalSeries])))
                         && $canRelease
                         && \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                         ? route('finance.daily-vouchers.bank-allocation.release',
@@ -399,7 +418,7 @@ final class DailyVoucherDirectoryController extends Controller
                         && (\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                             || (int)auth()->user()->project_id===$projectId)
                         ? route('finance.daily-vouchers.revise.edit',['customerLedger'=>$source->id]) : null,
-                    'reverse_url' => !$commissionPayments->has($source->id) && $typedPosting && !$typedPosting->reversal_id
+                    'reverse_url' => (($commissionPayments->has($source->id) && !$commissionRelease && $displayType==='DR' && (int)$source->is_active===1 && in_array(($sourceApprovals[$source->id]['status']??'posted'),['posted','approved'],true)) || (!$commissionPayments->has($source->id) && $typedPosting && !$typedPosting->reversal_id))
                         && in_array((int) ($source->payment_type ?? 1), [0,1], true)
                         && !$pendingEdits->has($source->id)
                         && $canReverse
@@ -809,6 +828,12 @@ final class DailyVoucherDirectoryController extends Controller
             'request_key' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{16,128}$/D'],
         ]);
         try {
+            if(Schema::hasTable('dealer_commission_payment_allocations') && DB::table('dealer_commission_payment_allocations')
+                ->where('project_id',$projectId)->where('customer_ledger_id',$customerLedger)->exists()){
+                $releaseId=app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)
+                    ->voidCash($projectId,$customerLedger,(int)auth()->id(),$data['reason']);
+                return response()->json(['status'=>'success','message'=>'Commission payment voided; capacity restored.','data'=>['release_id'=>$releaseId]]);
+            }
             $reversalId = (new \App\Services\Finance\CashVoucherLifecycleService())->reverse(
                 $projectId, $customerLedger,
                 $data['request_key'] ?? (string) \Illuminate\Support\Str::uuid(),
