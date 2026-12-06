@@ -3028,3 +3028,7 @@ Owner terminal at 84e91275: 4 print tests / 21 assertions PASS, eight-project po
 
 ### P06 compact print centre follow-up
 Owner screenshots confirm draft full print borders/watermark and continuation, but configuration overflow and final data-only default rejected. Configuration now starts in full mode regardless of previously saved data-only default, removes decorative guide, places mode/copy side by side, embeds authorized project offset settings on same screen, limits history/card overflow internally, identifies history mode/copy, and provides back-to-configuration link on saved output. Explicit stationery mode remains available; historical snapshot mode preserved. Stronger shared print borders. No schema changes. Browser and automated retest pending; physical stationery alignment remains unverified.
+
+
+### P06 print centre card layout refinement
+Owner accepted the compact print centre and requested equal viewport-height cards, project settings in the configuration card, and a history-only right card. Shared preview now uses a desktop viewport-height flex/grid shell with independent internal card/table scrolling and a stacked mobile fallback. Settings remain permission gated and AJAX saved. No schema, accounting or print-renderer changes. Local browser verification pending.
