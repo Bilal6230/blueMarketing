@@ -194,13 +194,11 @@ class CommissionVoucherController extends Controller
             'debit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'credit' => ['required', 'array', 'min:2', 'max:100'],
             'credit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
-            'agreement_ids' => ['sometimes','array','max:100'],
-            'agreement_ids.*' => ['nullable','integer','min:1'],
+            'booking_agreement_id' => ['nullable','integer','min:1'],
             'line_description' => ['sometimes', 'array'],
             'line_description.*' => ['nullable', 'string', 'max:1000'],
         ]);
         $keys = array_keys($data['accounts']);
-        if(isset($data['agreement_ids']) && array_keys($data['agreement_ids'])!==$keys) throw \Illuminate\Validation\ValidationException::withMessages(['agreement_ids'=>'Agreement line keys must match.']);
         if (preg_match('/^CV-([0-9]+)$/D', $data['voucher_number'], $match)) {
             $data['voucher_number'] = (string) (int) $match[1];
         }
@@ -231,13 +229,14 @@ class CommissionVoucherController extends Controller
             }
             $lines[] = [
                 'account_id' => $sub,
-                'booking_dealer_agreement_id' => $data['agreement_ids'][$index] ?? null,
+                'booking_dealer_agreement_id' => null,
                 'debit' => (string) $data['debit'][$index],
                 'credit' => (string) $data['credit'][$index],
                 'description' => $data['line_description'][$index] ?? null,
             ];
         }
         try {
+            $lines=app(\App\Services\Booking\DealerCommissionReservation::class)->applyVoucherAgreement($projectId,$lines,isset($data['booking_agreement_id'])?(int)$data['booking_agreement_id']:null);
             $id = (new \App\Services\Finance\CommissionDraftWorkflow())
                 ->createDraft($projectId, $data['voucher_number'], $data['date'],
                     $lines, (int) Auth::id(), [
@@ -245,7 +244,7 @@ class CommissionVoucherController extends Controller
                     ]);
         } catch (\DomainException $e) {
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'voucher_number' => 'Commission draft rejected: ' . $e->getMessage(),
+                'voucher_number' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
             ]);
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
@@ -327,6 +326,7 @@ class CommissionVoucherController extends Controller
                     'Commission financial posting could not be confirmed. No ledger entries were activated.',
                 'V2_CV_REPLAY_CONFLICT','V2_CV_REPLAY_TAMPERED' =>
                     'This Commission posting already exists with different accounting details.',
+                'CV_COMMISSION_ELIGIBILITY_EXCEEDED','CV_BOOKING_AGREEMENT_REQUIRED','CV_ATTRIBUTION_REQUIRED','CV_AGREEMENT_ACCOUNT_MISMATCH','CV_AGREEMENT_REQUIRES_CREDIT' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
                 default => 'Commission approval could not be posted. Please check voucher relationships and contact the administrator.',
             };
             if ($request->expectsJson() || $request->ajax()) {
@@ -509,13 +509,11 @@ class CommissionVoucherController extends Controller
             'debit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'credit' => ['required', 'array', 'min:2', 'max:100'],
             'credit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
-            'agreement_ids' => ['sometimes','array','max:100'],
-            'agreement_ids.*' => ['nullable','integer','min:1'],
+            'booking_agreement_id' => ['nullable','integer','min:1'],
             'line_description' => ['sometimes', 'array'],
             'line_description.*' => ['nullable', 'string', 'max:1000'],
         ]);
         $keys = array_keys($data['accounts']);
-        if(isset($data['agreement_ids']) && array_keys($data['agreement_ids'])!==$keys) throw \Illuminate\Validation\ValidationException::withMessages(['agreement_ids'=>'Agreement line keys must match.']);
         foreach (['detail_ids','sub_accounts', 'debit', 'credit'] as $field) {
             if (array_keys($data[$field]) !== $keys) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
@@ -548,7 +546,7 @@ class CommissionVoucherController extends Controller
             $lines[] = [
                 'detail_id' => $data['detail_ids'][$index] ?? null,
                 'account_id' => $sub,
-                'booking_dealer_agreement_id' => $data['agreement_ids'][$index] ?? null,
+                'booking_dealer_agreement_id' => null,
                 'debit' => $this->centsToMoney($debitCents),
                 'credit' => $this->centsToMoney($creditCents),
                 'description' => $data['line_description'][$index] ?? '',
@@ -560,6 +558,11 @@ class CommissionVoucherController extends Controller
             ]);
         }
 
+        try {
+            $existingLinks=DB::table('commision_voucher_details')->where('commision_voucher_id',(int)$id)->whereNull('deleted_at');
+            if(\Illuminate\Support\Facades\Schema::hasColumn('commision_voucher_details','booking_dealer_agreement_id') && $existingLinks->whereNotNull('booking_dealer_agreement_id')->distinct()->count('booking_dealer_agreement_id')>1) throw new \DomainException('CV_MULTIPLE_AGREEMENTS_EDIT');
+            $lines=app(\App\Services\Booking\DealerCommissionReservation::class)->applyVoucherAgreement($projectId,$lines,isset($data['booking_agreement_id'])?(int)$data['booking_agreement_id']:null);
+        } catch (\DomainException $e) { throw \Illuminate\Validation\ValidationException::withMessages(['voucher'=>\App\Services\Booking\DealerCommissionReservation::message($e->getMessage())]); }
         if (\App\Services\Finance\FinanceWorkflowAccess::selected()
             || $this->isMergedTypedCommission($projectId, (int) $id)) {
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
@@ -576,7 +579,7 @@ class CommissionVoucherController extends Controller
                 }
             } catch (\DomainException $e) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'voucher' => 'Commission update rejected: '.$e->getMessage(),
+                    'voucher' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
                 ]);
             }
         } else {
