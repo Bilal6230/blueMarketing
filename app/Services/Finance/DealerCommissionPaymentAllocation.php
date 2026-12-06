@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 final class DealerCommissionPaymentAllocation
 {
     public const TABLE='dealer_commission_payment_allocations';
+    public const RELEASES='dealer_commission_payment_releases';
 
     private function money(mixed $value):string
     {
@@ -14,8 +15,7 @@ final class DealerCommissionPaymentAllocation
         return bcadd((string)$value,'0',2);
     }
 
-    /** Until allocation-aware release is implemented, every persisted allocation
-     * reserves capacity, including rejected/voided sources. Never guess release. */
+    /** Only verified rejected or audited released payments restore capacity. */
     public function available(int $project,int $dealer,int $detail):array
     {
         if(!Schema::hasTable(self::TABLE))throw new \DomainException('Commission payment allocation migration required.');
@@ -40,8 +40,9 @@ final class DealerCommissionPaymentAllocation
             if((int)$allocation->project_id!==$project||(int)$allocation->dealer_id!==$dealer)
                 throw new \DomainException('Commission allocation scope mismatch.');
             $part=$this->money($allocation->amount);
-            $used=bcadd($used,$part,2);
             $status=$this->paymentStatus($project,(int)$allocation->customer_ledger_id,(int)$allocation->dealer_ledger_id,(string)$allocation->series);
+            if(in_array($status,['released','rejected'],true))continue;
+            $used=bcadd($used,$part,2);
             if($status==='posted')$posted=bcadd($posted,$part,2);
             elseif($status==='pending')$pending=bcadd($pending,$part,2);
             else $held=bcadd($held,$part,2);
@@ -75,6 +76,14 @@ final class DealerCommissionPaymentAllocation
         $approval=Schema::hasTable('daily_voucher_approvals')
             ?DB::table('daily_voucher_approvals')->where('project_id',$project)->where('source_table','customer_ledger')
                 ->where('source_id',$sourceId)->where('voucher_type',$series)->orderByDesc('id')->first():null;
+        $release=Schema::hasTable(self::RELEASES)?DB::table(self::RELEASES)
+            ->where('customer_ledger_id',$sourceId)->first():null;
+        if($release){
+            if((int)$release->project_id!==$project||$release->series!==$series
+                ||$this->money($release->amount)!==$amount||(int)$source->is_active!==0
+                ||$legs->contains(fn($l)=>(int)$l->is_active!==0))return 'held';
+            return 'released';
+        }
         if((int)$source->is_active===1&&(int)$source->is_approve===1
             &&!$legs->contains(fn($l)=>(int)$l->is_active!==1)){
             // An active source with a pending metadata edit remains posted.
@@ -82,7 +91,7 @@ final class DealerCommissionPaymentAllocation
         }
         if((int)$source->is_active===0&&!$legs->contains(fn($l)=>(int)$l->is_active!==0)){
             if($approval?->status==='pending')return 'pending';
-            if($approval?->status==='rejected')return 'rejected';
+            if($approval?->status==='rejected'&&(int)$source->is_approve!==1)return 'rejected';
         }
         return 'held';
     }
@@ -93,8 +102,55 @@ final class DealerCommissionPaymentAllocation
         if(!DB::table(self::TABLE)->where('customer_ledger_id',$source)->exists())return;
         if(DB::transactionLevel()<1)throw new \LogicException('Project-locked transaction required.');
         DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+        if(Schema::hasTable(self::RELEASES)&&DB::table(self::RELEASES)->where('customer_ledger_id',$source)->exists())
+            throw new \DomainException('Released commission payment cannot be approved.');
         $evidence=$this->correctionEvidence($project,$source,0);
         if($evidence['series']!==$series)throw new \DomainException('Commission payment approval series mismatch.');
+    }
+
+    /** Administrative void follows existing bank voucher semantics, preserving original rows. */
+    public function voidCash(int $project,int $source,int $actor,string $reason):int
+    {
+        $reason=trim($reason);
+        if($actor<1||mb_strlen($reason)<3||mb_strlen($reason)>200)
+            throw new \DomainException('Valid commission payment reversal reason required.');
+        return DB::transaction(function()use($project,$source,$actor,$reason){
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+            app(VoucherReversalPolicy::class)->assertEnabled($project,'DR');
+            $this->assertReleaseAvailable($project,$source);
+            $evidence=$this->correctionEvidence($project,$source);
+            if($evidence['series']!=='DR')throw new \DomainException('Only cash DR can use cash void.');
+            DB::table('customer_ledger')->where('project_id',$project)->where('id',$source)
+                ->update(['is_active'=>0,'delete_reason'=>$reason,'updated_at'=>now()]);
+            DB::table('ledgers')->where('customer_ledger_id',$source)
+                ->whereIn('id',[$evidence['leg_id'],$evidence['counter_leg_id']])
+                ->update(['is_active'=>0,'delete_reason'=>$reason,'update_by'=>$actor,'updated_at'=>now()]);
+            return $this->recordRelease($project,$source,$actor,$reason,$evidence,'posted_void_release');
+        },3);
+    }
+
+    public function assertReleaseAvailable(int $project,int $source):void
+    {
+        if(!Schema::hasTable(self::RELEASES))throw new \DomainException('Commission payment release migration required.');
+        if(DB::table(self::RELEASES)->where('customer_ledger_id',$source)->exists())
+            throw new \DomainException('Commission payment already released.');
+        app(VoucherApprovalMutationGuard::class)->assertNoPendingCorrection($project,$source,true);
+        if(Schema::hasTable('daily_voucher_approvals')&&DB::table('daily_voucher_approvals')
+            ->where('project_id',$project)->where('source_table','customer_ledger')->where('source_id',$source)
+            ->where('status','pending')->exists())throw new \DomainException('Decide pending approval before release.');
+        if(Schema::hasTable('daily_voucher_edit_snapshots')&&DB::table('daily_voucher_edit_snapshots')
+            ->where('project_id',$project)->where('source_id',$source)->where('status','pending')->exists())
+            throw new \DomainException('Resolve pending correction before release.');
+    }
+
+    public function recordRelease(int $project,int $source,int $actor,string $reason,array $evidence,string $action,?int $bankRelease=null):int
+    {
+        if(DB::transactionLevel()<1)throw new \LogicException('Project-locked transaction required.');
+        return DB::table(self::RELEASES)->insertGetId([
+            'project_id'=>$project,'customer_ledger_id'=>$source,'series'=>$evidence['series'],
+            'amount'=>$evidence['amount_out'],'action'=>$action,'reason'=>$reason,'released_by'=>$actor,
+            'bank_release_id'=>$bankRelease,'created_at'=>now(),'updated_at'=>now(),
+        ]);
     }
 
     public function options(int $project,int $dealer):array
