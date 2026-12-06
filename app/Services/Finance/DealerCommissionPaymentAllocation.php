@@ -35,16 +35,56 @@ final class DealerCommissionPaymentAllocation
         $position=app(\App\Services\Booking\DealerCommissionAttribution::class)->resolve($project,$agreement);
         if(!in_array($detail,$position['approved_detail_ids'],true))
             throw new \DomainException('Commission credit is not verified or has been reversed.');
-        $used='0.00';
+        $used='0.00';$posted='0.00';$pending='0.00';$held='0.00';
         foreach(DB::table(self::TABLE)->where('commision_voucher_detail_id',$detail)->lockForUpdate()->get() as $allocation){
             if((int)$allocation->project_id!==$project||(int)$allocation->dealer_id!==$dealer)
                 throw new \DomainException('Commission allocation scope mismatch.');
-            $used=bcadd($used,$this->money($allocation->amount),2);
+            $part=$this->money($allocation->amount);
+            $used=bcadd($used,$part,2);
+            $status=$this->paymentStatus($project,(int)$allocation->customer_ledger_id,(int)$allocation->dealer_ledger_id,(string)$allocation->series);
+            if($status==='posted')$posted=bcadd($posted,$part,2);
+            elseif($status==='pending')$pending=bcadd($pending,$part,2);
+            else $held=bcadd($held,$part,2);
         }
         $available=bcsub($this->money($row->credit),$used,2);
         if(bccomp($available,'0',2)<0)throw new \DomainException('Commission allocation reconciliation required.');
         return ['id'=>$detail,'voucher_id'=>(int)$row->commision_voucher_id,'date'=>$row->voucher_date,
-            'credit'=>$this->money($row->credit),'reserved'=>$used,'available'=>$available,'account'=>(int)$row->account_id];
+            'credit'=>$this->money($row->credit),'reserved'=>$used,'posted'=>$posted,'pending'=>$pending,'held'=>$held,'available'=>$available,'account'=>(int)$row->account_id];
+    }
+
+    /** Derive status from persisted posting evidence; metadata approvals do not unpost a payment. */
+    public function paymentStatus(int $project,int $sourceId,int $debitId,string $series):string
+    {
+        $source=DB::table('customer_ledger')->where('project_id',$project)->where('id',$sourceId)->first();
+        $legs=DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
+            ->where('a.project_id',$project)->where('l.customer_ledger_id',$sourceId)->get(['l.*']);
+        if(!$source||!in_array($series,['DR','BOP'],true)||$legs->count()!==2
+            ||DB::table('ledgers')->where('customer_ledger_id',$sourceId)->count()!==2
+            ||!$legs->firstWhere('id',$debitId)||$legs->contains(fn($l)=>$l->type!==$series))
+            return 'held';
+        $approval=Schema::hasTable('daily_voucher_approvals')
+            ?DB::table('daily_voucher_approvals')->where('project_id',$project)->where('source_table','customer_ledger')
+                ->where('source_id',$sourceId)->where('voucher_type',$series)->orderByDesc('id')->first():null;
+        if((int)$source->is_active===1&&(int)$source->is_approve===1
+            &&!$legs->contains(fn($l)=>(int)$l->is_active!==1)){
+            // An active source with a pending metadata edit remains posted.
+            return 'posted';
+        }
+        if((int)$source->is_active===0&&!$legs->contains(fn($l)=>(int)$l->is_active!==0)){
+            if($approval?->status==='pending')return 'pending';
+            if($approval?->status==='rejected')return 'rejected';
+        }
+        return 'held';
+    }
+
+    public function assertPendingApproval(int $project,int $source,string $series):void
+    {
+        if(!Schema::hasTable(self::TABLE))return;
+        if(!DB::table(self::TABLE)->where('customer_ledger_id',$source)->exists())return;
+        if(DB::transactionLevel()<1)throw new \\LogicException('Project-locked transaction required.');
+        DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+        $evidence=$this->correctionEvidence($project,$source,0);
+        if($evidence['series']!==$series)throw new \\DomainException('Commission payment approval series mismatch.');
     }
 
     public function options(int $project,int $dealer):array
@@ -121,8 +161,8 @@ final class DealerCommissionPaymentAllocation
             ->join('commision_vouchers as v','v.id','=','d.commision_voucher_id')
             ->where('p.project_id',$project)->where('c.project_id',$project)->where('dealer.project_id',$project)
             ->where('v.project_id',$project)->where('p.customer_ledger_id',$source)->orderBy('p.id')
-            ->get(['p.amount','p.dealer_id','dealer.name as dealer_name','v.id as voucher_id','v.voucher_number','p.commision_voucher_detail_id'])
-            ->map(fn($r)=>(array)$r)->all();
+            ->get(['p.amount','p.dealer_id','dealer.name as dealer_name','v.id as voucher_id','v.voucher_number','p.commision_voucher_detail_id','p.dealer_ledger_id','p.series'])
+            ->map(fn($r)=>array_merge((array)$r,['payment_status'=>$this->paymentStatus($project,$source,(int)$r->dealer_ledger_id,(string)$r->series)]))->all();
     }
 
     /** Metadata-only correction preserves all financial and allocation identities. */
@@ -140,19 +180,19 @@ final class DealerCommissionPaymentAllocation
      * Exact persisted payment and allocation evidence for metadata corrections.
      * Caller holds project lock. No change to source/leg amounts or activation.
      */
-    public function correctionEvidence(int $project,int $sourceId):array
+    public function correctionEvidence(int $project,int $sourceId,int $expectedActive=1):array
     {
         $allocations=self::snapshot($project,$sourceId);
-        if(!$allocations)throw new \DomainException('Commission allocation evidence missing.');
+        if(!$allocations||DB::table(self::TABLE)->where('customer_ledger_id',$sourceId)->count()!==count($allocations))throw new \DomainException('Commission allocation evidence missing or outside project.');
         $source=DB::table('customer_ledger')->where('project_id',$project)->where('id',$sourceId)->lockForUpdate()->first();
-        if(!$source||(int)$source->is_active!==1)throw new \DomainException('Only active allocated payments can receive metadata corrections.');
+        if(!$source||(int)$source->is_active!==$expectedActive)throw new \DomainException('Allocated payment source state mismatch.');
         $series=$allocations[0]['series'];$dealer=$allocations[0]['dealer_id'];
         $debitId=$allocations[0]['ledger_id'];$total='0.00';$seen=[];
         $legs=DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
             ->where('a.project_id',$project)->where('l.customer_ledger_id',$sourceId)
             ->orderBy('l.id')->lockForUpdate()->get(['l.*']);
         if($legs->count()!==2||DB::table('ledgers')->where('customer_ledger_id',$sourceId)->count()!==2
-            ||$legs->contains(fn($l)=>(int)$l->is_active!==1||$l->type!==$series))
+            ||$legs->contains(fn($l)=>(int)$l->is_active!==$expectedActive||$l->type!==$series))
             throw new \DomainException('Allocated payment ledger ownership or state mismatch.');
         $debit=$legs->firstWhere('id',$debitId);
         $dealerRow=$debit?DealerPaymentAccount::dealer($project,(int)$debit->project_head_subheads_id):null;
