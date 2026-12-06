@@ -636,6 +636,7 @@ class CommissionVoucherController extends Controller
                 $meta=array_intersect_key($data,array_flip(['reference','description']));
                 if ($document && (string)$source->status!=='draft') abort(409,'Posted voucher documents are protected.');
                 if ((string)$source->status==='approved') {
+                    \App\Services\Finance\DealerCommissionPaymentAllocation::assertCommissionMutable($projectId,(int)$id);
                     app(\App\Services\Finance\CommissionApprovedVoucherEditor::class)
                         ->update($projectId,(int)$id,$data['date'],$lines,$meta,(int)Auth::id());
                 } else {
