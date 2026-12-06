@@ -15,7 +15,7 @@ final class DealerCommissionAttributionTest extends TestCase
         DB::purge('sqlite');DB::reconnect('sqlite');
         Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');});
         Schema::create('project_head_subheads',function(Blueprint $t){$t->id();$t->integer('project_id');});
-        Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');});
+        Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');$t->softDeletes();});
         Schema::create('booking_dealer_agreements',function(Blueprint $t){$t->id();$t->integer('booking_id');$t->integer('dealer_id');});
         Schema::create('commision_vouchers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('status');$t->decimal('total_debit',15,2);$t->decimal('total_credit',15,2);$t->timestamps();$t->softDeletes();});
         Schema::create('commision_voucher_details',function(Blueprint $t){$t->id();$t->integer('commision_voucher_id');$t->integer('account_id');$t->decimal('debit',15,2);$t->decimal('credit',15,2);$t->softDeletes();});
@@ -56,6 +56,28 @@ final class DealerCommissionAttributionTest extends TestCase
         $result=$this->resolve(1);
         self::assertSame('0.00',$result['pending']);
         self::assertSame([10],$result['excluded_detail_ids']);
+    }
+    public function test_voucher_agreement_links_only_matching_dealer_credit():void
+    {
+        $lines=[
+            ['account_id'=>13,'debit'=>'200.00','credit'=>'0.00'],
+            ['account_id'=>11,'debit'=>'0.00','credit'=>'100.00'],
+            ['account_id'=>12,'debit'=>'0.00','credit'=>'100.00'],
+        ];
+        $service=app(\App\Services\Booking\DealerCommissionReservation::class);
+        $mapped=$service->applyVoucherAgreement(10,$lines,1);
+        self::assertArrayNotHasKey('booking_dealer_agreement_id',$mapped[0]);
+        self::assertSame(1,$mapped[1]['booking_dealer_agreement_id']);
+        self::assertArrayNotHasKey('booking_dealer_agreement_id',$mapped[2]);
+        self::assertSame($lines,$service->applyVoucherAgreement(10,$lines,null));
+    }
+    public function test_voucher_agreement_requires_matching_credit_account():void
+    {
+        $this->expectExceptionMessage('CV_AGREEMENT_MATCHING_CREDIT_REQUIRED');
+        app(\App\Services\Booking\DealerCommissionReservation::class)->applyVoucherAgreement(10,[
+            ['account_id'=>11,'debit'=>'100.00','credit'=>'0.00'],
+            ['account_id'=>13,'debit'=>'0.00','credit'=>'100.00'],
+        ],1);
     }
     public function test_foreign_dealer_link_is_rejected():void
     {
