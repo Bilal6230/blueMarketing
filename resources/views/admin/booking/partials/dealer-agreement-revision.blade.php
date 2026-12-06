@@ -22,7 +22,7 @@
 @endif
 @if($decision)
 <p class="mb-0">Decision by #{{ $decision->user_id }} · {{ $decision->created_at }} · {{ $decision->reason }}</p>
-@elseif(auth()->user()->can('approve dealer agreement revision') && (int)auth()->id()!==(int)$event->user_id)
+@elseif(auth()->user()->can('approve dealer agreement revision'))
 <form class="revision-form mt-2" method="POST" action="{{ route('booking.dealer-revisions.decide',[$agreement->id,$event->id]) }}">
 @csrf
 <div class="form-group"><label>Decision</label><select name="action" class="form-control">
