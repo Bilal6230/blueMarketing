@@ -56,7 +56,7 @@ final class CommissionDraftWorkflow
                 'debit' => $this->money($dr),
                 'credit' => $this->money($cr),
                 'description' => $line['description'] ?? null,
-            ];
+            ] + app(\App\Services\Booking\DealerCommissionReservation::class)->linkFields($line);
         }
         if ($debit < 1 || $debit !== $credit) {
             throw new \DomainException('V2_CV_UNBALANCED');
@@ -85,6 +85,7 @@ final class CommissionDraftWorkflow
                 throw new \DomainException('V2_CV_PROJECT_MISSING');
             }
             [$prepared, $amount] = $this->lines($projectId, $lines);
+            app(\App\Services\Booking\DealerCommissionReservation::class)->assertCapacity($projectId,$prepared);
             if (DB::table('commision_vouchers')->where('project_id', $projectId)
                 ->where('voucher_number', $number)->exists()) {
                 throw new \DomainException('V2_CV_NUMBER_CONFLICT');
@@ -157,6 +158,7 @@ final class CommissionDraftWorkflow
             $activeDetails=DB::table('commision_voucher_details')
                 ->where('commision_voucher_id', $sourceId)->whereNull('deleted_at')
                 ->orderBy('id')->lockForUpdate()->get();
+            app(\App\Services\Booking\DealerCommissionReservation::class)->assertCapacity($projectId,$prepared,$sourceId);
             $candidateHeader=[
                 'date'=>$date,
                 'reference'=>array_key_exists('reference',$metadata) ? $metadata['reference'] : $header->reference,
@@ -178,7 +180,8 @@ final class CommissionDraftWorkflow
             $sameIds=$activeDetails->count()===count($prepared)
                 && $activeDetails->pluck('id')->map(fn($id)=>(int)$id)->values()->all()
                     ===array_map(fn($line)=>(int)($line['detail_id']??0),$lines);
-            if ($sameIds && app(VoucherUnchangedUpdateDetector::class)
+            if ($sameIds && app(\App\Services\Booking\DealerCommissionReservation::class)->sameLinks($activeDetails,$prepared)
+                && app(VoucherUnchangedUpdateDetector::class)
                 ->same($header,$activeDetails,$candidateHeader,$prepared)) {
                 $synchronizer->ensureDraft($projectId,$sourceId);
                 return;
@@ -201,7 +204,7 @@ final class CommissionDraftWorkflow
                     'account_id'=>$line['account_id'],'debit'=>$line['debit'],
                     'credit'=>$line['credit'],'description'=>$line['description'],
                     'updated_at'=>now(),
-                ];
+                ] + app(\App\Services\Booking\DealerCommissionReservation::class)->linkFields($line);
                 if ($detailId>0) {
                     DB::table('commision_voucher_details')->where('id',$detailId)
                         ->where('commision_voucher_id',$sourceId)->whereNull('deleted_at')
@@ -295,6 +298,7 @@ final class CommissionDraftWorkflow
             // enforced CV detail FK and exact source/project links below.
             // A legacy JV type_id coincidence must never block CV approval.
             if ($source->status === 'draft') {
+                app(\App\Services\Booking\DealerCommissionReservation::class)->assertStoredCapacity($projectId,$sourceId);
                 // Only a draft needs pre-posting inactive ledger integrity
                 // verification. Approved retries validate the existing
                 // posting and active leg links further below.
