@@ -81,10 +81,10 @@ final class DealerCommissionPaymentAllocation
     {
         if(!Schema::hasTable(self::TABLE))return;
         if(!DB::table(self::TABLE)->where('customer_ledger_id',$source)->exists())return;
-        if(DB::transactionLevel()<1)throw new \\LogicException('Project-locked transaction required.');
+        if(DB::transactionLevel()<1)throw new \LogicException('Project-locked transaction required.');
         DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
         $evidence=$this->correctionEvidence($project,$source,0);
-        if($evidence['series']!==$series)throw new \\DomainException('Commission payment approval series mismatch.');
+        if($evidence['series']!==$series)throw new \DomainException('Commission payment approval series mismatch.');
     }
 
     public function options(int $project,int $dealer):array
