@@ -89,16 +89,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                             </div>
 
 
-                            <div class="form-group mb-3">
-                                <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
-                                <select id="bookingAgreement" name="booking_agreement_id" class="form-control">
-                                    <option value="">General / no booking</option>
-                                    @foreach($commissionAgreements??[] as $agreement)
-                                    <option value="{{ $agreement->id }}" >{{ $agreement->final_booking_number }} — {{ $agreement->dealer_name }}</option>
-                                    @endforeach
-                                </select>
-                                <small class="text-muted">Applies only to the selected dealer’s credit account. Debit and other accounting rows are not linked.</small>
-                            </div>
+                            @include('admin.reports.vouchers.partials.commission-booking-selector')
                             <!-- Dynamic Table for Journal Entries -->
                             <div class="table-responsive mb-4">
                                 <table class="table table-bordered fvc-entry-table" id="journalTable">
@@ -178,6 +169,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 @endsection
 
 @section('js')
+<script src="{{ asset('js/commission-booking-selector.js') }}?v=1"></script>
     <script>
         $(document).ready(function() {
             var feedback=$.financeVoucherFeedback;
