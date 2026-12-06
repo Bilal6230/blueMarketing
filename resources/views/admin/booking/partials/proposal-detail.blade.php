@@ -55,3 +55,23 @@
 <button type="submit" class="btn btn-primary">Apply action</button>
 </form>
 @endif
+
+@if($proposal->converted_booking_id)
+<div class="alert alert-success">Converted to draft booking ID {{ $proposal->converted_booking_id }}.
+@if(config('booking.lifecycle_enabled',false) && auth()->user()->can('read booking'))
+<a href="{{ route('booking.drafts') }}">Open Draft Bookings</a>
+@endif
+</div>
+@elseif(\App\Services\Booking\ProposalLifecycle::status($proposal)==='accepted' && (int)$history->last()->id===(int)$proposal->id && \App\Services\Booking\ProposalConversion::allowed(auth()->user()))
+<form class="proposal-transition-form border rounded p-3 mt-3" method="POST" action="{{ route('booking.proposals.convert',$proposal->id) }}">
+@csrf
+<input type="hidden" name="expected_version" value="{{ \App\Services\Booking\ProposalWriter::version($proposal) }}">
+<h6>Convert to Draft Booking</h6>
+<p>This reserves the plot, subject to current availability. No payment receipt or sale posting is created.</p>
+<div class="proposal-transition-error text-danger" role="alert"></div>
+<div class="form-group"><label>Conversion reason</label><textarea name="reason" maxlength="1000" class="form-control" required></textarea></div>
+<button type="submit" class="btn btn-success">Convert to Draft Booking</button>
+</form>
+@elseif(\App\Services\Booking\ProposalLifecycle::status($proposal)==='accepted' && !config('booking.lifecycle_enabled',false))
+<div class="alert alert-warning">Draft booking lifecycle is disabled. Conversion is unavailable.</div>
+@endif
