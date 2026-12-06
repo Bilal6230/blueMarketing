@@ -164,6 +164,7 @@ class CommissionVoucherController extends Controller
             && \App\Services\Finance\FinanceConnectionGuard::isAllowed();
 
 
+        $x['commissionAgreements']=app(\App\Services\Booking\DealerCommissionReservation::class)->options((int)$selectedProjectId);
         return view('admin.reports.vouchers.commision_voucher', $x);
     }
 
@@ -193,10 +194,13 @@ class CommissionVoucherController extends Controller
             'debit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'credit' => ['required', 'array', 'min:2', 'max:100'],
             'credit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
+            'agreement_ids' => ['sometimes','array','max:100'],
+            'agreement_ids.*' => ['nullable','integer','min:1'],
             'line_description' => ['sometimes', 'array'],
             'line_description.*' => ['nullable', 'string', 'max:1000'],
         ]);
         $keys = array_keys($data['accounts']);
+        if(isset($data['agreement_ids']) && array_keys($data['agreement_ids'])!==$keys) throw \Illuminate\Validation\ValidationException::withMessages(['agreement_ids'=>'Agreement line keys must match.']);
         if (preg_match('/^CV-([0-9]+)$/D', $data['voucher_number'], $match)) {
             $data['voucher_number'] = (string) (int) $match[1];
         }
@@ -227,6 +231,7 @@ class CommissionVoucherController extends Controller
             }
             $lines[] = [
                 'account_id' => $sub,
+                'booking_dealer_agreement_id' => $data['agreement_ids'][$index] ?? null,
                 'debit' => (string) $data['debit'][$index],
                 'credit' => (string) $data['credit'][$index],
                 'description' => $data['line_description'][$index] ?? null,
@@ -473,6 +478,7 @@ class CommissionVoucherController extends Controller
             ->where('project_id', $selectedProjectId)
             ->get();
 
+        $x['commissionAgreements']=app(\App\Services\Booking\DealerCommissionReservation::class)->options((int)$selectedProjectId);
         return view('admin.reports.vouchers.edit_commision_voucher', $x);
     }
 
@@ -503,10 +509,13 @@ class CommissionVoucherController extends Controller
             'debit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'credit' => ['required', 'array', 'min:2', 'max:100'],
             'credit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
+            'agreement_ids' => ['sometimes','array','max:100'],
+            'agreement_ids.*' => ['nullable','integer','min:1'],
             'line_description' => ['sometimes', 'array'],
             'line_description.*' => ['nullable', 'string', 'max:1000'],
         ]);
         $keys = array_keys($data['accounts']);
+        if(isset($data['agreement_ids']) && array_keys($data['agreement_ids'])!==$keys) throw \Illuminate\Validation\ValidationException::withMessages(['agreement_ids'=>'Agreement line keys must match.']);
         foreach (['detail_ids','sub_accounts', 'debit', 'credit'] as $field) {
             if (array_keys($data[$field]) !== $keys) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
@@ -539,6 +548,7 @@ class CommissionVoucherController extends Controller
             $lines[] = [
                 'detail_id' => $data['detail_ids'][$index] ?? null,
                 'account_id' => $sub,
+                'booking_dealer_agreement_id' => $data['agreement_ids'][$index] ?? null,
                 'debit' => $this->centsToMoney($debitCents),
                 'credit' => $this->centsToMoney($creditCents),
                 'description' => $data['line_description'][$index] ?? '',
@@ -573,6 +583,7 @@ class CommissionVoucherController extends Controller
             DB::transaction(function () use ($id, $projectId, $data, $lines, $totalDebitCents, $totalCreditCents): void {
                 $voucher = CommisionVoucher::whereKey((int) $id)->where('project_id', $projectId)
                     ->lockForUpdate()->firstOrFail();
+                app(\App\Services\Booking\DealerCommissionReservation::class)->assertLegacyEditable($projectId,(int)$id,$lines);
                 $oldDetails = CommisionVoucherDetail::where('commision_voucher_id', $voucher->id)
                     ->lockForUpdate()->get();
                 // Identical re-save must not retire/recreate related details
