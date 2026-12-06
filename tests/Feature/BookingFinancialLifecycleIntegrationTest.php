@@ -328,7 +328,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
 
     public function test_dealer_commission_multiple_payment_allocations_are_atomic():void
     {
-        $booking=$this->prepare();$this->commissionSchema();
+        $booking=$this->prepare();$this->commissionSchema();$this->bankSchema();
         $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001',
             'dicount_value'=>'0.00','agreement_details'=>['dealer_commission_policy'=>['threshold'=>'20.0000']]]);
         DB::table('bookings')->insert(array_intersect_key($booking->getAttributes(),array_flip([
@@ -370,10 +370,14 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                     'project_id'=>1,'transaction_type'=>$series==='BOP'?'CP':'DR','payment_type'=>$series==='BOP'?2:1,'type_id'=>99,
                     'date'=>'2026-12-01','amount_in'=>0,'amount_out'=>$amount,'is_active'=>1,'is_approve'=>1,
                 ]);
-                $legs=$series==='BOP'?[[105,$amount,0],[103,0,$amount]]:[[103,0,$amount],[105,$amount,0]];
+                $legs=$series==='BOP'?[[105,$amount,0],[101,0,$amount]]:[[102,0,$amount],[105,$amount,0]];
                 foreach($legs as [$account,$dr,$cr])DB::table('ledgers')->insert([
                     'customer_ledger_id'=>$id,'type'=>$series,'type_id'=>99,'voucher_number'=>99,
                     'project_head_subheads_id'=>$account,'amount_in'=>$dr,'amount_out'=>$cr,'is_active'=>1,
+                ]);
+                if($series==='BOP')DB::table('finance_bank_voucher_allocations')->insert([
+                    'project_id'=>1,'source_method'=>'online','source_id'=>82,'voucher_type'=>'BOP',
+                    'voucher_id'=>$id,'bank_account_id'=>1,'amount'=>$amount,'allocated_by'=>7,'allocated_at'=>now(),
                 ]);
                 $service->allocateMany(1,1,$id,$series,$amount,$rows,7);
                 return $id;
@@ -394,10 +398,27 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame($count,DB::table('customer_ledger')->count());
         self::assertSame($legs,DB::table('ledgers')->count());
         self::assertSame(2,DB::table($service::TABLE)->count());
-        $pay('12.66',[$row($a,'7.77'),$row($b,'4.89')],'BOP');
+        $bankId=$pay('12.66',[$row($a,'7.77'),$row($b,'4.89')],'BOP');
         self::assertSame([], $service->options(1,1));
         self::assertSame('25.00',$eligibility->estimate(1,1)['approved']);
         self::assertSame(4,DB::table($service::TABLE)->count());
+        foreach([$id,$bankId] as $paymentId){
+            DB::transaction(function()use($service,$paymentId,$reject){
+                $before=$service->correctionEvidence(1,$paymentId);
+                $next=$before;$next['description']='Corrected payment narration';
+                $bad=$next;$bad['amount_out']='0.01';
+                $reject(fn()=>$service->applyMetadataCorrection(1,$paymentId,$before,$bad),
+                    'Allocated payment financial fields are protected; use allocation-aware reversal and replacement.');
+                $service->applyMetadataCorrection(1,$paymentId,$before,$next);
+                $after=$service->correctionEvidence(1,$paymentId);
+                self::assertSame($before['commission_allocations'],$after['commission_allocations']);
+                self::assertSame($before['amount_out'],$after['amount_out']);
+                self::assertSame($before['bank_allocation'],$after['bank_allocation']);
+                self::assertSame('Corrected payment narration',$after['description']);
+                $reject(fn()=>$service->applyMetadataCorrection(1,$paymentId,$before,$next),
+                    'Commission payment evidence changed while correction was pending.');
+            });
+        }
     }
 
     public function test_dealer_commission_payment_allocation_exact_credit_and_rollback():void
