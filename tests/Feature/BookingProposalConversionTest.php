@@ -27,7 +27,7 @@ final class BookingProposalConversionTest extends TestCase
             $t->text('abilities')->nullable();$t->timestamp('last_used_at')->nullable();
             $t->timestamp('expires_at')->nullable();$t->timestamps();$t->softDeletes();
         });
-        Schema::create('projects',function(Blueprint $t){$t->id();$t->string('project');$t->boolean('is_active');});
+        Schema::create('projects',function(Blueprint $t){$t->id();$t->string('project');$t->boolean('is_active');$t->text('booking_sale_rates')->nullable();});
         DB::table('projects')->insert([['id'=>10,'project'=>'A','is_active'=>1],['id'=>20,'project'=>'B','is_active'=>1]]);
         Schema::create('permissions',function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();});
         Schema::create('roles',function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();});
@@ -48,7 +48,7 @@ final class BookingProposalConversionTest extends TestCase
         Schema::create('booking_proposals',function(Blueprint $t){
             $t->id(); $t->integer('project_id'); $t->integer('customer_id'); $t->integer('plot_id');
             $t->integer('root_id')->nullable(); $t->integer('revision')->default(1);
-            $t->string('status'); $t->date('valid_until'); $t->decimal('total_price',10,2);
+            $t->string('status')->default('draft'); $t->date('valid_until'); $t->decimal('total_price',10,2);
             $t->text('snapshot'); $t->integer('created_by'); $t->unsignedBigInteger('converted_booking_id')->nullable(); $t->timestamps();
             $t->unique(['root_id','revision']);
         });
@@ -61,10 +61,11 @@ final class BookingProposalConversionTest extends TestCase
         ]);
         Schema::create('plots',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->string('name');$t->integer('type');$t->decimal('size',10,4);
-            $t->integer('unit');$t->boolean('is_corner');$t->boolean('sold');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
+            $t->integer('unit');$t->integer('facing_id')->nullable();$t->integer('road_id')->nullable();$t->boolean('is_corner');$t->boolean('sold');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
         });
         Schema::create('leads',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
+            foreach(['first_name','last_name','father_name','nic_number','mobile_number','phone_number','home_address','office_address','email','whatsapp'] as $c)$t->string($c)->nullable();
         });
         Schema::create('hold_plots',function(Blueprint $t){
             $t->id();$t->integer('plot_id');$t->integer('user_id');$t->integer('booking_id')->nullable()->unique();$t->text('reason')->nullable();$t->timestamps();$t->softDeletes();
@@ -78,7 +79,7 @@ final class BookingProposalConversionTest extends TestCase
             foreach(['old_total','new_total','delta'] as $c)$t->decimal($c,14,2);$t->timestamps();
         });
         DB::table('plots')->insert(['id'=>1,'project_id'=>10,'name'=>'P1','type'=>1,'size'=>2,'unit'=>1,'is_corner'=>0,'sold'=>0,'is_active'=>1]);
-        DB::table('leads')->insert(['id'=>1,'project_id'=>10,'is_active'=>1]);
+        DB::table('leads')->insert(['id'=>1,'project_id'=>10,'is_active'=>1,'first_name'=>'Test','last_name'=>'Buyer','father_name'=>'Test Father','nic_number'=>'12345','mobile_number'=>'123','home_address'=>'Test Address']);
         $snapshot=['buyer'=>['name'=>'Accepted Buyer','phone'=>'123'],'plot'=>['name'=>'P1','type'=>1,'size'=>'2.0000','unit'=>1,'is_corner'=>0],
             'pricing'=>['plot_rate'=>'100.00','discount'=>'0.00','total_price'=>'200.00','park_charge'=>'0.00','corner_charge'=>'0.00'],
             'payment_schedule'=>['advance'=>'20.00','start_date'=>now()->toDateString(),'frequency'=>1,
@@ -154,5 +155,61 @@ final class BookingProposalConversionTest extends TestCase
         $this->withCookie('selected_action','10')->withCredentials();
         $this->convert()->assertForbidden();
         $this->assertDatabaseCount('bookings',1);
+    }
+    public function test_actual_create_edit_issue_accept_convert_preserves_charges_and_buyer():void
+    {
+        $this->actor(true,['create booking proposal','update booking proposal','accept booking proposal','convert booking proposal','read booking','create booking']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        Schema::create('project_charge_revisions',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->date('effective_from');
+            $t->decimal('corner_charge_percent',8,2);$t->decimal('facing_charge_percent',8,2);
+        });
+        DB::table('project_charge_revisions')->insert(['project_id'=>10,'effective_from'=>now()->subDay()->toDateString(),'corner_charge_percent'=>10,'facing_charge_percent'=>5]);
+        $data=['customer_id'=>1,'plot_id'=>1,'valid_until'=>now()->addDays(7)->toDateString(),'plot_rate'=>'100.00',
+            'is_park'=>1,'is_corner'=>1,'park_facing'=>'1.00','carner_price'=>'1.00',
+            'payment_schedule'=>['advance'=>'30.00','start_date'=>now()->toDateString(),'frequency'=>1,
+                'regular'=>[['date'=>now()->addMonth()->toDateString(),'amount'=>'200.00']]]];
+        $this->postJson(route('booking.proposals.store'),$data)->assertCreated();
+        $proposal=\App\Models\BookingProposal::where('project_id',10)->latest('id')->firstOrFail();
+        $id=$proposal->id;
+        self::assertSame('230.00',$proposal->total_price);
+        self::assertSame('10.00',$proposal->snapshot['pricing']['park_charge']);
+        self::assertSame('20.00',$proposal->snapshot['pricing']['corner_charge']);
+        self::assertSame('Test Father',$proposal->snapshot['buyer']['father_name']);
+        $data['payment_schedule']['advance']='40.00';
+        $data['payment_schedule']['regular'][0]['amount']='190.00';
+        $data['expected_version']=\App\Services\Booking\ProposalWriter::version($proposal);
+        $this->putJson(route('booking.proposals.update',$id),$data)->assertOk();
+        $this->putJson(route('booking.proposals.update',$id),$data)->assertConflict();
+        $this->assertDatabaseCount('bookings',1);
+        $this->assertDatabaseCount('hold_plots',0);
+        foreach(['issue','accept'] as $action){
+            $this->postJson(route('booking.proposals.transition',$id),['action'=>$action,'reason'=>'Test decision',
+                'expected_version'=>\App\Services\Booking\ProposalWriter::version($proposal->fresh())])->assertOk();
+        }
+        DB::table('leads')->where('id',1)->update(['father_name'=>'Changed after acceptance']);
+        DB::table('project_charge_revisions')->update(['corner_charge_percent'=>20]);
+        $this->convert($id)->assertCreated();
+        $booking=\App\Models\Booking::lifecycleQuery()->findOrFail($proposal->fresh()->converted_booking_id);
+        self::assertSame('Test Father',$booking->buyer_snapshot['father_name']);
+        self::assertSame('Test Address',$booking->buyer_snapshot['address']);
+        $this->assertDatabaseHas('bookings',['id'=>$booking->id,'park_facing'=>10,'carner_price'=>20,'total_price'=>230,'lifecycle_status'=>'draft']);
+        $this->assertDatabaseHas('booking_details',['booking_id'=>$booking->id,'amount'=>40,'installment_details'=>'Advance']);
+        $this->assertDatabaseCount('hold_plots',1);
+        $this->convert()->assertConflict();
+        $this->assertDatabaseCount('bookings',2);
+    }
+
+    public function test_failed_event_write_rolls_back_entire_conversion():void
+    {
+        $this->authorizeConversion();
+        DB::unprepared("CREATE TRIGGER fail_conversion BEFORE INSERT ON booking_proposal_events BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+        $this->convert()->assertStatus(500);
+        $this->assertDatabaseHas('booking_proposals',['id'=>10,'status'=>'accepted','converted_booking_id'=>null]);
+        $this->assertDatabaseCount('bookings',1);
+        $this->assertDatabaseCount('booking_details',0);
+        $this->assertDatabaseCount('hold_plots',0);
+        $this->assertDatabaseCount('booking_edit_audits',0);
+        $this->assertDatabaseCount('booking_proposal_events',0);
     }
 }
