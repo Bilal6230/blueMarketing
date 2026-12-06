@@ -426,8 +426,8 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                 DB::table('daily_voucher_approvals')->where('id',$approval)->update(['status'=>'rejected']);
                 $state=$service->available(1,1,$a);
                 self::assertSame('0.00',$state['pending']);
-                self::assertSame($series==='DR'?'7.23':'7.77',$state['held']);
-                self::assertSame('0.00',$state['available']);
+                self::assertSame('0.00',$state['held']);
+                self::assertSame($series==='DR'?'7.23':'7.77',$state['available']);
                 DB::table('daily_voucher_approvals')->where('id',$approval)->update(['status'=>'approved']);
                 DB::table('customer_ledger')->where('id',$paymentId)->update(['is_active'=>1,'is_approve'=>1]);
                 DB::table('ledgers')->where('customer_ledger_id',$paymentId)->update(['is_active'=>1]);
@@ -451,6 +451,19 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                     'Commission payment evidence changed while correction was pending.');
             });
         }
+        (require database_path('migrations/2026_12_06_220000_create_dealer_commission_payment_releases.php'))->up();
+        Schema::table('customer_ledger',fn(Blueprint $t)=>$t->string('delete_reason')->nullable());
+        Schema::table('ledgers',fn(Blueprint $t)=>$t->string('delete_reason')->nullable());
+        $release=$service->voidCash(1,$id,7,'Duplicate cash payment');
+        self::assertGreaterThan(0,$release);
+        self::assertSame('7.23',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
+        self::assertSame('5.11',DB::transaction(fn()=>$service->available(1,1,$b))['available']);
+        self::assertSame(4,DB::table($service::TABLE)->count());
+        self::assertSame(0,DB::table('ledgers')->where('customer_ledger_id',$id)->where('is_active',1)->count());
+        $reject(fn()=>$service->voidCash(1,$id,7,'Duplicate cash payment'),'Commission payment already released.');
+        $replacement=$pay('7.23',[$row($a,'7.23')]);
+        self::assertGreaterThan(0,$replacement);
+        self::assertSame('0.00',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
     }
 
     public function test_dealer_commission_payment_allocation_exact_credit_and_rollback():void
