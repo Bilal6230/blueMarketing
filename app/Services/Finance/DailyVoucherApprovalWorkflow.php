@@ -90,6 +90,21 @@ final class DailyVoucherApprovalWorkflow
                 throw new \DomainException('DAILY_VOUCHER_APPROVER_NOT_AUTHORIZED');
             }
 
+            // Persist the CV decision before activating its ledger. Both writes
+            // remain in this transaction; a posting failure rolls back the decision.
+            if($locked->source_table==='commision_vouchers' && $locked->voucher_type==='CV'){
+                if(!$actor->can('finance cv '.($decision==='approved'?'approve':'reject')))
+                    throw new \DomainException('DAILY_VOUCHER_APPROVER_NOT_AUTHORIZED');
+                $locked->forceFill(['status'=>$decision,'decided_by'=>$actorId,
+                    'decided_at'=>now(),'rejection_reason'=>$decision==='rejected'?$reason:null])->save();
+                DB::table('daily_voucher_approval_events')->insert([
+                    'approval_id'=>$locked->id,'event'=>$decision,'actor_id'=>$actorId,
+                    'remarks'=>$decision==='rejected'?$reason:null,'created_at'=>now(),
+                ]);
+                $this->setPostingState($locked,$decision==='approved',$actorId);
+                return;
+            }
+
             $sameSourceEdit = false;
             if ($locked->source_table === 'customer_ledger' &&
                 Schema::hasTable('daily_voucher_edit_snapshots')) {
