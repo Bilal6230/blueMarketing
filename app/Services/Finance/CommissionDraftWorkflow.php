@@ -298,6 +298,10 @@ final class CommissionDraftWorkflow
             // enforced CV detail FK and exact source/project links below.
             // A legacy JV type_id coincidence must never block CV approval.
             if ($source->status === 'draft') {
+                if(Schema::hasTable('daily_voucher_approvals') && DB::table('daily_voucher_approvals')
+                    ->where('project_id',$projectId)->where('voucher_type','CV')->where('source_table','commision_vouchers')
+                    ->where('source_id',$sourceId)->where('status','rejected')->exists())
+                    throw new \DomainException('CV_REJECTED_APPROVAL');
                 app(\App\Services\Booking\DealerCommissionReservation::class)->assertStoredCapacity($projectId,$sourceId);
                 // Only a draft needs pre-posting inactive ledger integrity
                 // verification. Approved retries validate the existing
