@@ -290,6 +290,96 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         }
     }
 
+    private function commissionSchema():void
+    {
+        Schema::table('projects',fn(Blueprint $t)=>$t->boolean('is_active')->default(true));
+        Schema::create('bookings',function(Blueprint $t){
+            $t->id();foreach(['project_id','customer_id','plot_id'] as $field)$t->integer($field);
+            $t->decimal('total_price',15,2);$t->decimal('dicount_value',15,2)->default(0);
+            $t->date('booking_date');$t->string('status');$t->string('lifecycle_status');$t->string('cancel_status');
+            $t->dateTime('cancel_posted_at')->nullable();$t->string('final_booking_number')->nullable();
+            $t->json('agreement_details')->nullable();$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');});
+        Schema::create('booking_dealer_agreements',function(Blueprint $t){
+            $t->id();$t->integer('booking_id');$t->integer('dealer_id');$t->decimal('agreed_amount',15,2);
+        });
+        Schema::table('commision_vouchers',function(Blueprint $t){
+            $t->integer('project_id');$t->string('voucher_number');$t->date('date');$t->string('status');
+            $t->string('reference')->nullable();$t->text('description')->nullable();$t->integer('created_by')->nullable();
+            $t->decimal('total_debit',15,2);$t->decimal('total_credit',15,2);$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('commision_voucher_details',function(Blueprint $t){
+            $t->id();$t->foreignId('commision_voucher_id')->constrained('commision_vouchers');
+            $t->integer('account_id');$t->decimal('debit',15,2);$t->decimal('credit',15,2);
+            $t->text('description')->nullable();$t->timestamps();$t->softDeletes();
+        });
+        (require database_path('migrations/2026_12_06_170000_link_commission_details_to_booking_agreements.php'))->up();
+        Schema::table('ledgers',function(Blueprint $t){$t->foreignId('commision_voucher_detail_id')->nullable()->unique()->constrained('commision_voucher_details')->restrictOnDelete();});
+        Schema::create('finance_commission_line_sources',function(Blueprint $t){
+            $t->foreignId('posting_line_id')->primary()->constrained('finance_posting_lines');
+            $t->foreignId('commision_voucher_detail_id')->unique()->constrained('commision_voucher_details');
+        });
+        Schema::create('daily_voucher_approvals',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->string('source_table');$t->integer('source_id');$t->string('voucher_type');$t->string('status');
+        });
+    }
+
+    public function test_dealer_commission_combined_receipt_reservation_posting_correction_and_release():void
+    {
+        $booking=$this->prepare();$this->commissionSchema();
+        $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001',
+            'dicount_value'=>'0.00','agreement_details'=>['dealer_commission_policy'=>['threshold'=>'20.0000']]]);
+        DB::table('bookings')->insert(array_intersect_key($booking->getAttributes(),array_flip([
+            'id','project_id','customer_id','plot_id','total_price','booking_date','status','cancel_status','lifecycle_status',
+            'final_booking_number','dicount_value','agreement_details'])));
+        $source=$this->source('Bo','sale',500,0);
+        $this->journal('BOOKING-1',[[104,500,0],[103,0,500]],$source);
+        DB::table('dealers')->insert(['id'=>1,'project_id'=>1,'project_head_subhead_id'=>105]);
+        DB::table('booking_dealer_agreements')->insert(['id'=>1,'booking_id'=>1,'dealer_id'=>1,'agreed_amount'=>50]);
+        $eligibility=app(\App\Services\Booking\DealerCommissionEligibility::class);
+        $workflow=app(\App\Services\Finance\CommissionDraftWorkflow::class);
+        $lines=fn(string $amount)=>[
+            ['account_id'=>103,'debit'=>$amount,'credit'=>'0.00','description'=>'Commission expense'],
+            ['account_id'=>105,'debit'=>'0.00','credit'=>$amount,'description'=>'Dealer credit','booking_dealer_agreement_id'=>1],
+        ];
+        $reject=function(callable $action,string $message):void{
+            try{$action();self::fail('Expected rejection: '.$message);}
+            catch(\DomainException $e){self::assertSame($message,$e->getMessage());}
+        };
+        self::assertSame('0.00',$eligibility->estimate(1,1)['available']);
+        $reject(fn()=>$workflow->createDraft(1,'1','2026-12-01',$lines('0.01'),7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
+        self::assertSame(0,DB::table('commision_vouchers')->count());
+        $input=$this->movement('commission-receipt-1','50.00');
+        DB::transaction(fn()=>app(FinalBookingReceipt::class)->post($booking,$input,7));
+        $state=$eligibility->estimate(1,1);
+        self::assertSame('50.00',$state['paid']);self::assertSame('25.00',$state['available']);
+        $first=$workflow->createDraft(1,'1','2026-12-01',$lines('15.00'),7);
+        $second=$workflow->createDraft(1,'2','2026-12-01',$lines('10.00'),7);
+        self::assertSame('25.00',$eligibility->estimate(1,1)['pending']);
+        $reject(fn()=>$workflow->createDraft(1,'3','2026-12-01',$lines('0.01'),7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
+        self::assertSame(0,DB::table('ledgers')->where('type','CV')->where('is_active',1)->count());
+        $workflow->cancelDraft(1,$second);
+        self::assertSame('10.00',$eligibility->estimate(1,1)['available']);
+        $batch=$workflow->approveAndPost(1,$first,'combined-commission-approval-1',7);
+        self::assertSame($batch,$workflow->approveAndPost(1,$first,'combined-commission-approval-1',7));
+        $state=$eligibility->estimate(1,1);
+        self::assertSame('15.00',$state['approved']);self::assertSame('0.00',$state['pending']);
+        self::assertSame('10.00',$state['available']);
+        $editor=app(\App\Services\Finance\CommissionApprovedVoucherEditor::class);
+        $replacement=$lines('20.00');
+        foreach(DB::table('commision_voucher_details')->where('commision_voucher_id',$first)->whereNull('deleted_at')->orderBy('id')->get() as $index=>$detail)
+            $replacement[$index]['detail_id']=$detail->id;
+        $editor->update(1,$first,'2026-12-01',$replacement,[],7);
+        self::assertSame('20.00',$eligibility->estimate(1,1)['approved']);
+        self::assertSame('5.00',$eligibility->estimate(1,1)['available']);
+        $reject(fn()=>$editor->update(1,$first,'2026-12-01',$lines('25.01'),[],7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
+        self::assertSame('20.00',$eligibility->estimate(1,1)['approved']);
+        self::assertSame(1,DB::table('finance_posting_commission_sources')->count());
+        self::assertSame(2,DB::table('ledgers')->where('type','CV')->where('is_active',1)->count());
+        $reject(fn()=>$eligibility->estimate(2,1),'AGREEMENT_UNAVAILABLE');
+    }
+
     public function test_actual_resale_allocation_and_reversal_preserve_principal(): void
     {
         $booking=$this->prepare();
