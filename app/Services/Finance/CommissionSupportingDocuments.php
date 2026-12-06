@@ -36,6 +36,11 @@ final class CommissionSupportingDocuments
         if(DB::transactionLevel()<1)throw new \LogicException('Document association requires transaction.');
         $row=DB::table('commision_vouchers')->where('project_id',$project)->where('id',$voucher)->whereNull('deleted_at')->lockForUpdate()->first();
         abort_unless($row&&$row->status==='draft',409,'Only an unposted draft can receive supporting documents.');
+        // Do not mutate the evidence reviewed by an assigned approver.
+        // Initial create and its attachment association share one transaction;
+        // subsequent edits are already guarded by CommissionDraftWorkflow.
+        if(!str_starts_with((string)($document['path']??''),'commission-supporting/'.$project.'/'))
+            throw new \DomainException('CV_DOCUMENT_PROJECT_MISMATCH');
         $documents=$this->list($row);
         if(count($documents)>=20)throw \Illuminate\Validation\ValidationException::withMessages(['attachment'=>'A voucher may have at most 20 supporting documents.']);
         $documents[]=$document;
