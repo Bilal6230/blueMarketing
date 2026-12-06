@@ -232,13 +232,11 @@ final class CashOnlyVoucherController extends Controller
             ->whereIn('file.status',['applied','pending'])
             // Shared read-only download for all six voucher forms. The attachment
             // ID remains project- and source-scoped; no direct filesystem URL.
-            ->whereIn('source.transaction_type',['CR','CP','CCR','CDR'])
+            ->whereIn('source.transaction_type',['CR','CP','DR','CCR','CDR','BOR','BOP'])
             ->first(['file.path','file.disk','file.original_name','file.status',
                 'file.customer_ledger_id','file.edit_snapshot_id','source.transaction_type']);
         abort_unless($row && $row->disk==='local' && Storage::disk('local')->exists($row->path),404);
-        $sourceModule = \App\Support\Finance\FinanceActionPermission::moduleForSeries(
-            (string)$row->transaction_type
-        );
+        $sourceModule = \App\Support\Finance\FinanceActionPermission::sourceModule((int)$row->customer_ledger_id);
         abort_unless($sourceModule && (
             $actor->can('finance '.$sourceModule.' view')
             || $actor->can('finance '.$sourceModule.' edit')
