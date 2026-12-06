@@ -3,7 +3,7 @@
 @php($plan=$snapshot['payment_schedule'] ?? [])
 <div class="alert alert-info">Nonbinding proposal — not a reservation, booking or payment receipt.</div>
 <div class="row">
-@foreach(['Proposal'=>$proposal->number(),'Status'=>ucfirst(\App\Services\Booking\ProposalLifecycle::status($proposal)),'Valid until'=>$proposal->valid_until?->toDateString(),'Customer'=>$snapshot['buyer']['name']??'—','Plot'=>$snapshot['plot']['name']??'—','Size'=>$snapshot['plot']['size']??'—','Rate'=>$price['plot_rate']??'—','Base amount'=>$price['base_amount']??'—','Other charges'=>$snapshot['other_charges']??'0.00','Discount'=>$price['discount']??'0.00','Total'=>$proposal->total_price,'Planned advance'=>$plan['advance']??'0.00'] as $label=>$value)
+@foreach(['Proposal'=>$proposal->number(),'Status'=>ucfirst(\App\Services\Booking\ProposalLifecycle::status($proposal)),'Valid until'=>$proposal->valid_until?->toDateString(),'Customer'=>$snapshot['buyer']['name']??'—','Plot'=>$snapshot['plot']['name']??'—','Size'=>$snapshot['plot']['size']??'—','Rate'=>$price['plot_rate']??'—','Base amount'=>$price['base_amount']??'—','Park-facing charge'=>$price['park_charge']??'0.00','Corner charge'=>$price['corner_charge']??'0.00','Other charges'=>$snapshot['other_charges']??'0.00','Discount'=>$price['discount']??'0.00','Total'=>$proposal->total_price,'Planned advance'=>$plan['advance']??'0.00'] as $label=>$value)
 <div class="col-md-3 col-sm-6 mb-3"><small class="text-muted d-block">{{ $label }}</small><strong>{{ $value }}</strong></div>
 @endforeach
 </div>
