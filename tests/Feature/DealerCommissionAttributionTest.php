@@ -47,6 +47,16 @@ final class DealerCommissionAttributionTest extends TestCase
         self::assertSame([],$b['unattributed_detail_ids']);
         self::assertSame('0.00',$a['approved']);
     }
+    public function test_central_rejection_releases_draft_reservation():void
+    {
+        $this->voucher(1,11,1,'draft');
+        DB::table('daily_voucher_approvals')->insert(['project_id'=>10,'voucher_type'=>'CV','source_table'=>'commision_vouchers','source_id'=>1,'status'=>'pending']);
+        self::assertSame('100.00',$this->resolve(1)['pending']);
+        DB::table('daily_voucher_approvals')->where('source_id',1)->update(['status'=>'rejected']);
+        $result=$this->resolve(1);
+        self::assertSame('0.00',$result['pending']);
+        self::assertSame([10],$result['excluded_detail_ids']);
+    }
     public function test_foreign_dealer_link_is_rejected():void
     {
         $this->voucher(1,11,2);
