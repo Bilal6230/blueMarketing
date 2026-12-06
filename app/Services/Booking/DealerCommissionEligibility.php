@@ -26,9 +26,9 @@ final class DealerCommissionEligibility
     }
 
     /** Informational gross cap only; committed CV attribution is a later gate. */
-    public function estimate(int $project,int $agreementId,string $threshold):array
+    public function estimate(int $project,int $agreementId):array
     {
-        return DB::transaction(function()use($project,$agreementId,$threshold){
+        return DB::transaction(function()use($project,$agreementId){
             $projectRow=DB::table('projects')->where('id',$project)->where('is_active',1)->lockForUpdate()->first();
             if(!$projectRow)throw new DomainException('PROJECT_UNAVAILABLE');
             $agreement=DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
@@ -39,6 +39,7 @@ final class DealerCommissionEligibility
                 throw new DomainException('BOOKING_NOT_ELIGIBLE');
             $sale=app(BookingSalesAccountingResolver::class)->resolve($booking);
             if(!$sale->isStructurallyValid()||!$sale->amountsConsistent)throw new DomainException('SALE_RECONCILIATION_REQUIRED');
+            $threshold=app(DealerCommissionPolicy::class)->frozenThreshold($booking);
             $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
             $result=self::calculate((string)$agreement->agreed_amount,(string)$booking->total_price,$paid['paid_to_date'],$threshold);
             // Never expose a spendable amount until actual approved and pending CV attribution exists.
