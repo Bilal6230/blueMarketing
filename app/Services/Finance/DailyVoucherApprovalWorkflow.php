@@ -79,6 +79,7 @@ final class DailyVoucherApprovalWorkflow
         }
 
         DB::transaction(function () use ($approval, $actorId, $decision, $reason): void {
+            if($approval->source_table==='commision_vouchers' && $approval->voucher_type==='CV') DB::table('projects')->where('id',$approval->project_id)->lockForUpdate()->firstOrFail();
             $locked = DailyVoucherApproval::query()->whereKey($approval->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== 'pending') {
                 throw new \DomainException('DAILY_VOUCHER_APPROVAL_ALREADY_PROCESSED');
