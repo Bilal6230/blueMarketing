@@ -333,8 +333,9 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                         window.location.href=response.redirect||'{{ route('commision.voucher.index') }}';
                     }
                 }).fail(function(xhr){
-                    var message=feedback?feedback.error(xhr,'Could not save Commission Voucher.'):
-                        'Could not save Commission Voucher.';
+                    var payload=xhr.responseJSON||{};
+                    var message=payload.message || (feedback?feedback.error(xhr,'Could not save Commission Voucher.'):
+                        'Could not save Commission Voucher.');
                     entryError(message);
                 }).always(function(){
                     $form.data('fvc-busy',false);
