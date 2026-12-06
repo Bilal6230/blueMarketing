@@ -30,6 +30,8 @@ final class VoucherLifecycleService
             $projectId, $kind, $sourceId, $requestKey,
             $effectiveDate, $reason, $actorId
         ): int {
+            // Use the same project-first lock order as commission reservation and correction.
+            DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
             $sourceTable = $kind === 'journal'
                 ? 'finance_posting_journal_sources'
                 : 'finance_posting_commission_sources';
