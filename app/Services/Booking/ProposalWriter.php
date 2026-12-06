@@ -45,6 +45,7 @@ final class ProposalWriter
                 abort_unless(hash_equals(self::version($existing),$data['expected_version']),409,'Proposal changed. Reopen the editor.');
             }
             $plot=Plot::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['plot_id']);
+            if($plot->sold || $plot->holdPlots()->exists())throw ValidationException::withMessages(['plot_id'=>'Select an available plot. Sold or held plots cannot be used for a proposal.']);
             $buyer=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['customer_id']);
             $rate=ProjectBookingRates::resolve($town->booking_sale_rates,(int)$plot->type,(string)$plot->unit);
             if($rate!==null){
