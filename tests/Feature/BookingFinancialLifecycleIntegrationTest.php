@@ -326,6 +326,118 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         });
     }
 
+    public function test_dealer_commission_payment_allocation_exact_credit_and_rollback():void
+    {
+        $booking=$this->prepare();$this->commissionSchema();
+        $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001',
+            'dicount_value'=>'0.00','agreement_details'=>['dealer_commission_policy'=>['threshold'=>'20.0000']]]);
+        DB::table('bookings')->insert(array_intersect_key($booking->getAttributes(),array_flip([
+            'id','project_id','customer_id','plot_id','total_price','booking_date','status','cancel_status','lifecycle_status',
+            'final_booking_number','dicount_value','agreement_details'])));
+        $source=$this->source('Bo','sale',500,0);
+        $this->journal('BOOKING-1',[[104,500,0],[103,0,500]],$source);
+        DB::table('dealers')->insert(['id'=>1,'project_id'=>1,'project_head_subhead_id'=>105]);
+        DB::table('booking_dealer_agreements')->insert(['id'=>1,'booking_id'=>1,'dealer_id'=>1,'agreed_amount'=>50]);
+        $eligibility=app(\App\Services\Booking\DealerCommissionEligibility::class);
+        $workflow=app(\App\Services\Finance\CommissionDraftWorkflow::class);
+        $lines=fn(string $amount)=>[
+            ['account_id'=>103,'debit'=>$amount,'credit'=>'0.00','description'=>'Commission expense'],
+            ['account_id'=>105,'debit'=>'0.00','credit'=>$amount,'description'=>'Dealer credit','booking_dealer_agreement_id'=>1],
+        ];
+        $reject=function(callable $action,string $message):void{
+            try{$action();self::fail('Expected rejection: '.$message);}
+            catch(\DomainException $e){self::assertSame($message,$e->getMessage());}
+        };
+        self::assertSame('0.00',$eligibility->estimate(1,1)['available']);
+        $reject(fn()=>$workflow->createDraft(1,'1','2026-12-01',$lines('0.01'),7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
+        self::assertSame(0,DB::table('commision_vouchers')->count());
+        $input=$this->movement('commission-receipt-1','50.00');
+        DB::transaction(fn()=>app(FinalBookingReceipt::class)->post($booking,$input,7));
+        $state=$eligibility->estimate(1,1);
+        self::assertSame('50.00',$state['paid']);self::assertSame('25.00',$state['available']);
+        $first=$workflow->createDraft(1,'1','2026-12-01',$lines('15.00'),7);
+        $second=$workflow->createDraft(1,'1','2026-12-01',$lines('10.00'),7);
+        $firstNumber=(int)DB::table('commision_vouchers')->where('id',$first)->value('voucher_number');
+        $secondNumber=(int)DB::table('commision_vouchers')->where('id',$second)->value('voucher_number');
+        self::assertGreaterThan($firstNumber,$secondNumber);
+        // A stale preview and even a correctly guessed central key cannot
+        // authorize a pending request or reactivate a rejected reservation.
+        $approval=DB::table('daily_voucher_approvals')->insertGetId([
+            'project_id'=>1,'source_table'=>'commision_vouchers','source_id'=>$second,
+            'voucher_type'=>'CV','status'=>'pending',
+        ]);
+        $reject(fn()=>$workflow->approveAndPost(1,$second,'commission_approval_'.$approval.'_'.$second,7),'CV_CENTRAL_APPROVAL_REQUIRED');
+        self::assertSame('draft',DB::table('commision_vouchers')->where('id',$second)->value('status'));
+        DB::table('daily_voucher_approvals')->where('id',$approval)->update(['status'=>'rejected']);
+        $reject(fn()=>$workflow->approveAndPost(1,$second,'commission_approval_'.$approval.'_'.$second,7),'CV_REJECTED_APPROVAL');
+        self::assertSame('draft',DB::table('commision_vouchers')->where('id',$second)->value('status'));
+        self::assertSame(0,DB::table('finance_posting_commission_sources')->count());
+        // Remove only this synthetic approval fixture before the existing
+        // cancellation/history scenario; production approval history is retained.
+        DB::table('daily_voucher_approvals')->where('id',$approval)->delete();
+        self::assertSame('25.00',$eligibility->estimate(1,1)['pending']);
+        $reject(fn()=>$workflow->createDraft(1,'3','2026-12-01',$lines('0.01'),7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
+        self::assertSame(0,DB::table('ledgers')->where('type','CV')->where('is_active',1)->count());
+        $summary=app(\App\Services\Booking\CommissionAgreementSummary::class);
+        $before=$summary->read(1,1);
+        self::assertSame('25.00',$before['evidence']['pending']);
+        self::assertSame(2,$before['total']);
+        self::assertSame(['Reserved (verified)','Reserved (verified)'],array_column($before['rows'],'state'));
+        $workflow->cancelDraft(1,$second);
+        self::assertSame('10.00',$eligibility->estimate(1,1)['available']);
+        $after=$summary->read(1,1);
+        self::assertSame('10.00',$after['evidence']['available']);
+        self::assertSame(['Archived','Reserved (verified)'],array_column($after['rows'],'state'));
+        $batch=$workflow->approveAndPost(1,$first,'combined-commission-approval-1',7);
+        self::assertSame($batch,$workflow->approveAndPost(1,$first,'combined-commission-approval-1',7));
+        $state=$eligibility->estimate(1,1);
+        self::assertSame('15.00',$state['approved']);self::assertSame('0.00',$state['pending']);
+        self::assertSame('10.00',$state['available']);
+        $posted=$summary->read(1,1);
+        self::assertSame(['Archived','Posted (verified)'],array_column($posted['rows'],'state'));
+        self::assertSame('15.00',$posted['evidence']['approved']);
+        try{$summary->read(2,1);self::fail('Foreign project agreement exposed');}
+        catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(404,$e->getStatusCode());}
+
+        (require database_path('migrations/2026_12_06_210000_create_dealer_commission_payment_allocations.php'))->up();
+        $service=app(\App\Services\Finance\DealerCommissionPaymentAllocation::class);
+        $detail=(int)DB::table('commision_voucher_details')->where('commision_voucher_id',$first)
+            ->where('account_id',105)->whereNull('deleted_at')->value('id');
+        $pay=function(string $amount,bool $wrong=false)use($service,$detail):int{
+            return DB::transaction(function()use($service,$detail,$amount,$wrong){
+                $id=DB::table('customer_ledger')->insertGetId([
+                    'project_id'=>1,'transaction_type'=>'DR','payment_type'=>1,'type_id'=>99,
+                    'date'=>'2026-12-01','amount_in'=>0,'amount_out'=>$amount,'is_active'=>1,'is_approve'=>1,
+                ]);
+                foreach([[103,$wrong?$amount:0,$wrong?0:$amount],[105,$wrong?0:$amount,$wrong?$amount:0]] as [$account,$dr,$cr]){
+                    DB::table('ledgers')->insert(['customer_ledger_id'=>$id,'type'=>'DR','type_id'=>99,
+                        'voucher_number'=>99,'project_head_subheads_id'=>$account,'amount_in'=>$dr,'amount_out'=>$cr,'is_active'=>1]);
+                }
+                $service->allocate(1,1,$detail,$id,'DR',$amount,7);
+                return $id;
+            });
+        };
+        self::assertSame('15.00',DB::transaction(fn()=>$service->available(1,1,$detail))['available']);
+        $id=$pay('7.25');
+        $record=DB::table($service::TABLE)->where('customer_ledger_id',$id)->first();
+        self::assertSame($detail,(int)$record->commision_voucher_detail_id);
+        self::assertSame(105,(int)DB::table('ledgers')->where('id',$record->dealer_ledger_id)->value('project_head_subheads_id'));
+        self::assertSame('7.75',DB::transaction(fn()=>$service->available(1,1,$detail))['available']);
+        $count=DB::table('customer_ledger')->count();
+        $reject(fn()=>$pay('7.76'),'Payment exceeds remaining approved commission credit.');
+        $reject(fn()=>$pay('1.00',true),'Commission payment ledger evidence does not match allocation.');
+        self::assertSame($count,DB::table('customer_ledger')->count());
+        self::assertSame(1,DB::table($service::TABLE)->count());
+        $reject(fn()=>DB::transaction(fn()=>$service->available(2,1,$detail)),'Select an approved, attributed dealer commission credit.');
+        $reject(fn()=>DB::transaction(fn()=>$service->available(1,999,$detail)),'Select an approved, attributed dealer commission credit.');
+        $reject(fn()=>$service::assertPaymentMutable(1,$id),'Allocated commission payment requires an allocation-aware correction or reversal.');
+        $reject(fn()=>$service::assertCommissionMutable(1,$first),'Commission has payment allocations; reconcile payments before correction or reversal.');
+        $pay('7.75');
+        self::assertSame('0.00',DB::transaction(fn()=>$service->available(1,1,$detail))['available']);
+        self::assertSame([], $service->options(1,1));
+        self::assertSame('15.00',$eligibility->estimate(1,1)['approved']);
+    }
+
     public function test_dealer_commission_combined_receipt_reservation_posting_correction_and_release():void
     {
         $booking=$this->prepare();$this->commissionSchema();
