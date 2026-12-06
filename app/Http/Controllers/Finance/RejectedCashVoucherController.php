@@ -89,10 +89,11 @@ final class RejectedCashVoucherController extends Controller
                 ->where('status','applied')->orderByDesc('id')
                 ->first(['id','original_name']);
         }
+        $commissionAllocations=$actor->can('finance cv view')?app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)->history($project,$source->id):[];
         return view('admin.finance.voucher.rejected_cash_revision',
             compact('source','approval','leg','accounts','accountTypes',
                 'currentAttachment','voucherDisplay','isBankRevision','revisionPolicyType',
-                'counterLeg','counterAccountId','bankCounterLabel'));
+                'counterLeg','counterAccountId','bankCounterLabel','commissionAllocations'));
     }
     public function store(int $customerLedger, Request $request)
     {
