@@ -144,11 +144,12 @@ final class CommissionApprovedVoucherEditor
                 $debit+=$dr;$credit+=$cr;
                 $desired[]=['detail_id'=>$id,'account_id'=>$account,
                     'debit'=>$this->money($dr),'credit'=>$this->money($cr),
-                    'description'=>(string)($row['description']??'')];
+                    'description'=>(string)($row['description']??'')]+app(\App\Services\Booking\DealerCommissionReservation::class)->linkFields($row);
             }
             if ($debit<1||$debit!==$credit) {
                 throw new \DomainException('Commission correction debit and credit must balance.');
             }
+            app(\App\Services\Booking\DealerCommissionReservation::class)->assertCapacity($projectId,$desired,$voucherId);
             $reference=array_key_exists('reference',$metadata)?$metadata['reference']:$header->reference;
             $description=array_key_exists('description',$metadata)?$metadata['description']:$header->description;
             $headerChanged=(string)$header->date!==$date
@@ -159,6 +160,7 @@ final class CommissionApprovedVoucherEditor
                 $id=$line['detail_id'];$prior=$id?$old->get($id):null;
                 $unchanged=$prior&&!$headerChanged
                     &&(int)$prior->account_id===$line['account_id']
+                    && (int)($prior->booking_dealer_agreement_id??0)===(int)($line['booking_dealer_agreement_id']??0)
                     &&$this->cents($prior->debit)===$this->cents($line['debit'])
                     &&$this->cents($prior->credit)===$this->cents($line['credit'])
                     &&(string)($prior->description??'')===$line['description'];
@@ -197,7 +199,7 @@ final class CommissionApprovedVoucherEditor
                         'debit'=>$line['debit'],'credit'=>$line['credit'],
                         'description'=>$line['description'],
                         'created_at'=>now(),'updated_at'=>now(),
-                    ]);
+                    ]+app(\App\Services\Booking\DealerCommissionReservation::class)->linkFields($line));
                     $ledger=Ledger::create([
                         'type'=>'CV','type_id'=>$voucherId,
                         'commision_voucher_detail_id'=>$detailId,
