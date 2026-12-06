@@ -32,7 +32,15 @@ final class BookingProposalController extends Controller
         $history=BookingProposal::where('project_id',$proposal->project_id)->where(fn($q)=>$q->where('id',$root)->orWhere('root_id',$root))->orderBy('revision')->get();
         $events=\Illuminate\Support\Facades\DB::table('booking_proposal_events')->where('project_id',$proposal->project_id)->whereIn('proposal_id',$history->pluck('id'))->orderBy('id')->get();
         $actions=(int)$history->last()->id===(int)$proposal->id?\App\Services\Booking\ProposalLifecycle::actions($proposal,$request->user()):[];
-        return response()->view('admin.booking.partials.proposal-detail',compact('proposal','history','events','actions'))
+        $plot=\App\Models\Plot::where('project_id',$proposal->project_id)->withExists('holdPlots')->find($proposal->plot_id);
+        $plotStatus=match(true){
+            !$plot=>'Unavailable',
+            !$plot->is_active=>'Inactive',
+            (bool)$plot->sold=>'Sold',
+            (bool)$plot->hold_plots_exists=>'Held',
+            default=>'Available',
+        };
+        return response()->view('admin.booking.partials.proposal-detail',compact('proposal','history','events','actions','plotStatus'))
             ->header('Cache-Control','private, no-store');
     }
     public function editor(Request $request,?int $id=null)
@@ -43,7 +51,7 @@ final class BookingProposalController extends Controller
         abort_if($proposal && ($proposal->status!=='draft'||$proposal->converted_booking_id),409);
         $town=Project::findOrFail($project);
         $buyers=\App\Models\Lead::where('project_id',$project)->where('is_active',1)->whereKey($proposal?->customer_id??0)->get(['id','first_name','last_name','phone_number','mobile_number']);
-        $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->whereKey($proposal?->plot_id??0)->withExists('holdPlots')->get();
+        $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->where('sold',0)->whereDoesntHave('holdPlots')->whereKey($proposal?->plot_id??0)->withExists('holdPlots')->get();
         $chargeRates=\App\Services\Booking\ProjectPropertyChargeRates::resolve($project,now()->toDateString());
         return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots','chargeRates'))->header('Cache-Control','private, no-store');
     }
@@ -61,13 +69,13 @@ final class BookingProposalController extends Controller
             return response()->json($rows->map(fn($b)=>['value'=>(string)$b->id,'text'=>trim($b->first_name.' '.$b->last_name).' — '.($b->mobile_number??$b->phone_number)]))->header('Cache-Control','private, no-store');
         }
         $town=Project::findOrFail($project);
-        $rows=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->withExists('holdPlots')
+        $rows=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->where('sold',0)->whereDoesntHave('holdPlots')
             ->when($q!=='',fn($b)=>$b->where('name','like','%'.$q.'%'))
-            ->orderBy('sold')->orderBy('hold_plots_exists')->orderBy('name')->limit(40)->get();
+            ->orderBy('name')->limit(40)->get();
         return response()->json($rows->map(fn($p)=>[
-            'value'=>(string)$p->id,'text'=>$p->name.' — '.((int)$p->type===1?'Residential':'Commercial').' ('.$p->size.')'.(($p->sold||$p->hold_plots_exists)?' — Unavailable':''),
+            'value'=>(string)$p->id,'text'=>$p->name.' — '.((int)$p->type===1?'Residential':'Commercial') .' ('.$p->size.')',
             'size'=>(string)$p->size,'unit'=>(string)$p->unit,'rate'=>\App\Services\Booking\ProjectBookingRates::resolve($town->booking_sale_rates,(int)$p->type,(string)$p->unit),
-            'unavailable'=>($p->sold||$p->hold_plots_exists)?'1':'0',
+            'unavailable'=>'0',
         ]))->header('Cache-Control','private, no-store');
     }
 
