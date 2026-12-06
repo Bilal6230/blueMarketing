@@ -65,6 +65,7 @@ final class DealerPaymentAccount
      */
     public static function assertMappedSelection(int $project,string $series,int $dealerId,int $party,int $counter,int $paymentType):void
     {
+        if(!in_array($series,['DR','CP','BOP'],true) && !$dealerId)return;
         self::assertSelection($project,$series,$dealerId,$party,$counter,$paymentType);
         self::assertOutgoing($project,$series,$party,$counter,$paymentType);
         if(!$dealerId)return;
