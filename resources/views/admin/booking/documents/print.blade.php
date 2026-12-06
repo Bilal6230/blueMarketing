@@ -26,23 +26,23 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:2mm;v
 <div class="meta">{{ strtoupper($payload['copy']) }} COPY | {{ $d['number'] }} | Print version {{ $revision }} | {{ ucfirst($d['status']) }}</div>
 <table><tbody>
 @foreach(['Document date'=>$d['date']??null,'Valid until'=>$d['valid_until']??null,'Buyer'=>$d['buyer']['buyer_name']??$d['buyer']['name']??null,'Father name'=>$d['buyer']['father_name']??null,'CNIC'=>$d['buyer']['cnic']??null,'Mobile'=>$d['buyer']['mobile']??null,'Phone'=>$d['buyer']['phone']??null,'Address'=>$d['buyer']['address']??null,'Email'=>$d['buyer']['email']??null,'Plot'=>$d['plot']['name']??null,'Size'=>$d['plot']['size']??null,'Inventory unit'=>$d['plot']['unit']??null] as $label=>$value)
-<tr><td style="width:32%">@if($full){{ $label }}@endif</td><td>{{ $value??'—' }}</td></tr>
+<tr><td style="width:32%">{{ $full ? $label : '' }}</td><td>{{ $value??'—' }}</td></tr>
 @endforeach
 </tbody></table>
 @if(!empty($d['legacy_buyer_missing']))
 <p>Historical buyer snapshot unavailable. Verify original signed record.</p>
 @endif
-<h2>@if($full)Pricing (PKR)@endif</h2>
+<h2>{{ $full ? 'Pricing (PKR)' : '' }}</h2>
 <table><tbody>
 @foreach(['Rate'=>$d['pricing']['plot_rate']??null,'Park-facing'=>$d['pricing']['park_charge']??0,'Corner'=>$d['pricing']['corner_charge']??0,'Other charges'=>$d['other_charges'],'Discount'=>$d['pricing']['discount']??0,'Total sale value'=>$d['total']] as $label=>$value)
-<tr><td>@if($full){{ $label }}@endif</td><td class="money">{{ $value===null?'—':number_format((float)$value,2) }}</td></tr>
+<tr><td>{{ $full ? $label : '' }}</td><td class="money">{{ $value===null?'—':number_format((float)$value,2) }}</td></tr>
 @endforeach
 </tbody></table>
 @if($kind!=='proposal')
-<h2>@if($full)Agreement and witnesses@endif</h2>
+<h2>{{ $full ? 'Agreement and witnesses' : '' }}</h2>
 <table><tbody>
 @foreach(['Reference'=>'reference','Token date'=>'token_date','Declaration recorded'=>'declaration','Representative'=>'representative_name','Representative CNIC'=>'representative_cnic','Witness 1'=>'witness1_name','Witness 1 CNIC'=>'witness1_cnic','Witness 2'=>'witness2_name','Witness 2 CNIC'=>'witness2_cnic'] as $label=>$key)
-<tr><td>@if($full){{ $label }}@endif</td><td>{{ $key==='declaration'?(isset($d['agreement'][$key])?($d['agreement'][$key]?'Yes':'No'):'—'):($d['agreement'][$key]??'—') }}</td></tr>
+<tr><td>{{ $full ? $label : '' }}</td><td>{{ $key==='declaration'?(isset($d['agreement'][$key])?($d['agreement'][$key]?'Yes':'No'):'—'):($d['agreement'][$key]??'—') }}</td></tr>
 @endforeach
 </tbody></table>
 @endif
