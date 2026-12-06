@@ -31,7 +31,9 @@ final class DealerCommissionAttribution
             $id=(int)$row->id;$voucher=(int)$row->commision_voucher_id;
             $claims=DB::table('finance_posting_commission_sources')->where('commision_voucher_id',$voucher)->pluck('posting_batch_id');
             $active=DB::table('ledgers')->where('commision_voucher_detail_id',$id)->where('is_active',1)->exists();
-            if($row->voucher_deleted!==null||$row->voucher_status==='rejected'){
+            $central=DB::table('daily_voucher_approvals')->where('source_table','commision_vouchers')->where('source_id',$voucher)->first();
+            if($central&&((int)$central->project_id!==$project||$central->voucher_type!=='CV'))throw new DomainException('CV_APPROVAL_SCOPE_MISMATCH');
+            if($row->voucher_deleted!==null||$row->voucher_status==='rejected'||($central&&$central->status==='rejected'&&$row->voucher_status==='draft')){
                 if($active||$claims->isNotEmpty())throw new DomainException('CV_INACTIVE_SOURCE_RECONCILIATION_REQUIRED');
                 $result['excluded_detail_ids'][]=$id;continue;
             }
