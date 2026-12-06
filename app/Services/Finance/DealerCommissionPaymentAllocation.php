@@ -130,6 +130,16 @@ final class DealerCommissionPaymentAllocation
         if($evidence['series']!==$series)throw new \DomainException('Commission payment approval series mismatch.');
     }
 
+    /** Rejection must not silently deactivate an already posted commission payment. */
+    public function assertPendingRejection(int $project,int $source):void
+    {
+        if(!Schema::hasTable(self::TABLE)||!DB::table(self::TABLE)->where('customer_ledger_id',$source)->exists())return;
+        $payment=DB::table('customer_ledger')->where('project_id',$project)->where('id',$source)->lockForUpdate()->first();
+        if(!$payment||(int)$payment->is_active!==0
+            ||DB::table('ledgers')->where('customer_ledger_id',$source)->where('is_active',1)->exists())
+            throw new \DomainException('Commission payment rejection requires inactive posting evidence.');
+    }
+
     /** Administrative void follows existing bank voucher semantics, preserving original rows. */
     public function voidCash(int $project,int $source,int $actor,string $reason):int
     {
@@ -140,6 +150,9 @@ final class DealerCommissionPaymentAllocation
             DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             app(VoucherReversalPolicy::class)->assertEnabled($project,'DR');
             $this->assertReleaseAvailable($project,$source);
+            if(Schema::hasTable('finance_posting_cash_sources')&&DB::table('finance_posting_cash_sources')
+                ->where('customer_ledger_id',$source)->exists())
+                throw new \DomainException('Typed commission payment requires its own offsetting posting lifecycle.');
             $evidence=$this->correctionEvidence($project,$source);
             $first=$evidence['commission_allocations'][0];
             if($this->paymentStatus($project,$source,$first['ledger_id'],$first['series'])!=='posted')
