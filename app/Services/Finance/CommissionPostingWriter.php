@@ -111,6 +111,23 @@ final class CommissionPostingWriter
             $existing = DB::table('finance_posting_batches')
                 ->where('project_id', $projectId)->where('request_key', $key)
                 ->lockForUpdate()->first();
+            // Source identity, not a caller's retry key, determines whether
+            // this voucher has already posted. The project lock serializes
+            // both the first posting and competing requests.
+            $sourceBatches=DB::table('finance_posting_commission_sources as source')
+                ->join('finance_posting_batches as batch','batch.id','=','source.posting_batch_id')
+                ->where('source.commision_voucher_id',$commissionVoucherId)
+                ->lockForUpdate()->get(['batch.id','batch.project_id','batch.reversal_of_batch_id','batch.posted_at']);
+            if($sourceBatches->count()>1)throw new \DomainException('CV_POSTING_SOURCE_CONFLICT');
+            if($sourceBatches->isNotEmpty()){
+                $prior=$sourceBatches->first();
+                if((int)$prior->project_id!==$projectId || $prior->reversal_of_batch_id!==null || $prior->posted_at===null)
+                    throw new \DomainException('CV_POSTING_SOURCE_CONFLICT');
+                if(DB::table('finance_posting_batches')->where('reversal_of_batch_id',$prior->id)->exists())
+                    throw new \DomainException('CV_POSTING_ALREADY_REVERSED');
+                if(!$existing || (int)$existing->id!==(int)$prior->id)
+                    throw new \DomainException('CV_POSTING_ALREADY_EXISTS');
+            }
             if ($existing) {
                 $claim = DB::table('finance_posting_source_claims')
                     ->where('posting_batch_id', $existing->id)
