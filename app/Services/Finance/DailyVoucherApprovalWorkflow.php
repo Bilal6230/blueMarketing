@@ -388,6 +388,12 @@ final class DailyVoucherApprovalWorkflow
                 }
                 if($count===2){
                     BalancedStandardVoucherIntegrity::assert($series,$source,$standardLegs);
+                    if(in_array($series,['DR','CP'],true)){
+                        $ordered=$standardLegs->sortBy('id')->values();
+                        DealerPaymentAccount::assertOutgoing((int)$approval->project_id,$series,
+                            (int)$ordered[0]->project_head_subheads_id,
+                            (int)$ordered[1]->project_head_subheads_id,(int)$source->payment_type);
+                    }
                 }elseif($series==='CR' || $series==='DR'){
                     BankVoucherLegIntegrity::assert($series,$source,$standardLegs->first(),
                         max((float)$source->amount_in,(float)$source->amount_out));
