@@ -247,6 +247,7 @@ final class DailyVoucherDirectoryController extends Controller
                     ->orderByDesc('id')->get(['id','customer_ledger_id','original_name'])
                     ->unique('customer_ledger_id')->keyBy('customer_ledger_id');
             }
+            $commissionPayments=Schema::hasTable('dealer_commission_payment_allocations')?DB::table('dealer_commission_payment_allocations')->where('project_id',$projectId)->whereIn('customer_ledger_id',$sources->pluck('id'))->pluck('customer_ledger_id')->flip():collect();
             $bankAllocations=collect();
             if(Schema::hasTable('finance_bank_voucher_allocations') && $sources->isNotEmpty()){
                 $bankAllocations=DB::table('finance_bank_voucher_allocations')
@@ -376,7 +377,7 @@ final class DailyVoucherDirectoryController extends Controller
                         'Pending Edit' => $pending ? 'Proposed fields shown; original ledger posting unchanged until decision' : null,
                         'Original Amount' => $pending ? max((float)$source->amount_in,(float)$source->amount_out) : null,
                     ], fn ($value) => $value !== null && $value !== ''),
-                    'release_url' => !$bankRelease
+                    'release_url' => !$commissionPayments->has($source->id) && !$bankRelease
                         && $bankAllocations->has($source->id)
                         && in_array($displayType,['CR','DR','BOR','BOP'],true)
                         && in_array((int)$source->payment_type,[2,3],true)
@@ -391,19 +392,19 @@ final class DailyVoucherDirectoryController extends Controller
                         && \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                         ? route('finance.daily-vouchers.bank-allocation.release',
                             ['customerLedger'=>$source->id]) : null,
-                    'revise_url' => !$bankRelease && ($sourceApprovals[$source->id]['status'] ?? '') === 'rejected'
+                    'revise_url' => !$commissionPayments->has($source->id) && !$bankRelease && ($sourceApprovals[$source->id]['status'] ?? '') === 'rejected'
                         && in_array((int)$source->payment_type,[1,2,3],true)
                         && in_array((string)$source->transaction_type,['CR','DR','CP','CCR','CDR'],true)
                         && $canEdit
                         && (\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                             || (int)auth()->user()->project_id===$projectId)
                         ? route('finance.daily-vouchers.revise.edit',['customerLedger'=>$source->id]) : null,
-                    'reverse_url' => $typedPosting && !$typedPosting->reversal_id
+                    'reverse_url' => !$commissionPayments->has($source->id) && $typedPosting && !$typedPosting->reversal_id
                         && in_array((int) ($source->payment_type ?? 1), [0,1], true)
                         && !$pendingEdits->has($source->id)
                         && $canReverse
                         ? route('finance.daily-vouchers.sources.reverse', ['customerLedger' => $source->id]) : null,
-                    'delete_url' => !$bankAllocations->has($source->id)
+                    'delete_url' => !$commissionPayments->has($source->id) && !$bankAllocations->has($source->id)
                         && $ledgerId && $canDelete
                         && in_array((string) $source->transaction_type, ['CR', 'DR', 'CP','CCR','CDR'], true)
                         && (empty($sourceApprovals[$source->id]) ||
@@ -417,7 +418,7 @@ final class DailyVoucherDirectoryController extends Controller
                     'edit_url' => $ledgerId && $canEdit
                         && in_array((string)$source->transaction_type,['CR','DR','CP','CCR','CDR'],true)
                         && (int)$source->is_active===1
-                        && (int)$source->payment_type===1
+                        && ((int)$source->payment_type===1 || ($displayType==='BOP' && $commissionPayments->has($source->id)))
                         && in_array((string)($sourceApprovals[$source->id]['status']??'posted'),['posted','approved'],true)
                         ? route('finance.daily-vouchers.revise.edit',['customerLedger'=>$source->id]) : null,
                     'url' => $ledgerId
