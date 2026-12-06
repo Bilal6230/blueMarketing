@@ -119,7 +119,12 @@ final class BookingDocumentController extends Controller
 
     public static function version(array $data):string
     {
-        return hash('sha256',json_encode($data,JSON_THROW_ON_ERROR));
+        $normalize=function(array $value)use(&$normalize):array{
+            if(!array_is_list($value))ksort($value);
+            foreach($value as &$item)if(is_array($item))$item=$normalize($item);
+            return $value;
+        };
+        return hash('sha256',json_encode($normalize($data),JSON_THROW_ON_ERROR));
     }
 
     public function show(Request $request,int $snapshot)
