@@ -150,6 +150,18 @@ body{overflow:auto!important}
 
 <form id="cash-revision-form" action="{{ route('finance.daily-vouchers.revise.store',$source->id) }}" method="post" enctype="multipart/form-data">
 @csrf
+@if(!empty($commissionAllocations))
+<div class="alert alert-info">
+    <strong>Dealer Payment — {{ $commissionAllocations[0]['dealer_name'] }}</strong>
+    <table class="table table-sm table-bordered mb-1">
+        <thead><tr><th>Approved Commission Voucher</th><th>Allocated amount</th></tr></thead>
+        <tbody>@foreach($commissionAllocations as $allocation)
+        <tr><td>CV-{{ $allocation['voucher_number'] }} (detail #{{ $allocation['commision_voucher_detail_id'] }})</td><td>{{ number_format($allocation['amount'],2) }}</td></tr>
+        @endforeach</tbody>
+    </table>
+    <small>Allocation evidence is protected. Financial corrections require the allocation-aware lifecycle.</small>
+</div>
+@endif
 <div class="fields">
 <div class="form-group"><label>Voucher No</label><input class="form-control" value="{{ $voucherDisplay }}" readonly></div>
 <div class="form-group"><label for="cr-revise-date">Date *</label><input id="cr-revise-date" name="date" class="form-control" type="date" value="{{ substr((string)$source->date,0,10) }}" required></div>
