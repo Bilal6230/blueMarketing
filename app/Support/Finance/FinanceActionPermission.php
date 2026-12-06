@@ -152,6 +152,7 @@ final class FinanceActionPermission
             'sales.voucher.store'=>['sv','create'],
             'commision.voucher.index'=>['cv','view'],
             'commision.voucher.agreement'=>['cv','view'],
+            'commision.voucher.document'=>['cv','view'],
             'commision.voucher.create'=>['cv','create'],
             'commision.voucher.store'=>['cv','create'],
             'commision.voucher.edit'=>['cv','edit'],
