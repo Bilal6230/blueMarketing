@@ -26,6 +26,8 @@ final class SameSourceCashVoucherEdit
                 ->lockForUpdate()->first();
             if (!$source) throw new \DomainException('Voucher not found.');
             \App\Services\Booking\DraftAdvanceProtection::source($projectId,$sourceId);
+            if(DealerCommissionPaymentAllocation::snapshot($projectId,$sourceId))
+                return $this->submitAllocatedMetadata($projectId,$sourceId,$userId,$data);
             $isBank=(int)$source->payment_type!==1;
             if ($isBank && !in_array((int)$source->payment_type,[2,3],true)) {
                 throw new \DomainException('Unsupported instrument payment method.');
@@ -283,6 +285,68 @@ final class SameSourceCashVoucherEdit
         },3);
     }
 
+    private function submitAllocatedMetadata(int $project,int $source,int $actor,array $data):array
+    {
+        app(VoucherApprovalMutationGuard::class)->assertNoPendingCorrection($project,$source,true);
+        $service=app(DealerCommissionPaymentAllocation::class);
+        $before=$service->correctionEvidence($project,$source);
+        $approval=DailyVoucherApproval::query()->where('project_id',$project)
+            ->where('source_table','customer_ledger')->where('source_id',$source)->lockForUpdate()->first();
+        if($approval&&(!in_array($approval->status,['approved','posted'],true)||$approval->voucher_type!==$before['series']))
+            throw new \DomainException('Allocated payment has an unresolved approval or incompatible status.');
+        if(DB::table('daily_voucher_edit_snapshots')->where('project_id',$project)->where('source_id',$source)->where('status','pending')->exists())
+            throw new \DomainException('Resolve the pending payment correction first.');
+        $next=$before;
+        $next['date']=$data['date'];
+        $next['amount_out']=number_format((float)$data['amount'],2,'.','');
+        $next['account_id']=(int)$data['account_id'];
+        $next['counter_account_id']=(int)($data['counter_account_id']??$before['counter_account_id']);
+        $next['description']=(string)$data['description'];
+        DealerCommissionPaymentAllocation::assertMetadataCorrection($before,$next);
+        $reason=trim((string)$data['revision_reason']);
+        if(mb_strlen($reason)<3)throw new \DomainException('Reason for Edit is required.');
+        $attachment=$data['attachment_metadata']??null;
+        if($attachment&&(!Schema::hasTable('cash_voucher_attachments')
+            ||!Schema::hasColumn('cash_voucher_attachments','edit_snapshot_id')
+            ||!Schema::hasColumn('cash_voucher_attachments','status')))
+            throw new \DomainException('Voucher attachment staging is not ready.');
+        $workflow=app(DailyVoucherApprovalWorkflow::class);
+        $policy=$workflow->policy($project,$before['series']);
+        $previous=$approval?->status??'posted';$previousDecidedBy=$approval?->decided_by;
+        if($policy){
+            $approver=\App\Models\User::find($policy->approver_user_id);
+            $user=\App\Models\User::find($actor);
+            if(!VoucherApproverAccess::eligibleForAssignment($approver,$project)
+                ||((int)$policy->approver_user_id===$actor&&!VoucherApproverAccess::isSuperAdmin($user)))
+                throw new \DomainException('Valid independent approver required.');
+            if($approval){
+                $approval->forceFill(['status'=>'pending','submitted_by'=>$actor,'assigned_approver_id'=>$policy->approver_user_id,
+                    'decided_by'=>null,'decided_at'=>null,'rejection_reason'=>null])->save();
+            }else{
+                if(!$workflow->submitIfRequired($project,$before['series'],'customer_ledger',$source,$actor))
+                    throw new \DomainException('Approval submission failed.');
+                $approval=DailyVoucherApproval::query()->where('project_id',$project)
+                    ->where('source_table','customer_ledger')->where('source_id',$source)->firstOrFail();
+            }
+        }else $service->applyMetadataCorrection($project,$source,$before,$next);
+        $snapshotId=DB::table('daily_voucher_edit_snapshots')->insertGetId([
+            'project_id'=>$project,'source_id'=>$source,'approval_id'=>$approval?->id,
+            'status'=>$policy?'pending':'applied','before_snapshot'=>json_encode($before,JSON_THROW_ON_ERROR),
+            'proposed_snapshot'=>json_encode($next,JSON_THROW_ON_ERROR),'reason'=>$reason,'submitted_by'=>$actor,
+            'decided_by'=>$policy?null:$actor,'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        if($attachment)$this->recordAttachment($project,$source,$actor,$snapshotId,$attachment,$policy?'pending':'applied');
+        if($approval)DB::table('daily_voucher_approval_events')->insert([
+            'approval_id'=>$approval->id,'event'=>$policy?'same_source_edit':'same_source_direct',
+            'actor_id'=>$actor,'remarks'=>json_encode(['edit_snapshot_id'=>$snapshotId,
+                'previous_status'=>$previous,'previous_decided_by'=>$previousDecidedBy,'revision_reason'=>$reason],JSON_THROW_ON_ERROR),
+            'created_at'=>now(),
+        ]);
+        return ['pending'=>(bool)$policy,'source_id'=>$source,
+            'voucher_number'=>app(ProjectVoucherDisplayIdentity::class)->lookup($project,'customer_ledger',$source)
+                ?: $before['series'].'-'.$before['type_id']];
+    }
+
     public function decide(DailyVoucherApproval $approval,int $actorId,string $decision): bool
     {
         $snapshot=DB::table('daily_voucher_edit_snapshots')
@@ -292,6 +356,17 @@ final class SameSourceCashVoucherEdit
         if (!$snapshot) return false;
         $before=json_decode((string)$snapshot->before_snapshot,true,512,JSON_THROW_ON_ERROR);
         $proposed=json_decode((string)$snapshot->proposed_snapshot,true,512,JSON_THROW_ON_ERROR);
+        if(!empty($before['commission_metadata_only'])){
+            if($decision==='approved')app(DealerCommissionPaymentAllocation::class)
+                ->applyMetadataCorrection((int)$approval->project_id,(int)$approval->source_id,$before,$proposed);
+            if(Schema::hasTable('cash_voucher_attachments')&&Schema::hasColumn('cash_voucher_attachments','edit_snapshot_id'))
+                DB::table('cash_voucher_attachments')->where('project_id',$approval->project_id)
+                    ->where('customer_ledger_id',$approval->source_id)->where('edit_snapshot_id',$snapshot->id)->where('status','pending')
+                    ->update(['status'=>$decision==='approved'?'applied':'rejected','updated_at'=>now()]);
+            DB::table('daily_voucher_edit_snapshots')->where('id',$snapshot->id)->update([
+                'status'=>$decision==='approved'?'applied':'rejected','decided_by'=>$actorId,'updated_at'=>now()]);
+            return true;
+        }
         $source=DB::table('customer_ledger')->where('project_id',$approval->project_id)
             ->where('id',$approval->source_id)->lockForUpdate()->first();
         $leg=DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
