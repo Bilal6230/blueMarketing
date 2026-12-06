@@ -497,6 +497,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('approvals/finance/{pending}/approve', 'approveFinancePending')->name('approvals.finance.approve');
         Route::post('approvals/finance/{pending}/reject', 'rejectFinancePending')->name('approvals.finance.reject');
         Route::get('finance/voucher/in', 'cash_in')->name('finance.voucher.in');
+        Route::get('finance/voucher/dealer-commission-options', 'dealerCommissionOptions')->name('finance.voucher.dealer-commission-options');
         Route::get('finance/voucher/out', 'cash_out')->name('finance.voucher.out');
         Route::get('finance/voucher/in/{method}', 'cash_in')->where('method', 'cash|online|cheque')->name('finance.voucher.in.method');
         Route::get('finance/voucher/out/{method}', 'cash_out')->where('method', 'cash|online|cheque')->name('finance.voucher.out.method');
