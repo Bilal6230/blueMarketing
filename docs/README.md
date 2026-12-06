@@ -2966,3 +2966,17 @@ Owner approved centered modal visual appearance at f9ac1723; full M03 save/valid
 
 ### P05-M03 editor follow-up — dropdown anchor and Save validation
 Owner screenshot showed Tom Select menu detached at viewport bottom and Save apparently inactive. Removed modal-level dropdown parent, scoped menu to relative field wrapper, fixed control height and initialized pickers on visible tabs only. Explicit submit validation checks all named controls, reveals invalid tab and displays error instead of relying on native hidden-tab focus. Server validation unchanged. Browser retest required: select and reopen customer/plot dropdowns, switch tabs, submit missing rate to reveal Pricing, submit unreconciled schedule to show server error, then save valid proposal and verify AJAX refresh. No migration or posting changes.
+
+
+### P05-M05 — accepted proposal conversion
+Added transactional ProposalConversion, scoped HTTP endpoint and detail modal action. Requires enabled booking lifecycle plus read/create booking and read/convert proposal permissions. Locks project, latest proposal family and plot; rejects stale, expired, nonaccepted, previously converted, foreign, held/sold or changed inventory. Copies accepted rate/discount/other charges and reconciled payment plan, preserves recorded buyer name/contact, stores bidirectional proposal/booking references using existing fields, invokes existing DraftLifecycle reserve and writes conversion event. No sale posting, receipt, dealer agreement or CRM mutation. Missing buyer snapshot fields remain null; park/corner charge parity still pending and nonzero such charges rejected rather than silently discarded. Current converter must authorize schedule exceptions. No migration, no release flag change. Added BookingProposalConversionTest (four HTTP methods); local runtime and real concurrent MySQL/browser tests pending. M03 persistence and M04 verification not confirmed by owner logs.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M05-01 | In disposable staging with booking lifecycle enabled, grant read/create booking and read/convert proposal; open valid accepted proposal | Convert to Draft Booking action visible | Pending |
+| P05-M05-02 | Convert with reason; open Draft Bookings and Hold Plots | One linked draft, one booking-owned hold, proposal Converted, plot not sold | Pending |
+| P05-M05-03 | Compare accepted snapshot, draft rate/discount/charges and schedule | Same financial terms and dates; no receipt for planned advance | Pending |
+| P05-M05-04 | Repeat conversion from stale second session; attempt another proposal for same held plot | Conflict; no duplicate draft, hold or conversion event | Pending |
+| P05-M05-05 | Try expired, rejected, foreign or changed inventory proposal | Conversion denied; original status and balances preserved | Pending |
+| P05-M05-06 | Disable lifecycle or remove required permission | Action hidden and direct requests denied | Pending |
+| P05-M05-07 | Inspect audit and source proposal reference; submit converted draft through normal approval workflow | Source preserved; sale posting only through existing approval, no duplicate | Pending |
