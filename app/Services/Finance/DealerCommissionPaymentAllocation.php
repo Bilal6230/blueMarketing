@@ -125,6 +125,27 @@ final class DealerCommissionPaymentAllocation
             ->map(fn($r)=>(array)$r)->all();
     }
 
+    /** Metadata-only correction preserves all financial and allocation identities. */
+    public static function snapshot(int $project,int $source):array
+    {
+        if(!Schema::hasTable(self::TABLE))return [];
+        return DB::table(self::TABLE)->where('project_id',$project)
+            ->where('customer_ledger_id',$source)->orderBy('id')->lockForUpdate()->get()
+            ->map(fn($r)=>['id'=>(int)$r->id,'detail_id'=>(int)$r->commision_voucher_detail_id,
+                'dealer_id'=>(int)$r->dealer_id,'ledger_id'=>(int)$r->dealer_ledger_id,
+                'amount'=>bcadd((string)$r->amount,'0',2),'series'=>(string)$r->series])->all();
+    }
+
+    public static function assertMetadataCorrection(array $before,array $next):void
+    {
+        foreach(['date','amount_in','amount_out','account_id','counter_account_id','customer_id','plot_id'] as $key){
+            $old=$before[$key]??null;$new=$next[$key]??null;
+            $same=in_array($key,['amount_in','amount_out'],true)
+                ? bccomp((string)$old,(string)$new,2)===0 : (string)$old===(string)$new;
+            if(!$same)throw new \DomainException('Allocated payment financial fields are protected; use allocation-aware reversal and replacement.');
+        }
+    }
+
     public static function assertPaymentMutable(int $project,int $source):void
     {
         if(Schema::hasTable(self::TABLE)&&DB::table(self::TABLE)->where('project_id',$project)->where('customer_ledger_id',$source)->exists())
