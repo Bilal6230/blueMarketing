@@ -23,7 +23,7 @@
 <h3>Historical print versions</h3>
 <table><thead><tr><th>Revision</th><th>Created</th><th>Action</th></tr></thead><tbody>
 @forelse($history as $row)
-<tr><td>{{ $row->revision }}</td><td>{{ $row->created_at }}</td><td><a href="{{ route('booking.documents.show',$row->id) }}">Reprint snapshot</a></td></tr>
+<tr><td>{{ $row->revision }}</td><td>{{ $row->created_at }}</td><td><a href="{{ route('booking.documents.show',[$kind,$row->id]) }}">Reprint snapshot</a></td></tr>
 @empty
 <tr><td colspan="3">No saved print versions.</td></tr>
 @endforelse
