@@ -747,6 +747,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('booking/proposals/{id}/edit', 'editor')->whereNumber('id')->middleware('permission:update booking proposal')->name('booking.proposals.edit');
         Route::post('booking/proposals', 'store')->middleware('permission:create booking proposal')->name('booking.proposals.store');
         Route::put('booking/proposals/{id}', 'update')->whereNumber('id')->middleware('permission:update booking proposal')->name('booking.proposals.update');
+        Route::get('booking/proposals/options','options')->name('booking.proposals.options');
         Route::post('booking/proposals/{id}/convert','convert')->whereNumber('id')->middleware('permission:convert booking proposal')->name('booking.proposals.convert');
         Route::post('booking/proposals/{id}/transition', 'transition')->whereNumber('id')->name('booking.proposals.transition');
         Route::get('booking/proposals/{id}', 'show')->whereNumber('id')->name('booking.proposals.show');
