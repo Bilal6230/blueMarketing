@@ -66,7 +66,7 @@
 
 @section('modal')
     <div class="modal fade fvc-modern-modal fvc-modal-blue" id="cvEditorModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width:95vw">
+        <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width:min(1180px,96vw);width:96vw">
             <div class="modal-content">
                 <div class="modal-header"><h5 class="modal-title">Commission Voucher</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
                 <div class="modal-body p-0"><iframe id="cvEditorFrame" title="Commission voucher editor" style="width:100%;height:76vh;border:0" src="about:blank"></iframe></div>
