@@ -741,6 +741,13 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     });
 
+    Route::controller(App\Http\Controllers\DealerAgreementRevisionController::class)->middleware('permission:read dealer agreement revision')->group(function () {
+        Route::get('booking/dealer-agreement-revisions','index')->name('booking.dealer-revisions.index');
+        Route::get('booking/dealer-agreement-revisions/{id}','show')->whereNumber('id')->name('booking.dealer-revisions.show');
+        Route::post('booking/dealer-agreement-revisions/{id}','store')->whereNumber('id')->middleware('permission:request dealer agreement revision')->name('booking.dealer-revisions.store');
+        Route::post('booking/dealer-agreement-revisions/{id}/{revision}/decision','decide')->whereNumber(['id','revision'])->middleware('permission:approve dealer agreement revision')->name('booking.dealer-revisions.decide');
+        Route::get('booking/dealer-agreement-revisions/{id}/{revision}/attachment','attachment')->whereNumber(['id','revision'])->name('booking.dealer-revisions.attachment');
+    });
     Route::controller(App\Http\Controllers\DealerCommissionPolicyController::class)->middleware('permission:read dealer commission policy')->group(function () {
         Route::get('booking/commission-policy','index')->name('booking.commission-policy.index');
         Route::put('booking/commission-policy','update')->middleware('permission:update dealer commission policy')->name('booking.commission-policy.update');
