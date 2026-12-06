@@ -1,36 +1,60 @@
 <?php
 namespace App\Services\Booking;
-
+use App\Models\Booking;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use DomainException;
 
 final class DealerCommissionPolicy
 {
     public static function threshold(mixed $value):string
     {
-        $s=(string)$value;
-        if(!preg_match('/^\d{1,3}(?:\.\d{1,4})?$/D',$s)||bccomp($s,'0',4)<=0||bccomp($s,'100',4)>0)
-            throw new DomainException('INVALID_ELIGIBILITY_POLICY');
-        return bcadd($s,'0',4);
+        $value=(string)$value;
+        if(!preg_match('/^\d{1,3}(?:\.\d{1,4})?$/D',$value)||bccomp($value,'0',4)<=0||bccomp($value,'100',4)>0)
+            throw new DomainException('INVALID_COMMISSION_THRESHOLD');
+        return bcadd($value,'0',4);
     }
-
-    public function save(int $project,string $threshold,int $actor):void
+    public static function version(array $state):string
+    {
+        return hash('sha256',json_encode($state,JSON_THROW_ON_ERROR));
+    }
+    public function read(int $project):array
+    {
+        $raw=DB::table('projects')->where('id',$project)->value('dealer_commission_policy');
+        return $raw===null?['current'=>null,'history'=>[]]:json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+    }
+    public function change(int $project,string $threshold,string $reason,int $actor,string $version):array
     {
         $threshold=self::threshold($threshold);
-        DB::transaction(function()use($project,$threshold,$actor){
-            $row=DB::table('projects')->where('id',$project)->where('is_active',1)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
-            $policy=json_decode($row->dealer_commission_policy??'null',true)??[];
-            if(($policy['threshold']??null)===$threshold)return;
-            $history=$policy['history']??[];
-            $history[]=['threshold'=>$threshold,'actor_id'=>$actor,'at'=>now()->toDateTimeString()];
-            DB::table('projects')->where('id',$project)->update(['dealer_commission_policy'=>json_encode(['threshold'=>$threshold,'history'=>$history],JSON_THROW_ON_ERROR)]);
+        $reason=trim($reason);
+        abort_if($reason===''||mb_strlen($reason)>1000,422,'A valid change reason is required.');
+        return DB::transaction(function()use($project,$threshold,$reason,$actor,$version){
+            abort_unless(DB::table('projects')->where('id',$project)->where('is_active',1)->lockForUpdate()->first(),404);
+            $state=$this->read($project);
+            abort_unless(hash_equals(self::version($state),$version),409,'Policy changed. Reload before saving.');
+            if(($state['current']['threshold']??null)===$threshold)return $state;
+            $next=['revision'=>($state['current']['revision']??0)+1,'threshold'=>$threshold,'reason'=>$reason,'actor_id'=>$actor,'changed_at'=>now()->toDateTimeString()];
+            $state['current']=$next;
+            $state['history'][]=$next;
+            DB::table('projects')->where('id',$project)->update(['dealer_commission_policy'=>json_encode($state,JSON_THROW_ON_ERROR)]);
+            return $state;
         },3);
     }
-
-    public function snapshot(object $project):?array
+    public function freezeAtApproval(Booking $booking):void
     {
-        $policy=json_decode($project->dealer_commission_policy??'null',true);
-        if(!isset($policy['threshold']))return null;
-        return ['threshold'=>self::threshold($policy['threshold']),'captured_at'=>now()->toDateTimeString()];
+        if(DB::transactionLevel()<1)throw new \LogicException('Policy snapshot requires booking transaction.');
+        if(!Schema::hasColumn('projects','dealer_commission_policy'))return;
+        $details=$booking->agreement_details??[];
+        if(array_key_exists('dealer_commission_policy',$details))return;
+        $state=$this->read((int)$booking->project_id);
+        $current=$state['current'];
+        $details['dealer_commission_policy']=['revision'=>$current['revision']??null,'threshold'=>$current['threshold']??null,'frozen_at'=>now()->toDateTimeString()];
+        $booking->agreement_details=$details;
+    }
+    public function frozenThreshold(Booking $booking):string
+    {
+        $value=$booking->agreement_details['dealer_commission_policy']['threshold']??null;
+        if($value===null)throw new DomainException('BOOKING_COMMISSION_POLICY_REQUIRED');
+        return self::threshold((string)$value);
     }
 }
