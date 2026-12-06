@@ -428,8 +428,8 @@ final class DailyVoucherDirectoryController extends Controller
                         'description' => $balancedBank
                             ? \App\Services\Finance\VerifiedBankVoucherNarration::compact((string)($source->description ?? $line->detail ?? ''))
                             : (string) ($line->detail ?? ''),
-                        'debit' => (float) ($line->amount_out ?? 0),
-                        'credit' => (float) ($line->amount_in ?? 0),
+                        'debit' => (float) ($line->amount_in ?? 0),
+                        'credit' => (float) ($line->amount_out ?? 0),
                     ])->all(),
                 ]);
             }
