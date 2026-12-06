@@ -305,19 +305,25 @@ final class CommissionDraftWorkflow
                 $central=Schema::hasTable('daily_voucher_approvals') ? DB::table('daily_voucher_approvals')
                     ->where('project_id',$projectId)->where('voucher_type','CV')
                     ->where('source_table','commision_vouchers')->where('source_id',$sourceId)->lockForUpdate()->first() : null;
-                if($central && ($central->status!=='pending'
+                if($central && $central->status==='rejected')
+                    throw new \DomainException('CV_REJECTED_APPROVAL');
+                if($central && ($central->status!=='approved'
+                    || (int)$central->decided_by!==(int)$actorId
                     || $requestKey!=='commission_approval_'.$central->id.'_'.$sourceId
-                    || !VoucherApproverAccess::mayDecide(\App\Models\User::find($actorId),$projectId,(int)$central->assigned_approver_id,(int)$central->submitted_by))){
+                    || !DB::table('daily_voucher_approval_events')->where('approval_id',$central->id)
+                        ->where('event','approved')->where('actor_id',$actorId)->exists())){
                     throw new \DomainException('CV_CENTRAL_APPROVAL_REQUIRED');
                 }
                 if(!$central && app(DailyVoucherApprovalWorkflow::class)->policy($projectId,'CV')){
                     throw new \DomainException('CV_CENTRAL_APPROVAL_REQUIRED');
                 }
-
-                if(Schema::hasTable('daily_voucher_approvals') && DB::table('daily_voucher_approvals')
-                    ->where('project_id',$projectId)->where('voucher_type','CV')->where('source_table','commision_vouchers')
-                    ->where('source_id',$sourceId)->where('status','rejected')->exists())
-                    throw new \DomainException('CV_REJECTED_APPROVAL');
+                // All authenticated callers must have the granular CV approval
+                // permission; trusted internal callers are not HTTP entry points.
+                $authenticated=\Illuminate\Support\Facades\Auth::user();
+                if($authenticated && ((int)$authenticated->id!==(int)$actorId
+                    || !$authenticated->can('finance cv approve'))){
+                    throw new \DomainException('CV_APPROVER_NOT_AUTHORIZED');
+                }
                 app(\App\Services\Booking\DealerCommissionReservation::class)->assertStoredCapacity($projectId,$sourceId);
                 // Only a draft needs pre-posting inactive ledger integrity
                 // verification. Approved retries validate the existing
