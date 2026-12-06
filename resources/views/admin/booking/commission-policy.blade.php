@@ -6,7 +6,7 @@
 .bm-policy .policy-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;background:#fff;border:1px solid #c4d2e3;border-radius:8px;font-size:14px}
 .bm-policy .policy-summary strong{color:#173a75;font-size:17px}.bm-policy .policy-summary .policy-help{flex:1 1 260px;font-size:13px;color:#526b87}
 .bm-policy .bm-account-table thead th{position:sticky;top:0;z-index:2}
-.bm-policy .bm-account-table td:last-child{white-space:normal;min-width:220px;overflow-wrap:anywhere}
+.bm-policy .bm-account-table td:nth-child(6){white-space:normal;min-width:220px;overflow-wrap:anywhere}
 .bm-policy .bm-account-table th:nth-child(2){min-width:140px}
 .bm-policy .modal-dialog{max-width:660px;width:calc(100% - 32px)}
 .bm-policy .modal-body{overflow:auto;max-height:65vh}
@@ -20,7 +20,7 @@
 <div class="content-header"><div class="container-fluid"><div class="d-flex justify-content-between align-items-center">
 <h1 class="m-0">{{ $title }}</h1>
 @can('update dealer commission policy')
-<button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#policy-editor"><i class="fas fa-pencil-alt mr-1"></i> Update Policy</button>
+<button type="button" class="btn btn-success btn-sm" id="policy-update"><i class="fas fa-pencil-alt mr-1"></i> Update Policy</button>
 @endcan
 </div></div></div>
 <section class="content"><div class="container-fluid">
@@ -37,17 +37,28 @@
 </div>
 <div class="card-body table-responsive bm-account-table-wrap">
 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
-<thead><tr><th>Revision</th><th>Threshold</th><th>Changed by (ID)</th><th>Changed Date</th><th>Reason</th></tr></thead>
+<thead><tr><th>Revision</th><th>Threshold</th><th>Changed by (ID)</th><th>Changed Date</th><th>Status</th><th>Reason</th>@can('update dealer commission policy')<th>Action</th>@endcan</tr></thead>
 <tbody id="policy-history">
 @for($i=0;$i<6;$i++)
 <tr class="bm-cell-skeleton-row" aria-hidden="true">
-@for($j=0;$j<5;$j++)
+@for($j=0;$j<6+(auth()->user()->can('update dealer commission policy')?1:0);$j++)
 <td><span class="bm-cell-skeleton"></span></td>
 @endfor
 </tr>
 @endfor
 @foreach(array_reverse($state['history']) as $row)
-<tr><td>{{ $row['revision'] }}</td><td>{{ $row['threshold'] }}%</td><td>{{ $row['actor_id'] }}</td><td>{{ $row['changed_at'] }}</td><td>{{ $row['reason'] }}</td></tr>
+<tr><td>{{ $row['revision'] }}</td><td>{{ $row['threshold'] }}%</td><td>{{ $row['actor_id'] }}</td><td>{{ $row['changed_at'] }}</td><td>{{ ($row['action']??'set')==='deactivate'?'Deactivation':(($state['current']['revision']??null)===$row['revision']?'Current':'Historical') }}</td><td>{{ $row['reason'] }}</td>
+@can('update dealer commission policy')
+<td class="blue-actions-cell">
+@if(($row['action']??'set')==='set')
+<button type="button" class="btn btn-sm btn-outline-primary policy-row-edit" data-blue-action-label="Edit (new revision)" data-blue-action-type="edit" data-revision="{{ $row['revision'] }}" data-threshold="{{ $row['threshold'] }}"><i class="fas fa-pencil-alt"></i></button>
+@if(($state['current']['revision']??null)===$row['revision'])
+<button type="button" class="btn btn-sm btn-outline-danger policy-row-delete" data-blue-action-label="Delete (deactivate)" data-blue-action-type="delete" data-url="{{ route('booking.commission-policy.destroy',$row['revision']) }}"><i class="fas fa-trash"></i></button>
+@endif
+@endif
+</td>
+@endcan
+</tr>
 @endforeach
 </tbody></table></div>
 <div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
@@ -59,12 +70,12 @@
 <form id="policy-form" action="{{ route('booking.commission-policy.update') }}" method="POST">
 @csrf
 @method('PUT')
-<input type="hidden" name="expected_version" value="{{ $version }}">
+<input type="hidden" name="expected_version" value="{{ $version }}"><input type="hidden" name="source_revision" value=""><input type="hidden" id="policy-state-url" value="{{ route('booking.commission-policy.index') }}">
 <div class="modal-body">
 <p class="policy-note">Commission becomes proportionally eligible as confirmed customer recovery approaches this percentage of the sale value. Existing approved bookings are not silently changed.</p>
 <div class="form-group"><label for="policy-threshold">Recovery threshold (%)</label><input id="policy-threshold" class="form-control" name="threshold" type="number" min="0.0001" max="100" step="0.0001" required value="{{ $state['current']['threshold']??'' }}"></div>
 <div class="form-group mb-0"><label for="policy-reason">Reason for change</label><textarea id="policy-reason" class="form-control" name="reason" maxlength="1000" rows="3" required></textarea></div>
-<div id="policy-feedback" role="alert" class="mt-2"></div>
+<div id="policy-feedback" role="alert" class="mt-2"></div><button type="button" id="policy-review" class="btn btn-sm btn-outline-primary mt-2 d-none">Review latest policy</button>
 </div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button><button class="btn btn-primary btn-sm" type="submit">Save policy</button></div>
 </form></div></div></div>
 @endcan
@@ -72,5 +83,5 @@
 @endsection
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=policy1"></script>
-<script src="{{ asset('js/dealer-commission-policy.js') }}?v=2"></script>
+<script src="{{ asset('js/dealer-commission-policy.js') }}?v=3"></script>
 @endsection
