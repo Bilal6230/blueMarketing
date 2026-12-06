@@ -42,10 +42,33 @@ final class BookingProposalController extends Controller
         $proposal=$id===null?null:BookingProposal::where('project_id',$project)->findOrFail($id);
         abort_if($proposal && ($proposal->status!=='draft'||$proposal->converted_booking_id),409);
         $town=Project::findOrFail($project);
-        $buyers=\App\Models\Lead::where('project_id',$project)->where('is_active',1)->orderBy('first_name')->get(['id','first_name','last_name','phone_number','mobile_number']);
-        $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->withExists('holdPlots')->orderBy('name')->get();
+        $buyers=\App\Models\Lead::where('project_id',$project)->where('is_active',1)->whereKey($proposal?->customer_id??0)->get(['id','first_name','last_name','phone_number','mobile_number']);
+        $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->whereKey($proposal?->plot_id??0)->withExists('holdPlots')->get();
         $chargeRates=\App\Services\Booking\ProjectPropertyChargeRates::resolve($project,now()->toDateString());
         return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots','chargeRates'))->header('Cache-Control','private, no-store');
+    }
+
+    public function options(Request $request)
+    {
+        $project=$this->project($request);
+        abort_unless($request->user()->canAny(['create booking proposal','update booking proposal']),403);
+        $data=$request->validate(['kind'=>'required|in:customer,plot','q'=>'nullable|string|max:100']);
+        $q=trim($data['q']??'');
+        if($data['kind']==='customer'){
+            $rows=\App\Models\Lead::where('project_id',$project)->where('is_active',1)
+                ->when($q!=='',fn($b)=>$b->where(fn($x)=>$x->where('first_name','like','%'.$q.'%')->orWhere('last_name','like','%'.$q.'%')->orWhere('mobile_number','like','%'.$q.'%')->orWhere('phone_number','like','%'.$q.'%')))
+                ->orderBy('first_name')->orderBy('id')->limit(40)->get(['id','first_name','last_name','phone_number','mobile_number']);
+            return response()->json($rows->map(fn($b)=>['value'=>(string)$b->id,'text'=>trim($b->first_name.' '.$b->last_name).' — '.($b->mobile_number??$b->phone_number)]))->header('Cache-Control','private, no-store');
+        }
+        $town=Project::findOrFail($project);
+        $rows=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->withExists('holdPlots')
+            ->when($q!=='',fn($b)=>$b->where('name','like','%'.$q.'%'))
+            ->orderBy('sold')->orderBy('hold_plots_exists')->orderBy('name')->limit(40)->get();
+        return response()->json($rows->map(fn($p)=>[
+            'value'=>(string)$p->id,'text'=>$p->name.' — '.((int)$p->type===1?'Residential':'Commercial').' ('.$p->size.')'.(($p->sold||$p->hold_plots_exists)?' — Unavailable':''),
+            'size'=>(string)$p->size,'unit'=>(string)$p->unit,'rate'=>\App\Services\Booking\ProjectBookingRates::resolve($town->booking_sale_rates,(int)$p->type,(string)$p->unit),
+            'unavailable'=>($p->sold||$p->hold_plots_exists)?'1':'0',
+        ]))->header('Cache-Control','private, no-store');
     }
 
     public function store(Request $request)
