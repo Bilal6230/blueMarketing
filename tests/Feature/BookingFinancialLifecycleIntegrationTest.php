@@ -412,6 +412,57 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $reject(fn()=>$eligibility->estimate(2,1),'AGREEMENT_UNAVAILABLE');
     }
 
+    public function test_commission_posting_exact_ledger_reconciliation_and_atomic_rollback():void
+    {
+        $this->prepare();$this->commissionSchema();
+        $workflow=app(\App\Services\Finance\CommissionDraftWorkflow::class);
+        $lines=[
+            ['account_id'=>103,'debit'=>'12.34','credit'=>'0.00','description'=>'Expense'],
+            ['account_id'=>105,'debit'=>'0.00','credit'=>'12.34','description'=>'Payable'],
+        ];
+        $id=$workflow->createDraft(1,'1','2026-12-01',$lines,7);
+        $key='commission-posting-regression-1';
+        $reject=function(callable $action,string $code):void{
+            try{$action();self::fail('Expected rejection '.$code);}
+            catch(\DomainException $e){self::assertSame($code,$e->getMessage());}
+        };
+        $reject(fn()=>app(\App\Services\Finance\CommissionPostingWriter::class)->post(1,$id,$key,7),'V2_CV_SOURCE_NOT_APPROVED');
+        // Corrupt only the test header, leaving the balanced source details
+        // and inactive ledger intact. Writer must roll back status activation.
+        DB::table('commision_vouchers')->where('id',$id)->update(['total_debit'=>'12.35']);
+        $reject(fn()=>$workflow->approveAndPost(1,$id,$key,7),'V2_CV_NOT_BALANCED');
+        self::assertSame('draft',DB::table('commision_vouchers')->where('id',$id)->value('status'));
+        self::assertSame(0,DB::table('finance_posting_commission_sources')->count());
+        self::assertSame(0,DB::table('ledgers')->where('type','CV')->where('is_active',1)->count());
+        DB::table('commision_vouchers')->where('id',$id)->update(['total_debit'=>'12.34']);
+        $batch=$workflow->approveAndPost(1,$id,$key,7);
+        self::assertSame($batch,$workflow->approveAndPost(1,$id,$key,7));
+        $reject(fn()=>$workflow->approveAndPost(1,$id,'commission-posting-regression-2',7),'CV_POSTING_ALREADY_EXISTS');
+        self::assertSame(1,DB::table('finance_posting_commission_sources')->where('commision_voucher_id',$id)->count());
+        $actual=DB::table('finance_commission_line_sources as source')
+            ->join('finance_posting_lines as line','line.id','=','source.posting_line_id')
+            ->join('commision_voucher_details as detail','detail.id','=','source.commision_voucher_detail_id')
+            ->join('ledgers as ledger','ledger.commision_voucher_detail_id','=','detail.id')
+            ->where('line.posting_batch_id',$batch)->where('detail.commision_voucher_id',$id)
+            ->where('ledger.type','CV')->where('ledger.type_id',$id)->where('ledger.is_active',1)
+            ->get(['detail.account_id','line.project_head_subhead_id as posting_account','ledger.project_head_subheads_id as ledger_account',
+                'detail.debit','detail.credit','line.debit as posting_debit','line.credit as posting_credit',
+                'ledger.amount_in','ledger.amount_out','line.legacy_ledger_id','ledger.id as ledger_id']);
+        self::assertCount(2,$actual);
+        foreach($actual as $row){
+            self::assertSame((int)$row->account_id,(int)$row->posting_account);
+            self::assertSame((int)$row->account_id,(int)$row->ledger_account);
+            self::assertSame((int)$row->ledger_id,(int)$row->legacy_ledger_id);
+            self::assertSame(0,bccomp((string)$row->debit,(string)$row->posting_debit,2));
+            self::assertSame(0,bccomp((string)$row->credit,(string)$row->posting_credit,2));
+            self::assertSame(0,bccomp((string)$row->debit,(string)$row->amount_in,2));
+            self::assertSame(0,bccomp((string)$row->credit,(string)$row->amount_out,2));
+        }
+        self::assertSame(0,bccomp('12.34',(string)$actual->where('account_id',105)->sum('amount_out'),2));
+        self::assertSame(0,bccomp('12.34',(string)$actual->sum('amount_in'),2));
+        self::assertSame(0,bccomp('12.34',(string)$actual->sum('amount_out'),2));
+    }
+
     public function test_actual_resale_allocation_and_reversal_preserve_principal(): void
     {
         $booking=$this->prepare();
