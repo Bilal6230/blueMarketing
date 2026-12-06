@@ -106,7 +106,7 @@ final class BookingDocumentController extends Controller
         });
         $history=$this->printRecords($project->id,$kind,$id)->orderByDesc('id')->get()->map(function($row)use($kind){
             $record=$this->recordPayload($row,$kind);
-            return (object)['id'=>$row->id,'revision'=>$record['revision'],'created_at'=>$row->created_at];
+            return (object)['id'=>$row->id,'revision'=>$record['revision'],'created_at'=>$row->created_at,'mode'=>$record['payload']['mode'],'copy'=>$record['payload']['copy']];
         });
         return response()->view('admin.booking.documents.preview',['project'=>$project,'kind'=>$kind,'id'=>$id,'data'=>$data,'history'=>$history,'settings'=>$this->settings($project->id)])
             ->header('Cache-Control','private, no-store');
