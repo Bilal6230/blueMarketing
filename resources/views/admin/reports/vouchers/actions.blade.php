@@ -4,13 +4,16 @@
 @endphp
 @if($voucherRoutePrefix === 'commision.voucher')
     <div class="btn-group">
+        @can('finance cv view')
+            <a href="{{ route('commision.voucher.view', $voucher->id) }}" class="btn btn-sm btn-primary cv-open-editor"><i class="fas fa-eye"></i> View</a>
+        @endcan
         @can('finance cv edit')
-            @if(!($approvalPending ?? false))
+            @if(!($approvalPending ?? false) && !($isReversed ?? false))
                 <a href="{{ route('commision.voucher.edit', $voucher->id) }}" class="btn btn-sm btn-warning cv-open-editor"><i class="fas fa-edit"></i> Edit</a>
             @endif
         @endcan
         @can('finance cv delete')
-            @if(!($approvalPending ?? false))
+            @if(!($approvalPending ?? false) && !($isReversed ?? false))
                 @if($voucher->status === 'draft')
                     <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="delete_draft" data-blue-action-label="Delete" data-blue-action-type="delete"><i class="fas fa-trash"></i> Delete</button>
                 @elseif($voucher->status === 'approved')
