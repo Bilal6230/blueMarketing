@@ -1,39 +1,76 @@
 @extends('admin.layouts.master')
 @push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
 <style>
-.bm-policy .policy-grid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1.4fr);gap:16px;height:calc(100dvh - 190px);min-height:240px}
-.bm-policy .policy-grid>.card{min-height:0;margin:0;display:flex;flex-direction:column;border-top:3px solid #2563eb}.bm-policy .card-body{min-height:0;overflow:auto}.bm-policy .card-header{flex:0 0 auto}.bm-policy .table th{position:sticky;top:0;background:#eaf1fa;z-index:1}.bm-policy .table td,.bm-policy .table th{border:1px solid #bbcbdc}.bm-policy .current-policy{font-size:28px;font-weight:700;color:#174e94}.bm-policy .form-control{border-color:#aebfd3}.bm-policy .policy-note{background:#eef5ff;border:1px solid #c5d7ed;padding:12px;border-radius:5px}.bm-policy #policy-history td{overflow-wrap:anywhere}
-@media(max-width:767px){.bm-policy .policy-grid{display:flex;flex-direction:column;height:auto}.bm-policy .history-body{max-height:50vh}}
+.bm-policy .policy-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;background:#fff;border:1px solid #c4d2e3;border-radius:8px;font-size:14px}
+.bm-policy .policy-summary strong{color:#173a75;font-size:17px}.bm-policy .policy-summary .policy-help{flex:1 1 260px;font-size:13px;color:#526b87}
+.bm-policy .bm-account-table thead th{position:sticky;top:0;z-index:2}
+.bm-policy .bm-account-table td:last-child{white-space:normal;min-width:220px;overflow-wrap:anywhere}
+.bm-policy .bm-account-table th:nth-child(2){min-width:140px}
+.bm-policy .modal-dialog{max-width:660px;width:calc(100% - 32px)}
+.bm-policy .modal-body{overflow:auto;max-height:65vh}
+.bm-policy .modal .form-control{font-size:14px}
+.bm-policy .policy-note{font-size:13px;background:#eef5ff;border:1px solid #c5d7ed;padding:10px;border-radius:5px}
+.bm-policy .bm-account-card{min-height:0!important}
 </style>
 @endpush
 @section('content')
-<div class="content-wrapper bm-policy"><div class="content-header"><div class="container-fluid"><h1 class="m-0">{{ $title }}</h1><small class="text-muted">{{ $project->project }}</small></div></div>
-<section class="content"><div class="container-fluid"><div class="policy-grid">
-<div class="card"><div class="card-header"><strong>Project commission settings</strong></div><div class="card-body">
-<div class="text-muted">Current recovery threshold</div><div id="policy-current" class="current-policy">{{ isset($state['current']['threshold'])?$state['current']['threshold'].'%':'Not configured' }}</div>
-<p class="policy-note">Commission becomes proportionally eligible as confirmed customer recovery approaches this percentage of the sale value. New approvals capture the current policy. Existing approved bookings are not silently changed.</p>
+<div class="content-wrapper bm-modern-accounts bm-user-directory bm-policy" data-account-kind="dealer-policy">
+<div class="content-header"><div class="container-fluid"><div class="d-flex justify-content-between align-items-center">
+<h1 class="m-0">{{ $title }}</h1>
 @can('update dealer commission policy')
+<button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#policy-editor"><i class="fas fa-pencil-alt mr-1"></i> Update Policy</button>
+@endcan
+</div></div></div>
+<section class="content"><div class="container-fluid">
+<div class="policy-summary">
+<div><small class="text-muted d-block">Project</small><strong>{{ $project->project }}</strong></div>
+<div class="border-left pl-3"><small class="text-muted d-block">Current recovery threshold</small><strong id="policy-current">{{ isset($state['current']['threshold'])?$state['current']['threshold'].'%':'Not configured' }}</strong></div>
+<div class="policy-help">New approvals capture the current policy. Existing approved bookings retain their original policy.</div>
+</div>
+<div class="row"><div class="col-12"><div class="card bm-account-card">
+<div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table export toolbar loading">
+@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)
+<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>
+@endforeach
+</div>
+<div class="card-body table-responsive bm-account-table-wrap">
+<table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
+<thead><tr><th>Revision</th><th>Threshold</th><th>Changed by (ID)</th><th>Changed Date</th><th>Reason</th></tr></thead>
+<tbody id="policy-history">
+@for($i=0;$i<6;$i++)
+<tr class="bm-cell-skeleton-row" aria-hidden="true">
+@for($j=0;$j<5;$j++)
+<td><span class="bm-cell-skeleton"></span></td>
+@endfor
+</tr>
+@endfor
+@foreach(array_reverse($state['history']) as $row)
+<tr><td>{{ $row['revision'] }}</td><td>{{ $row['threshold'] }}%</td><td>{{ $row['actor_id'] }}</td><td>{{ $row['changed_at'] }}</td><td>{{ $row['reason'] }}</td></tr>
+@endforeach
+</tbody></table></div>
+<div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small class="text-muted">Loading records...</small><select disabled aria-label="Rows per page"><option>25</option></select><button type="button" class="btn btn-outline-secondary btn-sm" disabled>Reset filters</button></div><div class="bm-account-pages"><button type="button" class="dv-page-btn" disabled>1</button></div></div>
+</div></div></div></div></section>
+@can('update dealer commission policy')
+<div class="modal fade" id="policy-editor" tabindex="-1" role="dialog" aria-labelledby="policy-editor-title" data-backdrop="static">
+<div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title" id="policy-editor-title">Update Commission Policy</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <form id="policy-form" action="{{ route('booking.commission-policy.update') }}" method="POST">
 @csrf
 @method('PUT')
 <input type="hidden" name="expected_version" value="{{ $version }}">
+<div class="modal-body">
+<p class="policy-note">Commission becomes proportionally eligible as confirmed customer recovery approaches this percentage of the sale value. Existing approved bookings are not silently changed.</p>
 <div class="form-group"><label for="policy-threshold">Recovery threshold (%)</label><input id="policy-threshold" class="form-control" name="threshold" type="number" min="0.0001" max="100" step="0.0001" required value="{{ $state['current']['threshold']??'' }}"></div>
-<div class="form-group"><label for="policy-reason">Reason for change</label><textarea id="policy-reason" class="form-control" name="reason" maxlength="1000" rows="3" required></textarea></div>
-<button class="btn btn-primary" type="submit">Save policy</button>
-<div id="policy-feedback" role="status" class="mt-2"></div></form>
-@else
-<p class="text-muted">You have read-only access.</p>
+<div class="form-group mb-0"><label for="policy-reason">Reason for change</label><textarea id="policy-reason" class="form-control" name="reason" maxlength="1000" rows="3" required></textarea></div>
+<div id="policy-feedback" role="alert" class="mt-2"></div>
+</div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button><button class="btn btn-primary btn-sm" type="submit">Save policy</button></div>
+</form></div></div></div>
 @endcan
-</div></div>
-<div class="card"><div class="card-header"><strong>Policy change history</strong></div><div class="card-body history-body p-0"><table class="table table-bordered table-striped mb-0"><thead><tr><th>Revision</th><th>Threshold</th><th>Changed by (ID)</th><th>Changed at</th><th>Reason</th></tr></thead><tbody id="policy-history">
-@forelse(array_reverse($state['history']) as $row)
-<tr><td>{{ $row['revision'] }}</td><td>{{ $row['threshold'] }}%</td><td>{{ $row['actor_id'] }}</td><td>{{ $row['changed_at'] }}</td><td>{{ $row['reason'] }}</td></tr>
-@empty
-<tr><td colspan="5">No policy configured.</td></tr>
-@endforelse
-</tbody></table></div></div>
-</div></div></section></div>
+</div>
 @endsection
 @section('js')
-<script src="{{ asset('js/dealer-commission-policy.js') }}"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=policy1"></script>
+<script src="{{ asset('js/dealer-commission-policy.js') }}?v=2"></script>
 @endsection
