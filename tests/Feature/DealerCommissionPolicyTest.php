@@ -76,4 +76,28 @@ final class DealerCommissionPolicyTest extends TestCase
         $compiled=\Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/admin/booking/commission-policy.blade.php')));
         self::assertNotEmpty(token_get_all($compiled,TOKEN_PARSE));
     }
+    public function test_version_is_stable_under_mysql_json_key_reordering():void
+    {
+        $a=['current'=>['revision'=>1,'threshold'=>'20.0000'],'history'=>[['revision'=>1,'threshold'=>'20.0000']]];
+        $b=['history'=>[['threshold'=>'20.0000','revision'=>1]],'current'=>['threshold'=>'20.0000','revision'=>1]];
+        self::assertSame(Policy::version($a),Policy::version($b));
+    }
+    public function test_ajax_review_edit_and_deactivation_preserve_history():void
+    {
+        $this->actor(['read dealer commission policy','update dealer commission policy']);
+        $p=app(Policy::class);$url=route('booking.commission-policy.update');
+        $initial=$this->getJson(route('booking.commission-policy.index'))->assertOk();
+        $first=$this->putJson($url,['threshold'=>'20','reason'=>'Initial','expected_version'=>$initial->json('version')])->assertOk();
+        $booking=new Booking(['project_id'=>10]);
+        DB::transaction(fn()=>$p->freezeAtApproval($booking));
+        $second=$this->putJson($url,['threshold'=>'30','reason'=>'Edit','source_revision'=>1,'expected_version'=>$first->json('version')])->assertOk();
+        $this->deleteJson(route('booking.commission-policy.destroy',1),['reason'=>'Old','expected_version'=>$second->json('version')])->assertConflict();
+        $this->deleteJson(route('booking.commission-policy.destroy',2),['reason'=>'Stale','expected_version'=>$first->json('version')])->assertConflict();
+        $deleted=$this->deleteJson(route('booking.commission-policy.destroy',2),['reason'=>'Deactivate','expected_version'=>$second->json('version')])->assertOk();
+        self::assertNull($deleted->json('state.current'));
+        self::assertCount(3,$p->read(10)['history']);
+        self::assertSame('20.0000',$p->frozenThreshold($booking));
+        $this->putJson($url,['threshold'=>'25','reason'=>'Restore','source_revision'=>1,'expected_version'=>$deleted->json('version')])->assertOk()->assertJsonPath('state.current.revision',4);
+        self::assertNull($p->read(20)['current']);
+    }
 }
