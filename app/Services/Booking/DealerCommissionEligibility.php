@@ -25,7 +25,7 @@ final class DealerCommissionEligibility
             'excess'=>bccomp($difference,'0',2)<0?bcsub('0',$difference,2):'0.00'];
     }
 
-    /** Informational gross cap only; committed CV attribution is a later gate. */
+    /** Read-only recovery and commitment evidence; voucher authorization remains disabled. */
     public function estimate(int $project,int $agreementId):array
     {
         return DB::transaction(function()use($project,$agreementId){
@@ -41,11 +41,13 @@ final class DealerCommissionEligibility
             if(!$sale->isStructurallyValid()||!$sale->amountsConsistent)throw new DomainException('SALE_RECONCILIATION_REQUIRED');
             $threshold=app(DealerCommissionPolicy::class)->frozenThreshold($booking);
             $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
-            $result=self::calculate((string)$agreement->agreed_amount,(string)$booking->total_price,$paid['paid_to_date'],$threshold);
-            // Never expose a spendable amount until actual approved and pending CV attribution exists.
-            unset($result['available'],$result['approved'],$result['pending'],$result['excess']);
-            return $result+['agreement_id'=>$agreementId,'booking_id'=>$booking->id,'receipt_ids'=>$paid['counted_receipt_ids'],
-                'authorization_ready'=>false,'blocker'=>'COMMISSION_ATTRIBUTION_NOT_IMPLEMENTED'];
+            $commitments=app(DealerCommissionAttribution::class)->resolve($project,$agreement);
+            $result=self::calculate((string)$agreement->agreed_amount,(string)$booking->total_price,$paid['paid_to_date'],$threshold,$commitments['approved'],$commitments['pending']);
+            $ambiguous=count($commitments['unattributed_detail_ids'])>0;
+            if($ambiguous){$result['available']=null;$result['excess']=null;}
+            return $result+$commitments+['agreement_id'=>$agreementId,'booking_id'=>$booking->id,'receipt_ids'=>$paid['counted_receipt_ids'],
+                'recovery_evidence'=>$paid,'authorization_ready'=>false,
+                'blocker'=>$ambiguous?'CV_ATTRIBUTION_REQUIRED':'COMMISSION_RESERVATION_GATE_PENDING'];
         },3);
     }
 }
