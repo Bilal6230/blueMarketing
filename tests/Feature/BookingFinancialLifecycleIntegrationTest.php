@@ -494,6 +494,21 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $replacement=$pay('7.23',[$row($a,'7.23')]);
         self::assertGreaterThan(0,$replacement);
         self::assertSame('7.77',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
+        $rejectedBank=$pay('2.00',[$row($a,'2.00')],'BOP');
+        DB::table('customer_ledger')->where('id',$rejectedBank)->update(['type_id'=>100,'is_active'=>0,'is_approve'=>0]);
+        DB::table('ledgers')->where('customer_ledger_id',$rejectedBank)->update(['type_id'=>100,'voucher_number'=>100,'is_active'=>0]);
+        DB::table('project_voucher_display_numbers')->insert(['project_id'=>1,'source_kind'=>'customer_ledger',
+            'source_id'=>$rejectedBank,'series'=>'BOP','display_number'=>'BOP-100']);
+        DB::table('daily_voucher_approvals')->insert(['project_id'=>1,'source_table'=>'customer_ledger',
+            'source_id'=>$rejectedBank,'voucher_type'=>'BOP','status'=>'rejected']);
+        self::assertSame('7.77',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
+        $rejectedRelease=app(\App\Services\Finance\BankVoucherAllocationRelease::class)
+            ->release(1,$rejectedBank,7,'Release rejected bank claim');
+        self::assertSame('rejected_release',$rejectedRelease['action']);
+        self::assertSame('7.77',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
+        self::assertSame(3,DB::table($service::RELEASES)->count());
+        $reject(fn()=>DB::transaction(fn()=>$service->assertPendingApproval(1,$rejectedBank,'BOP')),
+            'Released commission payment cannot be approved.');
     }
 
     public function test_dealer_commission_payment_allocation_exact_credit_and_rollback():void
