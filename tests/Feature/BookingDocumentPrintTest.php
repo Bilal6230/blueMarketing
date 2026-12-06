@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Permission;
+use Tests\TestCase;
+
+final class BookingDocumentPrintTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
+        DB::purge('sqlite');
+        DB::reconnect('sqlite');
+        Schema::create('users',function(Blueprint $t){
+            $t->id();$t->string('name');$t->string('email')->unique();$t->string('password');
+            $t->timestamp('email_verified_at')->nullable();$t->rememberToken();$t->integer('status_id');
+            $t->integer('project_id');$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('personal_access_tokens',function(Blueprint $t){
+            $t->id();$t->morphs('tokenable');$t->string('name');$t->string('token',64)->unique();
+            $t->text('abilities')->nullable();$t->timestamp('last_used_at')->nullable();
+            $t->timestamp('expires_at')->nullable();$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('projects',function(Blueprint $t){$t->id();$t->string('project');$t->boolean('is_active');$t->text('booking_sale_rates')->nullable();});
+        DB::table('projects')->insert([['id'=>10,'project'=>'A','is_active'=>1],['id'=>20,'project'=>'B','is_active'=>1]]);
+        Schema::create('permissions',function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();});
+        Schema::create('roles',function(Blueprint $t){$t->id();$t->string('name');$t->string('guard_name');$t->timestamps();});
+        Schema::create('model_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('permission_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
+        Schema::create('model_has_roles',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
+        Schema::create('role_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->unsignedBigInteger('permission_id');});
+        Schema::create('bookings',function(Blueprint $t){
+            $t->id(); $t->integer('project_id'); $t->integer('plot_id');
+            $t->string('lifecycle_status')->nullable(); $t->softDeletes();
+            $t->integer('customer_id')->nullable();$t->integer('plot_type')->nullable();$t->string('plot_size')->nullable();
+            foreach(['plot_rate','park_facing','carner_price','dicount_value','total_price'] as $c)$t->decimal($c,10,2)->nullable();
+            $t->boolean('is_corner')->default(false);$t->boolean('is_park')->default(false);
+            $t->date('booking_date')->nullable();$t->string('status')->default('active');$t->string('cancel_status')->default('0');
+            $t->integer('user_id')->nullable();$t->text('buyer_snapshot')->nullable();$t->text('agreement_details')->nullable();
+            $t->string('draft_number')->nullable();$t->string('final_booking_number')->nullable();$t->timestamps();
+        });
+        DB::table('bookings')->insert(['id'=>99,'project_id'=>20,'plot_id'=>1,'lifecycle_status'=>'approved']);
+        Schema::create('booking_proposals',function(Blueprint $t){
+            $t->id(); $t->integer('project_id'); $t->integer('customer_id'); $t->integer('plot_id');
+            $t->integer('root_id')->nullable(); $t->integer('revision')->default(1);
+            $t->string('status')->default('draft'); $t->date('valid_until'); $t->decimal('total_price',10,2);
+            $t->text('snapshot'); $t->integer('created_by'); $t->unsignedBigInteger('converted_booking_id')->nullable(); $t->timestamps();
+            $t->unique(['root_id','revision']);
+        });
+        (require database_path('migrations/2026_12_05_210000_create_booking_proposal_events_table.php'))->up();
+        foreach([10,20] as $project) DB::table('booking_proposals')->insert([
+            'id'=>$project,'project_id'=>$project,'customer_id'=>1,'plot_id'=>1,'status'=>'draft',
+            'valid_until'=>'2027-01-01','total_price'=>'200.00','created_by'=>1,
+            'snapshot'=>json_encode(['buyer'=>['name'=>'Buyer '.$project],'plot'=>['name'=>'Plot '.$project],'availability_at_creation'=>true]),
+            'created_at'=>now(),'updated_at'=>now()
+        ]);
+        Schema::create('plots',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->string('name');$t->integer('type');$t->decimal('size',10,4);
+            $t->integer('unit');$t->integer('facing_id')->nullable();$t->integer('road_id')->nullable();$t->boolean('is_corner');$t->boolean('sold');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('leads',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
+            foreach(['first_name','last_name','father_name','nic_number','mobile_number','phone_number','home_address','office_address','email','whatsapp'] as $c)$t->string($c)->nullable();
+        });
+        Schema::create('hold_plots',function(Blueprint $t){
+            $t->id();$t->integer('plot_id');$t->integer('user_id');$t->integer('booking_id')->nullable()->unique();$t->text('reason')->nullable();$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('booking_details',function(Blueprint $t){
+            $t->id();$t->integer('booking_id');$t->string('installment_details');$t->date('due_date');$t->decimal('amount',10,2);$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('booking_edit_audits',function(Blueprint $t){
+            $t->id();$t->integer('booking_id');$t->integer('project_id');$t->integer('user_id');$t->string('operation');
+            $t->text('reason')->nullable();$t->text('old_values');$t->text('new_values');
+            foreach(['old_total','new_total','delta'] as $c)$t->decimal($c,14,2);$t->timestamps();
+        });
+        DB::table('plots')->insert(['id'=>1,'project_id'=>10,'name'=>'P1','type'=>1,'size'=>2,'unit'=>1,'is_corner'=>0,'sold'=>0,'is_active'=>1]);
+        DB::table('leads')->insert(['id'=>1,'project_id'=>10,'is_active'=>1,'first_name'=>'Test','last_name'=>'Buyer','father_name'=>'Test Father','nic_number'=>'12345','mobile_number'=>'123','home_address'=>'Test Address']);
+        $snapshot=['buyer'=>['name'=>'Accepted Buyer','phone'=>'123'],'plot'=>['name'=>'P1','type'=>1,'size'=>'2.0000','unit'=>1,'is_corner'=>0],
+            'pricing'=>['plot_rate'=>'100.00','discount'=>'0.00','total_price'=>'200.00','park_charge'=>'0.00','corner_charge'=>'0.00'],
+            'payment_schedule'=>['advance'=>'20.00','start_date'=>now()->toDateString(),'frequency'=>1,
+                'regular'=>[['date'=>now()->addMonth()->toDateString(),'amount'=>'180.00']]]];
+        DB::table('booking_proposals')->where('id',10)->update(['status'=>'accepted','snapshot'=>json_encode($snapshot),'valid_until'=>now()->addDays(7)->toDateString()]);
+        (require database_path('migrations/2026_12_06_120000_create_booking_document_print_storage.php'))->up();
+        config(['session.driver'=>'array','booking.lifecycle_enabled'=>true]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+
+    private function actor(bool $permission=true,array $extra=[]): void
+    {
+        $id=DB::table('users')->insertGetId(['name'=>'Test','email'=>uniqid().'@example.test','password'=>'unused','status_id'=>1,'project_id'=>10]);
+        $user=User::findOrFail($id);
+        if($permission)$user->givePermissionTo(Permission::findOrCreate('read booking proposal','web'));
+        foreach($extra as $name)$user->givePermissionTo(Permission::findOrCreate($name,'web'));
+        $this->actingAs($user,'web');
+    }
+    public function test_proposal_print_is_full_immutable_and_project_scoped():void
+    {
+        $this->actor(true,['print booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $this->get(route('booking.documents.preview',['proposal',10]))->assertOk();
+        $this->get(route('booking.documents.preview',['proposal',20]))->assertNotFound();
+        $controller=app(\App\Http\Controllers\BookingDocumentController::class);
+        $method=new \ReflectionMethod($controller,'source');
+        $data=$method->invoke($controller,10,'proposal',10);
+        $input=['mode'=>'data','copy'=>'customer','expected_version'=>$controller::version($data)];
+        $response=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk();
+        $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk();
+        $this->assertDatabaseCount('booking_document_snapshots',1);
+        $row=DB::table('booking_document_snapshots')->first();
+        $payload=json_decode($row->payload,true);
+        self::assertSame('full',$payload['mode']);
+        DB::table('booking_proposals')->where('id',10)->update(['total_price'=>999]);
+        $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertConflict();
+        $this->get($response->json('url'))->assertOk()->assertSee('NONBINDING PROPOSAL')->assertSee('Accepted Buyer')->assertSee('200.00');
+        $this->withCookie('selected_action','20')->get($response->json('url'))->assertForbidden();
+    }
+    public function test_print_permission_and_settings_are_independent():void
+    {
+        $this->actor(true);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $this->get(route('booking.documents.preview',['proposal',10]))->assertForbidden();
+        $this->get(route('booking.documents.settings'))->assertForbidden();
+        $this->assertDatabaseCount('booking_document_snapshots',0);
+    }
+    public function test_document_version_ignores_json_object_key_order():void
+    {
+        $c=\App\Http\Controllers\BookingDocumentController::class;
+        self::assertSame($c::version(['x'=>['b'=>2,'a'=>1],'y'=>3]),$c::version(['y'=>3,'x'=>['a'=>1,'b'=>2]]));
+    }
+}
