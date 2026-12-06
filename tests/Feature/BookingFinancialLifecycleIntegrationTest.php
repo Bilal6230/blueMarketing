@@ -303,6 +303,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');});
         Schema::create('booking_dealer_agreements',function(Blueprint $t){
             $t->id();$t->integer('booking_id');$t->integer('dealer_id');$t->decimal('agreed_amount',15,2);
+            $t->string('commission_type')->default('fixed');$t->string('basis')->default('fixed');$t->decimal('percentage',7,4)->nullable();$t->string('dealer_name')->default('Test Dealer');
         });
         Schema::table('commision_vouchers',function(Blueprint $t){
             $t->integer('project_id');$t->string('voucher_number');$t->date('date');$t->string('status');
@@ -359,13 +360,26 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame('25.00',$eligibility->estimate(1,1)['pending']);
         $reject(fn()=>$workflow->createDraft(1,'3','2026-12-01',$lines('0.01'),7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
         self::assertSame(0,DB::table('ledgers')->where('type','CV')->where('is_active',1)->count());
+        $summary=app(\App\Services\Booking\CommissionAgreementSummary::class);
+        $before=$summary->read(1,1);
+        self::assertSame('25.00',$before['evidence']['pending']);
+        self::assertSame(2,$before['total']);
+        self::assertSame(['Reserved (verified)','Reserved (verified)'],array_column($before['rows'],'state'));
         $workflow->cancelDraft(1,$second);
         self::assertSame('10.00',$eligibility->estimate(1,1)['available']);
+        $after=$summary->read(1,1);
+        self::assertSame('10.00',$after['evidence']['available']);
+        self::assertSame(['Archived','Reserved (verified)'],array_column($after['rows'],'state'));
         $batch=$workflow->approveAndPost(1,$first,'combined-commission-approval-1',7);
         self::assertSame($batch,$workflow->approveAndPost(1,$first,'combined-commission-approval-1',7));
         $state=$eligibility->estimate(1,1);
         self::assertSame('15.00',$state['approved']);self::assertSame('0.00',$state['pending']);
         self::assertSame('10.00',$state['available']);
+        $posted=$summary->read(1,1);
+        self::assertSame(['Archived','Posted (verified)'],array_column($posted['rows'],'state'));
+        self::assertSame('15.00',$posted['evidence']['approved']);
+        try{$summary->read(2,1);self::fail('Foreign project agreement exposed');}
+        catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(404,$e->getStatusCode());}
         $editor=app(\App\Services\Finance\CommissionApprovedVoucherEditor::class);
         $replacement=$lines('20.00');
         foreach(DB::table('commision_voucher_details')->where('commision_voucher_id',$first)->whereNull('deleted_at')->orderBy('id')->get() as $index=>$detail)
