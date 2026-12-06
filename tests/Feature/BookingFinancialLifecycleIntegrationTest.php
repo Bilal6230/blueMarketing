@@ -356,7 +356,25 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $state=$eligibility->estimate(1,1);
         self::assertSame('50.00',$state['paid']);self::assertSame('25.00',$state['available']);
         $first=$workflow->createDraft(1,'1','2026-12-01',$lines('15.00'),7);
-        $second=$workflow->createDraft(1,'2','2026-12-01',$lines('10.00'),7);
+        $second=$workflow->createDraft(1,'1','2026-12-01',$lines('10.00'),7);
+        $firstNumber=(int)DB::table('commision_vouchers')->where('id',$first)->value('voucher_number');
+        $secondNumber=(int)DB::table('commision_vouchers')->where('id',$second)->value('voucher_number');
+        self::assertGreaterThan($firstNumber,$secondNumber);
+        // A stale preview and even a correctly guessed central key cannot
+        // authorize a pending request or reactivate a rejected reservation.
+        $approval=DB::table('daily_voucher_approvals')->insertGetId([
+            'project_id'=>1,'source_table'=>'commision_vouchers','source_id'=>$second,
+            'voucher_type'=>'CV','status'=>'pending',
+        ]);
+        $reject(fn()=>$workflow->approveAndPost(1,$second,'commission_approval_'.$approval.'_'.$second,7),'CV_CENTRAL_APPROVAL_REQUIRED');
+        self::assertSame('draft',DB::table('commision_vouchers')->where('id',$second)->value('status'));
+        DB::table('daily_voucher_approvals')->where('id',$approval)->update(['status'=>'rejected']);
+        $reject(fn()=>$workflow->approveAndPost(1,$second,'commission_approval_'.$approval.'_'.$second,7),'CV_REJECTED_APPROVAL');
+        self::assertSame('draft',DB::table('commision_vouchers')->where('id',$second)->value('status'));
+        self::assertSame(0,DB::table('finance_posting_commission_sources')->count());
+        // Remove only this synthetic approval fixture before the existing
+        // cancellation/history scenario; production approval history is retained.
+        DB::table('daily_voucher_approvals')->where('id',$approval)->delete();
         self::assertSame('25.00',$eligibility->estimate(1,1)['pending']);
         $reject(fn()=>$workflow->createDraft(1,'3','2026-12-01',$lines('0.01'),7),'CV_COMMISSION_ELIGIBILITY_EXCEEDED');
         self::assertSame(0,DB::table('ledgers')->where('type','CV')->where('is_active',1)->count());
