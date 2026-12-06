@@ -82,7 +82,6 @@ final class DealerAgreementRevision
             $entry=collect($this->history($project,$booking->id,$agreementId))->first(fn($e)=>(int)$e['request']->id===$requestId);
             abort_unless($entry&&!$entry['decision'],409,'Revision is no longer pending.');
             $request=$entry['request'];$data=$request->new_values;
-            abort_if((int)$request->user_id===$actor,403,'A different authorized user must decide this revision.');
             if($action==='approve'){
                 $this->eligible($booking);
                 abort_unless(hash_equals($this->version($agreement,$booking),$data['version']),409,'Agreement or sale changed. Reject and submit a fresh revision.');
