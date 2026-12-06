@@ -38,7 +38,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                         </div>
                         @endunless
                         <div id="cv-entry-feedback" class="alert alert-danger d-none" role="alert" aria-live="polite"></div>
-                        <form id="journalForm" novalidate action="{{ route('commision.voucher.store', request()->boolean('embed') ? ['embed'=>1] : []) }}" method="POST">
+                        <form id="journalForm" enctype="multipart/form-data" novalidate action="{{ route('commision.voucher.store', request()->boolean('embed') ? ['embed'=>1] : []) }}" method="POST">
                             @csrf
                             <!-- Voucher Details -->
                             <div class="row mb-4">
@@ -90,6 +90,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 
 
                             @include('admin.reports.vouchers.partials.commission-booking-selector')
+                            @include('admin.reports.vouchers.partials.commission-supporting-documents')
                             <!-- Dynamic Table for Journal Entries -->
                             <div class="table-responsive mb-4">
                                 <table class="table table-bordered fvc-entry-table" id="journalTable">
@@ -311,10 +312,10 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                 $button.prop('disabled',true);
                 var $loading=$form.closest('.card-body');
                 if(feedback)feedback.skeleton($loading,true);
-                var data=$form.serializeArray().filter(function(item){return item.name!=='date';});
-                data.push({name:'date',value:date});
+                var data=new FormData($form[0]);
+                data.set('date',date);
                 $.ajax({
-                    url:$form.attr('action'),type:'POST',data:$.param(data),
+                    url:$form.attr('action'),type:'POST',data:data,processData:false,contentType:false,
                     dataType:'json',headers:{Accept:'application/json'}
                 }).done(function(response){
                     if(window.parent!==window && window.parent.jQuery){
