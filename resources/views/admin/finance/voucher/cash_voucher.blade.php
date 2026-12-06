@@ -751,6 +751,13 @@
                                                         @enderror
                                                     </div>
                                                     @if(in_array($displaySeries ?? '', ['DR','BOP'], true))
+                                                    <div class="col-12 d-none" id="commission-payment-field">
+                                                        <label class="fbox mb-1" for="commission_payment_detail_id">Approved Commission Voucher</label>
+                                                        <select id="commission_payment_detail_id" name="commission_payment_detail_id" class="js-tomselect">
+                                                            <option value="">Select approved commission credit</option>
+                                                        </select>
+                                                        <small id="commission-payment-remaining" class="text-muted" aria-live="polite"></small>
+                                                    </div>
                                                     <div class="col-12 dealer-payment-attachment-row">
                                                     <div class="dealer-payment-picker">
                                                         <label class="fbox mb-1" for="dealer_payment_id">Dealer Payment (optional)</label>
@@ -3226,7 +3233,40 @@
             const series=@json($displaySeries);
             const $form=$('#voucherForm'),$picker=$('#dealer_payment_id'),$context=$('#dealer-payment-context');
             if(!$picker.length)return;
-            let applying=false;
+            const $cv=$('#commission_payment_detail_id'),$cvField=$('#commission-payment-field'),$remaining=$('#commission-payment-remaining');
+            let applying=false,cvRequest=null,cvGeneration=0;
+            function refreshCV(){
+                const token=++cvGeneration, dealer=String($picker.val()||'');
+                if(cvRequest)cvRequest.abort();
+                const ts=$cv.prop('tomselect');
+                if(ts){ts.clear(true);ts.clearOptions();ts.disable();}
+                else $cv.empty().append($('<option>',{value:'',text:'Select approved commission credit'}));
+                $cvField.toggleClass('d-none',!dealer);$remaining.empty();
+                if(!dealer)return;
+                $remaining.text('Loading approved commission credits…');
+                cvRequest=$.ajax({
+                    url:@json(url('admin/finance/voucher/dealer-commission-options')),
+                    data:{dealer_id:dealer,series:series},dataType:'json',cache:false
+                }).done(function(response){
+                    if(token!==cvGeneration)return;
+                    const options=response.items||[];
+                    options.forEach(function(item){
+                        const option={value:String(item.id),text:item.number+' — '+item.date+' — Available Rs. '+item.available,available:item.available};
+                        if(ts)ts.addOption(option);
+                        else $cv.append($('<option>',{value:option.value,text:option.text}).attr('data-available',item.available));
+                    });
+                    if(ts){ts.refreshOptions(false);ts.enable();}
+                    $remaining.text(options.length?'Select the exact commission credit.':'No verified unpaid commission credits available.');
+                }).fail(function(xhr,status){
+                    if(token===cvGeneration&&status!=='abort')$remaining.text('Unable to load commission credits. Reselect dealer to retry.');
+                });
+            }
+            $cv.on('change.commissionPayment',function(){
+                const ts=$cv.prop('tomselect'),id=String($cv.val()||'');
+                const amount=ts?ts.options[id]?.available:$cv.find('option:selected').attr('data-available');
+                $remaining.text(amount?'Remaining commission: Rs. '+amount:'Select the exact commission credit.');
+            });
+
             function selectValue(selector,value){
                 const $field=$(selector),ts=$field.prop('tomselect');
                 if(ts)ts.setValue(String(value));
@@ -3236,7 +3276,7 @@
                 if(applying||!$picker.val())return;
                 const ts=$picker.prop('tomselect');
                 if(ts)ts.clear(true);else $picker.val('');
-                $context.empty();
+                $context.empty();refreshCV();
             }
             function applyDealer(){
                 const dealer=dealers.find(d=>String(d.id)===String($picker.val()));
@@ -3273,7 +3313,7 @@
                 if(String($('#subaccounts_id').val())!==String(pair.sub))$context.text('Account unavailable. Refresh and reselect dealer.');
             });
             $picker.on('change.dealerPayment',function(){
-                applying=false;$form.removeData('dealer-payment-pair');applyDealer();
+                applying=false;$form.removeData('dealer-payment-pair');applyDealer();refreshCV();
             });
             $form.on('change.dealerPayment','#acct_type,#accounts_id,#subaccounts_id,#voucher_counter_account,#payment_type',clearDealer);
         });
