@@ -786,6 +786,10 @@ class VoucherController extends Controller
             $x['latestDisplayVoucherNumber'] = $x['displayVoucherPrefix'].'-'.$nextNumber;
         }
 
+        $x['dealerPaymentOptions']=in_array($displaySeries,['DR','BOP'],true)
+            && Auth::user()->can('finance '.strtolower($displaySeries).' create')
+            ? \App\Services\Finance\DealerPaymentAccount::options((int)$selectedProjectId) : [];
+
         return view('admin.finance.voucher.cash_voucher', $x);
     }
 
