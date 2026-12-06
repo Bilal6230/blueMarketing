@@ -34,12 +34,12 @@ final class BalancedBankVoucherIntegrity
      * party receipt = IN, party payment = OUT; bank is the opposite leg.
      * These are legacy cash-flow columns, not typed posting debit/credit columns.
      */
-    public static function ledgerAmounts(string $series, bool $bank, mixed $amount): array
+    public static function ledgerAmounts(string $series, bool $bank, mixed $amount, bool $dealerDebit=false): array
     {
         if (!in_array($series, ['BOR','BOP'], true)) {
             throw new \DomainException('BANK_VOUCHER_INVALID_SERIES');
         }
-        $in = ($series === 'BOR') !== $bank;
+        $in = ($series === 'BOR' || ($series==='BOP' && $dealerDebit)) !== $bank;
         return ['amount_in' => $in ? $amount : 0, 'amount_out' => $in ? 0 : $amount];
     }
 
@@ -75,8 +75,9 @@ final class BalancedBankVoucherIntegrity
         $bankOut=round((float)$bankLeg->amount_out,2);
         $otherIn=round((float)$counter->amount_in,2);
         $otherOut=round((float)$counter->amount_out,2);
-        $bankExpected=self::ledgerAmounts($series,true,$amount);
-        $otherExpected=self::ledgerAmounts($series,false,$amount);
+        $dealerDebit=DealerPaymentAccount::bankDealerDebit($projectId,$series,(int)$counter->project_head_subheads_id);
+        $bankExpected=self::ledgerAmounts($series,true,$amount,$dealerDebit);
+        $otherExpected=self::ledgerAmounts($series,false,$amount,$dealerDebit);
         if($bankIn!==(float)$bankExpected['amount_in'] || $bankOut!==(float)$bankExpected['amount_out']
             || $otherIn!==(float)$otherExpected['amount_in'] || $otherOut!==(float)$otherExpected['amount_out']) {
             throw new \DomainException('BANK_VOUCHER_DOUBLE_ENTRY_DIRECTION_INVALID');
