@@ -26,7 +26,8 @@ final class DealerCommissionReservation
         if(!$this->enabled())return collect();
         return DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
             ->where('b.project_id',$project)->whereNull('b.deleted_at')->where('b.lifecycle_status','approved')
-            ->orderByDesc('a.id')->get(['a.id','a.dealer_name','b.final_booking_number']);
+            ->leftJoin('plots as pl','pl.id','=','b.plot_id')
+            ->orderByDesc('a.id')->get(['a.id','a.dealer_name','b.final_booking_number','pl.name as plot_name','b.customer_id','b.status as booking_status','b.cancel_status']);
     }
     /** A voucher-level selection is mapped only to its dealer's credit rows. */
     public function applyVoucherAgreement(int $project,array $lines,?int $agreementId):array
