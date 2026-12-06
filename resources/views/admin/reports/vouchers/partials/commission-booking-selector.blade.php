@@ -15,7 +15,7 @@
 #cvAgreementDetailModal .modal-footer{padding:8px 16px}
 </style>
 <div class="form-group mb-3">
-    <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
+    <div class="d-flex flex-wrap align-items-center justify-content-between"><label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label><small id="cvAvailableCommission" class="d-none text-muted font-weight-bold mb-2" role="status" aria-live="polite"></small></div>
     <div class="cv-agreement-picker">
     <div class="cv-agreement-select-wrap">
     <select id="bookingAgreement" name="booking_agreement_id" class="form-control">
