@@ -34,6 +34,8 @@ final class BookingProposalDirectoryTest extends TestCase
         Schema::create('model_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('permission_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
         Schema::create('model_has_roles',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
         Schema::create('role_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->unsignedBigInteger('permission_id');});
+        Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->boolean('is_active');$t->boolean('sold');$t->softDeletes();});
+        Schema::create('hold_plots',function(Blueprint $t){$t->id();$t->integer('plot_id');$t->softDeletes();});
         Schema::create('bookings',function(Blueprint $t){
             $t->id(); $t->integer('project_id'); $t->integer('plot_id');
             $t->string('lifecycle_status')->nullable(); $t->softDeletes();
