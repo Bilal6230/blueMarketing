@@ -744,6 +744,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::controller(App\Http\Controllers\DealerCommissionPolicyController::class)->middleware('permission:read dealer commission policy')->group(function () {
         Route::get('booking/commission-policy','index')->name('booking.commission-policy.index');
         Route::put('booking/commission-policy','update')->middleware('permission:update dealer commission policy')->name('booking.commission-policy.update');
+        Route::delete('booking/commission-policy/{revision}','destroy')->whereNumber('revision')->middleware('permission:update dealer commission policy')->name('booking.commission-policy.destroy');
     });
 
     Route::controller(App\Http\Controllers\BookingDocumentController::class)->group(function () {
