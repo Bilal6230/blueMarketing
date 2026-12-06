@@ -95,6 +95,37 @@ final class DealerCommissionAttributionTest extends TestCase
         $this->expectExceptionMessage('CV_INACTIVE_SOURCE_RECONCILIATION_REQUIRED');
         $this->resolve(1);
     }
+    public function test_sold_booking_picker_scopes_new_choices_and_retains_exact_history():void
+    {
+        Schema::table('bookings',function(Blueprint $t){
+            $t->integer('customer_id')->nullable();$t->integer('plot_id')->nullable();
+            $t->string('final_booking_number')->nullable();$t->string('lifecycle_status')->default('approved');
+            $t->string('status')->default('active');$t->integer('cancel_status')->default(0);
+            $t->timestamp('cancel_posted_at')->nullable();$t->text('buyer_snapshot')->nullable();
+        });
+        Schema::table('booking_dealer_agreements',fn(Blueprint $t)=>$t->string('dealer_name')->default('Test Dealer'));
+        Schema::create('plots',function(Blueprint $t){$t->id();$t->string('name');});
+        Schema::create('leads',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name')->nullable();});
+        DB::table('plots')->insert(['id'=>1,'name'=>'A-17']);
+        DB::table('leads')->insert(['id'=>1,'project_id'=>10,'first_name'=>'Current','last_name'=>'Buyer']);
+        DB::table('bookings')->where('id',1)->update(['customer_id'=>1,'plot_id'=>1,'final_booking_number'=>'BK-10-1','buyer_snapshot'=>json_encode(['buyer_name'=>'Original Buyer'])]);
+        foreach([2=>['cancel_status'=>1],3=>['lifecycle_status'=>'draft'],4=>['project_id'=>20],5=>['deleted_at'=>now()]] as $id=>$changes){
+            DB::table('bookings')->insert(array_replace(['id'=>$id,'project_id'=>10,'customer_id'=>1,'plot_id'=>1,'final_booking_number'=>'BK-'.$id],$changes));
+            DB::table('booking_dealer_agreements')->insert(['id'=>$id+1,'booking_id'=>$id,'dealer_id'=>1]);
+        }
+        $s=app(\App\Services\Booking\DealerCommissionReservation::class);
+        $options=$s->options(10);
+        self::assertSame([2,1],$options->pluck('id')->map(fn($id)=>(int)$id)->all());
+        self::assertSame('Original Buyer',$options->first()->customer_name);
+        self::assertSame('A-17',$options->first()->plot_name);
+        self::assertFalse($options->first()->historical);
+        $retained=$s->options(10,[3,5,6]);
+        self::assertSame([6,3,2,1],$retained->pluck('id')->map(fn($id)=>(int)$id)->all());
+        self::assertTrue($retained->first()->historical);
+        self::assertFalse($retained->contains('id',5));
+        DB::table('bookings')->where('id',1)->update(['buyer_snapshot'=>null]);
+        self::assertSame('Current Buyer',$s->options(10)->first()->customer_name);
+    }
     public function test_foreign_dealer_link_is_rejected():void
     {
         $this->voucher(1,11,2);
