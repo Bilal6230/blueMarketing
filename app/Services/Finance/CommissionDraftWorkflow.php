@@ -86,6 +86,8 @@ final class CommissionDraftWorkflow
             }
             [$prepared, $amount] = $this->lines($projectId, $lines);
             app(\App\Services\Booking\DealerCommissionReservation::class)->assertCapacity($projectId,$prepared);
+            // Browser number is a preview only; allocate under the existing project lock.
+            $number=(string)app(ProjectVoucherAllocator::class)->next($projectId,'CV');
             if (DB::table('commision_vouchers')->where('project_id', $projectId)
                 ->where('voucher_number', $number)->exists()) {
                 throw new \DomainException('V2_CV_NUMBER_CONFLICT');
@@ -298,6 +300,20 @@ final class CommissionDraftWorkflow
             // enforced CV detail FK and exact source/project links below.
             // A legacy JV type_id coincidence must never block CV approval.
             if ($source->status === 'draft') {
+                // Every new CV is a draft. Only the authorized direct approver
+                // or the assigned central decision may activate its entries.
+                $central=Schema::hasTable('daily_voucher_approvals') ? DB::table('daily_voucher_approvals')
+                    ->where('project_id',$projectId)->where('voucher_type','CV')
+                    ->where('source_table','commision_vouchers')->where('source_id',$sourceId)->lockForUpdate()->first() : null;
+                if($central && ($central->status!=='pending'
+                    || $requestKey!=='commission_approval_'.$central->id.'_'.$sourceId
+                    || !VoucherApproverAccess::mayDecide(\App\Models\User::find($actorId),$projectId,(int)$central->assigned_approver_id,(int)$central->submitted_by))){
+                    throw new \DomainException('CV_CENTRAL_APPROVAL_REQUIRED');
+                }
+                if(!$central && app(DailyVoucherApprovalWorkflow::class)->policy($projectId,'CV')){
+                    throw new \DomainException('CV_CENTRAL_APPROVAL_REQUIRED');
+                }
+
                 if(Schema::hasTable('daily_voucher_approvals') && DB::table('daily_voucher_approvals')
                     ->where('project_id',$projectId)->where('voucher_type','CV')->where('source_table','commision_vouchers')
                     ->where('source_id',$sourceId)->where('status','rejected')->exists())
