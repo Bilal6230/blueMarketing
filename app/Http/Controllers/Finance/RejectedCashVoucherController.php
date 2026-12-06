@@ -24,12 +24,13 @@ final class RejectedCashVoucherController extends Controller
         $source=CustomerLedger::query()->where('project_id',$project)
             ->whereKey($customerLedger)->whereIn('transaction_type',['CR','DR','CP','CCR','CDR'])->firstOrFail();
         abort_unless(in_array((int)$source->payment_type,[1,2,3],true),409,'Unsupported payment method.');
+        $allocated=Schema::hasTable(\App\Services\Finance\DealerCommissionPaymentAllocation::TABLE)&&DB::table(\App\Services\Finance\DealerCommissionPaymentAllocation::TABLE)->where('project_id',$project)->where('customer_ledger_id',$source->id)->exists();
         $approval=DailyVoucherApproval::query()->where('project_id',$project)
             ->where('source_table','customer_ledger')->where('source_id',$source->id)
             ->whereIn('status',['rejected','approved'])->first();
         if (!$approval) abort_unless((int)$source->is_active===1,409,'Inactive voucher is not editable.');
         if ($approval && $approval->status === 'approved') {
-            abort_unless((int)$source->payment_type === 1 && (int)$source->is_active === 1,409,
+            abort_unless(((int)$source->payment_type === 1 || $allocated) && (int)$source->is_active === 1,409,
                 'Approved bank/cheque voucher correction requires a separately audited bank reversal.');
         }
         $actor=auth()->user();
@@ -41,15 +42,15 @@ final class RejectedCashVoucherController extends Controller
         $voucherDisplay=app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)
             ->lookup($project,'customer_ledger',(int)$source->id)
             ?: (($source->transaction_type==='CP'?'DR':$source->transaction_type).'-'.$source->type_id);
-        $isBankRevision=in_array((string)($approval?->voucher_type??''),['BOR','BOP'],true);
-        $revisionPolicyType=$isBankRevision ? (string)$approval->voucher_type
+        $isBankRevision=in_array((string)($approval?->voucher_type??''),['BOR','BOP'],true)||($allocated&&str_starts_with($voucherDisplay,'BOP-'));
+        $revisionPolicyType=$isBankRevision ? (string)($approval?->voucher_type??'BOP')
             : (string)$source->transaction_type;
         // Use the same two-leg identity as the posted ledger writer: the
         // earliest ledger is the party leg, the second is the counter-leg.
         // Historical single-leg vouchers remain unchanged.
         $legs=Ledger::query()->withoutGlobalScopes()
             ->where('customer_ledger_id',$source->id)
-            ->where('type',$source->transaction_type)
+            ->whereIn('type',$allocated?[$source->transaction_type,strtok($voucherDisplay,'-')]:[$source->transaction_type])
             ->whereHas('projectHeadSubhead',fn($q)=>$q->where('project_id',$project))
             ->orderBy('id')->get();
         $leg=$legs->first();
@@ -93,7 +94,7 @@ final class RejectedCashVoucherController extends Controller
         return view('admin.finance.voucher.rejected_cash_revision',
             compact('source','approval','leg','accounts','accountTypes',
                 'currentAttachment','voucherDisplay','isBankRevision','revisionPolicyType',
-                'counterLeg','counterAccountId','bankCounterLabel','commissionAllocations'));
+                'counterLeg','counterAccountId','bankCounterLabel','commissionAllocations','allocated'));
     }
     public function store(int $customerLedger, Request $request)
     {
@@ -113,7 +114,8 @@ final class RejectedCashVoucherController extends Controller
         $source=CustomerLedger::query()->where('project_id',(int)getSelectedTown())
             ->whereKey($customerLedger)->firstOrFail();
         abort_unless(in_array((string)$source->transaction_type,['CR','DR','CP','CCR','CDR'],true),404);
-        if (in_array((int)$source->payment_type,[2,3],true)) {
+        $allocated=Schema::hasTable(\App\Services\Finance\DealerCommissionPaymentAllocation::TABLE)&&DB::table(\App\Services\Finance\DealerCommissionPaymentAllocation::TABLE)->where('project_id',(int)getSelectedTown())->where('customer_ledger_id',$source->id)->exists();
+        if (!$allocated && in_array((int)$source->payment_type,[2,3],true)) {
             $request->validate([
                 't_number'=>['required','string','max:255'],
                 'bank_id'=>['required','integer','min:1'],
