@@ -3284,7 +3284,7 @@
                     if(token!==cvGeneration)return;
                     const options=response.items||[];cvOptions=options;
                     options.forEach(function(item){
-                        const option={value:String(item.id),text:item.number+' — '+item.date+' — Available Rs. '+item.available,available:item.available};
+                        const option={value:String(item.id),text:item.number+' — '+item.date+' — Available Rs. '+item.available+' (Posted Rs. '+item.posted+', Pending Rs. '+item.pending+', Held Rs. '+item.held+')',available:item.available};
                         if(ts)ts.addOption(option);
                         else $cv.append($('<option>',{value:option.value,text:option.text}).attr('data-available',item.available));
                     });
