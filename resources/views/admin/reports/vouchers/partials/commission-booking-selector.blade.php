@@ -18,7 +18,7 @@
     <label for="bookingAgreement"><strong>Booking Agreement (optional for general CV)</strong></label>
     <div class="cv-agreement-picker">
     <div class="cv-agreement-select-wrap">
-    <select id="bookingAgreement" name="booking_agreement_id" class="form-control" aria-describedby="cvAgreementHint">
+    <select id="bookingAgreement" name="booking_agreement_id" class="form-control">
         <option value="">General / no booking</option>
         @foreach($commissionAgreements ?? [] as $agreement)
             <option value="{{ $agreement->id }}" @selected($selectedAgreement === (int)$agreement->id)
@@ -33,7 +33,6 @@
     </div>
     <button id="cvShowAgreementDetail" type="button" class="btn btn-outline-primary btn-sm text-nowrap" aria-haspopup="dialog" aria-controls="cvAgreementDetailModal" disabled><i class="fas fa-eye mr-1"></i> Show Detail</button>
     </div>
-    <small id="cvAgreementHint" class="text-muted">Search by booking number, sold plot, customer or dealer. Select the dealer's actual sub-account on a credit row. General CV remains available.</small>
 </div>
 {{-- The selector script moves this read-only dialog outside the voucher form before opening it. --}}
 <div class="modal fade" id="cvAgreementDetailModal" tabindex="-1" role="dialog" aria-labelledby="cvAgreementDetailTitle" aria-hidden="true">
