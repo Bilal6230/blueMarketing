@@ -275,3 +275,7 @@ Owner baseline 68f2ae30: migration already applied, eight routes, lint and Blade
 | P05-M06-03 | Submit two accepted proposals for same plot simultaneously from independent sessions | One draft/hold/event, other conflict | Pending |
 | P05-M06-04 | Submit converted draft through normal approval in disposable staging | Final booking and balanced sale posted once; hold released | Pending |
 | P05-M06-05 | Run complete prior P05 checklist and posting audit | No unauthorized changes, all filters and modals work without reload | Pending |
+
+
+### P05-M06 — available-only proposal inventory
+Owner confirmed improved modal performance, successful creation/issue/accept and sold plot conversion rejection. Owner clarified sold/held/inactive inventory must not be offered for new proposals. Scoped AJAX plot lookup and edit prefill now exclude sold/held/inactive plots. Writer rechecks availability inside the existing transaction. Historical proposals retained; details display current plot status and disable conversion for unavailable plots. Existing conversion guards remain. Multiple proposals for a genuinely available plot remain permitted. Regression tests updated for lookup exclusions, save rejection and historical details. No schema or financial posting changes. New automated and browser retests pending; test available plot conversion and subsequent approval before closing P05.
