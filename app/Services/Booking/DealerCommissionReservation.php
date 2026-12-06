@@ -1,0 +1,105 @@
+<?php
+namespace App\Services\Booking;
+
+use DomainException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/** Reservation is the exact active CV detail, not a second financial record. */
+final class DealerCommissionReservation
+{
+    private function enabled():bool
+    {
+        return Schema::hasColumn('commision_voucher_details','booking_dealer_agreement_id');
+    }
+    public function linkFields(array $line):array
+    {
+        $id=$line['booking_dealer_agreement_id']??null;
+        if(!$this->enabled()){
+            if($id)throw new DomainException('CV_AGREEMENT_SCHEMA_REQUIRED');
+            return [];
+        }
+        return ['booking_dealer_agreement_id'=>$id?(int)$id:null];
+    }
+    public function options(int $project)
+    {
+        if(!$this->enabled())return collect();
+        return DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
+            ->where('b.project_id',$project)->whereNull('b.deleted_at')->where('b.lifecycle_status','approved')
+            ->orderByDesc('a.id')->get(['a.id','a.dealer_name','b.final_booking_number']);
+    }
+    public function sameLinks($old,array $lines):bool
+    {
+        foreach($old->values() as $i=>$row)
+            if((int)($row->booking_dealer_agreement_id??0)!==(int)($lines[$i]['booking_dealer_agreement_id']??0))return false;
+        return true;
+    }
+    public static function assertAmount(string $eligible,string $other,string $requested):void
+    {
+        if(bccomp(bcadd($other,$requested,2),$eligible,2)>0)
+            throw new DomainException('CV_COMMISSION_ELIGIBILITY_EXCEEDED');
+    }
+    /** Caller owns the project lock; replace the current voucher only, never other reservations. */
+    public function assertCapacity(int $project,array $lines,?int $source=null):void
+    {
+        if(DB::transactionLevel()<1)throw new \LogicException('CV reservation requires transaction.');
+        if(!$this->enabled()){
+            foreach($lines as $line)$this->linkFields($line);
+            return;
+        }
+        $totals=[];
+        foreach($lines as $line){
+            $id=(int)($line['booking_dealer_agreement_id']??0);
+            $credit=(string)$line['credit'];
+            $account=(int)$line['account_id'];
+            if(!$id){
+                if(bccomp($credit,'0',2)>0 && DB::table('dealers as d')
+                    ->join('booking_dealer_agreements as a','a.dealer_id','=','d.id')
+                    ->join('bookings as b','b.id','=','a.booking_id')
+                    ->where('d.project_id',$project)->where('b.project_id',$project)
+                    ->where('d.project_head_subhead_id',$account)->where('b.lifecycle_status','approved')
+                    ->whereNull('b.deleted_at')->exists())
+                    throw new DomainException('CV_BOOKING_AGREEMENT_REQUIRED');
+                continue;
+            }
+            if(bccomp($credit,'0',2)<=0||bccomp((string)$line['debit'],'0',2)!==0)
+                throw new DomainException('CV_AGREEMENT_REQUIRES_CREDIT');
+            $valid=DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
+                ->join('dealers as d','d.id','=','a.dealer_id')->where('a.id',$id)
+                ->where('b.project_id',$project)->where('d.project_id',$project)
+                ->where('d.project_head_subhead_id',$account)->whereNull('b.deleted_at')->exists();
+            if(!$valid)throw new DomainException('CV_AGREEMENT_ACCOUNT_MISMATCH');
+            $totals[$id]=bcadd($totals[$id]??'0.00',$credit,2);
+        }
+        ksort($totals);
+        foreach($totals as $id=>$requested){
+            $estimate=app(DealerCommissionEligibility::class)->estimate($project,$id);
+            if(!$estimate['authorization_ready'])throw new DomainException('CV_ATTRIBUTION_REQUIRED');
+            $other=bcadd($estimate['approved'],$estimate['pending'],2);
+            if($source){
+                $ids=array_merge($estimate['approved_detail_ids'],$estimate['pending_detail_ids']);
+                $own=DB::table('commision_voucher_details')->where('commision_voucher_id',$source)
+                    ->where('booking_dealer_agreement_id',$id)->whereIn('id',$ids)->get(['credit']);
+                foreach($own as $row)$other=bcsub($other,(string)$row->credit,2);
+            }
+            self::assertAmount($estimate['eligible'],$other,$requested);
+        }
+    }
+    public function assertStoredCapacity(int $project,int $source):void
+    {
+        $lines=DB::table('commision_voucher_details')->where('commision_voucher_id',$source)
+            ->whereNull('deleted_at')->get()->map(fn($row)=>(array)$row)->all();
+        $this->assertCapacity($project,$lines,$source);
+    }
+    public function assertLegacyEditable(int $project,int $source,array $lines):void
+    {
+        if(!$this->enabled())return;
+        DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+        if(DB::table('commision_voucher_details')->where('commision_voucher_id',$source)
+            ->whereNull('deleted_at')->whereNotNull('booking_dealer_agreement_id')->exists())
+            throw new DomainException('CV_LINKED_EDIT_REQUIRES_TYPED_WORKFLOW');
+        foreach($lines as $line)if(!empty($line['booking_dealer_agreement_id']))
+            throw new DomainException('CV_LINKED_EDIT_REQUIRES_TYPED_WORKFLOW');
+        $this->assertCapacity($project,$lines,$source);
+    }
+}
