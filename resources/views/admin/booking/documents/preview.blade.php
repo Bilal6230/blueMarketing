@@ -32,6 +32,6 @@
 <p><a href="{{ route('booking.documents.settings') }}">Project print settings</a></p>
 @endcan
 </main>
-<script src="{{ asset('js/jquery.min.js') }}"></script>
+<script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script>
 <script src="{{ asset('js/booking-document-print.js') }}"></script>
 </body></html>
