@@ -2,6 +2,29 @@
     $voucherRoutePrefix = $voucher instanceof \App\Models\CommisionVoucher ? 'commision.voucher' : 'journal.voucher';
     $salesEditable = $voucher->type === 'SV' && $voucher->status !== 'rejected';
 @endphp
+@if($voucherRoutePrefix === 'commision.voucher')
+    <div class="btn-group">
+        @can('finance cv edit')
+            @if(!($approvalPending ?? false))
+                <a href="{{ route('commision.voucher.edit', $voucher->id) }}" class="btn btn-sm btn-warning cv-open-editor"><i class="fas fa-edit"></i> Edit</a>
+            @endif
+        @endcan
+        @can('finance cv delete')
+            @if(!($approvalPending ?? false))
+                @if($voucher->status === 'draft')
+                    <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="delete_draft" data-blue-action-label="Delete" data-blue-action-type="delete"><i class="fas fa-trash"></i> Delete</button>
+                @elseif($voucher->status === 'approved')
+                    @can('finance cv reverse')
+                        <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="reverse" data-blue-action-label="Reverse" data-blue-action-type="delete"><i class="fas fa-undo"></i> Reverse</button>
+                    @endcan
+                @endif
+            @endif
+        @endcan
+        @can('finance cv print')
+            <a href="{{ route('commision.voucher.print', $voucher->id) }}" target="_blank" rel="noopener" class="btn btn-sm btn-info"><i class="fas fa-print"></i> Print</a>
+        @endcan
+    </div>
+@else
 @canany(['edit jv', 'delete jv', 'print jv', 'finance sv edit', 'finance sv delete', 'finance sv print'])
     <div class="btn-group">
         @canany(['edit jv','finance sv edit'])
@@ -37,3 +60,5 @@
         @endcan
     </div>
 @endcanany
+
+@endif
