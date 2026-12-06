@@ -359,3 +359,6 @@ Owner explicitly reported final browser checklist 12/12 PASS: A-17 agreement, co
 
 ### P07 final terminal evidence and CV draft delete repair
 Owner terminal: 41 tests / 192 assertions passed, including actual combined receipt-to-CV lifecycle; audit clean across eight projects. Owner reported draft CV Reverse silently reloads and does not delete. Corrected draft-first controller dispatch with JSON success/conflict, status-specific CV permissions/actions, AJAX confirmation, visible errors and stale draft-delete protection. Posted Reverse explicitly requests reversal and retains existing reverse permission/policy; pending centralized approval remains locked. No migration. New local/browser retest pending. Concurrent MySQL and recovery/posted reversal reconciliation remain outstanding.
+
+### CV draft deletion and reversal browser retest
+Owner reported 9/9 PASS: draft Delete action, confirmation modal without reversal fields, AJAX without page reload, success feedback, directory removal, commission reservation release, approved reversal action, and visible error feedback. Browser defect accepted. Post-repair automated rerun not supplied; concurrent MySQL and recovery decrease / reversed CV eligibility reconciliation remain technical closure gates. Approved reversal action PASS alone does not establish eligibility reconciliation.
