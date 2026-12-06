@@ -165,7 +165,10 @@ class LedgerController extends Controller
             'passed_source_method' => ['nullable','in:online,cheque'],
             'passed_source_id' => ['nullable','integer','min:1'],
             'dealer_payment_id' => ['nullable','integer','min:1'],
-            'commission_payment_detail_id' => ['nullable','integer','min:1','required_with:dealer_payment_id'],
+            'commission_payment_detail_id' => ['nullable','integer','min:1'],
+            'commission_allocations' => ['nullable','array','max:100'],
+            'commission_allocations.*.detail_id' => ['required','integer','min:1','distinct'],
+            'commission_allocations.*.amount' => ['required','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
             'bank_counter_account_id' => ['nullable','integer','min:1'],
             'counter_account_id' => ['nullable','integer','min:1'],
             'custom_payment_method_id' => ['nullable', 'integer', 'min:1'],
@@ -388,7 +391,10 @@ class LedgerController extends Controller
                 $dealerDebit=false;
                 $dealerId=(int)$request->input('dealer_payment_id',0);
                 $commissionDetail=(int)$request->input('commission_payment_detail_id',0);
-                if($commissionDetail && !$dealerId)throw new \DomainException('Select the dealer for commission payment allocation.');
+                $commissionAllocations=$request->input('commission_allocations',[]);
+                if($commissionDetail && $commissionAllocations)throw new \DomainException('Use one commission allocation format.');
+                if($commissionDetail)$commissionAllocations=[['detail_id'=>$commissionDetail,'amount'=>number_format($cleanAmount,2,'.','')]];
+                if((bool)$commissionAllocations !== ($dealerId>0))throw new \DomainException('Select the dealer and commission credits together.');
                 if($dealerId && $isCashOutPendingClearance)
                     throw new \DomainException('Receipt clearance cannot settle dealer commission.');
                 $counterMapping=(int)($bankCounter->account_mapping_id??$standardCounter->id??0);
@@ -749,11 +755,11 @@ class LedgerController extends Controller
                     && ($displaySeries !== $requestedDisplaySeries || !$linkedVerifiedSource)) {
                     throw new \DomainException('BANK_VOUCHER_IDENTITY_REQUIRES_VERIFIED_SOURCE');
                 }
-                if($commissionDetail){
+                if($commissionAllocations){
                     if(!Auth::user()?->can('finance cv view'))throw new \DomainException('Commission view permission required.');
-                    app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)->allocate(
-                        (int)$selectedProjectId,$dealerId,$commissionDetail,(int)$customerLedger->id,
-                        $displaySeries,number_format($cleanAmount,2,'.',''),(int)Auth::id());
+                    app(\App\Services\Finance\DealerCommissionPaymentAllocation::class)->allocateMany(
+                        (int)$selectedProjectId,$dealerId,(int)$customerLedger->id,
+                        $displaySeries,number_format($cleanAmount,2,'.',''),$commissionAllocations,(int)Auth::id());
                 }
                 $approvalPolicyType = $displaySeries;
                 $approvalPending = app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)
@@ -1021,7 +1027,7 @@ class LedgerController extends Controller
 
     public function saveAsDraft(Request $request)
     {
-        abort_if($request->filled('dealer_payment_id')||$request->filled('commission_payment_detail_id'),409,'Save dealer payments through the audited voucher workflow.');
+        abort_if($request->filled('dealer_payment_id')||$request->filled('commission_payment_detail_id')||$request->filled('commission_allocations'),409,'Save dealer payments through the audited voucher workflow.');
         $fixedPaymentType = $request->route('paymentType');
         if ($fixedPaymentType !== null) {
             abort_unless((int) $request->input('payment_type') === (int) $fixedPaymentType, 422,
