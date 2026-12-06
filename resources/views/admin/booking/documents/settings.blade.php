@@ -1,11 +1,11 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project print settings</title><style>body{font:15px Arial;color:#183653;background:#eef3f9;margin:24px}main{max-width:650px;background:#fff;border:1px solid #ccd9e8;padding:24px;border-radius:8px;margin:auto}label{display:block;margin:16px 0}input,select,button{font:inherit;padding:8px}#print-error{color:#b91c1c}</style></head><body><main>
-<h2>Print settings — {{ $project->project }}</h2>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project print settings</title><link rel="stylesheet" href="{{ asset('css/booking-document-ui.css') }}?v=1"></head><body><main class="doc-shell">
+<header class="doc-top"><div><div class="eyebrow">Booking management / Print centre</div><h1>Project print settings</h1><p class="muted">{{ $project->project }}</p></div></header><div class="doc-grid"><section class="doc-card"><h2>Default mode and alignment</h2>
 <form id="print-settings" action="{{ route('booking.documents.settings.update') }}" method="POST">
 @csrf
 @method('PUT')
-<label>Default final booking mode <select name="mode"><option value="full">Full document</option><option value="data" @selected($settings['mode']==='data')>Data only</option></select></label>
-<label>Horizontal offset (mm) <input type="number" name="offset_x" min="-15" max="15" step="0.01" value="{{ $settings['offset_x'] }}" required></label>
-<label>Vertical offset (mm) <input type="number" name="offset_y" min="-15" max="15" step="0.01" value="{{ $settings['offset_y'] }}" required></label>
-<p>Offsets apply to data-only mode. Drafts and proposals always print complete documents. Test alignment on actual stationery at 100% scale.</p>
-<div id="print-error" role="alert"></div><button type="submit">Save settings</button>
-</form></main><script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script><script src="{{ asset('js/booking-document-print.js') }}"></script></body></html>
+<label class="field">Default final booking mode <select name="mode"><option value="full">Full document</option><option value="data" @selected($settings['mode']==='data')>Data only</option></select></label>
+<div class="offset-grid"><label class="field">Horizontal offset (mm) <input type="number" name="offset_x" min="-15" max="15" step="0.01" value="{{ $settings['offset_x'] }}" required></label>
+<label class="field">Vertical offset (mm) <input type="number" name="offset_y" min="-15" max="15" step="0.01" value="{{ $settings['offset_y'] }}" required></label></div>
+<p class="note">Offsets apply to data-only mode. Drafts and proposals always print complete documents. Test alignment on actual stationery at 100% scale.</p>
+<div id="print-error" role="alert"></div><div class="doc-actions"><button class="btn" type="submit">Save settings</button></div>
+</form></section><section class="doc-card"><h2>Stationery calibration</h2><div class="sheet-guide" aria-hidden="true"><b>8.5 × 13 inches</b><span></span><span></span><span></span><span></span><span></span></div><p>Positive horizontal offset moves data right; positive vertical offset moves it down. Use actual size (100%) when printing. Settings apply only to this project.</p><p class="note warning">Data-only alignment is provisional until tested on the original preprinted form.</p></section></div></main><script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script><script src="{{ asset('js/booking-document-print.js') }}?v=2"></script></body></html>
