@@ -179,3 +179,15 @@ Added transactional ProposalConversion, scoped HTTP endpoint and detail modal ac
 | P05-M05-05 | Try expired, rejected, foreign or changed inventory proposal | Conversion denied; original status and balances preserved | Pending |
 | P05-M05-06 | Disable lifecycle or remove required permission | Action hidden and direct requests denied | Pending |
 | P05-M05-07 | Inspect audit and source proposal reference; submit converted draft through normal approval workflow | Source preserved; sale posting only through existing approval, no duplicate | Pending |
+
+
+### P05-M06 — combined proposal acceptance increment
+Owner baseline 68f2ae30: migration already applied, eight routes, lint and Blade cache PASS, six suites 33 tests / 190 assertions PASS, all eight projects posting audit clean. M04/M05 individual automated verification accepted; client browser results remain pending. M06 adds shared effective property charge revision lookup (existing booking delegates to same lookup), configured/manual park and corner charges in proposal calculator and modal preview, accepted charge flags and amounts carried to draft without repricing, full new buyer snapshot and additional inventory identity checks. Older snapshots retain null for missing fields. No migration, release flag or accounting posting changes. Extended BookingProposalConversionTest with real HTTP create/edit/stale edit/issue/accept/convert, competing proposal hold rejection, CRM and charge revision changes, and injected event write failure rollback. New tests not executed remotely. Real MySQL simultaneous requests, browser acceptance and full converted draft approval with actual posting remain release gates; do not mark Phase 05 closed until evidence. A-14/A-15 and prior phase residuals unchanged.
+
+| ID | Browser steps | Expected | Client status |
+|---|---|---|---|
+| P05-M06-01 | Create and edit proposal with configured/manual park and corner charges | Preview and saved total reconcile; correct flags and amounts | Pending |
+| P05-M06-02 | Issue and accept, change CRM and configured rates, convert | Accepted buyer and price snapshot preserved | Pending |
+| P05-M06-03 | Submit two accepted proposals for same plot simultaneously from independent sessions | One draft/hold/event, other conflict | Pending |
+| P05-M06-04 | Submit converted draft through normal approval in disposable staging | Final booking and balanced sale posted once; hold released | Pending |
+| P05-M06-05 | Run complete prior P05 checklist and posting audit | No unauthorized changes, all filters and modals work without reload | Pending |
