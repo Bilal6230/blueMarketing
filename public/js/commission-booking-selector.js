@@ -14,7 +14,12 @@ $(function(){
    $('#cvHistoricalNotice').toggleClass('d-none',!selected||$option.attr('data-historical')!=='1');
  }
  $select.on('change.cvBookingContext',refresh);
- if($.financeVoucherFeedback)$.financeVoucherFeedback.enhanceSelects($select);
+ if($.financeVoucherFeedback && !$select[0].tomselect)$.financeVoucherFeedback.enhanceSelects($select);
+ if($select[0].tomselect){
+   var control=$select[0].tomselect;
+   $(control.wrapper).removeClass('form-control');
+   if($select.closest('fieldset').prop('disabled'))control.disable();
+ }
  refresh();
 });
 })(window.jQuery);
