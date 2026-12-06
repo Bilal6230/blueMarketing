@@ -18,7 +18,9 @@ final class DealerAgreementRevisionTest extends TestCase
   DB::table('booking_dealer_agreements')->insert(['id'=>1,'booking_id'=>1,'dealer_id'=>1,'commission_type'=>'fixed','basis'=>'fixed','agreed_amount'=>10000]);
  }
  private function input(Revision $s):array{[$a,$b]=$s->context(10,1);return ['commission_type'=>'percentage','basis'=>'before_discount','percentage'=>'2','reason'=>'Revised agreement','expected_version'=>$s->version($a,$b)];}
- public function test_request_approval_and_history_preserve_original():void{
+ public function test_request_approval_and_history_preserve_original():void{ $this->assertApprovalHistory(12); }
+ public function test_authorized_requester_can_approve_own_request():void{ $this->assertApprovalHistory(11); }
+ private function assertApprovalHistory(int $actor):void{
   Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');});
   Schema::create('project_head_subheads',function(Blueprint $t){$t->id();$t->integer('project_id');});
   Schema::create('commision_vouchers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('status');$t->softDeletes();});
@@ -27,17 +29,19 @@ final class DealerAgreementRevisionTest extends TestCase
   $s=app(Revision::class);$event=$s->request(10,1,$this->input($s),11);
   self::assertEquals(10000,DB::table('booking_dealer_agreements')->value('agreed_amount'));
   self::assertSame('20000.00',$event->new_values['terms']['agreed_amount']);
-  $s->decide(10,1,$event->id,'approve','Approved',12);
+  $s->decide(10,1,$event->id,'approve','Approved',$actor);
   self::assertEquals(20000,DB::table('booking_dealer_agreements')->value('agreed_amount'));
-  $history=$s->history(10,1,1);self::assertCount(1,$history);self::assertEquals(10000,$history[0]['request']->old_values['agreed_amount']);self::assertSame(Revision::APPROVE,$history[0]['decision']->operation);
+  $history=$s->history(10,1,1);self::assertCount(1,$history);self::assertEquals(10000,$history[0]['request']->old_values['agreed_amount']);self::assertSame(Revision::APPROVE,$history[0]['decision']->operation);self::assertEquals($actor,$history[0]['decision']->user_id);
  }
  public function test_duplicate_pending_request_is_blocked():void{
   $s=app(Revision::class);$input=$this->input($s);$s->request(10,1,$input,11);
   $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);$s->request(10,1,$input,11);
  }
- public function test_self_approval_is_blocked():void{
+ public function test_authorized_requester_can_reject_own_request():void{
   $s=app(Revision::class);$event=$s->request(10,1,$this->input($s),11);
-  $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);$s->decide(10,1,$event->id,'approve','Self',11);
+  $s->decide(10,1,$event->id,'reject','Rejected',11);
+  self::assertEquals(10000,DB::table('booking_dealer_agreements')->value('agreed_amount'));
+  self::assertSame(Revision::REJECT,$s->history(10,1,1)[0]['decision']->operation);
  }
  public function test_rejection_does_not_change_terms():void{
   $s=app(Revision::class);$event=$s->request(10,1,$this->input($s),11);$s->decide(10,1,$event->id,'reject','Rejected',12);
