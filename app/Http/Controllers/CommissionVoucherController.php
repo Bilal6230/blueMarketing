@@ -141,6 +141,14 @@ class CommissionVoucherController extends Controller
         return response()->view('admin.reports.vouchers.partials.commission-agreement-summary',$summary)->header('Cache-Control','private, no-store');
     }
 
+    public function supportingDocument(int $id,string $key)
+    {
+        $project=(int)getSelectedTown();
+        abort_unless(auth()->user()?->can('finance cv view'),403);
+        \App\Services\Finance\FinanceWorkflowAccess::authorizeRead($project);
+        return app(\App\Services\Finance\CommissionSupportingDocuments::class)->download($project,$id,$key);
+    }
+
     public function create()
     {
         $power = Auth::user()->roles->first()?->name ?? '';
@@ -207,6 +215,7 @@ class CommissionVoucherController extends Controller
             'credit' => ['required', 'array', 'min:2', 'max:100'],
             'credit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'booking_agreement_id' => ['nullable','integer','min:1'],
+            'attachment' => ['nullable','file','mimes:pdf,jpg,jpeg,png','max:10240'],
             'line_description' => ['sometimes', 'array'],
             'line_description.*' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -247,18 +256,29 @@ class CommissionVoucherController extends Controller
                 'description' => $data['line_description'][$index] ?? null,
             ];
         }
+        $documents=app(\App\Services\Finance\CommissionSupportingDocuments::class);
+        $document=null;
         try {
+            $document=$documents->stage($projectId,$request->file('attachment'));
+            $id=DB::transaction(function()use($projectId,$data,$lines,$documents,$document){
             $lines=app(\App\Services\Booking\DealerCommissionReservation::class)->applyVoucherAgreement($projectId,$lines,isset($data['booking_agreement_id'])?(int)$data['booking_agreement_id']:null);
             $id = (new \App\Services\Finance\CommissionDraftWorkflow())
                 ->createDraft($projectId, $data['voucher_number'], $data['date'],
                     $lines, (int) Auth::id(), [
                         'reference' => $data['reference'] ?? null, 'description' => $data['description'] ?? null,
                     ]);
+            $documents->append($projectId,$id,$document);
+            return $id;
+            },3);
         } catch (\DomainException $e) {
+            $documents->discard($document);
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'voucher_number' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $documents->discard($document);throw $e;
         } catch (\Illuminate\Database\QueryException $e) {
+            $documents->discard($document);
             report($e);
             // Do not send raw SQL/table/connection details to browser toasts.
             $statusMismatch = in_array((int) ($e->errorInfo[1] ?? 0), [1265, 1264], true);
@@ -268,6 +288,7 @@ class CommissionVoucherController extends Controller
                     : 'Commission voucher could not be saved. Please contact the administrator.',
             ], 422);
         } catch (\Throwable $e) {
+            $documents->discard($document);
             report($e);
             return response()->json([
                 'message' => 'Commission voucher could not be saved. Contact the administrator.',
@@ -534,6 +555,7 @@ class CommissionVoucherController extends Controller
             'credit' => ['required', 'array', 'min:2', 'max:100'],
             'credit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'booking_agreement_id' => ['nullable','integer','min:1'],
+            'attachment' => ['nullable','file','mimes:pdf,jpg,jpeg,png','max:10240'],
             'line_description' => ['sometimes', 'array'],
             'line_description.*' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -590,10 +612,16 @@ class CommissionVoucherController extends Controller
         if (\App\Services\Finance\FinanceWorkflowAccess::selected()
             || $this->isMergedTypedCommission($projectId, (int) $id)) {
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
+            $documents=app(\App\Services\Finance\CommissionSupportingDocuments::class);
+            $document=null;
             try {
+                $document=$documents->stage($projectId,$request->file('attachment'));
+                DB::transaction(function()use($projectId,$id,$data,$lines,$documents,$document){
+                DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
                 $source=CommisionVoucher::query()->where('project_id',$projectId)
                     ->whereKey((int)$id)->firstOrFail();
                 $meta=array_intersect_key($data,array_flip(['reference','description']));
+                if ($document && (string)$source->status!=='draft') abort(409,'Posted voucher documents are protected.');
                 if ((string)$source->status==='approved') {
                     app(\App\Services\Finance\CommissionApprovedVoucherEditor::class)
                         ->update($projectId,(int)$id,$data['date'],$lines,$meta,(int)Auth::id());
@@ -601,12 +629,18 @@ class CommissionVoucherController extends Controller
                     (new \App\Services\Finance\CommissionDraftWorkflow())
                         ->updateDraft($projectId,(int)$id,$data['date'],$lines,$meta);
                 }
+                $documents->append($projectId,(int)$id,$document);
+                },3);
             } catch (\DomainException $e) {
+                $documents->discard($document);
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'voucher' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
                 ]);
+            } catch (\Throwable $e) {
+                $documents->discard($document);throw $e;
             }
         } else {
+            abort_if($request->hasFile('attachment'),409,'Supporting documents require the current draft workflow.');
             DB::transaction(function () use ($id, $projectId, $data, $lines, $totalDebitCents, $totalCreditCents): void {
                 $voucher = CommisionVoucher::whereKey((int) $id)->where('project_id', $projectId)
                     ->lockForUpdate()->firstOrFail();
