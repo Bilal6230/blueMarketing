@@ -741,6 +741,14 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     });
 
+    Route::controller(App\Http\Controllers\BookingDocumentController::class)->group(function () {
+        Route::get('booking/documents/settings','settingsForm')->name('booking.documents.settings');
+        Route::put('booking/documents/settings','updateSettings')->name('booking.documents.settings.update');
+        Route::get('booking/documents/snapshot/{snapshot}','show')->whereNumber('snapshot')->name('booking.documents.show');
+        Route::get('booking/documents/{kind}/{id}','preview')->whereNumber('id')->name('booking.documents.preview');
+        Route::post('booking/documents/{kind}/{id}','issue')->whereNumber('id')->name('booking.documents.issue');
+    });
+
     Route::controller(App\Http\Controllers\BookingProposalController::class)->middleware('permission:read booking proposal')->group(function () {
         Route::get('booking/proposals', 'index')->name('booking.proposals.index');
         Route::get('booking/proposals/create', 'editor')->middleware('permission:create booking proposal')->name('booking.proposals.create');
