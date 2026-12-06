@@ -144,28 +144,21 @@ body{overflow:auto!important}
 @media(max-width:767px){.cr-revise.add-matched-edit #cash-revision-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.cr-revise.add-matched-edit #cash-revision-form{grid-template-columns:1fr}}
 @endif
+.cr-revise #cash-revision-form>.commission-edit-row{grid-column:1/-1;order:12;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cr-revise #cash-revision-form>.commission-edit-history{grid-column:1/-1;order:12}
+.cr-revise #cash-revision-form>.commission-edit-ordinary{display:contents}
+.cr-revise.add-matched-edit #cash-revision-form>.commission-edit-ordinary>.form-group{grid-column:1/-1;order:12;margin:0}
+@media(max-width:650px){.cr-revise #cash-revision-form>.commission-edit-row{grid-template-columns:1fr}}
 </style>
 <div class="content-wrapper" style="margin:0!important;min-height:0!important;"><div class="cr-revise {{ $matchAddLayout ? 'add-matched-edit' : '' }}">
 <h4>{{ $editStatus === 'rejected' ? 'Revise Rejected' : 'Edit' }} {{ $voucherDisplay }} Voucher</h4>
 
 <form id="cash-revision-form" action="{{ route('finance.daily-vouchers.revise.store',$source->id) }}" method="post" enctype="multipart/form-data">
 @csrf
-@if(!empty($commissionAllocations))
-<div class="alert alert-info">
-    <strong>Dealer Payment — {{ $commissionAllocations[0]['dealer_name'] }}</strong>
-    <table class="table table-sm table-bordered mb-1">
-        <thead><tr><th>Approved Commission Voucher</th><th>Allocated amount</th></tr></thead>
-        <tbody>@foreach($commissionAllocations as $allocation)
-        <tr><td>CV-{{ $allocation['voucher_number'] }} (detail #{{ $allocation['commision_voucher_detail_id'] }})</td><td>{{ number_format($allocation['amount'],2) }}</td></tr>
-        @endforeach</tbody>
-    </table>
-    <small>Allocation evidence is protected. Financial corrections require the allocation-aware lifecycle.</small>
-</div>
-@endif
 <div class="fields">
 <div class="form-group"><label>Voucher No</label><input class="form-control" value="{{ $voucherDisplay }}" readonly></div>
-<div class="form-group"><label for="cr-revise-date">Date *</label><input id="cr-revise-date" name="date" class="form-control" type="date" value="{{ substr((string)$source->date,0,10) }}" required></div>
-<div class="form-group"><label for="cr-revise-amount">Amount *</label><input id="cr-revise-amount" name="amount" class="form-control" type="number" min="0.01" step="0.01" value="{{ max((float)$source->amount_in,(float)$source->amount_out) }}" {{ $isBankRevision ? 'readonly' : '' }} required></div>
+<div class="form-group"><label for="cr-revise-date">Date *</label><input id="cr-revise-date" name="date" class="form-control" type="date" value="{{ substr((string)$source->date,0,10) }}" @readonly($allocated ?? false) required></div>
+<div class="form-group"><label for="cr-revise-amount">Amount *</label><input id="cr-revise-amount" name="amount" class="form-control" type="number" min="0.01" step="0.01" value="{{ max((float)$source->amount_in,(float)$source->amount_out) }}" {{ ($isBankRevision || ($allocated ?? false)) ? 'readonly' : '' }} required></div>
 @if($matchAddLayout)
 <div class="form-group cr-revise-words-field"><label for="cr-revise-amount-words">Amount in Words</label><input id="cr-revise-amount-words" class="form-control" type="text" disabled readonly placeholder="Amount in words will appear automatically"></div>
 @endif
@@ -260,6 +253,11 @@ Bank/cheque revision requires verified instrument allocation and a supported vou
 </div>
 @endif
 <div class="form-group"><label for="cr-revise-description">Purpose / Description *</label><textarea id="cr-revise-description" name="description" class="form-control" rows="3" required>{{ $source->description }}</textarea></div>
+@if($allocated ?? false)
+<div class="commission-edit-row">
+ <div class="form-group"><label>Dealer Payment</label><input class="form-control" readonly value="{{ $commissionAllocations[0]['dealer_name'] ?? 'Allocated dealer (restricted)' }}"></div>
+ <div class="form-group"><label>Approved Commission Voucher</label><input class="form-control" readonly value="{{ count($commissionAllocations ?? []) }} linked credit(s)"></div>
+@endif
 <div class="form-group">
  <label for="cr-revise-attachment">Attachment / File Uploader (optional)</label>
  <input type="file" name="attachment" id="cr-revise-attachment" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.webp">
@@ -270,6 +268,18 @@ Bank/cheque revision requires verified instrument allocation and a supported vou
  <div class="mt-1">Current attachment: <a target="_blank" rel="noopener noreferrer" href="{{ route('finance.voucher.cash-only.attachment',['attachment'=>$currentAttachment->id]) }}">{{ $currentAttachment->original_name }}</a></div>
  @endif
 </div>
+@if($allocated ?? false)
+</div>
+<div class="commission-edit-history">
+ @if(!empty($commissionAllocations))
+ <table class="table table-sm table-bordered mb-1"><thead><tr><th>Commission Voucher</th><th>Allocated amount</th></tr></thead>
+ <tbody>@foreach($commissionAllocations as $allocation)
+ <tr><td>CV-{{ $allocation['voucher_number'] }} (detail #{{ $allocation['commision_voucher_detail_id'] }})</td><td>{{ number_format($allocation['amount'],2) }}</td></tr>
+ @endforeach</tbody></table>
+ @endif
+ <small class="text-muted">Description and attachment may be corrected. Date, amount, accounts and allocations remain protected.</small>
+</div>
+@endif
 <div class="form-group"><label class="reason-label" for="cr-revise-reason">{{ $editStatus === 'rejected' ? 'Reason for revision *' : 'Reason for Edit *' }}</label><textarea id="cr-revise-reason" name="revision_reason" class="form-control" minlength="3" maxlength="500" rows="2" required></textarea></div>
 <div class="text-danger mb-2" id="cash-revision-error" role="alert"></div>
 <div class="text-right"><button type="submit" class="btn btn-primary" id="cash-revision-save">{{ $usesApproval ? ($editStatus === 'rejected' ? 'Revise & Resubmit for Approval' : 'Submit Correction for Approval') : 'Save Correction' }}</button></div>
@@ -340,6 +350,12 @@ $(function(){
  $type.on('change',function(){filterHeads(false);validateOppositeAccount();});
  $head.on('change',function(){filterChildren(false);validateOppositeAccount();});
  filterHeads(true);
+ @if($allocated ?? false)
+ $form.find("#cr-revise-type,#cr-revise-head,#cr-revise-account,#cr-revise-counter-account").each(function(){
+   const $field=$(this); if(this.name)$form.append($("<input>",{type:"hidden",name:this.name,value:$field.val()}));
+   if(this.tomselect)this.tomselect.disable();else $field.prop("disabled",true);
+ });
+ @endif
 
  @if($matchAddLayout)
  function revisionWords(raw) {
