@@ -51,6 +51,7 @@ final class VoucherLifecycleService
             if (!$batch) {
                 throw new \DomainException('V2_VOUCHER_LIFECYCLE_SOURCE_NOT_POSTED');
             }
+            if($kind==='commission')DealerCommissionPaymentAllocation::assertCommissionMutable($projectId,$sourceId);
             $reversal=(new PostingGateway())->reversePostedBatch(
                 $projectId, (int) $batch->id, $requestKey,
                 $effectiveDate, $reason, $actorId
