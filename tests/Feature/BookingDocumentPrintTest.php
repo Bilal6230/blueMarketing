@@ -111,9 +111,9 @@ final class BookingDocumentPrintTest extends TestCase
         $input=['mode'=>'data','copy'=>'customer','expected_version'=>$controller::version($data)];
         $response=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk();
         $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk();
-        $this->assertDatabaseCount('booking_document_snapshots',1);
-        $row=DB::table('booking_document_snapshots')->first();
-        $payload=json_decode($row->payload,true);
+        self::assertSame(1,DB::table('booking_proposal_events')->where('action','print_document')->count());
+        $row=DB::table('booking_proposal_events')->where('action','print_document')->first();
+        $payload=json_decode($row->print_payload,true)['payload'];
         self::assertSame('full',$payload['mode']);
         DB::table('booking_proposals')->where('id',10)->update(['total_price'=>999]);
         $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertConflict();
@@ -126,7 +126,9 @@ final class BookingDocumentPrintTest extends TestCase
         $this->withCookie('selected_action','10')->withCredentials();
         $this->get(route('booking.documents.preview',['proposal',10]))->assertForbidden();
         $this->get(route('booking.documents.settings'))->assertForbidden();
-        $this->assertDatabaseCount('booking_document_snapshots',0);
+        $this->assertDatabaseCount('booking_proposal_events',0);
+        self::assertFalse(Schema::hasTable('booking_document_snapshots'));
+        self::assertFalse(Schema::hasTable('booking_print_settings'));
     }
     public function test_document_version_ignores_json_object_key_order():void
     {
