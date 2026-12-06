@@ -1,6 +1,7 @@
 (function($){
 'use strict';
 $(function(){
+  $('#policy-editor').on('hide.bs.modal',function(e){if($('#policy-form').data('busy'))e.preventDefault();});
   $('#policy-form').on('submit',function(e){
     e.preventDefault();
     var $form=$(this),$button=$form.find(':submit'),$feedback=$('#policy-feedback');
@@ -11,17 +12,17 @@ $(function(){
         $('#policy-current').text(r.state.current.threshold+'%');
         $form.find('[name=expected_version]').val(r.version);
         $form.find('[name=reason]').val('');
-        var $body=$('#policy-history').empty();
-        r.state.history.slice().reverse().forEach(function(row){
-          var $tr=$('<tr>');
-          [row.revision,row.threshold+'%',row.actor_id,row.changed_at,row.reason].forEach(function(value){$tr.append($('<td>').text(value));});
-          $body.append($tr);
-        });
-        $feedback.addClass('text-success').text(r.message);
+        $form.find('[name=threshold]').val(r.state.current.threshold);
+        $form.removeData('busy');
+        $('#policy-editor').modal('hide');
+        if(window.toastr)toastr.success(r.message);
+        $(document).trigger('bm:account-refresh',[true]);
       }).fail(function(xhr){
         var r=xhr.responseJSON||{},errors=[];
         $.each(r.errors||{},function(k,v){errors=errors.concat(v);});
-        $feedback.addClass('text-danger').text(errors.join(' ')||r.message||'Save failed. Reload and try again.');
+        var message=errors.join(' ')||r.message||'Save failed. Reload and try again.';
+        $feedback.addClass('text-danger').text(message);
+        if(window.toastr)toastr.error(message);
       }).always(function(){$form.removeData('busy');$button.prop('disabled',false);});
   });
 });
