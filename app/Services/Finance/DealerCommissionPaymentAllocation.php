@@ -136,6 +136,90 @@ final class DealerCommissionPaymentAllocation
                 'amount'=>bcadd((string)$r->amount,'0',2),'series'=>(string)$r->series])->all();
     }
 
+    /**
+     * Exact persisted payment and allocation evidence for metadata corrections.
+     * Caller holds project lock. No change to source/leg amounts or activation.
+     */
+    public function correctionEvidence(int $project,int $sourceId):array
+    {
+        $allocations=self::snapshot($project,$sourceId);
+        if(!$allocations)throw new \DomainException('Commission allocation evidence missing.');
+        $source=DB::table('customer_ledger')->where('project_id',$project)->where('id',$sourceId)->lockForUpdate()->first();
+        if(!$source||(int)$source->is_active!==1)throw new \DomainException('Only active allocated payments can receive metadata corrections.');
+        $series=$allocations[0]['series'];$dealer=$allocations[0]['dealer_id'];
+        $debitId=$allocations[0]['ledger_id'];$total='0.00';$seen=[];
+        $legs=DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
+            ->where('a.project_id',$project)->where('l.customer_ledger_id',$sourceId)
+            ->orderBy('l.id')->lockForUpdate()->get(['l.*']);
+        if($legs->count()!==2||DB::table('ledgers')->where('customer_ledger_id',$sourceId)->count()!==2
+            ||$legs->contains(fn($l)=>(int)$l->is_active!==1||$l->type!==$series))
+            throw new \DomainException('Allocated payment ledger ownership or state mismatch.');
+        $debit=$legs->firstWhere('id',$debitId);
+        $dealerRow=$debit?DealerPaymentAccount::dealer($project,(int)$debit->project_head_subheads_id):null;
+        if(!$dealerRow||(int)$dealerRow->id!==$dealer)throw new \DomainException('Allocated dealer account mismatch.');
+        foreach($allocations as $row){
+            if($row['series']!==$series||$row['dealer_id']!==$dealer||$row['ledger_id']!==$debitId||isset($seen[$row['detail_id']]))
+                throw new \DomainException('Commission allocation identity mismatch.');
+            $seen[$row['detail_id']]=true;
+            $target=$this->available($project,$dealer,$row['detail_id']);
+            if($target['account']!==(int)$debit->project_head_subheads_id||bccomp($row['amount'],'0',2)<=0)
+                throw new \DomainException('Commission allocation target mismatch.');
+            $total=bcadd($total,$row['amount'],2);
+        }
+        if($this->money($source->amount_out)!==$total||$this->money($source->amount_in)!=='0.00'
+            ||$this->money($debit->amount_in)!==$total||$this->money($debit->amount_out)!=='0.00')
+            throw new \DomainException('Commission payment amount mismatch.');
+        $funding=$legs->first(fn($l)=>(int)$l->id!==$debitId);
+        if($this->money($funding->amount_in)!=='0.00'||$this->money($funding->amount_out)!==$total)
+            throw new \DomainException('Commission funding amount mismatch.');
+        $bank=null;
+        if($series==='DR'){
+            BalancedStandardVoucherIntegrity::assert('DR',$source,$legs);
+            DealerPaymentAccount::assertOutgoing($project,'DR',(int)$funding->project_head_subheads_id,(int)$debit->project_head_subheads_id,(int)$source->payment_type);
+        }elseif($series==='BOP'){
+            $bank=DB::table('finance_bank_voucher_allocations')->where('project_id',$project)
+                ->where('voucher_type','BOP')->where('voucher_id',$sourceId)->lockForUpdate()->first();
+            if(!$bank||!in_array((int)$source->payment_type,[2,3],true)
+                ||($bank->source_method==='online'?2:($bank->source_method==='cheque'?3:0))!==(int)$source->payment_type
+                ||DB::table('finance_bank_voucher_allocation_releases')->where('allocation_id',$bank->id)->exists())
+                throw new \DomainException('Verified bank allocation unavailable for correction.');
+            BalancedBankVoucherIntegrity::assert($project,'BOP',$source,$bank,$legs);
+        }else throw new \DomainException('Unsupported commission payment series.');
+        return [
+            'commission_metadata_only'=>true,'commission_allocations'=>$allocations,
+            'series'=>$series,'date'=>(string)$source->date,
+            'amount_in'=>$this->money($source->amount_in),'amount_out'=>$total,
+            'account_id'=>(int)$legs[0]->project_head_subheads_id,'counter_account_id'=>(int)$legs[1]->project_head_subheads_id,
+            'customer_id'=>$source->customer_id,'plot_id'=>$source->plot_id,
+            'active'=>(int)$source->is_active,'type'=>(string)$source->transaction_type,'type_id'=>(int)$source->type_id,
+            'leg_id'=>(int)$legs[0]->id,'counter_leg_id'=>(int)$legs[1]->id,
+            'payment_type'=>(int)$source->payment_type,'source_reference'=>(string)$source->reference,
+            'description'=>(string)$source->description,
+            'source_bank'=>[$source->t_number??null,$source->bank_id??null,$source->passing_date??null,$source->cheque_purpose??null],
+            'bank_allocation'=>$bank?[(int)$bank->id,(int)$bank->source_id,(int)$bank->bank_account_id,(string)$bank->source_method,$this->money($bank->amount)]:null,
+            'ledger_evidence'=>$legs->map(fn($l)=>['id'=>(int)$l->id,'account'=>(int)$l->project_head_subheads_id,
+                'type'=>(string)$l->type,'type_id'=>(int)$l->type_id,'number'=>(string)$l->voucher_number,
+                'date'=>(string)$l->date,'reference'=>(string)$l->reference,'detail'=>(string)$l->detail,
+                'in'=>$this->money($l->amount_in),'out'=>$this->money($l->amount_out)])->all(),
+        ];
+    }
+
+    public function applyMetadataCorrection(int $project,int $source,array $before,array $next):void
+    {
+        $current=$this->correctionEvidence($project,$source);
+        if($current!==$before)throw new \DomainException('Commission payment evidence changed while correction was pending.');
+        self::assertMetadataCorrection($before,$next);
+        foreach($before as $key=>$value){
+            if($key!=='description'&&(!array_key_exists($key,$next)||$next[$key]!==$value))
+                throw new \DomainException('Commission payment correction cannot change financial evidence.');
+        }
+        DB::table('customer_ledger')->where('project_id',$project)->where('id',$source)
+            ->update(['description'=>$next['description'],'updated_at'=>now()]);
+        DB::table('ledgers')->where('customer_ledger_id',$source)
+            ->whereIn('id',[$before['leg_id'],$before['counter_leg_id']])
+            ->update(['detail'=>$next['description'],'updated_at'=>now()]);
+    }
+
     public static function assertMetadataCorrection(array $before,array $next):void
     {
         foreach(['date','amount_in','amount_out','account_id','counter_account_id','customer_id','plot_id'] as $key){
