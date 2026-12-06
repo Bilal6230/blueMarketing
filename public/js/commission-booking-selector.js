@@ -4,7 +4,15 @@ if(!$)return;
 $(function(){
  var $select=$('#bookingAgreement'),$context=$('#cvBookingContext');
  if(!$select.length)return;
- var $summary=$('#cvAgreementSummary'),request=null,generation=0;
+ // This editor lives in its own iframe; keep the child dialog in that document.
+ // Detach from the voucher form/fieldset so no detail control submits the CV.
+ var $modal=$('#cvAgreementDetailModal').appendTo(document.body);
+ var $show=$('#cvShowAgreementDetail'),$summary=$('#cvAgreementSummary'),request=null,generation=0;
+ function resetSummary(){
+   ++generation;
+   if(request){request.abort();request=null;}
+   $summary.empty().addClass('d-none').attr('aria-busy','false');
+ }
  function loadSummary(page){
    var token=++generation;
    if(request)request.abort();
@@ -29,8 +37,19 @@ $(function(){
      $context.find('[data-cv-context="'+key+'"]').text(selected?($option.attr('data-'+key)||'Unavailable'):'');
    });
    $('#cvHistoricalNotice').toggleClass('d-none',!selected||$option.attr('data-historical')!=='1');
-   loadSummary(1);
+   $show.prop('disabled',!selected);
+   resetSummary();
+   if($modal.hasClass('show'))$modal.modal('hide');
  }
+ $show.on('click.cvAgreementDetail',function(){
+   if(!$select.val())return;
+   $modal.modal('show');
+   loadSummary(1);
+ });
+ $modal.on('hidden.bs.modal.cvAgreementDetail',function(){
+   resetSummary();
+   if(!$show.prop('disabled'))$show.trigger('focus');
+ });
  $select.on('change.cvBookingContext',refresh);
  if($.financeVoucherFeedback && !$select[0].tomselect)$.financeVoucherFeedback.enhanceSelects($select);
  if($select[0].tomselect){
