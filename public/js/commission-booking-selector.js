@@ -8,6 +8,25 @@ $(function(){
  // Detach from the voucher form/fieldset so no detail control submits the CV.
  var $modal=$('#cvAgreementDetailModal').appendTo(document.body);
  var $show=$('#cvShowAgreementDetail'),$summary=$('#cvAgreementSummary'),request=null,generation=0;
+ var $available=$('#cvAvailableCommission'),availabilityRequest=null,availabilityGeneration=0;
+ function refreshAvailability(){
+   var token=++availabilityGeneration;
+   if(availabilityRequest){availabilityRequest.abort();availabilityRequest=null;}
+   var url=$select.find('option:selected').attr('data-summary-url');
+   if(!$select.val()||!url){$available.addClass('d-none').empty();return;}
+   $available.removeClass('d-none text-success text-warning').addClass('text-muted').text('Available: …');
+   availabilityRequest=$.ajax({url:url,data:{availability:1},dataType:'json',cache:false})
+     .done(function(response){
+       if(token!==availabilityGeneration)return;
+       var value=response.available;
+       if(value===null||value===undefined){
+         $available.removeClass('text-muted').addClass('text-warning').text('Available: unverified');return;
+       }
+       $available.removeClass('text-muted').addClass('text-success').text('Available: Rs. '+Number(value).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2}));
+     }).fail(function(xhr,status){
+       if(token===availabilityGeneration&&status!=='abort')$available.removeClass('text-muted').addClass('text-warning').text('Available: unavailable');
+     });
+ }
  function resetSummary(){
    ++generation;
    if(request){request.abort();request=null;}
@@ -39,12 +58,14 @@ $(function(){
    $('#cvHistoricalNotice').toggleClass('d-none',!selected||$option.attr('data-historical')!=='1');
    $show.prop('disabled',!selected);
    resetSummary();
+   refreshAvailability();
    if($modal.hasClass('show'))$modal.modal('hide');
  }
  $show.on('click.cvAgreementDetail',function(){
    if(!$select.val())return;
    $modal.modal('show');
    loadSummary(1);
+   refreshAvailability();
  });
  $modal.on('hidden.bs.modal.cvAgreementDetail',function(){
    resetSummary();
