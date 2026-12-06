@@ -212,4 +212,15 @@ final class BookingProposalConversionTest extends TestCase
         $this->assertDatabaseCount('booking_edit_audits',0);
         $this->assertDatabaseCount('booking_proposal_events',0);
     }
+    public function test_picker_options_are_project_scoped_and_label_unavailable_plots():void
+    {
+        $this->actor(true,['create booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        DB::table('plots')->where('id',1)->update(['sold'=>1]);
+        $this->getJson(route('booking.proposals.options',['kind'=>'plot','q'=>'P1']))
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.unavailable','1');
+        $this->getJson(route('booking.proposals.options',['kind'=>'customer','q'=>'Buyer']))
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.value','1');
+        $this->withCookie('selected_action','20')->getJson(route('booking.proposals.options',['kind'=>'plot']))->assertForbidden();
+    }
 }
