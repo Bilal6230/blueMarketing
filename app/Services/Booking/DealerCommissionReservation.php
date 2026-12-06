@@ -21,13 +21,42 @@ final class DealerCommissionReservation
         }
         return ['booking_dealer_agreement_id'=>$id?(int)$id:null];
     }
-    public function options(int $project)
+    /** Only active approved sales are new choices; retain exact historical selections on edit. */
+    public function options(int $project,array $retainedIds=[])
     {
         if(!$this->enabled())return collect();
+        $retainedIds=array_values(array_unique(array_filter(array_map('intval',$retainedIds))));
         return DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
-            ->where('b.project_id',$project)->whereNull('b.deleted_at')->where('b.lifecycle_status','approved')
+            ->join('dealers as d','d.id','=','a.dealer_id')
             ->leftJoin('plots as pl','pl.id','=','b.plot_id')
-            ->orderByDesc('a.id')->get(['a.id','a.dealer_name','b.final_booking_number','pl.name as plot_name','b.customer_id','b.status as booking_status','b.cancel_status']);
+            ->leftJoin('leads as customer',function($join){
+                $join->on('customer.id','=','b.customer_id')->on('customer.project_id','=','b.project_id');
+            })
+            ->where('b.project_id',$project)->where('d.project_id',$project)
+            ->where(function($q)use($retainedIds){
+                $q->where(function($active){
+                    $active->whereNull('b.deleted_at')->where('b.lifecycle_status','approved')
+                        ->where('b.status','active')->where('b.cancel_status',0)->whereNull('b.cancel_posted_at')
+                        ->whereExists(function($account){
+                            $account->selectRaw('1')->from('project_head_subheads as p')
+                                ->whereColumn('p.id','d.project_head_subhead_id')->whereColumn('p.project_id','b.project_id');
+                        });
+                });
+                if($retainedIds)$q->orWhereIn('a.id',$retainedIds);
+            })
+            ->orderByDesc('a.id')->get(['a.id','a.dealer_name','b.final_booking_number','pl.name as plot_name',
+                'b.customer_id','b.buyer_snapshot','customer.first_name','customer.last_name','b.status as booking_status',
+                'b.lifecycle_status','b.cancel_status','b.cancel_posted_at','b.deleted_at','d.project_head_subhead_id'])
+            ->map(function($row){
+                $snapshot=json_decode((string)$row->buyer_snapshot,true);
+                $name=trim((string)($snapshot['buyer_name']??''));
+                $row->customer_name=$name!==''?$name:trim(($row->first_name??'').' '.($row->last_name??''));
+                if($row->customer_name==='')$row->customer_name='Customer #'.$row->customer_id;
+                $row->historical=$row->deleted_at!==null||$row->lifecycle_status!=='approved'
+                    ||$row->booking_status!=='active'||(string)$row->cancel_status!=='0'||$row->cancel_posted_at!==null;
+                unset($row->buyer_snapshot,$row->first_name,$row->last_name);
+                return $row;
+            });
     }
     /** A voucher-level selection is mapped only to its dealer's credit rows. */
     public function applyVoucherAgreement(int $project,array $lines,?int $agreementId):array
