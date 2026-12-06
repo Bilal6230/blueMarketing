@@ -1440,14 +1440,7 @@ class BookingController extends Controller
 
     private function effectiveProjectChargeRates(int $projectId, string $date): ?array
     {
-        if (!Schema::hasTable('project_charge_revisions')) return null;
-        $revision = DB::table('project_charge_revisions')->where('project_id', $projectId)
-            ->whereDate('effective_from', '<=', $date)->orderByDesc('effective_from')->first();
-        if (!$revision) return null;
-        return [
-            'corner' => (string) $revision->corner_charge_percent,
-            'facing' => (string) $revision->facing_charge_percent,
-        ];
+        return \App\Services\Booking\ProjectPropertyChargeRates::resolve($projectId,$date);
     }
 
     private function effectivePlotRate(int $projectId, Plot $plot, string $date): ?string
