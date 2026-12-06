@@ -403,10 +403,6 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame('25.00',$eligibility->estimate(1,1)['approved']);
         self::assertSame(4,DB::table($service::TABLE)->count());
         // Pending allocation reserves capacity but is not a posted payment.
-        Schema::create('daily_voucher_approvals',function(Blueprint $t){
-            $t->id();$t->integer('project_id');$t->string('source_table');$t->integer('source_id');
-            $t->string('voucher_type');$t->string('status');
-        });
         foreach([$id=>'DR',$bankId=>'BOP'] as $paymentId=>$series){
             DB::transaction(function()use($service,$paymentId,$series,$a){
                 DB::table('customer_ledger')->where('id',$paymentId)->update(['is_active'=>0,'is_approve'=>0]);
