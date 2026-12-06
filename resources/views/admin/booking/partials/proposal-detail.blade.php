@@ -12,6 +12,7 @@
 @else
 <p class="text-muted">Plot was available at proposal creation. This does not guarantee current availability.</p>
 @endif
+<p>Current plot status: <span class="badge {{ $plotStatus==='Available'?'badge-success':'badge-warning' }}">{{ $plotStatus }}</span></p>
 <h6>Payment schedule</h6>
 <div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Payment</th><th>Due date</th><th>Amount</th></tr></thead><tbody>
 @foreach($plan['regular']??[] as $row)
@@ -70,7 +71,10 @@
 <p>This reserves the plot, subject to current availability. No payment receipt or sale posting is created.</p>
 <div class="proposal-transition-error text-danger" role="alert"></div>
 <div class="form-group"><label>Conversion reason</label><textarea name="reason" maxlength="1000" class="form-control" required></textarea></div>
-<button type="submit" class="btn btn-success">Convert to Draft Booking</button>
+@if($plotStatus!=='Available')
+<p class="text-danger">Conversion unavailable: plot is {{ strtolower($plotStatus) }}. Reopen details after a legitimate availability change.</p>
+@endif
+<button type="submit" class="btn btn-success" @disabled($plotStatus!=='Available')>Convert to Draft Booking</button>
 </form>
 @elseif(\App\Services\Booking\ProposalLifecycle::status($proposal)==='accepted' && !config('booking.lifecycle_enabled',false))
 <div class="alert alert-warning">Draft booking lifecycle is disabled. Conversion is unavailable.</div>
