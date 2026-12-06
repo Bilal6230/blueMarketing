@@ -16,9 +16,9 @@ final class VoucherApprovalMutationGuard
      * Preserve the original posting while a replacement awaits an approver.
      * This also prevents a soft delete from invalidating an in-flight edit.
      */
-    public function assertNoPendingCorrection(int $projectId, int $sourceId): void
+    public function assertNoPendingCorrection(int $projectId, int $sourceId, bool $allocationMetadataOnly=false): void
     {
-        DealerCommissionPaymentAllocation::assertPaymentMutable($projectId,$sourceId);
+        if(!$allocationMetadataOnly)DealerCommissionPaymentAllocation::assertPaymentMutable($projectId,$sourceId);
         \App\Services\Booking\DraftAdvanceProtection::source($projectId,$sourceId);
         if ($projectId < 1 || $sourceId < 1 ||
             !Schema::hasTable('daily_voucher_approvals') ||
