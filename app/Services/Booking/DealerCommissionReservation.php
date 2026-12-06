@@ -28,6 +28,38 @@ final class DealerCommissionReservation
             ->where('b.project_id',$project)->whereNull('b.deleted_at')->where('b.lifecycle_status','approved')
             ->orderByDesc('a.id')->get(['a.id','a.dealer_name','b.final_booking_number']);
     }
+    /** A voucher-level selection is mapped only to its dealer's credit rows. */
+    public function applyVoucherAgreement(int $project,array $lines,?int $agreementId):array
+    {
+        if(!$agreementId)return $lines;
+        if(!$this->enabled())throw new DomainException('CV_AGREEMENT_SCHEMA_REQUIRED');
+        $account=DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
+            ->join('dealers as d','d.id','=','a.dealer_id')->where('a.id',$agreementId)
+            ->where('b.project_id',$project)->where('d.project_id',$project)->whereNull('b.deleted_at')
+            ->value('d.project_head_subhead_id');
+        if(!$account)throw new DomainException('CV_AGREEMENT_ACCOUNT_MISMATCH');
+        $matched=false;
+        foreach($lines as &$line){
+            if((int)$line['account_id']===(int)$account && bccomp((string)$line['credit'],'0',2)>0 && bccomp((string)$line['debit'],'0',2)===0){
+                $line['booking_dealer_agreement_id']=$agreementId;$matched=true;
+            }
+        }
+        unset($line);
+        if(!$matched)throw new DomainException('CV_AGREEMENT_MATCHING_CREDIT_REQUIRED');
+        return $lines;
+    }
+    public static function message(string $code):string
+    {
+        return match($code){
+            'CV_AGREEMENT_MATCHING_CREDIT_REQUIRED','CV_AGREEMENT_ACCOUNT_MISMATCH'=>'Select the chosen booking dealer’s actual sub-account on a credit row.',
+            'CV_AGREEMENT_REQUIRES_CREDIT'=>'Booking agreement can only be linked to a dealer credit row.',
+            'CV_BOOKING_AGREEMENT_REQUIRED'=>'Select a booking agreement for the dealer credit.',
+            'CV_COMMISSION_ELIGIBILITY_EXCEEDED'=>'Commission exceeds the available recovery-based eligibility.',
+            'CV_ATTRIBUTION_REQUIRED'=>'Existing dealer commission requires reconciliation before another commission can be reserved.',
+            'CV_MULTIPLE_AGREEMENTS_EDIT'=>'This existing voucher has multiple booking agreements and requires a reviewed correction.',
+            default=>$code,
+        };
+    }
     public function sameLinks($old,array $lines):bool
     {
         foreach($old->values() as $i=>$row)
