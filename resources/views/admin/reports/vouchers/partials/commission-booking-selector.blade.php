@@ -14,6 +14,7 @@
             <option value="{{ $agreement->id }}" @selected($selectedAgreement === (int)$agreement->id)
                 data-customer="{{ $agreement->customer_name }}" data-plot="{{ $agreement->plot_name ?? 'Unavailable' }}"
                 data-dealer="{{ $agreement->dealer_name }}" data-booking="{{ $agreement->final_booking_number }}"
+                data-summary-url="{{ route('commision.voucher.agreement',$agreement->id) }}"
                 data-historical="{{ $agreement->historical ? '1' : '0' }}">
                 {{ $agreement->final_booking_number }} — {{ $agreement->plot_name ?? 'Plot unavailable' }} — {{ $agreement->customer_name }} — {{ $agreement->dealer_name }}{{ $agreement->historical ? ' (historical)' : '' }}
             </option>
@@ -29,4 +30,5 @@
         </div>
         <small id="cvHistoricalNotice" class="text-warning d-none">Historical agreement retained for reference. Current eligibility must be verified before changing the voucher.</small>
     </div>
+    <div id="cvAgreementSummary" class="border rounded p-2 mt-2 d-none" aria-live="polite" aria-busy="false"></div>
 </div>
