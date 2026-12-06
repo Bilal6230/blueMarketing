@@ -13,7 +13,7 @@ $(function(){
  var kind=$root.attr('data-account-kind'),$card=$table.closest('.bm-account-card'),
      $body=$table.find('tbody'),$header=$root.find('.content-header').first();
  var columns=$table.find('thead th').length,rows=$body.children('tr').not('.bm-cell-skeleton-row').detach().toArray();
- var currentPage=1,pageSize=25,sortColumn=0,sortDescending=false,filters={},dateRanges={};
+ var currentPage=1,pageSize=25,sortColumn=0,sortDescending=kind==='dealer-policy',filters={},dateRanges={};
  var $newButton=$('<button>',{'class':'btn btn-primary btn-sm bm-account-new',type:'button'})
     .append($('<i>',{'class':'fas fa-plus mr-1'})).append($('<span>',{text:' New '+(kind==='head'?'Main Account':kind==='subhead'?'Party Account':'Joint Account')}));
  var $footer=$('<div>',{'class':'bm-account-footer'}),
@@ -109,7 +109,7 @@ $(function(){
    var start=(currentPage-1)*pageSize,shown=matches.slice(start,start+pageSize);
    if($.blueActionMenu)$.blueActionMenu.close();
    $body.empty();
-   if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':kind==='dealer'?'No matching dealers found':kind==='booking-draft'?'No matching drafts found':kind==='booking-proposal'?'No matching proposals found':'No matching accounts found'})));
+   if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':kind==='dealer'?'No matching dealers found':kind==='booking-draft'?'No matching drafts found':kind==='booking-proposal'?'No matching proposals found':kind==='dealer-policy'?'No matching policy revisions found':'No matching accounts found'})));
    else $.each(shown,function(_,row){$body.append(row);});
    if(exportControls)exportControls.refresh();
    if($.blueActionMenu)$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
@@ -180,7 +180,7 @@ $(function(){
  }
  $size.on('change',function(){currentPage=1;render();});
  $reset.on('click',function(){
-   filters={};dateRanges={};sortColumn=0;sortDescending=false;currentPage=1;$size.val('25');closeFilter();render();
+   filters={};dateRanges={};sortColumn=0;sortDescending=kind==='dealer-policy';currentPage=1;$size.val('25');closeFilter();render();
  });
  function prepareRows(){
    $(rows).each(function(){
@@ -337,7 +337,7 @@ $(function(){
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
-   card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':'Accountants List',
+   card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
    getRows:function(){
      return visibleRows().map(function(row){
        return $(row).children('td').map(function(){return $.trim($(this).text()).replace(/\s+/g,' ');}).get();
