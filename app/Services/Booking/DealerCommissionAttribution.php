@@ -56,7 +56,10 @@ final class DealerCommissionAttribution
             if($row->voucher_status!=='approved'||$claims->count()!==1||($approval&&$approval->status!=='approved'))throw new DomainException('CV_APPROVAL_RECONCILIATION_REQUIRED');
             $batch=DB::table('finance_posting_batches')->where('id',$claims->first())->where('project_id',$project)->where('voucher_series','CV')->first();
             if(!$batch||!$batch->posted_at||($batch->archived_at??null)!==null||$batch->reversal_of_batch_id!==null)throw new DomainException('CV_POSTING_RECONCILIATION_REQUIRED');
-            if(DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists())throw new DomainException('CV_REVERSAL_RECONCILIATION_REQUIRED');
+            if(DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists()){
+                app(\App\Services\Finance\CommissionReversalEvidence::class)->assertVerified($project,$voucher,(int)$batch->id);
+                $result['excluded_detail_ids'][]=$id;continue;
+            }
             PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
             $legs=DB::table('ledgers')->where('commision_voucher_detail_id',$id)->where('type','CV')->where('type_id',$voucher)->where('is_active',1)->get();
             if($legs->count()!==1)throw new DomainException('CV_LEDGER_RECONCILIATION_REQUIRED');
