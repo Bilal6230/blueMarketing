@@ -52,10 +52,12 @@ final class ProposalWriter
                 if(bccomp($rate,(string)$submitted['plot_rate'],2)!==0)
                     throw ValidationException::withMessages(['plot_rate'=>'Configured rate changed. Review current pricing.']);
             }
-            $terms=ProposalTerms::calculate($input,(string)$plot->size,$actor);
+            $rates=ProjectPropertyChargeRates::resolve($project,now()->toDateString());
+            $terms=ProposalTerms::calculate($input,(string)$plot->size,$actor,$rates);
             $snapshot=$terms+[
-                'buyer'=>['name'=>trim($buyer->first_name.' '.$buyer->last_name),'phone'=>$buyer->phone_number,'mobile'=>$buyer->mobile_number],
-                'plot'=>['name'=>$plot->name,'type'=>$plot->type,'size'=>(string)$plot->size,'unit'=>$plot->unit,'is_corner'=>$plot->is_corner],
+                'buyer'=>['name'=>trim($buyer->first_name.' '.$buyer->last_name)]+BookingAgreementFields::snapshot($buyer),
+                'plot'=>['name'=>$plot->name,'type'=>$plot->type,'size'=>(string)$plot->size,'unit'=>$plot->unit,'is_corner'=>$plot->is_corner,'facing_id'=>$plot->facing_id,'road_id'=>$plot->road_id],
+                'charge_rates'=>$rates,
                 'availability_at_creation'=>!$plot->sold && !$plot->holdPlots()->exists(),
                 'rate_source'=>$rate!==null?'project_current':'manual',
             ];
