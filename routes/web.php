@@ -860,6 +860,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     });
     Route::controller(App\Http\Controllers\CommissionVoucherController::class)->group(function () {
         Route::get('commision-voucher', 'index')->name('commision.voucher.index');
+        Route::get('commision-voucher/{id}/documents/{key}', 'supportingDocument')->whereNumber('id')->whereUuid('key')->name('commision.voucher.document');
         Route::get('commision-voucher/agreement/{id}', 'agreementSummary')->whereNumber('id')->name('commision.voucher.agreement');
         Route::get('commision-voucher/create', 'create')->name('commision.voucher.create');
         Route::post('commision-voucher/create', 'store')->name('commision.voucher.store');
