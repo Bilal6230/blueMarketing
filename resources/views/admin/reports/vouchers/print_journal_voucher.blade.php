@@ -88,6 +88,16 @@
             </tr>
         </table>
 
+        @if($voucherType === 'CV')
+            <p><strong>Status:</strong> {{ $cvStatus ?? ucfirst($voucher->status) }}</p>
+            @foreach($documents ?? [] as $document)
+                <div>Supporting document: {{ $document['name'] }}
+                    @if($viewOnly ?? false)
+                        <a href="{{ route('commision.voucher.document',[$voucher->id,$document['id']]) }}" target="_blank" rel="noopener">Download</a>
+                    @endif
+                </div>
+            @endforeach
+        @endif
         <!-- Journal Entries -->
         <h4 class="mt-4">Journal Entries</h4>
         <table class="table table-bordered voucher-details">
@@ -134,11 +144,13 @@
 
     <!-- Bootstrap JS (Optional) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    @unless($viewOnly ?? false)
     <script>
         // Automatically trigger print when the page loads
         window.onload = function() {
             window.print();
         };
     </script>
+    @endunless
 </body>
 </html>
