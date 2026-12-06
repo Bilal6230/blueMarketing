@@ -23,7 +23,10 @@
 <div class="col-md-4 form-group"><label>Customer</label><select name="customer_id" data-lookup="customer" data-url="{{ route('booking.proposals.options') }}" class="form-control proposal-search" required><option value="">Select customer</option>@foreach($buyers as $buyer)<option value="{{ $buyer->id }}" @selected($proposal?->customer_id==$buyer->id)>{{ $buyer->first_name }} {{ $buyer->last_name }} — {{ $buyer->mobile_number ?? $buyer->phone_number }}</option>@endforeach</select></div>
 <div class="col-md-4 form-group"><label>Plot</label><select name="plot_id" data-lookup="plot" data-url="{{ route('booking.proposals.options') }}" class="form-control proposal-search" required><option value="">Select plot</option>@foreach($plots as $plot)<option value="{{ $plot->id }}" data-size="{{ $plot->size }}" data-unit="{{ $plot->unit }}" data-rate="{{ \App\Services\Booking\ProjectBookingRates::resolve($town->booking_sale_rates,(int)$plot->type,(string)$plot->unit) }}" data-unavailable="{{ ($plot->sold||$plot->hold_plots_exists)?1:0 }}" @selected($proposal?->plot_id==$plot->id)>{{ $plot->name }} — {{ (int)$plot->type===1?'Residential':'Commercial' }} ({{ $plot->size }})</option>@endforeach</select></div>
 <div class="col-md-4 form-group"><label>Valid until</label><input type="date" name="valid_until" class="form-control" min="{{ now()->toDateString() }}" value="{{ $proposal?->valid_until?->toDateString()??now()->addDays(7)->toDateString() }}" required></div>
-</div><p class="proposal-availability text-warning"></p>
+</div>@if($proposal && $plots->isEmpty())
+<p class="text-warning">The original plot is no longer available. Select an available plot and review the pricing and payment schedule before saving.</p>
+@endif
+<p class="proposal-availability text-warning"></p>
 </div>
 <div class="tab-pane" id="proposal-pricing"><div class="row">
 <div class="col-md-3 form-group"><label>Plot size</label><input class="form-control proposal-size" readonly></div>
