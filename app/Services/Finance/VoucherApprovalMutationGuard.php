@@ -18,6 +18,7 @@ final class VoucherApprovalMutationGuard
      */
     public function assertNoPendingCorrection(int $projectId, int $sourceId): void
     {
+        DealerCommissionPaymentAllocation::assertPaymentMutable($projectId,$sourceId);
         \App\Services\Booking\DraftAdvanceProtection::source($projectId,$sourceId);
         if ($projectId < 1 || $sourceId < 1 ||
             !Schema::hasTable('daily_voucher_approvals') ||
