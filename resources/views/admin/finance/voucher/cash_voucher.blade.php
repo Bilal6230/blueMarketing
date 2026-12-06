@@ -374,15 +374,17 @@
             grid-column:1 / -1!important;
             order:11!important;
             display:grid;
-            grid-template-columns:minmax(0,2fr) minmax(0,1fr);
+            grid-template-columns:repeat(3,minmax(0,1fr));
             align-items:start;
             gap:14px 16px;
         }
+        #voucherForm .dealer-payment-attachment-row:has(#commission-payment-field.d-none){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
         #voucherForm .dealer-payment-attachment-row > div{min-width:0}
         #voucherForm .dealer-payment-attachment-row .ts-wrapper{width:100%}
         #voucherForm .dealer-payment-attachment-row .form-control{width:100%}
         @media(max-width:575px){
-            #voucherForm .voucher-amount-words-layout > .dealer-payment-attachment-row{
+            #voucherForm .voucher-amount-words-layout > .dealer-payment-attachment-row,
+            #voucherForm .dealer-payment-attachment-row:has(#commission-payment-field.d-none){
                 grid-template-columns:minmax(0,1fr);
             }
         }
@@ -751,13 +753,6 @@
                                                         @enderror
                                                     </div>
                                                     @if(in_array($displaySeries ?? '', ['DR','BOP'], true))
-                                                    <div class="col-12 d-none" id="commission-payment-field">
-                                                        <label class="fbox mb-1" for="commission_payment_detail_id">Approved Commission Voucher</label>
-                                                        <select id="commission_payment_detail_id" name="commission_payment_detail_id" class="js-tomselect">
-                                                            <option value="">Select approved commission credit</option>
-                                                        </select>
-                                                        <small id="commission-payment-remaining" class="text-muted" aria-live="polite"></small>
-                                                    </div>
                                                     <div class="col-12 dealer-payment-attachment-row">
                                                     <div class="dealer-payment-picker">
                                                         <label class="fbox mb-1" for="dealer_payment_id">Dealer Payment (optional)</label>
@@ -768,6 +763,13 @@
                                                             @endforeach
                                                         </select>
                                                         <small id="dealer-payment-context" class="text-muted d-block" aria-live="polite"></small>
+                                                    </div>
+                                                    <div class="d-none" id="commission-payment-field">
+                                                        <label class="fbox mb-1" for="commission_payment_detail_id">Approved Commission Voucher</label>
+                                                        <select id="commission_payment_detail_id" name="commission_payment_detail_id" class="js-tomselect">
+                                                            <option value="">Select approved commission credit</option>
+                                                        </select>
+                                                        <small id="commission-payment-remaining" class="text-muted" aria-live="polite"></small>
                                                     </div>
                                                     <div class="voucher-attachment-field">
                                                             <label for="cash-voucher-attachment" class="fbox mb-1">Attachment / File Uploader (optional)</label>
