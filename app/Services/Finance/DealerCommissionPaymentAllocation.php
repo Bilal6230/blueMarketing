@@ -112,6 +112,19 @@ final class DealerCommissionPaymentAllocation
             'allocated_by'=>$actor,'created_at'=>now(),'updated_at'=>now()]);
     }
 
+    public function history(int $project,int $source):array
+    {
+        if(!Schema::hasTable(self::TABLE))return [];
+        return DB::table(self::TABLE.' as p')->join('customer_ledger as c','c.id','=','p.customer_ledger_id')
+            ->join('dealers as dealer','dealer.id','=','p.dealer_id')
+            ->join('commision_voucher_details as d','d.id','=','p.commision_voucher_detail_id')
+            ->join('commision_vouchers as v','v.id','=','d.commision_voucher_id')
+            ->where('p.project_id',$project)->where('c.project_id',$project)->where('dealer.project_id',$project)
+            ->where('v.project_id',$project)->where('p.customer_ledger_id',$source)->orderBy('p.id')
+            ->get(['p.amount','p.dealer_id','dealer.name as dealer_name','v.id as voucher_id','v.voucher_number','p.commision_voucher_detail_id'])
+            ->map(fn($r)=>(array)$r)->all();
+    }
+
     public static function assertPaymentMutable(int $project,int $source):void
     {
         if(Schema::hasTable(self::TABLE)&&DB::table(self::TABLE)->where('project_id',$project)->where('customer_ledger_id',$source)->exists())
