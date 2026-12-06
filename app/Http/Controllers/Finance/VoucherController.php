@@ -786,6 +786,13 @@ class VoucherController extends Controller
             $x['latestDisplayVoucherNumber'] = $x['displayVoucherPrefix'].'-'.$nextNumber;
         }
 
+        $x['dealerPaymentCashOptions']=in_array($displaySeries,['DR','BOP'],true)
+            ? ProjectHeadSubhead::availableForPosting()->where('project_id',$selectedProjectId)
+                ->whereIn('id',$x['cashSettlementAccounts']->pluck('account_mapping_id'))
+                ->with('headAccounting')->get()->map(fn($a)=>[
+                    'id'=>(int)$a->id,'type'=>(int)$a->headAccounting->acct_type,
+                    'head'=>(int)$a->head_accounting_id,'sub'=>(int)$a->subhead_accounting_id,
+                ])->values()->all() : [];
         $x['dealerPaymentOptions']=in_array($displaySeries,['DR','BOP'],true)
             && Auth::user()->can('finance '.strtolower($displaySeries).' create')
             ? \App\Services\Finance\DealerPaymentAccount::options((int)$selectedProjectId) : [];
