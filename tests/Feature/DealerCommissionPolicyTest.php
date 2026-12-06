@@ -45,7 +45,7 @@ final class DealerCommissionPolicyTest extends TestCase
         self::assertSame('30.0000',$second->json('state.current.threshold'));
         self::assertCount(2,$p->read(10)['history']);
         self::assertNull($p->read(20)['current']);
-        $this->putJson($url,['threshold'=>'30','reason'=>'Replay','expected_version'=>$second->json('version')])->assertOk();
+        $this->putJson($url,['threshold'=>'30','reason'=>'Replay','expected_version'=>$second->json('version')])->assertUnprocessable()->assertJsonValidationErrors('threshold');
         self::assertCount(2,$p->read(10)['history']);
         foreach(['0','101','-1','20.12345'] as $invalid)$this->putJson($url,['threshold'=>$invalid,'reason'=>'Invalid','expected_version'=>$second->json('version')])->assertUnprocessable();
         $this->withCookie('selected_action','20')->putJson($url,['threshold'=>'20','reason'=>'Foreign','expected_version'=>Policy::version($p->read(20))])->assertForbidden();
@@ -99,5 +99,17 @@ final class DealerCommissionPolicyTest extends TestCase
         self::assertSame('20.0000',$p->frozenThreshold($booking));
         $this->putJson($url,['threshold'=>'25','reason'=>'Restore','source_revision'=>1,'expected_version'=>$deleted->json('version')])->assertOk()->assertJsonPath('state.current.revision',4);
         self::assertNull($p->read(20)['current']);
+    }
+    public function test_historical_threshold_can_be_selected_again_but_current_duplicate_is_rejected():void
+    {
+        $this->actor(['read dealer commission policy','update dealer commission policy']);
+        $url=route('booking.commission-policy.update');
+        $p=app(Policy::class);
+        $first=$this->putJson($url,['threshold'=>'30','reason'=>'Initial','expected_version'=>Policy::version($p->read(10))])->assertOk();
+        $this->putJson($url,['threshold'=>'30.0000','reason'=>'Duplicate','expected_version'=>$first->json('version')])->assertUnprocessable()->assertJsonValidationErrors('threshold');
+        self::assertCount(1,$p->read(10)['history']);
+        $second=$this->putJson($url,['threshold'=>'50','reason'=>'New policy','expected_version'=>$first->json('version')])->assertOk();
+        $this->putJson($url,['threshold'=>'30','reason'=>'Return to previous threshold','expected_version'=>$second->json('version')])->assertOk()->assertJsonPath('state.current.revision',3)->assertJsonPath('state.current.reason','Return to previous threshold');
+        self::assertSame('Initial',$p->read(10)['history'][0]['reason']);
     }
 }
