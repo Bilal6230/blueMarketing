@@ -100,7 +100,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                             <th>Description</th>
                                             <th>Debit (Out)</th>
                                             <th>Credit (IN)</th>
-                                            <th>Action</th>
+                                            <th>Booking agreement</th><th>Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -160,7 +160,8 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                                         value="{{ $detail->debit }}">
                                                 </td>
 
-                                                <td>
+                                                <td><select name="agreement_ids[]" class="form-control"><option value="">General / no booking</option>@foreach($commissionAgreements??[] as $agreement)<option value="{{ $agreement->id }}" @selected((int)($detail->booking_dealer_agreement_id??0)===(int)$agreement->id)>{{ $agreement->final_booking_number }} — {{ $agreement->dealer_name }}</option>@endforeach</select></td>
+<td>
                                                     <button type="button" class="btn btn-success btn-sm add-row">
                                                         <i class="fas fa-plus"></i>
                                                     </button>
@@ -178,7 +179,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                                     value="{{ $voucher->total_credit }}" readonly></td>
                                             <td><input type="text" id="totalDebit" class="form-control"
                                                     value="{{ $voucher->total_debit }}" readonly></td>
-                                            <td></td>
+                                            <td></td><td></td>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -295,7 +296,8 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                     <td><input type="text" name="line_description[]" class="form-control"></td>
                     <td><input type="number" name="credit[]" class="form-control" step="0.01"></td>
                     <td><input type="number" name="debit[]" class="form-control" step="0.01"></td>
-                    <td>
+                    <td><select name="agreement_ids[]" class="form-control"><option value="">General / no booking</option>@foreach($commissionAgreements??[] as $agreement)<option value="{{ $agreement->id }}" >{{ $agreement->final_booking_number }} — {{ $agreement->dealer_name }}</option>@endforeach</select></td>
+<td>
                         <button type="button" class="btn btn-danger btn-sm remove-row">
                             <i class="fas fa-trash"></i>
                         </button>
