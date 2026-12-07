@@ -30,9 +30,17 @@ final class MultiFamilyPostingTest extends TestCase
                 $t->id();
             });
         }
+        foreach (['head_accountings','subhead_accountings'] as $table) {
+            Schema::create($table, function (Blueprint $t): void {
+                $t->id(); $t->boolean('is_active')->default(true);
+            });
+            DB::table($table)->insert(['id'=>1]);
+        }
         Schema::create('project_head_subheads', function (Blueprint $t): void {
             $t->id();
             $t->unsignedBigInteger('project_id');
+            $t->unsignedBigInteger('head_accounting_id')->default(1);
+            $t->unsignedBigInteger('subhead_accounting_id')->default(1);
         });
         Schema::create('commision_vouchers', function (Blueprint $t): void {
             $t->id();
@@ -414,7 +422,7 @@ final class MultiFamilyPostingTest extends TestCase
         } catch (\DomainException $e) {
             $this->assertSame('V2_STOCK_PROJECT_APPROVAL_MISSING_OR_STALE', $e->getMessage());
         }
-        $snapshot = (new StockSourceSnapshot())->read('stock_entry', 50);
+        $snapshot = (new StockSourceSnapshot())->read('stock_entry', 50, 1);
         DB::table('finance_stock_entry_project_approvals')->insert([
             'stock_entry_id' => 50, 'project_id' => 1,
             'approved_by' => 1, 'evidence_reference' => 'OWNER-APPROVED-50',
@@ -432,7 +440,7 @@ final class MultiFamilyPostingTest extends TestCase
 
     public function test_stock_bill_posts_only_with_independent_evidence_mapping(): void
     {
-        $snapshot = (new StockSourceSnapshot())->read('stock_bill', 60);
+        $snapshot = (new StockSourceSnapshot())->read('stock_bill', 60, 1);
         DB::table('finance_stock_bill_project_approvals')->insert([
             'stock_bill_id' => 60, 'project_id' => 1,
             'approved_by' => 1, 'evidence_reference' => 'OWNER-APPROVED-60',
