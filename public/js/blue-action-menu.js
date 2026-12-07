@@ -127,8 +127,13 @@
         $(cells).each(function(){
             const $cell=$(this);
             if($cell.children('.blue-actions-toggle').length)return;
-            const $buttons=$cell.children('button,a');
+            const $buttons=$cell.children('button,a').filter(function(){return !$(this).hasClass('d-none')&&!this.hidden&&$(this).attr('aria-hidden')!=='true'&&$(this).css('display')!=='none';});
             if(!$buttons.length)return;
+            if($buttons.length===1){
+                const $button=$buttons.first(),label=readLabel($button);
+                $button.attr({'aria-label':label,title:label});
+                return;
+            }
             const $source=$('<div>',{'class':'blue-actions-source','aria-hidden':'true'});
             $source.append($buttons);
             const $toggle=$('<button>',{
