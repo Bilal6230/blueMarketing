@@ -19,7 +19,7 @@ $.mountDealerHistory=function($root,load){
    if(widget)widget.$popup.remove();
    load(base+'?'+$.param(state));
  }
- function changed(){clearTimeout(timer);timer=setTimeout(function(){navigate(1);},450);}
+ function changed(){clearTimeout(timer);timer=setTimeout(function(){navigate(1);},650);}
  $work.on('click','.bm-history-col',function(e){
    e.preventDefault();e.stopPropagation();
    if(!widget)return;
@@ -41,6 +41,9 @@ $.mountDealerHistory=function($root,load){
    widget.position($btn);widget.$control.find('input,select').first().trigger('focus');
  });
  if(widget){
+   $(document).off('.dealerHistoryFilter').on('click.dealerHistoryFilter',function(e){
+     if(!$(e.target).closest(widget.$popup).length&&!$(e.target).closest('.bm-history-col').length)close();
+   }).on('keydown.dealerHistoryFilter',function(e){if(e.key==='Escape')close();});
    widget.$popup.find('.bm-col-asc,.bm-col-desc').on('click',function(){
      if(!active)return;state.sort=active;state.direction=$(this).hasClass('bm-col-desc')?'desc':'asc';navigate(1);
    });
@@ -58,6 +61,6 @@ $.mountDealerHistory=function($root,load){
      total:Number($footer.attr('data-total')),length:size,start:(page-1)*size,buttonClass:'dv-page-btn',
      onPage:function(next){navigate(Math.floor(next/size)+1);}});
  }
- $root.data('dealerHistoryCleanup',function(){clearTimeout(timer);close();if(widget)widget.$popup.remove();});
+ $root.data('dealerHistoryCleanup',function(){clearTimeout(timer);close();$(document).off('.dealerHistoryFilter');if(widget)widget.$popup.remove();});
 };
 })(jQuery);
