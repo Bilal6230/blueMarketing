@@ -168,6 +168,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::get('booking/dealer-wise-report',[\App\Http\Controllers\DealerWiseReportController::class,'index'])->middleware(['permission:read booking','permission:view booking report','permission:read dealer','permission:read accounting'])->name('booking.dealer-wise-report');
     Route::get('booking/customer-wise-report',[\App\Http\Controllers\CustomerWiseReportController::class,'index'])->middleware(['permission:read booking','permission:view booking report','permission:read dealer','permission:read accounting'])->name('booking.customer-wise-report');
     Route::get('booking/plot-sale-report',[\App\Http\Controllers\PlotSaleReportController::class,'index'])->middleware(['permission:read booking','permission:view booking report','permission:read dealer','permission:read accounting'])->name('booking.plot-sale-report');
+    Route::get('booking/revision-amendment-report',[\App\Http\Controllers\RevisionAmendmentReportController::class,'index'])->middleware(['permission:read booking','permission:view booking report','permission:read dealer','permission:read accounting','permission:read dealer agreement revision'])->name('booking.revision-amendment-report');
     Route::post('punch', [DashboardController::class, 'punch']);
     Route::get('punch', [DashboardController::class, 'index']);
     Route::get('dashboard/print-leads-by-users', [DashboardController::class, 'printLeadsByUsersReport'])->name('dashboard.leads_by_users_report');
