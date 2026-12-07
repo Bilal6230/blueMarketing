@@ -1,0 +1,74 @@
+@extends('admin.layouts.master')
+@section('title','Booking & Dealer Financial Dashboard')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<style>
+.bd-financial{height:calc(100dvh - 112px);min-height:0!important;display:flex;flex-direction:column;overflow:hidden;color:#253f60}
+.bd-financial .bd-heading{flex-shrink:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bd-financial .bd-heading h1{font-size:20px;font-weight:700;margin:0;color:#173a75}
+.bd-financial .bd-panel{margin:0 12px 12px;flex:1 1 0%;min-height:0;display:flex;flex-direction:column;border:1px solid #b9cbe0;border-top:3px solid #2563eb;border-radius:7px;background:#fff;overflow:hidden}
+.bd-financial .bd-body{overflow:auto;min-height:0;flex:1;padding:16px;overscroll-behavior:contain}
+.bd-financial .bd-metric{border:1px solid #bdcde0;border-radius:6px;background:#f5f9ff;padding:12px;min-height:94px}
+.bd-financial .bd-metric strong{display:block;font-size:23px;color:#173a75;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.bd-financial .bd-metric label{font-size:13px;color:#344d6c}
+.bd-financial .bd-skeleton{height:26px;width:75%;border-radius:4px;background:linear-gradient(90deg,#e4eaf2,#f4f7fc,#e4eaf2);background-size:200% 100%;animation:bdLoading 1.2s infinite}
+@keyframes bdLoading{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.bd-financial .bd-skeleton{animation:none}}
+.bd-financial .bd-footer{padding:10px 16px;border-top:1px solid #bdcde0;background:#f5f9ff;flex-shrink:0}
+</style>
+@endpush
+@section('content')
+<div class="content-wrapper bd-financial">
+<div class="bd-heading"><div><h1>Booking &amp; Dealer Financial Dashboard</h1><small>{{ $project->project }} · Current lifetime position</small></div><button type="button" class="btn btn-primary btn-sm" id="bd-refresh"><i class="fas fa-sync-alt mr-1"></i> Refresh</button></div>
+<div class="bd-panel">
+<div class="bd-body">
+<div id="bd-warning" role="status" class="alert alert-warning d-none"></div>
+<h5 class="mb-3">Customer &amp; Sales Position</h5>
+<div class="row">
+@foreach(['sale'=>'Total Sale Value','recovery'=>'Attributed Recovery','customer_due'=>'Customer Outstanding'] as $key=>$label)
+<div class="col-md-4 mb-3"><div class="bd-metric"><label>{{ $label }}</label><strong data-metric="{{ $key }}"><span class="bd-skeleton d-block"></span></strong><small>PKR</small></div></div>
+@endforeach
+</div>
+<h5 class="mb-3">Dealer Commission Position</h5>
+<div class="row">
+@foreach(['agreed'=>'Agreed Commission','approved'=>'Approved Commission','paid'=>'Posted Commission Payments','outstanding'=>'Commission Outstanding','available'=>'Available for Payment'] as $key=>$label)
+<div class="col-sm-6 col-lg-4 mb-3"><div class="bd-metric"><label>{{ $label }}</label><strong data-metric="{{ $key }}"><span class="bd-skeleton d-block"></span></strong><small>PKR</small></div></div>
+@endforeach
+</div>
+<div class="row mb-3"><div class="col-sm-6">Pending payment reservations: <strong data-metric="pending">—</strong></div><div class="col-sm-6">Held allocations: <strong data-metric="held">—</strong></div></div>
+<p class="text-muted small">Sales include current active finalized bookings, including legacy finalized records. Recovery uses existing booking attribution rules. Agreed commission covers active approved bookings; approved CV liabilities include verified unpaid obligations regardless of current booking status. Pending and held payments reserve capacity but do not reduce posted outstanding. This is a current position, not a historical as-of report.</p>
+<details id="bd-notes" class="d-none"><summary>Reconciliation notes (up to 100)</summary><ul id="bd-issues" class="mb-0"></ul></details>
+</div>
+<div class="bd-footer d-flex justify-content-between flex-wrap"><span id="bd-count">Loading financial position…</span><small id="bd-updated" aria-live="polite"></small></div>
+</div>
+</div>
+@endsection
+@section('js')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script>
+$(function(){
+ const $refresh=$('#bd-refresh'),$values=$('[data-metric]');
+ let busy=false;
+ function money(v){const parts=String(v).split('.');return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,',')+'.'+(parts[1]||'00').padEnd(2,'0');}
+ function load(){
+  if(busy)return;busy=true;$refresh.prop('disabled',true);
+  $values.empty().append($('<span>',{class:'bd-skeleton d-block'}));
+  $('#bd-warning,#bd-notes').addClass('d-none');$('#bd-updated').text('');
+  $.ajax({url:@json(route('booking.financial-dashboard')),dataType:'json',headers:{Accept:'application/json'}})
+  .done(function(data){
+   $values.each(function(){const key=$(this).attr('data-metric');$(this).text(data.totals[key]==null?'Unavailable':money(data.totals[key]));});
+   if(data.booking_incomplete||data.dealer_incomplete)$('#bd-warning').text('Partial verified totals: '+data.booking_incomplete+' booking(s) and '+data.dealer_incomplete+' dealer(s) require reconciliation. Do not treat these totals as complete.').removeClass('d-none');
+   const $issues=$('#bd-issues').empty();$.each(data.issues,function(_,note){$issues.append($('<li>').text(note));});
+   $('#bd-notes').toggleClass('d-none',!data.issues.length);
+   $('#bd-count').text(data.booking_count+' finalized bookings · '+data.dealer_count+' dealers');
+   $('#bd-updated').text('Updated '+new Date().toLocaleTimeString());
+  }).fail(function(){
+   $values.text('Unavailable');$('#bd-count').text('Financial position unavailable');
+   $('#bd-warning').text('Unable to load financial position. Refresh to retry.').removeClass('d-none');
+   if(window.Swal)Swal.fire({icon:'error',title:'Unable to load dashboard',text:'Please retry or check access permissions.'});
+  }).always(function(){busy=false;$refresh.prop('disabled',false);});
+ }
+ $refresh.on('click',load);load();
+});
+</script>
+@endsection
