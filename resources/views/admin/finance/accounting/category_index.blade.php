@@ -250,6 +250,8 @@
                                 'change');
                         }
 
+                        $.blueValidationFeedback.clear($('#editForm'));
+
                         $('#editModal').modal('show');
                     },
                     error: function(xhr) {
@@ -258,49 +260,34 @@
                 });
             });
 
-            // Submit Update
-            $('#editForm').on('submit', function(e) {
+            // Shared validation and save confirmation; retain the existing reassignment endpoint.
+            $('#editForm').attr('novalidate','novalidate').attr('data-ajax','off').on('submit', function(e) {
                 e.preventDefault();
-                let id = $('#edit_id').val();
-                let head_ids = $('#edit_heads').val() || []; // array of selected head ids
-
-                if (head_ids.length === 0) {
-                    Swal.fire('Validation', 'Please select at least one Head Account', 'warning');
+                var $form=$(this),$button=$form.find('[type=submit]').first();
+                if($form.data('jointBusy'))return;
+                var id=$('#edit_id').val(),head_ids=$('#edit_heads').val()||[];
+                if(!$.blueUiFeedback.validate($form))return;
+                if(!head_ids.length){
+                    $.blueValidationFeedback.showErrors($form,{'head_ids[]':['Please select at least one Head Account.']});
+                    $.blueUiFeedback.notify('error','Please select at least one Head Account.','Validation failed');
                     return;
                 }
-
-                $.ajax({
-                    url: "{{ url('admin/finance/accounting/category/update') }}/" + id,
-                    type: 'POST',
-                    dataType: 'json',
-                    data: {
-                        _token: "{{ csrf_token() }}",
-                        head_ids: head_ids
-                    },
-                    success: function(res) {
-                        if (res.status === 'success') {
+                $form.data('jointBusy',true);$button.prop('disabled',true);
+                function finish(){$form.removeData('jointBusy');$button.prop('disabled',false);}
+                $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this account reassignment?',confirmText:'Save'}).then(function(confirmed){
+                    if(!confirmed){finish();return;}
+                    $.ajax({
+                        url: "{{ url('admin/finance/accounting/category/update') }}/"+id,
+                        type:'POST',dataType:'json',
+                        data:{_token:"{{ csrf_token() }}",head_ids:head_ids}
+                    }).done(function(res){
+                        if(res.status==='success'){
                             $('#editModal').modal('hide');
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Updated',
-                                text: res.message || 'Saved',
-                                timer: 1400,
-                                showConfirmButton: false
-                            });
-                            $(document).trigger('bm:account-refresh');
-                        } else if (res.status === 'warning') {
-                            Swal.fire('Warning', res.message, 'warning');
-                        } else {
-                            Swal.fire('Error', res.message || 'Update failed', 'error');
-                        }
-                    },
-                    error: function(xhr) {
-                        let msg = 'Server error';
-                        if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON
-                            .message;
-                        Swal.fire('Error', msg, 'error');
-                    }
-                });
+                            $.blueUiFeedback.notify('success',res.message||'Saved');
+                            $(document).trigger('bm:account-refresh',[true]);
+                        }else $.blueUiFeedback.notify(res.status==='warning'?'warning':'error',res.message||'Update failed');
+                    }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to update Joint Account.');}).always(finish);
+                },finish);
             });
 
             // Delete button (unchanged)
@@ -384,6 +371,8 @@
                                         .trigger(
                                             'change');
                                 }
+
+                                $.blueValidationFeedback.clear($('#editForm'));
 
                                 $('#editModal').modal('show');
                             },
