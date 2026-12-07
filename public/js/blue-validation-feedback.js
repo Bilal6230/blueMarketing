@@ -58,7 +58,7 @@ function fieldError($field,message){
  var $visible=control($field),$error=$('<small>',{'class':'blue-field-error text-danger d-block',text:String(message||'Invalid value')});
  // Place feedback outside the horizontal control group (including icon addons).
  // Keep the original input and its flex sizing untouched.
- var $group=$visible.parent('.input-group');
+ var $group=$visible.parent('.input-group,.stock-line-field');
  var $anchor=$group.length?$group:$visible;
  $anchor.after($error);
  $field.data('blue-field-error',$error);invalid($field,false);
