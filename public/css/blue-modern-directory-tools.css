@@ -33,3 +33,11 @@
 .bm-cell-skeleton-row td:first-child .bm-cell-skeleton,
 .bm-cell-skeleton-row td:last-child .bm-cell-skeleton{width:40%;min-width:20px}
 @media(prefers-reduced-motion:reduce){.bm-cell-skeleton-row .bm-cell-skeleton{animation:none}}
+
+/* Shared validation visuals for all admin forms using the feedback adapter. */
+.blue-field-error{font-size:12px;margin-top:3px}
+.ts-wrapper.is-invalid .ts-control,.select2.is-invalid .select2-selection{border-color:#dc3545!important}
+.blue-validation-shake{animation:blue-global-field-shake .4s ease-in-out}
+@keyframes blue-global-field-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){.blue-validation-shake{animation:none!important}}
+.blue-ui-feedback-fallback{position:fixed;top:20px;right:20px;z-index:20000;max-width:420px}
