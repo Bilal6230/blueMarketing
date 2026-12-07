@@ -124,6 +124,7 @@
  @if(auth()->user()->can('read booking') && auth()->user()->can('view booking report') && auth()->user()->can('read dealer') && auth()->user()->can('read accounting'))
  <li class="nav-item"><a href="{{ route('booking.financial-dashboard') }}" class="nav-link {{ request()->routeIs('booking.financial-dashboard')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Booking &amp; Dealer Financial Dashboard</p></a></li>
  <li class="nav-item"><a href="{{ route('booking.dealer-wise-report') }}" class="nav-link {{ request()->routeIs('booking.dealer-wise-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Dealer-wise Report</p></a></li>
+ <li class="nav-item"><a href="{{ route('booking.customer-wise-report') }}" class="nav-link {{ request()->routeIs('booking.customer-wise-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Customer-wise Report</p></a></li>
  @endif
 </ul></li>
 @endcanany
