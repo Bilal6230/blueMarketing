@@ -8,7 +8,7 @@ const source=fs.readFileSync(path.join(__dirname,'../../public/js/finance-vouche
 function jquery(arg){if(typeof arg==='function')return;throw new Error('Unexpected DOM access in pure contract test');}
 vm.runInNewContext(source,{jQuery:jquery});
 const f=jquery.financeVoucherComponents;
-const cases=[['Customer','choices'],['Name','choices'],['Status','choices'],['Plot Number','choices'],['Bank','choices'],['Transaction Type','choices'],['Cheque No.','text'],['Phone Number','text'],['Amount','text'],['Description','text'],['Note','text'],['Created','date'],['Passing Date','date'],['Action','none']];
+const cases=[['Dealer Name / Agency','choices'],['Permanent Account','choices'],['CRM Account','choices'],['Customer','choices'],['Name','choices'],['Status','choices'],['Plot Number','choices'],['Bank','choices'],['Transaction Type','choices'],['Cheque No.','text'],['Phone Number','text'],['Amount','text'],['Description','text'],['Note','text'],['Created','date'],['Passing Date','date'],['Action','none']];
 for(const [label,expected] of cases)assert.equal(f.filterKind(label),expected,label);
 assert.equal(f.filterKind('Name','text'),'text');
 assert.equal(f.filterKind('Amount','choices'),'choices');
@@ -17,4 +17,4 @@ assert.equal(f.matchesFilter('Active',[]),false);
 assert.equal(f.matchesFilter('Active',['Active','Pending']),true);
 assert.equal(f.matchesFilter('Some Note','note'),true);
 assert.equal(JSON.stringify(f.choiceValues(['B','A','A'],x=>x)),'["A","B"]');
-console.log('21 shared filter contract checks passed');
+console.log('24 shared filter contract checks passed');
