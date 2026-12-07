@@ -7,9 +7,10 @@
 .plot-editor .modal-content{border:0;border-radius:12px;overflow:hidden;box-shadow:0 20px 65px #132b4a35;display:flex;max-height:calc(100vh - 48px)}
 .plot-editor .modal-header{background:#f5f9fe;border-bottom:1px solid #d1e0ed;padding:15px 20px;flex-shrink:0}
 .plot-editor .modal-title{color:#173f6e;font-size:19px;font-weight:750}
+.plot-editor .modal-content>form{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .plot-editor .modal-body{overflow:auto;min-height:0;padding:18px 20px;overscroll-behavior:contain}
 .plot-editor .modal-footer{position:sticky;bottom:0;background:#fafcff;border-top:1px solid #ccdae8;z-index:2;padding:12px 20px}
-.plot-editor .modal-body form>.row{margin-bottom:3px}
+.plot-editor .modal-body>.row{margin-bottom:3px}
 .plot-editor .modal-body .row>.col-sm-3,.plot-editor .modal-body .row>.col-sm-6,.plot-editor .modal-body .row>.col-sm-12{margin-bottom:13px}
 .plot-editor .modal-body .input-group{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0}
 .plot-editor .modal-body .input-group>.input-group{width:100%;display:flex;flex-direction:column}
@@ -30,7 +31,7 @@
 .bm-plot-directory .bm-account-table td:last-child{text-align:center;min-width:85px}
 .bm-plot-directory .bm-account-table .btn-edit,.bm-plot-directory .bm-account-table .btn-delete{font-size:12px}
 .bm-plot-directory .bm-account-table td:nth-child(4) a{font-weight:650}
-.bm-plot-directory .bm-modern-export-toolbar .bm-modern-column-menu{order:0!important;margin-left:3px!important}
+.bm-plot-directory .bm-modern-export-toolbar .bm-modern-column-menu{order:10!important;margin-left:3px!important}
 .bm-plot-directory .bm-modern-export-toolbar .bm-plot-toolbar-actions{order:20!important;margin-left:auto!important}
 .bm-plot-directory .bm-account-table{min-width:1100px}
 </style>
@@ -238,23 +239,33 @@
                 });
             });
 
-            // Preserve existing server redirect and map-tag flow until the JSON write contract is reviewed.
             $('#modal-tambah,#modal-edit').on('show.bs.modal',function(){
                 $.blueValidationFeedback.clear($(this).find('form'));
             });
+            var plotBusy=false;
             $('#modal-tambah form,#modal-edit form,#modal-delete form').on('submit.plotFeedback',function(event){
                 event.preventDefault();
-                var form=this,$form=$(form),$button=$form.closest('.modal').find('[type=submit]').first();
-                if($form.data('plotBusy'))return;
-                if(!$.blueUiFeedback.validate($form))return;
-                var deleting=$form.closest('.modal').attr('id')==='modal-delete';
-                $form.data('plotBusy',true);$button.prop('disabled',true);
-                function release(){$form.removeData('plotBusy');$button.prop('disabled',false);}
-                // The existing delete modal is already the explicit confirmation.
-                if(deleting){HTMLFormElement.prototype.submit.call(form);return;}
+                var $form=$(this),$modal=$form.closest('.modal'),$button=$modal.find('[type=submit]').first(),label=$button.html();
+                if(plotBusy||!$.blueUiFeedback.validate($form))return;
+                var deleting=$modal.attr('id')==='modal-delete';
+                plotBusy=true;$button.prop('disabled',true);
+                function release(){plotBusy=false;$button.prop('disabled',false).html(label);}
+                function save(){
+                    $button.text('Saving...');
+                    $.ajax({url:$form.attr('action'),type:'POST',data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
+                    .done(function(result){
+                        if(!result.success){$.blueUiFeedback.notify('error',result.message||'Unable to save plot.');return;}
+                        $modal.modal('hide');
+                        if($modal.attr('id')==='modal-tambah')$form[0].reset();
+                        $(document).trigger('bm:account-refresh',[true]);
+                        $.blueUiFeedback.notify('success',result.message).then(function(){
+                            if(result.tag_on_map)$(document).trigger('bm:plot-tag',[result.plot_id]);
+                        });
+                    }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to complete plot action.');}).always(release);
+                }
+                if(deleting){save();return;}
                 $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this plot?',confirmText:'Save'}).then(function(confirmed){
-                    if(!confirmed){release();return;}
-                    HTMLFormElement.prototype.submit.call(form);
+                    if(confirmed)save();else release();
                 },release);
             });
 
@@ -295,12 +306,13 @@ $(function(){
     $(document).on('click','.bm-assign-plot-map',function(){
         openPlotTag($(this).attr('data-plot-id'),$(this).attr('data-plot-name'));
     });
+    $(document).on('bm:plot-tag',function(event,id){openPlotTag(id,'New Plot');});
     $modal.on('hidden.bs.modal',function(){$frame.attr('src','about:blank');});
     window.addEventListener('message',function(event){
         if(event.origin!==window.location.origin||event.source!==$frame[0].contentWindow)return;
         if(event.data&&event.data.event==='plot-map-saved'){
             $modal.modal('hide');
-            window.location.reload();
+            $(document).trigger('bm:account-refresh',[true]);
         }
     });
     var query=new URLSearchParams(window.location.search),newPlot=query.get('tag_plot');
@@ -342,8 +354,9 @@ $(function(){
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
+                <form action="{{ route('project.plot.store') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
                 <div class="modal-body">
-                    <form action="{{ route('project.plot.store') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
+                    
                         @csrf
                         <div class="row">
                             <div class="col-sm-6">
@@ -547,8 +560,9 @@ $(function(){
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
+                <form action="{{ route('project.plot.update') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
                 <div class="modal-body">
-                    <form action="{{ route('project.plot.update') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
+                    
                         @csrf
                         @method('PUT')
                         <div class="row">
@@ -753,8 +767,9 @@ $(function(){
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
+                <form action="{{ route('project.plot.destroy') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
                 <div class="modal-body">
-                    <form action="{{ route('project.plot.destroy') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
+                    
                         @csrf
                         @method('DELETE')
                         <p class="modal-text">Are you sure you want to delete? <b id="delete-data"></b></p>
