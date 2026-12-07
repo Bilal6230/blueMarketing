@@ -1,6 +1,6 @@
 (function($){
 'use strict';
-if(!$)return;
+if(!$||$.blueValidationFeedback)return;
 let audio=null,last=0;
 function unlock(){
  try{
@@ -41,5 +41,53 @@ function invalid($field,playSound=true){
  setTimeout(()=> $control.removeClass('blue-validation-shake'),440);
  if(playSound)tone();
 }
-$.blueValidationFeedback={invalid,tone};
+function control($field){
+ return $field[0]&&$field[0].tomselect?$($field[0].tomselect.wrapper):$field.hasClass('select2-hidden-accessible')?$field.next('.select2'):$field;
+}
+function clearField($field){
+ var $visible=control($field);
+ $field.removeClass('is-invalid').removeAttr('aria-invalid');
+ $visible.removeClass('is-invalid blue-validation-shake');
+ $field.data('blue-field-error')?.remove();
+ $field.removeData('blue-field-error');
+}
+function clear($form){$form.find(':input').each(function(){if($(this).data('blue-field-error'))clearField($(this));});}
+function fieldError($field,message){
+ clearField($field);
+ var $visible=control($field),$error=$('<small>',{'class':'blue-field-error text-danger d-block',text:String(message||'Invalid value')});
+ $visible.after($error);$field.data('blue-field-error',$error);invalid($field,false);
+}
+function showErrors($form,errors){
+ var $first=$(),count=0;
+ $.each(errors||{},function(name,messages){
+  var bracket=name.replace(/\.([^.]*)/g,'[$1]');
+  var $field=$form.find(':input').filter(function(){return this.name===name||this.name===bracket;}).first();
+  if(!$field.length)return;
+  fieldError($field,Array.isArray(messages)?messages[0]:messages);
+  if(!count)$first=$field;count++;
+ });
+ if(count){
+  tone();
+  var $visible=control($first),$pane=$visible.closest('.tab-pane');
+  if($pane.length&&!$pane.hasClass('active')&&$pane.attr('id')&&$.fn.tab){
+   var id='#'+$pane.attr('id');
+   $('[data-toggle="tab"],[data-toggle="pill"]').filter(function(){return $(this).attr('href')===id||$(this).attr('data-target')===id;}).first().tab('show');
+  }
+  if($first[0].tomselect)$first[0].tomselect.focus();
+  else if($first.hasClass('select2-hidden-accessible'))$visible.find('.select2-selection').trigger('focus');
+  else $first.trigger('focus');
+ }
+ return count;
+}
+function validate($form){
+ clear($form);
+ var errors={};
+ $form.find(':input').each(function(){
+  if(this.name&&this.willValidate&&!this.validity.valid)errors[this.name]=this.validationMessage||'Please check this field.';
+ });
+ if(Object.keys(errors).length){showErrors($form,errors);return false;}
+ return true;
+}
+$(document).on('input.blueField change.blueField',':input',function(){if($(this).data('blue-field-error'))clearField($(this));});
+$.blueValidationFeedback={invalid,tone,clear,showErrors,validate};
 })(jQuery);
