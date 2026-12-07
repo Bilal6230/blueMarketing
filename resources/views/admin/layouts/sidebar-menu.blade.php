@@ -126,6 +126,7 @@
  <li class="nav-item"><a href="{{ route('booking.dealer-wise-report') }}" class="nav-link {{ request()->routeIs('booking.dealer-wise-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Dealer-wise Report</p></a></li>
  <li class="nav-item"><a href="{{ route('booking.customer-wise-report') }}" class="nav-link {{ request()->routeIs('booking.customer-wise-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Customer-wise Report</p></a></li>
  <li class="nav-item"><a href="{{ route('booking.plot-sale-report') }}" class="nav-link {{ request()->routeIs('booking.plot-sale-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Plot &amp; Sale Report</p></a></li>
+ @can('read dealer agreement revision')<li class="nav-item"><a href="{{ route('booking.revision-amendment-report') }}" class="nav-link {{ request()->routeIs('booking.revision-amendment-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Revision &amp; Amendment Report</p></a></li>@endcan
  @endif
 </ul></li>
 @endcanany
