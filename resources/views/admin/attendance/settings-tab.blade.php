@@ -314,7 +314,7 @@
                 <div><h5 id="as-mapping-modal-title" class="modal-title font-weight-bold">Map Employee</h5><small class="text-muted" id="as-mapping-device-label"></small></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
             </div>
-            <form id="as-mapping-form" method="POST" action="{{ route('attendance.mapping.save') }}" data-ajax="off" class="p-3">
+            <form id="as-mapping-form" novalidate method="POST" action="{{ route('attendance.mapping.save') }}" data-ajax="off" class="p-3">
                     @csrf
                     <input type="hidden" name="device_id" value="">
                     <div class="as-note mb-3">Select an existing Staff Employee and enter the matching machine user ID. ERP login users are not created.</div>
@@ -336,7 +336,7 @@
                 <h5 class="modal-title font-weight-bold" id="as-device-modal-title">Add Attendance Device</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
             </div>
-            <form id="as-device-form" method="POST" action="{{ route('attendance.device.save') }}" data-ajax="off">
+            <form id="as-device-form" novalidate method="POST" action="{{ route('attendance.device.save') }}" data-ajax="off">
                 @csrf
                 <input type="hidden" name="device_id" value="">
                 <div class="modal-body">
@@ -642,10 +642,7 @@ $(function(){
         }).always(function(){reportBusyState(false);});
     });
     @endif
-    function notify(message,error){
-        if(window.toastr){if(error)window.toastr.error(message);else window.toastr.success(message);}
-        else if(window.Swal)window.Swal.fire({icon:error?'error':'success',text:message});
-    }
+    function notify(message,error){$.blueUiFeedback.notify(error?'error':'success',message);}
     function errorMessage(xhr){
         var json=xhr.responseJSON||{},message=json.message||'Unable to save. Please retry.';
         if(json.errors)$.each(json.errors,function(field,issues){
@@ -669,6 +666,7 @@ $(function(){
         $('#as-mapping-rows').empty().append($('<tr>').append($('<td>',{colspan:3,'class':'as-table-empty'}).text(message)));
         $('#as-mapping-count').text('0 mappings');
         applyMappingFilters();
+        $.blueValidationFeedback.clear($mapForm);
         $mapForm[0].reset();$mapForm.find('[name=device_id]').val('');
         mappingEnabled(false);
         $('#as-new-mapping').prop('disabled',true);
@@ -749,6 +747,7 @@ $(function(){
             });
     }
     function fillDevice(device){
+        $.blueValidationFeedback.clear($deviceForm);
         $deviceForm[0].reset();
         $deviceForm.find('.as-input-error').text('');
         $.each(['id','name','vendor','model','connection_type','host','port','protocol','username'],function(_,name){
@@ -1169,7 +1168,7 @@ $(function(){
     $deviceForm.on('submit',function(e){
         e.preventDefault();e.stopImmediatePropagation();
         if(busy)return;
-        if(!this.checkValidity()){this.reportValidity();return;}
+        if(!$.blueUiFeedback.validate($deviceForm))return;
         var send=function(){
             setBusy(true);$deviceForm.find('.as-input-error').text('');
             $.ajax({url:$deviceForm.attr('action'),method:'POST',data:$deviceForm.serialize(),
@@ -1179,16 +1178,16 @@ $(function(){
                   if(!selectedId)chooseDevice(String(data.device.id));
                   else if(selectedId===String(data.device.id))populateMappings(data.device.mappings||[],selectedId);
                   notify(data.message||'Device saved.',false);
-              }).fail(function(xhr){notify(errorMessage(xhr),true);})
+              }).fail(function(xhr){$.blueUiFeedback.failure($deviceForm,xhr,'Unable to save device.');})
               .always(function(){setBusy(false);});
         };
-        if(window.Swal)Swal.fire({icon:'question',title:'Save Attendance Device?',showCancelButton:true,confirmButtonText:'Yes, Save',cancelButtonText:'No'}).then(function(result){if(result.isConfirmed)send();});
-        else send();
+        setBusy(true);
+        $.blueUiFeedback.confirm({title:'Save Attendance Device?',confirmText:'Save'}).then(function(ok){if(ok)send();else setBusy(false);},function(){setBusy(false);});
     });
     $mapForm.on('submit',function(e){
         e.preventDefault();e.stopImmediatePropagation();
         if(busy||!selectedId)return;
-        if(!this.checkValidity()){this.reportValidity();return;}
+        if(!$.blueUiFeedback.validate($mapForm))return;
         function send(){
             setBusy(true);$mapForm.find('.as-input-error').text('');
             $.ajax({url:$mapForm.attr('action'),method:'POST',data:$mapForm.serialize()+'&replace_existing=1',
@@ -1197,14 +1196,11 @@ $(function(){
                   if(selectedId===String(data.device.id))populateMappings(data.device.mappings||[],selectedId);
                   $mapModal.modal('hide');
                   notify(data.message||'Employee mapping saved.',false);
-              }).fail(function(xhr){notify(errorMessage(xhr),true);})
+              }).fail(function(xhr){$.blueUiFeedback.failure($mapForm,xhr,'Unable to save mapping.');})
               .always(function(){setBusy(false);});
         }
-        if(window.Swal)Swal.fire({icon:'warning',title:'Confirm Machine ID Mapping',
-            text:'This links the machine ID to the selected Staff Employee. Any previous link for this machine ID will be replaced; historical attendance remains unchanged. Verify the name before applying.',
-            showCancelButton:true,confirmButtonText:'Yes, Link Employee',cancelButtonText:'Cancel'
-        }).then(function(result){if(result.isConfirmed)send();});
-        else if(window.confirm('Link this machine ID to the selected Staff Employee? Any previous link will be replaced.'))send();
+        setBusy(true);
+        $.blueUiFeedback.confirm({title:'Confirm Machine ID Mapping',text:'Link this machine ID to the selected Staff Employee? Any previous link will be replaced; historical attendance remains unchanged.',confirmText:'Link Employee'}).then(function(ok){if(ok)send();else setBusy(false);},function(){setBusy(false);});
     });
     $workspace.on('click','.as-delete-mapping',function(){
         var mappingId=$(this).attr('data-id'),deviceId=selectedId;
@@ -1252,5 +1248,5 @@ $(function(){
 });
 </script>
 @endif
-<script src="{{ asset('js/settings-attendance-directory.js') }}?v=1"></script>
+<script src="{{ asset('js/settings-attendance-directory.js') }}?v=2"></script>
 @endpush
