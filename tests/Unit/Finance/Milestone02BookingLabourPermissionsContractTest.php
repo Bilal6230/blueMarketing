@@ -57,7 +57,7 @@ final class Milestone02BookingLabourPermissionsContractTest extends TestCase
         );
         self::assertStringContainsString("@can('create booking')",$view);
         self::assertStringContainsString("@can('update booking')",$view);
-        self::assertStringContainsString("@can('update booking price')",$view);
+        self::assertStringContainsString("@if(!\$cancelled && auth()->user()->can('update booking price'))",$view);
         self::assertStringContainsString("@can('delete booking')",$view);
         self::assertStringContainsString("@can('view booking report')",$view);
         self::assertStringContainsString("can('update booking')",$edit);
