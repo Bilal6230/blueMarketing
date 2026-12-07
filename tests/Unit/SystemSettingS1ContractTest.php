@@ -88,13 +88,13 @@ final class SystemSettingS1ContractTest extends TestCase
         $this->assertStringContainsString('settings-s1-busy', $view);
     }
 
-    public function test_information_save_uses_bootstrap_modal_instead_of_native_confirm(): void
+    public function test_information_save_uses_shared_confirmation_instead_of_native_confirm(): void
     {
         $view = $this->settingsBladeSource();
 
         $this->assertStringContainsString('id="settingsS1Confirm"', $view);
-        $this->assertStringContainsString("$('#settingsS1Confirm').modal('show')", $view);
-        $this->assertStringContainsString("$('#settingsS1ConfirmYes').on('click'", $view);
+        $this->assertStringContainsString('$.blueUiFeedback.confirm', $view);
+        $this->assertStringContainsString('$.blueUiFeedback.validate($form)', $view);
         $this->assertStringContainsString('sendInformationAjax()', $view);
         $this->assertStringNotContainsString("window.confirm('Save information and contact?')", $view);
     }
