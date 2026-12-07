@@ -22,10 +22,18 @@ final class DealerWiseReportTest extends TestCase
         Schema::create('projects',function(Blueprint $t){$t->id();$t->boolean('is_active');});
         Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('status');$t->string('cancel_status');$t->timestamp('cancel_posted_at')->nullable();$t->string('lifecycle_status')->nullable();$t->softDeletes();});
         Schema::create('booking_dealer_agreements',function(Blueprint $t){$t->id();$t->integer('booking_id');$t->integer('dealer_id');$t->decimal('agreed_amount',15,2);});
-        Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');});
+        Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id')->default(0);$t->string('name')->default('Test Dealer');$t->boolean('is_active')->default(true);});
         DB::table('projects')->insert([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1]]);
         DB::table('dealers')->insert(['project_id'=>2]);
         self::assertSame([],app(DealerWiseReport::class)->report(1));
         self::assertSame(1,DB::table('dealers')->count());
+        DB::table('dealers')->insert(['id'=>12,'project_id'=>1,'name'=>'Local inactive dealer','is_active'=>false]);
+        self::assertFalse(Schema::hasColumn('dealers','code'));
+        $rows=app(DealerWiseReport::class)->report(1);
+        self::assertCount(1,$rows);
+        self::assertSame('DLR-0000012',$rows[0]['code']);
+        self::assertSame('Local inactive dealer',$rows[0]['name']);
+        self::assertSame('Inactive',$rows[0]['status']);
+        self::assertFalse($rows[0]['complete']);
     }
 }
