@@ -115,7 +115,7 @@ final class CommissionDraftWorkflow
                     throw new \DomainException('CV_APPROVAL_SUBMISSION_FAILED');
                 }
             }
-            app(\App\Services\Booking\DealerCrmActivity::class)->commission($projectId,(int)$id,'created',$actorId);
+            app(\App\Services\Booking\DealerCrmActivity::class)->commission($projectId,(int)$id,'created',(int)$actorId);
             return (int) $id;
         }, 3);
     }
@@ -189,6 +189,8 @@ final class CommissionDraftWorkflow
                 $synchronizer->ensureDraft($projectId,$sourceId);
                 return;
             }
+            $crm=app(\App\Services\Booking\DealerCrmActivity::class);
+            $before=$crm->commissionRows($projectId,$sourceId);
             // Older drafts may not have their ledger projection yet. Create
             // the missing inactive FK-linked rows BEFORE changing any detail.
             $synchronizer->ensureDraft($projectId,$sourceId);
@@ -242,6 +244,7 @@ final class CommissionDraftWorkflow
                 'updated_at' => now(),
             ]);
             $synchronizer->ensureDraft($projectId,$sourceId);
+            $crm->commissionCorrection($projectId,$sourceId,$before,(int)auth()->id());
         }, 3);
     }
 
@@ -273,6 +276,7 @@ final class CommissionDraftWorkflow
             }
             // Check exact linked ledger ownership before archiving the draft.
             app(CommissionLedgerSynchronizer::class)->assertDraftCanReplace($projectId,$sourceId);
+            app(\App\Services\Booking\DealerCrmActivity::class)->commission($projectId,$sourceId,'withdrawn',(int)auth()->id());
             DB::table('commision_voucher_details')
                 ->where('commision_voucher_id', $sourceId)
                 ->update(['deleted_at' => now(), 'updated_at' => now()]);
