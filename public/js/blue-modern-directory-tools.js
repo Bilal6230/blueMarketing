@@ -46,9 +46,7 @@ function mount(options){
     });
   }
   function exportError(message){
-    if(options.strictReport&&window.Swal)window.Swal.fire({icon:'error',title:'Export unavailable',text:message});
-    else if(window.toastr)window.toastr.error(message);
-    else if(window.Swal)window.Swal.fire({icon:'error',text:message});
+    $.blueUiFeedback.notify('error',message,'Export unavailable');
   }
   async function exportNow(format){
     if(!$.fn.DataTable||!$.fn.dataTable.Buttons){
@@ -58,7 +56,7 @@ function mount(options){
     var indices=titles.map(function(_,i){return i;}).filter(function(i){return enabled[i]&&actions.indexOf(i)<0;});
     var data=await options.getRows();
     if(!Array.isArray(data))data=[];
-    if(options.strictReport&&!data.length){if(window.Swal)window.Swal.fire({icon:'info',title:'No matching records',text:'Change the filters before exporting.'});return;}
+    if(!data.length){$.blueUiFeedback.notify('info','Change the filters before exporting.','No matching records');return;}
     // Source rows are filtered and sorted, not merely the current pagination page.
     var records=data.map(function(row){
       return indices.map(function(i){
@@ -103,26 +101,8 @@ function mount(options){
 /* Show loading placeholders only in table body cells, leaving toolbar, headings
    and pagination interactive and stationary. No document-level overlay. */
 function skeleton(selector){
-  var $wrap=$(selector).first(),$table=$wrap.find('table').first(),$body=$table.find('tbody').first();
-  if(!$body.length)return function(){};
-  var $old=$body.children().detach(),columns=$table.find('thead tr').last().children('th').length;
-  columns=Math.max(1,columns);
-  for(var r=0;r<6;r++){
-    var $row=$('<tr>',{'class':'bm-cell-skeleton-row','aria-hidden':'true'});
-    for(var i=0;i<columns;i++){
-      $row.append($('<td>').append($('<span>',{'class':'bm-cell-skeleton'})));
-    }
-    $body.append($row);
-  }
-  $body.attr('aria-busy','true');
-  var finished=false;
-  return function(){
-    if(finished)return;
-    finished=true;
-    $body.children('.bm-cell-skeleton-row').remove();
-    if(!$body.children().length)$body.append($old);
-    $body.attr('aria-busy','false');
-  };
+ var $body=$(selector).first().find('table').first().find('tbody').first();
+ return $.blueTableSkeleton.begin($body,{directory:true});
 }
 $.blueModernDirectoryTools={mount:mount,skeleton:skeleton};
 })(jQuery);
