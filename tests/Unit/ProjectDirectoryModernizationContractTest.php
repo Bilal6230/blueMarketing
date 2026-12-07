@@ -36,7 +36,14 @@ final class ProjectDirectoryModernizationContractTest extends TestCase
         self::assertStringNotContainsString('id="projectStatusFilter"', $view);
         self::assertStringNotContainsString('class="project-toolbar"', $view);
         self::assertStringContainsString('project-footer-controls', $view);
-        self::assertStringContainsString('statusSelection', $view);
+        self::assertStringNotContainsString('statusSelection', $view);
+        self::assertStringContainsString('$.financeVoucherComponents.filterKind', $view);
+        self::assertStringContainsString('$.financeVoucherComponents.choiceValues', $view);
+        self::assertStringContainsString('$.financeVoucherComponents.matchesFilter', $view);
+        self::assertStringContainsString('filterWidget.choices(options,selected', $view);
+        self::assertStringContainsString('Array.isArray(columnSearch[key])', $view);
+        self::assertStringContainsString('else columnSearch[key]=next', $view);
+        self::assertStringContainsString("columnSearch={};dateRanges={}", $view);
         self::assertStringContainsString('dateRanges', $view);
         self::assertStringContainsString('columnSearch', $view);
         self::assertStringNotContainsString('id="example1"', $view);
