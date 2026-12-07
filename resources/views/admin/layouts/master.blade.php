@@ -268,7 +268,7 @@
         @yield('modal')
         @include('admin.layouts.modal')
         <script src="{{ asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js') }}"></script>
-        @include('sweetalert::alert')
+        @include('sweetalert::alert', ['sharedSweetAlertLoaded' => true])
         @include('admin.layouts.footer')
     </div>
     <!-- ./wrapper -->
