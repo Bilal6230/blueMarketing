@@ -210,6 +210,8 @@ This rule applies immediately to every new or modified action/form in upcoming m
 
 ### Strict UI completion gate
 
+Whenever work touches any existing module or page, inspect its current visual and interaction compliance and modernize the affected page(s) as part of that same change, even when the requested work is backend or financial. Include related create/edit/detail modals and action feedback, not merely the visible table. Do not defer an already touched page to the final global retrofit. Untouched legacy pages remain in the separate end-of-phases rollout. Explicitly report any outstanding compliance or browser verification rather than claiming completion.
+
 All applicable page-design rules are mandatory together, not optional or selectively applied. A modern table alone is not acceptance. For each new or touched page, explicitly review page/card sizing, shared table components, filters, pagination, skeleton, actions, editor modal design, searchable controls, AJAX, permissions, SweetAlert2 dependency availability, confirmation/cancel and outcomes, client and server field validation, shake and one error sound per failed attempt. Missing dependencies must block mutations with visible feedback, never silently fail or fall back to native submission. Verify required field errors before confirmation, plus server 422 errors after submission. Use actual browser acceptance to confirm visual/audio behavior; automated syntax and source checks alone cannot certify it. Record any applicable rule not yet satisfied as pending, not complete. Existing untouched pages remain deferred until the dedicated global rollout.
 
 ## 9. UI, Forms, and Modal Fixes
