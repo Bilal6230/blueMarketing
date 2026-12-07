@@ -824,8 +824,21 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(1,DB::table('finance_posting_commission_sources')->count());
         self::assertSame(2,DB::table('ledgers')->where('type','CV')->where('is_active',1)->count());
         $reject(fn()=>$eligibility->estimate(2,1),'AGREEMENT_UNAVAILABLE');
+        $report=fn()=>collect(app(\App\Services\Dashboard\CommissionVoucherReport::class)->report(1))->keyBy('id');
+        $beforeReverse=$report();
+        self::assertSame('Posted',$beforeReverse[$first]['status']);
+        self::assertSame('20.00',$beforeReverse[$first]['verified']);
+        self::assertSame('Withdrawn',$beforeReverse[$second]['status']);
         $reverse=app(\App\Services\Finance\VoucherLifecycleService::class)->reverse(
             1,'commission',$first,'commission-reversal-regression-1','2026-12-02','Test reversal',7);
+        $afterReverse=$report();
+        self::assertSame('Reversed',$afterReverse[$first]['status']);
+        self::assertSame('0.00',$afterReverse[$first]['verified']);
+        self::assertSame('0.00',$afterReverse[$first]['reserved']);
+        self::assertSame([],$afterReverse[$first]['issues']);
+        self::assertCount(2,$afterReverse[$first]['details']);
+        self::assertSame('Excluded from current credits',$afterReverse[$first]['details'][1]['evidence']);
+
         self::assertSame('0.00',$eligibility->estimate(1,1)['approved']);
         self::assertSame('25.00',$eligibility->estimate(1,1)['available']);
         $net=DB::table('ledgers')->where('is_active',1)->where('project_head_subheads_id',105)
@@ -837,6 +850,12 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                 ->orWhere(fn($q)=>$q->where('type','REV')->where('type_id',$reverse)))->count());
         $reject(fn()=>$workflow->approveAndPost(1,$first,'combined-commission-approval-1',7),'CV_POSTING_ALREADY_REVERSED');
         DB::table('ledgers')->where('type','REV')->where('type_id',$reverse)->update(['is_active'=>0]);
+        $damaged=$report();
+        self::assertSame('Review required',$damaged[$first]['status']);
+        self::assertSame('0.00',$damaged[$first]['verified']);
+        self::assertSame('0.00',$damaged[$first]['reserved']);
+        self::assertNotEmpty($damaged[$first]['issues']);
+
         $reject(fn()=>DB::transaction(fn()=>app(\App\Services\Finance\CommissionReversalEvidence::class)->assertVerified(1,$first,$batch)),'CV_REVERSAL_RECONCILIATION_REQUIRED');
 
     }
