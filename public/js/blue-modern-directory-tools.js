@@ -45,19 +45,28 @@ function mount(options){
       $(this).children('th,td').each(function(i){$(this).toggle(enabled[i]!==false);});
     });
   }
+  function exportError(message){
+    if(options.strictReport&&window.Swal)window.Swal.fire({icon:'error',title:'Export unavailable',text:message});
+    else if(window.toastr)window.toastr.error(message);
+    else if(window.Swal)window.Swal.fire({icon:'error',text:message});
+  }
   async function exportNow(format){
     if(!$.fn.DataTable||!$.fn.dataTable.Buttons){
-      if(window.toastr)window.toastr.error('Export library is unavailable. Please refresh the page.');
+      exportError('Export library is unavailable. Please refresh the page.');
       return;
     }
     var indices=titles.map(function(_,i){return i;}).filter(function(i){return enabled[i]&&actions.indexOf(i)<0;});
     var data=await options.getRows();
     if(!Array.isArray(data))data=[];
+    if(options.strictReport&&!data.length){if(window.Swal)window.Swal.fire({icon:'info',title:'No matching records',text:'Change the filters before exporting.'});return;}
     // Source rows are filtered and sorted, not merely the current pagination page.
     var records=data.map(function(row){
       return indices.map(function(i){
         var v=Array.isArray(row)?row[i]:'';
-        return v===null||v===undefined?'':String(v);
+        var value=v===null||v===undefined?'':String(v);
+        // Preserve numeric negatives; neutralize spreadsheet formula-like text.
+        if(options.strictReport&&['csv','excel','copy'].includes(format)&&/^[\s]*[=+@-]/.test(value)&&!/^[-+]?\d+(?:,\d{3})*(?:\.\d+)?$/.test(value))value="'"+value;
+        return value;
       });
     });
     if(dt){dt.destroy();$mirror.remove();dt=null;}
@@ -75,11 +84,12 @@ function mount(options){
       buttons:[{extend:buttonName,title:title,filename:title.replace(/[^a-z0-9_-]+/gi,'_'),
         exportOptions:{columns:':visible',modifier:{search:'none',order:'index',page:'all'}}}]
     });
+    if(!dt.buttons().count())throw new Error('The selected export format is unavailable.');
     dt.button(0).trigger();
   }
   formats.forEach(function(pair){
     $toolbar.append($('<button>',{type:'button','class':'bm-modern-export-btn','data-format':pair[0],text:pair[1]})
-      .on('click',async function(){var $btn=$(this);if($btn.prop('disabled'))return;$btn.prop('disabled',true);try{await exportNow(pair[0]);}catch(err){if(window.toastr)window.toastr.error(err.message||'Export failed');else if(window.Swal)window.Swal.fire({icon:'error',text:err.message||'Export failed'});}finally{$btn.prop('disabled',false);}}));
+      .on('click',async function(){var $btn=$(this);if($btn.prop('disabled'))return;$btn.prop('disabled',true);try{await exportNow(pair[0]);}catch(err){exportError(err.message||'Export failed');}finally{$btn.prop('disabled',false);}}));
   });
   var $placeholder=$card.find('.bm-modern-export-toolbar.bm-export-placeholder').first();
   // Plot actions live outside the replaceable loading placeholder so that
