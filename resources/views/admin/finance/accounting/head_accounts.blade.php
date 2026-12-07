@@ -266,11 +266,9 @@ $(function(){
         actionBase=@json(url('admin/finance/accounting/account-types')),
         csrf=@json(csrf_token()),
         busy=false;
-    function toast(msg,error){
-        if(window.toastr){if(error)toastr.error(msg);else toastr.success(msg);}
-        else if(window.Swal)Swal.fire({icon:error?'error':'success',text:msg});
-    }
-    function err(xhr){return xhr.responseJSON?.message||'Unable to complete the request.';}
+    function toast(msg,error){$.blueUiFeedback.notify(error?'error':'success',msg);}
+
+    function err(xhr){return $.financeVoucherFeedback.error(xhr,'Unable to complete the request.');}
     function render(types){
         $tbody.empty();
         $.each(types,function(_,t){
@@ -302,29 +300,34 @@ $(function(){
         });
     }
     function refresh(){
+        var stop=$.blueTableSkeleton.begin($tbody,{directory:true,columns:4,rows:5});
         return $.getJSON(listingUrl).done(function(data){render(data.types||[]);})
-          .fail(function(xhr){toast(err(xhr),true);});
+          .fail(function(xhr){toast(err(xhr),true);}).always(stop);
     }
     $('#bm-manage-account-types').on('click',function(){
-        $form[0].reset();$form.find('[name=id]').val('');
+        $.blueValidationFeedback.clear($form);$form[0].reset();$form.find('[name=id]').val('');
         $form.find('[name=status]').val('1');
         $('#bm-type-form-title').text('Add Project Type');
         $modal.modal('show');refresh();
     });
     $tbody.on('click','.bm-edit-type',function(){
         var t=$(this).data('type');
+        $.blueValidationFeedback.clear($form);
         $form.find('[name=id]').val(t.id);
         $form.find('[name=name]').val(t.name);
         $form.find('[name=status]').val(String(t.status));
         $('#bm-type-form-title').text(t.global?'Edit Global Type · All Projects':'Edit Project Type');
         $form.find('[name=name]').trigger('focus');
     });
-    $form.on('submit',function(e){
+    $form.attr('novalidate','novalidate').on('submit',function(e){
         e.preventDefault();e.stopImmediatePropagation();
         if(busy)return;
         var id=$form.find('[name=id]').val(),name=$.trim($form.find('[name=name]').val());
-        if(!name)return;
+        if(!$.blueUiFeedback.validate($form))return;
         busy=true;$form.find('button[type=submit]').prop('disabled',true);
+        function finish(){busy=false;$form.find('button[type=submit]').prop('disabled',false);}
+        $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this account type?',confirmText:'Save'}).then(function(confirmed){
+        if(!confirmed){finish();return;}
         $.ajax({url:id?actionBase+'/'+encodeURIComponent(id):createUrl,
             method:id?'PUT':'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf},
             data:{name:name,status:$form.find('[name=status]').val()},dataType:'json'
@@ -337,20 +340,22 @@ $(function(){
                     $('select[name=acct_type]').filter(':visible').val(String(res.type.id));
                 }
             });
-        }).fail(function(xhr){toast(err(xhr),true);})
-          .always(function(){busy=false;$form.find('button[type=submit]').prop('disabled',false);});
+        }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to save account type.');})
+          .always(finish);
+        },finish);
     });
     $tbody.on('click','.bm-delete-type',function(){
-        var t=$(this).data('type');
-        function remove(){
+        if(busy)return;
+        var t=$(this).data('type'),$button=$(this);
+        busy=true;$button.prop('disabled',true);
+        function finish(){busy=false;$button.prop('disabled',false);}
+        $.blueUiFeedback.confirm({title:'Delete unused type?',text:t.name,confirmText:'Delete'}).then(function(confirmed){
+            if(!confirmed){finish();return;}
             $.ajax({url:actionBase+'/'+encodeURIComponent(t.id),method:'DELETE',
                 headers:{Accept:'application/json','X-CSRF-TOKEN':csrf}
             }).done(function(res){toast(res.message||'Type deleted.',false);refresh();})
-              .fail(function(xhr){toast(err(xhr),true);});
-        }
-        if(window.Swal)Swal.fire({title:'Delete unused type?',text:t.name,icon:'warning',
-            showCancelButton:true,confirmButtonText:'Delete'}).then(function(result){if(result.isConfirmed)remove();});
-        else if(window.confirm('Delete unused type '+t.name+'?'))remove();
+              .fail(function(xhr){toast(err(xhr),true);}).always(finish);
+        },finish);
     });
 });
 </script>
