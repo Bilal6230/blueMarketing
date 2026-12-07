@@ -120,7 +120,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     @include('admin.finance.settings-voucher-display')
                                     <div class="tab-pane {{ $activeSettingsTab === 'information' ? 'active' : '' }}" id="information" data-settings-direct="1" style="position:relative">
                                         <div class="settings-s1-busy" aria-live="polite"><div class="settings-s1-busy-card"><div class="settings-s1-busy-preview"><i class="far fa-image fa-lg"></i></div><div><strong>Saving settings</strong><div class="text-muted">Updating information without reloading...</div></div></div></div>
-                                        <form id="settings-information-form" class="settings-info-form" action="{{ route('setting.update') }}" method="POST" enctype="multipart/form-data">
+                                        <form id="settings-information-form" novalidate data-ajax="off" class="settings-info-form" action="{{ route('setting.update') }}" method="POST" enctype="multipart/form-data">
                                             @csrf
                                             @method('PUT')
                                             @foreach(['information'=>'Application Information','contact'=>'Contact Details'] as $groupName=>$groupTitle)
@@ -340,10 +340,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
         }
         fitSettingsCard();$(window).on('resize.settingsS1',fitSettingsCard);
         var $form=$('#settings-information-form'), $receipt=$('#settings-receipt-header-form');
-        function alertUser(message,error){
-            if(window.toastr){if(error)toastr.error(message);else toastr.success(message);}
-            else if(window.Swal)Swal.fire({icon:error?'error':'success',text:message});
-        }
+        function alertUser(message,error){$.blueUiFeedback.notify(error?'error':'success',message);}
         function putSettings(form,values,callback){
             var $f=$(form),$btn=$f.find('button[type=submit]');
             $btn.prop('disabled',true);
@@ -356,7 +353,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                 if(xhr.responseJSON&&xhr.responseJSON.errors){
                     $.each(xhr.responseJSON.errors,function(_,value){message=value[0]||message;return false;});
                 }
-                alertUser(message,true);if(callback)callback(false);
+                $.blueUiFeedback.failure($f,xhr,'Unable to save settings.');if(callback)callback(false);
             }).always(function(){$btn.prop('disabled',false);});
         }
         function sendInformationAjax(){
@@ -390,7 +387,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                     }
                     message=issues[0]||message;
                 });
-                alertUser(message,true);
+                $.blueUiFeedback.failure($form,xhr,'Unable to save information.');
             }).always(function(){
                 $('#information .settings-s1-busy').removeClass('is-active');
                 $button.prop('disabled',false);
@@ -398,32 +395,30 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
         }
         $form.on('submit',function(e){
             e.preventDefault();e.stopImmediatePropagation();
-            $('#settingsS1Confirm').modal('show');
-        });
-        $('#settingsS1ConfirmYes').on('click',function(){
-            $('#settingsS1Confirm').modal('hide');
-            sendInformationAjax();
+            var $button=$form.find('button[type=submit]');
+            if($button.prop('disabled')||!$.blueUiFeedback.validate($form))return;
+            $button.prop('disabled',true);
+            function unlock(){$button.prop('disabled',false);}
+            $.blueUiFeedback.confirm({title:'Save information and contact?',confirmText:'Save'}).then(function(ok){if(ok)sendInformationAjax();else unlock();},unlock);
         });
         $receipt.on('change','.settings-receipt-toggle',function(){
             var $input=$(this),old=!this.checked,next=this.checked,key=$input.attr('name');
             if($input.data('busy')){$input.prop('checked',old);return;}
             // Keep the saved state until the user confirms.
             $input.prop('checked',old);
-            var $dialog=$('#settingsVoucherToggleConfirm');
-            $('#settingsVoucherToggleConfirmTitle').text('Update Print Header?');
-            $('#settingsVoucherToggleConfirmBody').text('Turn Print Header '+(next?'ON':'OFF')+' for this voucher?');
-            $('#settingsVoucherToggleConfirmYes').off('click.voucherToggle').one('click.voucherToggle',function(){
-                $dialog.modal('hide');
+            $input.data('busy',true).prop('disabled',true);
+            function unlock(){$input.prop('disabled',false).data('busy',false);}
+            $.blueUiFeedback.confirm({title:'Update Print Header?',text:'Turn Print Header '+(next?'ON':'OFF')+' for this voucher?',confirmText:'Apply'}).then(function(ok){
+                if(!ok){unlock();return;}
                 var payload={_token:$receipt.find('[name=_token]').val(),_method:'PUT'};
                 payload[key]=next?'1':'0';
-                $input.data('busy',true).prop('disabled',true);
                 putSettings($receipt,payload,function(ok){
                     $input.prop('checked',ok?next:old);
                     $input.siblings('label').text($input.prop('checked')?'ON':'OFF');
-                    $input.prop('disabled',false).data('busy',false);
+                    unlock();$('#voucher-settings').trigger('s4:updated');
                 });
-            });
-            $dialog.modal('show');
+            },unlock);
+
         });
     });
     </script>
