@@ -1,65 +1,29 @@
 @extends('admin.layouts.master')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}">
+<style>
+#modal-tambah .modal-dialog,#modal-edit .modal-dialog{max-width:1140px;width:calc(100% - 32px)}
+#modal-tambah .modal-content,#modal-edit .modal-content{max-height:calc(100dvh - 40px)}
+.lead-form{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 40px)}
+.lead-form .modal-body{overflow:auto;min-height:0}
+.lead-form .modal-header,.lead-form .modal-footer{flex-shrink:0}
+.lead-form .select2-container.is-invalid .select2-selection{border-color:#dc3545}
+@keyframes blueValidationShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+.blue-validation-shake{animation:blueValidationShake .38s ease-in-out}
+@media(prefers-reduced-motion:reduce){.blue-validation-shake{animation:none}}
+</style>
+@endpush
 @section('content')
-    <div class="content-wrapper">
-        <!-- Content Header (Page header) -->
-        <div class="content-header">
-            <div class="container-fluid">
-                <div class="row mb-2">
-                    <div class="col-sm-6">
-                        <h1 class="m-0">{{ $title }}</h1>
-                    </div><!-- /.col -->
-                    <div class="col-sm-6">
-                        <ol class="breadcrumb float-sm-right">
-                            <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
-                            <li class="breadcrumb-item active">{{ $title }}</li>
-                        </ol>
-                    </div><!-- /.col -->
-                </div><!-- /.row -->
-            </div>
-            <!-- /.container-fluid -->
-        </div>
-        <!-- /.content-header -->
-
-        <!-- Main content -->
-        <section class="content">
-            <div class="container-fluid">
-                <div class="row">
-                    <div class="col-12">
-                        <div class="card">
-                            @can('create lead')
-                                <div class="card-header">
-                                    <h3 class="card-title">
-                                        <a href="#" class="btn btn-sm btn-success" data-toggle="modal"
-                                            data-target="#modal-tambah" data-backdrop="static" data-keyboard="false"><i
-                                                class="fas fa-plus"></i> Add</a>
-                                        <select class="custom-select" id="filter">
-                                            <option value="all">All Leads</option>
-                                            <option value="schedule">Schedule Now</option>
-                                            <option value="today">Add Today</option>
-
-                                        </select>
-                                    </h3>
-                                </div>
-                            @endcan
-                            <!-- /.card-header -->
-                            <div class="card-body table-responsive">
-                                <table id="example1" class="table table-bordered table-striped">
-                                    <thead>
-                                        <tr>
-                                            <th>#</th>
-                                            <th>Name</th>
-                                            <th>1st Mobile Number</th>
-                                            <th>Status</th>
-                                            <th>Project</th>
-                                            <th>Assign To</th>
-                                            <th>Business</th>
-                                            <th>Schedule Date</th>
-                                            @canany(['update lead'])
-                                                <th>Action</th>
-                                            @endcanany
-                                        </tr>
-                                    </thead>
-                                    <tbody>
+    <div class="content-wrapper bm-modern-accounts bm-lead-directory" data-account-kind="lead">
+<div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center"><div class="col-sm-6"><h1 class="m-0">Lead Setup</h1></div><div class="col-sm-6 d-flex justify-content-end align-items-center">
+<select class="form-control form-control-sm mr-2" style="width:150px" id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
+@can('create lead')<button class="btn btn-primary btn-sm bm-account-new" data-toggle="modal" data-target="#modal-tambah"><i class="fas fa-plus mr-1"></i> Add Lead</button>@endcan
+</div></div></div></div>
+<section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
+<div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
+<div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory"><thead><tr>@foreach(['#','Name','1st Mobile Number','Status','Project','Assign To','Business','Schedule Date'] as $label)<th>{{ $label }}</th>@endforeach @canany(['update lead','delete lead'])<th>Action</th>@endcanany</tr></thead>
+<tbody>
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
@@ -104,7 +68,7 @@
                                                 <td>{{ $i->business }}</td>
                                                 <td>{{ Setting::getformatedDate($i->follow_up) }}</td>
                                                 @canany(['update lead', 'delete lead'])
-                                                    <td>
+                                                    <td class="blue-actions-cell">
                                                         <div class="btn-group">
                                                             @can('update lead')
                                                                 <button class="btn btn-sm btn-primary btn-edit"
@@ -114,7 +78,7 @@
                                                             @can('delete lead')
                                                                 <button class="btn btn-sm btn-danger btn-delete"
                                                                     data-id="{{ $i->id }}"
-                                                                    data-name="{{ $i->name }}"><i
+                                                                    data-name="{{ $i->first_name }} {{ $i->last_name }}"><i
                                                                         class="fas fa-trash"></i></button>
                                                             @endcan
                                                         </div>
@@ -123,24 +87,13 @@
                                             </tr>
                                         @endforeach
                                     </tbody>
-                                </table>
-                            </div>
-                            <!-- /.card-body -->
-                        </div>
-                        <!-- /.card -->
-
-
-                    </div>
-                    <!-- /.col -->
-                </div>
-                <!-- /.row -->
-            </div><!-- /.container-fluid -->
-        </section>
-        <!-- /.content -->
-    </div>
+</table></div><div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small>Loading records...</small></div></div>
+</div></div></div></div></section></div>
 @endsection
 
 @section('js')
+<script src="{{ asset('js/modern-account-directory.js') }}?v=lead1"></script>
+<script src="{{ asset('js/blue-validation-feedback.js') }}?v=1"></script>
     <script>
         $(document).ready(function() {
             const createForm = $('#lead-create-form');
@@ -250,38 +203,51 @@
                 clearLeadErrors(editForm);
             });
 
-            createForm.on('submit', function(e) {
-                const $submitButton = createForm.find('button[type="submit"]').last();
-                if ($submitButton.prop('disabled')) {
-                    e.preventDefault();
-                    return false;
-                }
-                setButtonLoading($submitButton, 'Saving...');
+            function refreshDirectory(url){
+                // The shared directory owns detached rows; replace its full
+                // workspace via a fresh HTML response, without document reload.
+                return $.get(url).then(function(html){
+                    const $next=$('<div>').append($.parseHTML(html,document,false)).find('.bm-lead-directory');
+                    if(!$next.length)throw new Error('Directory refresh failed');
+                    $('.bm-lead-directory').replaceWith($next);
+                    if($.mountModernAccountDirectory)$.mountModernAccountDirectory();
+                });
+            }
+            $(document).on('change','#filter',function(){
+                refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent(this.value))
+                    .catch(()=>Swal.fire({icon:'error',title:'Unable to refresh leads'}));
             });
-
-            editForm.on('submit', function(e) {
-                const $submitButton = editForm.find('button[type="submit"]').last();
-                if ($submitButton.prop('disabled')) {
-                    e.preventDefault();
-                    return false;
-                }
-                setButtonLoading($submitButton, 'Updating...');
+            $(document).on('submit','#lead-create-form,#lead-edit-form,#lead-delete-form',function(e){
+                e.preventDefault();
+                const $form=$(this),$submit=$form.find('button[type="submit"]').last(),deleting=this.id==='lead-delete-form';
+                if($form.data('busy'))return;
+                $form.data('busy',true);clearLeadErrors($form);
+                Swal.fire({icon:'question',title:deleting?'Confirm delete':'Confirm save',showCancelButton:true,confirmButtonText:deleting?'Delete':'Save'}).then(function(result){
+                    if(!result.isConfirmed)return;
+                    setButtonLoading($submit,'Processing...');
+                    Swal.fire({title:'Processing...',allowOutsideClick:false,didOpen:()=>Swal.showLoading()});
+                    return $.ajax({url:$form.attr('action'),method:'POST',data:new FormData($form[0]),processData:false,contentType:false,headers:{Accept:'application/json'}})
+                    .then(function(resp){
+                        if(resp.success!==true)throw new Error(resp.message||'Action failed');
+                        $form.closest('.modal').modal('hide');
+                        if($form[0].id==='lead-create-form')$form[0].reset();
+                        return refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent($('#filter').val()||'all'))
+                            .then(()=>Swal.fire({icon:'success',title:resp.message}));
+                    },function(xhr){
+                        const errors=xhr.responseJSON?.errors||{};
+                        $.each(errors,function(key,messages){
+                            const name=key.split('.')[0],$field=$form.find(':input').filter(function(){return this.name===name||this.name===name+'[]';}).first();
+                            if(!$field.length)return;
+                            $.blueValidationFeedback?.invalid($field);
+                            $('<div>',{class:'invalid-feedback d-block client-error',text:messages[0]}).insertAfter($field.hasClass('select2-hidden-accessible')?$field.next('.select2'):$field);
+                        });
+                        return Swal.fire({icon:'error',title:'Action not saved',text:xhr.responseJSON?.message||'Please check the form.'});
+                    });
+                }).catch(()=>Swal.fire({icon:'error',title:'Unable to complete action',text:'Check the saved record before retrying.'})).finally(()=>{$form.data('busy',false);resetButtonLoading($submit);});
             });
-
-            deleteForm.on('submit', function(e) {
-                const $submitButton = deleteForm.find('button[type="submit"]').last();
-                if ($submitButton.prop('disabled')) {
-                    e.preventDefault();
-                    return false;
-                }
-                setButtonLoading($submitButton, 'Deleting...');
-            });
-
-            $("#filter").change(function() {
-                var filter = $("#filter").val();
-                var origin = window.location.origin + "/admin/crm/lead?filter=" + filter
-                window.location.replace(origin);
-
+            $(document).on('input change','.lead-form :input',function(){
+                $(this).removeClass('is-invalid').removeAttr('aria-invalid').next('.select2').removeClass('is-invalid');
+                $(this).closest('.form-group,.input-group').find('.client-error').remove();
             });
 
             $(document).on("click", '.btn-edit', function() {
