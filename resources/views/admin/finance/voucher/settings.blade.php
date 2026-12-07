@@ -142,8 +142,6 @@ body.vs-settings-mode .main-footer{position:fixed!important;bottom:0;left:0;righ
 </div>
 @endsection
 @push('script')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="{{ asset('js/blue-validation-feedback.js') }}?v=1"></script>
 <script>
 $(function(){
  'use strict';
@@ -158,9 +156,7 @@ $(function(){
  $('.vs-approver').each(function(){
   if(window.TomSelect&&!this.tomselect)new TomSelect(this,{create:false,persist:false,maxItems:1,allowEmptyOption:true});
  });
- function notify(message,error){
-  if(window.Swal)return window.Swal.fire({icon:error?'error':'success',title:error?'Setting not saved':'Setting saved',text:message});
- }
+ function notify(message,error){return $.blueUiFeedback.notify(error?'error':'success',message);}
  function setApprover($select,value){
   if($select[0]&&$select[0].tomselect)$select[0].tomselect.setValue(value,true);
   else $select.val(value);
@@ -197,7 +193,8 @@ $(function(){
    return;
   }
   if(enabled&&!uid){
-   $err.removeClass('text-danger').addClass('text-muted').text('Select an approver to confirm and save approval.');
+   $.blueValidationFeedback.invalid($sel);
+   $err.text('Select an approver to confirm and save approval.');
    if($sel[0]&&$sel[0].tomselect)$sel[0].tomselect.focus();else $sel.trigger('focus');
    return;
   }
@@ -206,15 +203,13 @@ $(function(){
   $r.data('approvalBusy',true);
   $r.find('.vs-required').prop('disabled',true);
   if($sel[0]&&$sel[0].tomselect)$sel[0].tomselect.disable();else $sel.prop('disabled',true);
-  window.Swal.fire({icon:'question',title:'Confirm Approval Setting',text:'Set '+type+' approval '+(enabled?'ON':'OFF')+' for this project?',
-   showCancelButton:true,confirmButtonText:'Yes, Apply',cancelButtonText:'No',confirmButtonColor:'#168348'
-  }).then(function(result){
-   if(!result.isConfirmed){rollbackApproval($r);return;}
-   window.Swal.fire({title:'Saving approval setting…',allowOutsideClick:false,allowEscapeKey:false,didOpen:function(){window.Swal.showLoading();}});
+  $.blueUiFeedback.confirm({title:'Confirm Approval Setting',text:'Set '+type+' approval '+(enabled?'ON':'OFF')+' for this project?',confirmText:'Apply'}).then(function(ok){
+   if(!ok){rollbackApproval($r);return;}
+   window.Swal.fire({heightAuto:false,title:'Saving approval setting…',allowOutsideClick:false,allowEscapeKey:false,didOpen:function(){window.Swal.showLoading();}});
    return $.ajax({url:$f.attr('action'),method:'POST',headers:{Accept:'application/json'},dataType:'json',
     data:{_token:$f.find('[name=_token]').val(),voucher_type:type,approval_required:enabled?'1':'0',approver_user_id:uid}
    }).done(function(resp){
-    if(resp.success!==true){notify(resp.message||'Approval not saved.',true);return;}
+    if(resp.success!==true){rollbackApproval($r);notify(resp.message||'Approval not saved.',true);return;}
     $r.data('savedApproval',enabled);$r.data('savedApprover',enabled?uid:'');
     $r.find('.vs-required').siblings('label').text(enabled?'ON':'OFF');
     if(!enabled)setApprover($sel,'');
@@ -223,7 +218,7 @@ $(function(){
     // Preserve the attempted pair on validation failure for correction.
     var msg=xhr.responseJSON&&xhr.responseJSON.message||'Approval not saved.';
     if(xhr.responseJSON&&xhr.responseJSON.errors)$.each(xhr.responseJSON.errors,function(_,a){msg=a[0]||msg;return false;});
-    $err.text(msg);if(xhr.responseJSON&&xhr.responseJSON.errors&&xhr.responseJSON.errors.approver_user_id&&$.blueValidationFeedback)$.blueValidationFeedback.invalid($sel);window.Swal.fire({icon:'error',title:'Approval Not Saved',text:msg});
+    $err.text($.financeVoucherFeedback.error(xhr,'Approval not saved.'));if(xhr.responseJSON&&xhr.responseJSON.errors&&xhr.responseJSON.errors.approver_user_id&&$.blueValidationFeedback)$.blueValidationFeedback.invalid($sel);$.blueUiFeedback.notify('error',$.financeVoucherFeedback.error(xhr,'Approval not saved.'));
    });
   }).catch(function(){rollbackApproval($r);notify('Confirmation failed.',true);})
    .finally(function(){$r.data('approvalBusy',false);$r.find('.vs-required').prop('disabled',false);if($sel[0]&&$sel[0].tomselect)$sel[0].tomselect.enable();else $sel.prop('disabled',false);});
@@ -234,27 +229,25 @@ $(function(){
   var enabled=$(this).prop('checked');
   if(enabled===!!$r.data('savedReversal'))return;
   if(!window.Swal){rollbackReversal($r);notify('Confirmation unavailable.',true);return;}
-  var type=$f.find('[name=voucher_type]').val();$r.data('reversalBusy',true);
-  window.Swal.fire({icon:'question',title:'Confirm Reversal Setting',
-   text:'Set '+type+' reversal '+(enabled?'ON':'OFF')+'? Existing posted vouchers are unchanged.',
-   showCancelButton:true,confirmButtonText:'Yes, Apply',cancelButtonText:'No',confirmButtonColor:'#168348'
-  }).then(function(result){
-   if(!result.isConfirmed){rollbackReversal($r);return;}
+  var type=$f.find('[name=voucher_type]').val();$r.data('reversalBusy',true);$r.find('.vs-reversal-enabled').prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Confirm Reversal Setting',text:'Set '+type+' reversal '+(enabled?'ON':'OFF')+'? Existing posted vouchers are unchanged.',confirmText:'Apply'}).then(function(ok){
+   if(!ok){rollbackReversal($r);return;}
    $r.find('.vs-reversal-enabled').prop('disabled',true);
-   window.Swal.fire({title:'Saving reversal setting…',allowOutsideClick:false,allowEscapeKey:false,didOpen:function(){window.Swal.showLoading();}});
+   window.Swal.fire({heightAuto:false,title:'Saving reversal setting…',allowOutsideClick:false,allowEscapeKey:false,didOpen:function(){window.Swal.showLoading();}});
    return $.ajax({url:$f.attr('action'),method:'POST',headers:{Accept:'application/json'},dataType:'json',
     data:{_token:$f.find('[name=_token]').val(),voucher_type:type,reversal_enabled:enabled?'1':'0'}
    }).done(function(resp){
+    if(resp.success!==true){rollbackReversal($r);notify(resp.message||'Reversal not saved.',true);return;}
     $r.data('savedReversal',enabled);
     $r.find('.vs-reversal-enabled').siblings('label').text(enabled?'ON':'OFF');
     notify(resp.message||'Reversal setting updated.',false);
    }).fail(function(xhr){
     rollbackReversal($r);
     var msg=xhr.responseJSON&&xhr.responseJSON.message||'Reversal not saved.';
-    window.Swal.fire({icon:'error',title:'Reversal Not Saved',text:msg});
+    $.blueUiFeedback.notify('error',$.financeVoucherFeedback.error(xhr,'Reversal not saved.'));
    }).always(function(){$r.find('.vs-reversal-enabled').prop('disabled',false);});
   }).catch(function(){rollbackReversal($r);notify('Confirmation failed.',true);})
-   .finally(function(){$r.data('reversalBusy',false);});
+   .finally(function(){$r.data('reversalBusy',false);$r.find('.vs-reversal-enabled').prop('disabled',false);});
  });
 });
 </script>
