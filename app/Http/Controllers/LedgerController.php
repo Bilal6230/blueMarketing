@@ -779,6 +779,8 @@ class LedgerController extends Controller
                         ->update(['is_active' => 0]);
                 }
 
+                if($commissionAllocations)app(\App\Services\Booking\DealerCrmActivity::class)->payment((int)$selectedProjectId,(int)$customerLedger->id,$approvalPending?'pending':'posted',(int)Auth::id());
+
                 if ($uploadedVoucherAttachment) {
                     DB::table('cash_voucher_attachments')->insert([
                         'project_id'=>(int)$selectedProjectId,
