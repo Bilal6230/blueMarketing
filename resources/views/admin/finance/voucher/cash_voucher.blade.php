@@ -3245,6 +3245,7 @@
             if(!$picker.length)return;
             const $cv=$('#commission_payment_detail_id'),$cvField=$('#commission-payment-field'),$remaining=$('#commission-payment-remaining');
             let applying=false,cvRequest=null,cvGeneration=0,cvOptions=[];
+            let automaticDetail=null;
             const $list=$('#commission-allocation-list');
             function updateAllocationTotal(){
                 let cents=0;
@@ -3253,23 +3254,49 @@
                 $('#commission-allocation-total').text('Allocated: Rs. '+(cents/100).toFixed(2)+' / Payment: Rs. '+(payment/100).toFixed(2));
                 $list.toggleClass('d-none',!$list.find('tbody tr').length);
             }
-            $('#commission-add-credit').on('click',function(){
+            function addCredit(automatic=false){
                 const id=String($cv.val()||''),item=cvOptions.find(x=>String(x.id)===id);
                 if(!item||$list.find('tr[data-detail="'+id+'"]').length)return;
+                const payment=Math.round(Number(String($('#numberInput').val()||'0').replace(/,/g,''))*100);
+                let assigned=0;$list.find('[data-allocation-amount]').each(function(){assigned+=Math.round(Number($(this).val()||0)*100);});
+                const suggested=Math.max(0,Math.min(Math.round(Number(item.available)*100),payment-assigned));
                 const $row=$('<tr>').attr('data-detail',id);
                 $('<td>').text(item.number+' — '+item.date).appendTo($row);
                 $('<td>').text(item.available).appendTo($row);
                 const $cell=$('<td>').appendTo($row);
                 $('<input>',{type:'hidden',name:'commission_allocations['+id+'][detail_id]',value:id}).appendTo($cell);
-                $('<input>',{type:'number',step:'0.01',min:'0.01',max:item.available,required:true,name:'commission_allocations['+id+'][amount]',class:'form-control form-control-sm'}).attr('data-allocation-amount','1').appendTo($cell);
+                $('<input>',{type:'number',step:'0.01',min:'0.01',max:item.available,required:true,value:suggested>0?(suggested/100).toFixed(2):'',name:'commission_allocations['+id+'][amount]',class:'form-control form-control-sm'}).attr('data-allocation-amount','1').appendTo($cell);
                 $('<td>').append($('<button>',{type:'button',class:'btn btn-sm btn-outline-danger commission-remove-credit',text:'Remove'})).appendTo($row);
-                $list.find('tbody').append($row);updateAllocationTotal();
+                $list.find('tbody').append($row);if(automatic)automaticDetail=id;updateAllocationTotal();
+            }
+            $('#commission-add-credit').on('click',function(){addCredit();});
+            $list.on('click','.commission-remove-credit',function(){automaticDetail=null;$(this).closest('tr').remove();updateAllocationTotal();});
+            $form.on('input change','[data-allocation-amount]',function(){automaticDetail=null;updateAllocationTotal();});
+            $form.on('input change','#numberInput',function(){
+                if(automaticDetail&&$list.find('tbody tr').length===1){
+                    const item=cvOptions.find(x=>String(x.id)===automaticDetail);
+                    const amount=Math.round(Number(String($(this).val()||'0').replace(/,/g,''))*100);
+                    if(item)$list.find('[data-allocation-amount]').val(amount>0?(Math.min(amount,Math.round(Number(item.available)*100))/100).toFixed(2):'');
+                }
+                updateAllocationTotal();
             });
-            $list.on('click','.commission-remove-credit',function(){$(this).closest('tr').remove();updateAllocationTotal();});
-            $form.on('input change','[data-allocation-amount],#numberInput',updateAllocationTotal);
+            $form.data('validateDealerAllocation',function(){
+                const selected=!!$picker.val(),rows=$list.find('tbody tr');
+                if(!selected)return rows.length?'Select the dealer for these commission credits.':'';
+                if(applying)return 'Wait for dealer accounts to load before saving.';
+                if(!rows.length)return 'Select an approved commission credit to allocate the payment.';
+                let total=0,invalid=false;
+                rows.find('[data-allocation-amount]').each(function(){
+                    const raw=String($(this).val()||''),amount=Math.round(Number(raw)*100);
+                    if(!/^\d+(?:\.\d{1,2})?$/.test(raw)||amount<=0||amount>Math.round(Number(this.max)*100))invalid=true;
+                    total+=amount;
+                });
+                const payment=Math.round(Number(String($('#numberInput').val()||'0').replace(/,/g,''))*100);
+                return invalid?'Enter a valid amount within each CV balance.':total!==payment?'Allocated total must equal the voucher amount.':'';
+            });
             function refreshCV(){
                 const token=++cvGeneration, dealer=String($picker.val()||'');
-                cvOptions=[];$list.find('tbody').empty();updateAllocationTotal();
+                cvOptions=[];automaticDetail=null;$list.find('tbody').empty();updateAllocationTotal();
                 if(cvRequest)cvRequest.abort();
                 const ts=$cv.prop('tomselect');
                 if(ts){ts.clear(true);ts.clearOptions();ts.disable();}
@@ -3289,7 +3316,7 @@
                         else $cv.append($('<option>',{value:option.value,text:option.text}).attr('data-available',item.available));
                     });
                     if(ts){ts.refreshOptions(false);ts.enable();}
-                    $remaining.text(options.length?'Select the exact commission credit.':'No verified unpaid commission credits available.');
+                    $remaining.text(options.length?'Select a credit to allocate automatically; add further credits if needed.':'No verified unpaid commission credits available.');
                 }).fail(function(xhr,status){
                     if(token===cvGeneration&&status!=='abort')$remaining.text('Unable to load commission credits. Reselect dealer to retry.');
                 });
@@ -3298,6 +3325,7 @@
                 const ts=$cv.prop('tomselect'),id=String($cv.val()||'');
                 const amount=ts?ts.options[id]?.available:$cv.find('option:selected').attr('data-available');
                 $remaining.text(amount?'Remaining commission: Rs. '+amount:'Select the exact commission credit.');
+                if(id)addCredit(true);
             });
 
             function selectValue(selector,value){
@@ -4190,6 +4218,8 @@
                         return;
                     }
                 }
+                const allocationError=$form.data('validateDealerAllocation')?.();
+                if(allocationError){$('#voucher-save-error').removeClass('d-none').text(allocationError);return;}
                 voucherSaveInFlight=true;
                 const formData = new FormData($form[0]);
                 formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
