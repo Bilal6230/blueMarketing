@@ -34,7 +34,7 @@ function tone(){
 }
 function invalid($field){
  if(!$field.length)return;
- const $control=$field[0].tomselect?$($field[0].tomselect.wrapper):$field;
+ const $control=$field[0].tomselect?$($field[0].tomselect.wrapper):$field.hasClass('select2-hidden-accessible')?$field.next('.select2'):$field;
  $field.attr('aria-invalid','true').addClass('is-invalid');
  $control.addClass('is-invalid').removeClass('blue-validation-shake');
  setTimeout(()=> $control.addClass('blue-validation-shake'),0);
