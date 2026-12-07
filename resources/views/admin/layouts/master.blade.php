@@ -107,7 +107,7 @@
     </style>
     @endif
     @stack('style')
-    <link rel="stylesheet" href="{{ asset('css/blue-modern-directory-tools.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('css/blue-modern-directory-tools.css') }}?v=2">
     <style>
                 .card-loader-overlay {
             position: absolute;
@@ -267,17 +267,20 @@
 
         @yield('modal')
         @include('admin.layouts.modal')
+        <script src="{{ asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js') }}"></script>
         @include('sweetalert::alert')
         @include('admin.layouts.footer')
     </div>
     <!-- ./wrapper -->
     <!-- jQuery -->
     <script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script>
-    <script src="{{ asset('js/blue-table-skeleton.js') }}?v=2"></script>
+    <script src="{{ asset('js/blue-table-skeleton.js') }}?v=3"></script>
+    <script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
+    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=1"></script>
     <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=10"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
-    <script src="{{ asset('js/blue-modern-directory-tools.js') }}?v=4"></script>
+    <script src="{{ asset('js/blue-modern-directory-tools.js') }}?v=5"></script>
     @yield('js')
     @include('admin.layouts.script')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
