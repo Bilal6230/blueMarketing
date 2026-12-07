@@ -375,6 +375,16 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::assertSame($held==='0.00',$data['complete']);
             if($data['complete'])self::assertSame('0.00',$data['difference']);
             self::assertCount(2,$data['credits']);
+            $dashboard=app(\App\Services\Dashboard\BookingDealerMetrics::class)->report(1);
+            foreach(['approved'=>'credit','paid'=>'posted','outstanding'=>'outstanding','available'=>'available','pending'=>'pending','held'=>'held'] as $metric=>$source)
+                self::assertSame($data['totals'][$source],$dashboard['totals'][$metric]);
+            self::assertSame('500.00',$dashboard['totals']['sale']);
+            self::assertSame('50.00',$dashboard['totals']['recovery']);
+            self::assertSame('450.00',$dashboard['totals']['customer_due']);
+            self::assertSame('50.00',$dashboard['totals']['agreed']);
+            self::assertCount(12,$dashboard['monthly']);
+            self::assertSame($held==='0.00'?0:1,$dashboard['dealer_incomplete']);
+
         };
         $assertReport('0.00','0.00','0.00','25.00');
         $detail=fn($voucher)=>(int)DB::table('commision_voucher_details')->where('commision_voucher_id',$voucher)->where('account_id',105)->whereNull('deleted_at')->value('id');
