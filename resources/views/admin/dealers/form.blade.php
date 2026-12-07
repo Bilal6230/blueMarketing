@@ -1,5 +1,5 @@
 <div class="modal fade bm-account-finance-modal bm-dealer-editor" id="{{ $modalId }}" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
-<form class="dealer-form" method="post" enctype="multipart/form-data" action="{{ $dealer ? route('dealers.update',$dealer->id) : route('dealers.store') }}">
+<form class="dealer-form" data-ajax="off" novalidate method="post" enctype="multipart/form-data" action="{{ $dealer ? route('dealers.update',$dealer->id) : route('dealers.store') }}">
 @csrf @if($dealer) @method('PUT') @endif
 <input type="hidden" name="dealer_form_id" value="{{ $modalId }}">
 <div class="modal-header"><h5 class="modal-title">{{ $dealer?'Edit '.$dealer->code:'Add Dealer' }}</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
