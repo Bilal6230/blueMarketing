@@ -128,6 +128,7 @@
  <li class="nav-item"><a href="{{ route('booking.plot-sale-report') }}" class="nav-link {{ request()->routeIs('booking.plot-sale-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Plot &amp; Sale Report</p></a></li>
  @can('read dealer agreement revision')<li class="nav-item"><a href="{{ route('booking.revision-amendment-report') }}" class="nav-link {{ request()->routeIs('booking.revision-amendment-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Revision &amp; Amendment Report</p></a></li>@endcan
  @can('finance cv view')<li class="nav-item"><a href="{{ route('booking.commission-voucher-report') }}" class="nav-link {{ request()->routeIs('booking.commission-voucher-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Commission Voucher Report</p></a></li>@endcan
+ @if(auth()->user()->can('finance cv view') && auth()->user()->can('finance dr view') && auth()->user()->can('finance bop view'))<li class="nav-item"><a href="{{ route('booking.payment-outstanding-report') }}" class="nav-link {{ request()->routeIs('booking.payment-outstanding-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Payment &amp; Outstanding Report</p></a></li>@endif
  @endif
 </ul></li>
 @endcanany
