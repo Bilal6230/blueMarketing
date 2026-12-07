@@ -300,7 +300,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             $t->dateTime('cancel_posted_at')->nullable();$t->string('final_booking_number')->nullable();
             $t->json('agreement_details')->nullable();$t->timestamps();$t->softDeletes();
         });
-        Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');});
+        Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');$t->string('code')->default('DLR-1');$t->string('name')->default('Test Dealer');$t->boolean('is_active')->default(true);});
         Schema::create('booking_dealer_agreements',function(Blueprint $t){
             $t->id();$t->integer('booking_id');$t->integer('dealer_id');$t->decimal('agreed_amount',15,2);
             $t->string('commission_type')->default('fixed');$t->string('basis')->default('fixed');$t->decimal('percentage',7,4)->nullable();$t->string('dealer_name')->default('Test Dealer');
@@ -383,6 +383,13 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::assertSame('450.00',$dashboard['totals']['customer_due']);
             self::assertSame('50.00',$dashboard['totals']['agreed']);
             self::assertCount(12,$dashboard['monthly']);
+            $dealerRows=app(\App\Services\Dashboard\DealerWiseReport::class)->report(1);
+            self::assertCount(1,$dealerRows);
+            foreach($data['totals'] as $key=>$amount)self::assertSame($amount,$dealerRows[0][$key]);
+            self::assertSame('50.00',$dealerRows[0]['agreed']);
+            self::assertSame(1,$dealerRows[0]['bookings']);
+            self::assertSame(1,$dealerRows[0]['agreements']);
+            self::assertSame($data['complete'],$dealerRows[0]['complete']);
             self::assertSame($held==='0.00'?0:1,$dashboard['dealer_incomplete']);
 
         };
