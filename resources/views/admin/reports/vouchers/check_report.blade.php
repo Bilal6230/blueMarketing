@@ -104,7 +104,7 @@
 </div></div></div></div></section></div>
 @endsection
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=cheque-report-3"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=cheque-report-4"></script>
 <script>
 $(function(){
  const $modal=$('#modal-edit'),$form=$('#cheque-update-form');
