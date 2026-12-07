@@ -207,6 +207,10 @@ final class PostingReversalWriter
                 throw new \DomainException('GENERAL_LEDGER_SCHEMA_REQUIRED');
             }
             PostedVoucherLedgerGate::assertLinked($projectId, (int) $id);
+            if($claim->source_kind==='commission'){
+                $cv=DB::table('finance_posting_commission_sources')->where('posting_batch_id',$originalBatchId)->value('commision_voucher_id');
+                app(\App\Services\Booking\DealerCrmActivity::class)->commission($projectId,(int)$cv,'reversed',(int)$actorId);
+            }
             return (int) $id;
         }, 3);
     }
