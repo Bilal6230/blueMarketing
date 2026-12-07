@@ -28,7 +28,7 @@ final class SystemSettingS3ContractTest extends TestCase
         $this->assertStringContainsString('blue-actions-cell', $view);
         $this->assertStringContainsString('financeVoucherComponents.createFilter', $script);
         $this->assertStringContainsString('blueActionMenu.enhance', $script);
-        $this->assertStringNotContainsString('blueModernDirectoryTools.mount', $script);
+        $this->assertStringContainsString('blueModernDirectoryTools.mount', $script);
         $this->assertStringContainsString('e.preventDefault()', str_replace('event.preventDefault()', 'e.preventDefault()', $script));
         $this->assertStringContainsString('data-ajax="off"', $view);
     }
