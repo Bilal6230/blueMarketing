@@ -308,9 +308,7 @@ $(function(){
     $('#projectPageSize').val('25');closeColumnFilter();render();
   });
   function inform(message,error){
-    if(window.toastr){error?toastr.error(message):toastr.success(message);}
-    else if(window.Swal)window.Swal.fire({icon:error?'error':'success',text:message});
-    else $('#projectFormErrors').text(message);
+    $.blueUiFeedback.notify(error?'error':'success',message);
   }
   function chargeChanged(){
     if(!editing)return false;
@@ -323,6 +321,7 @@ $(function(){
   $('#projectCorner,#projectFacing').on('input change',chargeHint);
   function openEditor(p){
     editing=p||null;
+    $.blueValidationFeedback.clear($('#projectForm'));
     $('#projectForm')[0].reset();
     $('#projectFormErrors,.project-field-error').text('');
     $('#projectEditorTitle').text(p?'Edit Project':'New Project');
@@ -377,7 +376,7 @@ $(function(){
           .done(function(reply){projects=reply.data||[];render();})
           .fail(function(){inform('Deleted, but the list could not refresh.',true);}).always(function(){stopSkeleton();});}());
       }).fail(function(xhr){
-        var message=(xhr.responseJSON||{}).message||'Project could not be deleted.';
+        var message=$.financeVoucherFeedback.error(xhr,'Project could not be deleted.');
         $('#projectDeleteError').text(message);inform(message,true);
       }).always(function(){$button.prop('disabled',false);});
   });
@@ -385,15 +384,15 @@ $(function(){
     event.preventDefault();
     var $form=$(this),$save=$('#projectSave');
     $('#projectFormErrors,.project-field-error').text('');
-    if(!$.trim($('#projectName').val())||!$.trim($('#projectAddress').val())){
-      $('#projectFormErrors').text('Project name and address are required.');return;
-    }
-    if(chargeChanged()&&!$('#projectEffectiveDate').val()){
-      $('#projectFormErrors').text('Select the effective date for changed charges.');return;
-    }
+    $('#projectEffectiveDate').prop('required',!!editing&&chargeChanged());
+    if(!$.blueUiFeedback.validate($form))return;
+    if($save.prop('disabled'))return;
     var payload=new FormData($form[0]);
     if(editing)payload.append('_method','PUT');
-    $save.prop('disabled',true).text('Saving...');
+    $save.prop('disabled',true);
+    $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this project?',confirmText:'Save'}).then(function(confirmed){
+      if(!confirmed){$save.prop('disabled',false);return;}
+      $save.text('Saving...');
     $.ajax({url:editing?@json(route('project.update')):@json(route('project.store')),type:'POST',
       data:payload,processData:false,contentType:false,dataType:'json',
       headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
@@ -403,11 +402,9 @@ $(function(){
           .done(function(reply){projects=reply.data||[];render();})
           .fail(function(){inform('Saved, but the list could not refresh. Reload the page.',true);}).always(function(){stopSkeleton();});}());
       }).fail(function(xhr){
-        var body=xhr.responseJSON||{},errors=body.errors||{};
-        $.each(errors,function(key,messages){$('#projectForm').find('[data-error="'+key+'"]').text(messages[0]||'Invalid value');});
-        $('#projectFormErrors').text(body.message||'Unable to save project. Please try again.');
-        inform(body.message||'Unable to save project.',true);
-      }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Project');});
+      $.blueUiFeedback.failure($form,xhr,'Unable to save project.');
+    }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Project');});
+    },function(){$save.prop('disabled',false);});
   });
   var exportControls=$.blueModernDirectoryTools.mount({
     card:'.project-card',table:'#projectsTable',title:'Projects List',
