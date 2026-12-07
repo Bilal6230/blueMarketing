@@ -44,7 +44,7 @@
 </div>
 @endsection
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=payment-outstanding-report1"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=report-m08"></script>
 <script>
 $(function(){
  const rows=@json($rows);
