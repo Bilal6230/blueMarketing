@@ -7,7 +7,7 @@
 <style>
 .employee-settings-card{border:1.5px solid #bdccdc;border-radius:10px;background:#fff;overflow:hidden}
 .employee-settings-head{padding:14px 16px;background:#f4f8fc;border-bottom:1.5px solid #bdccdc;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.employee-settings-card{display:flex;flex-direction:column;min-height:0}.employee-settings-table{flex:1 1 0;min-height:0;overflow:auto}.employee-settings-card .bm-account-footer{flex-wrap:wrap}.employee-definition-page .content{overflow:auto;min-height:0}.employee-definition-page{display:flex;flex-direction:column;height:calc(100dvh - 110px);overflow:hidden}.employee-definition-page .employee-settings-card{height:410px!important}.employee-definition-page .employee-settings-table th{border:1.5px solid #b9c9da}.employee-definition-page .employee-settings-table td{border:1.5px solid #b9c9da}.employee-definition-page .employee-settings-table tbody tr:nth-child(even){background:#eaf0f6}
+.employee-settings-card{display:flex;flex-direction:column;min-height:0}.employee-settings-table{flex:1 1 0;min-height:0;overflow:auto}.employee-settings-card .bm-account-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px;border-top:1.5px solid #becfe0;flex-shrink:0}.employee-settings-card .bm-account-footer-left,.employee-settings-card .bm-account-pages{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.employee-settings-card .bm-account-col{float:right;border:0;background:transparent;color:#4e6a8b}.employee-settings-card .bm-account-pages button{border:1px solid #b4cbe5;background:white;border-radius:5px;color:#2563eb}.employee-settings-card .bm-account-pages button.active{background:#2563eb;color:white}.employee-definition-page .content{overflow:auto;min-height:0}.employee-definition-page{display:flex;flex-direction:column;height:calc(100dvh - 110px);overflow:hidden}.employee-definition-page .employee-settings-card{height:410px!important}.employee-definition-page .employee-settings-table th{border:1.5px solid #b9c9da}.employee-definition-page .employee-settings-table td{border:1.5px solid #b9c9da}.employee-definition-page .employee-settings-table tbody tr:nth-child(even){background:#eaf0f6}
 .employee-settings-table .table{font-size:14px;margin:0}
 .employee-settings-table th{position:sticky;top:0;z-index:2;background:#e7f0fa;border-bottom:2px solid #3676df}
 .employee-settings-table td,.employee-settings-table th{border-color:#c3d2e1;padding:10px}
@@ -34,7 +34,7 @@
       <div class="employee-settings-head"><strong>{{ $title }}</strong>
        @canany(['create user','create employee'])<button class="btn btn-primary btn-sm definition-add" type="button" data-kind="{{ $kind }}" data-title="{{ $title }}">+ Add</button>@endcanany
       </div>
-      <div class="employee-settings-table"><table class="table table-bordered table-sm">
+      <div class="employee-settings-table bm-account-table-wrap"><table class="table table-bordered table-sm">
        <thead><tr><th>Code</th><th>Name</th><th>Status</th><th>Action</th></tr></thead>
        <tbody>
        @forelse($definitions->get($kind,collect()) as $item)
@@ -52,8 +52,8 @@
   </div>
   <div class="employee-settings-card mb-3">
    <div class="employee-settings-head"><strong>Definition Change History</strong><span class="text-muted small">Last {{ $definitionAudits->count() }} changes</span></div>
-   <div class="employee-settings-table"><table class="table table-striped table-bordered mb-0">
-    <thead><tr><th data-filter="date">Date / Updated By</th><th>Type / Code</th><th>Change / Reason</th></tr></thead>
+   <div class="employee-settings-table bm-account-table-wrap"><table class="table table-striped table-bordered mb-0">
+    <thead><tr><th data-filter="date">Date / Updated By</th><th data-filter="choices">Type / Code</th><th>Change / Reason</th></tr></thead>
     <tbody>@forelse($definitionAudits as $audit)
      <tr><td>{{ $audit->created_at }}<div class="text-muted">{{ $audit->actor_name??'Former user' }}</div></td>
       <td>{{ ucfirst($audit->kind) }} · {{ $audit->code }}<div>{{ $audit->definition_name }}</div></td>
