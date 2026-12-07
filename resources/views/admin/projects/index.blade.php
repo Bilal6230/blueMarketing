@@ -189,7 +189,6 @@ $(function(){
   }
   function activeRows(){
     return projects.filter(function(p){
-      if(statusSelection && columnValue(p,'is_active')!==statusSelection)return false;
       if(!Object.keys(columnSearch).every(function(k){return $.financeVoucherComponents.matchesFilter(columnValue(p,k),columnSearch[k]);}))return false;
       return Object.keys(dateRanges).every(function(k){
         var from=dateRanges[k].from,to=dateRanges[k].to,value=field(p[k]).slice(0,10);
