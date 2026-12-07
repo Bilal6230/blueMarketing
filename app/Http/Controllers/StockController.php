@@ -1745,6 +1745,10 @@ class StockController extends Controller
                     $totalsByItem[$line['item_id']] = ($totalsByItem[$line['item_id']] ?? 0) + $qtyInt;
                 }
 
+                if ($totalMinor <= 0 && !\App\Services\Finance\FinanceWorkflowAccess::selected()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['lines.0.rate' => ['Enter a rate that produces a positive total for accounting.']]);
+                }
+
                 $this->applyStockAdjustments($projectId, $totalsByItem, $flow, $itemNames);
 
                 $slipNo = $this->nextCounterNumber('slip_no', '', 2);
@@ -1802,6 +1806,8 @@ class StockController extends Controller
                     'slip_no' => $slipNo,
                 ];
             });
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->errorResponse('validation_failed', 'Please correct the highlighted fields.', 422, $e->errors());
         } catch (HttpException $e) {
             if ($e->getStatusCode() === 409) {
                 return $this->errorResponse('insufficient_stock', $e->getMessage(), 409);
@@ -1825,7 +1831,18 @@ class StockController extends Controller
             if ($key === 'PROJECT_CONTEXT_MISSING') {
                 return $this->errorResponse('PROJECT_CONTEXT_MISSING', 'Project context missing.', 422);
             }
-            return $this->errorResponse('server_error', 'Unable to save entry.', 500);
+            $known = [
+                'STOCK_LEDGER_INVALID_DEBIT_CREDIT' => ['The stock voucher must have a positive accounting total.', 'lines.0.rate'],
+                'STOCK_LEDGER_UNBALANCED_OR_SAME_ACCOUNT' => ['Stock and party accounts must be distinct and the voucher total positive.', 'party_id'],
+                'PARTY_ACCOUNT_MAPPING_INACTIVE' => ['The selected party account is inactive.', 'party_id'],
+                'STOCK_LEDGER_EXPECTED_ACCOUNT_PROJECT_CONFLICT' => ['The stock or party accounting account is unavailable for this project.', 'party_id'],
+            ];
+            if (isset($known[$key])) {
+                [$message, $field] = $known[$key];
+                return $this->errorResponse('validation_failed', $message, 422, [$field => [$message]]);
+            }
+            report($e);
+            return $this->errorResponse('server_error', 'Unable to save entry. Contact support with the time of this attempt.', 500);
         } catch (\Throwable $e) {
             report($e);
             return $this->errorResponse('server_error', 'Unable to save entry.', 500);
@@ -1910,6 +1927,10 @@ class StockController extends Controller
                     $totalsByItem[$line['item_id']] = ($totalsByItem[$line['item_id']] ?? 0) + $qtyInt;
                 }
 
+                if ($totalMinor <= 0 && !\App\Services\Finance\FinanceWorkflowAccess::selected()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['lines.0.rate' => ['Enter a rate that produces a positive total for accounting.']]);
+                }
+
                 $this->applyStockAdjustments($projectId, $totalsByItem, $direction, $itemNames);
 
                 $counterKey = $data['type'] === 'sale' ? 'bill_sale' : 'bill_purchase';
@@ -1973,6 +1994,8 @@ class StockController extends Controller
                     'bill_no' => $billNo,
                 ];
             });
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->errorResponse('validation_failed', 'Please correct the highlighted fields.', 422, $e->errors());
         } catch (HttpException $e) {
             if ($e->getStatusCode() === 409) {
                 return $this->errorResponse('insufficient_stock', $e->getMessage(), 409);
@@ -1996,7 +2019,18 @@ class StockController extends Controller
             if ($key === 'PROJECT_CONTEXT_MISSING') {
                 return $this->errorResponse('PROJECT_CONTEXT_MISSING', 'Project context is missing.', 422);
             }
-            return $this->errorResponse('server_error', 'Unable to save bill.', 500);
+            $known = [
+                'STOCK_LEDGER_INVALID_DEBIT_CREDIT' => ['The stock voucher must have a positive accounting total.', 'lines.0.rate'],
+                'STOCK_LEDGER_UNBALANCED_OR_SAME_ACCOUNT' => ['Stock and party accounts must be distinct and the voucher total positive.', 'party_id'],
+                'PARTY_ACCOUNT_MAPPING_INACTIVE' => ['The selected party account is inactive.', 'party_id'],
+                'STOCK_LEDGER_EXPECTED_ACCOUNT_PROJECT_CONFLICT' => ['The stock or party accounting account is unavailable for this project.', 'party_id'],
+            ];
+            if (isset($known[$key])) {
+                [$message, $field] = $known[$key];
+                return $this->errorResponse('validation_failed', $message, 422, [$field => [$message]]);
+            }
+            report($e);
+            return $this->errorResponse('server_error', 'Unable to save bill. Contact support with the time of this attempt.', 500);
         } catch (\Throwable $e) {
             report($e);
             return $this->errorResponse('server_error', 'Unable to save bill.', 500);
