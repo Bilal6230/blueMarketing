@@ -2064,6 +2064,7 @@
             const definitionDirectories={};
             ['labour','site'].forEach(function(kind){
                 const $body=$('#'+kind+'TableBody'),$card=$body.closest('.card');
+                if(!$body.length)return;
                 $card.addClass('blue-labour-directory');
                 definitionDirectories[kind]=$.blueMultiDirectory.mount($card,kind==='site'?'Sites':'Labours');
                 $.blueActionMenu.enhance($body.find('td:last-child'));
@@ -2101,7 +2102,7 @@
                     if(!ok){finish();return;}
                     $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
                     .done(function(res){
-                        if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to update rate.');return;}
+                        if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to update rate.');finish();return;}
                         $('#changeLabourRateModal').modal('hide');
                         const stop=$.blueTableSkeleton.begin($('#labourTableBody'),{directory:true});
                         $.ajax({url:"{{ route('labours.index') }}",type:'GET',dataType:'html'}).done(function(html){
