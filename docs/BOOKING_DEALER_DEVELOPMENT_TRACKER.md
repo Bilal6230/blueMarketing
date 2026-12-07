@@ -477,3 +477,40 @@ Owner confirmed all M08 browser acceptance checks pass and supplied terminal ver
 
 ### P10-M09 — Combined integration implementation (verification pending)
 Added actual CV reversal report assertions before and after verified reversal and after damaged inverse ledger evidence, and cross-report CV/dashboard/payment reconciliation in the existing financial lifecycle fixture. Existing M08 seven-route permission/template contract and all report-specific regressions remain in the final acceptance gate. Final browser and read-only representative-dataset performance runbook: docs/PHASE10_FINAL_ACCEPTANCE.md. No application financial logic, database schema or existing approved report scope changed. New tests have not been executed in Laravel by the implementation author; owner runtime, browser and representative performance results are required for final Phase 10 closure.
+
+
+### Phase 10 functional acceptance / P11-M01 release audit — 2026-12-07
+Owner supplied terminal at b1ce0f5f: 79 tests / 1,521 assertions PASS across 14 filter runs, PHP lint/Blade cache PASS, all eight projects clean in read-only active posting audit. Owner explicitly confirms all 39 final browser checks PASS. Phase 10 functional gate closed; representative dataset benchmark remains open in P11-M06. No redesign of approved summary reports. Dedicated CV reversal regression now executed in lifecycle suite.
+
+### P11-M01 — documented requirements and release backlog audit
+Scope: reviewed active README, booking/dealer tracker (including original Phase 11 Release scope), Phase 10 acceptance runbook, AGENTS.md, web route and sidebar source inventory, and notice/letterhead tracker. Original standalone client booking requirements/form template could not be recovered from available project/library search; tracker is the accessible requirements baseline, not proof of exhaustive original-requirement coverage. No complete repository checkout, live DB, browser or deployment access in this audit. M01 documentation audit delivered; source/physical/client verification gaps are carried forward explicitly, not silently closed.
+
+| ID | Priority / state | Evidence and outstanding gate | Assigned milestone |
+|---|---|---|---|
+| R01 | P1 verification | Phase 02 normalized duplicate detection, new CRM auto-return, historical file-transfer buyer snapshot and dealer document parity: early residuals not conclusively closed by later logs; inspect exact implementation, test before adding features | M08 |
+| R02 | P1 guarded functionality | Phase 03 paid installment allocation-aware amendments, editing existing other charges, historical rate revisions were explicitly open; preserve payment guards and determine supported scope against owner requirements before implementing | M08 |
+| R03 | P0 release evidence | Phase 04/05 real simultaneous MySQL writes, draft/hold ownership, receipt/refund/cancellation, proposal conversion exact one sale and hold release; sequential SQLite and owner screenshots not proof of concurrency | M07/M08 |
+| R04 | P0 reconciliation | Historical A-14/A-15, P00-05 legacy receipt attribution, inactive CV review warnings, permanent dealer-account differences: read-only diagnosis; no inferred allocations or automatic financial repair | M06 |
+| R05 | P1 client evidence | Phase 06 original booking stationery/template unavailable, physical scale/alignment, long schedules, office/customer copy and historical snapshot fidelity; client physical acceptance pending | M10 |
+| R06 | P0 release evidence | Phase 07/08 concurrent CV reservation, recovery decrease/reversal, exact linked credit custody; Phase 10 verified CV reversal regression now passed, do not repeat solely for missing evidence already resolved | M07 |
+| R07 | P1 regression | Phase 09 dedicated correction/withdrawal CRM hooks and call-log HTTP coverage not independently closed; check event uniqueness, actor/project scope, rollback | M08 |
+| R08 | P1 performance | Phase 10 representative large dataset benchmark, payloads and lock contention; three loads per report as acceptance runbook, agree target before certification | M06 |
+| R09 | P1 UI | Global remaining legacy page retrofit, SweetAlert2 and shared validation shake/one sound, AJAX and skeleton compliance required by AGENTS.md; use page-level matrix, not blanket claims | M02/M03/M04 |
+| R10 | P0 security | Actual least-privilege role tests, route/menu parity, direct URL/forged request and project isolation for web/mobile, uploads/downloads; source contract alone insufficient | M05/M07 |
+| R11 | P0 deployment | Full suite on isolated test DB, migration rehearsal on restored staging copy, backup/restore evidence, PHP/MySQL/config/storage/permissions/queue review, deployment rollback and smoke tests; no production writes during audit | M08/M09 |
+| R12 | HOLD | Labour Payment CP browser acceptance, chart replacement, NOTICE_LETTERHEAD work explicitly on hold; notice tracker 5/192 verified and 187 review required at recorded baseline, not a new measurement. Resume only on owner authorization | outside active release scope |
+| R13 | P1 evidence | Independent client acceptance and missing original requirements/template; reconcile against actual source when supplied, record exclusions and accepted limitations | M10 |
+
+Phase 11 milestone order (owner authorized M01; remaining implementation follows milestone-by-milestone gates):
+- P11-M01 requirements/backlog audit: delivered; scope limitations above.
+- P11-M02 global UI modernization: inventory first-party pages by sidebar and routes (Definition: Projects/Sectors/Areas/Dealers/Accounts/Settings, stock/labour definitions; Daily Entries: online/cheque, CR/DR/BOR/BOP and other voucher series, approvals/drafts/JV/SV/CV/PPR/PP/EC/ECP; CRM: leads/work/approvals; Plot Management: inventory, sale, holds, drafts, proposals, print, eligibility/revisions; Employee: staff, tasks, attendance/payroll; Administration: users/roles/audit/landing/file manager; Reports: legacy finance/CRM/inventory/recovery and seven accepted Phase 10 pages; Correspondence hold respected). These are candidate groups from route/menu inspection, NOT all confirmed legacy or exhaustive. Inspect actual Blade/controllers and record per page modern/partial/legacy/hold, modal/actions and acceptance before changes. Reuse /admin/user and CR/DR shared components.
+- P11-M03 global SweetAlert2: mandatory for confirmations and outcomes, shared dependency and fail-visible behavior, no native fallback for mutation, preserve inputs.
+- P11-M04 global validation: client pre-confirmation and server 422 mapping, reveal hidden tabs, focus/shake, one sound per attempt, accessibility/reduced-motion/audio fallback. M02 touched pages must already meet M03/M04 applicable rules; later milestones close remaining cross-app coverage, not permission to defer touched-page defects.
+- P11-M05 role/permission audit: role/action/project matrix, no blanket grants.
+- P11-M06 integrity/performance: read-only reconciliation, indexes/query measurements, report benchmark, separately authorized repair only.
+- P11-M07 security/concurrency: real MySQL independent sessions, stale requests/idempotency, web/mobile scope, uploads and authorization.
+- P11-M08 combined system regression and residual feature review: resolve or explicitly agree exclusions for R01/R02; verify lifecycle, CRM, reporting and all touched UI. No unsupported financial changes.
+- P11-M09 deployment readiness: staging migration/backup/restore, configuration and rollback rehearsal.
+- P11-M10 owner/client acceptance: physical PDF/print, original requirements reconciliation, final evidence and approved exclusions.
+
+M01 changes documentation only; no schema, permissions, financial records, release flags or application code changed. Next M02 starts with exact page inventory and targeted modernization batches; do not change held modules without authorization. All subsequent acceptance requires actual evidence.
