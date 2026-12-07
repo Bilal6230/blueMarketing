@@ -15,6 +15,11 @@
 @keyframes bdLoading{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.bd-financial .bd-skeleton{animation:none}}
 .bd-financial .bd-footer{padding:10px 16px;border-top:1px solid #bdcde0;background:#f5f9ff;flex-shrink:0}
+.bd-chart-grid{display:grid;grid-template-columns:repeat(12,minmax(64px,1fr));gap:8px;min-width:800px}
+.bd-chart-bars{height:140px;display:flex;align-items:flex-end;justify-content:center;gap:5px;border-bottom:1px solid #b9cbe0}
+.bd-chart-bar{width:38%;max-width:32px;border-radius:3px 3px 0 0}
+.bd-chart-sale{background:#2563eb}.bd-chart-recovery{background:#16865b}
+.bd-chart-scroll{overflow-x:auto}
 </style>
 @endpush
 @section('content')
@@ -37,6 +42,13 @@
 </div>
 <div class="row mb-3"><div class="col-sm-6">Pending payment reservations: <strong data-metric="pending">—</strong></div><div class="col-sm-6">Held allocations: <strong data-metric="held">—</strong></div></div>
 <p class="text-muted small">Sales include current active finalized bookings, including legacy finalized records. Recovery uses existing booking attribution rules. Agreed commission covers active approved bookings; approved CV liabilities include verified unpaid obligations regardless of current booking status. Pending and held payments reserve capacity but do not reduce posted outstanding. This is a current position, not a historical as-of report.</p>
+<section class="border rounded p-3 mb-3" aria-label="Monthly sales and recovery">
+<h5>Sales &amp; Recovery — Last 12 Months</h5>
+<p class="small text-muted">Current active finalized bookings grouped by booking date; attributed receipts grouped by receipt date. Current position, not historical sales or cash-flow reconstruction.</p>
+<div class="small mb-2"><span class="text-primary font-weight-bold">■ Sale value</span> <span class="text-success font-weight-bold ml-3">■ Recovery</span></div>
+<div class="bd-chart-scroll"><div id="bd-chart" class="bd-chart-grid" role="img" aria-label="Monthly sales and recovery chart"></div></div>
+<details class="mt-2"><summary>Monthly amounts (PKR)</summary><div class="table-responsive"><table class="table table-bordered bm-account-table mb-0"><thead><tr><th>Month</th><th class="text-right">Sale value</th><th class="text-right">Recovery</th></tr></thead><tbody id="bd-monthly"></tbody></table></div></details>
+</section>
 <details id="bd-notes" class="d-none"><summary>Reconciliation notes (up to 100)</summary><ul id="bd-issues" class="mb-0"></ul></details>
 </div>
 <div class="bd-footer d-flex justify-content-between flex-wrap"><span id="bd-count">Loading financial position…</span><small id="bd-updated" aria-live="polite"></small></div>
@@ -50,12 +62,26 @@ $(function(){
  const $refresh=$('#bd-refresh'),$values=$('[data-metric]');
  let busy=false;
  function money(v){const parts=String(v).split('.');return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,',')+'.'+(parts[1]||'00').padEnd(2,'0');}
+ function chart(rows){
+  const $chart=$('#bd-chart').empty(),$table=$('#bd-monthly').empty();
+  const max=Math.max(1,...rows.flatMap(r=>[Number(r.sale),Number(r.recovery)]));
+  $.each(rows,function(_,r){
+   const $item=$('<div>',{class:'text-center'}),$bars=$('<div>',{class:'bd-chart-bars'});
+   $.each(['sale','recovery'],function(_,k){
+    $bars.append($('<div>',{class:'bd-chart-bar bd-chart-'+k,title:r.label+' '+k+': PKR '+money(r[k])}).css('height',Math.max(0,Number(r[k])/max*100)+'%'));
+   });
+   $item.append($bars,$('<small>').text(r.label));$chart.append($item);
+   $table.append($('<tr>').append($('<td>').text(r.label),$('<td>',{class:'text-right'}).text(money(r.sale)),$('<td>',{class:'text-right'}).text(money(r.recovery))));
+  });
+ }
  function load(){
   if(busy)return;busy=true;$refresh.prop('disabled',true);
   $values.empty().append($('<span>',{class:'bd-skeleton d-block'}));
+  $('#bd-chart').empty().append($('<span>',{class:'bd-skeleton d-block'}));$('#bd-monthly').empty();
   $('#bd-warning,#bd-notes').addClass('d-none');$('#bd-updated').text('');
   $.ajax({url:@json(route('booking.financial-dashboard')),dataType:'json',headers:{Accept:'application/json'}})
   .done(function(data){
+   chart(data.monthly||[]);
    $values.each(function(){const key=$(this).attr('data-metric');$(this).text(data.totals[key]==null?'Unavailable':money(data.totals[key]));});
    if(data.booking_incomplete||data.dealer_incomplete)$('#bd-warning').text('Partial verified totals: '+data.booking_incomplete+' booking(s) and '+data.dealer_incomplete+' dealer(s) require reconciliation. Do not treat these totals as complete.').removeClass('d-none');
    const $issues=$('#bd-issues').empty();$.each(data.issues,function(_,note){$issues.append($('<li>').text(note));});
@@ -63,6 +89,7 @@ $(function(){
    $('#bd-count').text(data.booking_count+' finalized bookings · '+data.dealer_count+' dealers');
    $('#bd-updated').text('Updated '+new Date().toLocaleTimeString());
   }).fail(function(){
+   $('#bd-chart').empty().text('Monthly figures unavailable');
    $values.text('Unavailable');$('#bd-count').text('Financial position unavailable');
    $('#bd-warning').text('Unable to load financial position. Refresh to retry.').removeClass('d-none');
    if(window.Swal)Swal.fire({icon:'error',title:'Unable to load dashboard',text:'Please retry or check access permissions.'});
