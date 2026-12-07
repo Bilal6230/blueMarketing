@@ -44,7 +44,7 @@ final class SystemSettingS4ContractTest extends TestCase
         $this->assertStringNotContainsString('bm-modern-export-toolbar bm-export-placeholder', $view);
         $this->assertStringContainsString('blue-actions-cell', $view);
         $this->assertStringContainsString('financeVoucherComponents.createFilter', $script);
-        $this->assertStringNotContainsString('blueModernDirectoryTools.mount', $script);
+        $this->assertStringContainsString('blueModernDirectoryTools.mount', $script);
         $this->assertStringContainsString('blueActionMenu.enhance', $script);
         $this->assertStringContainsString('blueVoucherPagination', $script);
         $this->assertStringContainsString('merge($types)->unique()', $view);
@@ -129,20 +129,21 @@ final class SystemSettingS4ContractTest extends TestCase
         $this->assertStringNotContainsString('Disabling a voucher hides its new-entry links', $s4);
         $this->assertStringContainsString('id="settingsVoucherToggleConfirm"', $page);
         $this->assertStringContainsString('id="settingsVoucherToggleConfirmYes"', $page);
-        $this->assertStringContainsString('settingsVoucherToggleConfirmTitle', $script);
+        $this->assertStringContainsString('$.blueUiFeedback.confirm', $script);
         $this->assertStringContainsString('Update Print Header?', $page);
         $this->assertStringContainsString('Deactivate Voucher?', $script);
         $this->assertStringContainsString('$toggle.prop(\'checked\',old)', $script);
     }
 
-    public function test_s4_prefix_confirmation_no_longer_requires_sweetalert(): void
+    public function test_s4_prefix_confirmation_uses_shared_sweetalert(): void
     {
         $view=file_get_contents(resource_path('views/admin/finance/settings-voucher-display.blade.php'));
         $script=file_get_contents(public_path('js/settings-s4-voucher-display.js'));
 
         $this->assertStringContainsString('id="s4-prefix-confirm"', $view);
         $this->assertStringContainsString('id="s4-prefix-confirm-yes"', $view);
-        $this->assertStringContainsString("one('hidden.bs.modal'", $script);
+        $this->assertStringContainsString('$.blueUiFeedback.confirm', $script);
+        $this->assertStringContainsString('$.blueUiFeedback.validate($form)', $script);
         $this->assertStringNotContainsString('Confirmation dialog is unavailable', $script);
     }
 
