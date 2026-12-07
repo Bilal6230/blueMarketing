@@ -732,7 +732,10 @@
 .blue-labour-directory tbody tr:nth-child(even){background:#eaf0f6}
 .blue-labour-directory .bm-account-footer,.blue-labour-directory .bm-account-footer-left,.blue-labour-directory .bm-account-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .blue-labour-directory .bm-account-footer{justify-content:space-between;padding:8px}
-#addLabour input.is-invalid,#sites input.is-invalid,#editLabourModal input.is-invalid,#editSiteModal input.is-invalid{border-color:#dc3545!important}
+.blue-labour-directory .bm-account-col{float:right;border:0;background:transparent;color:#465b78}
+#new-labour-modal .panel,#new-site-modal .panel{width:min(760px,95vw);max-height:90vh;overflow:auto}
+.blue-definition-add{margin-left:auto}
+#new-labour-modal input.is-invalid,#new-site-modal input.is-invalid,#addLabour input.is-invalid,#sites input.is-invalid,#editLabourModal input.is-invalid,#editSiteModal input.is-invalid{border-color:#dc3545!important}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1430,7 +1433,7 @@
 @endsection
 
 @section('js')
-<script src="{{ asset('js/blue-multi-directory.js') }}?v=1"></script>
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
 <script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
