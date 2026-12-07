@@ -436,6 +436,12 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::assertSame(1,$dealerRows[0]['agreements']);
             self::assertSame($data['complete'],$dealerRows[0]['complete']);
             self::assertSame($held==='0.00'?0:1,$dashboard['dealer_incomplete']);
+            $cvRows=app(\App\Services\Dashboard\CommissionVoucherReport::class)->report(1);
+            $verified=array_reduce($cvRows,fn($sum,$row)=>bcadd($sum,$row['verified'],2),'0.00');
+            self::assertSame($dashboard['totals']['approved'],$verified);
+            self::assertSame($dashboard['totals']['paid'],$paymentRows[0]['posted']);
+            self::assertSame($dashboard['totals']['available'],$paymentRows[0]['available']);
+
 
         };
         $assertReport('0.00','0.00','0.00','25.00');
