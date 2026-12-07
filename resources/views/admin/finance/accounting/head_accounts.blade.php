@@ -46,7 +46,7 @@
                                                         <div class="input-group">
                                                             <input type="text"
                                                                 class="form-control @error('name') is-invalid @enderror"
-                                                                placeholder="Head Account Name" name="name"
+                                                                placeholder="Head Account Name" name="name" required maxlength="255"
                                                                 value="{{ old('name') }}">
                                                             @error('name')
                                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -369,7 +369,7 @@ $(function(){
                         <input type="hidden" name="id" value="">
                         <div class="row align-items-end">
                             <div class="col-md-6"><label for="bm-type-name">Type Name</label>
-                                <input id="bm-type-name" name="name" type="text" maxlength="80" required class="form-control" placeholder="e.g. Contractor"></div>
+                                <input id="bm-type-name" name="name" required maxlength="255" type="text" maxlength="80" required class="form-control" placeholder="e.g. Contractor"></div>
                             <div class="col-md-3"><label for="bm-type-status">Status</label>
                                 <select id="bm-type-status" name="status" class="form-control"><option value="1">Active</option><option value="0">Inactive</option></select></div>
                             <div class="col-md-3"><button type="submit" class="btn btn-primary btn-block">Save Type</button></div>
@@ -404,7 +404,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Main Account Name</label>
                                     <div class="input-group">
-                                        <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="Main Account Name" name="name" value="{{ old('name') }}">
+                                        <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="Main Account Name" name="name" required maxlength="255" value="{{ old('name') }}">
                                         @error('name')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
@@ -465,7 +465,7 @@ $(function(){
                                     <div class="input-group">
                                         <input id="name" type="text"
                                             class="form-control @error('name') is-invalid @enderror"
-                                            placeholder="First Name" name="name" value="{{ old('name') }}">
+                                            placeholder="First Name" name="name" required maxlength="255" value="{{ old('name') }}">
                                         @error('name')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
