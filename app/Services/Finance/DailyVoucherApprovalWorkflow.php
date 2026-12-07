@@ -102,6 +102,7 @@ final class DailyVoucherApprovalWorkflow
                     'remarks'=>$decision==='rejected'?$reason:null,'created_at'=>now(),
                 ]);
                 $this->setPostingState($locked,$decision==='approved',$actorId);
+                if($decision==='rejected')app(\App\Services\Booking\DealerCrmActivity::class)->commission((int)$locked->project_id,(int)$locked->source_id,'rejected',$actorId);
                 return;
             }
 
@@ -283,6 +284,8 @@ final class DailyVoucherApprovalWorkflow
                 'remarks' => $decision === 'rejected' ? $reason : null,
                 'created_at' => now(),
             ]);
+            if(!$sameSourceEdit&&$locked->source_table==='customer_ledger'&&in_array($locked->voucher_type,['DR','BOP'],true))
+                app(\App\Services\Booking\DealerCrmActivity::class)->payment((int)$locked->project_id,(int)$locked->source_id,$decision,$actorId);
         },3);
     }
 
