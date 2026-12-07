@@ -31,6 +31,21 @@
 .bd-chart-bar{width:38%;max-width:32px;border-radius:3px 3px 0 0}
 .bd-chart-sale{background:#2563eb}.bd-chart-recovery{background:#16865b}
 .bd-chart-scroll{overflow-x:auto}
+
+.bd-financial .bd-tabs{overflow-y:hidden;max-height:none!important}
+.bd-financial .bd-tab-content,.bd-financial .tab-pane{min-width:0}
+.bd-financial .bd-tab-content>.tab-pane.active{overflow-x:hidden}
+.bd-financial .bd-overview .row{margin-left:0;margin-right:0;flex-shrink:0}
+.bd-financial .bd-overview .row>[class*="col-"]{padding-left:5px;padding-right:5px;min-width:0}
+.bd-financial .bd-metric{min-height:66px;padding:7px 10px}
+.bd-financial .bd-metric strong{font-size:19px}
+.bd-financial .bd-metric label{font-size:12px;margin-bottom:2px}
+.bd-financial .bd-chart-scroll{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;padding-bottom:12px}
+.bd-financial .bd-chart-grid{flex:1;min-height:0;grid-template-columns:repeat(12,minmax(0,1fr));min-width:0}
+.bd-financial .bd-chart-grid>.text-center{display:flex;flex-direction:column;min-height:0}
+.bd-financial .bd-chart-bars{height:auto;flex:1;min-height:0}
+.bd-financial .bd-chart-grid small{flex-shrink:0;white-space:nowrap}
+@media(max-width:700px){.bd-financial .bd-chart-grid{min-width:650px}}
 </style>
 @endpush
 @section('content')
