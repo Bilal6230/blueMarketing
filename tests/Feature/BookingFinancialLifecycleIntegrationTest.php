@@ -363,8 +363,21 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $first=$workflow->createDraft(1,'1','2026-12-01',$lines('15.00'),7);
         $second=$workflow->createDraft(1,'1','2026-12-01',$lines('10.00'),7);
 
+        $cvReport=fn()=>collect(app(\App\Services\Dashboard\CommissionVoucherReport::class)->report(1))->keyBy('id');
+        $drafts=$cvReport();
+        self::assertSame('Draft',$drafts[$first]['status']);
+        self::assertSame('15.00',$drafts[$first]['reserved']);
+        self::assertSame('0.00',$drafts[$first]['verified']);
+        self::assertSame('10.00',$drafts[$second]['reserved']);
         $workflow->approveAndPost(1,$first,'multi-cv-first-approval',7);
         $workflow->approveAndPost(1,$second,'multi-cv-second-approval',7);
+        $posted=$cvReport();
+        self::assertSame('Posted',$posted[$first]['status']);
+        self::assertSame('15.00',$posted[$first]['verified']);
+        self::assertSame('10.00',$posted[$second]['verified']);
+        self::assertSame('0.00',$posted[$first]['reserved']);
+        self::assertSame([],$posted[$first]['issues']);
+        self::assertCount(2,$posted[$first]['details']);
         (require database_path('migrations/2026_12_06_210000_create_dealer_commission_payment_allocations.php'))->up();
         (require database_path('migrations/2026_12_06_220000_create_dealer_commission_payment_releases.php'))->up();
         $service=app(\App\Services\Finance\DealerCommissionPaymentAllocation::class);
