@@ -7,6 +7,7 @@ use App\Models\Plot;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use RealRashid\SweetAlert\Facades\Alert;
 use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\Auth;
@@ -82,8 +83,10 @@ class PlotController extends Controller
 
         ]);
         if ($validator->fails()) {
-            return back()->withErrors($validator)
-                ->withInput();
+            if ($request->expectsJson()) {
+                throw new ValidationException($validator);
+            }
+            return back()->withErrors($validator)->withInput();
         }
 
         try {
@@ -101,13 +104,20 @@ class PlotController extends Controller
                 'is_active'     => $request->is_active,
                 'create_by'     => Auth::user()->id,
             ]);
+            if ($request->expectsJson()) {
+                return response()->json(['success' => true, 'message' => 'Plot saved successfully.',
+                    'plot_id' => $data->id, 'tag_on_map' => $request->boolean('tag_on_map') && Auth::user()->can('update plot')], 201);
+            }
             Alert::success('Notification', 'Plot saved successfully')->toToast()->toHtml();
             if ($request->boolean('tag_on_map') && Auth::user()->can('update plot')) {
                 return redirect()->route('project.plot.index', ['tag_plot' => $data->id]);
             }
         } catch (\Throwable $th) {
-            DB::rollback();
-            Alert::error('Notification', 'Data <b>' .  $th->getMessage())->toToast()->toHtml();
+            report($th);
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Unable to save plot. Please try again or contact support.'], 500);
+            }
+            Alert::error('Notification', 'Unable to save plot. Please try again or contact support.')->toToast()->toHtml();
         }
         return back();
     }
@@ -132,8 +142,7 @@ class PlotController extends Controller
     public function show(Request $request)
     {
         $data_list = Plot::query()->whereKey($request->id)
-            ->where('project_id', (int) getSelectedTown())->first();
-
+            ->where('project_id', (int) getSelectedTown())->firstOrFail();
 
         return response()->json([
             'status'    => Response::HTTP_OK,
@@ -183,6 +192,9 @@ class PlotController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new ValidationException($validator);
+            }
             return back()->withErrors($validator)->withInput();
         }
         // Find the plot by ID
@@ -190,6 +202,9 @@ class PlotController extends Controller
             ->where('project_id', $selectedProjectId)->first();
         if (!$plot) {
             // Handle the case where the plot doesn't exist
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Plot not found.'], 404);
+            }
             Alert::error('Error', 'Plot not found!')->toToast()->toHtml();
             return back();
         }
@@ -210,13 +225,19 @@ class PlotController extends Controller
                     'facing_id'     => $request->facing_id,
                     'description'   => $request->description,
                     'is_active'     => (bool) $request->is_active,
-                    ...$definitionLinks,
                 ]);
             });
 
-            Alert::success('Notification', 'Data <b>' . $plot->name . '</b> updated successfully!')->toToast()->toHtml();
+            if ($request->expectsJson()) {
+                return response()->json(['success' => true, 'message' => 'Plot updated successfully.']);
+            }
+            Alert::success('Notification', 'Plot updated successfully.')->toToast()->toHtml();
         } catch (\Throwable $th) {
-            return back()->withErrors('An error occurred while updating the plot: ' . $th->getMessage())->withInput();
+            report($th);
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Unable to update plot. Please try again or contact support.'], 500);
+            }
+            return back()->withErrors('Unable to update plot.')->withInput();
         }
 
         return back();
@@ -269,36 +290,33 @@ class PlotController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'An error occurred while updating the plot number.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
 
     public function destroy(Request $request)
     {
-        // Find the plot by ID where sold is not 1
-        $plot = Plot::where('id', $request->id)->where('project_id', getSelectedTown())
-            ->where('sold', '!=', 1)->first();
-
-        // Check if the plot exists and is not sold
-        if (!$plot) {
-            Alert::error('Error', 'Plot not found or it is already sold!')->toToast()->toHtml();
-            return back();
-        }
-
-        DB::beginTransaction();
-
+        $request->validate(['id' => ['required', 'integer']]);
         try {
-            // Delete the plot
-            $plot->delete();
-
-            DB::commit();
-            Alert::success('Notification', 'Plot <b>' . $plot->name . '</b> deleted successfully!')->toToast()->toHtml();
+            $deleted = DB::transaction(function () use ($request) {
+                $plot = Plot::query()->whereKey($request->id)->where('project_id', getSelectedTown())
+                    ->where('sold', '!=', 1)->lockForUpdate()->first();
+                if (!$plot) return false;
+                $plot->delete();
+                return true;
+            });
+            if (!$deleted) {
+                if ($request->expectsJson()) return response()->json(['success' => false, 'message' => 'Plot not found or already sold.'], 409);
+                Alert::error('Error', 'Plot not found or already sold.')->toToast()->toHtml();
+                return back();
+            }
+            if ($request->expectsJson()) return response()->json(['success' => true, 'message' => 'Plot deleted successfully.']);
+            Alert::success('Notification', 'Plot deleted successfully.')->toToast()->toHtml();
         } catch (\Throwable $th) {
-            DB::rollBack();
-            Alert::error('Error', 'An error occurred while deleting the plot: ' . $th->getMessage())->toToast()->toHtml();
+            report($th);
+            if ($request->expectsJson()) return response()->json(['success' => false, 'message' => 'Unable to delete plot.'], 500);
+            Alert::error('Error', 'Unable to delete plot.')->toToast()->toHtml();
         }
-
         return back();
     }
     public function unHold(Request $request)
