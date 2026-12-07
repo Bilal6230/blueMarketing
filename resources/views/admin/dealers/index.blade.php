@@ -2,7 +2,7 @@
 @section('title','Dealer Definition')
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
-<link rel="stylesheet" href="{{ asset('css/dealer-history.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/dealer-history.css') }}?v=2">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
 <style>
 .bm-dealer-directory .content-header .row{align-items:center}
@@ -87,6 +87,7 @@
 </div>
 @endsection
 @push('script')
+<script src="{{ asset('js/dealer-history.js') }}?v=1"></script>
 <script src="{{ asset('js/modern-account-directory.js') }}?v=dealer2"></script>
 <script>
 $(function(){
@@ -96,6 +97,7 @@ $(function(){
     var $history=$root.find('#dealer-history-modal');
     function loadHistory(url){
         var sequence=++historySequence,$body=$history.find('.modal-body');
+        if($history.data('dealerHistoryCleanup')){$history.data('dealerHistoryCleanup')();$history.removeData('dealerHistoryCleanup');}
         if(historyRequest)historyRequest.abort();
         $body.empty().attr('aria-busy','true');
         var $table=$('<table>',{class:'table bm-account-table'}).append($('<thead>').append($('<tr>').append(['Date','Voucher','Description','Debit','Credit'].map(function(label){return $('<th>',{text:label});}))));
@@ -107,7 +109,7 @@ $(function(){
         }
         $body.append($table.append($rows));
         historyRequest=$.ajax({url:url,dataType:'html',headers:{'X-Requested-With':'XMLHttpRequest',Accept:'text/html'}})
-            .done(function(html){if(sequence===historySequence)$body.html(html);})
+            .done(function(html){if(sequence===historySequence){$body.html(html);if($.mountDealerHistory)$.mountDealerHistory($history,loadHistory);}})
             .fail(function(xhr,status){if(status!=='abort'&&sequence===historySequence){$body.empty().append($('<div>',{class:'alert alert-danger',text:xhr.responseJSON?.message||'Unable to load dealer history.'}),$('<button>',{type:'button',class:'btn btn-outline-primary btn-sm dealer-history-retry',text:'Retry'}).data('url',url));notify('Unable to load dealer history.',true);}})
             .always(function(){if(sequence===historySequence){$body.attr('aria-busy','false');historyRequest=null;}});
     }
@@ -120,7 +122,7 @@ $(function(){
     });
     $history.on('click','.dealer-history-reset',function(e){e.preventDefault();loadHistory(this.href);});
     $history.on('click','.dealer-history-retry',function(){loadHistory($(this).data('url'));});
-    $history.on('hidden.bs.modal',function(){historySequence++;if(historyRequest)historyRequest.abort();historyRequest=null;$(this).find('.modal-body').empty();});
+    $history.on('hidden.bs.modal',function(){historySequence++;if($history.data('dealerHistoryCleanup')){$history.data('dealerHistoryCleanup')();$history.removeData('dealerHistoryCleanup');}if(historyRequest)historyRequest.abort();historyRequest=null;$(this).find('.modal-body').empty();});
     function init($modal){
         var $form=$modal.find('form.dealer-form');
         if(!$form.length)return;
