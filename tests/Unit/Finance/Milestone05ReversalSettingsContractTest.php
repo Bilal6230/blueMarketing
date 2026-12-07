@@ -21,12 +21,13 @@ final class Milestone05ReversalSettingsContractTest extends TestCase
         self::assertStringContainsString("firstOrCreate(", $controller);
         self::assertStringContainsString("private const REVERSAL_TYPES = ['CR', 'CP', 'BD', 'BW', 'PPR', 'PP']", $controller);
         self::assertStringContainsString("Rule::in(self::REVERSAL_TYPES)", $controller);
-        self::assertStringContainsString("in_array(\$type,\$reversalTypes,true)", $view);
+        self::assertStringContainsString("'codes'=>\$reversalTypes,'has_reversal'=>true", $view);
+        self::assertStringContainsString("'has_reversal'=>false", $view);
         self::assertStringContainsString("name('finance.voucher-settings.reversal.save')", $routes);
         self::assertStringContainsString("permission:update setting", $routes);
         self::assertStringContainsString('vs-reversal-form', $view);
         self::assertStringContainsString('vs-reversal-enabled', $view);
-        self::assertStringContainsString('Save Reversal Setting', $view);
+        self::assertStringContainsString('Confirm Reversal Setting', $view);
         self::assertStringContainsString("method:'POST'", $view);
     }
 
@@ -34,15 +35,15 @@ final class Milestone05ReversalSettingsContractTest extends TestCase
     {
         $view=file_get_contents(dirname(__DIR__,3).'/resources/views/admin/finance/voucher/settings.blade.php');
         self::assertIsString($view);
-        self::assertStringContainsString("'title'=>'Approval + Reversal Settings'", $view);
-        self::assertStringContainsString("'title'=>'Approval Settings Only'", $view);
+        self::assertStringContainsString("'title'=>'Approval + Reversal'", $view);
+        self::assertStringContainsString("'title'=>'Approval Only'", $view);
         self::assertStringContainsString("'codes'=>\$reversalTypes", $view);
         self::assertStringContainsString("array_values(array_diff(array_keys(\$types),\$reversalTypes))", $view);
         self::assertStringContainsString("@foreach(\$group['codes'] as \$type)", $view);
         self::assertStringContainsString('@php($definition=$types[$type])', $view);
         self::assertStringContainsString('@php($policy=$policies->get($type))', $view);
-        self::assertStringContainsString('@if(in_array($type,$reversalTypes,true))', $view);
-        self::assertStringContainsString('vs-group-heading', $view);
+        self::assertStringContainsString('@if($group[\'has_reversal\'])', $view);
+        self::assertStringContainsString('vs-panel-head', $view);
         self::assertSame(1,substr_count($view,'class="vs-policy-form"'));
     }
 
@@ -133,7 +134,7 @@ final class Milestone05ReversalSettingsContractTest extends TestCase
         self::assertIsString($view);
         self::assertStringContainsString("private const REVERSAL_TYPES = ['CR', 'CP', 'BD', 'BW', 'PPR', 'PP']", $controller);
         self::assertStringContainsString("Rule::in(self::REVERSAL_TYPES)", $controller);
-        self::assertStringContainsString('@if(in_array($type,$reversalTypes,true))', $view);
+        self::assertStringContainsString('@if($group[\'has_reversal\'])', $view);
         self::assertStringContainsString("compact('policies','approvers','types','reversalTypes')", $controller);
         self::assertStringContainsString("['required',Rule::in(array_keys(self::TYPES))]", $controller);
         self::assertStringContainsString('vs-policy-form', $view);
