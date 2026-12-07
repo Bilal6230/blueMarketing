@@ -9,12 +9,12 @@ function fallback(message){
 }
 function notify(icon,message,title){
  var text=String(message||'Operation failed. Please try again.');
- if(available())return window.Swal.fire({icon:icon,title:title||undefined,text:text});
+ if(available())return window.Swal.fire({icon:icon,title:title||undefined,text:text,heightAuto:false});
  fallback(text);return Promise.resolve();
 }
 function confirm(options){
  if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(false);}
- return window.Swal.fire({icon:'warning',title:options.title||'Confirm action',text:options.text||'Do you want to continue?',showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:'Cancel',focusCancel:true}).then(function(result){return !!result.isConfirmed;});
+ return window.Swal.fire({icon:'warning',heightAuto:false,title:options.title||'Confirm action',text:options.text||'Do you want to continue?',showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:'Cancel',focusCancel:true}).then(function(result){return !!result.isConfirmed;});
 }
 function validate($form){
  if(!$.blueValidationFeedback){fallback('Validation is unavailable. Refresh the page before saving.');return false;}
