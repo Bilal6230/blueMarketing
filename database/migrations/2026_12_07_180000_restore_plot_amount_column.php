@@ -7,7 +7,7 @@ return new class extends Migration {
     public function up(): void {
         if (Schema::hasTable('plots') && !Schema::hasColumn('plots', 'amount')) {
             Schema::table('plots', function (Blueprint $table) {
-                $table->decimal('amount', 18, 2)->default(0);
+                $table->decimal('amount', 15, 2)->default(0);
             });
         }
     }
