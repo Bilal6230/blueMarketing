@@ -759,12 +759,35 @@
 
         <!-- Add Labour -->
         <section id="addLabour" class="page">
-            <div class="grid cols-2">
-                @can('create labour')
+            <div class="grid">
                 <div class="card">
-                    <div class="hd"><b>Add a Labour</b></div>
-                    <div class="bd">
-                        <form action="{{ route('labours.store') }}" method="post" id="addLabourForm">
+                    <div class="hd"><b>All Labours</b> <span class="pill"><span
+                                id="labCount">{{ $count }}</span>
+                            total</span>
+                     @can('create labour')<button type="button" class="btn pri blue-definition-add" data-definition-modal="#new-labour-modal">Add Labour</button>@endcan</div>
+                    <div class="bd table-scroll">
+                        <!-- Dummy labour rows moved to HTML. Javascript will parse these rows on boot. -->
+                        <table id="labourTable">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Mobile</th>
+                                    <th>Designation</th>
+                                    <th class="right">Rate</th>
+                                    <th class="right">Advance</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="labourTableBody">
+                                {{-- Dummy data in HTML as requested --}}
+                                @include('admin.labours.labour')
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        
+@can('create labour')<div class="modal" id="new-labour-modal" aria-hidden="true"><div class="panel"><div class="hd"><b>Add Labour</b><button type="button" class="btn ghost blue-definition-close">✕</button></div><div class="bd"><form action="{{ route('labours.store') }}" method="post" id="addLabourForm">
                             @csrf
                             <div class="row">
                                 <div class="col"><label>Name</label><input id="labName" name="name"
@@ -801,46 +824,37 @@
                                 <button class="btn pri" id="btnAddLabour">Add Labour</button>
                                 <span class="help">Labour is registered once and available to all projects. Attendance and payments are project-specific.</span>
                             </div>
-                        </form>
-                    </div>
-                </div>
-                @endcan
+                        </form></div></div></div>@endcan
+</section>
+
+        <!-- Site List -->
+        <section id="sites" class="page hid">
+            <div class="grid">
                 <div class="card">
-                    <div class="hd"><b>All Labours</b> <span class="pill"><span
-                                id="labCount">{{ $count }}</span>
+                    <div class="hd"><b>Sites</b> <span class="pill"><span id="siteCount">{{ $sitecount }}</span>
                             total</span>
-                    </div>
+                     @can('create labour')<button type="button" class="btn pri blue-definition-add" data-definition-modal="#new-site-modal">Add Site</button>@endcan</div>
                     <div class="bd table-scroll">
-                        <!-- Dummy labour rows moved to HTML. Javascript will parse these rows on boot. -->
-                        <table id="labourTable">
+                        <table id="siteTable">
                             <thead>
                                 <tr>
-                                    <th>Name</th>
-                                    <th>Mobile</th>
-                                    <th>Designation</th>
-                                    <th class="right">Rate</th>
-                                    <th class="right">Advance</th>
+                                    <th>Site Code</th>
+                                    <th>Site</th>
+                                    <th>Address</th>
+                                    <th>Status</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
-                            <tbody id="labourTableBody">
-                                {{-- Dummy data in HTML as requested --}}
-                                @include('admin.labours.labour')
+                            <tbody id="siteTableBody">
+                                {{-- Dummy sites in HTML --}}
+                                @include('admin.labours.sites')
                             </tbody>
                         </table>
                     </div>
                 </div>
             </div>
-        </section>
-
-        <!-- Site List -->
-        <section id="sites" class="page hid">
-            <div class="grid cols-2">
-                @can('create labour')
-                <div class="card">
-                    <div class="hd"><b>Add Site</b></div>
-                    <div class="bd">
-                        <form action="{{ route('labours.sitestore') }}" method="post" class="addSiteForm">
+        
+@can('create labour')<div class="modal" id="new-site-modal" aria-hidden="true"><div class="panel"><div class="hd"><b>Add Site</b><button type="button" class="btn ghost blue-definition-close">✕</button></div><div class="bd"><form action="{{ route('labours.sitestore') }}" method="post" class="addSiteForm">
                             @csrf
                             <div class="row">
                                 <div class="col">
@@ -884,34 +898,8 @@
                                 <button class="btn pri" id="btnAddSite">Add Site</button>
                                 <span class="help">Site details are saved for the selected project.</span>
                             </div>
-                        </form>
-                    </div>
-                </div>
-                @endcan
-                <div class="card">
-                    <div class="hd"><b>Sites</b> <span class="pill"><span id="siteCount">{{ $sitecount }}</span>
-                            total</span>
-                    </div>
-                    <div class="bd table-scroll">
-                        <table id="siteTable">
-                            <thead>
-                                <tr>
-                                    <th>Site Code</th>
-                                    <th>Site</th>
-                                    <th>Address</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="siteTableBody">
-                                {{-- Dummy sites in HTML --}}
-                                @include('admin.labours.sites')
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </section>
+                        </form></div></div></div>@endcan
+</section>
 
         <!-- Site Report -->
         <section id="siteReport" class="page hid">
@@ -2091,11 +2079,11 @@
                     $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
                     .done(function(res){
                         if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to save.');return;}
-                        const $fresh=$('<table>').append($('<tbody>').html(res.view));
+                        const $fresh=$('<table>').append($('<tbody>').html(res.view)),total=$fresh.find('tbody tr').length;
                         $.blueActionMenu.enhance($fresh.find('td:last-child'));
                         definitionDirectories[kind].replace($fresh);
-                        $('#'+(kind==='site'?'siteCount':'labCount')).text($fresh.find('tbody tr').length||$body.find('tr').length);
-                        if(editing)$form.closest('.modal').modal('hide');else $form[0].reset();
+                        $('#'+(kind==='site'?'siteCount':'labCount')).text(total);
+                        if(!editing)$form[0].reset();$form.closest('.modal').modal('hide');
                         $.blueUiFeedback.notify('success',res.message||'Saved successfully.');
                     }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to save '+kind+'.');}).always(function(){stop();finish();});
                 },finish);
@@ -2103,87 +2091,35 @@
             $('#addLabourForm,#editLabourForm').attr({'novalidate':'novalidate','data-ajax':'off'}).on('submit',function(e){
                 e.preventDefault();e.stopImmediatePropagation();saveDefinition($(this),'labour',this.id==='editLabourForm');
             });
-            $('#editLabourRateForm').on('submit', function(e) {
-                e.preventDefault();
-                let hasError = false;
-
-                // Clear all previous errors
-                $('#editLabourRateForm .error').text('');
-
-                // Validate required fields
-                $('#editLabourRateForm [name]').each(function() {
-                    let field = $(this);
-                    let value = field.val()?.trim();
-
-                    if (field.prop('required') && value === '') {
-                        field.siblings('.error').removeClass('d-none').text(
-                            'This field is required');
-                        hasError = true;
-                    }
-                });
-
-                if (hasError) return; // stop if validation fails
-
-
-                // Ask for confirmation
-                Swal.fire({
-                    title: "Are you sure?",
-                    text: "Do you want to update this Labour's rate?",
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonText: "Yes, update!",
-                    cancelButtonText: "Cancel",
-                    reverseButtons: true
-                }).then((result) => {
-
-                    if (result.isConfirmed) {
-
-                        let formData = $('#editLabourRateForm').serialize();
-                        let actionUrl = $('#editLabourRateForm').attr(
-                            'action'); // dynamic URL already set
-
-                        $.ajax({
-                            url: actionUrl,
-                            type: "POST", // Laravel PUT works with POST + _method
-                            data: formData,
-
-                            success: function(res) {
-                                if (res.success) {
-                                    // Close modal
-                                    $('#changeLabourRateModal').modal('hide');
-
-                                    // Success alert
-                                    Swal.fire({
-                                        title: "Updated!",
-                                        text: res.message,
-                                        icon: "success",
-                                        timer: 1500,
-                                        showConfirmButton: false
-                                    });
-                                    window.location.reload();
-                                }
-                            },
-
-                            error: function(err) {
-
-                                Swal.fire({
-                                    title: "Error",
-                                    text: err.responseJSON.message,
-                                    icon: "error"
-                                });
-                            }
-                        });
-                    }
-                });
+            $('#editLabourRateForm').attr({'novalidate':'novalidate','data-ajax':'off'}).on('submit',function(e){
+                e.preventDefault();e.stopImmediatePropagation();
+                const $form=$(this),$button=$form.find('button[type=submit],button:not([type])').last();
+                if($form.data('busy')||!$.blueUiFeedback.validate($form))return;
+                $form.data('busy',true);$button.prop('disabled',true);
+                function finish(){$form.removeData('busy');$button.prop('disabled',false);}
+                $.blueUiFeedback.confirm({title:'Confirm rate change',text:'Apply this rate from the selected date?',confirmText:'Save'}).then(function(ok){
+                    if(!ok){finish();return;}
+                    $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+                    .done(function(res){
+                        if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to update rate.');return;}
+                        $('#changeLabourRateModal').modal('hide');
+                        const stop=$.blueTableSkeleton.begin($('#labourTableBody'),{directory:true});
+                        $.ajax({url:"{{ route('labours.index') }}",type:'GET',dataType:'html'}).done(function(html){
+                            const $fresh=$('<div>').append($.parseHTML(html)),$table=$fresh.find('#labourTable');
+                            if(!$table.length){$.blueUiFeedback.notify('warning','Rate saved. Refresh the listing to see the new rate.');return;}
+                            $.blueActionMenu.enhance($table.find('tbody td:last-child'));definitionDirectories.labour.replace($table.parent());
+                            $.blueUiFeedback.notify('success',res.message||'Rate updated.');
+                        }).fail(function(){$.blueUiFeedback.notify('warning','Rate saved. Refresh the listing to see the new rate.');}).always(function(){stop();finish();});
+                    }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to update rate.');finish();});
+                },finish);
             });
-
-
             $('.addSiteForm').attr({'novalidate':'novalidate','data-ajax':'off'}).each(function(){
                 $(this).find('[name=accounts_id],[name=subaccounts_id],[name=site_name],[name=site_address]').prop('required',true);
             }).on('submit',function(e){
                 e.preventDefault();e.stopImmediatePropagation();saveDefinition($(this),'site',$(this).closest('#editSiteModal').length>0);
             });
-            $('#editSiteModal,#editLabourModal').on('show.bs.modal',function(){$.blueValidationFeedback.clear($(this).find('form'));});
+            $(document).on('click','.blue-definition-add',function(){$($(this).attr('data-definition-modal')).modal('show');}).on('click','.blue-definition-close',function(){$(this).closest('.modal').modal('hide');});
+            $('#new-site-modal,#new-labour-modal,#editSiteModal,#editLabourModal').on('show.bs.modal',function(){$.blueValidationFeedback.clear($(this).find('form'));});
             // ============================
             // EDIT LABOUR
             // ============================
