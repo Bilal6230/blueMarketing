@@ -12,7 +12,7 @@ final class DealerCommissionLedger
             $record=DB::table('dealers')->where('project_id',$project)->where('id',$dealer)->firstOrFail();
             $account=(int)$record->project_head_subhead_id;
             $totals=array_fill_keys(['credit','posted','pending','held','available','outstanding'],'0.00');
-            $result=['totals'=>$totals,'credits'=>[],'payments'=>[],'issues'=>[],'complete'=>true,'difference'=>null];
+            $result=['totals'=>$totals,'credits'=>[],'payments'=>[],'issues'=>[],'complete'=>true,'difference'=>null,'ledger_balance'=>null];
             if(!Schema::hasTable(DealerCommissionPaymentAllocation::TABLE)
                 ||!Schema::hasTable(DealerCommissionPaymentAllocation::RELEASES)){
                 $result['complete']=false;$result['issues'][]='Commission payment migrations required.';return $result;
@@ -49,12 +49,15 @@ final class DealerCommissionLedger
                 if(!in_array((int)$row->commision_voucher_detail_id,$verified,true)&&!in_array($status,['released','rejected'],true)){
                     $result['complete']=false;$result['issues'][]='Allocation #'.$row->id.' has no verified current CV credit.';
                 }
+                if($status==='held'){
+                    $result['complete']=false;$result['issues'][]='Allocation #'.$row->id.' requires payment evidence reconciliation.';
+                }
                 $release=DB::table(DealerCommissionPaymentAllocation::RELEASES)->where('project_id',$project)
                     ->where('customer_ledger_id',$row->customer_ledger_id)->first();
                 $result['payments'][]=['id'=>(int)$row->id,'detail_id'=>(int)$row->commision_voucher_detail_id,
                     'number'=>$identity->lookup($project,'customer_ledger',(int)$row->customer_ledger_id)??$row->series.' source #'.$row->customer_ledger_id,
                     'date'=>$row->payment_date,'amount'=>bcadd((string)$row->amount,'0',2),'status'=>$status,
-                    'release_reason'=>$release?->reason,'released_at'=>$release?->created_at];
+                    'release_reason'=>$release?->reason,'released_at'=>$release?->created_at,'release_action'=>$release?->action];
             }
             $ledger=DB::table('ledgers')->where('project_head_subheads_id',$account)->where('is_active',1)
                 ->selectRaw('COALESCE(SUM(amount_out),0) as credit, COALESCE(SUM(amount_in),0) as debit')->first();
