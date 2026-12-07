@@ -115,6 +115,7 @@ final class CommissionDraftWorkflow
                     throw new \DomainException('CV_APPROVAL_SUBMISSION_FAILED');
                 }
             }
+            app(\App\Services\Booking\DealerCrmActivity::class)->commission($projectId,(int)$id,'created',$actorId);
             return (int) $id;
         }, 3);
     }
@@ -341,6 +342,7 @@ final class CommissionDraftWorkflow
             app(CommissionLedgerSynchronizer::class)->activateApproved(
                 $projectId,$sourceId,$actorId
             );
+            if($source->status==='draft')app(\App\Services\Booking\DealerCrmActivity::class)->commission($projectId,$sourceId,'approved',(int)$actorId);
             return $batch;
         }, 3);
     }
