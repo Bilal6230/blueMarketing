@@ -201,7 +201,7 @@
       background:#eaf2ff!important;color:#175bd6!important
     }
     .stock-create-modal .ts-wrapper .ts-control input{color:#26364d!important}
-    .modal.stock-create-modal,.modal#editModal,.modal#stockDocumentEditModal{isolation:isolate}
+    .modal.stock-create-modal,.modal#editModal,.modal#stockDocumentEditModal{isolation:auto}
 
     /* Stock Tom Select menus are body-level overlays anchored to the input rect. */
     body>.ts-dropdown.stock-modal-dropdown{
@@ -600,6 +600,19 @@
 .blue-stock-directory .bm-account-footer{justify-content:space-between;padding:8px}
 .blue-stock-directory th,.blue-stock-directory td{border:1.5px solid #c0cbd8}
 .blue-stock-directory tbody tr:nth-child(even){background:#eaf0f6}
+
+.stock-module-wrapper .bm-account-col{float:right;min-width:22px;height:22px;padding:0 3px;border:1px solid transparent;background:transparent;color:#586a82;border-radius:4px}
+.stock-module-wrapper .bm-account-col:hover{border-color:#2b6cff;background:#eef5ff}
+.stock-module-wrapper .bm-account-footer{flex-shrink:0;border-top:1px solid #dce6f2;padding:8px}
+.stock-module-wrapper .bm-account-footer select{width:64px;height:28px;border:1px solid #c1d3ea;border-radius:4px}
+.stock-module-wrapper .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 9px;font-size:12px}
+.stock-module-wrapper .dv-page-btn.active{background:#2563eb;color:#fff}
+.stock-module-wrapper .dv-page-btn:disabled{opacity:.45}
+.stock-create-modal .form-control.is-invalid,.stock-create-modal .form-select.is-invalid,.stock-create-modal .ts-wrapper.is-invalid .ts-control,#editModal .is-invalid,#editModal .ts-wrapper.is-invalid .ts-control{border:1px solid #dc3545!important}
+.stock-compact-line .stock-line-field:has(.is-invalid){border:1px solid #dc3545!important}
+.stock-compact-line .stock-line-field .blue-field-error{display:none}
+.stock-compact-line .blue-field-error{font-size:11px;white-space:normal}
+.modal .ts-dropdown.stock-modal-dropdown{position:fixed!important;z-index:2100!important}
 </style>
   <div class="content-wrapper stock-module-wrapper"><div class="pv-shell">
     <!-- Sidebar (visual only) -->
@@ -1052,26 +1065,26 @@
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Date</label>
-                        <input type="date" class="form-control" id="entryDate" required />
+                        <input type="date" class="form-control" id="entryDate" name="date" required />
                       </div>
 
                       <div class="col-md-6">
                         <label class="form-label pv-small">Vehicle No</label>
-                        <input type="text" class="form-control" id="entryVehicle" placeholder="e.g., LEE-123" />
+                        <input type="text" class="form-control" id="entryVehicle" name="vehicle" placeholder="e.g., LEE-123" />
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Driver</label>
-                        <input type="text" class="form-control" id="entryDriver" placeholder="e.g., Ali" />
+                        <input type="text" class="form-control" id="entryDriver" name="driver" placeholder="e.g., Ali" />
                       </div>
 
                       <div class="col-12">
                         <label class="form-label pv-small" id="entryPartyLabel">Shop / Party</label>
-                        <select class="form-select" id="entryParty" required><option value="">Select a Shop/Party or Site/Customer</option></select>
+                        <select class="form-select" id="entryParty" name="party_id" required><option value="">Select a Shop/Party or Site/Customer</option></select>
                       </div>
 
                       <div class="col-12">
                         <label class="form-label pv-small" id="entryReasonLabel">Purchase Reason Details</label>
-                        <textarea class="form-control" id="entryReason" rows="2"
+                        <textarea class="form-control" id="entryReason" name="reason" rows="2"
                           placeholder="Write details..."></textarea>
                       </div>
                     </div>
@@ -1107,24 +1120,24 @@
                     <div class="row g-2">
                       <div class="col-md-6">
                         <label class="form-label pv-small">Selection</label>
-                        <select class="form-select" id="billType" required>
+                        <select class="form-select" id="billType" name="type" required>
                           <option value="purchase">Purchase Bill</option>
                           <option value="sale">Sale Bill</option>
                         </select>
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Date</label>
-                        <input type="date" class="form-control" id="billDate" required />
+                        <input type="date" class="form-control" id="billDate" name="date" required />
                       </div>
 
                       <div class="col-12">
                         <label class="form-label pv-small" id="billPartyLabel">Supplier / Site Name</label>
-                        <select class="form-select" id="billParty" required><option value="">Select a Supplier or Site</option></select>
+                        <select class="form-select" id="billParty" name="party_id" required><option value="">Select a Supplier or Site</option></select>
                       </div>
 
                       <div class="col-md-6">
                         <label class="form-label pv-small" for="billEntryNo">Entry No (optional)</label>
-                        <input class="form-control" id="billEntryNo" placeholder="Existing Stock Entry slip no., e.g. IN-001" />
+                        <input class="form-control" id="billEntryNo" name="entry_no" placeholder="Existing Stock Entry slip no., e.g. IN-001" />
                         <small class="text-muted">Enter the Slip No. of an existing Stock Entry from the Entries tab to link this bill. Leave blank for an independent Purchase/Sale Bill. Linked entries cannot be independently edited or deleted.</small>
                       </div>
                       <div class="col-md-6">
@@ -1133,7 +1146,7 @@
                       </div>
                       <div class="col-12">
                         <label class="form-label pv-small" for="billNarration">Description / Narration</label>
-                        <textarea class="form-control" id="billNarration" rows="2" maxlength="1000" placeholder="Write bill details..."></textarea>
+                        <textarea class="form-control" id="billNarration" name="narration" rows="2" maxlength="1000" placeholder="Write bill details..."></textarea>
                       </div>
                     </div>
 
@@ -1344,12 +1357,12 @@
 @section('js')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
   <!-- Searchable dropdowns shared across Stock create/edit modals. -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+
+
   <!-- SweetAlert2 -->
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
   <!-- Bootstrap JS -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
 
 
   <script>
@@ -1673,6 +1686,7 @@
   =========================== */
     function fillPartySelect(sel, withAll = false) {
       const placeholder = withAll ? "All" : (sel.id === "billParty" ? "Select a Supplier or Site" : "Select a Shop/Party or Site/Customer");
+      const previous=sel.value;
       $(sel).html(`<option value="">${placeholder}</option>`);
       if (withAll)
         sel.options[0].textContent = "All";
@@ -1680,12 +1694,14 @@
         $(sel).append(
           `<option value="${p.id}">${p.name} • ${p.type}</option>`
         );
-      });
+      }); 
+      if(previous&&$(sel).find('option').filter(function(){return this.value===previous;}).length)sel.value=previous;
+      if(sel.tomselect)sel.tomselect.sync();
     }
     function fillItemSelect(sel, withAll = false) {
+      const previous=sel.value;
       $(sel).html("");
-      if (withAll)
-        $(sel).append( `<option value="">All</option>`);
+      $(sel).append(`<option value="">${withAll?'All':'Select item'}</option>`);
       state.items.forEach((i) => {
         $(sel).append(
           `<option value="${i.id}">${i.name} (${i.unit})</option>`
@@ -1701,7 +1717,8 @@
         const current = sel.value;
         fillItemSelect(sel, false);
         if (current) sel.value = current;
-        sel.dispatchEvent(new Event("change"));
+        if(sel.tomselect)sel.tomselect.sync();
+        sel.dispatchEvent(new Event('change',{bubbles:true}));
       });
     }
 
@@ -1748,10 +1765,10 @@
       const html = `
         <div class="pv-line stock-compact-line" data-line="${lineId}">
           <div class="row g-2 align-items-center">
-            <div class="col-md-5"><div class="stock-line-field"><span class="stock-line-caption">Item</span><select class="form-select line-item" aria-label="Item" required></select></div></div>
+            <div class="col-md-5"><div class="stock-line-field"><span class="stock-line-caption">Item</span><select class="form-select line-item" name="lines[${idx-1}][item_id]" aria-label="Item" required></select></div></div>
             <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Unit</span><input class="form-control line-unit" aria-label="Unit" readonly value="—"></div></div>
-            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Qty</span><input class="form-control line-qty" aria-label="Quantity" inputmode="numeric" placeholder="0" required></div></div>
-            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Rate</span><input class="form-control line-rate pv-money" aria-label="Rate" inputmode="numeric" placeholder="0"></div></div>
+            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Qty</span><input class="form-control line-qty" name="lines[${idx-1}][qty]" aria-label="Quantity" inputmode="numeric" placeholder="0" required></div></div>
+            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Rate</span><input class="form-control line-rate pv-money" name="lines[${idx-1}][rate]" aria-label="Rate" inputmode="numeric" placeholder="0"></div></div>
             <div class="col-md-1 d-flex align-items-center justify-content-center"><button type="button" class="stock-line-remove" title="Remove row" aria-label="Remove item row"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
           </div>
           <div class="stock-line-summary"><span class="pv-small pv-muted">Line Amount</span><strong class="line-amount">PKR 0</strong></div>
@@ -1765,7 +1782,7 @@
       fillItemSelect(itemSel, false);
 
       // default first item
-      if (state.items.length) itemSel.value = state.items[0].id;
+      itemSel.value = '';
 
       const unitEl = $(row).find(".line-unit")[0];
       const qtyEl = $(row).find(".line-qty")[0];
@@ -1801,8 +1818,8 @@
         recalc();
       });
       $(row).find("button").on("click", () => {
-        row.remove();
-        recalcEntryTotal();
+        if(itemSel.tomselect)itemSel.tomselect.destroy();row.remove();
+        if(prefix==='bill')recalcBillTotal();else recalcEntryTotal();
       });
 
       // initial sync
@@ -1859,27 +1876,25 @@
     }
 
     $(entryForm).on("submit", async (e) => {
-      e.preventDefault();
-
-      if (!entryParty.value) {
-        Swal.fire({
-          icon: "error",
-          title: state.parties.length ? "Select a party" : "No parties configured",
-          text: state.parties.length ? "Choose a Shop/Party or Site/Customer from the list." : "Open Stock → Parties and add an active party for this project first.",
-        });
-        return;
-      }
-
-      const lines = collectLines(entryLinesWrap);
-      if (!lines.length) {
-        Swal.fire({
-          icon: "error",
-          title: "No items",
-          text: "Add at least one item with Qty > 0.",
-        });
-        return;
-      }
-
+      e.preventDefault();e.stopImmediatePropagation();
+      const $form=$(entryForm),$save=$('#entrySubmitBtn');
+      if($save.prop('disabled'))return;
+      $.blueValidationFeedback.clear($form);
+      const errors={};
+      if(!entryParty.value)errors.party_id=['Select an active party.'];
+      $(entryLinesWrap).find('.pv-line').each(function(i){
+        $(this).find('.line-item').attr('name','lines['+i+'][item_id]');
+        $(this).find('.line-qty').attr('name','lines['+i+'][qty]');
+        $(this).find('.line-rate').attr('name','lines['+i+'][rate]');
+        if(!$(this).find('.line-item').val())errors['lines.'+i+'.item_id']=['Select an item.'];
+        if(pvParseIntAmount($(this).find('.line-qty').val())<=0)errors['lines.'+i+'.qty']=['Enter a quantity greater than zero.'];
+      });
+      if(!$(entryLinesWrap).find('.pv-line').length){$(entryLinesWrap).append(makeLineRow('entry',1));errors['lines.0.item_id']=['Select an item.'];errors['lines.0.qty']=['Enter a quantity greater than zero.'];stockEnhanceDropdowns($form);}
+      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
+      if(!$.blueUiFeedback.validate($form))return;
+      const lines=collectLines(entryLinesWrap);
+      $save.prop('disabled',true);
+      try{if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this entry?',confirmText:'Save'})){$save.prop('disabled',false);return;}}catch(error){$save.prop('disabled',false);return;}
       $('#entrySubmitBtn')[0].disabled = true;
       try {
         const res = await apiPost(endpoints.storeEntry, {
@@ -1899,14 +1914,14 @@
         entryReason.value = "";
         entryVehicle.value = "";
         entryDriver.value = "";
-        $(entryLinesWrap).html("");
+        $(entryLinesWrap).find('select').each(function(){if(this.tomselect)this.tomselect.destroy();});$(entryLinesWrap).empty();
         $(entryLinesWrap).append(makeLineRow("entry", 1));
         recalcEntryTotal();
 
         await loadNextSlip();
         await Promise.all([loadEntries(), loadReport()]);
       } catch (err) {
-        handleApiError(err, "Unable to save entry.");
+        $.blueUiFeedback.failure($(entryForm),{responseJSON:err.data||{},status:err.status},'Unable to save entry.');
       } finally {
         $('#entrySubmitBtn')[0].disabled = false;
       }
@@ -1960,27 +1975,25 @@
       });
 
     $(billForm).on("submit", async (e) => {
-      e.preventDefault();
-
-      if (!billParty.value) {
-        Swal.fire({
-          icon: "error",
-          title: "Missing Party",
-          text: "Please select Supplier / Site Name.",
-        });
-        return;
-      }
-
-      const lines = collectLines(billLinesWrap);
-      if (!lines.length) {
-        Swal.fire({
-          icon: "error",
-          title: "No items",
-          text: "Add at least one bill item with Qty > 0.",
-        });
-        return;
-      }
-
+      e.preventDefault();e.stopImmediatePropagation();
+      const $form=$(billForm),$save=$(billForm).find('button[type=submit]');
+      if($save.prop('disabled'))return;
+      $.blueValidationFeedback.clear($form);
+      const errors={};
+      if(!billParty.value)errors.party_id=['Select an active party.'];
+      $(billLinesWrap).find('.pv-line').each(function(i){
+        $(this).find('.line-item').attr('name','lines['+i+'][item_id]');
+        $(this).find('.line-qty').attr('name','lines['+i+'][qty]');
+        $(this).find('.line-rate').attr('name','lines['+i+'][rate]');
+        if(!$(this).find('.line-item').val())errors['lines.'+i+'.item_id']=['Select an item.'];
+        if(pvParseIntAmount($(this).find('.line-qty').val())<=0)errors['lines.'+i+'.qty']=['Enter a quantity greater than zero.'];
+      });
+      if(!$(billLinesWrap).find('.pv-line').length){$(billLinesWrap).append(makeLineRow('bill',1));errors['lines.0.item_id']=['Select an item.'];errors['lines.0.qty']=['Enter a quantity greater than zero.'];stockEnhanceDropdowns($form);}
+      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
+      if(!$.blueUiFeedback.validate($form))return;
+      const lines=collectLines(billLinesWrap);
+      $save.prop('disabled',true);
+      try{if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this bill?',confirmText:'Save'})){$save.prop('disabled',false);return;}}catch(error){$save.prop('disabled',false);return;}
       $(billForm).find('button[type="submit"]')[0].disabled = true;
       try {
         const res = await apiPost(endpoints.storeBill, {
@@ -2001,14 +2014,14 @@
 
         billEntryNo.value = "";
         $('#billNarration').val('');
-        $(billLinesWrap).html("");
+        $(billLinesWrap).find('select').each(function(){if(this.tomselect)this.tomselect.destroy();});$(billLinesWrap).empty();
         $(billLinesWrap).append(makeBillLineRow(1));
         recalcBillTotal();
 
         await loadNextBill();
         await Promise.all([loadBills(), loadReport()]);
       } catch (err) {
-        handleApiError(err, "Unable to save bill.");
+        $.blueUiFeedback.failure($(billForm),{responseJSON:err.data||{},status:err.status},'Unable to save bill.');
       } finally {
         $(billForm).find('button[type="submit"]')[0].disabled = false;
       }
@@ -2893,9 +2906,9 @@
           }
           new window.TomSelect(el,{
             create:false,allowEmptyOption:!!$el.find('option[value=""]').length,
-            dropdownParent:'body',maxOptions:250,searchField:['text'],
+            dropdownParent:$el.closest('.modal')[0]||'body',maxOptions:250,searchField:['text'],
             onDropdownOpen:function(){
-              stockPositionTomDropdown(this);
+              const instance=this;requestAnimationFrame(function(){if(instance.isOpen)stockPositionTomDropdown(instance);});
             },
             onDropdownClose:function(){
               this.dropdown.classList.remove('stock-modal-dropdown');
@@ -2918,6 +2931,7 @@
       setTimeout(function(){stockEnhanceDropdowns($modal);},0);
     });
     function stockModal(selector, action){
+      if($.fn.modal){$(selector).modal(action==='hide'?'hide':'show');return;}
       var $modal=$(selector);
       if(!$modal.length)return;
       if(window.bootstrap && window.bootstrap.Modal){
