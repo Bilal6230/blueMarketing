@@ -157,7 +157,6 @@ $(function(){
   }
   function visibleRows(){
     return areas.filter(function(s){
-      if(statusSelection && columnValue(s,'is_active')!==statusSelection)return false;
       if(!Object.keys(columnSearch).every(function(k){return $.financeVoucherComponents.matchesFilter(columnValue(s,k),columnSearch[k]);}))return false;
       return Object.keys(dateRanges).every(function(k){
         var range=dateRanges[k],date=value(s[k]).slice(0,10);
