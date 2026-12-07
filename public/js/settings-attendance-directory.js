@@ -22,7 +22,7 @@ $(function(){
     function value(row,col){return $.trim($(row).children('td').eq(col).text()).replace(/\\s+/g,' ');}
     function matches(){
       return stateRows.filter(function(row){return Object.keys(filters).every(function(key){
-        return value(row,Number(key)).toLowerCase().includes(filters[key].toLowerCase());
+        return $.financeVoucherComponents.matchesFilter(value(row,Number(key)),filters[key]);
       });}).sort(function(a,b){
         if(sortColumn<0)return 0;
         var x=value(a,sortColumn),y=value(b,sortColumn),nx=Number(x),ny=Number(y);
@@ -38,6 +38,7 @@ $(function(){
       var result=matches(), total=result.length;
       page=Math.max(1,Math.min(page,Math.max(1,Math.ceil(total/size))));
       var start=(page-1)*size, selected=result.slice(start,start+size);
+      result.forEach(row=>$body.append(row));
       stateRows.forEach(function(row){$(row).toggle(selected.indexOf(row)!==-1);});
       if(!total){
         var $empty=$body.children('.as-no-results').first();
@@ -47,6 +48,7 @@ $(function(){
       }
       if($.blueActionMenu)$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
       if(exports)exports.refresh();
+      stateRows.forEach(row=>$(row).toggle(selected.includes(row)));
       $summary.text('Showing '+(total?start+1:0)+'–'+Math.min(total,start+size)+' of '+total+' records');
       if($.blueVoucherPagination)$.blueVoucherPagination.render({
         container:$pages,summary:$summary,total:total,length:size,start:start,buttonClass:'dv-page-btn',
@@ -79,10 +81,12 @@ $(function(){
       if(!widget)return;
       var label=$.trim($button.closest('th').text());
       widget.setTitle(label);
-      widget.search(filters[n]||'',function(q){
-        if(q)filters[n]=q;else delete filters[n];
-        page=1;refresh();
-      },'Search '+label+'...');
+      var kind=$.financeVoucherComponents.filterKind(label,$button.closest('th').attr('data-filter'));
+      if(kind==='choices'){
+        var values=$.financeVoucherComponents.choiceValues(stateRows,row=>value(row,n)),selected=Array.isArray(filters[n])?filters[n]:values;
+        values=$.financeVoucherComponents.choiceValues(values.concat(selected),v=>v);
+        widget.choices(values,selected,function(next){if(next.length===values.length)delete filters[n];else filters[n]=next;page=1;refresh();});
+      }else widget.search(filters[n]||'',function(q){if(q)filters[n]=q;else delete filters[n];page=1;refresh();},'Search '+label+'...');
       widget.position($button);widget.$control.find('input').first().trigger('focus');
     });
     if(widget){
@@ -117,6 +121,7 @@ $(function(){
     }
     function update(){enhanceActions();refresh();}
     $(document).on('attendance:tables-updated',update);
+    exports=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:title,strictReport:true,getRows:function(){return matches().map(row=>$(row).children('td').map(function(){return $.trim($(this).text());}).get());}});
     update();
   }
   setup('#as-device-table','Attendance Devices');
