@@ -128,8 +128,25 @@ final class DealerController extends Controller
                 ->where('i.record_id',(string)$record->id)->whereIn('a.route_name',['dealers.store','dealers.update','dealers.status'])
                 ->orderByDesc('a.id')->limit(50)->get(['a.created_at','a.route_name','a.actor_id','u.name as actor','i.operation','i.before_values','i.after_values']);
         }
+        $filters=$request->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d','payment_status'=>'nullable|in:posted,pending,held,rejected,released']);
+        if(!empty($filters['from'])&&!empty($filters['to'])&&$filters['from']>$filters['to'])
+            throw ValidationException::withMessages(['to'=>'End date must be on or after start date.']);
+        $commission=app(\App\Services\Finance\DealerCommissionLedger::class)->report($project,$dealer);
+        $matchesDate=fn($row)=>(empty($filters['from'])||($row['date']&&substr($row['date'],0,10)>=$filters['from']))
+            &&(empty($filters['to'])||($row['date']&&substr($row['date'],0,10)<=$filters['to']));
+        $creditRows=collect($commission['credits'])->filter($matchesDate)->values();
+        $paymentRows=collect($commission['payments'])->filter($matchesDate)
+            ->filter(fn($row)=>empty($filters['payment_status'])||$row['status']===$filters['payment_status'])->values();
+        $paginate=function($rows,$name)use($request){
+            $page=max(1,(int)$request->query($name,1));
+            return (new \Illuminate\Pagination\LengthAwarePaginator($rows->forPage($page,25)->values(),
+                $rows->count(),25,$page,['path'=>$request->url(),'pageName'=>$name]))->withQueryString();
+        };
+        $creditRows=$paginate($creditRows,'credit_page');
+        $paymentRows=$paginate($paymentRows,'payment_page');
+        $entries->withQueryString();
         $view=$request->ajax()?'admin.dealers.history-content':'admin.dealers.history';
-        return view($view,compact('record','entries','totals','legacyBookings','audit'));
+        return view($view,compact('record','entries','totals','legacyBookings','audit','commission','filters','creditRows','paymentRows'));
     }
     public function document(int $dealer,string $field){
         abort_unless(in_array($field,['visiting_card','photograph','agreement'],true),404);
