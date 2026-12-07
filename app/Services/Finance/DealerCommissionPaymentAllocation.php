@@ -211,11 +211,13 @@ final class DealerCommissionPaymentAllocation
             ||DB::table('ledgers')->where('customer_ledger_id',$source)->where('is_active',0)->count()!==2
             ||DB::table('ledgers')->where('customer_ledger_id',$source)->count()!==2)
             throw new \DomainException('Commission release requires inactive source and both ledger legs.');
-        return DB::table(self::RELEASES)->insertGetId([
+        $releaseId=DB::table(self::RELEASES)->insertGetId([
             'project_id'=>$project,'customer_ledger_id'=>$source,'series'=>$evidence['series'],
             'amount'=>$evidence['amount_out'],'action'=>$action,'reason'=>$reason,'released_by'=>$actor,
             'bank_release_id'=>$bankRelease,'created_at'=>now(),'updated_at'=>now(),
         ]);
+        app(\App\Services\Booking\DealerCrmActivity::class)->payment($project,$source,$action,$actor);
+        return $releaseId;
     }
 
     public function options(int $project,int $dealer):array
