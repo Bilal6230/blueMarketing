@@ -568,12 +568,12 @@ $(function(){
                 $('#as-report-create-staff').prop('disabled',false);
             }).always(function(){reportBusyState(false);});
         }
-        if(window.Swal){
-            Swal.fire({icon:'warning',title:'Create '+ids.length+' Staff Employee(s)?',
+        {
+            $.blueUiFeedback.confirm({title:'Create '+ids.length+' Staff Employee(s)?',
                 text:'Only the selected machine names/IDs will create new standalone Staff Master records and device mappings. ERP logins will not be created. Existing employees will not be merged. Review names before proceeding.',
-                showCancelButton:true,confirmButtonText:'Create Staff',cancelButtonText:'Cancel'
-            }).then(function(answer){if(answer.isConfirmed)submitSelected();});
-        }else if(window.confirm('Create '+ids.length+' selected machine employees as standalone Staff Master records, without ERP login?'))submitSelected();
+                confirmText:'Create Staff'
+            }).then(function(ok){if(ok&&!reportBusy&&deviceId===reportSelectedDevice)submitSelected();});
+        }
     });
     $workspace.on('click','#as-test-device',function(){
         if(!selectedId||reportBusy)return;
@@ -643,15 +643,7 @@ $(function(){
     });
     @endif
     function notify(message,error){$.blueUiFeedback.notify(error?'error':'success',message);}
-    function errorMessage(xhr){
-        var json=xhr.responseJSON||{},message=json.message||'Unable to save. Please retry.';
-        if(json.errors)$.each(json.errors,function(field,issues){
-            var $target=$modal.find('[data-field="'+field+'"]').add($mapForm.find('[data-field="'+field+'"]'));
-            $target.text(issues[0]||'Invalid value');
-            if(issues.length)message=issues[0];
-        });
-        return message;
-    }
+    function errorMessage(xhr){return $.financeVoucherFeedback.error(xhr,'Unable to complete attendance action.');}
     function setBusy(value){
         busy=value;
         $workspace.toggleClass('as-busy',value);
@@ -733,6 +725,7 @@ $(function(){
         $('#as-cloud-push').prop('disabled',false);
         $('#as-cloud-push-modal').modal('hide');
         $('#as-cloud-push-samples,#as-cloud-push-credentials').addClass('d-none');
+        var stop=$.blueTableSkeleton.begin($('#as-mapping-rows'),{directory:true,rows:5});
         return $.ajax({url:deviceUrl(id),method:'GET',headers:{Accept:'application/json'},dataType:'json'})
             .done(function(data){
                 if(token!==selectionRequest)return;
@@ -744,7 +737,7 @@ $(function(){
             }).fail(function(xhr){
                 if(token!==selectionRequest)return;
                 $mapSelect.val(selectedId);notify(errorMessage(xhr),true);
-            });
+            }).always(stop);
     }
     function fillDevice(device){
         $.blueValidationFeedback.clear($deviceForm);
@@ -828,7 +821,8 @@ $(function(){
               }).fail(function(xhr){notify(errorMessage(xhr),true);})
               .always(function(){setBusy(false);});
         }
-        $.blueUiFeedback.confirm({title:'Delete Attendance Device?',text:'Deletion is blocked if employee mappings exist.',confirmText:'Delete'}).then(function(ok){if(ok)remove();});
+        if(busy)return;setBusy(true);
+        $.blueUiFeedback.confirm({title:'Delete Attendance Device?',text:'Deletion is blocked if employee mappings exist.',confirmText:'Delete'}).then(function(ok){if(ok)remove();else setBusy(false);},function(){setBusy(false);});
     });
     function cloudEndpoint(kind){
         return $workspace.attr('data-push-'+kind+'-url').replace('987654321',encodeURIComponent(selectedId));
@@ -871,7 +865,11 @@ $(function(){
     });
     $('#as-cloud-push-generate').on('click',function(){
         if(!selectedId)return;
-        if(!window.confirm('Generate a new secret URL? Any previous HTTP Listening URL for this device will stop working.'))return;
+        var actionDevice=String(selectedId),$action=$(this);
+        if($action.data('confirmBusy'))return;
+        $action.data('confirmBusy',true);
+        $.blueUiFeedback.confirm({title:'Rotate secret URL?',text:'The previous HTTP Listening URL will stop working.',confirmText:'Generate'}).then(function(ok){
+        if(!ok||actionDevice!==String(selectedId))return;
         $('#as-cloud-push-status').text('Generating...');
         $.ajax({url:cloudEndpoint('register'),type:'POST',data:{_token:$deviceForm.find('[name=_token]').val()},dataType:'json',
             headers:{Accept:'application/json'}})
@@ -889,6 +887,7 @@ $(function(){
                 $('#as-cloud-connection').removeClass('badge-secondary badge-success').addClass('badge-info').text('Registered');
                 $('#as-cloud-push-status').text('URL generated');
             }).fail(function(xhr){$('#as-cloud-push-status').text(errorMessage(xhr));});
+        }).finally(function(){$action.removeData('confirmBusy');});
     });
     $('#as-cloud-push-check').on('click',function(){
         if(!selectedId)return;
@@ -928,6 +927,7 @@ $(function(){
         if(!selectedId)return;
         $('#as-cloud-preview').prop('disabled',true);
         $('#as-cloud-attendance-status').text('Loading...');
+        var stop=$.blueTableSkeleton.begin($('#as-cloud-attendance-rows'),{directory:true,rows:5});
         return $.getJSON(cloudAttendanceUrl('preview')).done(function(data){
             var p=data.preview||{}, $rows=$('#as-cloud-attendance-rows').empty();
             $('#as-cloud-attendance-preview').removeClass('d-none');
@@ -956,7 +956,7 @@ $(function(){
             $('#as-cloud-attendance-status').text('');
         }).fail(function(xhr){
             $('#as-cloud-attendance-status').text(errorMessage(xhr));
-        }).always(function(){$('#as-cloud-preview').prop('disabled',false);});
+        }).always(function(){stop();$('#as-cloud-preview').prop('disabled',false);});
     }
     $('#as-cloud-preview').on('click',refreshCloudAttendance);
 
@@ -1014,6 +1014,7 @@ $(function(){
         if(!selectedId)return;
         $('#as-cloud-users-load').prop('disabled',true);
         $('#as-cloud-users-status').text('Loading...');
+        var stop=$.blueTableSkeleton.begin($('#as-cloud-users-rows'),{directory:true,rows:5});
         return $.getJSON(cloudAttendanceUrl('users')).done(function(data){
             var $body=$('#as-cloud-users-rows').empty(), users=data.users||[];
             if(cloudRoster){
@@ -1056,7 +1057,7 @@ $(function(){
             $('#as-cloud-users-all').prop('checked',false);
             cloudUpdateSelected();
         }).fail(function(xhr){$('#as-cloud-users-status').text(errorMessage(xhr));})
-          .always(function(){$('#as-cloud-users-load').prop('disabled',false);});
+          .always(function(){stop();$('#as-cloud-users-load').prop('disabled',false);});
     }
     $('#as-cloud-users-load').on('click',loadCloudStaff);
     $('#as-cloud-users-rows').on('change','.as-cloud-user-pick',cloudUpdateSelected);
@@ -1073,7 +1074,11 @@ $(function(){
             $('#as-cloud-users-status').text('Enter each selected employee name first.');
             return;
         }
-        if(!window.confirm('Create '+entries.length+' Staff employees and map machine IDs? Existing staff names will be skipped.'))return;
+        var actionDevice=String(selectedId),$action=$(this);
+        if($action.data('confirmBusy'))return;
+        $action.data('confirmBusy',true);
+        $.blueUiFeedback.confirm({title:'Create '+entries.length+' Staff employees?',text:'Map selected machine IDs; existing staff names will be skipped.',confirmText:'Create'}).then(function(ok){
+        if(!ok||actionDevice!==String(selectedId))return;
         $('#as-cloud-users-create').prop('disabled',true);
         $('#as-cloud-users-status').text('Creating...');
         $.ajax({url:cloudAttendanceUrl('create-staff'),type:'POST',
@@ -1095,6 +1100,7 @@ $(function(){
              $('#as-cloud-users-status').text(errorMessage(xhr));
              notify(errorMessage(xhr),true);
           }).always(function(){cloudUpdateSelected();});
+        }).finally(function(){$action.removeData('confirmBusy');});
     });
 
     function openCloudMapping(machineId){
@@ -1110,7 +1116,12 @@ $(function(){
         openCloudMapping($(this).attr('data-machine-id'));
     });
     $('#as-cloud-import-history').on('click',function(){
-        if(!selectedId||!window.confirm('Import recognized mapped cloud events into employee attendance? Existing manual attendance will be preserved.'))return;
+        if(!selectedId)return;
+        var actionDevice=String(selectedId),$action=$(this);
+        if($action.data('confirmBusy'))return;
+        $action.data('confirmBusy',true);
+        $.blueUiFeedback.confirm({title:'Import attendance history?',text:'Existing manual attendance will be preserved.',confirmText:'Import'}).then(function(ok){
+        if(!ok||actionDevice!==String(selectedId))return;
         var $button=$(this).prop('disabled',true);
         var cursor=0, batch=0, totals={scanned:0,imported:0,created_punches:0,updated_punches:0,manual_skipped:0};
         var importDevice=String(selectedId);
@@ -1148,20 +1159,23 @@ $(function(){
             });
         }
         nextBatch();
+        }).finally(function(){$action.removeData('confirmBusy');});
     });
     $('#as-cloud-auto-import').on('change',function(){
         if(!selectedId)return;
         var $input=$(this),enabled=$input.is(':checked');
-        if(enabled&&!window.confirm('Enable automatic attendance for future verified and mapped Hikvision events?')){
-            $input.prop('checked',false);return;
-        }
-        $input.prop('disabled',true);
+        var actionDevice=String(selectedId);
+        $input.prop('checked',!enabled).prop('disabled',true);
+        $.blueUiFeedback.confirm({title:enabled?'Enable automatic attendance?':'Disable automatic attendance?',text:'Only future verified and mapped events are affected.',confirmText:'Apply'}).then(function(ok){
+        if(!ok||actionDevice!==String(selectedId)){$input.prop('disabled',false);return;}
+        $input.prop('checked',enabled);
         $.ajax({url:cloudAttendanceUrl('auto-import'),type:'POST',
             data:{_token:$deviceForm.find('[name=_token]').val(),enabled:enabled?1:0},
             headers:{Accept:'application/json'},dataType:'json'})
           .done(function(data){$('#as-cloud-attendance-status').text(data.message||'Cloud import updated.');notify(data.message||'Cloud import updated.',false);})
           .fail(function(xhr){$input.prop('checked',!enabled);$('#as-cloud-attendance-status').text(errorMessage(xhr));notify(errorMessage(xhr),true);})
           .always(function(){$input.prop('disabled',false);});
+        },function(){$input.prop('disabled',false);});
     });
     $mapSelect.on('change',function(){chooseDevice($(this).val());});
     $deviceForm.on('submit',function(e){
@@ -1214,11 +1228,9 @@ $(function(){
                 }).fail(function(xhr){notify(errorMessage(xhr),true);})
                 .always(function(){setBusy(false);});
         }
-        if(window.Swal)Swal.fire({icon:'warning',title:'Remove Employee Mapping?',
-            text:'This only removes the employee ID link; it does not delete attendance records.',
-            showCancelButton:true,confirmButtonText:'Yes, Remove',confirmButtonColor:'#d33'})
-            .then(function(result){if(result.isConfirmed)remove();});
-        else if(window.confirm('Remove employee mapping?'))remove();
+        if(busy)return;
+        setBusy(true);
+        $.blueUiFeedback.confirm({title:'Remove Employee Mapping?',text:'This only removes the employee ID link; it does not delete attendance records.',confirmText:'Remove'}).then(function(ok){if(ok)remove();else setBusy(false);},function(){setBusy(false);});
     });
     $('#as-new-mapping').on('click',function(){
         if(!selectedId||busy)return;
