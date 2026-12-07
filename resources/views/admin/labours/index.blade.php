@@ -725,7 +725,15 @@
                 flex-wrap: nowrap;
             }
         }
-    </style>
+    .blue-labour-directory{display:flex;flex-direction:column;min-height:0;max-height:calc(100vh - 180px)}
+.blue-labour-directory .table-scroll{overflow:auto;min-height:0;flex:1}
+.blue-labour-directory th,.blue-labour-directory td{border:1.5px solid #c0cbd8;font-size:14px}
+.blue-labour-directory th{position:sticky;top:0;z-index:2;font-size:13px}
+.blue-labour-directory tbody tr:nth-child(even){background:#eaf0f6}
+.blue-labour-directory .bm-account-footer,.blue-labour-directory .bm-account-footer-left,.blue-labour-directory .bm-account-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.blue-labour-directory .bm-account-footer{justify-content:space-between;padding:8px}
+#addLabour input.is-invalid,#sites input.is-invalid,#editLabourModal input.is-invalid,#editSiteModal input.is-invalid{border-color:#dc3545!important}
+</style>
 
     <div class="content-wrapper labour-content-wrapper">
         <section class="content pt-2 labour-page">
@@ -804,7 +812,7 @@
                     </div>
                     <div class="bd table-scroll">
                         <!-- Dummy labour rows moved to HTML. Javascript will parse these rows on boot. -->
-                        <table id="labourTable table">
+                        <table id="labourTable">
                             <thead>
                                 <tr>
                                     <th>Name</th>
@@ -885,14 +893,14 @@
                             total</span>
                     </div>
                     <div class="bd table-scroll">
-                        <table id="siteTable table">
+                        <table id="siteTable">
                             <thead>
                                 <tr>
                                     <th>Site Code</th>
                                     <th>Site</th>
                                     <th>Address</th>
                                     <th>Status</th>
-                                    <th>Edit</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="siteTableBody">
@@ -1434,6 +1442,7 @@
 @endsection
 
 @section('js')
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=1"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
 <script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
@@ -2064,154 +2073,35 @@
             // ============================
             // ADD LABOUR
             // ============================
-            $('#addLabourForm').on('submit', function(e) {
-                e.preventDefault();
-                let hasError = false;
-
-                // Clear previous errors
-                $('#addLabourForm .error').text('');
-
-                // Check required fields
-                $('#addLabourForm [name]').each(function() {
-                    let field = $(this);
-                    let value = field.val()?.trim();
-
-                    if (field.prop('required') && value === '') {
-                        field.siblings('.error').removeClass('d-none').text(
-                            'This field is required');
-                        hasError = true;
-                    }
-                });
-
-                if (hasError) return; // stop submit if validation fails
-
-                // --- Confirm Before Submit ---
-                Swal.fire({
-                    title: "Are you sure?",
-                    text: "Do you want to save this Labour?",
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonText: "Yes, save it!",
-                    cancelButtonText: "Cancel",
-                    reverseButtons: true
-                }).then((result) => {
-                    if (result.isConfirmed) {
-
-                        let formData = $('#addLabourForm').serialize();
-
-                        $.ajax({
-                            url: "{{ route('labours.store') }}",
-                            type: "POST",
-                            data: formData,
-
-                            success: function(res) {
-                                if (res.success) {
-                                    $('#labourTableBody').html('');
-                                    $('#labourTableBody').append(res.view);
-                                    $('#addLabourForm')[0].reset();
-
-                                    // --- Success Alert ---
-                                    Swal.fire({
-                                        title: "Saved!",
-                                        text: "Labour added successfully.",
-                                        icon: "success",
-                                        timer: 1500,
-                                        showConfirmButton: false
-                                    });
-                                }
-                            },
-
-                            error: function(err) {
-                                Swal.fire({
-                                    title: "Error",
-                                    text: err.responseJSON?.errors
-                                        ?Object.values(err.responseJSON.errors).flat().join(' ')
-                                        :(err.responseJSON?.message||'Unable to save labour.'),
-                                    icon: "error"
-                                });
-                                console.log(err.responseText);
-                            }
-                        });
-
-                    }
-                });
+            const definitionDirectories={};
+            ['labour','site'].forEach(function(kind){
+                const $body=$('#'+kind+'TableBody'),$card=$body.closest('.card');
+                $card.addClass('blue-labour-directory');
+                definitionDirectories[kind]=$.blueMultiDirectory.mount($card,kind==='site'?'Sites':'Labours');
+                $.blueActionMenu.enhance($body.find('td:last-child'));
             });
-            $('#editLabourForm').on('submit', function(e) {
-                e.preventDefault();
-                let hasError = false;
-
-                // Clear all previous errors
-                $('#editLabourForm .error').text('');
-
-                // Validate required fields
-                $('#editLabourForm [name]').each(function() {
-                    let field = $(this);
-                    let value = field.val()?.trim();
-
-                    if (field.prop('required') && value === '') {
-                        field.siblings('.error').removeClass('d-none').text(
-                            'This field is required');
-                        hasError = true;
-                    }
-                });
-
-                if (hasError) return; // stop if validation fails
-
-
-                // Ask for confirmation
-                Swal.fire({
-                    title: "Are you sure?",
-                    text: "Do you want to update this Labour?",
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonText: "Yes, update!",
-                    cancelButtonText: "Cancel",
-                    reverseButtons: true
-                }).then((result) => {
-
-                    if (result.isConfirmed) {
-
-                        let formData = $('#editLabourForm').serialize();
-                        let actionUrl = $('#editLabourForm').attr(
-                            'action'); // dynamic URL already set
-
-                        $.ajax({
-                            url: actionUrl,
-                            type: "POST", // Laravel PUT works with POST + _method
-                            data: formData,
-
-                            success: function(res) {
-                                if (res.success) {
-
-                                    // Reload table
-                                    $('#labourTableBody').html('');
-                                    $('#labourTableBody').append(res.view);
-
-                                    // Close modal
-                                    $('#editLabourModal').modal('hide');
-
-                                    // Success alert
-                                    Swal.fire({
-                                        title: "Updated!",
-                                        text: "Labour updated successfully.",
-                                        icon: "success",
-                                        timer: 1500,
-                                        showConfirmButton: false
-                                    });
-                                }
-                            },
-
-                            error: function(err) {
-                                Swal.fire({
-                                    title: "Error",
-                                    text: "Error updating labour.",
-                                    icon: "error"
-                                });
-                                console.log(err.responseText);
-                            }
-                        });
-                    }
-                });
+            function saveDefinition($form,kind,editing){
+                if($form.data('definitionBusy')||!$.blueUiFeedback.validate($form))return;
+                const $button=$form.find('button[type=submit],button:not([type])').last();
+                $form.data('definitionBusy',true);$button.prop('disabled',true);
+                function finish(){$form.removeData('definitionBusy');$button.prop('disabled',false);}
+                $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this '+kind+'?',confirmText:'Save'}).then(function(ok){
+                    if(!ok){finish();return;}
+                    const $body=$('#'+kind+'TableBody'),stop=$.blueTableSkeleton.begin($body,{directory:true});
+                    $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+                    .done(function(res){
+                        if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to save.');return;}
+                        const $fresh=$('<table>').append($('<tbody>').html(res.view));
+                        $.blueActionMenu.enhance($fresh.find('td:last-child'));
+                        definitionDirectories[kind].replace($fresh);
+                        $('#'+(kind==='site'?'siteCount':'labCount')).text($fresh.find('tbody tr').length||$body.find('tr').length);
+                        if(editing)$form.closest('.modal').modal('hide');else $form[0].reset();
+                        $.blueUiFeedback.notify('success',res.message||'Saved successfully.');
+                    }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to save '+kind+'.');}).always(function(){stop();finish();});
+                },finish);
+            }
+            $('#addLabourForm,#editLabourForm').attr({'novalidate':'novalidate','data-ajax':'off'}).on('submit',function(e){
+                e.preventDefault();e.stopImmediatePropagation();saveDefinition($(this),'labour',this.id==='editLabourForm');
             });
             $('#editLabourRateForm').on('submit', function(e) {
                 e.preventDefault();
@@ -2288,91 +2178,12 @@
             });
 
 
-            $(document).on('click', '#btnAddSite, #btnUpdateSite', function(e) {
-                e.preventDefault();
-
-                let btn = $(this); // clicked button
-                let form = btn.closest('form'); // get respective form
-                let actionType = btn.attr('id'); // btnAddSite or btnUpdateSite
-
-                let hasError = false;
-
-                // Clear previous errors
-                form.find('.error').text('');
-
-                // Validate required fields
-                form.find('[name]').each(function() {
-                    let field = $(this);
-                    let value = field.val()?.trim();
-
-                    if (field.attr('name') === 'status_reason' && value === '') return;
-
-                    if (value === '') {
-                        field.siblings('.error').removeClass('d-none').text(
-                            'This field is required');
-                        hasError = true;
-                    }
-                });
-
-                if (hasError) return;
-
-                // Confirmation message depends on button
-                let confirmText = actionType === 'btnAddSite' ?
-                    "Do you want to add this site?" :
-                    "Do you want to update this site?";
-
-                Swal.fire({
-                    title: "Are you sure?",
-                    text: confirmText,
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonText: "Yes, continue!",
-                    cancelButtonText: "Cancel",
-                    reverseButtons: true
-                }).then((result) => {
-
-                    if (result.isConfirmed) {
-
-                        let formData = form.serialize();
-
-                        $.ajax({
-                            url: "{{ route('labours.sitestore') }}", // you can change based on button too
-                            type: "POST",
-                            data: formData,
-                            success: function(res) {
-                                if (res.success) {
-
-                                    $('#siteTableBody').html('');
-                                    $('#siteTableBody').append(res.view);
-                                    form[0].reset();
-                                    actionType === 'btnUpdateSite' ?
-                                        $('#editSiteModal').modal('hide') :
-                                        "";
-                                    Swal.fire({
-                                        title: "Success!",
-                                        text: actionType === 'btnAddSite' ?
-                                            "Site added successfully." :
-                                            "Site updated successfully.",
-                                        icon: "success",
-                                        timer: 1500,
-                                        showConfirmButton: false
-                                    });
-                                }
-                            },
-                            error: function(err) {
-                                const message=err.responseJSON?.errors
-                                    ?Object.values(err.responseJSON.errors).flat().join(' ')
-                                    :(err.responseJSON?.message||'Unable to save site. Check Head/Sub Head for the selected project.');
-                                Swal.fire('Site Not Saved',message,'error');
-                            }
-                        });
-                    }
-                });
-
+            $('.addSiteForm').attr({'novalidate':'novalidate','data-ajax':'off'}).each(function(){
+                $(this).find('[name=accounts_id],[name=subaccounts_id],[name=site_name],[name=site_address]').prop('required',true);
+            }).on('submit',function(e){
+                e.preventDefault();e.stopImmediatePropagation();saveDefinition($(this),'site',$(this).closest('#editSiteModal').length>0);
             });
-
-
-
+            $('#editSiteModal,#editLabourModal').on('show.bs.modal',function(){$.blueValidationFeedback.clear($(this).find('form'));});
             // ============================
             // EDIT LABOUR
             // ============================
