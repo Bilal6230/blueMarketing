@@ -69,7 +69,8 @@ function createFilter(options){
    $list.empty();
    var $all=$('<label>',{'class':'fvc-choice'})
      .append($('<input>',{type:'checkbox','class':'fvc-check-all',checked:shown.length>0&&shown.every(v=>draft.has(v))}))
-     .append($('<span>',{text:'(Select All Results)'}));
+     .append($('<span>',{text:'(Select / unselect all results)'}));
+   $all.find('input').prop('indeterminate',shown.some(v=>draft.has(v))&&!shown.every(v=>draft.has(v)));
    $list.append($all);
    shown.forEach(function(value){
     $list.append($('<label>',{'class':'fvc-choice'})
