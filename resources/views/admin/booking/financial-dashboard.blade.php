@@ -7,7 +7,18 @@
 .bd-financial .bd-heading{flex-shrink:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .bd-financial .bd-heading h1{font-size:20px;font-weight:700;margin:0;color:#173a75}
 .bd-financial .bd-panel{margin:0 12px 12px;flex:1 1 0%;min-height:0;display:flex;flex-direction:column;border:1px solid #b9cbe0;border-top:3px solid #2563eb;border-radius:7px;background:#fff;overflow:hidden}
-.bd-financial .bd-body{overflow:auto;min-height:0;flex:1;padding:16px;overscroll-behavior:contain}
+.bd-financial .bd-body{overflow:hidden;min-height:0;flex:1;display:flex;flex-direction:column;padding:12px 16px}
+.bd-tabs{flex-shrink:0;background:#f5f9ff;border-bottom:2px solid #c4d2e3;gap:4px;padding:5px 5px 0;flex-wrap:nowrap;overflow-x:auto}
+.bd-tabs .nav-link{white-space:nowrap;font-size:13px;font-weight:650;color:#344d6c;border:1px solid transparent;border-radius:6px 6px 0 0}
+.bd-tabs .nav-link.active{background:#fff;border-color:#c4d2e3;color:#185fc1;box-shadow:inset 0 -3px #2563eb}
+.bd-tab-content{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.bd-tab-content>.tab-pane.active{display:flex;flex-direction:column;flex:1 1 0%;min-height:0;overflow:auto;overscroll-behavior:contain}
+.bd-tab-content .bd-table-wrap{flex:1 1 0%;min-height:0;overflow:auto}
+.bd-table-wrap th{position:sticky;top:0;z-index:1;background:#e8f0fa}
+.bd-financial #bd-warning{flex-shrink:0;margin-bottom:8px;padding:6px 10px;font-size:13px}
+.bd-financial .bd-metric{min-height:80px;padding:10px}
+.bd-financial .bd-metric label{margin-bottom:4px}
+.bd-financial .bd-overview .row>[class*="col-"]{margin-bottom:10px!important}
 .bd-financial .bd-metric{border:1px solid #bdcde0;border-radius:6px;background:#f5f9ff;padding:12px;min-height:94px}
 .bd-financial .bd-metric strong{display:block;font-size:23px;color:#173a75;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .bd-financial .bd-metric label{font-size:13px;color:#344d6c}
@@ -26,15 +37,22 @@
 <div class="content-wrapper bd-financial">
 <div class="bd-heading"><div><h1>Booking &amp; Dealer Financial Dashboard</h1><small>{{ $project->project }} · Current lifetime position</small></div><button type="button" class="btn btn-primary btn-sm" id="bd-refresh"><i class="fas fa-sync-alt mr-1"></i> Refresh</button></div>
 <div class="bd-panel">
+<ul class="nav nav-tabs bd-tabs" role="tablist" aria-label="Financial dashboard sections">
+@foreach(['overview'=>['Overview','fas fa-chart-pie'],'chart'=>['Sales & Recovery','fas fa-chart-bar'],'monthly'=>['Monthly Breakdown','fas fa-table'],'reconciliation'=>['Reconciliation','fas fa-clipboard-check']] as $key=>[$label,$icon])
+<li class="nav-item"><a id="bd-tab-{{ $key }}" class="nav-link {{ $key==='overview'?'active':'' }}" data-toggle="tab" href="#bd-pane-{{ $key }}" role="tab" aria-controls="bd-pane-{{ $key }}" aria-selected="{{ $key==='overview'?'true':'false' }}"><i class="{{ $icon }} mr-1" aria-hidden="true"></i>{{ $label }}</a></li>
+@endforeach
+</ul>
 <div class="bd-body">
 <div id="bd-warning" role="status" class="alert alert-warning d-none"></div>
-<h5 class="mb-3">Customer &amp; Sales Position</h5>
+<div class="tab-content bd-tab-content">
+<section id="bd-pane-overview" class="tab-pane active bd-overview" role="tabpanel" aria-labelledby="bd-tab-overview">
+<h5 class="mb-2">Customer &amp; Sales Position</h5>
 <div class="row">
 @foreach(['sale'=>'Total Sale Value','recovery'=>'Attributed Recovery','customer_due'=>'Customer Outstanding'] as $key=>$label)
 <div class="col-md-4 mb-3"><div class="bd-metric"><label>{{ $label }}</label><strong data-metric="{{ $key }}"><span class="bd-skeleton d-block"></span></strong><small>PKR</small></div></div>
 @endforeach
 </div>
-<h5 class="mb-3">Dealer Commission Position</h5>
+<h5 class="mb-2">Dealer Commission Position</h5>
 <div class="row">
 @foreach(['agreed'=>'Agreed Commission','approved'=>'Approved Commission','paid'=>'Posted Commission Payments','outstanding'=>'Commission Outstanding','available'=>'Available for Payment'] as $key=>$label)
 <div class="col-sm-6 col-lg-4 mb-3"><div class="bd-metric"><label>{{ $label }}</label><strong data-metric="{{ $key }}"><span class="bd-skeleton d-block"></span></strong><small>PKR</small></div></div>
@@ -42,14 +60,16 @@
 </div>
 <div class="row mb-3"><div class="col-sm-6">Pending payment reservations: <strong data-metric="pending">—</strong></div><div class="col-sm-6">Held allocations: <strong data-metric="held">—</strong></div></div>
 <p class="text-muted small">Sales include current active finalized bookings, including legacy finalized records. Recovery uses existing booking attribution rules. Agreed commission covers active approved bookings; approved CV liabilities include verified unpaid obligations regardless of current booking status. Pending and held payments reserve capacity but do not reduce posted outstanding. This is a current position, not a historical as-of report.</p>
-<section class="border rounded p-3 mb-3" aria-label="Monthly sales and recovery">
+</section>
+<section id="bd-pane-chart" class="tab-pane" role="tabpanel" aria-labelledby="bd-tab-chart">
 <h5>Sales &amp; Recovery — Last 12 Months</h5>
 <p class="small text-muted">Current active finalized bookings grouped by booking date; attributed receipts grouped by receipt date. Current position, not historical sales or cash-flow reconstruction.</p>
 <div class="small mb-2"><span class="text-primary font-weight-bold">■ Sale value</span> <span class="text-success font-weight-bold ml-3">■ Recovery</span></div>
 <div class="bd-chart-scroll"><div id="bd-chart" class="bd-chart-grid" role="img" aria-label="Monthly sales and recovery chart"></div></div>
-<details class="mt-2"><summary>Monthly amounts (PKR)</summary><div class="table-responsive"><table class="table table-bordered bm-account-table mb-0"><thead><tr><th>Month</th><th class="text-right">Sale value</th><th class="text-right">Recovery</th></tr></thead><tbody id="bd-monthly"></tbody></table></div></details>
 </section>
-<details id="bd-notes" class="d-none"><summary>Reconciliation notes (up to 100)</summary><ul id="bd-issues" class="mb-0"></ul></details>
+<section id="bd-pane-monthly" class="tab-pane" role="tabpanel" aria-labelledby="bd-tab-monthly"><h5>Monthly Breakdown (PKR)</h5><div class="table-responsive bd-table-wrap"><table class="table table-bordered bm-account-table mb-0"><thead><tr><th>Month</th><th class="text-right">Sale value</th><th class="text-right">Recovery</th></tr></thead><tbody id="bd-monthly"></tbody></table></div></section>
+<section id="bd-pane-reconciliation" class="tab-pane" role="tabpanel" aria-labelledby="bd-tab-reconciliation"><h5>Reconciliation notes</h5><p class="small text-muted">Up to 100 notes. Other permanent-account movements are not automatically treated as commission.</p><p id="bd-notes-status" role="status" class="text-muted">Loading reconciliation…</p><ul id="bd-issues" class="mb-0"></ul></section>
+</div>
 </div>
 <div class="bd-footer d-flex justify-content-between flex-wrap"><span id="bd-count">Loading financial position…</span><small id="bd-updated" aria-live="polite"></small></div>
 </div>
@@ -78,18 +98,18 @@ $(function(){
   if(busy)return;busy=true;$refresh.prop('disabled',true);
   $values.empty().append($('<span>',{class:'bd-skeleton d-block'}));
   $('#bd-chart').empty().append($('<span>',{class:'bd-skeleton d-block'}));$('#bd-monthly').empty();
-  $('#bd-warning,#bd-notes').addClass('d-none');$('#bd-updated').text('');
+  $('#bd-warning').addClass('d-none');$('#bd-issues').empty();$('#bd-notes-status').text('Loading reconciliation…');$('#bd-updated').text('');
   $.ajax({url:@json(route('booking.financial-dashboard')),dataType:'json',headers:{Accept:'application/json'}})
   .done(function(data){
    chart(data.monthly||[]);
    $values.each(function(){const key=$(this).attr('data-metric');$(this).text(data.totals[key]==null?'Unavailable':money(data.totals[key]));});
    if(data.booking_incomplete||data.dealer_incomplete)$('#bd-warning').text('Partial verified totals: '+data.booking_incomplete+' booking(s) and '+data.dealer_incomplete+' dealer(s) require reconciliation. Do not treat these totals as complete.').removeClass('d-none');
    const $issues=$('#bd-issues').empty();$.each(data.issues,function(_,note){$issues.append($('<li>').text(note));});
-   $('#bd-notes').toggleClass('d-none',!data.issues.length);
+   $('#bd-notes-status').text(data.issues.length?data.issues.length+' reconciliation note(s) shown.':'No reconciliation notes reported.');
    $('#bd-count').text(data.booking_count+' finalized bookings · '+data.dealer_count+' dealers');
    $('#bd-updated').text('Updated '+new Date().toLocaleTimeString());
   }).fail(function(){
-   $('#bd-chart').empty().text('Monthly figures unavailable');
+   $('#bd-chart').empty().text('Monthly figures unavailable');$('#bd-notes-status').text('Reconciliation unavailable. Refresh to retry.');
    $values.text('Unavailable');$('#bd-count').text('Financial position unavailable');
    $('#bd-warning').text('Unable to load financial position. Refresh to retry.').removeClass('d-none');
    if(window.Swal)Swal.fire({icon:'error',title:'Unable to load dashboard',text:'Please retry or check access permissions.'});
