@@ -20,7 +20,8 @@ function mount(card,title){
  function render(){
  var list=matching();page=Math.max(1,Math.min(page,Math.ceil(list.length/size)||1));var start=(page-1)*size;
  $body.children().detach();if(list.length)$body.append(list.slice(start,start+size));else $body.append($('<tr>').append($('<td>',{colspan:$headers.length,class:'text-center text-muted',text:'No matching records'})));
- exports.refresh();$.blueVoucherPagination.render({container:$pages,summary:$summary,total:list.length,length:size,start:start,buttonClass:'dv-page-btn',onPage:n=>{page=Math.floor(n/size)+1;render();}});
+ if(exports)exports.refresh();$.blueVoucherPagination.render({container:$pages,summary:$summary,total:list.length,length:size,start:start,buttonClass:'dv-page-btn',onPage:n=>{page=Math.floor(n/size)+1;render();}});
+ $card.trigger('blue:directory-render',[list]);
  }
  function replace(fresh){rows=$(fresh).find('tbody tr').filter(function(){return $(this).children('td').length===$headers.length&&!$(this).hasClass('bm-cell-skeleton-row');}).detach().toArray();close();render();}
  $headers.each(function(i){var $h=$(this),label=$.trim($h.text()),kind=$.financeVoucherComponents.filterKind(label,$h.attr('data-filter'));if(kind==='none')return;
@@ -35,7 +36,7 @@ function mount(card,title){
  widget.$clear.on('click',function(){if(active<0)return;delete filters[active];delete dates[active];if(sort===active)sort=-1;close();page=1;render();});
  $(document).on('click'+ns,function(e){if(!$(e.target).closest(widget.$popup).length)close();}).on('keydown'+ns,e=>{if(e.key==='Escape')close();});
  $size.on('change',function(){size=Number(this.value);page=1;render();});$reset.on('click',()=>{filters={};dates={};sort=-1;page=1;size=25;$size.val('25');close();render();});
- replace($card);return {replace:replace};
+ replace($card);return {replace:replace,allRows:()=>rows.slice(),matchingRows:matching};
 }
 $.blueMultiDirectory={mount:mount};
 })(jQuery);
