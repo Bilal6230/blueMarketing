@@ -116,13 +116,22 @@
 
                                             <!-- timeline item -->
 
-                                            @foreach ($data->comments as $c)
+                                            @if($dealerEvents->isNotEmpty())
+                                                <div class="alert alert-info">Automatic dealer activity ({{ $dealerEvents->count() }} events)</div>
+                                            @foreach($dealerEvents as $event)
+                                                <div><i class="fas fa-file-invoice bg-primary"></i><div class="timeline-item"><h3 class="timeline-header">System · Dealer <small>{{ $event->created_at }}</small></h3><div class="timeline-body">{{ $event->comment ?? 'Recorded event: '.$event->event_key }}</div></div></div>
+                                            @endforeach
+                                            @endif
+                                            @if($data->comments->isEmpty() && $dealerEvents->isEmpty())
+                                                <p class="text-muted ml-3">No recorded activity yet. Only new transactions after CRM integration generate automatic events.</p>
+                                            @endif
+                                            @foreach ($data->comments->whereNotIn('id',$dealerEvents->pluck('work_id')->all()) as $c)
                                                 <div>
                                                     <i class="fas {{ Setting::getLogtype($c->type) }}"></i>
 
                                                     <div class="timeline-item">
                                                         <span class="time">
-                                                            <i class="far fa-clock"></i> {{ $c->user->name }}
+                                                            <i class="far fa-clock"></i> {{ $c->user?->name ?? 'System' }}
                                                         </span>
 
                                                         <h3 class="timeline-header"
@@ -146,8 +155,8 @@
                                                             <div class="row">
                                                                 <div class="col-sm-2 col-2">
                                                                     <img class="avatar"
-                                                                        src="/storage/{{ $c->user->avatar }}"
-                                                                        alt="{{ $c->user->name }}"
+                                                                        src="/storage/{{ $c->user?->avatar }}"
+                                                                        alt="{{ $c->user?->name ?? 'System' }}"
                                                                         style="height:90px; width:90px; border:3px solid;">
                                                                 </div>
                                                                 <div class="col-sm-10 col-10">
