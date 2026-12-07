@@ -47,7 +47,7 @@
     @php($receiptHeaderSettings = \App\Models\Setting::where('type','toggle')->whereIn('key',array_map(fn($type) => $type.'_Receipt_Header',$types))->get()->keyBy('key'))
     @php($displayVoucherSeries = collect(\App\Services\Finance\ProjectVoucherDisplay::SERIES)->merge(array_keys(\App\Services\Finance\VoucherAvailability::FAMILIES))->merge($types)->unique()->reject(fn($series) => $series === 'CP')->values())
     <table class="s4-table" id="s4-directory-table">
-     <thead><tr><th>Voucher Name</th><th>Current Prefix</th><th>Legacy Series</th><th>Print Header</th><th>Active / Inactive</th><th>Action</th></tr></thead>
+     <thead><tr><th data-filter="choices">Voucher Name</th><th>Current Prefix</th><th data-filter="choices">Legacy Series</th><th data-filter="choices">Print Header</th><th data-filter="choices">Active / Inactive</th><th>Action</th></tr></thead>
      <tbody>
      @foreach($displayVoucherSeries as $series)
       @php($keyType = $series.'_Receipt_Header')
@@ -95,7 +95,7 @@
 <div class="modal fade" id="s4-display-modal" tabindex="-1" role="dialog" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <div class="modal-header"><h5 class="modal-title">Configure Voucher Display</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-  <form id="s4-display-form" method="POST" action="{{ route('setting.voucher-display.save') }}" data-ajax="off">
+  <form id="s4-display-form" novalidate method="POST" action="{{ route('setting.voucher-display.save') }}" data-ajax="off">
    @csrf
    <div class="modal-body">
     <div class="s4-editor-grid">
@@ -125,5 +125,5 @@
  </div></div>
 </div>
 @push('script')
-<script src="{{ asset('js/settings-s4-voucher-display.js') }}?v=4"></script>
+<script src="{{ asset('js/settings-s4-voucher-display.js') }}?v=5"></script>
 @endpush
