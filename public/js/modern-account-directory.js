@@ -71,12 +71,7 @@ $(function(){
  function visibleRows(){
    var list=rows.filter(function(row){
      return Object.keys(filters).every(function(key){
-       var value=cellValue(row,Number(key)).toLowerCase(), wanted=filters[key];
-       if(Array.isArray(wanted))return wanted.includes(cellValue(row,Number(key)));
-       wanted=wanted.toLowerCase();
-       // Status options are categorical; Active must never match Inactive.
-       if((isReport||kind==='dealer'||kind==='booking-draft'||kind==='booking-proposal') && /^(status|evidence|reconciliation|category|operation|type)$/i.test($.trim($table.find('thead th').eq(Number(key)).text())))return value===wanted;
-       return value.indexOf(wanted)>=0;
+       return $.financeVoucherComponents.matchesFilter(cellValue(row,Number(key)),filters[key]);
      })&&Object.keys(dateRanges).every(function(key){
        var range=dateRanges[key],value=cellValue(row,Number(key)).slice(0,10);
        return (!range.from&&!range.to)||(value!==''&&(!range.from||value>=range.from)&&(!range.to||value<=range.to));
@@ -130,7 +125,7 @@ $(function(){
    updateButtons();
  }
  $table.find('thead th').each(function(index){
-   if(index===columns-1&&/action/i.test($(this).text()))return;
+   if($.financeVoucherComponents.filterKind($(this).text(),$(this).attr('data-filter'))==='none')return;
    var $th=$(this),name=$.trim($th.text());
    $th.append($('<button>',{type:'button','class':'bm-account-col','data-col':index,
      'aria-label':'Sort or filter '+name,'aria-expanded':'false','aria-haspopup':'dialog'})
@@ -145,25 +140,17 @@ $(function(){
    if(!widget)return;
    var label=$.trim($btn.closest('th').text());
    widget.setTitle(label);
-   if($btn.closest('th').attr('data-filter')==='choices'){
-     var values=Array.from(new Set(rows.map(function(row){return cellValue(row,col);}))).sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});});
-     widget.choices(values,Array.isArray(filters[col])?filters[col]:values,function(selected){
-       if(selected.length===values.length)delete filters[col];else filters[col]=selected;
+   var filterKind=$.financeVoucherComponents.filterKind(label,$btn.closest('th').attr('data-filter'));
+   if(filterKind==='choices'){
+     var values=$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
+     // Keep previously selected values across AJAX refreshes even if temporarily absent.
+     var selected=Array.isArray(filters[col])?filters[col]:values;
+     var options=$.financeVoucherComponents.choiceValues(values.concat(selected),function(value){return value;});
+     widget.choices(options,selected,function(next){
+       if(next.length===options.length)delete filters[col];else filters[col]=next;
        currentPage=1;render();
      });
-   }else if(/status/i.test(label)||(isReport&&/^(evidence|reconciliation|category|operation|type)$/i.test(label))){
-     var options=isReport?[['','All values']].concat(Array.from(new Set(rows.map(function(row){return cellValue(row,col);}).filter(Boolean))).sort().map(function(v){return [v,v];})):kind==='lead-approvals'
-       ?[['','All statuses'],['Pending','Pending'],['Approved','Approved'],['Rejected','Rejected']]
-       :kind==='booking-proposal'?[['','All statuses'],['Draft','Draft'],['Issued','Issued'],['Accepted','Accepted'],['Rejected','Rejected'],['Expired','Expired'],['Superseded','Superseded'],['Converted','Converted'],['Cancelled','Cancelled']]:kind==='booking-draft'?[['','All statuses'],['Draft','Draft'],['Submitted','Submitted'],['Returned','Returned'],['Rejected','Rejected']]:[['','All statuses'],['Active','Active'],['Inactive','Inactive']];
-     var $status=$('<select>',{'class':'form-control form-control-sm','aria-label':'Filter status'});
-     $.each(options,function(_,entry){$status.append($('<option>',{value:entry[0],text:entry[1]}));});
-     $status.val(filters[col]||'');
-     widget.$control.empty().append($status);
-     $status.on('change',function(){
-       if($(this).val())filters[col]=$(this).val();else delete filters[col];
-       currentPage=1;render();
-     });
-   }else if(/date|created/i.test(label)){
+   }else if(filterKind==='date'){
      widget.dates(dateRanges[col]||{from:'',to:''},function(which,value){
        if(!dateRanges[col])dateRanges[col]={from:'',to:''};
        dateRanges[col][which]=value;currentPage=1;render();
