@@ -514,6 +514,7 @@ class StockController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'q' => ['nullable', 'string', 'max:190'],
+            'directory_after_id' => ['nullable', 'integer', 'min:0'],
         ]);
         if ($validator->fails()) {
             return $this->validationError($validator);
@@ -528,7 +529,14 @@ class StockController extends Controller
             $q->where('definition.name', 'like', "%{$s}%");
         }
 
-        $rows = $q->limit(500)->get()->map(function ($i) {
+        // The directory uses bounded keyset reads; existing API callers retain their default response.
+        $directory = $request->has('directory_after_id');
+        if ($directory) {
+            $q->reorder('item.id')->where('item.id', '>', (int) $request->input('directory_after_id'));
+        }
+        $batch = $q->limit($directory ? 501 : 500)->get();
+        $hasMore = $directory && $batch->count() > 500;
+        $rows = $batch->take(500)->map(function ($i) {
             return [
                 'id' => (int) $i->id,
                 'name' => $i->name,
@@ -543,6 +551,7 @@ class StockController extends Controller
             'data' => [
                 'rows' => $rows,
                 'total' => $rows->count(),
+                'next_directory_after_id' => $hasMore ? (int) $rows->last()['id'] : null,
             ],
         ]);
     }
@@ -835,6 +844,7 @@ class StockController extends Controller
         $validator = Validator::make($request->all(), [
             'type' => ['nullable', Rule::in(['Supplier', 'Consumer', 'Site'])],
             'q' => ['nullable', 'string', 'max:190'],
+            'directory_after_id' => ['nullable', 'integer', 'min:0'],
         ]);
         if ($validator->fails()) {
             return $this->validationError($validator);
@@ -863,7 +873,14 @@ class StockController extends Controller
             });
         }
 
-        $rows = $q->limit(500)->get()->map(function ($p) {
+        // The directory uses bounded keyset reads; existing API callers retain their default response.
+        $directory = $request->has('directory_after_id');
+        if ($directory) {
+            $q->reorder('stock_parties.id')->where('stock_parties.id', '>', (int) $request->input('directory_after_id'));
+        }
+        $batch = $q->limit($directory ? 501 : 500)->get();
+        $hasMore = $directory && $batch->count() > 500;
+        $rows = $batch->take(500)->map(function ($p) {
             return [
                 'id' => (int) $p->id,
                 'type' => $p->type,
@@ -894,6 +911,7 @@ class StockController extends Controller
             'data' => [
                 'rows' => $rows,
                 'total' => $rows->count(),
+                'next_directory_after_id' => $hasMore ? (int) $rows->last()['id'] : null,
             ],
         ]);
     }
