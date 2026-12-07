@@ -87,9 +87,11 @@ final class DealerCommissionPaymentAllocation
             }catch(\DomainException $e){return 'held';}
         }
         if($total!==$amount)return 'held';
-        $approval=Schema::hasTable('daily_voucher_approvals')
-            ?DB::table('daily_voucher_approvals')->where('project_id',$project)->where('source_table','customer_ledger')
-                ->where('source_id',$sourceId)->where('voucher_type',$series)->orderByDesc('id')->first():null;
+        $approvals=Schema::hasTable('daily_voucher_approvals')
+            ?DB::table('daily_voucher_approvals')->where('source_table','customer_ledger')
+                ->where('source_id',$sourceId)->get():collect();
+        if($approvals->count()>1||$approvals->contains(fn($a)=>(int)$a->project_id!==$project||$a->voucher_type!==$series))return 'held';
+        $approval=$approvals->first();
         $release=Schema::hasTable(self::RELEASES)?DB::table(self::RELEASES)
             ->where('customer_ledger_id',$sourceId)->first():null;
         if($release){
@@ -106,10 +108,28 @@ final class DealerCommissionPaymentAllocation
             }
             return 'released';
         }
-        if((int)$source->is_active===1&&(int)$source->is_approve===1
-            &&!$legs->contains(fn($l)=>(int)$l->is_active!==1)){
-            // An active source with a pending metadata edit remains posted.
-            return 'posted';
+        if((int)$source->is_active===1&&!$legs->contains(fn($l)=>(int)$l->is_active!==1)){
+            // Normal ERP direct posting leaves is_approve=0 when no approval
+            // was submitted. Current policy must not reinterpret historical payments.
+            if(!$approval&&in_array((int)$source->is_approve,[0,1],true))return 'posted';
+            if($approval?->status==='approved'&&(int)$source->is_approve===1)return 'posted';
+            // Same-source metadata corrections never unpost the original.
+            // Require persisted snapshot evidence, not merely an active source.
+            if($approval&&Schema::hasTable('daily_voucher_edit_snapshots')){
+                $snapshot=DB::table('daily_voucher_edit_snapshots')->where('project_id',$project)
+                    ->where('source_id',$sourceId)->where('approval_id',$approval->id)
+                    ->orderByDesc('id')->first();
+                $before=$snapshot?json_decode((string)$snapshot->before_snapshot,true):null;
+                $expected=match($approval->status){
+                    'pending'=>['pending'],'approved'=>['applied','rejected'],'posted'=>['rejected','applied'],default=>[],
+                };
+                if($snapshot&&in_array($snapshot->status,$expected,true)&&is_array($before)
+                    &&($before['commission_metadata_only']??false)===true
+                    &&($before['active']??null)===1&&($before['series']??null)===$series
+                    &&($before['commission_allocations']??null)===self::snapshot($project,$sourceId)
+                    &&($before['amount_out']??null)===$amount)return 'posted';
+            }
+            return 'held';
         }
         if((int)$source->is_active===0&&!$legs->contains(fn($l)=>(int)$l->is_active!==0)){
             if($approval?->status==='pending')return 'pending';
