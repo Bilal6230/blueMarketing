@@ -46,6 +46,8 @@ final class MultiFamilyPostingTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('project_id');
             $t->string('voucher_number');
+            $t->string('reference')->nullable();
+            $t->text('description')->nullable();
             $t->date('date');
             $t->string('status');
             $t->unsignedBigInteger('created_by')->nullable();
@@ -200,6 +202,42 @@ final class MultiFamilyPostingTest extends TestCase
         parent::tearDown();
     }
 
+
+    // CV workflow tests exercise the actual legacy projection, unlike the
+    // isolated typed-only tests for other voucher families in this class.
+    private function commissionLedgerSchema(): void
+    {
+        Schema::create('ledgers', function (Blueprint $t): void {
+            $t->id();
+            $t->string('type');
+            $t->unsignedBigInteger('type_id');
+            $t->foreignId('commision_voucher_detail_id')->nullable()->unique()
+                ->constrained('commision_voucher_details')->restrictOnDelete();
+            $t->foreignId('project_head_subheads_id')->constrained('project_head_subheads')->restrictOnDelete();
+            $t->string('voucher_number')->nullable();
+            $t->string('reference')->nullable();
+            $t->decimal('amount_in', 18, 2)->default(0);
+            $t->decimal('amount_out', 18, 2)->default(0);
+            $t->text('detail')->nullable();
+            $t->date('date');
+            $t->string('status')->default('0');
+            $t->boolean('is_active')->default(true);
+            $t->unsignedBigInteger('create_by')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('ledger_source_attributions', function (Blueprint $t): void {
+            $t->id();
+            $t->foreignId('ledger_id')->unique()->constrained('ledgers')->restrictOnDelete();
+            $t->foreignId('project_id')->constrained('projects')->restrictOnDelete();
+            $t->string('source_kind');
+            $t->unsignedBigInteger('source_id');
+            $t->string('evidence_kind');
+            $t->string('evidence_reference');
+            $t->unsignedBigInteger('attributed_by')->nullable();
+            $t->timestamps();
+        });
+    }
+
     private function legs(string $amount): array
     {
         return [
@@ -210,10 +248,12 @@ final class MultiFamilyPostingTest extends TestCase
 
     public function test_isolated_cv_draft_approval_posts_atomically_and_replays(): void
     {
+        $this->commissionLedgerSchema();
         $workflow = new \App\Services\Finance\CommissionDraftWorkflow();
         $id = $workflow->createDraft(1, 'CV-NEW-ISOLATED-42', '2026-10-30', $this->legs('40.00'), 1);
         $this->assertDatabaseHas('commision_vouchers', ['id' => $id, 'status' => 'draft']);
         $this->assertDatabaseCount('finance_posting_batches', 0);
+        $this->assertSame(2, DB::table('ledgers')->where('type','CV')->where('type_id',$id)->where('is_active',0)->count());
 
         $batch = $workflow->approveAndPost(1, $id, 'CV-DRAFT-APPROVAL-POST-001', 1);
         $this->assertSame($batch, $workflow->approveAndPost(
@@ -244,6 +284,7 @@ final class MultiFamilyPostingTest extends TestCase
 
     public function test_cv_unposted_draft_can_be_replaced_then_posted_but_not_edited_again(): void
     {
+        $this->commissionLedgerSchema();
         $workflow = new \App\Services\Finance\CommissionDraftWorkflow();
         $id = $workflow->createDraft(1, 'CV-EDIT-ISOLATED-43', '2026-10-30', $this->legs('40.00'));
         $workflow->updateDraft(1, $id, '2026-10-31', $this->legs('55.00'));
@@ -268,6 +309,7 @@ final class MultiFamilyPostingTest extends TestCase
 
     public function test_cv_draft_cancellation_soft_deletes_source_without_posting(): void
     {
+        $this->commissionLedgerSchema();
         $workflow = new \App\Services\Finance\CommissionDraftWorkflow();
         $id = $workflow->createDraft(1, 'CV-CANCEL-DRAFT-44', '2026-10-30', $this->legs('25.00'));
         $workflow->cancelDraft(1, $id);
@@ -279,6 +321,7 @@ final class MultiFamilyPostingTest extends TestCase
 
     public function test_cv_draft_update_rejects_foreign_project_without_changes(): void
     {
+        $this->commissionLedgerSchema();
         $workflow = new \App\Services\Finance\CommissionDraftWorkflow();
         $id = $workflow->createDraft(1, 'CV-FOREIGN-UPDATE-45', '2026-10-30', $this->legs('25.00'));
         try {
@@ -308,6 +351,7 @@ final class MultiFamilyPostingTest extends TestCase
 
     public function test_posted_commission_void_by_exact_source_is_immutable_and_idempotent(): void
     {
+        $this->commissionLedgerSchema();
         $gateway = new PostingGateway();
         $original = $gateway->postCommission(1, 10, 'CV-VOID-ORIGINAL-0001');
         $lifecycle = new \App\Services\Finance\VoucherLifecycleService();
@@ -317,6 +361,8 @@ final class MultiFamilyPostingTest extends TestCase
             '2026-10-31', 'Approved commission correction'
         );
         $this->assertNotSame($original, $reversal);
+        $this->assertSame(4, DB::table('ledgers')->where('is_active',1)->count());
+        $this->assertSame(4, DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
         $this->assertSame($reversal, $lifecycle->reverse(
             1, 'commission', 10, 'CV-VOID-REVERSAL-0001',
             '2026-10-31', 'Approved commission correction'
