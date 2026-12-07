@@ -557,6 +557,7 @@ class BookingController extends Controller
             }
 
             $this->postBookingSale($booking, $plot, $customer);
+            app(\App\Services\Booking\DealerCrmActivity::class)->booking((int)$booking->project_id,(int)$booking->id,0,'sale posted',(int)Auth::id());
 
             DB::commit();
 
