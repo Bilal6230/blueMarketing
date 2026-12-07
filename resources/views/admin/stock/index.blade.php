@@ -613,6 +613,14 @@
 .stock-compact-line .stock-line-field .blue-field-error{display:none}
 .stock-compact-line .blue-field-error{font-size:11px;white-space:normal}
 .modal .ts-dropdown.stock-modal-dropdown{position:fixed!important;z-index:2100!important}
+
+/* One visible control per enhanced select; one border per compact field. */
+body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) select.tomselected{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;padding:0!important;margin:0!important;border:0!important;clip-path:inset(50%)!important;pointer-events:none!important}
+body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .ts-wrapper{border:0!important;padding:0!important;background:transparent!important;box-shadow:none!important}
+body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .ts-control>input{border:0!important;box-shadow:none!important;padding:0!important;height:auto!important;min-height:0!important}
+body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-field .ts-wrapper.is-invalid .ts-control,
+body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-field>.is-invalid{border:0!important;box-shadow:none!important;background-image:none!important}
+body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-field:has(.is-invalid){border:1px solid #dc3545!important}
 </style>
   <div class="content-wrapper stock-module-wrapper"><div class="pv-shell">
     <!-- Sidebar (visual only) -->
@@ -1070,11 +1078,11 @@
 
                       <div class="col-md-6">
                         <label class="form-label pv-small">Vehicle No</label>
-                        <input type="text" class="form-control" id="entryVehicle" name="vehicle" placeholder="e.g., LEE-123" />
+                        <input type="text" class="form-control" id="entryVehicle" maxlength="80" name="vehicle" placeholder="e.g., LEE-123" />
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Driver</label>
-                        <input type="text" class="form-control" id="entryDriver" name="driver" placeholder="e.g., Ali" />
+                        <input type="text" class="form-control" id="entryDriver" maxlength="120" name="driver" placeholder="e.g., Ali" />
                       </div>
 
                       <div class="col-12">
@@ -1084,7 +1092,7 @@
 
                       <div class="col-12">
                         <label class="form-label pv-small" id="entryReasonLabel">Purchase Reason Details</label>
-                        <textarea class="form-control" id="entryReason" name="reason" rows="2"
+                        <textarea class="form-control" id="entryReason" maxlength="1000" name="reason" rows="2"
                           placeholder="Write details..."></textarea>
                       </div>
                     </div>
@@ -1137,7 +1145,7 @@
 
                       <div class="col-md-6">
                         <label class="form-label pv-small" for="billEntryNo">Entry No (optional)</label>
-                        <input class="form-control" id="billEntryNo" name="entry_no" placeholder="Existing Stock Entry slip no., e.g. IN-001" />
+                        <input class="form-control" id="billEntryNo" maxlength="30" name="entry_no" placeholder="Existing Stock Entry slip no., e.g. IN-001" />
                         <small class="text-muted">Enter the Slip No. of an existing Stock Entry from the Entries tab to link this bill. Leave blank for an independent Purchase/Sale Bill. Linked entries cannot be independently edited or deleted.</small>
                       </div>
                       <div class="col-md-6">
@@ -1146,7 +1154,7 @@
                       </div>
                       <div class="col-12">
                         <label class="form-label pv-small" for="billNarration">Description / Narration</label>
-                        <textarea class="form-control" id="billNarration" name="narration" rows="2" maxlength="1000" placeholder="Write bill details..."></textarea>
+                        <textarea class="form-control" id="billNarration" maxlength="1000" name="narration" rows="2" maxlength="1000" placeholder="Write bill details..."></textarea>
                       </div>
                     </div>
 
@@ -1178,11 +1186,11 @@
                     <div class="row g-2">
                       <div class="col-12">
                         <label class="form-label pv-small">Item Name</label>
-                        <input class="form-control" id="itemName" name="name" placeholder="e.g., Cement" required />
+                        <input class="form-control" id="itemName" maxlength="190" name="name" placeholder="e.g., Cement" required />
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Unit</label>
-                        <input class="form-control" id="itemUnit" name="unit" placeholder="e.g., bag, kg, pcs" required />
+                        <input class="form-control" id="itemUnit" maxlength="40" name="unit" placeholder="e.g., bag, kg, pcs" required />
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Default Rate (PKR)</label>
@@ -1209,15 +1217,15 @@
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Mobile</label>
-                        <input class="form-control" id="partyMobile" name="mobile" placeholder="03xx...." />
+                        <input class="form-control" id="partyMobile" maxlength="40" name="mobile" placeholder="03xx...." />
                       </div>
                       <div class="col-12">
                         <label class="form-label pv-small">Name</label>
-                        <input class="form-control" id="partyName" name="name" placeholder="e.g., ABC Supplier" required />
+                        <input class="form-control" id="partyName" maxlength="190" name="name" placeholder="e.g., ABC Supplier" required />
                       </div>
                       <div class="col-12">
                         <label class="form-label pv-small">Address</label>
-                        <input class="form-control" id="partyAddress" name="address" placeholder="Address..." />
+                        <input class="form-control" id="partyAddress" maxlength="255" name="address" placeholder="Address..." />
                       </div>
                       <div class="col-md-6">
                         <label>Head Accounts</label>
@@ -1810,11 +1818,10 @@
 
       $(itemSel).on("change", syncFromItem);
       $(qtyEl).on("input", () => {
-        qtyEl.value = qtyEl.value.replace(/[^0-9]/g, "");
+        // Keep invalid input visible so validation can explain it rather than silently changing it.
         recalc();
       });
       $(rateEl).on("input", () => {
-        pvFormatAmountNoDecimal(rateEl);
         recalc();
       });
       $(row).find("button").on("click", () => {
@@ -1887,9 +1894,12 @@
         $(this).find('.line-qty').attr('name','lines['+i+'][qty]');
         $(this).find('.line-rate').attr('name','lines['+i+'][rate]');
         if(!$(this).find('.line-item').val())errors['lines.'+i+'.item_id']=['Select an item.'];
-        if(pvParseIntAmount($(this).find('.line-qty').val())<=0)errors['lines.'+i+'.qty']=['Enter a quantity greater than zero.'];
+        const qty=String($(this).find('.line-qty').val()||'').trim(),rate=String($(this).find('.line-rate').val()||'').trim().replace(/,/g,'');
+        if(!/^\d+$/.test(qty)||!Number.isSafeInteger(Number(qty))||Number(qty)<=0)errors['lines.'+i+'.qty']=['Enter a positive whole-number quantity.'];
+        if(!/^\d+$/.test(rate)||!Number.isSafeInteger(Number(rate)))errors['lines.'+i+'.rate']=['Enter a valid non-negative whole-number rate.'];
       });
       if(!$(entryLinesWrap).find('.pv-line').length){$(entryLinesWrap).append(makeLineRow('entry',1));errors['lines.0.item_id']=['Select an item.'];errors['lines.0.qty']=['Enter a quantity greater than zero.'];stockEnhanceDropdowns($form);}
+      if(!Object.keys(errors).length && !@json(\App\Services\Finance\FinanceWorkflowAccess::selected()) && !$form.find('.pv-line').toArray().some(row=>pvParseIntAmount($(row).find('.line-rate').val())>0))errors['lines.0.rate']=['Enter a rate that produces a positive accounting total.'];
       if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
       if(!$.blueUiFeedback.validate($form))return;
       const lines=collectLines(entryLinesWrap);
@@ -2904,6 +2914,7 @@
           if($el.hasClass('select2-hidden-accessible') && $.fn.select2){
             try{$el.select2('destroy');}catch(ignore){}
           }
+          $el.removeClass('select2 select2-hidden-accessible').removeAttr('data-select2-id');
           new window.TomSelect(el,{
             create:false,allowEmptyOption:!!$el.find('option[value=""]').length,
             dropdownParent:$el.closest('.modal')[0]||'body',maxOptions:250,searchField:['text'],
