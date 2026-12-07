@@ -61,7 +61,7 @@
   <section class="s3-card settings-fill-card">
    <header class="s3-card-head"><h5>Bank Accounts</h5><small class="text-muted" id="s3-bank-count">{{ $projectBankAccounts->count() }} accounts</small></header>
    <div class="s3-table-scroll bm-account-table-wrap settings-fill-scroll">
-    <table class="s3-table table-bordered" id="s3-bank-table"><thead><tr><th>Display Title</th><th>Bank / Account</th><th>COA Mapping</th><th>Status</th><th>Action</th></tr></thead><tbody>
+    <table class="s3-table table-bordered" id="s3-bank-table"><thead><tr><th data-filter="choices">Display Title</th><th data-filter="choices">Bank / Account</th><th data-filter="choices">COA Mapping</th><th>Status</th><th>Action</th></tr></thead><tbody>
     @foreach($projectBankAccounts as $a)
      <tr data-id="{{ $a->id }}"><td>{{ $a->display_title ?: $a->account_title }}</td><td>{{ $a->bank_name }}<div class="s3-note">{{ $a->account_title }} · {{ $a->branch ?: 'No branch' }}</div></td><td>{{ $a->accountMapping->headAccounting->name ?? 'Head' }} / {{ $a->accountMapping->subheadAccounting->name ?? 'Account' }}</td><td><span class="badge badge-{{ $a->is_active ? 'success' : 'secondary' }}">{{ $a->is_active ? 'Active' : 'Inactive' }}</span></td><td class="s3-action blue-actions-cell"><button type="button" class="btn btn-sm btn-primary s3-edit" data-id="{{ $a->id }}" data-type="bank">Edit</button><button type="button" class="btn btn-sm btn-{{ $a->is_active ? 'warning' : 'success' }} s3-status" data-id="{{ $a->id }}" data-type="bank" data-active="{{ $a->is_active ? 0 : 1 }}">{{ $a->is_active ? 'Deactivate' : 'Activate' }}</button></td></tr>
     @endforeach
@@ -71,7 +71,7 @@
   <section class="s3-card settings-fill-card">
    <header class="s3-card-head"><h5>Cash Accounts</h5><small class="text-muted" id="s3-cash-count">{{ $projectCashAccounts->count() }} accounts</small></header>
    <div class="s3-table-scroll bm-account-table-wrap settings-fill-scroll">
-    <table class="s3-table table-bordered" id="s3-cash-table"><thead><tr><th>Display Title</th><th>COA Mapping</th><th>Status</th><th>Action</th></tr></thead><tbody>
+    <table class="s3-table table-bordered" id="s3-cash-table"><thead><tr><th data-filter="choices">Display Title</th><th data-filter="choices">COA Mapping</th><th>Status</th><th>Action</th></tr></thead><tbody>
     @foreach($projectCashAccounts as $a)
      <tr data-id="{{ $a->id }}"><td>{{ $a->display_title }}</td><td>{{ $a->accountMapping->headAccounting->name ?? 'Head' }} / {{ $a->accountMapping->subheadAccounting->name ?? 'Account' }}</td><td><span class="badge badge-{{ $a->is_active ? 'success' : 'secondary' }}">{{ $a->is_active ? 'Active' : 'Inactive' }}</span></td><td class="s3-action blue-actions-cell"><button type="button" class="btn btn-sm btn-primary s3-edit" data-id="{{ $a->id }}" data-type="cash">Edit</button><button type="button" class="btn btn-sm btn-{{ $a->is_active ? 'warning' : 'success' }} s3-status" data-id="{{ $a->id }}" data-type="cash" data-active="{{ $a->is_active ? 0 : 1 }}">{{ $a->is_active ? 'Deactivate' : 'Activate' }}</button></td></tr>
     @endforeach
@@ -83,7 +83,7 @@
 <div class="modal fade" id="s3-account-modal" tabindex="-1" role="dialog" aria-hidden="true">
  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
   <div class="modal-header bg-light"><h5 class="modal-title" id="s3-account-title">Configure Account</h5><button class="close" type="button" data-dismiss="modal">&times;</button></div>
-  <form id="s3-account-form" method="POST" data-ajax="off" data-bank-url="{{ route('setting.bank-account.save') }}" data-cash-url="{{ route('setting.cash-account.save') }}">@csrf
+  <form id="s3-account-form" novalidate method="POST" data-ajax="off" data-bank-url="{{ route('setting.bank-account.save') }}" data-cash-url="{{ route('setting.cash-account.save') }}">@csrf
   <input type="hidden" name="bank_account_id" disabled><input type="hidden" name="cash_account_id" disabled>
   <div class="modal-body"><div class="s3-form-grid">
    <div class="s3-span"><label>Display Title *</label><input class="form-control" name="display_title" maxlength="120" required placeholder="Title shown in voucher pickers"></div>
@@ -91,8 +91,8 @@
    <div class="s3-bank-only"><label>Account Title *</label><input class="form-control" name="account_title" maxlength="120"></div>
    <div class="s3-bank-only"><label>Branch</label><input class="form-control" name="branch" maxlength="120"></div>
    <div class="s3-bank-only"><label>Account Number (optional)</label><input class="form-control" name="account_number" autocomplete="off" maxlength="255"><small class="s3-note" id="s3-bank-number-note">Encrypted. Leave blank on edit to preserve.</small></div>
-   <div><label for="s3-head-account">Head Account *</label><select id="s3-head-account" class="s3-coa-head"><option value="">Select Head Account</option>@foreach($projectBankMappings->unique('head_accounting_id')->sortBy(fn($mapping) => $mapping->headAccounting->name ?? '') as $mapping)<option value="{{ $mapping->head_accounting_id }}">{{ $mapping->headAccounting->name ?? 'Head' }}</option>@endforeach</select></div>
-   <div><label for="s3-subhead-account">Subhead Account *</label><select id="s3-subhead-account" class="s3-coa-subhead"><option value="">Select Subhead Account</option>@foreach($projectBankMappings as $mapping)<option value="{{ $mapping->id }}" data-head-id="{{ $mapping->head_accounting_id }}" data-subhead-id="{{ $mapping->subhead_accounting_id }}">{{ $mapping->subheadAccounting->name ?? 'Account' }}</option>@endforeach</select></div>
+   <div><label for="s3-head-account">Head Account *</label><select id="s3-head-account" name="s3_head" required class="s3-coa-head"><option value="">Select Head Account</option>@foreach($projectBankMappings->unique('head_accounting_id')->sortBy(fn($mapping) => $mapping->headAccounting->name ?? '') as $mapping)<option value="{{ $mapping->head_accounting_id }}">{{ $mapping->headAccounting->name ?? 'Head' }}</option>@endforeach</select></div>
+   <div><label for="s3-subhead-account">Subhead Account *</label><select id="s3-subhead-account" name="s3_subhead" required class="s3-coa-subhead"><option value="">Select Subhead Account</option>@foreach($projectBankMappings as $mapping)<option value="{{ $mapping->id }}" data-head-id="{{ $mapping->head_accounting_id }}" data-subhead-id="{{ $mapping->subhead_accounting_id }}">{{ $mapping->subheadAccounting->name ?? 'Account' }}</option>@endforeach</select></div>
    <input type="hidden" name="account_mapping_id" value="">
    <div class="s3-span"><small class="text-muted">Select a Head to filter Subheads, or select a Subhead first to auto-select its Head. Only this project's COA mappings are available.</small></div>
    <div><label>Status</label><select name="is_active" class="form-control"><option value="1">Active</option><option value="0">Inactive</option></select></div>
@@ -107,5 +107,5 @@
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}?v=2">
 @endpush
 @push('script')
-<script src="{{ asset('js/settings-s3-accounts.js') }}?v=4"></script>
+<script src="{{ asset('js/settings-s3-accounts.js') }}?v=5"></script>
 @endpush
