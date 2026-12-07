@@ -2,6 +2,7 @@
 namespace App\Services\Dashboard;
 
 use App\Services\Finance\DealerCommissionLedger;
+use App\Models\Dealer;
 use Illuminate\Support\Facades\DB;
 
 final class DealerWiseReport
@@ -15,7 +16,7 @@ final class DealerWiseReport
                 ->where('b.status','active')->where('b.cancel_status','0')->whereNull('b.cancel_posted_at')
                 ->groupBy('a.dealer_id')->selectRaw('a.dealer_id, COUNT(*) as agreements, COUNT(DISTINCT b.id) as bookings, SUM(a.agreed_amount) as agreed')->get()->keyBy('dealer_id');
             $rows=[];
-            foreach(DB::table('dealers')->where('project_id',$project)->orderBy('id')->get() as $dealer){
+            foreach(Dealer::query()->where('project_id',$project)->orderBy('id')->get() as $dealer){
                 $ledger=app(DealerCommissionLedger::class)->report($project,(int)$dealer->id);
                 $a=$agreements->get($dealer->id);
                 $rows[]=['id'=>(int)$dealer->id,'code'=>$dealer->code,'name'=>$dealer->name,'status'=>$dealer->is_active?'Active':'Inactive',
