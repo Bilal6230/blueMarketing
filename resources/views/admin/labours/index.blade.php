@@ -146,15 +146,18 @@
             flex: 1 1 200px
         }
 
-        label {
+        .labour-wrap label,
+        .labour-content-wrapper .panel label {
             display: block;
             font-size: 12px;
             color: var(--muted);
             margin-bottom: 6px
         }
 
-        input,
-        select {
+        .labour-wrap input:not([type=checkbox]):not([type=radio]),
+        .labour-wrap select,
+        .labour-content-wrapper .panel input:not([type=checkbox]):not([type=radio]),
+        .labour-content-wrapper .panel select {
             width: 100%;
             padding: 10px 12px;
             border: 1px solid var(--line);
@@ -162,7 +165,8 @@
             background: #fff
         }
 
-        .btn {
+        .labour-wrap .btn:not(.fvc-clear):not(.btn-sm),
+        .labour-content-wrapper .panel .btn {
             display: inline-flex;
             align-items: center;
             gap: 8px;
@@ -736,6 +740,16 @@
 #new-labour-modal .panel,#new-site-modal .panel{width:min(760px,95vw);max-height:90vh;overflow:auto}
 .blue-definition-add{margin-left:auto}
 #new-labour-modal input.is-invalid,#new-site-modal input.is-invalid,#addLabour input.is-invalid,#sites input.is-invalid,#editLabourModal input.is-invalid,#editSiteModal input.is-invalid{border-color:#dc3545!important}
+.blue-labour-directory .bm-account-footer-left{flex-direction:row!important;flex-wrap:nowrap!important}
+.blue-labour-directory .bm-account-footer-left select{width:64px!important;min-width:64px!important;padding:3px 6px!important;height:28px!important;border-radius:5px!important}
+.blue-labour-directory .bm-account-footer-left .btn{padding:3px 8px!important;font-size:12px!important;border-radius:5px!important}
+body .fvc-filter-popover .fvc-choice{display:flex!important;align-items:center!important;gap:8px!important;white-space:normal!important;margin:0!important;padding:4px!important}
+body .fvc-filter-popover .fvc-choice input[type=checkbox]{width:14px!important;height:14px!important;min-width:14px!important;flex:0 0 14px!important;padding:0!important;margin:0!important}
+body .fvc-filter-popover .fvc-choice span{flex:1;min-width:0;overflow-wrap:anywhere}
+body .fvc-filter-popover .fvc-choices-list{overflow-x:hidden!important}
+.blue-labour-directory .bm-account-pages .dv-page-btn{border:1px solid #c1d3ea;background:#fff;color:#2563eb;border-radius:4px;padding:4px 9px;font-size:12px}
+.blue-labour-directory .bm-account-pages .dv-page-btn.active{background:#2563eb;color:white}
+.blue-labour-directory .bm-account-pages .dv-page-btn:disabled{opacity:.45}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1434,7 +1448,7 @@
 
 @section('js')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    
     <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
 <script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
 
@@ -1919,7 +1933,7 @@
 
 
             // Initialize first tab (optional safety)
-            $('.tab[aria-selected="true"]').trigger('click');
+            $('.labour-wrap .tab[data-tab="'+(['sites','addLabour'].includes(definitionTab)?definitionTab:($('.labour-wrap .tab[aria-selected="true"]').data('tab')||'addLabour'))+'"]').trigger('click');
             $(document).on('click', '.cell', function(e) {
 
                 if ($(this).hasClass('disabled')) {
