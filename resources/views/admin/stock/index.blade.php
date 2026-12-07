@@ -2281,14 +2281,25 @@
       renderStock();      } finally { stockSkeletonEnd('stock'); }
     }
 
+    async function loadDefinitionRows(url,filters){
+      let after=0;const rows=[];
+      do{
+        const response=await apiGet(url,{...filters,directory_after_id:after});
+        const data=response?.data||{};
+        rows.push(...(data.rows||[]));
+        const next=data.next_directory_after_id;
+        if(next==null)break;
+        if(Number(next)<=after)throw new Error('Invalid definition cursor.');
+        after=Number(next);
+      }while(true);
+      rows.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),undefined,{numeric:true})||Number(a.id)-Number(b.id));
+      return {rows,total:rows.length};
+    }
     async function loadItemsTable() {
       if (!stockCan('items','view')) return;
       const stop=$.blueTableSkeleton.begin($('#itemTbody'),{directory:true});
       try {
-      const res = await apiGet(endpoints.items, {
-        q: $('#itemSearch')[0].value || null,
-      });
-      state.itemsTable = res?.data || { rows: [], total: 0 };
+      state.itemsTable=await loadDefinitionRows(endpoints.items,{q:$('#itemSearch')[0].value||null});
       renderItems();      } finally { stop(); }
     }
 
@@ -2319,11 +2330,7 @@
       if (!stockCan('parties','view')) return;
       const stop=$.blueTableSkeleton.begin($('#partyTbody'),{directory:true});
       try {
-      const res = await apiGet(endpoints.parties, {
-        q: $('#partySearch')[0].value || null,
-        type: $('#partyFilterType')[0].value || null,
-      });
-      state.partiesTable = res?.data || { rows: [], total: 0 };
+      state.partiesTable=await loadDefinitionRows(endpoints.parties,{q:$('#partySearch')[0].value||null,type:$('#partyFilterType')[0].value||null});
       renderParties();      } finally { stop(); }
     }
 
