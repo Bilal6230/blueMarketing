@@ -30,7 +30,17 @@ final class DealerCommissionLedger
                 if(!$row->booking_dealer_agreement_id){
                     $result['issues'][]='Unattributed CV credit #'.$row->id.' is excluded from commission totals.';continue;
                 }
-                try{$position=$service->available($project,$dealer,(int)$row->id);}
+                try{
+                    $agreement=DB::table('booking_dealer_agreements')->where('id',$row->booking_dealer_agreement_id)->first();
+                    if(!$agreement||(int)$agreement->dealer_id!==$dealer)
+                        throw new \DomainException('Commission agreement does not match dealer.');
+                    $attribution=app(\App\Services\Booking\DealerCommissionAttribution::class)->resolve($project,$agreement);
+                    if(in_array((int)$row->id,$attribution['excluded_detail_ids'],true)){
+                        $result['issues'][]='Verified reversed or excluded CV detail #'.$row->id.' is not outstanding.';
+                        continue;
+                    }
+                    $position=$service->available($project,$dealer,(int)$row->id);
+                }
                 catch(\DomainException $e){
                     $result['complete']=false;$result['issues'][]='CV detail #'.$row->id.': '.$e->getMessage();continue;
                 }
