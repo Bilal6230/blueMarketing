@@ -149,7 +149,7 @@ $(function(){
      var values=Array.from(new Set(rows.map(function(row){return cellValue(row,col);}))).sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});});
      widget.choices(values,Array.isArray(filters[col])?filters[col]:values,function(selected){
        if(selected.length===values.length)delete filters[col];else filters[col]=selected;
-       currentPage=1;render();closeFilter();
+       currentPage=1;render();
      });
    }else if(/status/i.test(label)||(isReport&&/^(evidence|reconciliation|category|operation|type)$/i.test(label))){
      var options=isReport?[['','All values']].concat(Array.from(new Set(rows.map(function(row){return cellValue(row,col);}).filter(Boolean))).sort().map(function(v){return [v,v];})):kind==='lead-approvals'
