@@ -40,7 +40,13 @@ final class SystemSettingS2ContractTest extends TestCase
         $this->assertStringContainsString('populateMappings(data.device.mappings||[],selectedId)', $view);
         $this->assertStringContainsString('as-edit-mapping', $view);
         $this->assertStringContainsString('as-delete-mapping', $view);
-        $this->assertStringContainsString('AttendanceDeviceUserMapping::updateOrCreate(', $controller);
+        $save = substr($controller, strpos($controller, 'public function saveMapping('));
+        $this->assertStringContainsString('DB::transaction(', $save);
+        $this->assertStringContainsString('lockForUpdate()', $save);
+        $this->assertStringContainsString("empty(\$data['replace_existing'])", $save);
+        $this->assertStringContainsString('AttendanceDeviceUserMapping::query()', $save);
+        $this->assertStringContainsString('$mapping->save()', $save);
+        $this->assertStringContainsString('$mapping->user_id = null', $save);
         $this->assertStringContainsString('public function deleteMapping(', $controller);
         $this->assertStringContainsString('->where(\'project_id\', $projectId)', $controller);
     }
@@ -63,7 +69,7 @@ final class SystemSettingS2ContractTest extends TestCase
         $this->assertStringContainsString("'has_password' =>", $controller);
         $this->assertStringNotContainsString("'password' => (string)", $controller);
         $this->assertStringContainsString("'password' => 'encrypted'", $model);
-        $this->assertStringContainsString('Saving does not connect to or synchronize the device', $view);
+        $this->assertStringContainsString('Saving registers device settings only', $view);
     }
 
     public function test_scoped_routes_require_settings_permissions(): void
