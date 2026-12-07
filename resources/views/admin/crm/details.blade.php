@@ -1,7 +1,27 @@
 @extends('admin.layouts.master')
+@push('style')
+<style>
+.crm-workspace{height:calc(100dvh - 112px);min-height:0!important;overflow:hidden;display:flex;flex-direction:column}
+.crm-workspace>.content-header{display:none}
+.crm-workspace>.content,.crm-workspace>.content>.container-fluid,.crm-workspace>.content>.container-fluid>.row{display:flex;flex:1 1 0%;min-height:0;flex-direction:column}
+.crm-workspace>.content{padding:12px 10px}
+.crm-workspace>.content>.container-fluid>.row{flex-wrap:nowrap}
+.crm-workspace>.content>.container-fluid>.row>.col-md-12{flex:0 0 auto;max-width:100%;min-height:0}
+.crm-workspace>.content>.container-fluid>.row>.col-md-12:last-child{flex:1 1 0%;display:flex;flex-direction:column}
+.crm-lead-summary,.crm-activity-card{border:1px solid #b9cbe0;border-top:3px solid #2563eb;border-radius:7px;color:#253f60}
+.crm-lead-summary .card-header,.crm-activity-card .card-header{background:#f3f7fd;flex-shrink:0}
+.crm-lead-summary .card-body{padding:12px 16px}
+.crm-lead-summary .card-footer{padding:8px 16px;background:#fff}
+.crm-activity-card{flex:1 1 0%;min-height:0;overflow:hidden;margin-bottom:0}
+.crm-activity-card>.card-body{overflow:auto;min-height:0;overscroll-behavior:contain}
+.crm-activity-card .timeline-item{border:1px solid #c4d2e3;border-radius:6px;background:#fff!important;box-shadow:none}
+.crm-activity-card .timeline-header{background:#f4f8fd;color:#173a75!important}
+.crm-activity-card .timeline-body{font-size:14px;overflow-wrap:anywhere}
+</style>
+@endpush
 @section('content')
 
-    <div class="content-wrapper">
+    <div class="content-wrapper crm-workspace">
         <!-- Content Header (Page header) -->
         <section class="content-header">
             <div class="container-fluid">
@@ -15,89 +35,23 @@
                 <div class="row">
                     <div class="col-md-12">
 
-                        <div class="card card-widget widget-user">
-                    <div class="widget-user-header text-white"  style="background: url('https://adminlte.io/themes/v3/dist/img/photo1.png') center center;">
-                                <h3 class="widget-user-username text-right">{{ $data->users[0]->name }}</h3>
-                                <h5 class="widget-user-desc text-right">{{ $data->users[0]->department }}</h5>
-                            </div>
-                            <div class="widget-user-image">
-                        <img class="img-circle elevation-2" src="/storage/{{ $data->users[0]->avatar }}" alt="{{ $data->users[0]->name }}">
-                            </div>
-                            <div class="card-footer">
-                                <div class="row">
-                                    <div class="col-sm-3 border-right">
-                                        <div class="description-block">
-                                            <h5 class="description-header">Full Name</h5>
-                                    <span class="description-text">{{ $data->first_name }}  {{ $data->last_name }}</span>
-                                        </div>
-                                    </div>
-
-                                    <div class="col-sm-3 border-right">
-                                        <div class="description-block">
-                                            <h5 class="description-header">Phone Number</h5>
-                                            <span class="description-text">{{ $data->phone_number }}</span>
-                                        </div>
-
-                                    </div>
-
-                                    <div class="col-sm-3 border-right">
-                                        <div class="description-block">
-                                            <h5 class="description-header">Project</h5>
-                                            <span class="description-text"> ..</span>
-                                        </div>
-
-                                    </div>
-
-                                    <div class="col-sm-3">
-                                        <div class="description-block">
-                                            <h5 class="description-header">Register Date</h5>
-                                            <span
-                                                class="description-text">{{ Setting::getformatedDate($register_date) }}</span>
-                                        </div>
-
-                                    </div>
-
-
-                                </div>
-
-                                @if ($user->id == $data->users[0]->id)
-                                    <div class="card-header">
-                                        @can('create calllog')
-                                            <div class="row">
-                                                <div class="col-sm-6">
-                                                    <a class="btn btn-block bg-success">
-                                                        <i class="fas fa-comments"></i> Send Message
-                                                    </a>
-                                                </div>
-
-                                                <div class="col-sm-6">
-                                                    <a class="btn btn-block bg-info" data-toggle="modal"
-                                                        data-target="#modal-tambah" data-backdrop="static"
-                                                        data-keyboard="false">
-                                                        <i class="fas fa-plus"></i> Add Call Log
-                                                    </a>
-                                                </div>
-
-
-
-
-                                            </div>
-                                        @endcan
-                                        @can('send sms')
-                                        @endcan
-                                    </div>
-                                @endif
-
-                            </div>
-                        </div>
-
-                    </div>
-
-
-
+                        <div class="card crm-lead-summary">
+<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a></div>
+<div class="card-body"><div class="row">
+<div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }}</div></div>
+<div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div></div>
+<div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div></div>
+</div></div>
+@if($data->users->first()?->id == $user->id)
+@can('create calllog')
+<div class="card-footer d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static"><i class="fas fa-plus mr-1"></i> Add Call Log</button></div>
+@endcan
+@endif
+</div>
+</div>
                     <!-- /.col -->
                     <div class="col-md-12">
-                        <div class="card">
+                        <div class="card crm-activity-card">
                             <div class="card-header p-2">
                                 <ul class="nav nav-pills">
                                     <li class="nav-item"><a class="nav-link active" href="#timeline" data-toggle="tab">Time
