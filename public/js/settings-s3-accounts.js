@@ -76,14 +76,12 @@ $(function(){
  }
  populateSubheads('','');
 
- function notify(message,failed){
-  if(window.toastr){failed?toastr.error(message):toastr.success(message);}
-  else if(window.Swal)Swal.fire({icon:failed?'error':'success',text:message});
- }
+ function notify(message,failed){$.blueUiFeedback.notify(failed?'error':'success',message);}
  function error(xhr){
-  var data=xhr.responseJSON||{},message=data.message||'Unable to save account.';
-  if(data.errors)$.each(data.errors,function(_,items){message=items[0]||message;return false;});
-  notify(message,true);
+  var errors=(xhr.responseJSON||{}).errors||{};
+  if(errors.account_mapping_id){errors=Object.assign({},errors,{s3_subhead:errors.account_mapping_id});delete errors.account_mapping_id;}
+  $.blueValidationFeedback.showErrors($form,errors);
+  $.blueUiFeedback.notify('error',$.financeVoucherFeedback.error(xhr,'Unable to save account.'));
  }
  function resourceUrl(kind,id,status){
   return String($root.attr(status?'data-status':'data-detail')).replace('/bank/','/'+kind+'/')
@@ -91,7 +89,9 @@ $(function(){
  }
  function formMode(type,account){
   currentType=type;
+  $.blueValidationFeedback.clear($form);
   $form[0].reset();
+  $form.find('[name=bank_name],[name=account_title]').prop('required',type==='bank');
   $form.find('input[name=bank_account_id],input[name=cash_account_id]').val('').prop('disabled',true);
   $form.find('.s3-bank-only :input').prop('disabled',type!=='bank');
   $form.find('.s3-bank-only').toggle(type==='bank');
@@ -114,6 +114,7 @@ $(function(){
  }
  $form.data('bank-url',$form.attr('data-bank-url')).data('cash-url',$form.attr('data-cash-url'));
  function refreshTables(){
+  var stops=['bank','cash'].map(type=>$.blueTableSkeleton.begin($('#s3-'+type+'-table tbody'),{directory:true}));
   return $.ajax({url:window.location.pathname+'?tab=bank-accounts',method:'GET',dataType:'html',
    headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}})
   .done(function(html){
@@ -127,7 +128,7 @@ $(function(){
      $(document).trigger('s3:table-updated',[type]);
     }
    });
-  }).fail(function(){notify('Saved, but table refresh failed. Reload the page to see the new data.',true);});
+  }).fail(function(){notify('Saved, but table refresh failed. Reload the page to see the new data.',true);}).always(function(){stops.forEach(stop=>stop());});
  }
  $root.on('click','[data-s3-new]',function(){formMode($(this).attr('data-s3-new'),null);})
   .on('click','.s3-edit',function(){
@@ -141,39 +142,34 @@ $(function(){
   }).on('click','.s3-status',function(){
    if(busy)return;
    var $button=$(this),type=$button.attr('data-type'),id=$button.attr('data-id'),next=$button.attr('data-active');
+   busy=true;$button.prop('disabled',true);
+   function finish(){busy=false;$button.prop('disabled',false);}
    function send(){
-    busy=true;
     $.ajax({url:resourceUrl(type,id,true),type:'POST',dataType:'json',
       data:{_token:$form.find('[name=_token]').val(),is_active:next},
       headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
     .done(function(data){notify(data.message||'Status updated.',false);refreshTables();})
-    .fail(error).always(function(){busy=false;});
+    .fail(function(xhr){$.blueUiFeedback.failure($(),xhr,'Unable to change account status.');}).always(finish);
    }
-   if(window.Swal)Swal.fire({icon:'question',title:next==='1'?'Activate account?':'Deactivate account?',
-      text:'Existing financial history will be preserved.',showCancelButton:true,confirmButtonText:'Yes, Apply'})
-    .then(function(result){if(result.isConfirmed)send();});
-   else if(window.confirm('Change account status?'))send();
+   $.blueUiFeedback.confirm({title:next==='1'?'Activate account?':'Deactivate account?',text:'Existing financial history will be preserved.',confirmText:'Apply'}).then(function(ok){if(ok)send();else finish();},finish);
   });
  $form.on('submit',function(event){
   event.preventDefault();event.stopImmediatePropagation();
   if(busy)return;
-  if(!this.checkValidity()){this.reportValidity();return;}
+  if(!$.blueUiFeedback.validate($form))return;
   if(!$mapping.val()){
-   notify('Select a valid project Head and Subhead Account mapping.',true);
-   $subhead.trigger('focus');
-   return;
+   $.blueValidationFeedback.showErrors($form,{s3_subhead:['Select a valid project account mapping.']});
+   notify('Select a valid project Head and Subhead Account mapping.',true);return;
   }
-  function send(){
-   busy=true;$form.find('[type=submit]').prop('disabled',true);
-   $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',
-     headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
+  busy=true;var $button=$form.find('[type=submit]').prop('disabled',true);
+  function finish(){busy=false;$button.prop('disabled',false);}
+  $.blueUiFeedback.confirm({title:'Save account?',text:'Save this project account?',confirmText:'Save'}).then(function(ok){
+   if(!ok){finish();return;}
+   var payload=$form.serializeArray().filter(item=>!['s3_head','s3_subhead'].includes(item.name));
+   $.ajax({url:$form.attr('action'),type:'POST',data:$.param(payload),dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
     .done(function(data){$modal.modal('hide');notify(data.message||'Account saved.',false);refreshTables();})
-    .fail(error)
-    .always(function(){busy=false;$form.find('[type=submit]').prop('disabled',false);});
-  }
-  if(window.Swal)Swal.fire({icon:'question',title:'Save account?',showCancelButton:true,confirmButtonText:'Yes, Save'})
-    .then(function(result){if(result.isConfirmed)send();});
-  else send();
+    .fail(error).always(finish);
+  },finish);
  });
  function directory(type){
   var $table=$('#s3-'+type+'-table'),$card=$table.closest('.s3-card'),$body=$table.children('tbody');
@@ -192,7 +188,7 @@ $(function(){
   function val(row,i){return $.trim($(row).children('td').eq(i).text()).replace(/\\s+/g,' ');}
   function selectedRows(){
    return dataRows().filter(function(row){
-    return Object.keys(filters).every(function(i){return val(row,Number(i)).toLowerCase().includes(filters[i].toLowerCase());});
+    return Object.keys(filters).every(function(i){return $.financeVoucherComponents.matchesFilter(val(row,Number(i)),filters[i]);});
    }).sort(function(a,b){
     if(sort<0)return 0;
     var aV=val(a,sort),bV=val(b,sort),cmp=aV.localeCompare(bV,undefined,{numeric:true,sensitivity:'base'});
@@ -211,10 +207,12 @@ $(function(){
    var matches=selectedRows(),total=matches.length;
    page=Math.max(1,Math.min(page,Math.max(1,Math.ceil(total/pageSize))));
    var start=(page-1)*pageSize,shown=matches.slice(start,start+pageSize);
+   matches.forEach(function(row){$body.append(row);});
    dataRows().forEach(function(row){$(row).toggle(shown.includes(row));});
    $body.find('tr.s3-empty').remove();
    if(!total)$body.append($('<tr>',{'class':'s3-empty'}).append($('<td>',{colspan:cols,'class':'text-muted text-center p-3',text:dataRows().length?'No matching accounts.':'No accounts configured.'})));
    enhance();if(exports)exports.refresh();
+   dataRows().forEach(function(row){$(row).toggle(shown.includes(row));});
    $summary.text('Showing '+(total?start+1:0)+'–'+Math.min(total,start+pageSize)+' of '+total+' records');
    if($.blueVoucherPagination)$.blueVoucherPagination.render({container:$pages,summary:$summary,total:total,length:pageSize,start:start,buttonClass:'dv-page-btn',
     onPage:function(s){page=Math.floor(s/pageSize)+1;render();}});
@@ -231,7 +229,12 @@ $(function(){
    if(!widget)return;
    var i=Number($(this).attr('data-col'));active=i;
    widget.setTitle($.trim($(this).closest('th').text()));
-   widget.search(filters[i]||'',function(q){if(q)filters[i]=q;else delete filters[i];page=1;render();},'Search column...');
+   var kind=$.financeVoucherComponents.filterKind($(this).closest('th').text(),$(this).closest('th').attr('data-filter'));
+   if(kind==='choices'){
+    var values=$.financeVoucherComponents.choiceValues(dataRows(),row=>val(row,i)),selected=Array.isArray(filters[i])?filters[i]:values;
+    values=$.financeVoucherComponents.choiceValues(values.concat(selected),v=>v);
+    widget.choices(values,selected,function(next){if(next.length===values.length)delete filters[i];else filters[i]=next;page=1;render();});
+   }else widget.search(filters[i]||'',function(q){if(q)filters[i]=q;else delete filters[i];page=1;render();},'Search column...');
    widget.position($(this));
   });
   if(widget){
@@ -244,6 +247,7 @@ $(function(){
   }
   $size.on('change',function(){pageSize=Number($(this).val())||25;page=1;render();});
   $reset.on('click',function(){filters={};sort=-1;desc=false;page=1;pageSize=25;$size.val('25');if(widget)widget.close();render();});
+  exports=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:type==='bank'?'Bank Accounts':'Cash Accounts',strictReport:true,getRows:function(){return selectedRows().map(row=>$(row).children('td').map(function(){return $.trim($(this).text());}).get());}});
     $(document).on('s3:table-updated',function(_,updated){if(updated===type){page=1;render();}});
   render();
  }
