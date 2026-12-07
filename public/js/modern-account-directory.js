@@ -71,7 +71,9 @@ $(function(){
  function visibleRows(){
    var list=rows.filter(function(row){
      return Object.keys(filters).every(function(key){
-       var value=cellValue(row,Number(key)).toLowerCase(), wanted=filters[key].toLowerCase();
+       var value=cellValue(row,Number(key)).toLowerCase(), wanted=filters[key];
+       if(Array.isArray(wanted))return wanted.includes(cellValue(row,Number(key)));
+       wanted=wanted.toLowerCase();
        // Status options are categorical; Active must never match Inactive.
        if((isReport||kind==='dealer'||kind==='booking-draft'||kind==='booking-proposal') && /^(status|evidence|reconciliation|category|operation|type)$/i.test($.trim($table.find('thead th').eq(Number(key)).text())))return value===wanted;
        return value.indexOf(wanted)>=0;
@@ -143,7 +145,13 @@ $(function(){
    if(!widget)return;
    var label=$.trim($btn.closest('th').text());
    widget.setTitle(label);
-   if(/status/i.test(label)||(isReport&&/^(evidence|reconciliation|category|operation|type)$/i.test(label))){
+   if($btn.closest('th').attr('data-filter')==='choices'){
+     var values=Array.from(new Set(rows.map(function(row){return cellValue(row,col);}))).sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});});
+     widget.choices(values,Array.isArray(filters[col])?filters[col]:values,function(selected){
+       if(selected.length===values.length)delete filters[col];else filters[col]=selected;
+       currentPage=1;render();closeFilter();
+     });
+   }else if(/status/i.test(label)||(isReport&&/^(evidence|reconciliation|category|operation|type)$/i.test(label))){
      var options=isReport?[['','All values']].concat(Array.from(new Set(rows.map(function(row){return cellValue(row,col);}).filter(Boolean))).sort().map(function(v){return [v,v];})):kind==='lead-approvals'
        ?[['','All statuses'],['Pending','Pending'],['Approved','Approved'],['Rejected','Rejected']]
        :kind==='booking-proposal'?[['','All statuses'],['Draft','Draft'],['Issued','Issued'],['Accepted','Accepted'],['Rejected','Rejected'],['Expired','Expired'],['Superseded','Superseded'],['Converted','Converted'],['Cancelled','Cancelled']]:kind==='booking-draft'?[['','All statuses'],['Draft','Draft'],['Submitted','Submitted'],['Returned','Returned'],['Rejected','Rejected']]:[['','All statuses'],['Active','Active'],['Inactive','Inactive']];
