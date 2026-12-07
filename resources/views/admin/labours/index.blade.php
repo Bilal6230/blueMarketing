@@ -761,6 +761,15 @@ body .labour-wrap button.btn.pri,body :is(#new-labour-modal,#new-site-modal,#edi
 body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:0;max-height:none}
 .blue-labour-directory .table-scroll{flex:1 1 0;min-height:0;overflow:auto}
 .blue-labour-directory .bm-account-footer{flex-shrink:0}
+
+.labour-definition-table{width:100%;border-collapse:collapse}
+.labour-definition-table th,.labour-definition-table td{border:1.5px solid #c0cbd8;font-size:14px}
+.labour-definition-table th{position:sticky;top:0;z-index:2;font-size:13px;background:#e8f0f8}
+.labour-definition-table tbody tr:nth-child(even){background:#eaf0f6}
+.labour-definition-table tbody.labour-initial-pending{visibility:hidden}
+.labour-definition-table:has(tbody.labour-initial-pending){min-height:240px}
+.labour-page :is(#addLabour,#sites) .card{display:flex;flex-direction:column;height:calc(100dvh - 190px);min-height:0;overflow:hidden}
+.labour-page :is(#addLabour,#sites) .table-scroll{flex:1 1 0;min-height:0;overflow:auto}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -795,7 +804,7 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                      @can('create labour')<button type="button" class="btn pri blue-definition-add" data-definition-modal="#new-labour-modal">Add Labour</button>@endcan</div>
                     <div class="bd table-scroll">
                         <!-- Dummy labour rows moved to HTML. Javascript will parse these rows on boot. -->
-                        <table id="labourTable">
+                        <table id="labourTable" class="labour-definition-table">
                             <thead>
                                 <tr>
                                     <th>Name</th>
@@ -806,7 +815,7 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                                     <th>Actions</th>
                                 </tr>
                             </thead>
-                            <tbody id="labourTableBody">
+                            <tbody id="labourTableBody" class="labour-initial-pending">
                                 {{-- Dummy data in HTML as requested --}}
                                 @include('admin.labours.labour')
                             </tbody>
@@ -863,7 +872,7 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                             total</span>
                      @can('create labour')<button type="button" class="btn pri blue-definition-add" data-definition-modal="#new-site-modal">Add Site</button>@endcan</div>
                     <div class="bd table-scroll">
-                        <table id="siteTable">
+                        <table id="siteTable" class="labour-definition-table">
                             <thead>
                                 <tr>
                                     <th>Site Code</th>
@@ -873,7 +882,7 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                                     <th>Actions</th>
                                 </tr>
                             </thead>
-                            <tbody id="siteTableBody">
+                            <tbody id="siteTableBody" class="labour-initial-pending">
                                 {{-- Dummy sites in HTML --}}
                                 @include('admin.labours.sites')
                             </tbody>
@@ -1458,6 +1467,7 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
 @endsection
 
 @section('js')
+<noscript><style>.labour-definition-table tbody.labour-initial-pending{visibility:visible}</style></noscript>
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
     
     <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
@@ -2094,8 +2104,10 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                 const $body=$('#'+kind+'TableBody'),$card=$body.closest('.card');
                 if(!$body.length)return;
                 $card.addClass('blue-labour-directory');
-                definitionDirectories[kind]=$.blueMultiDirectory.mount($card,kind==='site'?'Sites':'Labours');
-                $.blueActionMenu.enhance($body.find('td:last-child'));
+                try{
+                    definitionDirectories[kind]=$.blueMultiDirectory.mount($card,kind==='site'?'Sites':'Labours');
+                    $.blueActionMenu.enhance($body.find('td:last-child'));
+                }finally{$body.removeClass('labour-initial-pending');}
             });
             function saveDefinition($form,kind,editing){
                 if($form.data('definitionBusy')||!$.blueUiFeedback.validate($form))return;
