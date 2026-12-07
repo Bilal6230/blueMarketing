@@ -13,6 +13,8 @@ $(function(){
  var kind=$root.attr('data-account-kind'),$card=$table.closest('.bm-account-card'),
      $body=$table.find('tbody'),$header=$root.find('.content-header').first();
  var columns=$table.find('thead th').length,rows=$body.children('tr').not('.bm-cell-skeleton-row').detach().toArray();
+ var reportKinds=['dealer-report','customer-report','plot-sale-report','revision-amendment-report','commission-voucher-report','payment-outstanding-report'];
+ var isReport=reportKinds.includes(kind);
  var currentPage=1,pageSize=25,sortColumn=0,sortDescending=kind==='dealer-policy',filters={},dateRanges={};
  var $newButton=$('<button>',{'class':'btn btn-primary btn-sm bm-account-new',type:'button'})
     .append($('<i>',{'class':'fas fa-plus mr-1'})).append($('<span>',{text:' New '+(kind==='head'?'Main Account':kind==='subhead'?'Party Account':'Joint Account')}));
@@ -71,7 +73,7 @@ $(function(){
      return Object.keys(filters).every(function(key){
        var value=cellValue(row,Number(key)).toLowerCase(), wanted=filters[key].toLowerCase();
        // Status options are categorical; Active must never match Inactive.
-       if((kind==='dealer-report'||kind==='dealer'||kind==='booking-draft'||kind==='booking-proposal') && /^status$/i.test($.trim($table.find('thead th').eq(Number(key)).text())))return value===wanted;
+       if((isReport||kind==='dealer'||kind==='booking-draft'||kind==='booking-proposal') && /^(status|evidence|reconciliation|category|operation|type)$/i.test($.trim($table.find('thead th').eq(Number(key)).text())))return value===wanted;
        return value.indexOf(wanted)>=0;
      })&&Object.keys(dateRanges).every(function(key){
        var range=dateRanges[key],value=cellValue(row,Number(key)).slice(0,10);
@@ -137,8 +139,8 @@ $(function(){
    if(!widget)return;
    var label=$.trim($btn.closest('th').text());
    widget.setTitle(label);
-   if(/status/i.test(label)){
-     var options=kind==='lead-approvals'
+   if(/status/i.test(label)||(isReport&&/^(evidence|reconciliation|category|operation|type)$/i.test(label))){
+     var options=isReport?[['','All values']].concat(Array.from(new Set(rows.map(function(row){return cellValue(row,col);}).filter(Boolean))).sort().map(function(v){return [v,v];})):kind==='lead-approvals'
        ?[['','All statuses'],['Pending','Pending'],['Approved','Approved'],['Rejected','Rejected']]
        :kind==='booking-proposal'?[['','All statuses'],['Draft','Draft'],['Issued','Issued'],['Accepted','Accepted'],['Rejected','Rejected'],['Expired','Expired'],['Superseded','Superseded'],['Converted','Converted'],['Cancelled','Cancelled']]:kind==='booking-draft'?[['','All statuses'],['Draft','Draft'],['Submitted','Submitted'],['Returned','Returned'],['Rejected','Rejected']]:[['','All statuses'],['Active','Active'],['Inactive','Inactive']];
      var $status=$('<select>',{'class':'form-control form-control-sm','aria-label':'Filter status'});
@@ -207,7 +209,7 @@ $(function(){
    });
  }
  function notify(message,isError){
-   if(kind==='lead'&&window.Swal){window.Swal.fire({icon:isError?'error':'success',text:message});return;}
+   if((kind==='lead'||isReport)&&window.Swal){window.Swal.fire({icon:isError?'error':'success',text:message});return;}
    if(window.toastr){isError?window.toastr.error(message):window.toastr.success(message);}
    else if(window.Swal)window.Swal.fire({icon:isError?'error':'success',text:message});
  }
@@ -339,7 +341,7 @@ $(function(){
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
-   card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead'?'Lead Setup':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='payment-outstanding-report'?'Payment & Outstanding Report':kind==='commission-voucher-report'?'Commission Voucher Report':kind==='revision-amendment-report'?'Revision & Amendment Report':kind==='plot-sale-report'?'Plot & Sale Report':kind==='customer-report'?'Customer-wise Report':kind==='dealer-report'?'Dealer-wise Report':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
+   card:$card,table:$table,strictReport:isReport,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead'?'Lead Setup':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='payment-outstanding-report'?'Payment & Outstanding Report':kind==='commission-voucher-report'?'Commission Voucher Report':kind==='revision-amendment-report'?'Revision & Amendment Report':kind==='plot-sale-report'?'Plot & Sale Report':kind==='customer-report'?'Customer-wise Report':kind==='dealer-report'?'Dealer-wise Report':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
    getRows:function(){
      return visibleRows().map(function(row){
        return $(row).children('td').map(function(){return $.trim($(this).text()).replace(/\s+/g,' ');}).get();
