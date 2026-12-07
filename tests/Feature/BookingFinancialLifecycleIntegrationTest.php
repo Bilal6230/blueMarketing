@@ -393,6 +393,13 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::assertSame($held==='0.00',$data['complete']);
             if($data['complete'])self::assertSame('0.00',$data['difference']);
             self::assertCount(2,$data['credits']);
+            $paymentRows=app(\App\Services\Dashboard\PaymentOutstandingReport::class)->report(1);
+            self::assertCount(1,$paymentRows);
+            foreach($data['totals'] as $key=>$amount)self::assertSame($amount,$paymentRows[0][$key]);
+            self::assertSame($data['complete'],$paymentRows[0]['complete']);
+            self::assertCount(count($data['payments']),$paymentRows[0]['payments']);
+            self::assertSame(array_column($data['payments'],'status'),array_column($paymentRows[0]['payments'],'status'));
+
             $dashboard=app(\App\Services\Dashboard\BookingDealerMetrics::class)->report(1);
             foreach(['approved'=>'credit','paid'=>'posted','outstanding'=>'outstanding','available'=>'available','pending'=>'pending','held'=>'held'] as $metric=>$source)
                 self::assertSame($data['totals'][$source],$dashboard['totals'][$metric]);
