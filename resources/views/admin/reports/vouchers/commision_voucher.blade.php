@@ -176,11 +176,14 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 @endsection
 
 @section('js')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
+<script src="{{ asset('js/commission-action-feedback.js') }}?v=1"></script>
 <script src="{{ asset('js/commission-booking-selector.js') }}?v=5"></script>
     <script>
         $(document).ready(function() {
             var feedback=$.financeVoucherFeedback;
-            function notify(type,message){if(feedback)feedback.toast(type,message);}
+            function notify(type,message){$.cvActionFeedback.show(type,message);}
             function updateSelects($scope){if(feedback)feedback.enhanceSelects($scope.find('select.fvc-tom-select'));}
             updateSelects($('#journalForm'));
             // Add a new row to the table
@@ -270,7 +273,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
             function entryError(message,$field){
                 var safe=String(message||'Please check the voucher fields.');
                 $('#cv-entry-feedback').text(safe).removeClass('d-none');
-                notify('error',safe);
+                $.cvActionFeedback.invalid(safe,$field);
                 if($field && $field.length){
                     var $focus=$field;
                     if($field[0].tomselect)$focus=$($field[0].tomselect.control);
@@ -312,10 +315,13 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                 });
                 if(invalid){entryError('Select Account and Sub-Account for every line.',invalid);return;}
                 if(debit<=0||credit<=0||Math.abs(debit-credit)>0.005){
-                    entryError('Debit and Credit must be greater than zero and equal.');return;
+                    entryError('Debit and Credit must be greater than zero and equal.',$rows.find('input[name="'+(debit>credit?'credit':'debit')+'[]"]'));return;
                 }
                 $form.data('fvc-busy',true);
                 $button.prop('disabled',true);
+                $.cvActionFeedback.confirm('Save Commission Voucher?').then(function(ok){
+                if(!ok){$form.data('fvc-busy',false);$button.prop('disabled',false);return;}
+                $.cvActionFeedback.loading();
                 var $loading=$form.closest('.card-body');
                 if(feedback)feedback.skeleton($loading,true);
                 var data=new FormData($form[0]);
@@ -324,6 +330,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                     url:$form.attr('action'),type:'POST',data:data,processData:false,contentType:false,
                     dataType:'json',headers:{Accept:'application/json'}
                 }).done(function(response){
+                    if(response?.status!=='success'){entryError(response?.message||'Save was not confirmed.');return;}
                     if(window.parent!==window && window.parent.jQuery){
                         window.parent.jQuery(window.parent.document)
                             .trigger('finance:commission-saved',[response]);
@@ -335,11 +342,12 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                     var payload=xhr.responseJSON||{};
                     var message=payload.message || (feedback?feedback.error(xhr,'Could not save Commission Voucher.'):
                         'Could not save Commission Voucher.');
-                    entryError(message);
+                    $.cvActionFeedback.server(xhr,$form,message);
                 }).always(function(){
                     $form.data('fvc-busy',false);
                     $button.prop('disabled',false);
                     if(feedback)feedback.skeleton($loading,false);
+                });
                 });
             });
 
