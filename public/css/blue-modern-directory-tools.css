@@ -44,5 +44,5 @@
 
 /* Validation must override directory-specific normal field borders and keep messages below controls. */
 body .modal .form-control.is-invalid,body .modal .form-control[aria-invalid="true"],body .form-control.is-invalid,body .form-control[aria-invalid="true"]{border-color:#dc3545!important}
-body .modal .input-group.blue-invalid-group{flex-wrap:wrap!important}
-body .blue-field-error{display:block!important;width:100%;flex:0 0 100%;color:#dc3545!important;white-space:normal;line-height:1.4}
+body .blue-field-error{display:block!important;width:100%;min-width:0;max-width:100%;flex:0 0 100%!important;color:#dc3545!important;white-space:normal;line-height:1.4;overflow-wrap:anywhere}
+body .input-group + .blue-field-error{margin-top:4px;margin-bottom:0}
