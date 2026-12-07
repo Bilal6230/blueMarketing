@@ -16,7 +16,10 @@
 <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
 <div class="px-3 py-2 small text-muted">Current dealer commission position. Pending and held payments reserve capacity but do not reduce outstanding. Released and rejected allocations remain in payment history. Incomplete evidence may produce partial totals.</div>
 <div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
-<thead><tr>@foreach(['code','name','status'] as $key)<td>{{ $row[$key] }}</td>@endforeach
+<thead><tr>@foreach(['Dealer ID','Dealer Name','Status','Approved Credit','Posted Payments','Outstanding','Pending','Held','Available','Evidence','Action'] as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
+<tbody>
+@foreach($rows as $row)
+<tr>@foreach(['code','name','status'] as $key)<td>{{ $row[$key] }}</td>@endforeach
 @foreach(['credit','posted','outstanding','pending','held','available'] as $key)<td class="text-right">{{ number_format((float)$row[$key],2) }}</td>@endforeach
 <td>{{ !$row['complete']?'Incomplete':($row['issues']||($row['difference']!==null&&bccomp($row['difference'],'0',2)!==0)?'Review notes':'Reconciled') }}</td>
 <td class="blue-actions-cell"><button type="button" class="btn btn-outline-primary btn-sm payment-outstanding-report-detail" data-id="{{ $row['id'] }}">Details</button></td></tr>
