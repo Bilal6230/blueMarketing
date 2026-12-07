@@ -107,7 +107,7 @@
     </style>
     @endif
     @stack('style')
-    <link rel="stylesheet" href="{{ asset('css/blue-modern-directory-tools.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('css/blue-modern-directory-tools.css') }}?v=5">
     <style>
                 .card-loader-overlay {
             position: absolute;
