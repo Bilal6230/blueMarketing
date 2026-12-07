@@ -1,4 +1,43 @@
 <div class="bm-history-heading"><h5 class="mb-1">{{ $record->code }} — {{ $record->name }}</h5></div>
+<div class="card bm-history-card">
+<div class="card-header font-weight-bold">Commission Ledger &amp; Outstanding Balance</div>
+<div class="card-body py-2">
+@if(!$commission['complete'])
+<div class="alert alert-warning py-2">Reconciliation required. Totals below include verified credits only and must not be treated as complete.</div>
+@endif
+<div class="row">
+@foreach(['credit'=>'Approved Commission','posted'=>'Posted Payments','outstanding'=>'Outstanding Payable','pending'=>'Pending Payments','held'=>'Held Allocations','available'=>'Available for Payment'] as $key=>$label)
+<div class="col-6 col-lg-4 mb-2"><div class="border rounded p-2"><small class="text-muted d-block">{{ $label }}</small><strong class="h5 mb-0">{{ number_format((float)$commission['totals'][$key],2) }}</strong></div></div>
+@endforeach
+</div>
+<small class="text-muted d-block">Current lifetime totals; date and status filters affect detail rows only. Pending payments reserve capacity but do not reduce outstanding payable.</small>
+@if($commission['difference']!==null)
+<div class="mt-2">Permanent ledger balance: <strong>{{ number_format((float)$commission['ledger_balance'],2) }}</strong> · Other / unreconciled net movement: <strong>{{ number_format((float)$commission['difference'],2) }}</strong></div>
+<small class="text-muted">Difference between permanent-account net payable and verified commission outstanding; no legacy transactions are automatically attributed.</small>
+@endif
+@if(count($commission['issues']))
+<details class="mt-2"><summary>Reconciliation notes ({{ count($commission['issues']) }})</summary><ul class="mb-0">@foreach($commission['issues'] as $issue)<li>{{ $issue }}</li>@endforeach</ul></details>
+@endif
+<form method="GET" action="{{ route('dealers.history',$record->id) }}" class="dealer-history-filter mt-3">
+<div class="form-row align-items-end">
+<div class="col-6 col-md-3 form-group mb-2"><label>From</label><input type="date" name="from" class="form-control form-control-sm" value="{{ $filters['from']??'' }}"></div>
+<div class="col-6 col-md-3 form-group mb-2"><label>To</label><input type="date" name="to" class="form-control form-control-sm" value="{{ $filters['to']??'' }}"></div>
+<div class="col-8 col-md-3 form-group mb-2"><label>Payment status</label><select name="payment_status" class="form-control form-control-sm"><option value="">All statuses</option>@foreach(['posted','pending','held','rejected','released'] as $status)<option value="{{ $status }}" @selected(($filters['payment_status']??'')===$status)>{{ ucfirst($status) }}</option>@endforeach</select></div>
+<div class="col-4 col-md-3 form-group mb-2"><button class="btn btn-primary btn-sm">Apply</button> <a class="btn btn-outline-secondary btn-sm dealer-history-reset" href="{{ route('dealers.history',$record->id) }}">Reset</a></div>
+</div>
+</form>
+</div>
+<div class="card-header font-weight-bold">Verified Commission Credits</div>
+<div class="table-responsive bm-history-table"><table class="table table-bordered bm-account-table mb-0">
+<thead><tr><th>Date</th><th>CV / Detail</th>@foreach(['Approved','Paid','Outstanding','Pending','Held','Available'] as $label)<th class="text-right">{{ $label }}</th>@endforeach</tr></thead>
+<tbody>@forelse($creditRows as $credit)<tr><td>{{ $credit['date'] }}</td><td>{{ $credit['number'] }} / #{{ $credit['id'] }}</td>@foreach(['credit','posted','outstanding','pending','held','available'] as $key)<td class="text-right">{{ number_format((float)$credit[$key],2) }}</td>@endforeach</tr>@empty<tr><td colspan="8" class="text-center text-muted">No verified credits match the filters.</td></tr>@endforelse</tbody></table></div>
+<div class="card-footer py-2">{{ $creditRows->links('pagination::bootstrap-4') }}</div>
+<div class="card-header font-weight-bold">Commission Payment Allocation History</div>
+<div class="table-responsive bm-history-table"><table class="table table-bordered bm-account-table mb-0">
+<thead><tr><th>Date</th><th>Payment</th><th>CV Detail</th><th class="text-right">Allocated</th><th>Status</th><th>Release evidence</th></tr></thead>
+<tbody>@forelse($paymentRows as $payment)<tr><td>{{ $payment['date']??'—' }}</td><td>{{ $payment['number'] }}</td><td>#{{ $payment['detail_id'] }}</td><td class="text-right">{{ number_format((float)$payment['amount'],2) }}</td><td>{{ ucfirst($payment['status']) }}</td><td>{{ $payment['release_reason']??'—' }} @if($payment['released_at'])<small class="d-block">{{ $payment['released_at'] }}</small>@endif</td></tr>@empty<tr><td colspan="6" class="text-center text-muted">No matching payment allocations.</td></tr>@endforelse</tbody></table></div>
+<div class="card-footer py-2">{{ $paymentRows->links('pagination::bootstrap-4') }}</div>
+</div>
 <div class="card bm-history-card"><div class="card-header font-weight-bold">Permanent Account — {{ $record->account?->subheadAccounting?->name }}</div>
 <div class="card-body py-2"><div class="row">
 <div class="col-md-3">Debit: <strong>{{ number_format((float)$totals->debit,2) }}</strong></div>
