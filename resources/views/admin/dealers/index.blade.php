@@ -114,6 +114,10 @@ $(function(){
         $history.modal('show');loadHistory($(this).attr('data-url'));
     });
     $history.on('click','.pagination a',function(e){e.preventDefault();loadHistory($(this).attr('href'));});
+    $history.on('submit','.dealer-history-filter',function(e){
+        e.preventDefault();loadHistory(this.action+'?'+$(this).serialize());
+    });
+    $history.on('click','.dealer-history-reset',function(e){e.preventDefault();loadHistory(this.href);});
     $history.on('click','.dealer-history-retry',function(){loadHistory($(this).data('url'));});
     $history.on('hidden.bs.modal',function(){historySequence++;if(historyRequest)historyRequest.abort();historyRequest=null;$(this).find('.modal-body').empty();});
     function init($modal){
