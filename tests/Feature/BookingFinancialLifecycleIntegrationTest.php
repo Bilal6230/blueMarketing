@@ -292,6 +292,9 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
 
     private function commissionSchema():void
     {
+        Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('name');$t->integer('type');$t->decimal('size',12,2);$t->boolean('is_active');$t->boolean('sold');$t->softDeletes();});
+        Schema::create('hold_plots',function(Blueprint $t){$t->id();$t->integer('plot_id');$t->softDeletes();});
+        DB::table('plots')->insert(['id'=>9,'project_id'=>1,'name'=>'A-9','type'=>1,'size'=>5,'is_active'=>1,'sold'=>1]);
         Schema::create('leads',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name');});
         DB::table('leads')->insert(['id'=>8,'project_id'=>1,'first_name'=>'Test','last_name'=>'Customer']);
         Schema::table('projects',fn(Blueprint $t)=>$t->boolean('is_active')->default(true));
@@ -395,6 +398,14 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::assertSame('0.00',$customers[0]['excess']);
             self::assertSame(0,$customers[0]['incomplete']);
             self::assertCount(1,$customers[0]['details']);
+            $plots=app(\App\Services\Dashboard\PlotSaleReport::class)->report(1);
+            self::assertCount(1,$plots);
+            self::assertSame('A-9',$plots[0]['name']);
+            self::assertSame('Sold',$plots[0]['status']);
+            self::assertSame($customers[0]['sale'],$plots[0]['sale']);
+            self::assertSame($customers[0]['recovery'],$plots[0]['recovery']);
+            self::assertSame($customers[0]['outstanding'],$plots[0]['outstanding']);
+            self::assertSame([],$plots[0]['issues']);
             $dealerRows=app(\App\Services\Dashboard\DealerWiseReport::class)->report(1);
             self::assertCount(1,$dealerRows);
             self::assertFalse(Schema::hasColumn('dealers','code'));
