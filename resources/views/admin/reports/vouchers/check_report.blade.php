@@ -1,175 +1,19 @@
 @extends('admin.layouts.master')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<style>
+.bm-cheque-report .bm-account-table td{white-space:normal}
+.bm-cheque-report .bm-account-table td:nth-child(8),.bm-cheque-report .bm-account-table td:nth-child(9),.bm-cheque-report .bm-account-table td:nth-child(11){white-space:nowrap}
+#modal-edit .modal-content{max-height:calc(100vh - 48px);overflow:auto}
+#modal-edit .modal-header{background:#f2f6fc;border-bottom:1px solid #bdcde0}
+</style>
+@endpush
 @section('content')
-
-    <div class="content-wrapper">
-        <!-- Content Header (Page header) -->
-        <div class="content-header">
-            <div class="container-fluid">
-                <div class="row mb-2">
-                    <div class="col-sm-6">
-                        <h1 class="m-0">{{ $title }}</h1>
-                    </div><!-- /.col -->
-                    <div class="col-sm-6">
-                        <ol class="breadcrumb float-sm-right">
-                            <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
-                            <li class="breadcrumb-item active">{{ $title }}</li>
-                        </ol>
-                    </div><!-- /.col -->
-                </div><!-- /.row -->
-            </div>
-            <!-- /.container-fluid -->
-        </div>
-        <!-- /.content-header -->
-
-        <!-- Main content -->
-        <section class="content">
-            <div class="container-fluid">
-                <div class="row">
-                    <div class="col-12">
-                        <div class="card">
-                            @can('cheque report')
-                                <div class="card-header">
-                                    <h3 class="card-title">
-                                    </h3>
-                                    <form action="{{ route('report.check.post') }}" method="POST"
-                                        enctype="multipart/form-data">
-                                        @csrf
-                                        <div class="row">
-
-
-                                            <div class="col-md-6">
-                                                <div class="form-group">
-                                                    <label for="customer">Customer</label>
-                                                    <select class="form-control select2" name="customer_id" id="customer_id">
-                                                        <option value="">Select Customer</option>
-                                                    </select>
-                                                    @error('customer_id')
-                                                        <div class="invalid-feedback">{{ $message }}</div>
-                                                    @enderror
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-3">
-                                                <div class="form-group">
-                                                    <label for="customer">Plot</label>
-                                                    <select class="form-control select2" name="plot_id" id="plot_id">
-                                                        <option value="">
-                                                            < All Plot>
-                                                        </option>
-                                                    </select>
-                                                    @error('plot_id')
-                                                        <div class="invalid-feedback">{{ $message }}</div>
-                                                    @enderror
-                                                </div>
-                                            </div>
-                                            <div class="col-md-3">
-                                                <div class="form-group">
-                                                    <label for="customer">Status</label>
-                                                    <select class="form-control select2" name="passing_status"
-                                                        id="passing_status">
-                                                        <option value="">
-                                                            < All>
-                                                        </option>
-                                                        @foreach (check_status() as $v)
-                                                            <option value="{{ $v['id'] }}"
-                                                                {{ $old_passing_status == $v['id'] ? 'selected' : '' }}>
-                                                                {{ $v['name'] }}</option>
-                                                        @endforeach
-                                                    </select>
-                                                    @error('passing_status')
-                                                        <div class="invalid-feedback">{{ $message }}</div>
-                                                    @enderror
-                                                </div>
-                                            </div>
-
-
-                                        </div>
-                                        <div class="row">
-
-                                            <div class="col-sm-3">
-                                                <div class="input-group bank_group">
-                                                    <label class="fbox">Bank</label>
-                                                    <div class="input-group">
-                                                        <select class="form-control select2" name="bank_id" id="bank_id">
-                                                            <option value="">All Banks</option>
-
-                                                            @foreach (getPakistanBanks() as $v)
-                                                                <option value="{{ $v['id'] }}"
-                                                                    {{ $old_bank_id == $v['id'] ? 'selected' : '' }}>
-                                                                    {{ $v['name'] }}</option>
-                                                            @endforeach
-                                                        </select>
-                                                    </div>
-
-                                                </div>
-                                            </div>
-                                            <div class="col-sm-3">
-                                                <div class="input-group bank_group">
-                                                    <label class="fbox">Type</label>
-                                                    <div class="input-group">
-                                                        <select class="form-control select2" name="bank_id" id="bank_id">
-                                                            <option value="">Payment Type</option>
-
-
-                                                        </select>
-                                                    </div>
-
-                                                </div>
-                                            </div>
-
-                                            <div class="col-sm-3">
-                                                <div class="input-group">
-                                                    <label class="fbox">From Date</label>
-                                                    <div class="input-group">
-                                                        <input type="date" name="fdate" class=" form-control" data-input
-                                                            value="{{ old('fdate') }}">
-                                                        @error('fdate')
-                                                            <div class="invalid-feedback">{{ $message }}</div>
-                                                        @enderror
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-sm-3">
-                                                <div class="input-group">
-                                                    <label class="fbox">To Date</label>
-                                                    <div class="input-group">
-                                                        <input type="date" name="tdate" class="form-control" data-input
-                                                            value="{{ old('tdate') }}">
-                                                        @error('tdate')
-                                                            <div class="invalid-feedback">{{ $message }}</div>
-                                                        @enderror
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-sm-3">
-                                                <div class="input-group d-flex align-items-end">
-                                                    <button class="btn btn-primary" id="searchfilter">Filter</button>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                    </form>
-
-                                </div>
-                            @endcan
-                            <!-- Total Sale Amount Card -->
-                            <div class="col-md-4 " style="padding-top: 25px;">
-                                <div class="card" style="background-color: #fd7e14; color: #fff; border-radius: 10px; ">
-                                    <div class="card-body">
-                                        <h5 class="card-title">Total Sale Amount</h5>
-                                        <p class="card-text">
-                                            <strong>{{ Setting::formatAmount($totalAmountOut) }}</strong>
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-
-
-                            <!-- /.card-header -->
-                            <div class="card-body table-responsive">
-                                <table id="example1" class="table table-bordered table-striped">
+<div class="content-wrapper bm-modern-accounts bm-cheque-report" data-account-kind="cheque-report">
+<div class="content-header"><div class="container-fluid"><div class="row align-items-center"><div class="col-sm-8"><h1 class="m-0">Bankers Check Report</h1></div><div class="col-sm-4 text-right"><small>Filtered total (amount out): <strong id="cheque-filter-total">{{ Setting::formatAmount($totalAmountOut) }}</strong></small></div></div></div></div>
+<section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
+<div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
+<div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
                                     <thead>
                                         <tr>
                                             <th>#</th>
@@ -225,7 +69,7 @@
                                                         {{ $i->t_number }}
                                                     </a>
                                                 </td>
-                                                <td>{{ Setting::formatAmount($i->amount_out) }}</td>
+                                                <td>{{ number_format((float)$i->amount_out,2) }}</td>
 
                                                 <td>
                                                     <span
@@ -235,240 +79,99 @@
                                                     </span>
                                                 </td>
 
-                                                <td>{{ Setting::getShortDate($i->passing_date) }}</td>
+                                                <td>{{ $i->passing_date ? substr((string)$i->passing_date,0,10) : '' }}</td>
                                                 <td>{{ $i->note }}</td>
                                                 {{-- @canany(['pass cheque']) --}}
-                                                <td>
-                                                    {{-- @if ($i->passing_status != 1) --}}
+                                                @can('pass cheque')<td class="blue-actions-cell">
                                                     <div class="btn-group">
-                                                        @can('pass cheque')
-                                                            <button class="btn btn-sm btn-primary btn-edit"
+                                                        @if((int)$i->passing_status===0 && in_array($i->transaction_type,['CR','PPR'],true))
+                                                            <button class="btn btn-sm btn-primary btn-edit" type="button"
                                                                 data-id="{{ $i->id }}"><i
                                                                     class="fas fa-pencil-alt"></i></button>
-                                                        @endcan
+                                                        @endif
 
                                                     </div>
                                                     {{-- @endif --}}
 
 
                                                 </td>
-                                                {{-- @endcanany --}}
+                                                @endcan
                                             </tr>
                                         @endforeach
                                     </tbody>
-                                </table>
-                            </div>
-                            <!-- /.card-body -->
-                        </div>
-                        <!-- /.card -->
-
-
-                    </div>
-                    <!-- /.col -->
-                </div>
-                <!-- /.row -->
-            </div><!-- /.container-fluid -->
-        </section>
-        <!-- /.content -->
-    </div>
+                                </table></div>
+<div class="bm-account-footer bm-account-footer-placeholder"><small>Loading records...</small></div>
+</div></div></div></div></section></div>
 @endsection
-
 @section('js')
-    <script>
-        // Define a JavaScript variable to hold installment options
-        $(document).ready(function() {
-            fetchCustomers('{{ getSelectedTown() }}');
-
-            function fetchCustomers(projectId) {
-                $.ajax({
-                    url: '/admin/get-customers-byplot', // URL to your route
-                    type: 'POST', // Use POST method for sending data
-                    data: {
-                        _token: '{{ csrf_token() }}', // Add CSRF token
-                        project_id: projectId // Pass project ID to server
-                    },
-                    success: function(data) {
-                        // Populate customer dropdown with retrieved data
-                        $('#customer_id').empty();
-                        $('#customer_id').append('<option value="">Select customer</option>');
-                        $.each(data, function(key, customer) {
-                            $('#customer_id').append('<option value="' + customer.id + '">' +
-                                customer.first_name + ' ' + customer.last_name + ' ' +
-                                customer.relate + ' ' + customer.father_name + ' - ' +
-                                customer.phone_number + '</option>');
-                        });
-                    }
-                });
-            }
-
-            $('#customer_id').change(function(e) {
-                e.preventDefault();
-                var customerId = $(this).val();
-
-                if (customerId) {
-                    fetchPlots(customerId);
-                } else {
-                    // If no project is selected, empty the customer dropdown
-                    $('#plot_id').empty();
-                    $('#plot_id').append('<option value="">Select plots</option>');
-                }
-
-            });
-
-            function fetchPlots(customerId) {
-                $.ajax({
-                    url: '/admin/get-plots-list', // URL to your route
-                    type: 'POST', // Use POST method for sending data
-                    data: {
-                        _token: '{{ csrf_token() }}', // Add CSRF token
-                        project_id: '{{ getSelectedTown() }}',
-                        customer_id: customerId // Pass project ID to server
-                    },
-                    success: function(data) {
-                        // Populate customer dropdown with retrieved data
-                        $('#plot_id').empty();
-                        $('#plot_id').append('<option value="">Select Plots</option>');
-                        $.each(data, function(key, plot) {
-                            var plotType = (plot.type == 1) ? 'R- ' : 'C- ';
-                            $('#plot_id').append('<option value="' + plot.plot_id + '">' +
-                                plotType + ' ' + plot.name + '  </option>');
-                        });
-                    }
-                });
-            }
-
-            $(document).on("click", '.btn-edit', function() {
-                debugger;
-                let id = $(this).attr("data-id");
-                $('#modal-loading').modal({
-                    backdrop: 'static',
-                    keyboard: false,
-                    show: true
-                });
-                $.ajax({
-                    url: "{{ route('customer.ledger.show') }}",
-                    type: "POST",
-                    dataType: "JSON",
-                    data: {
-                        id: id,
-                        _token: "{{ csrf_token() }}"
-                    },
-                    success: function(data) {
-                        debugger;
-                        var data = data.data;
-                        console.log('data in the database  = ', data);
-                        $("#id").val(data.id);
-                        $("#reference").val(data.reference);
-                        $('#e_projects_id').val(data.project_id).trigger('change');
-                        $('#e_passing_status').val(data.passing_status).change();
-                        if (data.ledger) {
-                            $('#e_accounts_id')
-                                .val(data.ledger.project_head_subhead.head_accounting_id)
-                                .trigger('change');
-
-                            setTimeout(function() {
-                                $('#e_subaccounts_id')
-                                    .val(data.ledger.project_head_subhead
-                                        .subhead_accounting_id)
-                                    .trigger('change');
-                            }, 1000);
-                        } else {
-                            $('#e_accounts_id')
-                                .val('')
-                                .trigger('change');
-
-                            setTimeout(function() {
-                                $('#e_subaccounts_id')
-                                    .val('')
-                                    .trigger('change');
-                            }, 1000);
-                        }
-                        // setTimeout(function() {
-                        //     $('#passing_status').val(data.passing_status).trigger('change');
-                        // }, 300);
-                        // $('#e_accounts_id').val(data.project_head_subhead.head_accounting_id).trigger('change');
-
-                        // Set the default date in the date input field using flatpickr
-                        flatpickr('#date', {
-                            enableTime: false,
-                            dateFormat: "Y-m-d",
-                            defaultDate: data
-                                .date // Set the fetched date as the default date
-                        });
-
-                        $("#voucher").val(data.type + '-0000' + data.type_id);
-
-                        if (data.type == 'CR') {
-                            $("#amount").val(data.amount_in);
-
-                        } else if (data.type == 'CP') {
-                            $("#amount").val(data.amount_out);
-
-                        }
-
-                        $("#detail").val(data.description);
-                        console.log(data.description);
-
-                        $('#modal-loading').modal('hide');
-                        $('#modal-edit').modal({
-                            backdrop: 'static',
-                            keyboard: false,
-                            show: true
-                        });
-                    },
-                });
-            });
-
-            $('#e_accounts_id').change(function() {
-                var accountID = $(this).val();
-                var projectID = {{ getSelectedTown() }};
-
-
-                if (accountID) {
-                    // Implement AJAX call to fetch subheadaccounts based on the selected account
-                    $.ajax({
-                        url: '{{ route('get_account') }}', // Replace with your actual route
-                        type: 'POST',
-                        dataType: 'json',
-                        data: {
-                            projectID: projectID,
-                            accountID: accountID,
-                            action: 'get_child',
-
-                            _token: '{{ csrf_token() }}' // Include CSRF token for Laravel
-                        },
-                        success: function(data) {
-                            $('#e_subaccounts_id').empty();
-                            console.log(data);
-                            // Filter data to match selected project ID
-                            var filteredData = data.filter(function(item) {
-                                return item.head_accounting_id == accountID;
-                            });
-                            $('#e_subaccounts_id').append(
-                                '<option value="">Select an option</option>');
-
-                            // Append filtered head accounting options to 'Accounts' dropdown
-                            $.each(filteredData, function(key, value) {
-                                $('#e_subaccounts_id').append('<option value="' + value
-                                    .subhead_accounting_id + '">' + value
-                                    .subhead_accounting.name + '</option>');
-                            });
-
-                            // You may implement a similar AJAX call to fetch subheadaccounts based on the selected account
-                        }
-                    });
-                } else {
-                    $('#e_subaccounts_id').empty();
-                }
-            });
-        });
-    </script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=cheque-report-2"></script>
+<script>
+$(function(){
+ const $modal=$('#modal-edit'),$form=$('#cheque-update-form');
+ let busy=false,load=null,accounts=null;
+ function alertError(message){Swal.fire({icon:'error',title:'Unable to complete action',text:message});}
+ function clearErrors(){$form.find('.cheque-error').remove();$form.find('.is-invalid').removeClass('is-invalid').removeAttr('aria-invalid');}
+ function errors(fields,message){
+  clearErrors();let first=true;
+  Object.entries(fields).forEach(([name,msg])=>{
+   const $field=$form.find('[name]').filter(function(){return this.name===name;}).first();
+   if(!$field.length)return;
+   if($.blueValidationFeedback)$.blueValidationFeedback.invalid($field,first);
+   first=false;
+   const $target=$field.hasClass('select2-hidden-accessible')?$field.next('.select2'):$field;
+   $target.after($('<small>',{class:'cheque-error text-danger d-block',text:Array.isArray(msg)?msg[0]:msg}));
+  });
+  alertError(message);
+ }
+ $(document).on('click','.bm-cheque-report .btn-edit',function(){
+  if(busy||load)return;
+  clearErrors();$form[0].reset();
+  $('#e_accounts_id').val('').trigger('change');$('#e_passing_status').val('').trigger('change');
+  load=$.ajax({url:@json(route('customer.ledger.show')),type:'POST',dataType:'json',data:{id:$(this).data('id'),_token:@json(csrf_token())}})
+   .done(function(response){
+    const d=response.data;if(!d||Number(d.passing_status)!==0){alertError('This payment is no longer pending.');return;}
+    $('#cheque-source-id').val(d.id);$('#cheque-post-date').val(String(d.bank_post_at||d.date||'').slice(0,10));$('#note').val(d.note||'');
+    $modal.modal('show');
+   }).fail(()=>alertError('Unable to load payment details.')).always(()=>{load=null;});
+ });
+ $('#e_accounts_id').on('change',function(){
+  if(accounts)accounts.abort();
+  const head=$(this).val(),$party=$('#e_subaccounts_id').empty().append($('<option>',{value:'',text:'Select an option'})).trigger('change');
+  if(!head)return;
+  $party.prop('disabled',true);
+  accounts=$.ajax({url:@json(route('get_account')),type:'POST',dataType:'json',data:{projectID:@json(getSelectedTown()),accountID:head,action:'get_child',_token:@json(csrf_token())}})
+   .done(function(rows){rows.filter(x=>String(x.head_accounting_id)===String(head)).forEach(x=>$party.append($('<option>',{value:x.subhead_accounting_id,text:x.subhead_accounting.name})));})
+   .fail(function(xhr,status){if(status!=='abort')alertError('Unable to load accounts.');})
+   .always(function(){$party.prop('disabled',false);});
+ });
+ $form.on('submit',function(e){
+  e.preventDefault();if(busy||accounts&&accounts.readyState!==4)return;
+  clearErrors();const fields={},status=$('#e_passing_status').val();
+  if(!['1','2','3'].includes(status))fields.passing_status='Select a status.';
+  if(!$.trim($('#note').val()))fields.note='Note is required.';
+  if(status==='1'){
+   if(!$('#cheque-post-date').val())fields.bank_post_at='Passing date is required.';
+   if(!$('#e_accounts_id').val())fields.accounts_id='Select an account head.';
+   if(!$('#e_subaccounts_id').val())fields.subaccounts_id='Select a party account.';
+  }
+  if(Object.keys(fields).length){errors(fields,'Please correct the highlighted fields.');return;}
+  busy=true;
+  Swal.fire({icon:'warning',title:'Confirm update',text:'Save this cheque status? This may create a financial posting.',showCancelButton:true,confirmButtonText:'Update'}).then(function(result){
+   if(!result.isConfirmed){busy=false;return;}
+   const $submit=$form.find('[type=submit]').prop('disabled',true);
+   $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+    .done(function(data){if(data.success!==true){alertError(data.message||'Update failed.');return;}$modal.modal('hide');Swal.fire({icon:'success',title:'Updated',text:data.message});$(document).trigger('bm:account-refresh',[true]);})
+    .fail(function(xhr){const data=xhr.responseJSON||{};errors(data.errors||{},data.message||'Update failed.');})
+    .always(function(){busy=false;$submit.prop('disabled',false);});
+  });
+ });
+});
+</script>
 @endsection
-
 @section('modal')
     {{-- Modal Update --}}
     <div class="modal fade" id="modal-edit">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header ">
                     <h4 class="modal-title">Update Cheque</h4>
@@ -477,7 +180,7 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <form action="{{ route('report.check.bank.posting') }}" method="POST"
+                    <form id="cheque-update-form" novalidate action="{{ route('report.check.bank.posting') }}" method="POST"
                         enctype="multipart/form-data">
                         @csrf
                         @method('PUT')
@@ -491,7 +194,7 @@
                                             <label class="fbox">Voucher No.</label>
                                             <div class="input-group">
                                                 <input type="text" value="1" name="action" hidden />
-                                                <input type="text" class="form-control " name="voucher"
+                                                <input type="text" class="form-control " name="voucher" id="cheque-voucher"
                                                     value="{{ 'BR' }}-{{ get_new_voucher_number('BR') }}"
                                                     autocomplete="off" readonly>
 
@@ -520,8 +223,8 @@
                                         <div class="input-group">
                                             <label class="fbox">Passing Date</label>
                                             <div class="input-group">
-                                                <input type="text" id="date" name="bank_post_at"
-                                                    class="date_database form-control" data-input>
+                                                <input type="date" id="cheque-post-date" name="bank_post_at"
+                                                    class="form-control" data-input>
                                                 <!-- Add a hidden input to store the selected date in a format you want -->
                                                 {{-- <input type="hidden" id="hiddenDate" name="hiddenDate"> --}}
                                                 {{-- <input type="text" id="datepicker" class="form-control @error('date') is-invalid @enderror" name="date" value="{{ old('date') ?: date('d-m-yy') }}" autocomplete="off"> --}}
@@ -595,7 +298,7 @@
 
 
                         <div class="modal-footer justify-content-between">
-                            <input type="hidden" name="id" id="id">
+                            <input type="hidden" name="id" id="cheque-source-id">
                             <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
                             <button type="submit" class="btn btn-primary">Update</button>
                         </div>
