@@ -44,15 +44,13 @@ $(function(){
   var normalized=String($(this).val()||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
   $(this).val(normalized);
   if(prefixTimer)clearTimeout(prefixTimer);
-  ready=false;$start.prop('disabled',true);
+  ++serial;if(prefixRequest)prefixRequest.abort();ready=false;$start.prop('disabled',true);
   prefixTimer=setTimeout(lookupPrefix,300);
  });
 
- function notify(message,failed){
-  if(window.toastr){failed?toastr.error(message):toastr.success(message);}
-  else if(window.Swal)Swal.fire({icon:failed?'error':'success',text:message});
- }
+ function notify(message,failed){$.blueUiFeedback.notify(failed?'error':'success',message);}
  function fillSeries(series){
+  $.blueValidationFeedback.clear($form);
   $series.val(series||$series.find('option').first().val());
   $prefix.val($series.find('option:selected').attr('data-prefix')||$series.val());
   if(prefixTimer)clearTimeout(prefixTimer);
@@ -64,10 +62,12 @@ $(function(){
  $form.on('submit',function(e){
   e.preventDefault();e.stopImmediatePropagation();
   if(busy)return;
+  if(!$.blueUiFeedback.validate($form))return;
   if(!ready){notify('Wait until the prefix has been verified.',true);return;}
-  if(!this.checkValidity()){this.reportValidity();return;}
+  busy=true;var $button=$form.find('button[type=submit]').prop('disabled',true);
+  function finish(){busy=false;$button.prop('disabled',false);}
   function send(){
-   busy=true;var $button=$form.find('button[type=submit]').prop('disabled',true);
+
    $.ajax({url:$form.attr('action'),method:'POST',data:$form.serialize(),
     dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
    .done(function(data){
@@ -78,26 +78,12 @@ $(function(){
     $series.find('option:selected').attr('data-prefix',prefix);
     $start.val(data.next_number||$start.val());
     $modal.modal('hide');
-    notify(data.message||'Prefix configuration saved.',false);
-   }).fail(function(xhr){
-    var data=xhr.responseJSON||{},errors=data.errors||{},message=data.message||'Unable to save prefix.';
-    $.each(errors,function(_,messages){message=messages[0]||message;return false;});
-    notify(message,true);
-    $modal.modal('show');
-   }).always(function(){busy=false;$button.prop('disabled',false);});
+    $tab.trigger('s4:updated');notify(data.message||'Prefix configuration saved.',false);
+   }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to save prefix.');}).always(finish);
   }
-  // Use the project's Bootstrap modal instead of relying on a globally loaded
-  // SweetAlert instance. S4 can run on screens where Swal is not installed.
-  // Bootstrap 4 supports only one active modal at a time. Close the
-  // editor first, then open confirmation. Cancel restores the editor.
-  var $confirm=$('#s4-prefix-confirm'),approved=false;
-  $confirm.off('click.s4','#s4-prefix-confirm-yes')
-   .on('click.s4','#s4-prefix-confirm-yes',function(){approved=true;$confirm.modal('hide');})
-   .one('hidden.bs.modal',function(){
-    if(approved)send();else $modal.modal('show');
-   });
-  $modal.one('hidden.bs.modal',function(){$confirm.modal('show');}).modal('hide');
+  $.blueUiFeedback.confirm({title:'Save voucher series?',text:'Apply this verified prefix configuration?',confirmText:'Save'}).then(function(ok){if(ok)send();else finish();},finish);
  });
+
  // Availability is a project-scoped control; never hide history or re-number vouchers.
  $tab.on('change','.s4-availability-toggle',function(){
   var $toggle=$(this),next=this.checked,old=!next,
@@ -106,32 +92,17 @@ $(function(){
   if($toggle.data('busy')){$toggle.prop('checked',old);return;}
   // Cancel and closing the dialog must leave the persisted switch unchanged.
   $toggle.prop('checked',old);
-  var $dialog=$('#settingsVoucherToggleConfirm');
-  $('#settingsVoucherToggleConfirmTitle').text(next?'Activate Voucher?':'Deactivate Voucher?');
-  $('#settingsVoucherToggleConfirmBody').text(
-   (next?'Activate ':'Deactivate ')+series+' for the selected project?'+
-   (next?' It will become available for new entries.':' New-entry links will be hidden and protected entry URLs will return 403.')
-  );
-  $('#settingsVoucherToggleConfirmYes').off('click.voucherToggle').one('click.voucherToggle',function(){
-   $dialog.modal('hide');
-   $toggle.prop('disabled',true).data('busy',true);
-   $.ajax({
-    url:$tab.find('.s4-shell').attr('data-s4-status-url'),method:'POST',
-    data:{_token:$tab.find('.s4-shell').attr('data-s4-token'),series:series,is_active:next?'1':'0'},
-    dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}
-   }).done(function(data){
-    $toggle.prop('checked',!!data.is_active);
-    $label.text(data.is_active?'Active':'Inactive');
-    notify(data.message||'Voucher availability updated.',false);
-   }).fail(function(xhr){
-    $toggle.prop('checked',old);
-    var data=xhr.responseJSON||{},message=data.message||'Unable to change voucher availability.';
-    if(data.errors)$.each(data.errors,function(_,messages){message=messages[0]||message;return false;});
-    notify(message,true);
-   }).always(function(){$toggle.prop('disabled',false).data('busy',false);});
-  });
-  $dialog.modal('show');
+  $toggle.prop('disabled',true).data('busy',true);
+  function finish(){$toggle.prop('disabled',false).data('busy',false);}
+  $.blueUiFeedback.confirm({title:next?'Activate Voucher?':'Deactivate Voucher?',text:(next?'Activate ':'Deactivate ')+series+' for the selected project? Existing history is unchanged.',confirmText:'Apply'}).then(function(ok){
+   if(!ok){finish();return;}
+   $.ajax({url:$tab.find('.s4-shell').attr('data-s4-status-url'),method:'POST',
+    data:{_token:$tab.find('.s4-shell').attr('data-s4-token'),series:series,is_active:next?'1':'0'},dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}
+   }).done(function(data){$toggle.prop('checked',!!data.is_active);$label.text(data.is_active?'Active':'Inactive');$tab.trigger('s4:updated');notify(data.message||'Voucher availability updated.',false);})
+   .fail(function(xhr){$toggle.prop('checked',old);$.blueUiFeedback.failure($(),xhr,'Unable to change voucher availability.');}).always(finish);
+  },finish);
  });
+
  // Users-style directory actions, exports, sortable column popovers and pagination.
  (function directory(){
   var $table=$('#s4-directory-table'),$card=$table.closest('.s4-directory'),
@@ -148,7 +119,7 @@ $(function(){
   function matches(){
    return rows.filter(function(row){
     return Object.keys(filters).every(function(col){
-     return textAt(row,Number(col)).toLowerCase().indexOf(filters[col].toLowerCase())!==-1;
+     return $.financeVoucherComponents.matchesFilter(textAt(row,Number(col)),filters[col]);
     });
    }).sort(function(a,b){
     if(sortCol<0)return 0;
@@ -161,12 +132,14 @@ $(function(){
    var items=matches(),total=items.length;
    page=Math.max(1,Math.min(page,Math.max(1,Math.ceil(total/pageSize))));
    var start=(page-1)*pageSize,visible=items.slice(start,start+pageSize);
+   items.forEach(row=>$body.append(row));
    rows.forEach(function(row){$(row).toggle(visible.indexOf(row)!==-1);});
    $body.children('.s4-empty').remove();
    if(!total)$body.append($('<tr>',{'class':'s4-empty'})
     .append($('<td>',{colspan:cols,'class':'text-muted text-center py-3',text:'No matching vouchers found.'})));
    if($.blueActionMenu)$.blueActionMenu.enhance($body.find('.blue-actions-cell'));
    if(exporter)exporter.refresh();
+   rows.forEach(row=>$(row).toggle(visible.includes(row)));
    $summary.text('Showing '+(total?start+1:0)+'–'+Math.min(total,start+pageSize)+' of '+total+' records');
    if($.blueVoucherPagination)$.blueVoucherPagination.render({
     container:$pages,summary:$summary,total:total,length:pageSize,start:start,buttonClass:'dv-page-btn',
@@ -192,10 +165,12 @@ $(function(){
    active=Number($(this).attr('data-col'));
    var label=$.trim($(this).closest('th').text());
    widget.setTitle(label);
-   widget.search(filters[active]||'',function(value){
-    if(value)filters[active]=value;else delete filters[active];
-    page=1;render();
-   },'Search '+label+'...');
+   var col=active,kind=$.financeVoucherComponents.filterKind(label,$(this).closest('th').attr('data-filter'));
+   if(kind==='choices'){
+    var values=$.financeVoucherComponents.choiceValues(rows,row=>textAt(row,col)),selected=Array.isArray(filters[col])?filters[col]:values;
+    values=$.financeVoucherComponents.choiceValues(values.concat(selected),v=>v);
+    widget.choices(values,selected,function(next){if(next.length===values.length)delete filters[col];else filters[col]=next;page=1;render();});
+   }else widget.search(filters[col]||'',function(value){if(value)filters[col]=value;else delete filters[col];page=1;render();},'Search '+label+'...');
    widget.position($(this));
   });
   if(widget){
@@ -213,7 +188,10 @@ $(function(){
    filters={};sortCol=-1;descending=false;page=1;pageSize=25;$size.val('25');
    if(widget)widget.close();render();
   });
-    render();
+  exporter=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:'Voucher Display',strictReport:true,getRows:()=>matches().map(row=>$(row).children('td').map(function(){return $.trim($(this).text());}).get())});
+  $tab.on('s4:updated',render);
+  $(document).on('click.s4Filters',function(e){if(widget&&!$(e.target).closest(widget.$popup).length&&!$(e.target).closest('.bm-account-col').length)widget.close();});
+  render();
  })();
 });
 })(window.jQuery);
