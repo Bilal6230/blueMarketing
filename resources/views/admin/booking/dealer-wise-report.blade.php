@@ -28,5 +28,5 @@
 </div></div></div></div></section></div>
 @endsection
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=dealer-report1"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=report-m08"></script>
 @endsection
