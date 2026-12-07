@@ -31,7 +31,7 @@
                             <div class="row">
                                 <div class="col-sm-4">
                                     <label>Head Accounts</label>
-                                    <select class="form-control select2" name="accounts_id" id="accounts_id">
+                                    <select class="form-control select2" name="accounts_id" id="accounts_id" required>
                                         <option value="">Select Head</option>
                                         @foreach ($headaccounts as $head)
                                             <option value="{{ $head->id }}">{{ $head->name }}</option>
@@ -44,7 +44,7 @@
 
                                 <div class="col-sm-4">
                                     <label>Sub Head Accounts</label>
-                                    <select class="form-control select2" name="subaccounts_id" id="subaccounts_id">
+                                    <select class="form-control select2" name="subaccounts_id" id="subaccounts_id" required>
                                         <option value="">Select Sub Head</option>
                                         @foreach ($subheadaccounts as $sub)
                                             <option value="{{ $sub->id }}">{{ $sub->name }}</option>
@@ -148,7 +148,7 @@
 
                             <div class="form-group">
                                 <label>Head Accounts</label>
-                                <select id="edit_heads" name="head_ids[]" class="form-control select2" multiple="multiple"
+                                <select id="edit_heads" name="head_ids[]" required class="form-control select2" multiple="multiple"
                                     style="width:100%;">
                                     <!-- options populated via JS -->
                                 </select>
