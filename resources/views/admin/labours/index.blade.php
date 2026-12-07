@@ -750,6 +750,17 @@ body .fvc-filter-popover .fvc-choices-list{overflow-x:hidden!important}
 .blue-labour-directory .bm-account-pages .dv-page-btn{border:1px solid #c1d3ea;background:#fff;color:#2563eb;border-radius:4px;padding:4px 9px;font-size:12px}
 .blue-labour-directory .bm-account-pages .dv-page-btn.active{background:#2563eb;color:white}
 .blue-labour-directory .bm-account-pages .dv-page-btn:disabled{opacity:.45}
+
+/* All five definition dialogs share styling even when moved outside the workspace. */
+:is(#new-labour-modal,#new-site-modal,#editLabourModal,#editSiteModal,#changeLabourRateModal) .panel{width:min(760px,95vw);max-height:90vh;overflow:auto;border-top:3px solid #2563eb;border-radius:10px}
+:is(#new-labour-modal,#new-site-modal,#editLabourModal,#editSiteModal,#changeLabourRateModal) label{display:block;font-size:13px;font-weight:600;color:#263d56;margin:0 0 5px}
+:is(#new-labour-modal,#new-site-modal,#editLabourModal,#editSiteModal,#changeLabourRateModal) input:not([type=hidden]):not([type=checkbox]):not([type=radio]),:is(#new-labour-modal,#new-site-modal,#editLabourModal,#editSiteModal,#changeLabourRateModal) select{display:block;width:100%;min-width:0;height:38px;border:1px solid #bdcde0;border-radius:5px;padding:6px 10px;font-size:14px;background:white}
+:is(#new-labour-modal,#new-site-modal,#editLabourModal,#editSiteModal,#changeLabourRateModal) .row{row-gap:10px;margin-bottom:10px}
+:is(#new-labour-modal,#new-site-modal,#editLabourModal,#editSiteModal,#changeLabourRateModal) .is-invalid:not(.ts-wrapper){border-color:#dc3545!important}
+body .labour-wrap button.btn.pri,body :is(#new-labour-modal,#new-site-modal,#editLabourModal,#editSiteModal,#changeLabourRateModal) button.btn.pri{background:#2563eb!important;color:#fff!important;border:1px solid #2563eb!important;border-radius:5px;padding:7px 14px}
+body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:0;max-height:none}
+.blue-labour-directory .table-scroll{flex:1 1 0;min-height:0;overflow:auto}
+.blue-labour-directory .bm-account-footer{flex-shrink:0}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1743,11 +1754,11 @@ body .fvc-filter-popover .fvc-choices-list{overflow-x:hidden!important}
                 });
             });
 
-            $('.tab').on('click', function() {
+            $('.labour-wrap .tab[data-tab]').on('click', function() {
                 // Remove active state from all tabs
-                $('.tab').attr('aria-selected', 'false');
+                $('.labour-wrap .tab[data-tab]').attr('aria-selected', 'false');
                 // Hide all pages
-                $('.page').addClass('hid');
+                $('.labour-wrap .page').addClass('hid');
 
                 // Get the tab target (from data-tab)
                 const target = $(this).data('tab');
