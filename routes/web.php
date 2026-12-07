@@ -165,6 +165,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::get('booking/financial-dashboard', [\App\Http\Controllers\BookingDealerDashboardController::class,'index'])
         ->middleware(['permission:read booking','permission:view booking report','permission:read dealer','permission:read accounting'])
         ->name('booking.financial-dashboard');
+    Route::get('booking/dealer-wise-report',[\App\Http\Controllers\DealerWiseReportController::class,'index'])->middleware(['permission:read booking','permission:view booking report','permission:read dealer','permission:read accounting'])->name('booking.dealer-wise-report');
     Route::post('punch', [DashboardController::class, 'punch']);
     Route::get('punch', [DashboardController::class, 'index']);
     Route::get('dashboard/print-leads-by-users', [DashboardController::class, 'printLeadsByUsersReport'])->name('dashboard.leads_by_users_report');
