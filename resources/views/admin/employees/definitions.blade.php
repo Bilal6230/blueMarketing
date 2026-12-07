@@ -1,10 +1,13 @@
 @extends('admin.layouts.master')
 
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+@endpush
 @section('content')
 <style>
 .employee-settings-card{border:1.5px solid #bdccdc;border-radius:10px;background:#fff;overflow:hidden}
 .employee-settings-head{padding:14px 16px;background:#f4f8fc;border-bottom:1.5px solid #bdccdc;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.employee-settings-table{max-height:400px;overflow:auto}
+.employee-settings-card{display:flex;flex-direction:column;min-height:0}.employee-settings-table{flex:1 1 0;min-height:0;overflow:auto}.employee-settings-card .bm-account-footer{flex-wrap:wrap}.employee-definition-page .content{overflow:auto;min-height:0}.employee-definition-page{display:flex;flex-direction:column;height:calc(100dvh - 110px);overflow:hidden}.employee-definition-page .employee-settings-card{height:410px!important}.employee-definition-page .employee-settings-table th{border:1.5px solid #b9c9da}.employee-definition-page .employee-settings-table td{border:1.5px solid #b9c9da}.employee-definition-page .employee-settings-table tbody tr:nth-child(even){background:#eaf0f6}
 .employee-settings-table .table{font-size:14px;margin:0}
 .employee-settings-table th{position:sticky;top:0;z-index:2;background:#e7f0fa;border-bottom:2px solid #3676df}
 .employee-settings-table td,.employee-settings-table th{border-color:#c3d2e1;padding:10px}
@@ -14,7 +17,7 @@
 #definitionEditor .form-control{font-size:14px;border:1px solid #b4c9da;min-height:38px}
 @media(max-width:900px){.employee-settings-head{flex-wrap:wrap}}
 </style>
-<div class="content-wrapper">
+<div class="content-wrapper employee-definition-page">
  <section class="content-header"><div class="container-fluid d-flex justify-content-between align-items-center flex-wrap">
   <div><h1 class="m-0">Departments &amp; Roles</h1><div class="text-muted">Manage staff departments, designations and categories. Add or edit employees from Staff &amp; Employees.</div></div>
   <div class="d-flex flex-wrap" style="gap:7px">
@@ -50,7 +53,7 @@
   <div class="employee-settings-card mb-3">
    <div class="employee-settings-head"><strong>Definition Change History</strong><span class="text-muted small">Last {{ $definitionAudits->count() }} changes</span></div>
    <div class="employee-settings-table"><table class="table table-striped table-bordered mb-0">
-    <thead><tr><th>Date / Updated By</th><th>Type / Code</th><th>Change / Reason</th></tr></thead>
+    <thead><tr><th data-filter="date">Date / Updated By</th><th>Type / Code</th><th>Change / Reason</th></tr></thead>
     <tbody>@forelse($definitionAudits as $audit)
      <tr><td>{{ $audit->created_at }}<div class="text-muted">{{ $audit->actor_name??'Former user' }}</div></td>
       <td>{{ ucfirst($audit->kind) }} · {{ $audit->code }}<div>{{ $audit->definition_name }}</div></td>
@@ -83,12 +86,14 @@
 @endsection
 
 @push('script')
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=1"></script>
 <script>
 $(function(){
  'use strict';
  var $modal=$('#definitionEditor').appendTo('body'),$form=$('#definitionEditorForm'),
   createUrl=@json(route('employee-definitions.store')),
   updateUrl=@json(route('employee-definitions.update',['definitionId'=>987654321]));
+ var directories=$('.employee-settings-card').map(function(){return $.blueMultiDirectory.mount(this,$(this).find('.employee-settings-head strong').text());}).get();
  function openDefinition(item){
    var edit=!!(item&&item.id);
    $.blueValidationFeedback.clear($form);
@@ -133,7 +138,7 @@ $(function(){
              var $page=$('<div>').append($.parseHTML(html));
              var $new=$page.find('.content-wrapper .employee-settings-card');
              if($old.length===$new.length&&$old.length>0){
-                $old.each(function(index){$(this).replaceWith($new.eq(index));});
+                $old.each(function(index){directories[index].replace($new.eq(index));});
                 $.blueUiFeedback.notify('success',result.message||'Saved successfully');
              }else $.blueUiFeedback.notify('warning','Saved, but page content could not refresh. Refresh the page to see the changes.');
           }).fail(function(){
