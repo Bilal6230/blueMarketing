@@ -16,3 +16,41 @@ No mutation was introduced on the cheque history page. SweetAlert2 mutation conf
 
 ## Remaining
 M02-A inventory incomplete; M02-B through F not delivered in this batch; M02-G first page committed, M02-H combined acceptance pending. No complete checkout, browser or Laravel runtime available to author. Do not close global milestone on source inspection.
+
+## B01 — reproducible source inventory checkpoint (2026-12-07)
+Baseline inspected: cbd7c07c2c595dddd27aecb1dcca07821f0b1b93. Phase 10 remains closed; P11-M01 delivered; P11-M02 active. This supersedes the stale Cheque Report legacy finding above: report now uses shared directory, explicit choice columns, direct/history actions and live filter component; browser acceptance of latest live change pending.
+
+Repository tree returned non-truncated: 175 admin *.blade.php files (not 175 pages). Breakdown: activity-audit 1, area 1, attendance 3, booking 40, contractors 2, correspondence 5, CRM 2, root 8, dealers 5, employee-tasks 2, employees 5, finance 45, labours 11, landing-page 1, layouts 7, partials 2, pending-approve 3, plots 5, projects 2, reports 21, stock 1, stocks 2, zone 1. routes/web.php: 891 lines, 235 lines matching Route::get/view/resource/match/any; these are source declarations, not unique screens. Sidebar-menu and sidebar both exist; dynamic routes, query variants and permission branches need runtime enumeration. No exact standalone page count yet.
+
+### Direct template scan (17 files)
+Markers: D = shared directory/report/voucher asset or API; C = explicit choices marker; T = DataTable call; M = modal text; A = AJAX marker; S = Swal.fire or shared validation marker. 1 means detected in this file only; 0 does not prove absence (layout/includes may supply it). No visual or runtime acceptance inferred.
+
+| Blade relative to admin | DCTMAS | Triage |
+|---|---|---|
+| area/index | 100111 | shared; check categorical filters |
+| projects/index | 100111 | shared; check categorical filters |
+| zone/index | 100111 | shared; check categorical filters |
+| dealers/index | 100110 | shared; inspect feedback and choices |
+| finance/accounting/head_accounts | 100111 | shared; check choices |
+| finance/accounting/child_accounts | 100110 | shared; inspect feedback and choices |
+| finance/accounting/category_index | 100111 | shared; check choices |
+| user | 100110 | reference; check inherited feedback and choices |
+| role | 000111 | inspect alternate shared implementation |
+| reports/vouchers/check_report | 110111 | pilot; latest browser acceptance pending |
+| reports/bookings/check_history | 100100 | read-only; check browser/export |
+| reports/admin_lead | 000110 | legacy candidate; dedicated conversion |
+| reports/agent_report | 000000 | placeholder; route/use check |
+| employees/attendance | 000000 | inspect wrapper/actual route |
+| attendance/index | 000010 | inspect tab-specific components |
+| crm/lead | 100111 | shared; check choices |
+| plots/index | 100110 | shared; inspect feedback and choices |
+
+12/17 have shared markers, 1/17 explicit choices, 0/17 direct DataTable calls by this narrow regex. These are marker counts, NOT compliance totals. Other 158 templates have not been individually classified in this checkpoint. Previous accepted Phase 10 pages retain acceptance baseline, with shared-component regression pending.
+
+### Shared component inventory
+Existing public/js: blue-modern-directory-tools (mount/skeleton), blue-validation-feedback (invalid/tone), blue-table-skeleton, finance-voucher-components (createFilter/adoptLegacyFilter/attachDataTablePager), modern-account-directory (explicit data-filter choices), blue-action-menu (enhance/close). Existing CSS modern-account-directory and modern-user-directory. Reuse, do not introduce competing framework. Other finance heading/DataTable adapters need compatibility review before central changes.
+
+### Approved batch roadmap inside P11-M02
+B01 inventory and audit (partial: tree + 17 direct scans; route/controller/modal mapping and complete classification pending); B02 shared components; B03 Definition; B04 Daily Entries/Finance; B05 CRM; B06 Plot/Booking; B07 Employee; B08 Administration; B09 Reports; B10 remaining eligible screens/exceptions; B11 combined regression and owner acceptance. Preserve Notice/letterhead, Labour Payment CP, chart replacement holds. Applicable feedback and validation are mandatory during each touched-page batch, not deferred to P11-M03/M04.
+
+Next: finish B01 using full local checkout route:list and source inspection, then B02. Track each route + query variant, view/includes, controller, applicable rules, source status, runtime/browser evidence, commit and explicit hold/N/A. No blanket financial or permission changes. Connector tool-call limits prevented complete per-template scan; no Laravel runtime/browser access in this checkpoint. Do not label B01 complete.
