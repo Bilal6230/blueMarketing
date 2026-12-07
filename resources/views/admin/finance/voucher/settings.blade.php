@@ -35,6 +35,10 @@ body.vs-settings-mode .main-footer{position:fixed!important;bottom:0;left:0;righ
 .voucher-settings-page .vs-muted{color:#84938a;font-size:14px}
 
 .voucher-settings-page .vs-disabled{opacity:.65}
+.voucher-settings-page .is-invalid .ts-control{border-color:#dc3545!important}
+@keyframes blueValidationShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+.blue-validation-shake{animation:blueValidationShake .38s ease-in-out}
+@media(prefers-reduced-motion:reduce){.blue-validation-shake{animation:none}}
 @media(max-width:1199.98px){
  .voucher-settings-page .vs-panels{grid-template-columns:minmax(0,1fr)}
  .voucher-settings-page .vs-panel{min-height:260px}
@@ -139,6 +143,7 @@ body.vs-settings-mode .main-footer{position:fixed!important;bottom:0;left:0;righ
 @endsection
 @push('script')
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/blue-validation-feedback.js') }}?v=1"></script>
 <script>
 $(function(){
  'use strict';
@@ -181,12 +186,12 @@ $(function(){
   var $r=$(this).closest('tr'),$f=$r.find('.vs-policy-form');
   if(!$f.length||$r.data('approvalBusy'))return;
   var enabled=$r.find('.vs-required').prop('checked'),$sel=$r.find('.vs-approver'),uid=$sel.val()||'';
-  if(enabled===!!$r.data('savedApproval')&&uid===($r.data('savedApprover')||''))return;
   var $err=$r.find('.vs-field-error');$err.text('').removeClass('text-muted').addClass('text-danger');$sel.removeAttr('aria-invalid').removeClass('is-invalid');$sel.next('.ts-wrapper').removeClass('is-invalid');
   // Stage the incomplete pair locally. Never save OFF with a selected
   // approver or ON without an approver as an intermediate request.
   var wasEnabled=!!$r.data('savedApproval');
   $r.find('.vs-required').siblings('label').text(enabled?'ON':'OFF');
+  if(enabled===wasEnabled&&uid===($r.data('savedApprover')||''))return;
   if(!wasEnabled&&!enabled){
    if(uid)$err.removeClass('text-danger').addClass('text-muted').text('Approver selected. Turn approval ON to save.');
    return;
@@ -209,12 +214,13 @@ $(function(){
    return $.ajax({url:$f.attr('action'),method:'POST',headers:{Accept:'application/json'},dataType:'json',
     data:{_token:$f.find('[name=_token]').val(),voucher_type:type,approval_required:enabled?'1':'0',approver_user_id:uid}
    }).done(function(resp){
+    if(resp.success!==true){notify(resp.message||'Approval not saved.',true);return;}
     $r.data('savedApproval',enabled);$r.data('savedApprover',enabled?uid:'');
     $r.find('.vs-required').siblings('label').text(enabled?'ON':'OFF');
     if(!enabled)setApprover($sel,'');
     notify(resp.message||'Approval setting updated.',false);
    }).fail(function(xhr){
-    rollbackApproval($r);
+    // Preserve the attempted pair on validation failure for correction.
     var msg=xhr.responseJSON&&xhr.responseJSON.message||'Approval not saved.';
     if(xhr.responseJSON&&xhr.responseJSON.errors)$.each(xhr.responseJSON.errors,function(_,a){msg=a[0]||msg;return false;});
     $err.text(msg);if(xhr.responseJSON&&xhr.responseJSON.errors&&xhr.responseJSON.errors.approver_user_id&&$.blueValidationFeedback)$.blueValidationFeedback.invalid($sel);window.Swal.fire({icon:'error',title:'Approval Not Saved',text:msg});
