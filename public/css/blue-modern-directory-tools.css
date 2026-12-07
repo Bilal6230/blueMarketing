@@ -46,3 +46,10 @@
 body .modal .form-control.is-invalid,body .modal .form-control[aria-invalid="true"],body .form-control.is-invalid,body .form-control[aria-invalid="true"]{border-color:#dc3545!important}
 body .blue-field-error{display:block!important;width:100%;min-width:0;max-width:100%;flex:0 0 100%!important;color:#dc3545!important;white-space:normal;line-height:1.4;overflow-wrap:anywhere}
 body .input-group + .blue-field-error{margin-top:4px;margin-bottom:0}
+
+/* Enhanced controls must show the same invalid border as native inputs, even in directory modals. */
+body .modal .select2-container.is-invalid .select2-selection,
+body .modal select[aria-invalid="true"] + .select2-container .select2-selection,
+body .modal .ts-wrapper.is-invalid .ts-control,
+body .modal select[aria-invalid="true"] + .ts-wrapper .ts-control{border:1px solid #dc3545!important}
+body .swal2-popup .swal2-actions{gap:8px}
