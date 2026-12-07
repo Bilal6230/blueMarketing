@@ -828,8 +828,7 @@ $(function(){
               }).fail(function(xhr){notify(errorMessage(xhr),true);})
               .always(function(){setBusy(false);});
         }
-        if(window.Swal)Swal.fire({icon:'warning',title:'Delete Attendance Device?',text:'Deletion is blocked if employee mappings exist.',showCancelButton:true,confirmButtonText:'Yes, Delete',confirmButtonColor:'#d33'}).then(function(result){if(result.isConfirmed)remove();});
-        else if(window.confirm('Delete this unused device?'))remove();
+        $.blueUiFeedback.confirm({title:'Delete Attendance Device?',text:'Deletion is blocked if employee mappings exist.',confirmText:'Delete'}).then(function(ok){if(ok)remove();});
     });
     function cloudEndpoint(kind){
         return $workspace.attr('data-push-'+kind+'-url').replace('987654321',encodeURIComponent(selectedId));
