@@ -596,7 +596,11 @@
     .pv-main .btn { border-radius: 10px; font-weight: 600; }
     .pv-main .table thead th { background: #f0f5fc; color: #35506f; font-size: .76rem; letter-spacing: .045em; }
     @media (max-width: 767.98px) { .pv-main { padding: 12px 10px 24px; } .pv-topbar { align-items: flex-start; flex-direction: column; } .pv-tabs { justify-content: flex-start; } }
-  </style>
+  .blue-stock-directory .bm-account-footer,.blue-stock-directory .bm-account-footer-left,.blue-stock-directory .bm-account-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.blue-stock-directory .bm-account-footer{justify-content:space-between;padding:8px}
+.blue-stock-directory th,.blue-stock-directory td{border:1.5px solid #c0cbd8}
+.blue-stock-directory tbody tr:nth-child(even){background:#eaf0f6}
+</style>
   <div class="content-wrapper stock-module-wrapper"><div class="pv-shell">
     <!-- Sidebar (visual only) -->
     <aside class="pv-sidebar" aria-hidden="true">
@@ -974,15 +978,15 @@
                     <div class="d-flex justify-content-between align-items-center mb-2"><strong>Recent import history</strong><span class="pv-small pv-muted">Latest 25 uploads</span></div>
                     <div class="table-responsive pv-scroll"><table class="table table-sm table-bordered align-middle mb-0"><thead><tr><th>Batch</th><th>Date</th><th>By</th><th>Status</th><th>Added / Updated / Errors</th><th></th></tr>
 </thead><tbody id="itemImportHistoryBody"><tr><td colspan="6" class="text-muted text-center">Loading history...</td></tr></tbody></table></div>
-                  </div></div><div class="stock-items-register"><div class="table-responsive pv-scroll">
+                  </div></div><div class="stock-items-register blue-stock-directory"><div class="table-responsive pv-scroll bm-account-table-wrap">
                     <table class="table table-hover align-middle mb-0">
                       <thead>
                         <tr>
-                          <th><input type="checkbox" id="selectAllStockItems" aria-label="Select all listed items"></th>
-                          <th class="stock-excel-heading"><span>Sr</span><button type="button" class="stock-excel-trigger" data-stock-kind="item" data-stock-column="1" data-stock-label="Sr" aria-label="Sort and filter Sr" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Sr"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Item</span><button type="button" class="stock-excel-trigger" data-stock-kind="item" data-stock-column="2" data-stock-label="Item" aria-label="Sort and filter Item" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Item"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Unit</span><button type="button" class="stock-excel-trigger" data-stock-kind="item" data-stock-column="3" data-stock-label="Unit" aria-label="Sort and filter Unit" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Unit"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Default Rate</span><button type="button" class="stock-excel-trigger" data-stock-kind="item" data-stock-column="4" data-stock-label="Default Rate" aria-label="Sort and filter Default Rate" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Default Rate"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
+                          <th data-filter="none"><input type="checkbox" id="selectAllStockItems" aria-label="Select all listed items"></th>
+                          <th class="stock-excel-heading"><span>Sr</span></th>
+                          <th class="stock-excel-heading"><span>Item</span></th>
+                          <th class="stock-excel-heading"><span>Unit</span></th>
+                          <th class="stock-excel-heading"><span>Default Rate</span></th>
                           <th class="text-end">Actions</th>
                         </tr>
                       </thead>
@@ -1009,20 +1013,20 @@
                   </div>
                   <span class="pv-chip" id="partyCountChip">0 total</span>@if(!empty($stockAbilities['parties']['create']))<button type="button" class="btn btn-primary btn-sm" id="stockNewParty" data-stock-modal="#stockPartyCreateModal"><i class="bi bi-plus-lg"></i> New Party</button>@endif
                 </div>
-                <div class="p-3">
-                  <div class="table-responsive pv-scroll">
+                <div class="p-3 blue-stock-directory">
+                  <div class="table-responsive pv-scroll bm-account-table-wrap">
                     <table class="table table-hover align-middle mb-0">
                       <thead>
                         <tr>
-                          <th class="stock-excel-heading"><span>Sr</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="0" data-stock-label="Sr" aria-label="Sort and filter Sr" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Sr"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Vendor Code</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="1" data-stock-label="Vendor Code" aria-label="Sort and filter Vendor Code" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Vendor Code"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Name</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="2" data-stock-label="Name" aria-label="Sort and filter Name" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Name"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Mobile</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="3" data-stock-label="Mobile" aria-label="Sort and filter Mobile" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Mobile"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Address</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="4" data-stock-label="Address" aria-label="Sort and filter Address" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Address"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Head</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="5" data-stock-label="Head" aria-label="Sort and filter Head" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Head"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Sub Head</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="6" data-stock-label="Sub Head" aria-label="Sort and filter Sub Head" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Sub Head"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Type</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="7" data-stock-label="Type" aria-label="Sort and filter Type" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Type"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
-                          <th class="stock-excel-heading"><span>Status</span><button type="button" class="stock-excel-trigger" data-stock-kind="party" data-stock-column="8" data-stock-label="Status" aria-label="Sort and filter Status" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Status"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
+                          <th class="stock-excel-heading"><span>Sr</span></th>
+                          <th class="stock-excel-heading"><span>Vendor Code</span></th>
+                          <th class="stock-excel-heading"><span>Name</span></th>
+                          <th class="stock-excel-heading"><span>Mobile</span></th>
+                          <th class="stock-excel-heading"><span>Address</span></th>
+                          <th class="stock-excel-heading"><span>Head</span></th>
+                          <th class="stock-excel-heading"><span>Sub Head</span></th>
+                          <th class="stock-excel-heading"><span>Type</span></th>
+                          <th class="stock-excel-heading"><span>Status</span></th>
                           <th class="text-end">Actions</th>
                         </tr>
 
@@ -1161,15 +1165,15 @@
                     <div class="row g-2">
                       <div class="col-12">
                         <label class="form-label pv-small">Item Name</label>
-                        <input class="form-control" id="itemName" placeholder="e.g., Cement" required />
+                        <input class="form-control" id="itemName" name="name" placeholder="e.g., Cement" required />
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Unit</label>
-                        <input class="form-control" id="itemUnit" placeholder="e.g., bag, kg, pcs" required />
+                        <input class="form-control" id="itemUnit" name="unit" placeholder="e.g., bag, kg, pcs" required />
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Default Rate (PKR)</label>
-                        <input class="form-control pv-money" id="itemRate" placeholder="e.g., 1,250"
+                        <input class="form-control pv-money" id="itemRate" name="default_rate" placeholder="e.g., 1,250"
                           inputmode="numeric" />
                       </div>
                     </div>
@@ -1184,7 +1188,7 @@
                     <div class="row g-2">
                       <div class="col-md-6">
                         <label class="form-label pv-small">Supplier / Consumer</label>
-                        <select class="form-select" id="partyType" required>
+                        <select class="form-select" id="partyType" name="type" required>
                           <option value="Supplier">Supplier</option>
                           <option value="Consumer">Consumer</option>
                           <option value="Site">Site</option>
@@ -1192,15 +1196,15 @@
                       </div>
                       <div class="col-md-6">
                         <label class="form-label pv-small">Mobile</label>
-                        <input class="form-control" id="partyMobile" placeholder="03xx...." />
+                        <input class="form-control" id="partyMobile" name="mobile" placeholder="03xx...." />
                       </div>
                       <div class="col-12">
                         <label class="form-label pv-small">Name</label>
-                        <input class="form-control" id="partyName" placeholder="e.g., ABC Supplier" required />
+                        <input class="form-control" id="partyName" name="name" placeholder="e.g., ABC Supplier" required />
                       </div>
                       <div class="col-12">
                         <label class="form-label pv-small">Address</label>
-                        <input class="form-control" id="partyAddress" placeholder="Address..." />
+                        <input class="form-control" id="partyAddress" name="address" placeholder="Address..." />
                       </div>
                       <div class="col-md-6">
                         <label>Head Accounts</label>
@@ -1338,6 +1342,7 @@
 @endsection
 
 @section('js')
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=1"></script>
   <!-- Searchable dropdowns shared across Stock create/edit modals. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css">
   <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
@@ -2023,6 +2028,7 @@
       $('#editModalTitle')[0].textContent = title;
 
       const form = $('#editForm')[0];
+      const definitionEdit=title==="Edit Item"||title==="Edit Party";
       $(form).html("");
 
       fields.forEach((f) => {
@@ -2061,6 +2067,7 @@
         `
       );
 
+      if(definitionEdit)$(form).find("[name=name],[name=unit],[name=type]").prop("required",true);
       stockEnhanceDropdowns($('#editModal'));
       $(form).find(".pv-money").toArray().forEach((el) => {
         pvFormatAmountNoDecimal(el);
@@ -2068,9 +2075,12 @@
       });
 
       if (onSave) {
-        $(form).find("#editSaveBtn").on("click", () => {
-          const data = Object.fromEntries(new FormData(form).entries());
-          onSave(data);
+        $(form).find("#editSaveBtn").on("click", async function(){
+          if(!definitionEdit){onSave(Object.fromEntries(new FormData(form).entries()));return;}
+          const $button=$(this);if($button.prop('disabled')||!$.blueUiFeedback.validate($(form)))return;
+          $button.prop('disabled',true);
+          try{if(await $.blueUiFeedback.confirm({title:'Confirm save',confirmText:'Save'}))await onSave(Object.fromEntries(new FormData(form).entries()));}
+          finally{$button.prop('disabled',false);}
         });
       }
 
@@ -2079,7 +2089,12 @@
 
     /* Items */
     $('#itemForm').on("submit", async (e) => {
-      e.preventDefault();
+      e.preventDefault();e.stopImmediatePropagation();
+      const $form=$(e.currentTarget),$save=$form.find('[type=submit]');
+      if($form.data('busy')||!$.blueUiFeedback.validate($form))return;
+      $form.data('busy',true);$save.prop('disabled',true);
+      try{
+        if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this item?',confirmText:'Save'}))return;
       const name = $('#itemName')[0].value.trim();
       const unit = $('#itemUnit')[0].value.trim();
       const rate = pvParseIntAmount(
@@ -2104,14 +2119,20 @@
         await loadMeta();
         await loadItemsTable();
       } catch (err) {
-        handleApiError(err, "Unable to create item.");
+        $.blueUiFeedback.failure($form,{responseJSON:err.data||{},status:err.status},'Unable to save item.');
       }
+      }finally{$form.removeData('busy');$save.prop('disabled',false);}
     });
 
 
     /* Parties */
     $('#partyForm').on("submit", async (e) => {
-      e.preventDefault();
+      e.preventDefault();e.stopImmediatePropagation();
+      const $form=$(e.currentTarget),$save=$form.find('[type=submit]');
+      if($form.data('busy')||!$.blueUiFeedback.validate($form))return;
+      $form.data('busy',true);$save.prop('disabled',true);
+      try{
+        if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this party?',confirmText:'Save'}))return;
       const type = $('#partyType')[0].value;
       const name = $('#partyName')[0].value.trim();
       if (!name) return;
@@ -2139,8 +2160,9 @@
         await loadPartiesTable();
       } catch (err) {
         console.error(err);
-        handleApiError(err, "Unable to create party.");
+        $.blueUiFeedback.failure($form,{responseJSON:err.data||{},status:err.status},'Unable to save party.');
       }
+      }finally{$form.removeData('busy');$save.prop('disabled',false);}
     });
 
 
@@ -2571,13 +2593,19 @@
       chip.textContent = `Range: ${from || "—"} → ${to || "—"}`;
     }
 
+    const definitionStockDirectories={};
+    function mountStockDefinition(kind,tbody){
+      const $card=$(tbody).closest('.blue-stock-directory');
+      if(!definitionStockDirectories[kind])definitionStockDirectories[kind]=$.blueMultiDirectory.mount($card,kind==='item'?'Items':'Parties');
+      else definitionStockDirectories[kind].replace($card);
+    }
     function renderItems() {
       const tbody = $('#itemTbody')[0];
       $(tbody).html("");
       (state.itemsTable.rows || []).forEach((it, idx) => {
         $(tbody).append(
           `
-            <tr>
+            <tr data-definition-id="${Number(it.id)}">
               <td><input type="checkbox" class="stock-item-select" value="${Number(it.id)}" aria-label="Select ${importHtml(it.name)}"></td>
               <td>${idx + 1}</td>
               <td>${it.name}</td>
@@ -2616,8 +2644,7 @@
       $(tbody).find("button[data-act]").toArray().forEach((btn) => {
         $(btn).on("click", async () => {
           const row = btn.closest("tr");
-          const idx = Array.from(row.parentNode.children).indexOf(row);
-          const it = state.itemsTable.rows[idx];
+          const it = state.itemsTable.rows.find(x=>Number(x.id)===Number(row.dataset.definitionId));
           if (!it) return;
 
           if (btn.dataset.act === "edit") {
@@ -2646,7 +2673,7 @@
                   await loadItemsTable();
                   await Promise.all([loadEntries(), loadBills(), loadReport()]);
                 } catch (err) {
-                  handleApiError(err, "Unable to update item.");
+                  $.blueUiFeedback.failure($('#editForm'),{responseJSON:err.data||{},status:err.status},'Unable to update item.');
                 }
               }
             );
@@ -2675,7 +2702,7 @@
         });
       });
       stockEnhanceRowActions(tbody);
-      stockFilterRows("item");
+      mountStockDefinition("item",tbody);
     }
 
     function renderParties() {
@@ -2684,7 +2711,7 @@
       (state.partiesTable.rows || []).forEach((p, idx) => {
         $(tbody).append(
           `
-            <tr>
+            <tr data-definition-id="${Number(p.id)}">
               <td>${idx + 1}</td>
               <td>${p.vendor_code || "â€”"}</td>
               <td>${p.name}</td>
@@ -2706,8 +2733,7 @@
       $(tbody).find("button[data-act]").toArray().forEach((btn) => {
         $(btn).on("click", async () => {
           const row = btn.closest("tr");
-          const idx = Array.from(row.parentNode.children).indexOf(row);
-          const p = state.partiesTable.rows[idx];
+          const p = state.partiesTable.rows.find(x=>Number(x.id)===Number(row.dataset.definitionId));
           if (!p) return;
 
           if (btn.dataset.act === "status") {
@@ -2780,7 +2806,7 @@
                   await loadPartiesTable();
                   await Promise.all([loadEntries(), loadBills(), loadReport()]);
                 } catch (err) {
-                  handleApiError(err, "Unable to update party.");
+                  $.blueUiFeedback.failure($('#editForm'),{responseJSON:err.data||{},status:err.status},'Unable to update party.');
                 }
               }
             );
@@ -2809,7 +2835,7 @@
         });
       });
       stockEnhanceRowActions(tbody);
-      stockFilterRows("party");
+      mountStockDefinition("party",tbody);
     }
 
     /* ===========================
