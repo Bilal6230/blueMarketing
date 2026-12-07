@@ -110,10 +110,8 @@ final class DealerController extends Controller
         $record=Dealer::where('project_id',$project)->with('account.subheadAccounting')->findOrFail($dealer);
         // Existing permanent account is authoritative; never infer a commission
         // from a generic CV or an old broker name. Show actual active ledger legs.
-        $entries=DB::table('ledgers as l')->join('project_head_subheads as p','p.id','=','l.project_head_subheads_id')
-            ->where('p.project_id',$project)->where('p.id',$record->project_head_subhead_id)
-            ->where('l.is_active',1)->orderByDesc('l.date')->orderByDesc('l.id')
-            ->paginate(25,['l.id','l.date','l.type','l.voucher_number','l.detail','l.amount_in','l.amount_out']);
+        $ledgerQuery=DB::table('ledgers as l')->join('project_head_subheads as p','p.id','=','l.project_head_subheads_id')
+            ->where('p.project_id',$project)->where('p.id',$record->project_head_subhead_id)->where('l.is_active',1);
         $totals=DB::table('ledgers as l')->join('project_head_subheads as p','p.id','=','l.project_head_subheads_id')
             ->where('p.project_id',$project)->where('p.id',$record->project_head_subhead_id)->where('l.is_active',1)
             ->selectRaw('COALESCE(SUM(l.amount_in),0) as debit, COALESCE(SUM(l.amount_out),0) as credit')->first();
@@ -128,26 +126,95 @@ final class DealerController extends Controller
                 ->where('i.record_id',(string)$record->id)->whereIn('a.route_name',['dealers.store','dealers.update','dealers.status'])
                 ->orderByDesc('a.id')->limit(50)->get(['a.created_at','a.route_name','a.actor_id','u.name as actor','i.operation','i.before_values','i.after_values']);
         }
-        $filters=$request->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d','payment_status'=>'nullable|in:posted,pending,held,rejected,released','tab'=>'nullable|in:overview,credits,payments,ledger,activity']);
-        if(!empty($filters['from'])&&!empty($filters['to'])&&$filters['from']>$filters['to'])
-            throw ValidationException::withMessages(['to'=>'End date must be on or after start date.']);
+        $filters=$request->validate([
+            'tab'=>'nullable|in:overview,credits,payments,ledger,activity',
+            'from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d',
+            'payment_status'=>'nullable|in:posted,pending,held,rejected,released,voided',
+            'size'=>'nullable|integer|in:10,25,50,100','page'=>'nullable|integer|min:1|max:1000000',
+            'column_filters'=>'nullable|array|max:8','column_filters.*'=>'nullable|string|max:100',
+            'sort'=>'nullable|string|max:30','direction'=>'nullable|in:asc,desc',
+        ]);
         $historyTab=$filters['tab']??'overview';
+        $size=(int)($filters['size']??25);
+        $page=(int)($filters['page']??1);
+        $columnFilters=$filters['column_filters']??[];
+        $direction=$filters['direction']??'desc';
+        $columns=[
+            'credits'=>['date','number','credit','posted','outstanding','pending','held','available'],
+            'payments'=>['date','number','detail_id','amount','status','release_reason'],
+            'ledger'=>['date','number','detail','amount_in','amount_out'],
+            'activity'=>['created_at','action','actor','changed_fields'],
+        ];
+        $allowed=$columns[$historyTab]??[];
+        $columnFilters=array_intersect_key($columnFilters,array_flip($allowed));
+        $sort=in_array($filters['sort']??null,$allowed,true)?$filters['sort']:null;
         $commission=app(\App\Services\Finance\DealerCommissionLedger::class)->report($project,$dealer);
-        $matchesDate=fn($row)=>(empty($filters['from'])||($row['date']&&substr($row['date'],0,10)>=$filters['from']))
-            &&(empty($filters['to'])||($row['date']&&substr($row['date'],0,10)<=$filters['to']));
-        $creditRows=collect($commission['credits'])->filter($matchesDate)->values();
-        $paymentRows=collect($commission['payments'])->filter($matchesDate)
-            ->filter(fn($row)=>empty($filters['payment_status'])||$row['status']===$filters['payment_status'])->values();
-        $paginate=function($rows,$name)use($request){
-            $page=max(1,(int)$request->query($name,1));
-            return (new \Illuminate\Pagination\LengthAwarePaginator($rows->forPage($page,25)->values(),
-                $rows->count(),25,$page,['path'=>$request->url(),'pageName'=>$name]))->withQueryString();
+        $dateMatches=fn($value)=>(empty($filters['from'])||($value&&substr((string)$value,0,10)>=$filters['from']))
+            &&(empty($filters['to'])||($value&&substr((string)$value,0,10)<=$filters['to']));
+        $normalize=static function($value){
+            return trim(preg_replace('/\s+/u',' ',(string)$value)??'');
         };
-        $creditRows=$paginate($creditRows,'credit_page')->appends(['tab'=>'credits']);
-        $paymentRows=$paginate($paymentRows,'payment_page')->appends(['tab'=>'payments']);
-        $entries->withQueryString()->appends(['tab'=>'ledger']);
+        $paginate=function($rows)use($request,$size,$page){
+            $page=min($page,max(1,(int)ceil($rows->count()/$size)));
+            return (new \Illuminate\Pagination\LengthAwarePaginator($rows->forPage($page,$size)->values(),
+                $rows->count(),$size,$page,['path'=>$request->url(),'pageName'=>'page']))->withQueryString();
+        };
+        $filterRows=function($rows,$dateKey,$value)use($dateMatches,$columnFilters,$sort,$direction,$normalize){
+            $rows=$rows->filter(function($row)use($dateKey,$value,$dateMatches,$columnFilters,$normalize){
+                if(!$dateMatches($value($row,$dateKey)))return false;
+                foreach($columnFilters as $key=>$term){
+                    if($term===null||$term==='')continue;
+                    $actual=$normalize($value($row,$key));
+                    if($key==='status' ? strcasecmp($actual,$term)!==0 : mb_stripos($actual,$normalize($term))===false)return false;
+                }
+                return true;
+            });
+            if($sort)$rows=$rows->sort(function($a,$b)use($sort,$direction,$value){
+                $x=$value($a,$sort);$y=$value($b,$sort);
+                $cmp=is_numeric($x)&&is_numeric($y)?bccomp((string)$x,(string)$y,2):strnatcasecmp((string)$x,(string)$y);
+                return $direction==='asc'?$cmp:-$cmp;
+            });
+            return $rows->values();
+        };
+        $creditRows=$paymentRows=$entries=$activityRows=null;
+        if($historyTab==='credits'){
+            $creditRows=$paginate($filterRows(collect($commission['credits']),'date',fn($r,$k)=>$k==='number'?$r['number'].' / #'.$r['id']:($r[$k]??'')));
+        }elseif($historyTab==='payments'){
+            $paymentRows=$paginate($filterRows(collect($commission['payments']),'date',function($r,$k){
+                if($k==='status')return $r['status']==='released'&&$r['release_action']==='posted_void_release'?'Voided':ucfirst($r['status']);
+                if($k==='detail_id')return '#'.$r['detail_id'];
+                return $r[$k]??'';
+            })->filter(fn($r)=>empty($filters['payment_status'])||($filters['payment_status']==='voided'
+                ?$r['status']==='released'&&$r['release_action']==='posted_void_release':$r['status']===$filters['payment_status']))->values());
+        }elseif($historyTab==='ledger'){
+            // Query the complete scoped ledger, never filter only the current page.
+            $ledgerQuery->when($filters['from']??null,fn($q,$v)=>$q->whereDate('l.date','>=',$v))
+                ->when($filters['to']??null,fn($q,$v)=>$q->whereDate('l.date','<=',$v));
+            $fields=['date'=>'l.date','detail'=>'l.detail','amount_in'=>'l.amount_in','amount_out'=>'l.amount_out'];
+            foreach($columnFilters as $key=>$term){
+                if($term===null||$term==='')continue;
+                if($key==='number'){
+                    $ledgerQuery->whereRaw("LOWER(CONCAT(l.type,'-',l.voucher_number)) LIKE ?",['%'.mb_strtolower($term).'%']);
+                }elseif(isset($fields[$key])){
+                    $ledgerQuery->where($fields[$key],'like','%'.$term.'%');
+                }
+            }
+            if($sort==='number')$ledgerQuery->orderBy('l.type',$direction)->orderBy('l.voucher_number',$direction);
+            elseif(isset($fields[$sort]))$ledgerQuery->orderBy($fields[$sort],$direction);
+            else $ledgerQuery->orderByDesc('l.date');
+            $entries=$ledgerQuery->orderByDesc('l.id')->paginate($size,['l.id','l.date','l.type','l.voucher_number','l.detail','l.amount_in','l.amount_out'],'page',$page)->withQueryString();
+        }elseif($historyTab==='activity'){
+            $activityRows=$paginate($filterRows($audit,'created_at',function($r,$k){
+                return match($k){
+                    'action'=>str_replace('dealers.','',$r->route_name),
+                    'actor'=>$r->actor??'#'.$r->actor_id,
+                    'changed_fields'=>implode(', ',array_keys(json_decode($r->after_values??'{}',true)??[]))?:'Recorded change',
+                    default=>$r->created_at,
+                };
+            }));
+        }
         $view=$request->ajax()?'admin.dealers.history-content':'admin.dealers.history';
-        return view($view,compact('record','entries','totals','legacyBookings','audit','commission','filters','creditRows','paymentRows','historyTab'));
+        return view($view,compact('record','entries','totals','legacyBookings','audit','commission','filters','creditRows','paymentRows','historyTab','activityRows','size','columnFilters','sort','direction'));
     }
     public function document(int $dealer,string $field){
         abort_unless(in_array($field,['visiting_card','photograph','agreement'],true),404);
