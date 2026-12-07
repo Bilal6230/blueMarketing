@@ -958,13 +958,14 @@ class BookingController extends Controller
             $oldValues = $snapshot();
             app(\App\Services\Booking\DraftCorrection::class)->apply($booking, $data, $request->user());
             app(\App\Services\Booking\BookingAgreementFields::class)->capture($booking, $lead, $data, $request->user(), false);
-            \App\Models\BookingEditAudit::create([
+            $crmAudit=\App\Models\BookingEditAudit::create([
                 'booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$request->user()->id,
                 'operation'=>'draft_correction','reason'=>$data['reason'],
                 'old_values'=>$oldValues,
                 'new_values'=>$snapshot(),
                 'old_total'=>$oldTotal,'new_total'=>$booking->total_price,'delta'=>bcsub((string)$booking->total_price,$oldTotal,2),
             ]);
+            app(\App\Services\Booking\DealerCrmActivity::class)->booking((int)$booking->project_id,(int)$booking->id,(int)$crmAudit->id,'draft corrected',(int)$request->user()->id);
         });
         return response()->json(['success'=>true,'message'=>'Draft corrected.']);
     }
@@ -5279,13 +5280,14 @@ class BookingController extends Controller
                     $refundSummary['adjustment_account_id']=$deductionAccId??$partyProfitAccId??null;
                     $booking->cancel_net_amount=$refundSummary['refund_payable'];
                     $booking->save();
-                    \App\Models\BookingEditAudit::create([
+                    $crmAudit=\App\Models\BookingEditAudit::create([
                         'booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>$userId,
                         'operation'=>'final_cancellation','reason'=>$request->reason,
                         'old_values'=>['sale'=>$sale,'paid'=>$refundSummary['paid']],
                         'new_values'=>$refundSummary+['customer_credit_source_id'=>$cl->id,'journal_id'=>$salesVoucher->id,'customer_account_id'=>$phsCustomer->id],
                         'old_total'=>$sale,'new_total'=>'0.00','delta'=>bcsub('0',$sale,2),'journal_voucher_id'=>$salesVoucher->id,
                     ]);
+            app(\App\Services\Booking\DealerCrmActivity::class)->booking((int)$booking->project_id,(int)$booking->id,(int)$crmAudit->id,'sale cancelled',(int)$userId);
                     $this->reverseLifecycleResaleAllocation($booking);
                     app(\App\Services\Booking\FinalBookingRefund::class)->state($booking);
                     // Keep the exact customer receivable mapping for refund
