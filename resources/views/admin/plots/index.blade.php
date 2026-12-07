@@ -208,7 +208,6 @@
                         _token: "{{ csrf_token() }}"
                     },
                     success: function(data) {
-                        console.log(data);
                         var data = data.data;
                         $("#edit_amount").val(data.amount ?? '0.00');
                         $("#project_id").val(data.project_id);
@@ -221,6 +220,7 @@
                         $("#is_corner").val(data.is_corner);
                         $("#road_id").val(data.road_id);
                         $("#facing_id").val(data.facing_id);
+                        $("#modal-edit [name=description]").val(data.description || "");
                         
 
                         $("#id").val(data.id);
@@ -231,7 +231,31 @@
                             show: true
                         });
                     },
+                    error: function(xhr) {
+                        $('#modal-loading').modal('hide');
+                        $.blueUiFeedback.failure($(),xhr,'Unable to load plot details.');
+                    }
                 });
+            });
+
+            // Preserve existing server redirect and map-tag flow until the JSON write contract is reviewed.
+            $('#modal-tambah,#modal-edit').on('show.bs.modal',function(){
+                $.blueValidationFeedback.clear($(this).find('form'));
+            });
+            $('#modal-tambah form,#modal-edit form,#modal-delete form').on('submit.plotFeedback',function(event){
+                event.preventDefault();
+                var form=this,$form=$(form),$button=$form.closest('.modal').find('[type=submit]').first();
+                if($form.data('plotBusy'))return;
+                if(!$.blueUiFeedback.validate($form))return;
+                var deleting=$form.closest('.modal').attr('id')==='modal-delete';
+                $form.data('plotBusy',true);$button.prop('disabled',true);
+                function release(){$form.removeData('plotBusy');$button.prop('disabled',false);}
+                // The existing delete modal is already the explicit confirmation.
+                if(deleting){HTMLFormElement.prototype.submit.call(form);return;}
+                $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this plot?',confirmText:'Save'}).then(function(confirmed){
+                    if(!confirmed){release();return;}
+                    HTMLFormElement.prototype.submit.call(form);
+                },release);
             });
 
             $(document).on("click", '.btn-add-plot', function() {
@@ -319,7 +343,7 @@ $(function(){
                     </button>
                 </div>
                 <div class="modal-body">
-                    <form action="{{ route('project.plot.store') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('project.plot.store') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
                         @csrf
                         <div class="row">
                             <div class="col-sm-6">
@@ -343,7 +367,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Plot Type</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="type">
+                                        <select class="form-control" name="type" required>
                                             
                                                 <option value="1">Residential</option><option value="2">Commercial</option><option value="3">Others</option>
                                             
@@ -363,7 +387,7 @@ $(function(){
                                     <label class="fbox">Plot Number</label>
                                     <div class="input-group">
                                         <input type="text" class="form-control @error('name') is-invalid @enderror"
-                                            placeholder="e.g. A-10" name="name" value="{{ old('name') }}">
+                                            placeholder="e.g. A-10" name="name" required maxlength="255" value="{{ old('name') }}">
                                         @error('name')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
@@ -377,7 +401,7 @@ $(function(){
                                     <label class="fbox">Plot Size</label>
                                     <div class="input-group">
                                         <input type="text" class="form-control @error('size') is-invalid @enderror"
-                                            placeholder="e.g. 5" name="size" inputmode="decimal" value="{{ old('size') }}">
+                                            placeholder="e.g. 5" name="size" required inputmode="decimal" value="{{ old('size') }}">
                                         
                                         @error('size')
                                             <div class="invalid-feedback">{{ $message }}</div>
@@ -390,7 +414,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Size Unit</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="unit">
+                                        <select class="form-control" name="unit" required>
                                             
                                                 <option value="1">Square Feet</option><option value="2">Marla</option><option value="3">Kanal</option>
                                             
@@ -409,7 +433,7 @@ $(function(){
                                     <div class="input-group">
                                         <input type="text" id="amount"
                                             class="form-control @error('amount') is-invalid @enderror"
-                                            placeholder="Plot Amount" name="amount"
+                                            placeholder="Plot Amount" name="amount" required
                                             value="{{ old('amount', '0.00') }}">
                                         @error('amount')
                                             <div class="invalid-feedback">{{ $message }}</div>
@@ -421,7 +445,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Corner </label>
                                     <div class="input-group">
-                                        <select class="form-control" name="is_corner">
+                                        <select class="form-control" name="is_corner" required>
                                             <option value="1">Yes</option>
                                             <option value="0" selected>No</option>
                                         </select>
@@ -438,7 +462,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Road Size</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="road_id">
+                                        <select class="form-control" name="road_id" required>
                                             @foreach (Setting::get_active_roads() as $v)
                                                 <option value="{{ $v->id }}">{{ $v->name }}</option>
                                             @endforeach
@@ -456,7 +480,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Front Facing</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="facing_id">
+                                        <select class="form-control" name="facing_id" required>
                                             @foreach (Setting::get_active_facing() as $v)
                                                 <option value="{{ $v->id }}">{{ $v->name }}</option>
                                             @endforeach
@@ -492,7 +516,7 @@ $(function(){
                         <div class="input-group">
                             <label class="fbox">Status</label>
                             <div class="input-group">
-                                <select class="form-control" name="is_active">
+                                <select class="form-control" name="is_active" required>
                                     <option value="1">Active</option>
                                     <option value="0">Disable</option>
                                 </select>
@@ -524,7 +548,7 @@ $(function(){
                     </button>
                 </div>
                 <div class="modal-body">
-                    <form action="{{ route('project.plot.update') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('project.plot.update') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
                         @csrf
                         @method('PUT')
                         <div class="row">
@@ -549,7 +573,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Plot Type</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="type" id="type">
+                                        <select class="form-control" name="type" required id="type">
                                             
                                                 <option value="1">Residential</option><option value="2">Commercial</option><option value="3">Others</option>
                                             
@@ -570,7 +594,7 @@ $(function(){
                                     <div class="input-group">
                                         <input readonly id="name" type="text"
                                             class="form-control @error('name') is-invalid @enderror"
-                                            placeholder="e.g. A-10" name="name" value="{{ old('name') }}">
+                                            placeholder="e.g. A-10" name="name" required maxlength="255" value="{{ old('name') }}">
                                         @error('name')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
@@ -585,7 +609,7 @@ $(function(){
                                     <div class="input-group">
                                         <input id="size" type="text"
                                             class="form-control @error('size') is-invalid @enderror"
-                                            placeholder="e.g. 5" name="size" value="{{ old('size') }}">
+                                            placeholder="e.g. 5" name="size" required value="{{ old('size') }}">
                                         
                                         @error('size')
                                             <div class="invalid-feedback">{{ $message }}</div>
@@ -598,7 +622,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Size Unit</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="unit" id="unit">
+                                        <select class="form-control" name="unit" required id="unit">
                                             
                                                 <option value="1">Square Feet</option><option value="2">Marla</option><option value="3">Kanal</option>
                                             
@@ -617,7 +641,7 @@ $(function(){
                                     <div class="input-group">
                                         <input id="edit_amount" type="text"
                                             class="form-control @error('amount') is-invalid @enderror"
-                                            placeholder="Plot Amount" name="amount"
+                                            placeholder="Plot Amount" name="amount" required
                                             value="{{ old('amount', '0.00') }}">
                                         @error('amount')
                                             <div class="invalid-feedback">{{ $message }}</div>
@@ -629,7 +653,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Corner </label>
                                     <div class="input-group">
-                                        <select class="form-control" name="is_corner" id="is_corner">
+                                        <select class="form-control" name="is_corner" required id="is_corner">
                                             <option value="1">Yes</option>
                                             <option value="0" selected>No</option>
                                         </select>
@@ -646,7 +670,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Road Size</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="road_id" id="road_id">
+                                        <select class="form-control" name="road_id" required id="road_id">
                                             @foreach (Setting::get_active_roads() as $v)
                                                 <option value="{{ $v->id }}">{{ $v->name }}</option>
                                             @endforeach
@@ -664,7 +688,7 @@ $(function(){
                                 <div class="input-group">
                                     <label class="fbox">Front Facing</label>
                                     <div class="input-group">
-                                        <select class="form-control" name="facing_id" id="facing_id">
+                                        <select class="form-control" name="facing_id" required id="facing_id">
                                             @foreach (Setting::get_active_facing() as $v)
                                                 <option value="{{ $v->id }}">{{ $v->name }}</option>
                                             @endforeach
@@ -693,7 +717,7 @@ $(function(){
                         <div class="input-group">
                             <label class="fbox">Status</label>
                             <div class="input-group">
-                                <select class="form-control" name="is_active" id="is_active">
+                                <select class="form-control" name="is_active" required id="is_active">
                                     <option value="1">Active</option>
                                     <option value="0">Disable</option>
                                 </select>
@@ -730,7 +754,7 @@ $(function(){
                     </button>
                 </div>
                 <div class="modal-body">
-                    <form action="{{ route('project.plot.destroy') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('project.plot.destroy') }}" data-ajax="off" novalidate method="POST" enctype="multipart/form-data">
                         @csrf
                         @method('DELETE')
                         <p class="modal-text">Are you sure you want to delete? <b id="delete-data"></b></p>
