@@ -136,7 +136,8 @@ class ReportController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'passing_status' => 'required|integer|in:1,2,3',
-            'note' => 'required|string',
+            'note' => 'required|string|max:255',
+            'bank_post_at' => 'required_if:passing_status,1|nullable|date_format:Y-m-d',
             'id' => 'required|exists:customer_ledger,id',
             'accounts_id' => 'required_if:passing_status,1',
             'subaccounts_id' => 'required_if:passing_status,1',
@@ -149,6 +150,7 @@ class ReportController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if ($request->expectsJson()) return response()->json(['success'=>false,'message'=>'Please correct the highlighted fields.','errors'=>$validator->errors()],422);
             return back()
                 ->withErrors($validator)
                 ->withInput();
@@ -278,9 +280,11 @@ class ReportController extends Controller
 
 
             DB::commit();
+            if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Data updated successfully.']);
             Alert::success('Notification', 'Data updated successfully.')->toToast()->toHtml();
         } catch (\Throwable $th) {
             DB::rollback();
+            if ($request->expectsJson()) return response()->json(['success'=>false,'message'=>'Unable to update this payment. Verify its current status and account selection.'],422);
             Alert::error('Notification', 'An error occurred while updating the record.')->toToast()->toHtml();
         }
 
