@@ -50,15 +50,18 @@ function clearField($field){
  $visible.removeClass('is-invalid blue-validation-shake');
  $field.data('blue-field-error')?.remove();
  $field.removeData('blue-field-error');
- var $group=$visible.parent('.input-group');
- if(!$group.find('.blue-field-error').length)$group.removeClass('blue-invalid-group');
+
 }
 function clear($form){$form.find(':input').each(function(){if($(this).data('blue-field-error'))clearField($(this));});}
 function fieldError($field,message){
  clearField($field);
  var $visible=control($field),$error=$('<small>',{'class':'blue-field-error text-danger d-block',text:String(message||'Invalid value')});
- $visible.parent('.input-group').addClass('blue-invalid-group');
- $visible.after($error);$field.data('blue-field-error',$error);invalid($field,false);
+ // Place feedback outside the horizontal control group (including icon addons).
+ // Keep the original input and its flex sizing untouched.
+ var $group=$visible.parent('.input-group');
+ var $anchor=$group.length?$group:$visible;
+ $anchor.after($error);
+ $field.data('blue-field-error',$error);invalid($field,false);
 }
 function showErrors($form,errors){
  var $first=$(),count=0;
