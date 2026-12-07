@@ -34,7 +34,7 @@ class StockDeletionIntegrityTest extends TestCase
         }
         Schema::create('projects', fn (Blueprint $table) => $table->id());
         DB::table('projects')->insert([['id' => 1], ['id' => 2]]);
-        (require database_path('migrations/2026_11_03_000024_create_stock_project_item_definitions.php'))->up();
+        (require database_path('migrations/2026_11_17_100000_create_stock_project_item_definitions_table.php'))->up();
         foreach (['stock_entry_lines', 'stock_bill_lines', 'stock_movements', 'stock_item_balances'] as $name) {
             Schema::create($name, function (Blueprint $table): void {
                 $table->id();
