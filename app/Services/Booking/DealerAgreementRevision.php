@@ -69,8 +69,10 @@ final class DealerAgreementRevision
             $next=['commission_type'=>$data['commission_type'],'basis'=>$data['basis'],'percentage'=>$percentage,'agreed_amount'=>$amount];
             if($agreement->commission_type===$next['commission_type']&&$agreement->basis===$next['basis']&&($agreement->percentage===null?null:bcadd((string)$agreement->percentage,'0',4))===$percentage&&bccomp((string)$agreement->agreed_amount,$amount,2)===0)
                 throw ValidationException::withMessages(['amount'=>'No agreement terms changed.']);
-            return BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>self::REQUEST,'reason'=>trim($data['reason']),
+            $audit=BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>self::REQUEST,'reason'=>trim($data['reason']),
                 'old_values'=>(array)$agreement,'new_values'=>['agreement_id'=>$agreementId,'terms'=>$next,'version'=>$data['expected_version'],'attachment'=>$attachment]]);
+            app(\App\Services\Booking\DealerCrmActivity::class)->record($project,(int)$agreement->dealer_id,'agreement-revision:'.$audit->id,'Booking #'.$booking->id.' agreement #'.$agreementId.' revision requested.',$actor);
+            return $audit;
         },3);
     }
     public function decide(int $project,int $agreementId,int $requestId,string $action,string $reason,int $actor):void
@@ -90,7 +92,8 @@ final class DealerAgreementRevision
                 abort_if(bccomp($data['terms']['agreed_amount'],bcadd($commit['approved'],$commit['pending'],2),2)<0,409,'Revised commission is below existing commitments.');
                 DB::table('booking_dealer_agreements')->where('id',$agreementId)->update($data['terms']+['updated_at'=>now()]);
             }
-            BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>$action==='approve'?self::APPROVE:self::REJECT,'reason'=>trim($reason),'old_values'=>(array)$agreement,'new_values'=>['agreement_id'=>$agreementId,'request_id'=>$requestId,'terms'=>$data['terms']]]);
+            $audit=BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>$action==='approve'?self::APPROVE:self::REJECT,'reason'=>trim($reason),'old_values'=>(array)$agreement,'new_values'=>['agreement_id'=>$agreementId,'request_id'=>$requestId,'terms'=>$data['terms']]]);
+            app(\App\Services\Booking\DealerCrmActivity::class)->record($project,(int)$agreement->dealer_id,'agreement-revision:'.$audit->id,'Booking #'.$booking->id.' agreement #'.$agreementId.' revision '.$action.'; proposed commission PKR '.$data['terms']['agreed_amount'].'.',$actor);
         },3);
     }
 }
