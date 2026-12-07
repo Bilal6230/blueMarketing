@@ -240,11 +240,13 @@ class LeadController extends Controller
             'mobile_number.unique' => 'This second phone number is already registered with another lead.',
         ]);
         if ($validator->fails()) {
+            if($request->expectsJson())return response()->json(['message'=>'Validation failed.','errors'=>$validator->errors()],422);
             return back()->withErrors($validator)
                 ->withInput();
         }
 
 
+        DB::beginTransaction();
         try {
             $data = Lead::create([
 
@@ -275,9 +277,12 @@ class LeadController extends Controller
 
             $roleIds = $request->assign_id;
             $data->users()->sync($roleIds);
+            DB::commit();
+            if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead created successfully.']);
 
             Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
         } catch (\Throwable $th) {
+            if($request->expectsJson()){DB::rollBack();if($th instanceof \Illuminate\Validation\ValidationException)throw $th;report($th);return response()->json(['message'=>'Lead could not be saved.'],422);}
             DB::rollback();
             Alert::error('Notification', 'Data <b>' . $th->getMessage())->toToast()->toHtml();
         }
@@ -336,6 +341,7 @@ class LeadController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if($request->expectsJson())return response()->json(['message'=>'Validation failed.','errors'=>$validator->errors()],422);
             return back()->withErrors($validator)
                 ->withInput();
         }
@@ -418,8 +424,10 @@ class LeadController extends Controller
             $result->users()->sync($roleIds);
             //$result->syncRoles($request->role);
             DB::commit();
+            if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead updated successfully.']);
             Alert::success('Notification', 'Data <b>' . $result->name . '</b> berhasil disimpan')->toToast()->toHtml();
         } catch (\Throwable $th) {
+            if($request->expectsJson()){DB::rollBack();if($th instanceof \Illuminate\Validation\ValidationException)throw $th;report($th);return response()->json(['message'=>'Lead could not be saved.'],422);}
             DB::rollback();
             Alert::error('Notification', 'Lead update failed: ' . $th->getMessage())->toToast()->toHtml();
         }
@@ -442,6 +450,7 @@ class LeadController extends Controller
             $lead = $leadQuery->first();
 
             if (!$lead) {
+                if($request->expectsJson())return response()->json(['message'=>'Lead not found.'],404);
                 Alert::error('Notification', 'Lead not found.')->toToast()->toHtml();
                 return back();
             }
@@ -450,9 +459,11 @@ class LeadController extends Controller
 
             $lead->is_active = 0;
             $lead->save();
+            if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead deleted successfully.']);
 
             Alert::success('Notification', 'Lead deleted successfully.')->toToast()->toHtml();
         } catch (\Throwable $th) {
+            if($request->expectsJson()){report($th);return response()->json(['message'=>'Lead could not be deleted.'],422);}
             Alert::error('Notification', 'Failed to delete lead' . (!empty($name) ? ' <b>' . $name . '</b>' : '') . ': ' . $th->getMessage())
                 ->toToast()
                 ->toHtml();
