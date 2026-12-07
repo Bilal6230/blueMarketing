@@ -107,7 +107,7 @@
     </style>
     @endif
     @stack('style')
-    <link rel="stylesheet" href="{{ asset('css/blue-modern-directory-tools.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/blue-modern-directory-tools.css') }}?v=4">
     <style>
                 .card-loader-overlay {
             position: absolute;
@@ -275,7 +275,7 @@
     <!-- jQuery -->
     <script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script>
     <script src="{{ asset('js/blue-table-skeleton.js') }}?v=3"></script>
-    <script src="{{ asset('js/blue-validation-feedback.js') }}?v=3"></script>
+    <script src="{{ asset('js/blue-validation-feedback.js') }}?v=4"></script>
     <script src="{{ asset('js/blue-ui-feedback.js') }}?v=1"></script>
     <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=10"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
