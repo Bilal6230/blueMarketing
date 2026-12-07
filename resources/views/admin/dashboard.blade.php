@@ -392,7 +392,10 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  @can('report cashbook')
  @can('stock module')
  <section class="bm-panel bm-module-panel bm-recovery-panel">
-  <div class="bm-panel-heading"><h5>Monthly Recovery</h5><a href="{{ route('booking.plot.recovery_list') }}">Recovery report</a></div>
+  @if(auth()->user()->can('read booking') && auth()->user()->can('view booking report') && auth()->user()->can('read dealer') && auth()->user()->can('read accounting'))
+<div class="mb-2"><a class="btn btn-outline-primary btn-sm" href="{{ route('booking.financial-dashboard') }}"><i class="fas fa-chart-bar mr-1"></i> Booking &amp; Dealer Financial Dashboard</a></div>
+@endif
+<div class="bm-panel-heading"><h5>Monthly Recovery</h5><a href="{{ route('booking.plot.recovery_list') }}">Recovery report</a></div>
   @php($recoveryMax = max(1, collect($recovery_monthly)->max('value')))
   <div class="bm-panel-body bm-recovery-chart" aria-label="Month-wise project recovery bar chart">
    @foreach($recovery_monthly as $month)
