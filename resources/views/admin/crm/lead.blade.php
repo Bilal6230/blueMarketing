@@ -204,18 +204,14 @@
             });
 
             function refreshDirectory(url){
-                // The shared directory owns detached rows; replace its full
-                // workspace via a fresh HTML response, without document reload.
-                return $.get(url).then(function(html){
-                    const $next=$('<div>').append($.parseHTML(html,document,false)).find('.bm-lead-directory');
-                    if(!$next.length)throw new Error('Directory refresh failed');
-                    $('.bm-lead-directory').replaceWith($next);
-                    if($.mountModernAccountDirectory)$.mountModernAccountDirectory();
-                });
+                const refresh=$('.bm-lead-directory').data('leadRefresh');
+                if(!refresh)return $.Deferred().reject().promise();
+                return refresh(false,url);
             }
             $(document).on('change','#filter',function(){
-                refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent(this.value))
-                    .catch(()=>Swal.fire({icon:'error',title:'Unable to refresh leads'}));
+                const url=@json(route('crm.lead.index'))+'?filter='+encodeURIComponent(this.value);
+                refreshDirectory(url)
+                    .then(()=>history.replaceState(null,'',url)).catch(()=>Swal.fire({icon:'error',title:'Unable to refresh leads'}));
             });
             $(document).on('submit','#lead-create-form,#lead-edit-form,#lead-delete-form',function(e){
                 e.preventDefault();
@@ -307,6 +303,7 @@
                     },
                     error: function() {
                         $('#modal-loading').modal('hide');
+                        Swal.fire({icon:'error',title:'Unable to load lead'});
                     },
                     complete: function() {
                         resetButtonLoading(activeEditButton);
