@@ -7,7 +7,7 @@
 @section('content')
 <div class="content-wrapper bm-modern-accounts" style="overflow:hidden!important">
 <div class="container-fluid bm-history-page">
-<div class="d-flex justify-content-end mb-2"><a href="{{ route('booking.dealer-wise-report') }}" class="btn btn-sm btn-outline-primary mr-2">Back to Report</a><a href="{{ route('dealers.index') }}" class="btn btn-sm btn-outline-primary">Back to Dealers</a></div>
+<div class="d-flex justify-content-end mb-2">@if(auth()->user()->can('read booking') && auth()->user()->can('view booking report') && auth()->user()->can('read dealer') && auth()->user()->can('read accounting'))<a href="{{ route('booking.dealer-wise-report') }}" class="btn btn-sm btn-outline-primary mr-2">Back to Report</a>@endif<a href="{{ route('dealers.index') }}" class="btn btn-sm btn-outline-primary">Back to Dealers</a></div>
 @include('admin.dealers.history-content')
 </div>
 </div>
