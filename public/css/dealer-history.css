@@ -1,0 +1,24 @@
+
+#dealer-history-modal .modal-body{display:flex;flex-direction:column;flex:1 1 0%;min-height:0;max-height:none;overflow:hidden;padding:12px 16px}
+#dealer-history-modal .modal-footer{margin:0!important;flex-shrink:0;padding:10px 16px}
+.bm-history-workspace{display:flex;flex-direction:column;flex:1 1 0%;min-height:0;min-width:0;gap:10px;color:#253f60}
+.bm-history-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;flex-shrink:0}
+.bm-history-heading h5{font-size:17px;font-weight:750;color:#173a75}
+.bm-history-tabs{display:flex;flex-shrink:0;gap:4px;overflow-x:auto;border-bottom:2px solid #c4d2e3;background:#f5f9ff;padding:5px 5px 0;border-radius:7px 7px 0 0}
+.bm-history-tab{white-space:nowrap;font-size:13px;font-weight:650;padding:10px 13px;border:1px solid transparent;border-radius:6px 6px 0 0;color:#344d6c;text-decoration:none!important}
+.bm-history-tab:hover{background:#e3edfa;color:#185fc1}
+.bm-history-tab.is-active{background:#fff;border-color:#c4d2e3;color:#185fc1;box-shadow:inset 0 -3px #2563eb}
+.bm-history-panel{display:flex;flex-direction:column;flex:1 1 0%;min-height:0;min-width:0;border:1px solid #c4d2e3;border-top:3px solid #2563eb;border-radius:8px;overflow:hidden;background:#fff}
+.bm-history-panel>.card-header,.bm-history-panel>.card-body,.bm-history-panel>.dealer-history-filter,.bm-history-footer{flex-shrink:0}
+.bm-history-panel>.card-header{font-size:14px;color:#253f60;padding:10px 14px;background:#f5f9ff;border-bottom:1px solid #becfe0}
+.bm-history-panel .bm-history-table{flex:1 1 0%;min-height:0;max-height:none!important;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.bm-history-panel .bm-history-table th{position:sticky;top:0;z-index:2}
+.bm-history-panel .bm-history-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;border-top:1.5px solid #becfe0;background:#fff}
+.bm-history-footer .pagination{margin:0}
+.bm-history-overview{overflow:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain}
+.bm-history-overview .card-body{padding:16px!important}
+.bm-history-metric{padding:15px 12px;background:#f5f9ff;border:1px solid #becfe0;border-radius:7px;min-height:83px}
+.bm-history-metric small{font-size:13px;font-weight:600}
+.bm-history-value{font-size:22px;color:#173a75;font-weight:750;font-variant-numeric:tabular-nums}
+.bm-history-page{height:calc(100dvh - 170px);min-height:340px;display:flex;flex-direction:column;gap:8px}
+@media(max-width:575px){.bm-history-tab{padding:8px;font-size:12px}.bm-history-value{font-size:17px}.bm-history-metric{padding:8px;min-height:65px}.bm-history-heading h5{font-size:14px}.bm-history-panel>.dealer-history-filter{max-height:42%;overflow:auto}}
