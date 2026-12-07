@@ -1,0 +1,41 @@
+/* Independent shared directory instances for multi-card screens. */
+(function($){
+'use strict';
+var serial=0;
+function mount(card,title){
+ var $card=$(card),$table=$card.find('table').first(),$body=$table.find('tbody'),$headers=$table.find('thead th');
+ var rows=[],filters={},dates={},sort=-1,desc=false,page=1,size=25,active=-1;
+ var ns='.blueMulti'+(++serial),widget=$.financeVoucherComponents.createFilter({kind:'heading'});
+ var $footer=$('<div>',{class:'bm-account-footer'}),$summary=$('<small>'),$pages=$('<div>',{class:'bm-account-pages'}),$size=$('<select>',{'aria-label':'Rows per page'}),$reset=$('<button>',{type:'button',class:'btn btn-outline-secondary btn-sm',text:'Reset filters'});
+ [10,25,50,100].forEach(n=>$size.append($('<option>',{value:n,text:n,selected:n===25})));
+ $footer.append($('<div>',{class:'bm-account-footer-left'}).append($summary,$size,$reset),$pages);$card.append($footer);
+ function value(row,i){return $.trim($(row).children('td').eq(i).text()).replace(/\s+/g,' ');}
+ function matching(){
+ var out=rows.filter(row=>Object.keys(filters).every(i=>$.financeVoucherComponents.matchesFilter(value(row,i),filters[i]))&&Object.keys(dates).every(i=>{var v=value(row,i).slice(0,10),d=dates[i];return (!d.from||v>=d.from)&&(!d.to||v<=d.to);}));
+ if(sort>=0)out.sort((a,b)=>(desc?-1:1)*value(a,sort).localeCompare(value(b,sort),undefined,{numeric:true,sensitivity:'base'}));
+ return out;
+ }
+ var exports=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:title,strictReport:true,getRows:()=>matching().map(row=>$(row).children('td').map(function(){return $.trim($(this).text());}).get())});
+ function close(){widget.close();active=-1;}
+ function render(){
+ var list=matching();page=Math.max(1,Math.min(page,Math.ceil(list.length/size)||1));var start=(page-1)*size;
+ $body.children().detach();if(list.length)$body.append(list.slice(start,start+size));else $body.append($('<tr>').append($('<td>',{colspan:$headers.length,class:'text-center text-muted',text:'No matching records'})));
+ exports.refresh();$.blueVoucherPagination.render({container:$pages,summary:$summary,total:list.length,length:size,start:start,buttonClass:'dv-page-btn',onPage:n=>{page=Math.floor(n/size)+1;render();}});
+ }
+ function replace(fresh){rows=$(fresh).find('tbody tr').filter(function(){return $(this).children('td').length===$headers.length&&!$(this).hasClass('bm-cell-skeleton-row');}).detach().toArray();close();render();}
+ $headers.each(function(i){var $h=$(this),label=$.trim($h.text()),kind=$.financeVoucherComponents.filterKind(label,$h.attr('data-filter'));if(kind==='none')return;
+ var $b=$('<button>',{type:'button',class:'bm-account-col','aria-label':'Filter '+label}).append($('<i>',{class:'fas fa-caret-down'}));$h.append($b);
+ $b.on('click',function(e){e.stopPropagation();if(active===i){close();return;}active=i;widget.setTitle(label);
+ if(kind==='choices'){var values=$.financeVoucherComponents.choiceValues(rows,r=>value(r,i)),selected=Array.isArray(filters[i])?filters[i]:values;widget.choices(values,selected,next=>{if(next.length===values.length)delete filters[i];else filters[i]=next;page=1;render();});}
+ else if(kind==='date')widget.dates(dates[i]||{},(key,v)=>{dates[i]=dates[i]||{};dates[i][key]=v;page=1;render();});
+ else widget.search(filters[i]||'',v=>{if(v)filters[i]=v;else delete filters[i];page=1;render();});
+ widget.position($b);});
+ });
+ widget.$sort.on('click','button',function(){if(active<0)return;sort=active;desc=$(this).attr('data-direction')==='desc';close();page=1;render();});
+ widget.$clear.on('click',function(){if(active<0)return;delete filters[active];delete dates[active];if(sort===active)sort=-1;close();page=1;render();});
+ $(document).on('click'+ns,function(e){if(!$(e.target).closest(widget.$popup).length)close();}).on('keydown'+ns,e=>{if(e.key==='Escape')close();});
+ $size.on('change',function(){size=Number(this.value);page=1;render();});$reset.on('click',()=>{filters={};dates={};sort=-1;page=1;close();render();});
+ replace($card);return {replace:replace};
+}
+$.blueMultiDirectory={mount:mount};
+})(jQuery);
