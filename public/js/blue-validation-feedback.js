@@ -50,11 +50,14 @@ function clearField($field){
  $visible.removeClass('is-invalid blue-validation-shake');
  $field.data('blue-field-error')?.remove();
  $field.removeData('blue-field-error');
+ var $group=$visible.parent('.input-group');
+ if(!$group.find('.blue-field-error').length)$group.removeClass('blue-invalid-group');
 }
 function clear($form){$form.find(':input').each(function(){if($(this).data('blue-field-error'))clearField($(this));});}
 function fieldError($field,message){
  clearField($field);
  var $visible=control($field),$error=$('<small>',{'class':'blue-field-error text-danger d-block',text:String(message||'Invalid value')});
+ $visible.parent('.input-group').addClass('blue-invalid-group');
  $visible.after($error);$field.data('blue-field-error',$error);invalid($field,false);
 }
 function showErrors($form,errors){
@@ -83,7 +86,10 @@ function validate($form){
  clear($form);
  var errors={};
  $form.find(':input').each(function(){
-  if(this.name&&this.willValidate&&!this.validity.valid)errors[this.name]=this.validationMessage||'Please check this field.';
+  if(this.name&&this.willValidate){
+   if(this.required&&typeof this.value==='string'&&!this.value.trim())errors[this.name]=this.validationMessage||'This field is required.';
+   else if(!this.validity.valid)errors[this.name]=this.validationMessage||'Please check this field.';
+  }
  });
  if(Object.keys(errors).length){showErrors($form,errors);return false;}
  return true;
