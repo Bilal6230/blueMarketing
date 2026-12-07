@@ -31,7 +31,8 @@ class LeadController extends Controller
         $power = Auth::user()->roles[0]->name;
 
         $x['title'] = 'Lead SetUp';
-        $x['data'] = lead_repo::getLeadsList(Auth::user()->id, $request->filter);
+        $x['data'] = lead_repo::getLeadsList(Auth::user()->id, $request->filter)->where('project_id',(int)getSelectedTown())->values();
+        $x['data']->load('users');
         $x['role'] = Role::get();
         $x['users'] = User::get();
         $x['power'] = $power;
@@ -507,6 +508,20 @@ class LeadController extends Controller
 
         $x['title'] = 'Start Work';
         $x['data'] = $data[0];
+        $project=(int)getSelectedTown();
+        abort_unless((int)$x['data']->project_id===$project,403);
+        $x['data']->load(['comments.user','project']);
+        // Existing verified financial events are displayed separately from
+        // employee call logs; never infer or backdate missing CRM writes.
+        $x['dealerEvents']=collect();
+        if(\Illuminate\Support\Facades\Schema::hasTable('dealer_crm_activity_events')){
+            $x['dealerEvents']=DB::table('dealer_crm_activity_events as e')
+                ->join('dealers as d','d.id','=','e.dealer_id')
+                ->leftJoin('works as w','w.id','=','e.work_id')
+                ->where('e.project_id',$project)->where('d.project_id',$project)
+                ->where('e.lead_id',$x['data']->id)->where('d.lead_id',$x['data']->id)
+                ->orderByDesc('e.id')->get(['e.event_key','e.created_at','w.comment','e.work_id']);
+        }
         $x['user'] = $user;
         $x['role'] = Role::get();
         $x['register_date'] = $data[0]->created_at;
