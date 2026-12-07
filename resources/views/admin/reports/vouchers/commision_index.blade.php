@@ -122,6 +122,9 @@
 @endsection
 
 @section('js')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
+<script src="{{ asset('js/commission-action-feedback.js') }}?v=1"></script>
     <script>
         let isDateChanged = false;
         $(document).on('click.cvEditor','.cv-open-editor, #journalTable a[href*="/commision-vouchers/"][href*="/edit"]',function(e){
@@ -134,7 +137,7 @@
         $('#cvEditorModal').on('hidden.bs.modal',function(){$('#cvEditorFrame').attr('src','about:blank');});
         $(document).on('finance:commission-saved.cvEditor',function(e,response){
             $('#cvEditorModal').modal('hide');
-            if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('success',response.message||'Commission voucher saved.');
+            $.cvActionFeedback.show('success',response.message||'Commission voucher saved.');
             if($.fn.DataTable.isDataTable('#journalTable'))$('#journalTable').DataTable().ajax.reload(null,false);
         });
 
@@ -174,20 +177,24 @@
             if($form.data('fvc-busy')||!$form.attr('action'))return;
             $form.data('fvc-busy',true);$button.prop('disabled',true);
             $error.addClass('d-none').text('');
+            $.cvActionFeedback.confirm($form.find('[name=operation]').val()==='delete_draft'?'Delete draft?':'Reverse voucher?').then(function(ok){
+            if(!ok){$form.data('fvc-busy',false);$button.prop('disabled',false);return;}
+            $.cvActionFeedback.loading();
             $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
             .done(function(response){
                 if(!response||response.status!=='success'){
-                    $error.text('Voucher operation was not confirmed.').removeClass('d-none');return;
+                    $.cvActionFeedback.show('error','Voucher operation was not confirmed.');return;
                 }
                 $form.data('fvc-busy',false);
                 $('#deleteModal').modal('hide');
-                if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('success',response.message);
+                $.cvActionFeedback.show('success',response.message);
                 $('#journalTable').DataTable().ajax.reload(null,false);
             }).fail(function(xhr){
                 var payload=xhr.responseJSON||{},message=payload.message;
                 if(!message)message=xhr.status===403?'You do not have permission for this action.':xhr.status===419?'Session expired. Refresh and sign in again.':'Voucher operation failed. Please retry.';
-                $error.text(message).removeClass('d-none');
+                $error.text(message).removeClass('d-none');$.cvActionFeedback.server(xhr,$form,message);
             }).always(function(){$form.data('fvc-busy',false);$button.prop('disabled',false);});
+            });
         });
         $('#deleteModal').on('hide.bs.modal.cvLifecycle',function(e){if($('#deleteForm').data('fvc-busy'))e.preventDefault();});
 
