@@ -32,14 +32,14 @@ function tone(){
  };
  if(context.state==='running')play();else context.resume().then(play).catch(()=>{});
 }
-function invalid($field){
+function invalid($field,playSound=true){
  if(!$field.length)return;
  const $control=$field[0].tomselect?$($field[0].tomselect.wrapper):$field.hasClass('select2-hidden-accessible')?$field.next('.select2'):$field;
  $field.attr('aria-invalid','true').addClass('is-invalid');
  $control.addClass('is-invalid').removeClass('blue-validation-shake');
  setTimeout(()=> $control.addClass('blue-validation-shake'),0);
  setTimeout(()=> $control.removeClass('blue-validation-shake'),440);
- tone();
+ if(playSound)tone();
 }
 $.blueValidationFeedback={invalid,tone};
 })(jQuery);
