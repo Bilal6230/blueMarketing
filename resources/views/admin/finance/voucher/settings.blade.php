@@ -50,6 +50,10 @@ body.vs-settings-mode .main-footer{position:fixed!important;bottom:0;left:0;righ
  .voucher-settings-page .vs-panel-head{flex-wrap:wrap}
  .voucher-settings-page .vs-table{min-width:590px}
 }
+.vs-panel .bm-account-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;flex-wrap:wrap}
+.vs-panel .bm-account-footer-left,.vs-panel .bm-account-pages{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.vs-panel .bm-account-col{float:right;border:0;background:transparent;color:#235c40}
+.vs-panel .vs-table td,.vs-panel .vs-table th{border-right:1px solid #b8d0c3}
 </style>
 <div class="content-wrapper voucher-settings-page">
  <div class="container-fluid">
@@ -67,7 +71,7 @@ body.vs-settings-mode .main-footer{position:fixed!important;bottom:0;left:0;righ
      <h5 id="vs-title-{{ $group['id'] }}">{{ $group['title'] }}</h5>
      <small>{{ count($group['codes']) }} voucher types</small>
     </div>
-    <div class="vs-table-wrap" tabindex="0" aria-label="{{ $group['title'] }} voucher settings">
+    <div class="vs-table-wrap bm-account-table-wrap" tabindex="0" aria-label="{{ $group['title'] }} voucher settings">
      <table class="vs-table {{ $group['has_reversal'] ? 'vs-reversal-table' : 'vs-approval-table' }}">
       @if($group['has_reversal'])
        <colgroup><col style="width:27%"><col style="width:13%"><col style="width:40%"><col style="width:20%"></colgroup>
@@ -213,7 +217,7 @@ $(function(){
     $r.data('savedApproval',enabled);$r.data('savedApprover',enabled?uid:'');
     $r.find('.vs-required').siblings('label').text(enabled?'ON':'OFF');
     if(!enabled)setApprover($sel,'');
-    notify(resp.message||'Approval setting updated.',false);
+    $r.closest('.vs-panel').trigger('vs:updated');notify(resp.message||'Approval setting updated.',false);
    }).fail(function(xhr){
     // Preserve the attempted pair on validation failure for correction.
     var msg=xhr.responseJSON&&xhr.responseJSON.message||'Approval not saved.';
@@ -240,7 +244,7 @@ $(function(){
     if(resp.success!==true){rollbackReversal($r);notify(resp.message||'Reversal not saved.',true);return;}
     $r.data('savedReversal',enabled);
     $r.find('.vs-reversal-enabled').siblings('label').text(enabled?'ON':'OFF');
-    notify(resp.message||'Reversal setting updated.',false);
+    $r.closest('.vs-panel').trigger('vs:updated');notify(resp.message||'Reversal setting updated.',false);
    }).fail(function(xhr){
     rollbackReversal($r);
     var msg=xhr.responseJSON&&xhr.responseJSON.message||'Reversal not saved.';
@@ -249,6 +253,41 @@ $(function(){
   }).catch(function(){rollbackReversal($r);notify('Confirmation failed.',true);})
    .finally(function(){$r.data('reversalBusy',false);$r.find('.vs-reversal-enabled').prop('disabled',false);});
  });
+ // Policy rows are live controls: filter/export their persisted values, not all select options.
+ $('.vs-panel').each(function(){
+  var $card=$(this),$table=$card.find('table'),$body=$table.find('tbody'),rows=$body.children('tr').toArray(),filters={},sort=-1,desc=false,page=1,size=25,active=-1;
+  var widget=$.financeVoucherComponents.createFilter({kind:'heading'}),$summary=$('<small>'),$pages=$('<div>',{class:'bm-account-pages'}),$size=$('<select>',{'aria-label':'Rows per page'}),$reset=$('<button>',{type:'button',class:'btn btn-outline-secondary btn-sm',text:'Reset filters'});
+  [10,25,50,100].forEach(n=>$size.append($('<option>',{value:n,text:n,selected:n===25})));
+  $card.append($('<div>',{class:'bm-account-footer'}).append($('<div>',{class:'bm-account-footer-left'}).append($summary,$size,$reset),$pages));
+  function value(row,i){
+   var $r=$(row),$cell=$r.children('td').eq(i);
+   if(i===1&&$r.find('.vs-required').length)return $r.data('savedApproval')?'ON':'OFF';
+   if(i===2&&$r.find('.vs-approver').length){var id=String($r.data('savedApprover')||'');return $r.find('.vs-approver option').filter(function(){return this.value===id;}).text()||'Select approver';}
+   if(i===3&&$r.find('.vs-reversal-enabled').length)return $r.data('savedReversal')?'ON':'OFF';
+   return $.trim($cell.text());
+  }
+  function matches(){return rows.filter(row=>Object.keys(filters).every(i=>$.financeVoucherComponents.matchesFilter(value(row,Number(i)),filters[i]))).sort((a,b)=>sort<0?0:(desc?-1:1)*value(a,sort).localeCompare(value(b,sort),undefined,{numeric:true}));}
+  var exporter=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:$card.find('h5').text(),strictReport:true,getRows:()=>matches().map(row=>$(row).children('td').map((i)=>value(row,i)).get())});
+  function render(){var list=matches();page=Math.max(1,Math.min(page,Math.ceil(list.length/size)||1));var start=(page-1)*size,visible=list.slice(start,start+size);
+   list.forEach(row=>$body.append(row));rows.forEach(row=>$(row).toggle(visible.includes(row)));$body.children('.vs-empty').remove();
+   if(!list.length)$body.append($('<tr>',{class:'vs-empty'}).append($('<td>',{colspan:$table.find('th').length,text:'No matching records',class:'text-center'})));
+   if(exporter)exporter.refresh();$.blueVoucherPagination.render({container:$pages,summary:$summary,total:list.length,length:size,start:start,buttonClass:'dv-page-btn',onPage:n=>{page=Math.floor(n/size)+1;render();}});
+  }
+  function close(){active=-1;widget.close();}
+  $table.find('th').each(function(i){var $h=$(this),label=$h.text(),$b=$('<button>',{type:'button',class:'bm-account-col','aria-label':'Filter '+label}).append($('<i>',{class:'fas fa-caret-down'})).appendTo($h);
+   $b.on('click',function(e){e.stopPropagation();if(active===i){close();return;}active=i;widget.setTitle(label);
+    var values=$.financeVoucherComponents.choiceValues(rows,row=>value(row,i)),selected=Array.isArray(filters[i])?filters[i]:values;
+    values=$.financeVoucherComponents.choiceValues(values.concat(selected),v=>v);
+    widget.choices(values,selected,next=>{if(next.length===values.length)delete filters[i];else filters[i]=next;page=1;render();});widget.position($b);
+   });
+  });
+  widget.$popup.find('.bm-col-asc,.bm-col-desc').on('click',function(){if(active<0)return;sort=active;desc=$(this).hasClass('bm-col-desc');close();page=1;render();});
+  widget.$popup.find('.bm-col-clear').on('click',function(){if(active<0)return;delete filters[active];if(sort===active)sort=-1;close();page=1;render();});
+  $(document).on('click',function(e){if(!$(e.target).closest(widget.$popup).length)close();}).on('keydown',e=>{if(e.key==='Escape')close();});
+  $size.on('change',function(){size=Number(this.value);page=1;render();});$reset.on('click',()=>{filters={};sort=-1;page=1;size=25;$size.val('25');close();render();});
+  $card.on('vs:updated',render);render();
+ });
+
 });
 </script>
 @endpush
