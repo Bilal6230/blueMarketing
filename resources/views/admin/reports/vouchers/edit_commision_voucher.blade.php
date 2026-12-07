@@ -272,6 +272,9 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 @endsection
 
 @section('js')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
+<script src="{{ asset('js/commission-action-feedback.js') }}?v=1"></script>
 <script src="{{ asset('js/commission-booking-selector.js') }}?v=5"></script>
     <script>
         $(document).ready(function() {
