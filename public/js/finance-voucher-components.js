@@ -57,15 +57,15 @@ function createFilter(options){
   $input.on('input',function(){onChange($(this).val());});
   $control.append($input);
  }
- function choices(values,selected,onApply){
+ function choices(values,selected,onChange){
   var draft=new Set(selected||values||[]),items=(values||[]).map(String);
   $control.empty();
   var $search=$('<input>',{type:'search','class':'form-control form-control-sm fvc-choices-search',placeholder:'Search values...'});
   var $list=$('<div>',{'class':'fvc-choices-list'});
-  var $footer=$('<div>',{'class':'fvc-choices-actions'});
   function render(){
    var query=String($search.val()||'').toLowerCase();
    var shown=items.filter(function(value){return value.toLowerCase().includes(query);});
+   var scrollTop=$list.scrollTop();
    $list.empty();
    var $all=$('<label>',{'class':'fvc-choice'})
      .append($('<input>',{type:'checkbox','class':'fvc-check-all',checked:shown.length>0&&shown.every(v=>draft.has(v))}))
@@ -77,20 +77,17 @@ function createFilter(options){
      .append($('<input>',{type:'checkbox','class':'fvc-check-item',value:value,checked:draft.has(value)}))
      .append($('<span>',{text:value||'(Blank)'})));
    });
+   $list.scrollTop(scrollTop);
   }
   $search.on('input',render);
   $list.on('change','.fvc-check-all',function(){
    var query=String($search.val()||'').toLowerCase(),checked=$(this).is(':checked');
    items.filter(v=>v.toLowerCase().includes(query)).forEach(v=>{if(checked)draft.add(v);else draft.delete(v);});
-   render();
+   render();onChange([...draft]);
   }).on('change','.fvc-check-item',function(){
-   if($(this).is(':checked'))draft.add($(this).val());else draft.delete($(this).val());render();
+   if($(this).is(':checked'))draft.add($(this).val());else draft.delete($(this).val());render();onChange([...draft]);
   });
-  $footer.append($('<button>',{type:'button','class':'btn btn-sm btn-light fvc-cancel',text:'Cancel'}).on('click',close));
-  $footer.append($('<button>',{type:'button','class':'btn btn-sm btn-primary fvc-apply',text:'Apply'}).on('click',function(){
-   onApply([...draft]);close();
-  }));
-  $control.append($search,$list,$footer);render();
+  $control.append($search,$list);render();
  }
  return {$popup,$control,$title,$sort,$clear,close,position,dates,search,choices,
   setTitle:function(title){$title.text(title);}};
