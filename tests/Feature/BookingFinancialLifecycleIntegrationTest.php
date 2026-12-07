@@ -292,6 +292,8 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
 
     private function commissionSchema():void
     {
+        Schema::create('leads',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name');});
+        DB::table('leads')->insert(['id'=>8,'project_id'=>1,'first_name'=>'Test','last_name'=>'Customer']);
         Schema::table('projects',fn(Blueprint $t)=>$t->boolean('is_active')->default(true));
         Schema::create('bookings',function(Blueprint $t){
             $t->id();foreach(['project_id','customer_id','plot_id'] as $field)$t->integer($field);
@@ -383,6 +385,16 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::assertSame('450.00',$dashboard['totals']['customer_due']);
             self::assertSame('50.00',$dashboard['totals']['agreed']);
             self::assertCount(12,$dashboard['monthly']);
+            $customers=app(\App\Services\Dashboard\CustomerWiseReport::class)->report(1);
+            self::assertCount(1,$customers);
+            self::assertSame('Test Customer',$customers[0]['name']);
+            self::assertSame(8,$customers[0]['id']);
+            self::assertSame($dashboard['totals']['sale'],$customers[0]['sale']);
+            self::assertSame($dashboard['totals']['recovery'],$customers[0]['recovery']);
+            self::assertSame($dashboard['totals']['customer_due'],$customers[0]['outstanding']);
+            self::assertSame('0.00',$customers[0]['excess']);
+            self::assertSame(0,$customers[0]['incomplete']);
+            self::assertCount(1,$customers[0]['details']);
             $dealerRows=app(\App\Services\Dashboard\DealerWiseReport::class)->report(1);
             self::assertCount(1,$dealerRows);
             self::assertFalse(Schema::hasColumn('dealers','code'));
