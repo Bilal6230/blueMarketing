@@ -176,7 +176,7 @@ $(function(){
   'use strict';
   var projects=@json($projectRows),canEdit=@json(auth()->user()->can('update project')),canDelete=@json(auth()->user()->can('delete project'));
   var currentPage=1,sortKey='id',sortDescending=false,editing=null;
-  var columnSearch={},dateRanges={},statusSelection='';
+  var columnSearch={},dateRanges={};
   function field(value){return value===null||value===undefined?'':String(value);}
   function presentDate(value){return field(value).slice(0,10)||'—';}
   var columns=['id','project','project_code','address','opening_date','corner_charge_percent','is_active','created_at'];
@@ -190,7 +190,7 @@ $(function(){
   function activeRows(){
     return projects.filter(function(p){
       if(statusSelection && columnValue(p,'is_active')!==statusSelection)return false;
-      if(!Object.keys(columnSearch).every(function(k){return columnValue(p,k).toLowerCase().indexOf(columnSearch[k].toLowerCase())>=0;}))return false;
+      if(!Object.keys(columnSearch).every(function(k){return $.financeVoucherComponents.matchesFilter(columnValue(p,k),columnSearch[k]);}))return false;
       return Object.keys(dateRanges).every(function(k){
         var from=dateRanges[k].from,to=dateRanges[k].to,value=field(p[k]).slice(0,10);
         return (!from&&!to)||(value!==''&&(!from||value>=from)&&(!to||value<=to));
@@ -253,7 +253,7 @@ $(function(){
     $('#projectsTable .project-col-trigger').each(function(){
       var key=$(this).data('field');
       var dates=dateRanges[key]||{};
-      var active=!!columnSearch[key]||!!(dates.from||dates.to)||(key==='is_active'&&!!statusSelection);
+      var active=!!columnSearch[key]||!!(dates.from||dates.to);
       $(this).toggleClass('project-col-active',active||sortKey===key)
         .attr('aria-sort',sortKey===key?(sortDescending?'descending':'ascending'):'none');
     });
@@ -266,14 +266,16 @@ $(function(){
     closeColumnFilter();activeColumn=key;activeButton=$button;
     $button.attr('aria-expanded','true');
     filterWidget.setTitle($.trim($button.closest('th').find('span').first().text()));
-    if(key==='is_active'){
-      var $control=filterWidget.$control.empty();
-      var $select=$('<select>',{'class':'form-control form-control-sm','aria-label':'Filter status'})
-        .append($('<option>',{value:'',text:'All statuses'}),$('<option>',{value:'Active',text:'Active'}),$('<option>',{value:'Inactive',text:'Inactive'}))
-        .val(statusSelection);
-      $select.on('change',function(){statusSelection=$(this).val();applyColumnChange();});
-      $control.append($select);
-    }else if(key==='opening_date'||key==='created_at'){
+    var filterKind=$.financeVoucherComponents.filterKind($.trim($button.closest('th').find('span').first().text()),$button.closest('th').attr('data-filter'));
+    if(filterKind==='choices'){
+      var values=$.financeVoucherComponents.choiceValues(projects,function(row){return columnValue(row,key);});
+      var selected=Array.isArray(columnSearch[key])?columnSearch[key]:values;
+      var options=$.financeVoucherComponents.choiceValues(values.concat(selected),function(value){return value;});
+      filterWidget.choices(options,selected,function(next){
+        if(next.length===options.length)delete columnSearch[key];else columnSearch[key]=next;
+        applyColumnChange();
+      });
+    }else if(filterKind==='date'){
       filterWidget.dates(dateRanges[key]||{from:'',to:''},function(part,value){
         if(!dateRanges[key])dateRanges[key]={from:'',to:''};
         dateRanges[key][part]=value;applyColumnChange();
@@ -295,7 +297,6 @@ $(function(){
   $filterPopup.find('.bm-col-clear').on('click',function(){
     if(activeColumn===null)return;
     delete columnSearch[activeColumn];delete dateRanges[activeColumn];
-    if(activeColumn==='is_active')statusSelection='';
     if(sortKey===activeColumn){sortKey='id';sortDescending=false;}
     closeColumnFilter();applyColumnChange();
   });
@@ -304,7 +305,7 @@ $(function(){
   }).on('keydown.projectFilters',function(event){if(event.key==='Escape')closeColumnFilter();});
   $('#projectPageSize').on('change',function(){currentPage=1;render();});
   $('#projectReset').on('click',function(){
-    columnSearch={};dateRanges={};statusSelection='';currentPage=1;sortKey='id';sortDescending=false;
+    columnSearch={};dateRanges={};currentPage=1;sortKey='id';sortDescending=false;
     $('#projectPageSize').val('25');closeColumnFilter();render();
   });
   function inform(message,error){
