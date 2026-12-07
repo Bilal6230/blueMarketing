@@ -163,6 +163,38 @@
 @endsection
 
 @section('js')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
+<script src="{{ asset('js/commission-action-feedback.js') }}?v=1"></script>
+<script>
+$(function(){
+ const $form=$('#modal-tambah form').attr('novalidate',true);
+ $form.on('input change',':input',function(){$(this).removeClass('is-invalid').removeAttr('aria-invalid').next('.cv-inline-error').remove();});
+ $form.on('submit.crmLog',function(e){
+  e.preventDefault();if($form.data('busy'))return;
+  const $button=$form.find(':submit'),$bad=$form.find('[name=type],[name=call_status],[name=call_duration],[name=comment]').filter(function(){
+   const v=$.trim($(this).val()||'');return !v||v==='Select'||(this.name==='call_duration'&&(!Number.isFinite(Number(v))||Number(v)<0));
+  });
+  if($bad.length){$.cvActionFeedback.invalid('Select call type and status, and enter duration and details.',$bad);return;}
+  $form.data('busy',true);$button.prop('disabled',true);
+  $.cvActionFeedback.confirm('Save call log?').then(function(ok){
+   if(!ok){$form.data('busy',false);$button.prop('disabled',false);return;}
+   $.cvActionFeedback.loading();
+   $.ajax({url:$form.attr('action'),method:'POST',data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}})
+   .done(function(resp){
+    if(resp.success!==true){$.cvActionFeedback.show('error',resp.message);return;}
+    $('#modal-tambah').modal('hide');$form[0].reset();
+    $.get(window.location.href).done(function(html){
+     const $next=$('<div>').append($.parseHTML(html,document,false)).find('#timeline');
+     if($next.length)$('#timeline').html($next.html());
+     $.cvActionFeedback.show('success',resp.message);
+    }).fail(()=>$.cvActionFeedback.show('warning','Call log saved. Refresh the timeline to view it.'));
+   }).fail(xhr=>$.cvActionFeedback.server(xhr,$form,'Call log could not be saved.'))
+   .always(()=>{$form.data('busy',false);$button.prop('disabled',false);});
+  });
+ });
+});
+</script>
     <script>
         $(document).ready(function() {
             $(document).on("click", '.btn-edit', function() {
@@ -223,7 +255,7 @@
 @section('modal')
     {{-- Modal Add --}}
     <div class="modal fade" id="modal-tambah">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
                     <h4 class="modal-title">Record Call Log</h4>
