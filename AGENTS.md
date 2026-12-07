@@ -208,6 +208,10 @@ This rule applies immediately to every new or modified action/form in upcoming m
 - Browser acceptance for every touched action must verify confirmation/cancel, successful response, failure response, actual invalid field shake, one error sound per validation attempt, retained input, no duplicate requests and no document reload. Test enhanced dropdowns and server 422 field mapping where relevant.
 - Rollout scope: apply this contract prospectively to work in the remaining phases. Do not perform an unsolicited project-wide conversion now. Once all current phases are complete, schedule a dedicated global UI feedback/validation standardization pass across existing pages, with inventory, shared helper rollout and browser/regression checks. Existing untouched pages are explicitly deferred, not claimed compliant.
 
+### Strict UI completion gate
+
+All applicable page-design rules are mandatory together, not optional or selectively applied. A modern table alone is not acceptance. For each new or touched page, explicitly review page/card sizing, shared table components, filters, pagination, skeleton, actions, editor modal design, searchable controls, AJAX, permissions, SweetAlert2 dependency availability, confirmation/cancel and outcomes, client and server field validation, shake and one error sound per failed attempt. Missing dependencies must block mutations with visible feedback, never silently fail or fall back to native submission. Verify required field errors before confirmation, plus server 422 errors after submission. Use actual browser acceptance to confirm visual/audio behavior; automated syntax and source checks alone cannot certify it. Record any applicable rule not yet satisfied as pending, not complete. Existing untouched pages remain deferred until the dedicated global rollout.
+
 ## 9. UI, Forms, and Modal Fixes
 
 For a UI bug:
