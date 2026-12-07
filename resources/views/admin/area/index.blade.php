@@ -260,12 +260,11 @@ $(function(){
     $('#areaPageSize').val('25');closeColumn();render();
   });
   function inform(message,error){
-    if(window.toastr){error?toastr.error(message):toastr.success(message);}
-    else if(window.Swal)window.Swal.fire({icon:error?'error':'success',text:message});
-    else $('#areaFormErrors').text(message);
+    $.blueUiFeedback.notify(error?'error':'success',message);
   }
   function openEditor(area){
     editing=area||null;
+    $.blueValidationFeedback.clear($('#areaForm'));
     $('#areaForm')[0].reset();$('#areaFormErrors,.area-field-error').text('');
     $('#areaEditorTitle').text(area?'Edit Area':'New Area');
     $('#areaEditId').val(area?area.id:'');
@@ -300,17 +299,21 @@ $(function(){
           .done(function(reply){areas=reply.data||[];render();})
           .fail(function(){inform('Deleted, but area list could not refresh.',true);}).always(function(){stopSkeleton();});}());
       }).fail(function(xhr){
-        var message=(xhr.responseJSON||{}).message||'Area could not be deleted.';
+        var message=$.financeVoucherFeedback.error(xhr,'Area could not be deleted.');
         $('#areaDeleteError').text(message);inform(message,true);
       }).always(function(){$button.prop('disabled',false);});
   });
   $('#areaForm').on('submit',function(event){
     event.preventDefault();
     $('#areaFormErrors,.area-field-error').text('');
-    if(!$.trim($('#areaName').val())){$('#areaFormErrors').text('Area name is required.');return;}
-    var $save=$('#areaSave').prop('disabled',true).text('Saving...');
+    var $form=$(this),$save=$('#areaSave');
+    if($save.prop('disabled')||!$.blueUiFeedback.validate($form))return;
     var payload=$(this).serializeArray();
     if(editing)payload.push({name:'_method',value:'PUT'});
+    $save.prop('disabled',true);
+    $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this area?',confirmText:'Save'}).then(function(confirmed){
+      if(!confirmed){$save.prop('disabled',false);return;}
+      $save.text('Saving...');
     $.ajax({url:editing?@json(route('area.update')):@json(route('area.store')),
       type:'POST',data:$.param(payload),dataType:'json',
       headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
@@ -320,11 +323,9 @@ $(function(){
         .done(function(reply){areas=reply.data||[];render();})
         .fail(function(){inform('Area saved, but list refresh failed. Reload the page.',true);}).always(function(){stopSkeleton();});}());
     }).fail(function(xhr){
-      var body=xhr.responseJSON||{},errors=body.errors||{};
-      $.each(errors,function(key,messages){$('#areaForm').find('[data-error="'+key+'"]').text(messages[0]||'Invalid value');});
-      $('#areaFormErrors').text(body.message||'Unable to save area.');
-      inform(body.message||'Unable to save area.',true);
+      $.blueUiFeedback.failure($form,xhr,'Unable to save area.');
     }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Area');});
+    },function(){$save.prop('disabled',false);});
   });
   var exportControls=$.blueModernDirectoryTools.mount({
     card:'.area-card',table:'#areasTable',title:'Areas List',
