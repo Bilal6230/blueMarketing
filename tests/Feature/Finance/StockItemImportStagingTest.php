@@ -27,7 +27,8 @@ class StockItemImportStagingTest extends TestCase
             $table->unsignedBigInteger('updated_by')->nullable();
             $table->timestamps(); $table->softDeletes();
         });
-        (require database_path('migrations/2026_11_03_000016_create_stock_item_import_history.php'))->up();
+        (require database_path('migrations/2026_11_17_100000_create_stock_item_import_batches_table.php'))->up();
+        (require database_path('migrations/2026_11_17_100000_create_stock_item_import_rows_table.php'))->up();
         DB::table('projects')->insert(['id' => 5]);
         (require database_path('migrations/2026_11_03_000024_create_stock_project_item_definitions.php'))->up();
         DB::table('users')->insert(['id' => 7]);
