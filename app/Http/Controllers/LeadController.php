@@ -541,45 +541,24 @@ class LeadController extends Controller
 
     public function logUpdate(Request $request)
     {
-        //dd($request->all());
-        $validator = Validator::make($request->all(), [
-            'call_status' => ['required'],
-            'call_duration' => ['required', 'numeric'],
-            'comment' => ['required'],
-            'lead_id' => ['required', 'numeric'],
-            'type' => ['required', 'numeric'],
-
-
+        $data=$request->validate([
+            'call_status'=>['required','integer','in:1,2,3,4,5,7'],
+            'call_duration'=>['required','numeric','min:0'],
+            'comment'=>['required','string'],
+            'lead_id'=>['required','integer'],
+            'type'=>['required','integer','in:1,2'],
+            'follow_up'=>['nullable','date'],
         ]);
-        if ($validator->fails()) {
-            return back()->withErrors($validator)
-                ->withInput();
-        }
-
-        try {
-            $data = Work::create([
-
-                'lead_id' => $request->lead_id,
-                'comment' => $request->comment,
-                'call_duration' => $request->call_duration,
-                'call_status' => $request->call_status,
-                'type' => $request->type,
-                'user_id' => Auth::user()->id,
-                'follow_up' => $request->follow_up,
-
-            ]);
-            Lead::where('id', $request->lead_id)->update(['follow_status' => $request->call_status, 'follow_up' => $request->follow_up]);
-
-
-            // $roleIds = $request->assign_id;
-            // $data->users()->sync($roleIds);
-
-            Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
-        } catch (\Throwable $th) {
-            DB::rollback();
-            Alert::error('Notification', 'Data <b>' . $th->getMessage())->toToast()->toHtml();
-        }
-        return back();
+        $lead=Lead::query()->whereKey($data['lead_id'])->where('project_id',(int)getSelectedTown())
+            ->whereRelation('users','user_id',Auth::id())->firstOrFail();
+        abort_unless($request->user()->can('create calllog'),403);
+        DB::transaction(function()use($data,$lead){
+            $locked=Lead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail();
+            Work::create($data+['user_id'=>Auth::id()]);
+            $locked->update(['follow_status'=>$data['call_status'],'follow_up'=>$data['follow_up']??null]);
+        });
+        if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Call log saved successfully.']);
+        return back()->with('success','Call log saved successfully.');
     }
 
     public function search(Request $request)
