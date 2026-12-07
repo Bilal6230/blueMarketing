@@ -54,7 +54,7 @@
                                                         <div class="input-group">
                                                             <input type="text"
                                                                 class="form-control @error('name') is-invalid @enderror"
-                                                                placeholder="Subhead Account Name" name="name"
+                                                                placeholder="Subhead Account Name" name="name" required maxlength="255"
                                                                 value="{{ old('name') }}">
                                                             @error('name')
                                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -325,7 +325,7 @@
                                 <div class="input-group">
                                     <label class="fbox">First Name</label>
                                     <div class="input-group">
-                                        <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="First Name" name="name" value="{{ old('name') }}">
+                                        <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="First Name" name="name" required maxlength="255" value="{{ old('name') }}">
                                         @error('name')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
@@ -387,7 +387,7 @@
                                     <div class="input-group">
                                         <input id="name" type="text"
                                             class="form-control @error('name') is-invalid @enderror"
-                                            placeholder="Party Name" name="name" value="{{ old('name') }}">
+                                            placeholder="Party Name" name="name" required maxlength="255" value="{{ old('name') }}">
                                         @error('name')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
