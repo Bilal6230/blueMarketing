@@ -419,6 +419,12 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame('25.00',$eligibility->estimate(1,1)['approved']);
         self::assertSame(4,DB::table($service::TABLE)->count());
         $assertReport('25.00','0.00','0.00','0.00');
+        // Production direct posting uses active source/legs with is_approve=0
+        // and no approval record. Verify both series without rewriting history.
+        DB::table('customer_ledger')->whereIn('id',[$id,$bankId])->update(['is_approve'=>0]);
+        $assertReport('25.00','0.00','0.00','0.00');
+        self::assertSame(2,DB::table('customer_ledger')->whereIn('id',[$id,$bankId])->where('is_approve',0)->count());
+        DB::table('customer_ledger')->whereIn('id',[$id,$bankId])->update(['is_approve'=>1]);
         // Pending allocation reserves capacity but is not a posted payment.
         foreach([$id=>'DR',$bankId=>'BOP'] as $paymentId=>$series){
             DB::transaction(function()use($service,$paymentId,$series,$a,$assertReport){
@@ -542,6 +548,12 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame('-3.00',$data['difference']);
         // Tamper a source to demonstrate held funds and incomplete reconciliation.
         DB::table('customer_ledger')->where('id',$replacement)->update(['is_approve'=>0]);
+        $data=$report();
+        self::assertTrue($data['complete']);
+        self::assertSame('7.23',$data['totals']['posted']);
+        // A pending approval with active legs and no metadata snapshot is invalid.
+        DB::table('daily_voucher_approvals')->insert(['project_id'=>1,'source_table'=>'customer_ledger',
+            'source_id'=>$replacement,'voucher_type'=>'DR','status'=>'pending']);
         $data=$report();
         self::assertFalse($data['complete']);
         self::assertNull($data['difference']);
