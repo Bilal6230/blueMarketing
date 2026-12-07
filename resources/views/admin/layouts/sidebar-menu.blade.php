@@ -114,13 +114,16 @@
 @endif
 
 @canany(['report party_report','report cashbook','report party_ledger','lead report','cheque report','view inventory','read booking'])
-<li class="nav-item {{ $tree(['finance.reports.*','report.*','booking.*report*'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-chart-bar"></i><p>Reports<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">
+<li class="nav-item {{ $tree(['finance.reports.*','report.*','booking.*report*','booking.financial-dashboard'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-chart-bar"></i><p>Reports<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">
  @can('report party_ledger')<li class="nav-item"><a href="{{ route('finance.reports.details_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Party Ledger</p></a></li>@endcan @can('report cashbook')<li class="nav-item"><a href="{{ route('finance.reports.show_ledger') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Cash Book</p></a></li>@endcan
  @can('report party_report')<li class="nav-item"><a href="{{ route('finance.reports.trial_balance') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Trial Balance</p></a></li><li class="nav-item"><a href="{{ route('finance.reports.show_ledger_party') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Party Wise</p></a></li>@endcan
  @can('report party_report')<li class="nav-item"><a href="{{ route('finance.reports.show_ledger_head', ['name'=>'Head Wise','type'=>'Head']) }}" class="nav-link {{ request()->routeIs('finance.reports.show_ledger_head') && request('type')==='Head'?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Head Wise</p></a></li><li class="nav-item"><a href="{{ route('finance.reports.show_ledger_head', ['name'=>'Account type Balance Ledger','type'=>'account']) }}" class="nav-link {{ request()->routeIs('finance.reports.show_ledger_head') && request('type')==='account'?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Account Type Balance</p></a></li>@endcan
  @can('lead report')<li class="nav-item"><a href="{{ route('report.lead.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>CRM Leads Report</p></a></li>@endcan @can('cheque report')<li class="nav-item"><a href="{{ route('report.check') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Cheque Report</p></a></li>@endcan
  @can('view inventory')<li class="nav-item"><a href="{{ route('booking.plot.inventory') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Plot Inventory</p></a></li>@endcan
  @can('read booking')<li class="nav-item"><a href="{{ route('booking.plot.recovery_list') }}" class="nav-link {{ request()->routeIs('booking.plot.recovery_list')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Project Recovery</p></a></li>@endcan
+ @if(auth()->user()->can('read booking') && auth()->user()->can('view booking report') && auth()->user()->can('read dealer') && auth()->user()->can('read accounting'))
+ <li class="nav-item"><a href="{{ route('booking.financial-dashboard') }}" class="nav-link {{ request()->routeIs('booking.financial-dashboard')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Booking &amp; Dealer Financial Dashboard</p></a></li>
+ @endif
 </ul></li>
 @endcanany
 
