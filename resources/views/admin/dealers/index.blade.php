@@ -92,7 +92,7 @@
 <script>
 $(function(){
     var $root=$('.bm-dealer-directory'),url=@json(route('dealers.options'));
-    function notify(message,error){if(window.toastr){error?toastr.error(message):toastr.success(message);}}
+    function notify(message,error){$.blueUiFeedback.notify(error?'error':'success',message);}
     var historyRequest=null,historySequence=0;
     var $history=$root.find('#dealer-history-modal');
     function loadHistory(url){
@@ -102,11 +102,7 @@ $(function(){
         $body.empty().attr('aria-busy','true');
         var $table=$('<table>',{class:'table bm-account-table'}).append($('<thead>').append($('<tr>').append(['Date','Voucher','Description','Debit','Credit'].map(function(label){return $('<th>',{text:label});}))));
         var $rows=$('<tbody>');
-        for(var i=0;i<6;i++){
-            var $row=$('<tr>',{class:'bm-cell-skeleton-row'});
-            for(var j=0;j<5;j++)$row.append($('<td>').append($('<span>',{class:'bm-cell-skeleton'})));
-            $rows.append($row);
-        }
+        $rows.append($.blueTableSkeleton.rows({rows:6,columns:5,directory:true}));
         $body.append($table.append($rows));
         historyRequest=$.ajax({url:url,dataType:'html',headers:{'X-Requested-With':'XMLHttpRequest',Accept:'text/html'}})
             .done(function(html){if(sequence===historySequence){$body.html(html);if($.mountDealerHistory)$.mountDealerHistory($history,loadHistory);}})
@@ -126,6 +122,7 @@ $(function(){
     function init($modal){
         var $form=$modal.find('form.dealer-form');
         if(!$form.length)return;
+        $.blueValidationFeedback.clear($form);
         $form.find('[data-dealer-options]').each(function(){
             var $select=$(this),kind=$select.attr('data-dealer-options');
             if(this.tomselect)return;
@@ -145,15 +142,26 @@ $(function(){
     }
     $root.on('shown.bs.modal','.modal',function(){init($(this));});
     $root.on('change','[name=account_mode],[name=ntn_available]',function(){sync($(this).closest('form'));});
+    var mutationBusy=false;
     function submit($form,options){
-        var $button=options.button,original=$button.html();
-        if($button.prop('disabled'))return;
-        $button.prop('disabled',true).text('Saving...');
-        $form.find('.bm-account-form-error').remove();$form.find('.is-invalid').removeClass('is-invalid');
-        $.ajax({url:options.url,type:'POST',data:options.data,processData:options.multipart?false:true,contentType:options.multipart?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}})
-        .done(function(r){$form.closest('.modal').modal('hide');notify(r.message||'Saved.',false);$(document).trigger('bm:account-refresh');})
-        .fail(function(xhr){var r=xhr.responseJSON||{};$.each(r.errors||{},function(name,messages){var $field=$form.find('[name]').filter(function(){return $(this).attr('name')===name;}).first();$field.addClass('is-invalid');if(!$field.length||$field.prop('disabled'))$field=$form.find('[name=account_mode]').first();var $target=$field.next('.ts-wrapper');($target.length?$target:$field).after($('<small>',{class:'bm-account-form-error text-danger d-block',text:messages[0]}));});notify(r.message||'Unable to save dealer.',true);})
-        .always(function(){$button.prop('disabled',false).html(original);});
+        var $button=options.button,original=$button.html(),statusChange=!$form.length;
+        if(mutationBusy||$button.prop('disabled'))return;
+        if(!statusChange&&!$.blueUiFeedback.validate($form))return;
+        mutationBusy=true;$button.prop('disabled',true);
+        function finish(){mutationBusy=false;$button.prop('disabled',false).html(original);}
+        $.blueUiFeedback.confirm({title:statusChange?'Confirm status change':'Confirm save',
+            text:statusChange?'Change this dealer status?':'Save this dealer?',confirmText:statusChange?'Confirm':'Save'}).then(function(confirmed){
+            if(!confirmed){finish();return;}
+            $button.text('Saving...');
+            $.ajax({url:options.url,type:'POST',data:options.data,processData:options.multipart?false:true,contentType:options.multipart?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}})
+            .done(function(r){
+                if(r.success===false||r.status==='error'){notify(r.message||'Unable to save dealer.',true);return;}
+                $form.closest('.modal').modal('hide');notify(r.message||'Saved.',false);
+                $(document).trigger('bm:account-refresh',[true]);
+            })
+            .fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to save dealer.');})
+            .always(finish);
+        },finish);
     }
     $root.on('submit','form.dealer-form',function(e){e.preventDefault();var $form=$(this);submit($form,{button:$form.find('[type=submit]'),url:$form.attr('action'),data:new FormData(this),multipart:true});});
     $root.on('click','.dealer-status',function(){var $button=$(this);submit($(),{button:$button,url:$button.attr('data-url'),data:{_token:@json(csrf_token()),_method:'PATCH',is_active:$button.attr('data-status')}});});
