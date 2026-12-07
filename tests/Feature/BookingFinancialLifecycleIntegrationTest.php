@@ -361,7 +361,22 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $workflow->approveAndPost(1,$first,'multi-cv-first-approval',7);
         $workflow->approveAndPost(1,$second,'multi-cv-second-approval',7);
         (require database_path('migrations/2026_12_06_210000_create_dealer_commission_payment_allocations.php'))->up();
+        (require database_path('migrations/2026_12_06_220000_create_dealer_commission_payment_releases.php'))->up();
         $service=app(\App\Services\Finance\DealerCommissionPaymentAllocation::class);
+        $report=fn()=>app(\App\Services\Finance\DealerCommissionLedger::class)->report(1,1);
+        $assertReport=function(string $paid,string $pending,string $held,string $available)use($report){
+            $data=$report();
+            self::assertSame('25.00',$data['totals']['credit']);
+            self::assertSame($paid,$data['totals']['posted']);
+            self::assertSame(bcsub('25.00',$paid,2),$data['totals']['outstanding']);
+            self::assertSame($pending,$data['totals']['pending']);
+            self::assertSame($held,$data['totals']['held']);
+            self::assertSame($available,$data['totals']['available']);
+            self::assertSame($held==='0.00',$data['complete']);
+            if($data['complete'])self::assertSame('0.00',$data['difference']);
+            self::assertCount(2,$data['credits']);
+        };
+        $assertReport('0.00','0.00','0.00','25.00');
         $detail=fn($voucher)=>(int)DB::table('commision_voucher_details')->where('commision_voucher_id',$voucher)->where('account_id',105)->whereNull('deleted_at')->value('id');
         $a=$detail($first);$b=$detail($second);
         $pay=function(string $amount,array $rows,string $series='DR')use($service):int{
@@ -391,6 +406,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(1,$stored->pluck('dealer_ledger_id')->unique()->count());
         self::assertSame('7.77',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
         self::assertSame('4.89',DB::transaction(fn()=>$service->available(1,1,$b))['available']);
+        $assertReport('12.34','0.00','0.00','12.66');
         $count=DB::table('customer_ledger')->count();$legs=DB::table('ledgers')->count();
         $reject(fn()=>$pay('2.00',[$row($a,'1.00'),$row($a,'1.00')]),'Duplicate or invalid commission credit.');
         $reject(fn()=>$pay('2.01',[$row($a,'1.00'),$row($b,'1.00')]),'Allocated total must equal payment amount.');
@@ -402,9 +418,10 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame([], $service->options(1,1));
         self::assertSame('25.00',$eligibility->estimate(1,1)['approved']);
         self::assertSame(4,DB::table($service::TABLE)->count());
+        $assertReport('25.00','0.00','0.00','0.00');
         // Pending allocation reserves capacity but is not a posted payment.
         foreach([$id=>'DR',$bankId=>'BOP'] as $paymentId=>$series){
-            DB::transaction(function()use($service,$paymentId,$series,$a){
+            DB::transaction(function()use($service,$paymentId,$series,$a,$assertReport){
                 DB::table('customer_ledger')->where('id',$paymentId)->update(['is_active'=>0,'is_approve'=>0]);
                 DB::table('ledgers')->where('customer_ledger_id',$paymentId)->update(['is_active'=>0]);
                 $approval=DB::table('daily_voucher_approvals')->insertGetId([
@@ -415,6 +432,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                 self::assertSame($series==='DR'?'7.23':'7.77',$state['pending']);
                 self::assertSame($series==='DR'?'7.77':'7.23',$state['posted']);
                 self::assertSame('0.00',$state['available']);
+                $assertReport($series==='DR'?'12.66':'12.34',$series==='DR'?'12.34':'12.66','0.00','0.00');
                 $service->assertPendingApproval(1,$paymentId,$series);
                 $allocation=DB::table($service::TABLE)->where('customer_ledger_id',$paymentId)->first();
                 DB::table($service::TABLE)->where('id',$allocation->id)->update(['amount'=>'0.01']);
@@ -428,6 +446,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                 self::assertSame('0.00',$state['pending']);
                 self::assertSame('0.00',$state['held']);
                 self::assertSame($series==='DR'?'7.23':'7.77',$state['available']);
+                $assertReport($series==='DR'?'12.66':'12.34','0.00','0.00',$series==='DR'?'12.34':'12.66');
                 DB::table('daily_voucher_approvals')->where('id',$approval)->update(['status'=>'approved']);
                 DB::table('customer_ledger')->where('id',$paymentId)->update(['is_active'=>1,'is_approve'=>1]);
                 DB::table('ledgers')->where('customer_ledger_id',$paymentId)->update(['is_active'=>1]);
@@ -451,7 +470,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                     'Commission payment evidence changed while correction was pending.');
             });
         }
-        (require database_path('migrations/2026_12_06_220000_create_dealer_commission_payment_releases.php'))->up();
+
         Schema::table('customer_ledger',fn(Blueprint $t)=>$t->string('delete_reason')->nullable());
         Schema::table('ledgers',fn(Blueprint $t)=>$t->string('delete_reason')->nullable());
         $reject(fn()=>DB::transaction(fn()=>$service->assertPendingRejection(1,$id)),
@@ -467,6 +486,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(4,DB::table($service::TABLE)->count());
         self::assertSame(0,DB::table('ledgers')->where('customer_ledger_id',$id)->where('is_active',1)->count());
         $reject(fn()=>$service->voidCash(1,$id,7,'Duplicate cash payment'),'Commission payment already released.');
+        $assertReport('12.66','0.00','0.00','12.34');
         // Exercise the production BOP release service with full custody evidence.
         Schema::create('project_voucher_display_numbers',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->string('source_kind');$t->integer('source_id');
@@ -491,6 +511,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(0,DB::table('ledgers')->where('customer_ledger_id',$bankId)->where('is_active',1)->count());
         $reject(fn()=>app(\App\Services\Finance\BankVoucherAllocationRelease::class)
             ->release(1,$bankId,7,'Repeated bank release'),'Allocation already released. Repeated release is blocked.');
+        $assertReport('0.00','0.00','0.00','25.00');
         $replacement=$pay('7.23',[$row($a,'7.23')]);
         self::assertGreaterThan(0,$replacement);
         self::assertSame('7.77',DB::transaction(fn()=>$service->available(1,1,$a))['available']);
@@ -509,6 +530,28 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(3,DB::table($service::RELEASES)->count());
         $reject(fn()=>DB::transaction(fn()=>$service->assertPendingApproval(1,$rejectedBank,'BOP')),
             'Released commission payment cannot be approved.');
+        $assertReport('7.23','0.00','0.00','17.77');
+        $data=$report();
+        self::assertCount(6,$data['payments']);
+        self::assertCount(5,array_filter($data['payments'],fn($p)=>$p['status']==='released'));
+        // Generic active account movements must not be inferred as CV allocations.
+        DB::table('ledgers')->insert(['project_head_subheads_id'=>105,'type'=>'JV','amount_in'=>3,'amount_out'=>0,'is_active'=>1]);
+        $data=$report();
+        self::assertSame('17.77',$data['totals']['outstanding']);
+        self::assertSame('14.77',$data['ledger_balance']);
+        self::assertSame('-3.00',$data['difference']);
+        // Tamper a source to demonstrate held funds and incomplete reconciliation.
+        DB::table('customer_ledger')->where('id',$replacement)->update(['is_approve'=>0]);
+        $data=$report();
+        self::assertFalse($data['complete']);
+        self::assertNull($data['difference']);
+        self::assertSame('7.23',$data['totals']['held']);
+        self::assertSame('17.77',$data['totals']['available']);
+        self::assertNotEmpty($data['issues']);
+        try{
+            app(\App\Services\Finance\DealerCommissionLedger::class)->report(2,1);
+            self::fail('Foreign dealer report must not be accessible.');
+        }catch(\Illuminate\Database\RecordNotFoundException $e){self::assertTrue(true);}
     }
 
     public function test_dealer_commission_payment_allocation_exact_credit_and_rollback():void
