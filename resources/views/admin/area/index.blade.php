@@ -149,7 +149,7 @@ $(function(){
   'use strict';
   var areas=@json($areaRows),canEdit=@json(auth()->user()->can('update area')),canDelete=@json(auth()->user()->can('delete area'));
   var currentPage=1,sortKey='id',sortDescending=false,editing=null;
-  var columnSearch={},dateRanges={},statusSelection='';
+  var columnSearch={},dateRanges={};
   function value(v){return v===undefined||v===null?'':String(v);}
   function columnValue(s,key){
     if(key==='is_active')return Number(s.is_active)===1?'Active':'Inactive';
@@ -158,7 +158,7 @@ $(function(){
   function visibleRows(){
     return areas.filter(function(s){
       if(statusSelection && columnValue(s,'is_active')!==statusSelection)return false;
-      if(!Object.keys(columnSearch).every(function(k){return columnValue(s,k).toLowerCase().indexOf(columnSearch[k].toLowerCase())>=0;}))return false;
+      if(!Object.keys(columnSearch).every(function(k){return $.financeVoucherComponents.matchesFilter(columnValue(s,k),columnSearch[k]);}))return false;
       return Object.keys(dateRanges).every(function(k){
         var range=dateRanges[k],date=value(s[k]).slice(0,10);
         return (!range.from&&!range.to)||(date!==''&&(!range.from||date>=range.from)&&(!range.to||date<=range.to));
@@ -180,7 +180,7 @@ $(function(){
   function updateHeadings(){
     $('#areasTable .area-col-trigger').each(function(){
       var key=$(this).data('field'),range=dateRanges[key]||{};
-      $(this).toggleClass('area-col-active',!!columnSearch[key]||!!(range.from||range.to)||(key==='is_active'&&!!statusSelection)||sortKey===key)
+      $(this).toggleClass('area-col-active',!!columnSearch[key]||!!(range.from||range.to)||sortKey===key)
         .attr('aria-sort',sortKey===key?(sortDescending?'descending':'ascending'):'none');
     });
   }
@@ -218,13 +218,16 @@ $(function(){
     closeColumn();activeColumn=key;activeButton=$button;
     $button.attr('aria-expanded','true');
     widget.setTitle($.trim($button.closest('th').find('span').first().text()));
-    if(key==='is_active'){
-      var $select=$('<select>',{'class':'form-control form-control-sm','aria-label':'Filter status'})
-        .append($('<option>',{value:'',text:'All statuses'}),$('<option>',{value:'Active',text:'Active'}),$('<option>',{value:'Inactive',text:'Inactive'}))
-        .val(statusSelection);
-      widget.$control.empty().append($select);
-      $select.on('change',function(){statusSelection=$(this).val();currentPage=1;render();});
-    }else if(key==='created_at'){
+    var filterKind=$.financeVoucherComponents.filterKind($.trim($button.closest('th').find('span').first().text()),$button.closest('th').attr('data-filter'));
+    if(filterKind==='choices'){
+      var values=$.financeVoucherComponents.choiceValues(areas,function(row){return columnValue(row,key);});
+      var selected=Array.isArray(columnSearch[key])?columnSearch[key]:values;
+      var options=$.financeVoucherComponents.choiceValues(values.concat(selected),function(value){return value;});
+      widget.choices(options,selected,function(next){
+        if(next.length===options.length)delete columnSearch[key];else columnSearch[key]=next;
+        currentPage=1;render();
+      });
+    }else if(filterKind==='date'){
       widget.dates(dateRanges[key]||{from:'',to:''},function(part,date){
         if(!dateRanges[key])dateRanges[key]={from:'',to:''};
         dateRanges[key][part]=date;currentPage=1;render();
@@ -246,7 +249,6 @@ $(function(){
   widget.$popup.find('.bm-col-clear').on('click',function(){
     if(activeColumn===null)return;
     delete columnSearch[activeColumn];delete dateRanges[activeColumn];
-    if(activeColumn==='is_active')statusSelection='';
     if(sortKey===activeColumn){sortKey='id';sortDescending=false;}
     closeColumn();currentPage=1;render();
   });
@@ -255,7 +257,7 @@ $(function(){
   }).on('keydown.areaFilters',function(e){if(e.key==='Escape')closeColumn();});
   $('#areaPageSize').on('change',function(){currentPage=1;render();});
   $('#areaReset').on('click',function(){
-    columnSearch={};dateRanges={};statusSelection='';sortKey='id';sortDescending=false;currentPage=1;
+    columnSearch={};dateRanges={};sortKey='id';sortDescending=false;currentPage=1;
     $('#areaPageSize').val('25');closeColumn();render();
   });
   function inform(message,error){
