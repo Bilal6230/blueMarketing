@@ -35,16 +35,36 @@ final class DealerCrmActivity
             "Booking #$booking — $status; agreement #$r->id, agreed commission PKR $r->agreed_amount.",$actor);
     }
 
-    public function commission(int $project,int $voucher,string $event,int $actor):void
+    public function commissionRows(int $project,int $voucher):\Illuminate\Support\Collection
     {
-        if(!Schema::hasTable('dealer_crm_activity_events'))return;
-        $rows=DB::table('commision_voucher_details as d')->join('commision_vouchers as v','v.id','=','d.commision_voucher_id')
+        if(!Schema::hasTable('dealer_crm_activity_events'))return collect();
+        return DB::table('commision_voucher_details as d')->join('commision_vouchers as v','v.id','=','d.commision_voucher_id')
             ->join('booking_dealer_agreements as a','a.id','=','d.booking_dealer_agreement_id')
             ->join('bookings as b','b.id','=','a.booking_id')
             ->where('v.project_id',$project)->where('b.project_id',$project)->where('v.id',$voucher)
             ->whereNull('d.deleted_at')->where('d.credit','>',0)->get(['d.id','d.credit','a.dealer_id','a.booking_id','v.voucher_number']);
-        foreach($rows as $r)$this->record($project,(int)$r->dealer_id,"cv:$voucher:detail:$r->id:$event",
+    }
+
+    public function commission(int $project,int $voucher,string $event,int $actor):void
+    {
+        foreach($this->commissionRows($project,$voucher) as $r)$this->record($project,(int)$r->dealer_id,"cv:$voucher:detail:$r->id:$event",
             "CV-$r->voucher_number — $event; booking #$r->booking_id, credit PKR $r->credit.",$actor);
+    }
+
+    public function commissionCorrection(int $project,int $voucher,\Illuminate\Support\Collection $before,int $actor):void
+    {
+        if(!Schema::hasTable('dealer_crm_activity_events'))return;
+        $after=$this->commissionRows($project,$voucher);
+        // Each actual correction has its own sequence under the project lock.
+        $revision=1+(int)DB::table('dealer_crm_activity_events')->where('project_id',$project)
+            ->where('event_key','like',"cv:$voucher:correction:%")->max('id');
+        foreach($before->pluck('dealer_id')->merge($after->pluck('dealer_id'))->unique() as $dealer){
+            $old=$before->where('dealer_id',$dealer)->map(fn($r)=>"#{$r->id}: PKR {$r->credit}")->implode(', ');
+            $new=$after->where('dealer_id',$dealer)->map(fn($r)=>"#{$r->id}: PKR {$r->credit}")->implode(', ');
+            $number=app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->lookup($project,'commission_voucher',$voucher)??'CV source #'.$voucher;
+            $this->record($project,(int)$dealer,"cv:$voucher:correction:$revision",
+                "$number — draft corrected; previous credits: ".($old?:'none')."; current credits: ".($new?:'none').".",$actor);
+        }
     }
 
     public function payment(int $project,int $source,string $event,int $actor):void
@@ -53,7 +73,8 @@ final class DealerCrmActivity
         $rows=DB::table('dealer_commission_payment_allocations as p')->join('customer_ledger as c','c.id','=','p.customer_ledger_id')
             ->where('p.project_id',$project)->where('c.project_id',$project)->where('c.id',$source)
             ->get(['p.id','p.dealer_id','p.series','p.amount','p.commision_voucher_detail_id','c.type_id']);
+        $number=app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->lookup($project,'customer_ledger',$source);
         foreach($rows as $r)$this->record($project,(int)$r->dealer_id,"payment:$source:allocation:$r->id:$event",
-            "$r->series-$r->type_id — $event; CV detail #$r->commision_voucher_detail_id, allocated PKR $r->amount.",$actor);
+            ($number??"$r->series-$r->type_id")." — $event; CV detail #$r->commision_voucher_detail_id, allocated PKR $r->amount.",$actor);
     }
 }
