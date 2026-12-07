@@ -17,20 +17,18 @@
                                     <thead>
                                         <tr>
                                             <th>#</th>
-                                            <th>Customer</th>
+                                            <th data-filter="choices">Customer</th>
                                             <th>Phone</th>
-                                            <th>Plot</th>
-                                            <th>Type</th>
-                                            <th>Transaction Type</th>
-                                            <th>Bank</th>
+                                            <th data-filter="choices">Plot</th>
+                                            <th data-filter="choices">Type</th>
+                                            <th data-filter="choices">Transaction Type</th>
+                                            <th data-filter="choices">Bank</th>
                                             <th>Cheque No.</th>
                                             <th>Amount</th>
-                                            <th>Status</th>
+                                            <th data-filter="choices">Status</th>
                                             <th>Date</th>
                                             <th>Note</th>
-                                            @canany(['pass cheque'])
-                                                <th>Action</th>
-                                            @endcanany
+                                            <th>Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -82,7 +80,9 @@
                                                 <td>{{ $i->passing_date ? substr((string)$i->passing_date,0,10) : '' }}</td>
                                                 <td>{{ $i->note }}</td>
                                                 {{-- @canany(['pass cheque']) --}}
-                                                @can('pass cheque')<td class="blue-actions-cell">
+                                                <td class="blue-actions-cell">
+<a class="btn btn-sm btn-outline-primary" data-blue-action-label="History" href="{{ route('admin.reports.check_history', ['id' => $i->id]) }}" target="_blank" rel="noopener" title="History"><i class="fas fa-history"></i></a>
+@can('pass cheque')
                                                     <div class="btn-group">
                                                         @if((int)$i->passing_status===0 && in_array($i->transaction_type,['CR','PPR'],true))
                                                             <button class="btn btn-sm btn-primary btn-edit" type="button"
@@ -94,8 +94,8 @@
                                                     {{-- @endif --}}
 
 
-                                                </td>
                                                 @endcan
+                                                </td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -104,7 +104,7 @@
 </div></div></div></div></section></div>
 @endsection
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=cheque-report-2"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=cheque-report-3"></script>
 <script>
 $(function(){
  const $modal=$('#modal-edit'),$form=$('#cheque-update-form');
