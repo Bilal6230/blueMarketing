@@ -1307,14 +1307,14 @@
         <div class="col-md-4"><label class="form-label">Shop / Party</label><input type="text" class="form-control" id="stockDocumentParty" readonly></div>
        </div>
        <div class="row g-2 mb-2 stock-doc-transport">
-        <div class="col-md-6"><label class="form-label">Vehicle No</label><input type="text" class="form-control" id="stockDocumentVehicle" maxlength="80"></div>
-        <div class="col-md-6"><label class="form-label">Driver</label><input type="text" class="form-control" id="stockDocumentDriver" maxlength="120"></div>
+        <div class="col-md-6"><label class="form-label">Vehicle No</label><input type="text" class="form-control" id="stockDocumentVehicle" name="vehicle" maxlength="80"></div>
+        <div class="col-md-6"><label class="form-label">Driver</label><input type="text" class="form-control" id="stockDocumentDriver" name="driver" maxlength="120"></div>
        </div>
        <div class="row g-2">
         <div class="col-md-4"><label for="stockDocumentDate" class="form-label">Date</label>
-         <input type="date" class="form-control" id="stockDocumentDate" required></div>
+         <input type="date" class="form-control" id="stockDocumentDate" name="date" required required></div>
         <div class="col-md-8"><label for="stockDocumentNarration" class="form-label">Description / Narration</label>
-         <input type="text" class="form-control" id="stockDocumentNarration" maxlength="1000"></div>
+         <input type="text" class="form-control" id="stockDocumentNarration" name="narration" maxlength="1000"></div>
        </div>
        <hr class="my-3">
        <div class="d-flex align-items-center justify-content-between mb-2">
@@ -3311,13 +3311,17 @@
               $button.prop('disabled',false);
           });
       });
-      $('#stockDocumentEditForm').on('submit',function(event){
+      $('#stockDocumentEditForm').attr('novalidate','novalidate').on('submit',async function(event){
           event.preventDefault();
-          var kind=$(this).data('kind'),source=Number($(this).data('source')),
+          var $form=$(this),kind=$(this).data('kind'),source=Number($(this).data('source')),
               $button=$('#stockDocumentSave'),lines=[];
           if(!source||$button.prop('disabled'))return;
-          $('#stockDocumentEditRows .stock-doc-line').each(function(){
+          var errors={};$.blueValidationFeedback.clear($form);
+          $('#stockDocumentEditRows .stock-doc-line').each(function(i){
               var $line=$(this);
+              ['item','qty','rate'].forEach(function(key){$line.find('.stock-doc-'+key).attr('name','lines['+i+']['+(key==='item'?'item_id':key)+']');});
+              if(!$line.find('.stock-doc-item').val())errors['lines.'+i+'.item_id']=['Select an item.'];
+              if(!(Number($line.find('.stock-doc-qty').val())>0))errors['lines.'+i+'.qty']=['Enter a positive quantity.'];
               lines.push({
                   detail_id:$line.attr('data-detail-id')||'',
                   item_id:$line.find('.stock-doc-item').val(),
@@ -3325,7 +3329,11 @@
                   rate:$line.find('.stock-doc-rate').val()
               });
           });
+          if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
+          if(!lines.length){$.blueUiFeedback.notify('error','Add at least one item.');return;}
+          if(!$.blueUiFeedback.validate($form))return;
           $button.prop('disabled',true);
+          try{if(!await $.blueUiFeedback.confirm({title:'Confirm update',confirmText:'Save'})){$button.prop('disabled',false);return;}}catch(error){$button.prop('disabled',false);return;}
           $.ajax({
               url:stockDocBase+'/'+kind+'/'+source,type:'PUT',dataType:'json',
               headers:{Accept:'application/json',
@@ -3340,7 +3348,7 @@
               stockDocNotify('success',result.message||'Stock voucher updated.');
               $(document).trigger('finance:stock-document-saved');
           }).fail(function(xhr){
-              stockDocError($('#stockDocumentEditError'),xhr,'Stock voucher could not be updated.');
+              $.blueUiFeedback.failure($form,xhr,'Stock voucher could not be updated.');
           }).always(function(){$button.prop('disabled',false);});
       });
       $(document).on('click','.stock-doc-delete',function(){
