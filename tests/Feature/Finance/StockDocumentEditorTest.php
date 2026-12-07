@@ -35,7 +35,7 @@ final class StockDocumentEditorTest extends TestCase
             $t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('party_id');
             $t->unsignedBigInteger('entry_id')->nullable();
             $t->string('bill_no');$t->date('bill_date');
-            $t->string('type');$t->bigInteger('total_minor');$t->softDeletes();$t->timestamps();
+            $t->string('type');$t->text('narration')->nullable();$t->bigInteger('total_minor');$t->softDeletes();$t->timestamps();
         });
         foreach(['stock_entry_lines','stock_bill_lines'] as $table) {
             Schema::create($table,function(Blueprint $t)use($table){
