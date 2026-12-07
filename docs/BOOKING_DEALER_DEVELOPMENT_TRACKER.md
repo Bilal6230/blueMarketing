@@ -514,3 +514,7 @@ Phase 11 milestone order (owner authorized M01; remaining implementation follows
 - P11-M10 owner/client acceptance: physical PDF/print, original requirements reconciliation, final evidence and approved exclusions.
 
 M01 changes documentation only; no schema, permissions, financial records, release flags or application code changed. Next M02 starts with exact page inventory and targeted modernization batches; do not change held modules without authorization. All subsequent acceptance requires actual evidence.
+
+
+### P11-M02-B01 — Global UI inventory checkpoint (2026-12-07)
+Owner approved shared-components + batch modernization. See [PHASE11_UI_INVENTORY.md](PHASE11_UI_INVENTORY.md), inventory commit 5e1e9ea0: non-truncated tree inventory 175 admin Blade files, 235 candidate route declaration lines, 17 direct template marker scans, six shared JS helpers and two CSS references. These are not unique page/compliance counts. B01 remains in progress (full route/controller/view mapping and remaining template classification pending due to connector call limits; no runtime/browser access). B02–B11 roadmap recorded; Phase 10 remains closed, P11-M01 delivered, P11-M02 active. Cheque Report now modernized at source with latest live filter fix awaiting browser acceptance. Next resume B01 inventory, not Phase 10 or a new milestone. No application code, schema, permission or financial changes in this checkpoint.
