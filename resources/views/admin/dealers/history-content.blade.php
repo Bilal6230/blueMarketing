@@ -10,7 +10,7 @@
 <div class="col-6 col-lg-4 mb-2"><div class="border rounded p-2"><small class="text-muted d-block">{{ $label }}</small><strong class="h5 mb-0">{{ number_format((float)$commission['totals'][$key],2) }}</strong></div></div>
 @endforeach
 </div>
-<small class="text-muted d-block">Current lifetime totals; date and status filters affect detail rows only. Pending payments reserve capacity but do not reduce outstanding payable.</small>
+<small class="text-muted d-block">Current lifetime totals; date and status filters affect commission credit and payment detail rows only. Pending payments reserve capacity but do not reduce outstanding payable.</small>
 @if($commission['difference']!==null)
 <div class="mt-2">Permanent ledger balance: <strong>{{ number_format((float)$commission['ledger_balance'],2) }}</strong> · Other / unreconciled net movement: <strong>{{ number_format((float)$commission['difference'],2) }}</strong></div>
 <small class="text-muted">Difference between permanent-account net payable and verified commission outstanding; no legacy transactions are automatically attributed.</small>
@@ -35,7 +35,7 @@
 <div class="card-header font-weight-bold">Commission Payment Allocation History</div>
 <div class="table-responsive bm-history-table"><table class="table table-bordered bm-account-table mb-0">
 <thead><tr><th>Date</th><th>Payment</th><th>CV Detail</th><th class="text-right">Allocated</th><th>Status</th><th>Release evidence</th></tr></thead>
-<tbody>@forelse($paymentRows as $payment)<tr><td>{{ $payment['date']??'—' }}</td><td>{{ $payment['number'] }}</td><td>#{{ $payment['detail_id'] }}</td><td class="text-right">{{ number_format((float)$payment['amount'],2) }}</td><td>{{ ucfirst($payment['status']) }}</td><td>{{ $payment['release_reason']??'—' }} @if($payment['released_at'])<small class="d-block">{{ $payment['released_at'] }}</small>@endif</td></tr>@empty<tr><td colspan="6" class="text-center text-muted">No matching payment allocations.</td></tr>@endforelse</tbody></table></div>
+<tbody>@forelse($paymentRows as $payment)<tr><td>{{ $payment['date']??'—' }}</td><td>{{ $payment['number'] }}</td><td>#{{ $payment['detail_id'] }}</td><td class="text-right">{{ number_format((float)$payment['amount'],2) }}</td><td>{{ $payment['status']==='released' && $payment['release_action']==='posted_void_release' ? 'Voided' : ucfirst($payment['status']) }}</td><td>{{ $payment['release_reason']??'—' }} @if($payment['released_at'])<small class="d-block">{{ $payment['released_at'] }}</small>@endif</td></tr>@empty<tr><td colspan="6" class="text-center text-muted">No matching payment allocations.</td></tr>@endforelse</tbody></table></div>
 <div class="card-footer py-2">{{ $paymentRows->links('pagination::bootstrap-4') }}</div>
 </div>
 <div class="card bm-history-card"><div class="card-header font-weight-bold">Permanent Account — {{ $record->account?->subheadAccounting?->name }}</div>
