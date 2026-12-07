@@ -982,7 +982,7 @@
                     <table class="table table-hover align-middle mb-0">
                       <thead>
                         <tr>
-                          <th data-filter="none"><input type="checkbox" id="selectAllStockItems" aria-label="Select all listed items"></th>
+                          <th data-filter="none"><input type="checkbox" id="selectAllStockItems" aria-label="Select all matching items"></th>
                           <th class="stock-excel-heading"><span>Sr</span></th>
                           <th class="stock-excel-heading"><span>Item</span></th>
                           <th class="stock-excel-heading"><span>Unit</span></th>
@@ -1342,7 +1342,7 @@
 @endsection
 
 @section('js')
-<script src="{{ asset('js/blue-multi-directory.js') }}?v=1"></script>
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
   <!-- Searchable dropdowns shared across Stock create/edit modals. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css">
   <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
@@ -2283,13 +2283,13 @@
 
     async function loadItemsTable() {
       if (!stockCan('items','view')) return;
-      stockSkeletonStart('item');
+      const stop=$.blueTableSkeleton.begin($('#itemTbody'),{directory:true});
       try {
       const res = await apiGet(endpoints.items, {
         q: $('#itemSearch')[0].value || null,
       });
       state.itemsTable = res?.data || { rows: [], total: 0 };
-      renderItems();      } finally { stockSkeletonEnd('item'); }
+      renderItems();      } finally { stop(); }
     }
 
     async function loadItemImportHistory() {
@@ -2317,14 +2317,14 @@
 
     async function loadPartiesTable() {
       if (!stockCan('parties','view')) return;
-      stockSkeletonStart('party');
+      const stop=$.blueTableSkeleton.begin($('#partyTbody'),{directory:true});
       try {
       const res = await apiGet(endpoints.parties, {
         q: $('#partySearch')[0].value || null,
         type: $('#partyFilterType')[0].value || null,
       });
       state.partiesTable = res?.data || { rows: [], total: 0 };
-      renderParties();      } finally { stockSkeletonEnd('party'); }
+      renderParties();      } finally { stop(); }
     }
 
     /* ===========================
@@ -2623,7 +2623,8 @@
       const selectAll = $('#selectAllStockItems')[0];
       if (selectAll) selectAll.checked = false;
       const syncSelectedExport = () => {
-        const ids = Array.from($(tbody).find(".stock-item-select:checked").toArray(), (input) => input.value);
+        const all=definitionStockDirectories.item?.allRows()||$(tbody).children('tr').get();
+        const ids = Array.from($(all).find('.stock-item-select:checked').toArray(),input=>input.value);
         const url = new URL(endpoints.exportItems, window.location.origin);
         url.searchParams.set("format", "xlsx");
         ids.forEach((id) => url.searchParams.append("item_ids[]", id));
@@ -2632,12 +2633,15 @@
         exportSelected.setAttribute("aria-disabled", ids.length === 0 ? "true" : "false");
       };
       if (selectAll) $(selectAll).off('change.stockExport').on('change.stockExport', () => {
-        $(tbody).find('.stock-item-select').prop('checked',$(selectAll).prop('checked'));
+        const matching=definitionStockDirectories.item?.matchingRows()||$(tbody).children('tr').get();
+        $(matching).find('.stock-item-select').prop('checked',$(selectAll).prop('checked'));
         syncSelectedExport();
       });
       $(tbody).find(".stock-item-select").toArray().forEach((input) => $(input).on("change", syncSelectedExport));
-      if (exportSelected) $(exportSelected).on('click', (event) => {
-        if (!$(tbody).find(".stock-item-select:checked")[0]) event.preventDefault();
+      if(exportSelected)$(exportSelected).off('click.stockExport').on('click.stockExport',event=>{if($(exportSelected).attr('aria-disabled')==='true')event.preventDefault();});
+      $(tbody).closest('.blue-stock-directory').off('blue:directory-render.stockExport').on('blue:directory-render.stockExport',function(event,list){
+        const $checks=$(list).find('.stock-item-select');if(selectAll){selectAll.checked=$checks.length>0&&$checks.filter(':checked').length===$checks.length;selectAll.indeterminate=$checks.filter(':checked').length>0&&!selectAll.checked;}
+        syncSelectedExport();
       });
       syncSelectedExport();
 
