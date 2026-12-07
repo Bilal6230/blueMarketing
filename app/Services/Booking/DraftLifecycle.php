@@ -80,12 +80,13 @@ final class DraftLifecycle
 
     private function audit(Booking $booking, int $actor, ?string $old, string $next, ?string $reason): void
     {
-        BookingEditAudit::create([
+        $audit=BookingEditAudit::create([
             'booking_id' => $booking->id, 'project_id' => $booking->project_id, 'user_id' => $actor,
             'operation' => 'lifecycle_transition', 'reason' => $reason,
             'old_values' => ['lifecycle_status' => $old],
             'new_values' => ['lifecycle_status' => $next, 'draft_number' => $booking->draft_number, 'final_booking_number' => $booking->final_booking_number],
             'old_total' => $booking->total_price, 'new_total' => $booking->total_price, 'delta' => '0.00',
         ]);
+        app(\App\Services\Booking\DealerCrmActivity::class)->booking((int)$booking->project_id,(int)$booking->id,(int)$audit->id,$next,$actor);
     }
 }
