@@ -6,6 +6,23 @@
 (function($){
 'use strict';
 if(!$||$.financeVoucherComponents)return;
+// Semantic defaults only; explicit column configuration always wins.
+function filterKind(label,override){
+ var explicit=String(override||'').trim().toLowerCase();
+ if(['choices','text','date','none'].includes(explicit))return explicit;
+ var key=String(label||'').toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();
+ if(/^(actions?|avatar|photo|image)$/.test(key))return 'none';
+ if(/^(date|created|updated|created at|updated at|project dates)$/.test(key)||/\bdate(s)?$/.test(key))return 'date';
+ if(/^(name|customer|dealer|plot|bank|status|type|transaction type|project|sector|area|account|role|permission|category|operation|evidence|reconciliation|department|designation|direction|payment type|payment method|voucher type|voucher status|head|subhead|main account|party account|joint account|assigned to|assigned user|created by|updated by|approved by|received from|sending bank|receiving bank|source bank|destination bank|account type|plot type|lead source|source|priority|gender|employee|staff|user|contractor|labour|site|item|unit|customer name|dealer name|plot no\.?|plot number|bank name|project name|sector name|area name|account name|employee name|staff name|user name|party name|party|is active)$/.test(key))return 'choices';
+ return 'text';
+}
+function choiceValues(rows,read){
+ return Array.from(new Set(rows.map(function(row){return String(read(row)??'');}))).sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});});
+}
+function matchesFilter(value,selected){
+ value=String(value??'');
+ return Array.isArray(selected)?selected.includes(value):value.toLowerCase().includes(String(selected??'').toLowerCase());
+}
 function createFilter(options){
  var kind=options.kind==='datatable'?'fvd':'bm';
  var isData=kind==='fvd';
@@ -58,7 +75,7 @@ function createFilter(options){
   $control.append($input);
  }
  function choices(values,selected,onChange){
-  var draft=new Set(selected||values||[]),items=(values||[]).map(String);
+  var items=(values||[]).map(String),draft=new Set((selected||items).map(String));
   $control.empty();
   var $search=$('<input>',{type:'search','class':'form-control form-control-sm fvc-choices-search',placeholder:'Search values...'});
   var $list=$('<div>',{'class':'fvc-choices-list'});
@@ -80,6 +97,7 @@ function createFilter(options){
    $list.scrollTop(scrollTop);
   }
   $search.on('input',render);
+  $list.on('click',function(event){event.stopPropagation();});
   $list.on('change','.fvc-check-all',function(){
    var query=String($search.val()||'').toLowerCase(),checked=$(this).is(':checked');
    items.filter(v=>v.toLowerCase().includes(query)).forEach(v=>{if(checked)draft.add(v);else draft.delete(v);});
@@ -169,7 +187,7 @@ function adoptLegacyFilter(selector,accent){
  $popup.find('#jv-excel-search').addClass('fvc-search-input');
  $popup.find('#jv-excel-items').addClass('fvc-choices-list');
 }
-$.financeVoucherComponents={createFilter,adoptLegacyFilter,attachDataTablePager,
+$.financeVoucherComponents={createFilter,filterKind,choiceValues,matchesFilter,adoptLegacyFilter,attachDataTablePager,
  attachAllPagers:function(){
   ['#jv-directory','#journalTable','#bmDraftTable','#example1'].forEach(attachDataTablePager);
  }};
