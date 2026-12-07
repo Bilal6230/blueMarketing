@@ -2,6 +2,7 @@
 @section('title','Dealer Definition')
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/dealer-history.css') }}?v=1">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
 <style>
 .bm-dealer-directory .content-header .row{align-items:center}
@@ -34,11 +35,11 @@
 }
 .bm-dealer-directory #dealer-history-modal .modal-dialog{width:min(1280px,calc(100% - 32px))!important;max-width:1280px!important;margin:16px auto!important;min-height:calc(100% - 32px)}
 .bm-dealer-directory #dealer-history-modal .modal-content{height:min(760px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);display:flex;flex-direction:column}
-.bm-dealer-directory #dealer-history-modal .modal-body{flex:1 1 auto;min-height:0;overflow:auto;padding:14px 18px}
+.bm-dealer-directory #dealer-history-modal .modal-body{display:flex;flex-direction:column;flex:1 1 0%;min-height:0;max-height:none;overflow:hidden;padding:12px 16px}
 .bm-dealer-directory #dealer-history-modal .modal-header,.bm-dealer-directory #dealer-history-modal .modal-footer{flex:0 0 auto}
 .bm-dealer-directory #dealer-history-modal .bm-history-heading h5{font-size:17px;font-weight:750;color:#173a75}
 .bm-dealer-directory #dealer-history-modal .bm-history-card{margin-top:12px;border-top:3px solid #2563eb!important}
-.bm-dealer-directory #dealer-history-modal .bm-history-table{max-height:32vh;overflow:auto}
+.bm-dealer-directory #dealer-history-modal .bm-history-table{flex:1 1 0%;min-height:0;max-height:none;overflow:auto}
 .bm-dealer-directory #dealer-history-modal .bm-history-table th{position:sticky;top:0;z-index:1}
 .bm-dealer-directory #dealer-history-modal .bm-history-card .card-body{font-size:14px}
 </style>
@@ -105,15 +106,15 @@ $(function(){
             $rows.append($row);
         }
         $body.append($table.append($rows));
-        historyRequest=$.ajax({url:url,dataType:'html',headers:{'X-Requested-With':'XMLHttpRequest'}})
+        historyRequest=$.ajax({url:url,dataType:'html',headers:{'X-Requested-With':'XMLHttpRequest',Accept:'text/html'}})
             .done(function(html){if(sequence===historySequence)$body.html(html);})
-            .fail(function(xhr,status){if(status!=='abort'&&sequence===historySequence){$body.empty().append($('<div>',{class:'alert alert-danger',text:'Unable to load dealer history.'}),$('<button>',{type:'button',class:'btn btn-outline-primary btn-sm dealer-history-retry',text:'Retry'}).data('url',url));notify('Unable to load dealer history.',true);}})
+            .fail(function(xhr,status){if(status!=='abort'&&sequence===historySequence){$body.empty().append($('<div>',{class:'alert alert-danger',text:xhr.responseJSON?.message||'Unable to load dealer history.'}),$('<button>',{type:'button',class:'btn btn-outline-primary btn-sm dealer-history-retry',text:'Retry'}).data('url',url));notify('Unable to load dealer history.',true);}})
             .always(function(){if(sequence===historySequence){$body.attr('aria-busy','false');historyRequest=null;}});
     }
     $root.on('click','.dealer-history',function(){
         $history.modal('show');loadHistory($(this).attr('data-url'));
     });
-    $history.on('click','.pagination a',function(e){e.preventDefault();loadHistory($(this).attr('href'));});
+    $history.on('click','.pagination a,.bm-history-tab',function(e){e.preventDefault();loadHistory($(this).attr('href'));});
     $history.on('submit','.dealer-history-filter',function(e){
         e.preventDefault();loadHistory(this.action+'?'+$(this).serialize());
     });
