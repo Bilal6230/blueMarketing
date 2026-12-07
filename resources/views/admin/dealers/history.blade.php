@@ -2,7 +2,7 @@
 @section('title','Dealer History')
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
-<link rel="stylesheet" href="{{ asset('css/dealer-history.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/dealer-history.css') }}?v=2">
 @endpush
 @section('content')
 <div class="content-wrapper bm-modern-accounts" style="overflow:auto!important">
@@ -12,3 +12,8 @@
 </div>
 </div>
 @endsection
+
+@push('script')
+<script src="{{ asset('js/dealer-history.js') }}?v=1"></script>
+<script>$(function(){if($.mountDealerHistory)$.mountDealerHistory($('.bm-history-page'),function(url){window.location.href=url;});});</script>
+@endpush
