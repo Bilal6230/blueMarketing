@@ -207,12 +207,13 @@ $(function(){
    });
  }
  function notify(message,isError){
+   if(kind==='lead'&&window.Swal){window.Swal.fire({icon:isError?'error':'success',text:message});return;}
    if(window.toastr){isError?window.toastr.error(message):window.toastr.success(message);}
    else if(window.Swal)window.Swal.fire({icon:isError?'error':'success',text:message});
  }
- function reloadRows(preservePage){
+ function reloadRows(preservePage,url){
    var stopSkeleton=$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
-   return $.ajax({url:window.location.pathname+window.location.search,type:'GET',dataType:'html',
+   return $.ajax({url:url||window.location.pathname+window.location.search,type:'GET',dataType:'html',
      headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}}).done(function(html){
      var $html=$('<div>').append($.parseHTML(html,document,kind==='lead-approvals'));
      var $fresh=$html.find('#bmAccountDirectory tbody tr').not('.bm-cell-skeleton-row');
@@ -334,10 +335,11 @@ $(function(){
    }
  }
  $(document).on('bm:account-refresh',function(event,preservePage){reloadRows(preservePage===true);});
+ if(kind==='lead')$root.data('leadRefresh',reloadRows);
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
-   card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
+   card:$card,table:$table,title:kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead'?'Lead Setup':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
    getRows:function(){
      return visibleRows().map(function(row){
        return $(row).children('td').map(function(){return $.trim($(this).text()).replace(/\s+/g,' ');}).get();
