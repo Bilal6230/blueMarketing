@@ -258,12 +258,11 @@ $(function(){
     $('#sectorPageSize').val('25');closeColumn();render();
   });
   function inform(message,error){
-    if(window.toastr){error?toastr.error(message):toastr.success(message);}
-    else if(window.Swal)window.Swal.fire({icon:error?'error':'success',text:message});
-    else $('#sectorFormErrors').text(message);
+    $.blueUiFeedback.notify(error?'error':'success',message);
   }
   function openEditor(sector){
     editing=sector||null;
+    $.blueValidationFeedback.clear($('#sectorForm'));
     $('#sectorForm')[0].reset();$('#sectorFormErrors,.sector-field-error').text('');
     $('#sectorEditorTitle').text(sector?'Edit Sector':'New Sector');
     $('#sectorEditId').val(sector?sector.id:'');
@@ -298,17 +297,21 @@ $(function(){
           .done(function(reply){sectors=reply.data||[];render();})
           .fail(function(){inform('Deleted, but sector list could not refresh.',true);}).always(function(){stopSkeleton();});}());
       }).fail(function(xhr){
-        var message=(xhr.responseJSON||{}).message||'Sector could not be deleted.';
+        var message=$.financeVoucherFeedback.error(xhr,'Sector could not be deleted.');
         $('#sectorDeleteError').text(message);inform(message,true);
       }).always(function(){$button.prop('disabled',false);});
   });
   $('#sectorForm').on('submit',function(event){
     event.preventDefault();
     $('#sectorFormErrors,.sector-field-error').text('');
-    if(!$.trim($('#sectorName').val())){$('#sectorFormErrors').text('Sector name is required.');return;}
-    var $save=$('#sectorSave').prop('disabled',true).text('Saving...');
+    var $form=$(this),$save=$('#sectorSave');
+    if($save.prop('disabled')||!$.blueUiFeedback.validate($form))return;
     var payload=$(this).serializeArray();
     if(editing)payload.push({name:'_method',value:'PUT'});
+    $save.prop('disabled',true);
+    $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this sector?',confirmText:'Save'}).then(function(confirmed){
+      if(!confirmed){$save.prop('disabled',false);return;}
+      $save.text('Saving...');
     $.ajax({url:editing?@json(route('project.zone.update')):@json(route('project.zone.store')),
       type:'POST',data:$.param(payload),dataType:'json',
       headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
@@ -318,11 +321,9 @@ $(function(){
         .done(function(reply){sectors=reply.data||[];render();})
         .fail(function(){inform('Sector saved, but list refresh failed. Reload the page.',true);}).always(function(){stopSkeleton();});}());
     }).fail(function(xhr){
-      var body=xhr.responseJSON||{},errors=body.errors||{};
-      $.each(errors,function(key,messages){$('#sectorForm').find('[data-error="'+key+'"]').text(messages[0]||'Invalid value');});
-      $('#sectorFormErrors').text(body.message||'Unable to save sector.');
-      inform(body.message||'Unable to save sector.',true);
+      $.blueUiFeedback.failure($form,xhr,'Unable to save sector.');
     }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Sector');});
+    },function(){$save.prop('disabled',false);});
   });
   var exportControls=$.blueModernDirectoryTools.mount({
     card:'.sector-card',table:'#sectorsTable',title:'Sectors List',
