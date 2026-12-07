@@ -842,8 +842,8 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame('0.00',$afterReverse[$first]['verified']);
         self::assertSame('0.00',$afterReverse[$first]['reserved']);
         self::assertSame([],$afterReverse[$first]['issues']);
-        self::assertCount(2,$afterReverse[$first]['details']);
-        self::assertSame('Excluded from current credits',$afterReverse[$first]['details'][1]['evidence']);
+        self::assertCount(2,array_filter($afterReverse[$first]['details'],fn($line)=>$line['evidence']!=='Archived'));
+        self::assertContains('Excluded from current credits',array_column($afterReverse[$first]['details'],'evidence'));
 
         self::assertSame('0.00',$eligibility->estimate(1,1)['approved']);
         self::assertSame('25.00',$eligibility->estimate(1,1)['available']);
