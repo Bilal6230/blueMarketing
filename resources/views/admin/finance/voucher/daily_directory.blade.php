@@ -266,7 +266,14 @@
                     @endif
                     <th>Actions</th>
                 </tr>
-            </thead><tbody id="dv-rows"></tbody></table></div>
+            </thead><tbody id="dv-rows">
+                @include('admin.partials.table-skeleton-rows', [
+                    'rowCount' => 10,
+                    'columnWidths' => \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
+                        ? [45, 70, 75, 85, 85, 95, 65, 55, 70, 45]
+                        : [45, 70, 75, 85, 85, 95, 65, 55, 45],
+                ])
+            </tbody></table></div>
             <div class="card-footer dv-pagination-footer">
                 <div id="dv-record-summary" class="dv-total-records" aria-live="polite">Loading records...</div>
                 <nav id="dv-pages" aria-label="Voucher pagination"></nav>
@@ -403,7 +410,7 @@
     const closeExcel=()=>voucherColumns.close();
     const scheduleLoad=()=>{clearTimeout(timer);timer=setTimeout(()=>{start=0;load();},300);};
     function showTableSkeleton(){
-        $.blueTableSkeleton.show($('#dv-rows'),{rows:10,columns:rowColumnCount,tone:$('#dv-page').hasClass('dv-theme-debit')?'debit':'credit'});
+        $.blueTableSkeleton.show($('#dv-rows'),{rows:10,columns:rowColumnCount,directory:true,widths:showApprovedBy?[45,70,75,85,85,95,65,55,70,45]:[45,70,75,85,85,95,65,55,45],tone:$('#dv-page').hasClass('dv-theme-debit')?'debit':'credit'});
         $('#dv-record-summary').text('Loading records...');
         $('#dv-pages').empty();
     }
