@@ -49,7 +49,7 @@
                 <div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
             @endif
 
-            <form id="booking-edit-form" method="POST" action="{{ route('booking.update', ['id' => $booking->id]) }}">
+            <form id="booking-edit-form" novalidate method="POST" action="{{ route('booking.update', ['id' => $booking->id]) }}">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="expected_updated_at" value="{{ $booking->updated_at?->format('Y-m-d H:i:s.u') }}">
@@ -226,10 +226,10 @@
                 };
                 const labels = { broker_id: 'Broker', booking_date: 'Booking Date', status: 'Status', plot_rate: 'Plot Rate', is_park: 'Park Facing', park_facing: 'Park Charges', is_corner: 'Corner Plot', carner_price: 'Corner Charges', dicount_value: 'Discount' };
                 const escape = (value) => String(value).replace(/[&<>"']/g, (character) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
-                let confirmed = false;
+                let confirming = false;
                 $(form).on('submit', function (event) {
-                    if (confirmed) return;
                     event.preventDefault();
+                    if(confirming||!$.blueUiFeedback.validate($(form)))return;
                     const changes = [];
                     Object.keys(original).forEach(function (key) {
                         const field = $('#'+$.escapeSelector(key))[0];
@@ -245,7 +245,7 @@
                     });
                     const agreementChanged = $('.bm-buyer-edit').is(':checked') || $('#bm-booking-office :input,#bm-booking-declaration :input').filter(function(){return !this.disabled && (this.type==='checkbox'?this.checked!==this.defaultChecked:this.tagName==='SELECT'?Array.from(this.options).some(o=>o.selected!==o.defaultSelected):this.value!==this.defaultValue);}).length>0;
                     if($('#bm-replace-schedule').is(':checked'))changes.push('Payment Schedule: authorized replacement');
-                    if (!changes.length && !agreementChanged) { Swal.fire('No changes to save.'); return; }
+                    if (!changes.length && !agreementChanged) { $.blueUiFeedback.notify('info','No changes to save.'); return; }
                     const revised = moneyToCents(grandTotal.value);
                     const pricingChanged = changes.some((line) => !line.startsWith('Payment Schedule:') && !line.startsWith('Broker:') && !line.startsWith('Booking Date:') && !line.startsWith('Status:'));
                     if(agreementChanged)changes.push('Buyer / agreement details updated');
@@ -257,37 +257,15 @@
                         changes.push('Existing Vouchers: Will remain unchanged');
                         if (revised !== null && paid > revised) changes.push('Accountant action will be required for the refund.');
                     }
-                    Swal.fire({title: 'Confirm Booking Update', html: changes.join('<br>'), icon: 'warning', showCancelButton: true,
-                        confirmButtonText: 'Confirm Update', input: pricingChanged ? 'textarea' : undefined,
-                        inputLabel: pricingChanged ? 'Reason for pricing change' : undefined,
-                        inputPlaceholder: pricingChanged ? 'Enter the approved amendment reason' : undefined,
-                        inputValue: pricingChanged ? $('#amendment_reason')[0].value : undefined,
-                        inputAttributes: pricingChanged ? {maxlength: '500'} : undefined,
-                        inputValidator: pricingChanged ? (value) => !String(value || '').trim() ? 'A reason is required for a pricing amendment.' : undefined : undefined
-                    }).then(function (result) {
-                        if (result.isConfirmed) {
-                            if (pricingChanged) $('#amendment_reason')[0].value = String(result.value).trim();
-                            confirmed = true;
+                    confirming=true;
+                    const options={title:'Confirm Booking Update',text: $('<div>').html(changes.join('\n')).text(),confirmText:'Confirm Update'};
+                    const approval=pricingChanged?$.blueUiFeedback.prompt({...options,input:'textarea',inputLabel:'Reason for pricing change',inputAttributes:{maxlength:'500'},inputValidator:value=>!String(value||'').trim()?'A reason is required for a pricing amendment.':undefined}):$.blueUiFeedback.confirm(options);
+                    approval.then(function(result){
+                        if(pricingChanged?result!==null:result===true){
+                            if(pricingChanged)$('#amendment_reason').val(String(result).trim());
                             form.submit();
                         }
-                    });
-                });
-            });
-        </script>
-    @elseif (false)
-        <script>
-            $(function() {
-                const form = $('#booking-edit-form')[0];
-                const broker = $('#broker_id')[0];
-                const oldBroker = @json((string) ($booking->broker_id ?? ''));
-                $(form).on('submit', function (event) {
-                    event.preventDefault();
-                    if (broker.value === oldBroker) { Swal.fire('No changes to save.'); return; }
-                    const before = broker.querySelector('option[value="' + CSS.escape(oldBroker) + '"]')?.textContent || 'None';
-                    const after = broker.selectedOptions[0]?.textContent || 'None';
-                    Swal.fire({title: 'Confirm Booking Update', text: 'Broker: ' + before + ' → ' + after,
-                        icon: 'warning', showCancelButton: true, confirmButtonText: 'Confirm Update'})
-                        .then(function (result) { if (result.isConfirmed) form.submit(); });
+                    }).finally(function(){confirming=false;});
                 });
             });
         </script>
@@ -304,6 +282,7 @@
                 const oldStatus = @json((string) $booking->status);
                 $(form).on('submit', function (event) {
                     event.preventDefault();
+                    if($(form).data('confirming')||!$.blueUiFeedback.validate($(form)))return;
                     const changes = [];
                     if (broker.value !== oldBroker) {
                         const before = broker.querySelector('option[value="' + CSS.escape(oldBroker) + '"]')?.textContent || 'None';
@@ -317,10 +296,9 @@
                     }
                     if($('.bm-buyer-edit').is(':checked') || $('#bm-booking-office :input,#bm-booking-declaration :input').filter(function(){return !this.disabled && (this.type==='checkbox'?this.checked!==this.defaultChecked:this.tagName==='SELECT'?Array.from(this.options).some(o=>o.selected!==o.defaultSelected):this.value!==this.defaultValue);}).length)changes.push('Buyer / agreement details updated');
                     if($('#bm-replace-schedule').is(':checked'))changes.push('Payment Schedule: authorized replacement');
-                    if (!changes.length) { Swal.fire('No changes to save.'); return; }
-                    Swal.fire({title: 'Confirm Booking Update', html: changes.join('<br>'),
-                        icon: 'warning', showCancelButton: true, confirmButtonText: 'Confirm Update'})
-                        .then(function (result) { if (result.isConfirmed) form.submit(); });
+                    if (!changes.length) { $.blueUiFeedback.notify('info','No changes to save.'); return; }
+                    $(form).data('confirming',true);
+                    $.blueUiFeedback.confirm({title:'Confirm Booking Update',text:changes.join('\n'),confirmText:'Confirm Update'}).then(function(ok){if(ok)form.submit();}).finally(function(){$(form).removeData('confirming');});
                 });
             });
         </script>
