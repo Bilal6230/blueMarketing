@@ -44,7 +44,7 @@
         </div>
         @if ($unreviewed > 0)<div class="small text-warning mb-2"><i class="fas fa-exclamation-triangle"></i> {{ $unreviewed }} day(s) need review before payroll.</div>@endif
         <div class="card bm-card bm-employee-list"><div class="card-header"><strong>Attendance snapshots</strong></div><div class="card-body table-responsive attendance-snapshot-list">
-            <table class="table bm-table table-bordered table-striped"><thead><tr><th>Date</th><th>Employee</th><th>Department / Designation</th><th>Punch in</th><th>Punch out</th><th>Source events</th><th>Status</th><th>Review</th></tr></thead><tbody>
+            <table class="table bm-table table-bordered table-striped"><thead><tr><th>Date <button type="button" class="fvd-column-trigger btn btn-sm" data-review-filter="date" aria-label="Filter Date"><i class="fas fa-caret-down"></i></button></th><th>Employee <button type="button" class="fvd-column-trigger btn btn-sm" data-review-filter="employee_choices" aria-label="Filter Employee"><i class="fas fa-caret-down"></i></button></th><th>Department / Designation</th><th>Punch in</th><th>Punch out</th><th>Source events</th><th>Status <button type="button" class="fvd-column-trigger btn btn-sm" data-review-filter="status_choices" aria-label="Filter Status"><i class="fas fa-caret-down"></i></button></th><th>Review</th></tr></thead><tbody>
             @forelse ($records as $record)
                 <tr>
                     <td>{{ $record->work_date->format('Y-m-d') }}</td>
@@ -72,7 +72,42 @@
                 </tr>
             @empty <tr><td colspan="8" class="text-center text-muted">No snapshots for this month. Prepare attendance to capture existing punch events.</td></tr> @endforelse
             </tbody></table>
-        </div><div class="bm-employee-footer">{{ $records->links() }}</div></div>
+        </div><div class="bm-employee-footer d-flex align-items-center justify-content-between"><small>Showing {{ $records->firstItem() ?? 0 }}–{{ $records->lastItem() ?? 0 }} of {{ $records->total() }} records</small>{{ $records->links() }}</div></div>
     </div></section>
 </div>
+@push('script')
+<script>
+$(function(){
+ const employees=@json($filterEmployees->map(fn($e)=>['id'=>(string)$e->id,'label'=>$e->displayName().' ('.$e->employee_code.')'])->values());
+ const statuses=['unreviewed','present','absent','leave','half_day','short_leave','holiday','weekly_off'].map(id=>({id:id,label:id.replaceAll('_',' ')}));
+ const widget=$.financeVoucherComponents.createFilter({kind:'heading'});widget.$sort.hide();
+ let active=null,request=null,seq=0;
+ function current(){return new URL(location.href);}
+ function refresh(url){
+  const token=++seq;if(request)request.abort();
+  const $panel=$('[data-ajax-panel="attendance-review-panel"]'),$body=$panel.find('table tbody'),old=$body.children().detach();
+  $.blueTableSkeleton.show($body,{rows:10,columns:8,directory:true,widths:[65,85,85,65,65,55,65,85]});
+  request=$.ajax({url:url.toString(),dataType:'html',headers:{'X-Requested-With':'XMLHttpRequest'}}).done(function(html){
+   if(token!==seq)return;const next=new DOMParser().parseFromString(html,'text/html').querySelector('[data-ajax-panel="attendance-review-panel"]');
+   if(next){$panel.replaceWith(next);history.replaceState({},'',url.toString());}
+   else{$body.empty().append(old);$.blueUiFeedback.notify('error','Unable to load attendance review.');}
+  }).fail(function(xhr,status){if(token===seq&&status!=='abort'){$body.empty().append(old);$.blueUiFeedback.notify('error','Unable to load attendance review.');}});
+ }
+ function render(){
+  const url=current(),p=url.searchParams;
+  if(active==='date'){widget.dates({from:p.get('from')||'',to:p.get('to')||''},function(key,value){
+   const next=current();if(value)next.searchParams.set(key,value);else next.searchParams.delete(key);
+   const f=next.searchParams.get('from'),t=next.searchParams.get('to');if(f&&t&&f>t){$.blueUiFeedback.notify('warning','From Date cannot be after To Date.');return;}next.searchParams.delete('page');refresh(next);
+  });return;}
+  const options=active==='employee_choices'?employees:statuses,v=p.get(active),selected=v==='none'?[]:v?v.split(','):options.map(o=>o.id);
+  widget.choices(options.map(o=>o.label),options.filter(o=>selected.includes(o.id)).map(o=>o.label),function(labels){
+   const next=current(),ids=options.filter(o=>labels.includes(o.label)).map(o=>o.id);if(ids.length===options.length)next.searchParams.delete(active);else next.searchParams.set(active,ids.length?ids.join(','):'none');next.searchParams.delete('page');refresh(next);
+  });
+ }
+ $(document).on('click','[data-review-filter]',function(e){e.stopPropagation();active=$(this).data('review-filter');widget.setTitle($(this).attr('aria-label'));render();widget.position($(this));});
+ widget.$clear.on('click',function(){const url=current();if(active==='date'){url.searchParams.delete('from');url.searchParams.delete('to');}else url.searchParams.delete(active);url.searchParams.delete('page');widget.close();refresh(url);});
+ $(document).on('click',function(e){if(!$(e.target).closest('.fvc-filter-popover,[data-review-filter]').length)widget.close();});
+});
+</script>
+@endpush
 @endsection
