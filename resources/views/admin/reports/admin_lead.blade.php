@@ -1,7 +1,10 @@
 @extends('admin.layouts.master')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+@endpush
 @section('content')
 
-    <div class="content-wrapper">
+    <div class="content-wrapper bm-modern-accounts" data-account-kind="crm-leads-report">
         <!-- Content Header (Page header) -->
         <div class="content-header">
             <div class="container-fluid">
@@ -26,7 +29,7 @@
             <div class="container-fluid">
                 <div class="row">
                     <div class="col-12">
-                        <div class="card">
+                        <div class="card bm-account-card">
                             @can('create lead')
                             <div class="card-header">
                                 <h3 class="card-title">
@@ -118,24 +121,26 @@
                             </div>
                             @endcan
                             <!-- /.card-header -->
-                            <div class="card-body table-responsive">
-                                <table id="example1" class="table table-bordered table-striped">
+                            @include('admin.partials.table-export-placeholder')
+                            <div class="card-body table-responsive bm-account-table-wrap">
+                                <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
                                     <thead>
                                         <tr>
                                             <th>#</th>
                                             <th>Name</th>
                                             <th>1st Mobile Number</th>
-                                            <th>Status</th>
-                                            <th>Business</th>
-                                            <th>Project</th>
-                                            <th>Assign To</th>
+                                            <th data-filter="choices">Status</th>
+                                            <th data-filter="choices">Business</th>
+                                            <th data-filter="choices">Project</th>
+                                            <th data-filter="choices">Assign To</th>
                                             <th>Schedule Date</th>
-                                            @canany(['update lead'])
+                                            @canany(['update lead', 'delete lead'])
                                                 <th>Action</th>
                                             @endcanany
                                         </tr>
                                     </thead>
                                     <tbody>
+ @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>auth()->user()->canAny(['update lead','delete lead']) ? [45,85,75,65,75,75,85,75,45] : [45,85,75,65,75,75,85,75]])
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
@@ -187,6 +192,7 @@
 @endsection
 
 @section('js')
+<script src="{{ asset('js/modern-account-directory.js') }}?v=phase11-reports"></script>
     <script>
         $(document).ready(function() {
             $("#searchfilter").click(function () {
