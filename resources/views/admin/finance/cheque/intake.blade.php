@@ -157,7 +157,7 @@
                             <th></th><th></th>
                         </tr>
                     </thead>
-                    <tbody id="cheque-table-body"><tr><td colspan="12" class="text-center text-muted py-4">Loading cheques...</td></tr></tbody>
+                    <tbody id="cheque-table-body">@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,70,75,55,80,90,90,65,60,60,45,45]])</tbody>
                 </table>
             </div>
             <div class="d-flex justify-content-between align-items-center flex-wrap mt-2">
@@ -562,7 +562,7 @@ $(function () {
         currentPage=page;
         var seq=++listSeq;
         if(listRequest)listRequest.abort();
-        $.blueTableSkeleton.show($('#cheque-table-body'),{rows:10,columns:12,tone:'credit'});
+        $.blueTableSkeleton.show($('#cheque-table-body'),{rows:10,columns:12,tone:'neutral',directory:true,widths:[45,70,75,55,80,90,90,65,60,60,45,45]});
         $('#cheque-count').text('Loading records...');
         $('#cheque-live-summary .cheque-kpi-count').text('Updating...');
         $('#cheque-pagination').empty();
