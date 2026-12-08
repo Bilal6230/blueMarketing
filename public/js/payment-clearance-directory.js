@@ -42,7 +42,7 @@ function mount(config){
   $button.on('click',function(event){event.stopPropagation();if(active===i){close();return;}active=i;filter.setTitle(label);var key=fields[i];
    if(kind==='choices'){var values=choices[key]||[];filter.choices(values,selected[key]||values,function(next){selected[key]=next;activeChoices=Object.keys(selected);page=1;request();});}
    else if(kind==='date')filter.dates(dates[key]||{},function(part,val){dates[key]=dates[key]||{};dates[key][part]=val;page=1;request();});
-   else filter.search(search[key]||'',function(term){if(term)search[key]=term;else delete search[key];page=1;request();},'Search '+label.toLowerCase()+'...');filter.position($button);
+   else filter.search(search[key]||'',function(term){term=key==='amount'?term.replace(/,/g,''):term;if(term)search[key]=term;else delete search[key];page=1;request();},'Search '+label.toLowerCase()+'...');filter.position($button);
   });
  });
  filter.$sort.on('click','button',function(){if(active<0)return;sort=active;descending=$(this).attr('data-direction')==='desc';close();page=1;render();});
