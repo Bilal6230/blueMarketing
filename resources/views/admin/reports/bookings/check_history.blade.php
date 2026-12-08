@@ -8,8 +8,12 @@
 </style>
 @if(request()->boolean('history_modal'))
 <style>
-body .main-header,body .main-sidebar,body .main-footer,body .control-sidebar{display:none!important}
-body .content-wrapper.bm-cheque-history{margin:0!important;padding:8px!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important}
+html,body,body .wrapper{height:100%!important;min-height:0!important;overflow:hidden!important;background:#fff!important}
+body .main-header,body .main-sidebar,body .main-footer,body .control-sidebar,
+body #bm-menu-source,body #bm-capsule-flyout,body #bm-sidebar-edge,body #bm-sidebar-toggle{display:none!important}
+body .main-content.page-content{margin:0!important;padding:0!important;width:100%!important;max-width:100%!important;height:100dvh!important;min-height:0!important;overflow:hidden!important}
+body.bm-account-directory-page .content-wrapper.bm-cheque-history,
+body .content-wrapper.bm-cheque-history{margin:0!important;padding:8px!important;width:100%!important;max-width:100%!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important}
 body .bm-cheque-history .content-header a{display:none!important}
 </style>
 @endif
