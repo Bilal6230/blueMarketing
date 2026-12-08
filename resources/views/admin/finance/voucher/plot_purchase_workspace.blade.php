@@ -36,7 +36,7 @@
  </div>
     <form id="ppFilterForm" class="d-none" aria-hidden="true"></form>
  <x-finance.voucher-table-card class="bm-voucher-table-card pp-table-card">
-  @include('admin.partials.table-export-placeholder')
+  <div class="bm-records-toolbar d-flex align-items-center justify-content-between px-2 py-1"><label class="fvc-page-size"><span>Rows</span><select id="ppLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn btn-outline-secondary btn-sm" id="ppResetFilters">Reset Filters</button></div>
   <div class="bm-voucher-table-scroll pp-scroll">
    <table id="ppTable" class="table bm-table bm-voucher-table table-bordered table-hover table-sm w-100">
     <colgroup><col style="width:45px"><col style="width:125px"><col style="width:155px"><col style="width:225px"><col><col style="width:75px"><col style="width:120px"><col style="width:85px"></colgroup>
@@ -49,7 +49,7 @@
     <tbody id="ppHistory" aria-busy="true">@include('admin.partials.table-skeleton-rows', ['columnWidths' => [40, 70, 72, 75, 82, 66, 58, 48]])</tbody>
    </table>
   </div>
-  <div class="bm-voucher-table-footer"><label class="fvc-page-size"><span>Rows</span><select id="ppLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn btn-outline-secondary btn-sm" id="ppResetFilters">Reset Filters</button><small id="ppSummary" class="bm-voucher-count">Loading records…</small><div id="ppPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
+  <div class="bm-voucher-table-footer"><small id="ppSummary" class="bm-voucher-count">Loading records…</small><div id="ppPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
  </x-finance.voucher-table-card>
 </main>
 @endsection
@@ -154,7 +154,7 @@
  };
  function fillSelect(select,items,label){select.innerHTML=`<option value="">Select ${label}</option>`+items.map(x=>`<option value="${x.id}" data-legacy="${esc(x.legacy_value??'')}" data-size="${esc(x.size_value??'')}" data-unit="${esc(x.unit_code??'')}">${esc(x.code?x.code+' · ':'')}${esc(x.name)}</option>`).join('')}
  function row(){const node=byId('ppItemTemplate').content.firstElementChild.cloneNode(true);for(const kind of ['road_id','facing_id'])fillSelect($(node).find(`[data-field="${kind}"]`)[0],options[kind==='road_id'?'roads':'facings'],kind==='road_id'?'road':'facing');$(node).find('input,select').toArray().forEach(el=>$(el).on('input',recalc));$(node).find('.pp-remove').on('click',()=>{if(byId('ppItems').children.length>1)node.remove();recalc()});byId('ppItems').append(node);$(node).find('.pp-item-title')[0].textContent=`Plot ${byId('ppItems').children.length}`;recalc()}
-  function recalc(){let total=0,valid=!!byId('ppNumber').value.trim()&&!!byId('ppDate').value&&!!byId('ppSeller').value&&!!byId('ppNarration').value.trim();$('.pp-item').each((_,el)=>{const get=k=>$(el).find(`[data-field="${k}"]`)[0],area=Number(get('area').value),rate=Number(get('unit_rate').value);total+=area*rate;for(const k of ['plot_code','description','area','unit','road_id','facing_id','inventory_account_id','unit_rate'])valid=valid&&!!get(k).value;valid=valid&&area>0&&rate>0;});byId('ppTotal').textContent=money(total);if (window.numberToWords&&typeof numberToWords.toWords==='function')$('#ppTotalWords').val(total>0?numberToWords.toWords(total):'');byId('ppPost').disabled=!valid||busy||total<=0}
+  function recalc(){let total=0,valid=!!byId('ppNumber').value.trim()&&!!byId('ppDate').value&&!!byId('ppSeller').value&&!!byId('ppNarration').value.trim();$('.pp-item').each((_,el)=>{const get=k=>$(el).find(`[data-field="${k}"]`)[0],area=Number(get('area').value),rate=Number(get('unit_rate').value);total+=area*rate;for(const k of ['plot_code','description','area','unit','road_id','facing_id','inventory_account_id','unit_rate'])valid=valid&&!!get(k).value;valid=valid&&area>0&&rate>0;});byId('ppTotal').textContent=money(total);if (window.numberToWords&&typeof numberToWords.toWords==='function')$('#ppTotalWords').val(total>0?numberToWords.toWords(total):'');byId('ppPost').disabled=busy;return valid&&total>0&&$('.pp-item').length>0}
  let history=[],historyPage=1,historySort='date',historyDirection='desc';
  let applied={from:'',to:'',seller:'',search:''},purchaseColumns=null;
  function historyValue(x,field){
@@ -219,7 +219,7 @@
      $body.append($tr);
    });
    if($.blueActionMenu&&typeof $.blueActionMenu.enhance==='function')$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
-   if(exportTools)exportTools.refresh();
+   
    if($.blueVoucherPagination)$.blueVoucherPagination.render({
      container:'#ppPages',summary:'#ppSummary',total:rows.length,length:size,start:start,
      buttonClass:'bm-voucher-page-btn',onPage:function(next){historyPage=Math.floor(next/size)+1;drawHistory();}
@@ -254,9 +254,7 @@
  });
  $('#ppLength').on('change',function(){historyPage=1;drawHistory();});
  $('#ppResetFilters').on('click',function(){historySort='date';historyDirection='desc';purchaseColumns.reset();historyPage=1;drawHistory();});
- var exportTools=$.blueModernDirectoryTools.mount({card:'.pp-table-card',table:'#ppTable',title:'Plot Purchase Vouchers',strictReport:true,
-  getRows:function(){return filteredHistory().map(function(row,index){return [index+1,row.date,[row.number,row.approval_draft_id?(row.approval_status==='rejected'?'Rejected':'Pending'):(row.reversed?'Reversed':'')].filter(Boolean).join(' '),row.seller,row.narration,row.items,row.amount];});}
- });
+ 
  @can('finance plot-purchase edit')
   $('#ppHistory').on('click','.pp-edit',function(){
    var id=$(this).attr('data-id');
@@ -384,7 +382,7 @@
   },function(){$submit.prop('disabled',false);});
  });
  @endcan
- $('#ppAdd').on('click',row);['ppNumber','ppDate','ppSeller','ppNarration'].forEach(id=>$('#'+$.escapeSelector(id)).on('input',recalc));$('#ppPost').on('click',async()=>{recalc();if(byId('ppPost').disabled)return;busy=true;recalc();const payload={request_key:(pendingRequestKey||(pendingRequestKey=('plotpurchase'+Date.now().toString(36)+Math.random().toString(36).slice(2,15)))),purchase_number:byId('ppNumber').value.trim(),date:byId('ppDate').value,seller_account_id:Number(byId('ppSeller').value),narration:byId('ppNarration').value.trim(),items:$('.pp-item').toArray().map(el=>{const o={};$(el).find('[data-field]').toArray().forEach(x=>o[x.dataset.field]=x.value);for(const k of ['type','road_id','facing_id','is_corner','inventory_account_id'])if(o[k]==='')delete o[k];return o})};try{const r=await requestJson(editPurchaseId?root.dataset.detailsBase+'/'+editPurchaseId:root.dataset.postUrl,{method:editPurchaseId?'PATCH':'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},body:JSON.stringify(payload)}),j=await r.json();if(!r.ok)throw Error(j.message||Object.values(j.errors||{}).flat().join(' ')||'Purchase was rejected');pendingRequestKey=null;alert('success',editPurchaseId?'Plot Purchase updated.':(j.message||`Purchase ${payload.purchase_number} posted. Posting batch #${j.data.posting_batch_id}.`));editPurchaseId=null;byId('ppNumber').value='';byId('ppNarration').value='';await loadHistory();$('#plotPurchaseCreateModal').modal('hide')}catch(e){alert('danger',e.message);$('#ppAlert').removeClass('d-none')}finally{busy=false;recalc()}});init()});
+ $('#ppAdd').on('click',row);['ppNumber','ppDate','ppSeller','ppNarration'].forEach(id=>$('#'+$.escapeSelector(id)).on('input',recalc));$('#ppPost').on('click',async()=>{if(busy)return;if(!recalc()){const fields=[];['ppDate','ppSeller','ppNarration'].forEach(id=>{const $f=$('#'+id);if(!$.trim($f.val()))fields.push({field:$f,message:'This field is required.'});});$('.pp-item').each(function(){for(const k of ['plot_code','description','area','unit','road_id','facing_id','inventory_account_id','unit_rate']){const $f=$(this).find('[data-field="'+k+'"]');if(!$.trim($f.val())||(['area','unit_rate'].includes(k)&&!(Number($f.val())>0)))fields.push({field:$f,message:'Enter a valid value.'});}});if(fields.length)$.blueValidationFeedback.showFields(fields);else $.blueValidationFeedback.tone();alert('danger','Complete the required purchase details before saving.');return;}busy=true;recalc();let confirmed=false;try{confirmed=await $.blueUiFeedback.confirm({title:editPurchaseId?'Update plot purchase?':'Post plot purchase?',confirmText:editPurchaseId?'Yes, Update':'Yes, Save'});}catch(e){}if(!confirmed){busy=false;recalc();return;}const payload={request_key:(pendingRequestKey||(pendingRequestKey=('plotpurchase'+Date.now().toString(36)+Math.random().toString(36).slice(2,15)))),purchase_number:byId('ppNumber').value.trim(),date:byId('ppDate').value,seller_account_id:Number(byId('ppSeller').value),narration:byId('ppNarration').value.trim(),items:$('.pp-item').toArray().map(el=>{const o={};$(el).find('[data-field]').toArray().forEach(x=>o[x.dataset.field]=x.value);for(const k of ['type','road_id','facing_id','is_corner','inventory_account_id'])if(o[k]==='')delete o[k];return o})};try{const r=await requestJson(editPurchaseId?root.dataset.detailsBase+'/'+editPurchaseId:root.dataset.postUrl,{method:editPurchaseId?'PATCH':'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},body:JSON.stringify(payload)}),j=await r.json();if(!r.ok)throw Error(j.message||Object.values(j.errors||{}).flat().join(' ')||'Purchase was rejected');pendingRequestKey=null;alert('success',editPurchaseId?'Plot Purchase updated.':(j.message||`Purchase ${payload.purchase_number} posted. Posting batch #${j.data.posting_batch_id}.`));editPurchaseId=null;byId('ppNumber').value='';byId('ppNarration').value='';await loadHistory();$('#plotPurchaseCreateModal').modal('hide')}catch(e){alert('danger',e.message);$('#ppAlert').removeClass('d-none')}finally{busy=false;recalc()}});init()});
 })();
 </script>
 @endsection
