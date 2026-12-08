@@ -110,3 +110,7 @@ Owner confirmed Stock Party mapping validation 6/6 browser PASS at 1fdad272; Mul
 
 ### Owner browser acceptance and initial paint correction — 2026-12-08
 Owner reports Staff & Employees, Employee Tasks and Repeat Settings browser checks passed except raw task action rows visible during initial load; Labour definition workspace also retains outer scrolling. Initial task skeleton and viewport fixes committed through 03b64e98. Preserve passed scopes; retest only initial paint and Labour viewport. Local output at 2e28cc71: Blade cache, PHP syntax, 30 JS filter checks and EmployeeTask 3/3 (35 assertions) passed. Staff suite 14 passed/1 failed due to old attendance mapping label assertion; corrected contract to verify current copy and staff options. TaskRecurrence filter returned no tests, not a pass. Prior finance audit 8 projects clean at 600e6538. No schema or financial changes.
+
+
+### Canonical task skeleton correction — 2026-12-08
+Owner rejected full-width loading lines; CR-style cell-based loading is mandatory. Both task listings now render ten initial skeleton rows using shared Blade partial admin.partials.table-skeleton-rows and canonical blue-table-skeleton.css classes. Initial skeleton body is removed before shared directory mount and AJAX replacement; refresh uses blueTableSkeleton.begin with matching per-column widths. Removed obsolete task-specific line loader CSS and markup. AGENTS.md updated. Source JS syntax passed; browser first paint and Blade cache verification pending. Prior accepted scopes unchanged.
