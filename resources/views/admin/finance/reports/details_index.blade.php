@@ -33,7 +33,7 @@
 
 
                                         <form action="{{ route('finance.reports.details_index') }}" method="POST"
-                                            enctype="multipart/form-data" target="_blank">
+                                            enctype="multipart/form-data" target="_blank" data-ajax="off" novalidate data-report-form>
                                             @csrf
                                             <div class="row">
                                                 <div class="col-sm-2">
@@ -127,6 +127,16 @@
 @endsection
 
 @section('js')
+<script>
+$(function(){
+ $(document).on('submit.blueReportForm','[data-report-form]',function(e){
+  var $form=$(this);
+  if(!$.blueUiFeedback.validate($form)){e.preventDefault();e.stopImmediatePropagation();return;}
+  var from=$form.find('[name=from]').val(),to=$form.find('[name=to]').val();
+  if(from&&to&&from>to){e.preventDefault();e.stopImmediatePropagation();$.blueValidationFeedback.showFields([{field:$form.find('[name=to]'),message:'End date cannot be before start date.'}]);$.blueUiFeedback.notify('error','Check the date range.','Validation failed');}
+ });
+});
+</script>
     <script>
         $(document).ready(function() {
 
