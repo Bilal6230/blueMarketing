@@ -11,6 +11,7 @@ final class ExtraChargeSharedDirectoryToolsContractTest extends TestCase
         $root = dirname(__DIR__, 3);
         $view = file_get_contents($root.'/resources/views/admin/booking/extra_charge.blade.php');
         $adapter = file_get_contents($root.'/public/js/finance-voucher-header-filters.js');
+        $legacyAdapter = file_get_contents($root.'/public/js/finance-voucher-datatable-columns.js');
         self::assertStringContainsString('data-filter="choices">Customer', $view);
         self::assertStringContainsString('data-filter="date" style="width: 60px">Date', $view);
         self::assertStringContainsString('data-filter="choices">Type', $view);
@@ -19,6 +20,7 @@ final class ExtraChargeSharedDirectoryToolsContractTest extends TestCase
         self::assertStringContainsString("title:'Extra Charge Register'", $adapter);
         self::assertStringContainsString("rows({search:'applied',order:'applied',page:'all'})", $adapter);
         self::assertStringContainsString(".find('.dataTables_filter,.dt-buttons').remove()", $adapter);
+        self::assertStringNotContainsString("table:'#example1'", $legacyAdapter);
         $css = file_get_contents($root.'/public/css/finance-voucher-components.css');
         self::assertStringContainsString('.bm-modern-extra.fvd-fit-viewport>.content', $css);
         self::assertStringContainsString('.bm-modern-extra.fvd-fit-viewport .bm-voucher-table-card>.table-responsive', $css);

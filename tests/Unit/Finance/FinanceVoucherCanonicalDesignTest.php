@@ -56,12 +56,14 @@ class FinanceVoucherCanonicalDesignTest extends TestCase
     {
         $layout=file_get_contents(resource_path('views/admin/layouts/master.blade.php'));
         $script=file_get_contents(public_path('js/finance-voucher-datatable-columns.js'));
+        $header=file_get_contents(public_path('js/finance-voucher-header-filters.js'));
         $controller=file_get_contents(app_path('Http/Controllers/CommissionVoucherController.php'));
         $commission=file_get_contents(resource_path('views/admin/reports/vouchers/commision_index.blade.php'));
 
         $this->assertStringContainsString('finance-voucher-datatable-columns.js', $layout);
         $this->assertStringContainsString("table:'#journalTable'", $script);
-        $this->assertStringContainsString("table:'#example1'", $script);
+        $this->assertStringNotContainsString("table:'#example1'", $script);
+        $this->assertStringContainsString('attachDataTableHeadingFilters($extraDirectory', $header);
         $this->assertStringContainsString("off('click.DT keypress.DT')", $script);
         $this->assertStringContainsString('fvd_column_filters', $commission);
         $this->assertStringContainsString('fvd_sort_column', $controller);

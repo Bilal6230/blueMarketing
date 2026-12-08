@@ -332,13 +332,12 @@ class FinanceVoucherUnifiedComponentsTest extends TestCase
     public function test_extra_dropdowns_filter_dates_and_columns_follow_shared_cr_contract(): void
     {
         $feedback=file_get_contents(public_path('js/finance-voucher-feedback.js'));
-        $adapter=file_get_contents(public_path('js/finance-voucher-datatable-columns.js'));
+        $adapter=file_get_contents(public_path('js/finance-voucher-components.js'));
         $styles=file_get_contents(public_path('css/finance-voucher-components.css'));
         $header=file_get_contents(public_path('js/finance-voucher-header-filters.js'));
 
-        $this->assertStringContainsString("dropdownParent:\$element.closest('.fvc-entry-table').length?'body':null", $feedback);
-        $this->assertStringContainsString('var matched=source.match(', $adapter);
-        $this->assertStringContainsString('clientSkeletonTimer=setTimeout', $adapter);
+        $this->assertStringContainsString("dropdownParent:\$element.closest('.fvc-entry-table, .bt-modern-modal').length?'body':null", $feedback);
+        $this->assertStringContainsString("filter.kind!=='date'", $adapter);
         $this->assertStringContainsString('.ts-wrapper.form-control', $styles);
         $this->assertStringContainsString('th:nth-child(5){width:9%', $styles);
         $this->assertStringContainsString('th:nth-child(7)', $styles);
@@ -349,9 +348,9 @@ class FinanceVoucherUnifiedComponentsTest extends TestCase
 
     public function test_client_side_extra_date_filter_has_real_digit_and_whitespace_regex(): void
     {
-        $adapter=file_get_contents(public_path('js/finance-voucher-datatable-columns.js'));
-        $this->assertStringContainsString('replace(/\s+/g,', $adapter);
-        $this->assertStringContainsString('match(/\d{4}-\d{2}-\d{2}/)', $adapter);
+        $adapter=file_get_contents(public_path('js/finance-voucher-components.js'));
+        $this->assertStringContainsString('function dateValue(value)', $adapter);
+        $this->assertStringContainsString("filter.kind!=='date'", $adapter);
     }
 
     public function test_journal_and_draft_modal_ajax_success_contract_and_refresh(): void

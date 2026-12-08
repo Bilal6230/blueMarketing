@@ -146,9 +146,6 @@ $(function(){
  var configurations=[
   {id:'CV',table:'#journalTable',server:true,fields:{
    0:'id',1:'voucher_number',2:'reference',3:'date',4:'description',5:'total_debit'}},
-  {id:'Extra',table:'#example1',server:false,fields:{
-   1:'date',2:'customer',3:'plot',4:'reference',5:'description',
-   6:'amount',7:'received',8:'pending',9:'outstanding',11:'type',12:'approve'}},
   {id:'Draft',table:'#bmDraftTable',server:false,fields:{
    1:'date',2:'project',3:'head',4:'subhead',5:'detail',6:'amount',7:'type'}}
  ];

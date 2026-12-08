@@ -41,6 +41,7 @@ class FinanceVoucherCrVisualParityTest extends TestCase
     {
         $heading=file_get_contents(public_path('js/finance-voucher-heading-columns.js'));
         $dataTable=file_get_contents(public_path('js/finance-voucher-datatable-columns.js'));
+        $header=file_get_contents(public_path('js/finance-voucher-header-filters.js'));
         $cheque=file_get_contents(app_path('Http/Controllers/Finance/ChequeIntakeController.php'));
         $online=file_get_contents(app_path('Http/Controllers/Finance/OnlineIntakeController.php'));
         $commission=file_get_contents(app_path('Http/Controllers/CommissionVoucherController.php'));
@@ -55,7 +56,8 @@ class FinanceVoucherCrVisualParityTest extends TestCase
         }
         $this->assertStringContainsString("settings.nTable!==\$table[0]", $dataTable);
         $this->assertStringContainsString("table:'#bmDraftTable'", $dataTable);
-        $this->assertStringContainsString("table:'#example1'", $dataTable);
+        $this->assertStringNotContainsString("table:'#example1'", $dataTable);
+        $this->assertStringContainsString('attachDataTableHeadingFilters($extraDirectory', $header);
         $this->assertStringContainsString("where('project_id',\$project)", $online);
         $this->assertStringContainsString('where(\'project_id\', $selectedProjectId)', $commission);
     }
