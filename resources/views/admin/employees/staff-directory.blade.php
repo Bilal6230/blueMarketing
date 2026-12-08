@@ -21,8 +21,13 @@
 .staff-directory-card .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
 .staff-directory-card .dv-page-btn.active{background:#2563eb;color:white}
 #staffFormModal .form-control.is-invalid{border-color:#dc3545!important}
+body:has(.bm-staff-content){overflow:hidden!important}
+body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{min-height:0!important;height:auto!important;overflow:hidden!important}
+.bm-staff-content .staff-directory-card{height:var(--staff-card-height,calc(100dvh - 240px));min-height:0}
+.bm-staff-content .staff-directory-toolbar,.bm-staff-content .bm-account-footer{flex-shrink:0}
+.bm-staff-content .staff-directory-table{flex:1 1 0;min-height:0;overflow:auto}
 </style>
-<div class="content-wrapper">
+<div class="content-wrapper bm-staff-content">
  <section class="content-header"><div class="container-fluid d-flex flex-wrap justify-content-between align-items-center">
   <div><h1>Staff &amp; Employees</h1><div class="text-muted">Single employee master · personal information, salary, duty schedule and attendance mapping · ERP login optional</div></div>
   <div><a class="btn btn-outline-primary btn-sm" href="{{ route('employee-definitions.index') }}">Departments &amp; Roles</a>
@@ -211,6 +216,8 @@ $(function(){
 
  });
  render();
+ function fitStaff(){var card=$(".staff-directory-card")[0],footer=$(".main-footer").outerHeight()||38;card.style.setProperty("--staff-card-height",Math.max(180,window.innerHeight-card.getBoundingClientRect().top-footer-12)+"px");}
+ fitStaff();requestAnimationFrame(fitStaff);$(window).on("resize.staffDirectory",fitStaff);
 });
 </script>
 @endpush
