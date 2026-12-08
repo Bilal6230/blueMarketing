@@ -158,3 +158,18 @@ body.bm-task-viewport .bm-task-page .bm-task-foot{
    flex:1 1 100%!important;max-width:none!important
  }
 }
+
+/* Shared directory parity: compact, vertically centred header and footer. */
+.bm-task-content .bm-task-table th{height:42px;padding:8px 10px;vertical-align:middle;font-size:13px;border-right:1.5px solid #bbcbda}
+.bm-task-content .bm-task-table td{font-size:14px;border-right:1.5px solid #c0cbd8;border-bottom:1.5px solid #c0cbd8}
+.bm-task-content .bm-task-table th .bm-task-th-inline{display:inline;vertical-align:middle}
+.bm-task-content .bm-task-table th .bm-account-col{float:none;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:23px;height:23px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:#405a78}
+.bm-task-content .bm-task-table th:has(.bm-account-col){padding-right:36px}
+.bm-task-content .bm-account-footer,.bm-task-content .bm-account-footer-left,.bm-task-content .bm-account-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bm-task-content .bm-account-footer{justify-content:space-between;padding:8px;flex-shrink:0;border-top:1px solid #b8c9da}
+.bm-task-content .bm-account-footer select{width:64px;height:28px;border:1px solid #b8c9da;border-radius:4px}
+.bm-task-content .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
+.bm-task-content .dv-page-btn.active{background:#2563eb;color:white}
+.bm-task-content .dv-page-btn:disabled{opacity:.45}
+.bm-task-content td[data-task-col=actions]{text-align:center;width:100px}
+.bm-task-editor .form-control.is-invalid{border-color:#dc3545!important}
