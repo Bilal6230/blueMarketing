@@ -61,6 +61,10 @@ final class OnlineIntakeController extends Controller
             'account_mapping_id'=>['nullable','integer',Rule::exists('project_head_subheads','id')->where('project_id',$project)],
             'search'=>['nullable','string','max:150'],
             'column_transaction_date'=>['nullable','date_format:Y-m-d'],
+            'column_choices' => ['nullable', 'array:type,status,voucher_status'],
+            'column_choices.type' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:receipt|payment)(?:,(?:receipt|payment))*)$/D'],
+            'column_choices.status' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:pending|confirmed)(?:,(?:pending|confirmed))*)$/D'],
+            'column_choices.voucher_status' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:pending|partial|completed|not_ready)(?:,(?:pending|partial|completed|not_ready))*)$/D'],
             'column_date_from'=>['nullable','date_format:Y-m-d'],
             'column_date_to'=>['nullable','date_format:Y-m-d'],
             'column_reference'=>['nullable','string','max:120'],
@@ -135,6 +139,33 @@ final class OnlineIntakeController extends Controller
                 $query, $project, 'online', $input['column_voucher_status'],
                 'status', 'amount', 'id'
             );
+        }
+        // Shared heading checkbox filters apply to the entire authorized result before KPIs and pagination.
+        foreach (['type' => 'type', 'status' => 'status'] as $field => $column) {
+            $selection = $input['column_choices'][$field] ?? null;
+            if ($selection === 'none') {
+                $query->whereRaw('1 = 0');
+            } elseif ($selection) {
+                $query->whereIn($column, explode(',', $selection));
+            }
+        }
+        $selection = $input['column_choices']['voucher_status'] ?? null;
+        if ($selection === 'none') {
+            $query->whereRaw('1 = 0');
+        } elseif ($selection) {
+            $completion = app(\App\Services\Finance\BankSourceVoucherCompletion::class);
+            $base = clone $query;
+            $query->where(function ($group) use ($selection, $completion, $base, $project) {
+                foreach (array_unique(explode(',', $selection)) as $status) {
+                    $matching = clone $base;
+                    if ($status === 'not_ready') {
+                        $matching->where('status', '<>', 'confirmed');
+                    } else {
+                        $completion->filterByStatus($matching, $project, 'online', $status, 'status', 'amount', 'id');
+                    }
+                    $group->orWhereIn('id', $matching->select('id'));
+                }
+            });
         }
         // Phase 09.2: aggregate the complete filtered selected-project result before pagination.
         // This is a read-only source summary; it must never imply accounting was posted.
