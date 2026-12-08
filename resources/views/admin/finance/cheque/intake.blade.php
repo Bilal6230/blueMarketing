@@ -143,7 +143,7 @@
             <div class="table-responsive">
                 <table class="table bm-table table-sm table-bordered table-hover" id="cheque-register-table">
                     <thead>
-                        <tr><th>#</th><th>Received Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th>Slip</th><th>Actions</th></tr>
+                        <tr><th>#</th><th>Received Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th data-export="exclude">Slip</th><th>Actions</th></tr>
                         <tr class="cheque-column-filters">
                             <th></th>
                             <th><input type="date" class="form-control form-control-sm" data-column="received_date" aria-label="Filter received date"></th>
@@ -974,6 +974,20 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
         });
     });
     @endif
+    $.blueModernDirectoryTools.mount({card:'.cheque-table-panel',table:'#cheque-register-table',title:'Cheque Intake',strictReport:true,
+        getRows:async function(){
+            var base=filters(1),all=[],page=1,total=0;
+            base.per_page=100;
+            do{
+                var response=await $.ajax({url:@json(route('finance.cheques.data')),method:'GET',data:$.extend({},base,{page:page}),dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+                total=Number(response.total||0);
+                if(total>5000)throw new Error('This export is limited to 5,000 filtered cheques. Narrow the filters before exporting.');
+                $.each(response.data||[],function(index,row){all.push([String((page-1)*100+index+1),row.received_date||'',row.cheque_number||'',String(row.direction||'in').toUpperCase(),row.bank_name||'',row.cheque_title||row.received_from||'',row.purpose||'',Number(row.amount||0).toFixed(2),String(row.status||'').replace(/_/g,' '),row.voucher_status==='not_ready'?'':String(row.voucher_status||'').replace(/_/g,' ')]);});
+                page++;
+            }while((page-1)*100<total);
+            return all;
+        }
+    });
     load(1);
 });
 </script>

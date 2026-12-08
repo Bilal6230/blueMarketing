@@ -11,7 +11,7 @@ function mount(options){
   var id=$table.attr('id')||('bmExportTable'+(++counter));
   $table.attr('id',id);
   var titles=$table.find('thead th').map(function(){return $.trim($(this).find('span').first().text()||$(this).clone().children('button').remove().end().text());}).get();
-  var actions=titles.map(function(t,i){return (/^(actions?|options?)$/i.test(t)||$table.find('thead th').eq(i).find('input[type=checkbox]').length>0)?i:-1;}).filter(function(i){return i>=0;});
+  var actions=titles.map(function(t,i){var $th=$table.find('thead th').eq(i);return (/^(actions?|options?)$/i.test(t)||$th.attr('data-export')==='exclude'||$th.find('input[type=checkbox]').length>0)?i:-1;}).filter(function(i){return i>=0;});
   var enabled=titles.map(function(){return true;});
   var $toolbar=$('<div>',{'class':'bm-modern-export-toolbar','aria-label':'Table exports and column controls'});
   var formats=[['copy','Copy'],['csv','CSV'],['excel','Excel'],['pdf','PDF'],['print','Print']];

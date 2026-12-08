@@ -127,9 +127,9 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
     <div><label for="online-quick-search" class="mb-0">Search:</label><input id="online-quick-search" class="form-control form-control-sm ml-1 d-inline-block" style="width:185px" placeholder="Search transactions"></div>
    </div>
    <div class="table-responsive">
-    <table class="table bm-table table-bordered table-hover table-sm">
+    <table id="online-register-table" class="table bm-table table-bordered table-hover table-sm">
      <thead>
-      <tr><th>#</th><th>Date</th><th>Transaction Ref</th><th>Type</th><th>Sending Bank</th><th>Receiving Bank</th><th>Sender / Receiver</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th>Proof</th><th>Actions</th></tr>
+      <tr><th>#</th><th>Date</th><th>Transaction Ref</th><th>Type</th><th>Sending Bank</th><th>Receiving Bank</th><th>Sender / Receiver</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th data-export="exclude">Proof</th><th>Actions</th></tr>
       <tr class="online-column-filters">
        <th></th>
        <th><input type="date" class="form-control form-control-sm" data-column="transaction_date" aria-label="Filter by transaction date"></th>
@@ -736,6 +736,19 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
   });
  });
  @endcan
+ $.blueModernDirectoryTools.mount({card:'.online-table',table:'#online-register-table',title:'Online Intake',strictReport:true,
+  getRows:async function(){
+   var base=filters(1),all=[],page=1,total=0;base.per_page=100;
+   do{
+    var response=await $.ajax({url:@json(route('finance.online.data')),method:'GET',data:$.extend({},base,{page:page}),dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+    total=Number(response.total||0);
+    if(total>5000)throw new Error('This export is limited to 5,000 filtered online transactions. Narrow the filters before exporting.');
+    $.each(response.data||[],function(index,row){all.push([String((page-1)*100+index+1),row.transaction_date||'',row.reference||'',row.type==='receipt'?'Receipt (IN)':'Payment (OUT)',row.sending_bank||'',row.receiving_bank||'',row.sender_name||row.receiver_name||'',row.purpose||'',Number(row.amount||0).toFixed(2),row.status||'',row.voucher_status==='not_ready'?'':String(row.voucher_status||'').replace(/_/g,' ')]);});
+    page++;
+   }while((page-1)*100<total);
+   return all;
+  }
+ });
  load(1);
 });
 </script>
