@@ -47,7 +47,7 @@ class ReportController extends Controller
         }
 
 
-        $x['title'] = 'Lead SetUp';
+        $x['title'] = 'CRM Leads Report';
         $x['data'] = lead_repo::getLeadsList($userID, $filter, $status);
         $x['role'] = Role::get();
         $x['users'] = User::where('status_id', 1)->get(); //User::get();
