@@ -32,6 +32,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
+ @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,85,75,65,65,65,75,75,75,65,75,85,45]])
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
