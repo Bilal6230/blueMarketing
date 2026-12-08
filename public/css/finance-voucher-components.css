@@ -501,6 +501,16 @@
  flex:1 1 0!important;min-height:0!important;overflow:auto!important;
 }
 
+/* Extra Charge has a multi-section shell; constrain only its directory path so
+   the DataTables body scrolls while heading and shared pager stay visible. */
+.bm-modern-extra.fvd-fit-viewport>.content{flex:1 1 0!important;min-height:0!important;overflow:hidden!important}
+.bm-modern-extra.fvd-fit-viewport>.content>.container-fluid{height:100%!important;min-height:0!important;display:flex!important;flex-direction:column!important;padding:0!important}
+.bm-modern-extra.fvd-fit-viewport>.content>.container-fluid>.row{flex:1 1 0!important;min-height:0!important;margin:0!important}
+.bm-modern-extra.fvd-fit-viewport>.content>.container-fluid>.row>.col-12{display:flex!important;flex-direction:column!important;min-height:0!important}
+.bm-modern-extra.fvd-fit-viewport .bm-card-frame-reset{flex:1 1 0!important;min-height:0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+.bm-modern-extra.fvd-fit-viewport .bm-card-frame-reset>.card-body{flex:1 1 0!important;min-height:0!important;display:flex!important;overflow:hidden!important}
+.bm-modern-extra.fvd-fit-viewport .bm-voucher-table-card{flex:1 1 0!important;min-height:0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+.bm-modern-extra.fvd-fit-viewport .bm-voucher-table-card>.table-responsive{flex:1 1 0!important;min-height:0!important;overflow:auto!important}
 /* CR parity: the same table-card top rule, header dimensions and row gutters
    apply to finance directories; per-voucher accents alone vary. */
 :is(.cv-directory,.bm-modern-extra) .bm-voucher-table-card{

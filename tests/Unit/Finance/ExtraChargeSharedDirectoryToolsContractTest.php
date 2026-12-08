@@ -14,9 +14,13 @@ final class ExtraChargeSharedDirectoryToolsContractTest extends TestCase
         self::assertStringContainsString('data-filter="choices">Customer', $view);
         self::assertStringContainsString('data-filter="date" style="width: 60px">Date', $view);
         self::assertStringContainsString('data-filter="choices">Type', $view);
+        self::assertStringContainsString('fvd-fit-viewport', $view);
         self::assertStringContainsString('attachDataTableHeadingFilters($extraDirectory', $adapter);
         self::assertStringContainsString("title:'Extra Charge Register'", $adapter);
         self::assertStringContainsString("rows({search:'applied',order:'applied',page:'all'})", $adapter);
         self::assertStringContainsString(".find('.dataTables_filter,.dt-buttons').remove()", $adapter);
+        $css = file_get_contents($root.'/public/css/finance-voucher-components.css');
+        self::assertStringContainsString('.bm-modern-extra.fvd-fit-viewport>.content', $css);
+        self::assertStringContainsString('.bm-modern-extra.fvd-fit-viewport .bm-voucher-table-card>.table-responsive', $css);
     }
 }
