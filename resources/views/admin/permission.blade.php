@@ -152,7 +152,8 @@
                 let name = $(this).attr("data-name");
                 $("#did").val(id);
                 $("#delete-data").text(name);
-                $('#modal-delete form').trigger('submit');
+                // Run only the shared AJAX handler; never fall through to a native unconfirmed submit.
+                $('#modal-delete form').triggerHandler('submit');
             });
         });
     </script>
