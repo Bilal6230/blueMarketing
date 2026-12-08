@@ -807,6 +807,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('booking/drafts/{id}/advance', 'draftAdvance')->middleware(['permission:read booking'])->name('booking.drafts.advance');
         Route::put('booking/drafts/{id}', 'updateDraft')->middleware(['permission:update booking'])->name('booking.drafts.update');
         Route::post('booking/plot/transfer', 'update')->middleware(['permission:update booking'])->name('bookings.transfer');
+        Route::get('booking/plot/transfer/customer-options', 'fileTransferCustomerOptions')->middleware(['permission:read booking','permission:update booking'])->name('booking.transfer.customer-options');
         Route::post('charge-type-store', 'chargeTypeStore')->middleware(['permission:create booking'])->name('charge-type.store');
 
         Route::get('booking/price/update/{id}', 'legacyPriceRedirect')->middleware(['permission:update booking price'])->name('booking.price.update');
