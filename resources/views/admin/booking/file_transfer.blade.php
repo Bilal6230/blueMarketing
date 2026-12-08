@@ -20,7 +20,7 @@
         </div><!-- /.content-header -->
 
         <!-- Main content -->
-        <form id="booking-transfer-form" method="POST" novalidate action="{{ route('bookings.transfer') }}">
+        <form id="booking-transfer-form" method="POST" novalidate data-ajax="off" action="{{ route('bookings.transfer') }}">
             <section class="content">
                 <div class="container-fluid">
                     <div class="row">
@@ -108,7 +108,7 @@
                                                 {{-- <label for="customer">Customer</label> --}}
                                                 <input type="hidden" name="old_customer_id"
                                                     value="{{ $booking->customer_id }}">
-                                                <select class="form-control select2" name="customer_id" id="customer_id" required>
+                                                <select class="form-control" name="customer_id" id="customer_id" required>
                                                     <option value="">Select Customer</option>
                                                     @foreach ($customers as $v)
                                                         <option value="{{ $v->id }}" {{ $booking->customer_id == $v->id ? 'selected' : '' }}>
@@ -207,7 +207,7 @@
                                             </div>
                                         </div>
                                     </div><!-- /.row -->
-                                    <button type="submit" class="btn btn-primary">Submit</button>
+                                    <button type="submit" id="booking-transfer-submit" class="btn btn-primary">Submit</button>
                                 </div><!-- /.card-body -->
                             </div><!-- /.card -->
                         </div><!-- /.col -->
@@ -347,30 +347,54 @@
 
 @section('js')
 <script>
-$(function(){ $('#booking-transfer-form').on('submit.blueTransfer',function(event){event.preventDefault();var $form=$(this);if($form.data('confirming')||!$.blueUiFeedback.validate($form))return;$form.data('confirming',true);$.blueUiFeedback.confirm({title:'Confirm file transfer?',confirmText:'Yes, Transfer'}).then(function(ok){if(ok)HTMLFormElement.prototype.submit.call($form[0]);}).finally(function(){$form.removeData('confirming');});}); });
+$(function(){
+    const $form=$('#booking-transfer-form'),$button=$('#booking-transfer-submit'),$customer=$('#customer_id');
+    const embedded=new URLSearchParams(location.search).get('booking_modal')==='1'&&window.parent!==window;
+    let busy=false,customerRequest=null;
+    const customerUrl=@json(route('booking.transfer.customer-options'));
+    if(window.TomSelect){
+        new TomSelect($customer[0],{
+            valueField:'id',labelField:'text',searchField:['text'],maxOptions:30,loadThrottle:300,
+            preload:'focus',shouldLoad:()=>true,
+            load:function(query,callback){
+                if(customerRequest)customerRequest.abort();
+                const request=$.ajax({url:customerUrl,data:{q:query},dataType:'json'});
+                customerRequest=request;
+                request.done(function(result){callback(result.items||[]);})
+                    .fail(function(xhr,status){callback();if(status!=='abort')$.blueUiFeedback.notify('error','Customer search failed. Please retry.');})
+                    .always(function(){if(customerRequest===request)customerRequest=null;});
+            }
+        });
+    }else{
+        $customer.select2({width:'100%',ajax:{url:customerUrl,dataType:'json',delay:300,
+            data:params=>({q:params.term||''}),processResults:result=>({results:result.items||[]})}});
+    }
+    function setBusy(value){
+        busy=value;$button.prop('disabled',value).text(value?'Processing...':'Submit');
+        if(embedded)window.parent.postMessage({type:'bm-booking-editor-saving',saving:value},location.origin);
+    }
+    function submitTransfer(event){
+        event.preventDefault();event.stopImmediatePropagation();
+        if(busy)return;
+        if(!$.blueUiFeedback.validate($form))return;
+        setBusy(true);
+        $.blueUiFeedback.confirm({title:'Confirm file transfer?',text:'Save the entered transfer details for this booking?',confirmText:'Yes, Transfer'}).then(function(ok){
+            if(!ok){setBusy(false);return;}
+            $.ajax({url:$form.attr('action'),type:'POST',data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
+                .done(function(result){
+                    if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'File transfer could not be completed.');return;}
+                    if(embedded)window.parent.postMessage({type:'bm-booking-saved',message:result.message||'File transfer completed successfully.'},location.origin);
+                    else $.blueUiFeedback.notify('success',result.message||'File transfer completed successfully.').then(function(){window.location.href=@json(url('admin/booking/plot'));});
+                }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'File transfer could not be confirmed. Check booking history before retrying.');})
+                .always(function(){setBusy(false);});
+        },function(){setBusy(false);});
+    }
+    $form.on('submit.blueTransfer',submitTransfer);
+    $button.on('click.blueTransfer',submitTransfer);
+});
 </script>
     <script>
         $(document).ready(function () {
-            // Function to fetch customers based on selected project
-            function fetchCustomers(projectId) {
-                $.ajax({
-                    url: '/admin/get-customers', // URL to your route
-                    type: 'POST', // Use POST method for sending data
-                    data: {
-                        _token: '{{ csrf_token() }}', // Add CSRF token
-                        project_id: projectId // Pass project ID to server
-                    },
-                    success: function (data) {
-                        // Populate customer dropdown with retrieved data
-                        $('#customer_id').empty();
-                        $('#customer_id').append('<option value="">Select customer</option>');
-                        $.each(data, function (key, customer) {
-                            $('#customer_id').append('<option value="' + customer.id + '">' + customer.first_name + ' ' + customer.last_name + ' ' + customer.relate + ' ' + customer.father_name + ' - ' + customer.phone_number + '</option>');
-                        });
-                    }
-                });
-            }
-
             function fetch_plot_list(plot_type) {
                 $.ajax({
                     url: '/admin/get-plots', // URL to your route
@@ -403,23 +427,6 @@ $(function(){ $('#booking-transfer-form').on('submit.blueTransfer',function(even
                     $('#plot_id').append('<option value="">Select Plot</option>');
                 }
             });
-
-            // Event listener for project dropdown change
-            $('#project_id').change(function () {
-                // Get selected project ID
-                var projectId = $(this).val();
-
-                // If a project is selected, fetch customers
-                if (projectId) {
-                    fetchCustomers(projectId);
-                } else {
-                    // If no project is selected, empty the customer dropdown
-                    $('#customer_id').empty();
-                    $('#customer_id').append('<option value="">Select customer</option>');
-                }
-            });
-
-
 
             $('#plot_id').change(function (e) {
                 e.preventDefault();
@@ -580,6 +587,6 @@ $(function () {
 
 @if(request()->boolean('booking_modal'))
     @push('script')
-        <script src="{{ asset('js/booking-modal-bridge.js') }}?v=2"></script>
+        <script src="{{ asset('js/booking-modal-bridge.js') }}?v=3"></script>
     @endpush
 @endif
