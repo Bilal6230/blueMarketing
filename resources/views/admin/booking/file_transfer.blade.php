@@ -108,7 +108,7 @@
                                                 {{-- <label for="customer">Customer</label> --}}
                                                 <input type="hidden" name="old_customer_id"
                                                     value="{{ $booking->customer_id }}">
-                                                <select class="form-control" name="customer_id" id="customer_id" required>
+                                                <select name="customer_id" id="customer_id" required>
                                                     <option value="">Select Customer</option>
                                                     @foreach ($customers as $v)
                                                         <option value="{{ $v->id }}" {{ $booking->customer_id == $v->id ? 'selected' : '' }}>
@@ -355,6 +355,8 @@ $(function(){
     if($customer.hasClass('select2-hidden-accessible'))$customer.select2('destroy');
     if($customer[0].tomselect)$customer[0].tomselect.destroy();
     if(window.TomSelect){
+        // Match the New Booking customer control: TomSelect supplies its own bordered control.
+        $customer.removeClass('form-control');
         new TomSelect($customer[0],{
             valueField:'id',labelField:'text',searchField:['text'],maxOptions:30,loadThrottle:300,
             preload:'focus',shouldLoad:()=>true,
@@ -368,7 +370,7 @@ $(function(){
             }
         });
     }else{
-        $customer.select2({width:'100%',ajax:{url:customerUrl,dataType:'json',delay:300,
+        $customer.addClass('form-control').select2({width:'100%',ajax:{url:customerUrl,dataType:'json',delay:300,
             data:params=>({q:params.term||''}),processResults:result=>({results:result.items||[]})}});
     }
     function setBusy(value){
