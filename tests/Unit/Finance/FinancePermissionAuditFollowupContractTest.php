@@ -32,7 +32,8 @@ final class FinancePermissionAuditFollowupContractTest extends TestCase
         $root = dirname(__DIR__, 3);
         $controller = file_get_contents($root.'/app/Http/Controllers/Finance/PaymentClearanceController.php');
         $routes = file_get_contents($root.'/routes/web.php');
-        self::assertSame(2, substr_count($controller, "->whereIn('transaction_type', \$this->readableSources())"));
+        self::assertSame(1, substr_count($controller, "->whereIn('transaction_type', \$this->readableSources())"));
+        self::assertStringContainsString('$this->readableSources();', $controller);
         self::assertStringContainsString("finance cr view", $controller);
         self::assertStringContainsString("finance ppr view", $controller);
         self::assertStringContainsString("abort_if(\$types === [], 403)", $controller);
@@ -40,6 +41,23 @@ final class FinancePermissionAuditFollowupContractTest extends TestCase
             $line = collect(explode("\n", $routes))->first(fn ($line) => str_contains($line, "name('".$name."')"));
             self::assertStringNotContainsString('permission:read voucher', $line);
         }
+    }
+
+    public function test_payment_clearance_uses_shared_heading_directory_and_cell_skeleton(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $view = file_get_contents($root.'/resources/views/admin/finance/payment_clearance/index.blade.php');
+        $adapter = file_get_contents($root.'/public/js/payment-clearance-directory.js');
+
+        self::assertStringContainsString('bm-account-table', $view);
+        self::assertStringContainsString("['Source','choices']", $view);
+        self::assertStringContainsString('table-skeleton-rows', $view);
+        self::assertStringNotContainsString('DataTable(', $view);
+        self::assertStringNotContainsString('Apply Filters', $view);
+        self::assertStringContainsString('financeVoucherComponents.createFilter', $adapter);
+        self::assertStringContainsString('blueTableSkeleton.begin', $adapter);
+        self::assertStringContainsString('blueModernDirectoryTools.mount', $adapter);
+        self::assertStringContainsString('blueVoucherPagination.render', $adapter);
     }
 
     public function test_global_approvals_keep_privileged_actor_gate_and_new_directory_approve_grant(): void

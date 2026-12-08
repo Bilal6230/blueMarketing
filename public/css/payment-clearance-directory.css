@@ -1,0 +1,6 @@
+.bm-payment-clearance .bm-payment-clearance-shell{display:flex;flex-direction:column;min-height:calc(100dvh - 165px);padding-bottom:10px}
+.bm-payment-clearance .bm-clearance-summary{flex:0 0 auto}
+.bm-payment-clearance .bm-account-card{flex:1 1 0%;min-height:300px}
+.bm-payment-clearance .bm-payment-clearance-tools{display:flex;justify-content:flex-end;gap:8px;padding:8px 12px;border-bottom:1px solid var(--bm-border,#c5d2e2)}
+.bm-payment-clearance .bm-account-table thead th{white-space:nowrap}
+@media(max-width:767px){.bm-payment-clearance .bm-payment-clearance-shell{min-height:0}.bm-payment-clearance .bm-account-card{min-height:420px}}

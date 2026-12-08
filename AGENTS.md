@@ -318,6 +318,14 @@ Work efficiently, protect existing BlueMarketing functionality, complete the req
 
 - Before requesting page acceptance, inspect ALL applicable UI rules, including actual column labels and semantic filter types, not only the feature just changed. Record remaining exceptions and blockers per page; do not classify a partial implementation as accepted or ask the owner to retest already accepted unrelated pages. Specialized multi-card screens require an appropriate shared adapter rather than blindly applying a single-table layout.
 
+## Permanent UI centralization rules (owner request 2026-12-08)
+- One shared component is the source of truth for common UI behavior and styling. Do not add a competing page-level filter, skeleton, pagination, export, SweetAlert2, validation, action-menu, table, card, or modal implementation when an established shared component can be extended.
+- Keep common colors, typography, spacing, borders, dimensions, and radii in shared CSS variables/design tokens. Page CSS may define layout or genuine workflow-specific presentation only; avoid duplicating shared visual rules with local overrides.
+- Page adapters may configure columns, row data, permissions, actions, and real workflow differences. They must call the shared component APIs for common behavior and preserve the existing jQuery-only DOM/AJAX rule.
+- Remove an existing page-specific implementation only after tracing and preserving every functional dependency, server-side rule, permission, and report-specific calculation it serves.
+- A shared component change requires regression checks across more than one independent consuming page. Record which consumers were checked and leave browser acceptance pending when it was not run.
+- New eligible pages must connect to the established shared UI architecture by default. Visual similarity without shared component integration does not count as centralization.
+
 - After a successful owner test output, record scoped acceptance and immediately continue the next unaccepted implementation batch in the same turn where feasible; do not require redundant authorization. Do not claim unverified completion.
 
 ### Mandatory table skeleton design
