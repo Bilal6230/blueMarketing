@@ -237,14 +237,14 @@ $(function(){
    var $submit=$form.find('[type=submit]').first();
    if($form.data('blue-submit-busy')||$submit.prop('disabled'))return;
    if(!$.blueUiFeedback.validate($form))return;
-   var oldLabel=$submit.html(),deleting=$form.closest('.modal').attr('id')==='modal-delete';
+   var oldLabel=$submit.html(),modalId=$form.closest('.modal').attr('id'),deleting=modalId==='modal-delete',editing=modalId==='modal-edit'||String($form.find('[name=_method]').val()||'').toUpperCase()==='PUT';
    $form.data('blue-submit-busy',true);$submit.prop('disabled',true);
    function finish(){$form.removeData('blue-submit-busy');$submit.prop('disabled',false).html(oldLabel);}
-   $.blueUiFeedback.confirm({title:deleting?(kind==='hold-plot'?'Confirm release':'Confirm delete'):'Confirm save',
-     text:deleting?(kind==='hold-plot'?'Release this held plot?':'Delete this record?'):'Save these changes?',
-     confirmText:deleting?(kind==='hold-plot'?'Release':'Delete'):'Save'}).then(function(confirmed){
+   $.blueUiFeedback.confirm({title:deleting?(kind==='hold-plot'?'Confirm release':'Confirm delete'):(editing?'Confirm update':'Confirm save'),
+     text:deleting?(kind==='hold-plot'?'Release this held plot?':(kind==='permission'?'Delete permission '+$.trim($('#delete-data').text())+'?':'Delete this record?')):(editing?'Update this record?':'Save these changes?'),
+     confirmText:deleting?(kind==='hold-plot'?'Yes, Release':'Yes, Delete'):(editing?'Yes, Update':'Yes, Save')}).then(function(confirmed){
      if(!confirmed){finish();return;}
-     $submit.text('Saving...');
+     $submit.text(deleting?'Processing...':(editing?'Updating...':'Saving...'));
      var config={url:$form.attr('action'),type:'POST',data:multipart?new FormData($form[0]):$form.serialize(),
        dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}};
      if(multipart){config.processData=false;config.contentType=false;}
@@ -302,11 +302,15 @@ $(function(){
        var $button=$(this);
        if($button.data('bm-busy'))return;
        $button.data('bm-busy',true).addClass('disabled').attr('aria-disabled','true');
-       $.ajax({url:$button.attr('href'),type:'GET',dataType:'json',
-         headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
-       .done(function(response){notify(response.message||'Permissions refreshed.',false);reloadRows();})
-       .fail(function(xhr){notify((xhr.responseJSON||{}).message||'Unable to reload permissions.',true);})
-       .always(function(){$button.data('bm-busy',false).removeClass('disabled').removeAttr('aria-disabled');});
+       function finishReload(){$button.data('bm-busy',false).removeClass('disabled').removeAttr('aria-disabled');}
+       $.blueUiFeedback.confirm({title:'Refresh permissions?',text:'Load missing permissions from the configured modules?',confirmText:'Yes, Refresh'}).then(function(confirmed){
+         if(!confirmed){finishReload();return;}
+         $.ajax({url:$button.attr('href'),type:'GET',dataType:'json',
+           headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
+         .done(function(response){notify(response.message||'Permissions refreshed.',false);reloadRows(true);})
+         .fail(function(xhr){$.blueUiFeedback.failure($(),xhr,'Unable to reload permissions.');})
+         .always(finishReload);
+       },finishReload);
      });
    }
  }
