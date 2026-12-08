@@ -41,7 +41,7 @@
                                 <div class="card-header">
                                     <div>
                                         <form action="{{ route('booking.customer.deposit') }}" method="POST"
-                                            enctype="multipart/form-data" id="voucherForm">
+                                            enctype="multipart/form-data" id="voucherForm" novalidate>
                                             @csrf
  @include('admin.finance.voucher.typed_posting_fields')
 
@@ -70,7 +70,7 @@
 
                                                                     <input type="text"
                                                                         class="form-control @error('reference') is-invalid @enderror"
-                                                                        name="reference" value="{{ old('reference') }}"
+                                                                        name="reference" required maxlength="128" value="{{ old('reference') }}"
                                                                         autocomplete="off">
                                                                     @error('reference')
                                                                         <div class="invalid-feedback">{{ $message }}</div>
@@ -107,7 +107,7 @@
                                                                 <label class="fbox">Charge Type</label>
                                                                 <div class="input-group">
                                                                     <select class="form-control fvc-tom-select" name="charge_type_id"
-                                                                        id="charge_type">
+                                                                        id="charge_type" required>
                                                                         <option value="">Select an option</option>
                                                                         @foreach ($chargeTypes as $v)
                                                                             <option value="{{ $v->id }}">
@@ -126,7 +126,7 @@
                                                                 <label class="fbox">Customer</label>
                                                                 <div class="input-group">
                                                                     <select class="form-control fvc-tom-select" name="customer_id"
-                                                                        id="customer_id">
+                                                                        id="customer_id" required>
                                                                         <option value="">Select Customer</option>
                                                                         @foreach ($customers as $v)
                                                                             <option value="{{ $v->id }}">
@@ -151,7 +151,7 @@
                                                                 <label class="fbox">Plot No.</label>
                                                                 <div class="input-group">
                                                                     <select class="form-control fvc-tom-select" name="plot_id"
-                                                                        id="plot_id">
+                                                                        id="plot_id" required>
                                                                         <option value="">Select Plot</option>
                                                                     </select>
                                                                     @error('plot_id')
@@ -167,7 +167,7 @@
                                                                     <input id="numberInput" oninput="formatAmount(this)"
                                                                         type="text"
                                                                         class="form-control @error('amount') is-invalid @enderror"
-                                                                        placeholder="Amount" name="amount"
+                                                                        placeholder="Amount" name="amount" required
                                                                         value="{{ old('amount') }}">
                                                                     @error('amount')
                                                                         <div class="invalid-feedback">{{ $message }}</div>
@@ -263,7 +263,7 @@
                                                         <div class="col-sm-6">
                                                             <div class="input-group {{ $bg_voucher }}">
                                                                 <div class="input-group">
-                                                                    <textarea class="form-control @error('detail') is-invalid @enderror" placeholder="Detail" name="detail"
+                                                                    <textarea class="form-control @error('detail') is-invalid @enderror" placeholder="Detail" name="detail" required
                                                                         style=" height: 150px;" maxlength="255">{{ old('detail') }}</textarea>
                                                                     @error('detail')
                                                                         <div class="invalid-feedback">{{ $message }}</div>
@@ -743,7 +743,7 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <form action="{{ route('charge-type.store') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('charge-type.store') }}" method="POST" enctype="multipart/form-data" novalidate>
                         @csrf
  @include('admin.finance.voucher.typed_posting_fields')
                         <div class="row">
