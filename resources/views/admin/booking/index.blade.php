@@ -372,7 +372,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
     </div>
     <div class="modal fade" id="finalReceiptModal" tabindex="-1" role="dialog" aria-label="Installment receipt"><div class="modal-dialog modal-xl"><div class="modal-content">
     <div class="modal-header"><h5 class="modal-title">Installment Receipt (PPR)</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-    <form id="finalReceiptForm">@csrf
+    <form id="finalReceiptForm" novalidate>@csrf
     <div class="modal-body">
     <div class="row mb-2"><div class="col-md-4">Sale: <strong data-sale></strong></div><div class="col-md-4">Verified paid: <strong data-paid></strong></div><div class="col-md-4">Outstanding: <strong data-outstanding></strong></div></div>
     <input type="hidden" name="request_key">
@@ -397,7 +397,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
-                <form id="deleteBookingForm" method="POST">
+                <form id="deleteBookingForm" method="POST" novalidate>
                     @csrf
                     @method('DELETE')
                     <div class="modal-body">
@@ -428,7 +428,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     </button>
                 </div>
 
-                <form id="actionBookingForm" method="POST">
+                <form id="actionBookingForm" method="POST" novalidate>
                     @csrf
 
                     <div class="modal-body">
@@ -581,12 +581,15 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             .fail(function(xhr,status){if(status!=='abort'&&sourceRequest===req)$f.find('[data-error]').text(xhr.responseJSON?.message||'Unable to load verified sources.');});
         });
         $f.on('submit',function(e){
-            e.preventDefault();if($button.prop('disabled')||!$f[0].reportValidity()||!window.confirm('Post this installment receipt?'))return;
+            e.preventDefault();if(saving||$button.prop('disabled')||!$.blueUiFeedback.validate($f))return;
             saving=true;preview();
+            $.blueUiFeedback.confirm({title:'Post this installment receipt?',confirmText:'Yes, Post'}).then(function(ok){
+            if(!ok){saving=false;preview();return;}
             $.ajax({url:$f.attr('action'),type:'POST',data:$f.serialize(),dataType:'json',headers:{Accept:'application/json'}})
-            .done(function(result){$modal.modal('hide');$(document).trigger('bm-booking-refresh');Swal.fire({icon:'success',text:result.message});})
+            .done(function(result){$modal.modal('hide');$(document).trigger('bm-booking-refresh');$.blueUiFeedback.notify('success',result.message);})
             .fail(function(xhr){$f.find('[data-error]').text(xhr.status>=500?'Receipt could not be confirmed. Refresh and check history before retrying.':xhr.responseJSON?.message||'Receipt could not be posted.');})
             .always(function(){saving=false;preview();});
+            },function(){saving=false;preview();});
         });
     });
 
@@ -717,7 +720,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 .done(function(html){
                     const fresh=$('<div>').append($.parseHTML(html,document,true));
                     if(!fresh.find('#bmBookingTable').length){
-                        if(window.toastr)toastr.error('Could not refresh bookings. Please refresh manually.');
+                        $.blueUiFeedback.notify('error','Could not refresh bookings. Please refresh manually.');
                         return;
                     }
                     const $newRows=fresh.find('#bmBookingTable tbody tr');
@@ -727,7 +730,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     const $summary=fresh.find('.bm-booking-summary-amount').first();
                     if($summary.length)$('.bm-booking-summary-amount').text($summary.text());
                 }).fail(function(){
-                    if(window.toastr)toastr.error('Could not refresh bookings. Please refresh manually.');
+                    $.blueUiFeedback.notify('error','Could not refresh bookings. Please refresh manually.');
                 }).always(function(){
                     $scroll.attr('aria-busy','false');
                     $('#bmBookingTableSkeleton').prop('hidden',true);
@@ -737,7 +740,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
         window.addEventListener('message',function(event){
             if(event.origin!==window.location.origin || !event.data || event.data.type!=='bm-booking-saved')return;
             $('#bmBookingEditorModal').modal('hide');
-            if(window.toastr)toastr.success(event.data.message||'Booking saved successfully.');
+            $.blueUiFeedback.notify('success',event.data.message||'Booking saved successfully.');
             refreshBookingRows();
         });
         // Match Users directory: one floating + action button per row.
@@ -922,16 +925,21 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             $("#deleteBookingForm").submit(function (e) {
                 e.preventDefault(); // Prevent default form submission
 
+                const $form=$(this),$submit=$form.find(":submit");if($form.data("saving"))return;
                 let enteredPlotName = $("#confirm_plot_number").val().trim(); // Trim spaces
 
                 if (enteredPlotName !== plotName) {
-                    $("#deleteError").show(); // Show error message
+                    $.blueValidationFeedback.showFields([{field:$("#confirm_plot_number"),message:"Enter the exact plot number."}]);
+                    $("#deleteError").hide();
                     return false;
                 }
 
                 let bookingId = $("#booking_id").val();
                 let deleteUrl = "{{ route('booking.destroy', ':id') }}".replace(':id', bookingId);
 
+                $form.data("saving",true);$submit.prop("disabled",true);
+                function finish(){$form.removeData("saving");$submit.prop("disabled",false);}
+                $.blueUiFeedback.confirm({title:"Delete booking?",confirmText:"Yes, Delete"}).then(function(ok){if(!ok){finish();return;}
                 $.ajax({
                     url: deleteUrl,
                     type: "DELETE", // Use DELETE method
@@ -948,9 +956,10 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                             ||(xhr.status===409
                                 ?'This booking has linked financial history and cannot be deleted. Use the audited cancellation workflow.'
                                 :'Booking could not be deleted. Please check permissions and try again.');
-                        Swal.fire({icon:'error',title:'Booking Not Deleted',text:message});
-                    }
+                        $.blueUiFeedback.failure($form,xhr,message);
+                    },complete:finish
                 });
+                },finish);
             });
             $("#actionBookingForm").on("submit", function (e) {
                 e.preventDefault();
@@ -985,7 +994,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 };
 
                 if($form.data('final') && (!$form.data('paymentState') || !payload.expected_version || !String(payload.reason||'').trim()))return;
-                if($form.data('final') && !window.confirm('Cancel this final booking and post its accounting reversal?'))return;
+                if(!$.blueUiFeedback.validate($form))return;
                 // Basic front validation (optional)
                 if (!payload.action_type) {
                     Swal.fire({ icon: "warning", title: "Action required", text: "Please select an action type." });
@@ -995,6 +1004,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 const $submitBtn = $form.find('button[type="submit"]');
                 $form.data("saving",true);
                 $submitBtn.prop("disabled", true).text("Updating...");
+                function finishAction(){$form.removeData("saving");$submitBtn.prop("disabled",false).text("Update");if($form.data("final"))pvRecalcCancellationPreview();}
+                $.blueUiFeedback.confirm({title:$form.data("final")?"Cancel this final booking and post its accounting reversal?":"Update booking action?",confirmText:"Yes, Confirm"}).then(function(ok){if(!ok){finishAction();return;}
 
                 $.ajax({
                     url: actionUrl,
@@ -1036,12 +1047,9 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                             text: xhr.status>=500?'Cancellation could not be confirmed. Refresh and check booking status before retrying.':msg,
                         });
                     },
-                    complete: function () {
-                        $form.removeData("saving");
-                        $submitBtn.prop("disabled", false).text("Update");
-                        if($form.data("final"))pvRecalcCancellationPreview();
-                    }
+                    complete: finishAction
                 });
+                },finishAction);
             });
 
         });
