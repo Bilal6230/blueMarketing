@@ -74,6 +74,19 @@ final class DailyVoucherDrActionAndFilterContractTest extends TestCase
         }
     }
 
+    public function test_jv_reversal_uses_shared_validation_confirmation_and_outcomes(): void
+    {
+        $root=dirname(__DIR__,3);
+        $view=file_get_contents($root.'/resources/views/admin/reports/vouchers/index.blade.php');
+        self::assertIsString($view);
+        self::assertStringContainsString('$.blueUiFeedback.validate($form)',$view);
+        self::assertStringContainsString("$.blueUiFeedback.confirm({title:deleting?",$view);
+        self::assertStringContainsString('$.blueUiFeedback.failure($form,xhr',$view);
+        self::assertStringContainsString("$.blueUiFeedback.notify('success'",$view);
+        self::assertStringContainsString("if(!confirmed){\$form.data('fvc-busy',false)",$view);
+        self::assertStringContainsString('table.ajax.reload(null,false)',$view);
+    }
+
     public function test_balanced_bank_and_plot_forms_name_their_existing_opposite_accounts(): void
     {
         $root=dirname(__DIR__,3);

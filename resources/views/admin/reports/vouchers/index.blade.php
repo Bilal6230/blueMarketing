@@ -403,29 +403,22 @@ $(function(){
   event.preventDefault();
   var $form=$(this),$button=$form.find('button[type="submit"]');
   if($form.data('fvc-busy'))return;
+  if(!$.blueUiFeedback||!$.blueValidationFeedback){if($.blueUiFeedback)$.blueUiFeedback.notify('error','Shared confirmation and validation are unavailable. Refresh before reversing.');return;}
+  $.blueValidationFeedback.clear($form);
+  if(!$.blueUiFeedback.validate($form))return;
+  if(!$.blueUiFeedback.available()){ $.blueUiFeedback.notify('error','Confirmation is unavailable. Refresh before reversing.');return; }
   $form.data('fvc-busy',true);$button.prop('disabled',true);
-  if($.financeVoucherFeedback)
-    $.financeVoucherFeedback.skeleton($('#deleteModal .modal-body'),true);
-  $.ajax({
-   url:$form.attr('action'),type:'POST',data:$form.serialize(),
-   dataType:'json',headers:{Accept:'application/json'}
-  }).done(function(response){
-   if(response&&response.status==='success'){
-    $('#deleteModal').modal('hide');
-    if($.financeVoucherFeedback)
-      $.financeVoucherFeedback.toast('success',response.message||'Voucher reversed.');
-    table.ajax.reload(null,false);
-   }else if($.financeVoucherFeedback)
-    $.financeVoucherFeedback.toast('error','Reversal was not confirmed.');
-  }).fail(function(xhr){
-   if($.financeVoucherFeedback)
-    $.financeVoucherFeedback.toast('error',
-      $.financeVoucherFeedback.error(xhr,'Voucher cannot be reversed in its current status.'));
-  }).always(function(){
-   $form.data('fvc-busy',false);$button.prop('disabled',false);
-   if($.financeVoucherFeedback)
-     $.financeVoucherFeedback.skeleton($('#deleteModal .modal-body'),false);
-  });
+  var deleting=@json($type==='SV');
+  $.blueUiFeedback.confirm({title:deleting?'Delete Sales Voucher?':'Reverse Journal Voucher?',text:deleting?'Withdraw or archive this voucher using its current lifecycle state?': 'Post the reversal for this voucher on the selected effective date?',confirmText:deleting?'Confirm Delete':'Confirm Reversal'}).then(function(confirmed){
+   if(!confirmed){$form.data('fvc-busy',false);$button.prop('disabled',false);return;}
+   $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(function(response){
+    if(response&&response.status==='success'){
+     $('#deleteModal').modal('hide');$.blueUiFeedback.notify('success',response.message||'Voucher action completed.');table.ajax.reload(null,false);
+    }else $.blueUiFeedback.notify('error','The voucher action was not confirmed by the server.');
+   }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Voucher cannot be reversed in its current status.');}).always(function(){
+    $form.data('fvc-busy',false);$button.prop('disabled',false);
+   });
+  },function(){$form.data('fvc-busy',false);$button.prop('disabled',false);});
  });
 });
 </script>
