@@ -781,6 +781,27 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
 .labour-definition-table tbody.labour-initial-pending{visibility:hidden}
 .labour-page .table-scroll:has(tbody.labour-initial-pending)::after{content:"";position:absolute;top:48px;left:12px;right:12px;height:252px;pointer-events:none;background:repeating-linear-gradient(to bottom,#e8eff7 0 25px,transparent 25px 42px);border-radius:5px}
 #attnModal .panel{width:min(800px,94vw);max-height:90vh;overflow:auto}#attnModal .panel .bd{padding:16px}#attnModal label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}#attnModal .form-control{width:100%;height:34px;min-width:0}#attnModal .row{margin-bottom:8px}#attnModal .panel .ft{display:flex;justify-content:flex-end}#attnModal .help{margin-top:8px}
+/* Report tabs consume the same measured viewport budget as definition directories. */
+body:has(.labour-content-wrapper :is(#siteReport,#personReport):not(.hid)){overflow:hidden!important}
+body:has(.labour-content-wrapper :is(#siteReport,#personReport):not(.hid)) :is(.main-content.page-content,.labour-content-wrapper){height:auto!important;min-height:0!important;overflow:hidden!important}
+body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:var(--labour-card-height,calc(100dvh - 240px));min-height:0;max-height:none;overflow:hidden;margin-bottom:0;border-top:3px solid #2563eb}
+.labour-report-body{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden;padding:8px!important;gap:8px}
+.labour-report-body>.labour-report-query,.labour-report-body>.site-report-actions,.labour-report-summary{flex:0 0 auto;margin:0!important}
+.labour-report-query{align-items:flex-start;row-gap:6px}
+.labour-report-query>div{min-width:0}
+.labour-report-body .form-control,.labour-report-body .ts-control{height:34px!important;min-height:34px!important;padding:5px 9px!important;border:1px solid #bdcde0!important;border-radius:5px!important;font-size:13px!important;line-height:22px!important}
+.labour-report-body .ts-control{display:flex;align-items:center}
+.labour-report-body .site-report-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px}
+.labour-report-body .site-report-voucher-btns{display:flex;align-items:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}
+.labour-report-body #createVoucherForm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.labour-report-body #createVoucherForm select{width:240px;max-width:100%;margin:0!important}
+.labour-report-body .btn-sm{font-size:12px!important;border-radius:5px!important;padding:5px 10px!important;min-height:30px}
+.labour-report-body .labour-voucher-list{flex:1 1 0;min-height:75px;max-height:none}
+.labour-report-body .labour-report-list{flex:1 1 0;min-height:75px;max-height:none}
+.labour-report-body .labour-report-summary:empty{display:none}
+.labour-report-body table th{background:#e8f0f8!important;color:#263e5b!important;text-transform:none!important;letter-spacing:normal!important;border-bottom:2px solid #2563eb!important}
+.labour-report-body table td{padding:8px 10px!important}
+.labour-report-body table{margin:0!important}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -951,14 +972,14 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
 
         <!-- Site Report -->
         <section id="siteReport" class="page hid">
-            <div class="card">
+            <div class="card blue-labour-directory">
                 <div class="hd"><b>Site Report</b><span class="caps">filter & total cost</span></div>
-                <div class="bd">
-                    <form class="row" action="{{ route('labours.print.site.report') }}" method="POST"
+                <div class="bd labour-report-body">
+                    <form class="row labour-report-query" action="{{ route('labours.print.site.report') }}" method="POST"
                         target="_blank">
                         @csrf
                         <div class="col-3">
-                            <select id="repSite" class=" js-tomselect" name="site_id">
+                            <select id="repSite" class="form-control js-tomselect" name="site_id">
                                 <option value="">All Sites</option>
                                 @foreach ($sites as $site)
                                     @if ($site->is_active ?? true)
@@ -985,10 +1006,10 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                     </form>
                     <div class="site-report-actions">
                         <div class="site-report-btns">
-                            <button class="btn" id="reportBtnSiteRun">Report</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="reportBtnSiteRun">Report</button>
                         </div>
                         <div class="site-report-voucher-btns">
-                            <button class="btn" id="voucherBtnSiteRun">Run</button>
+                            <button type="button" class="btn btn-sm btn-primary" id="voucherBtnSiteRun">Run</button>
                             <form action="" method="post" id="createVoucherForm">
                                 @csrf
                                 @include('admin.finance.voucher.typed_posting_fields', ['includePostingDate' => true])
@@ -1005,7 +1026,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                                 <input type="hidden" name="detail" id="detail">
                                 <input type="hidden" name="site_id" id="site_id" required>
                                 <input type="hidden" name="amount" id="amount" required>
-                                <button class="btn" id="createVoucher">Create Voucher</button>
+                                <button class="btn btn-sm btn-success" id="createVoucher">Create Voucher</button>
                             </form>
                         </div>
                     </div>
@@ -1014,8 +1035,8 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
 	                        <span class="pill">Total Overtime Hrs: <b id="siteOt">0</b></span>
 	                        <span class="pill">Total Cost: <b id="siteTotal">0</b></span>
 	                    </div> --}}
-	                    <div class="table-scroll" style="max-height: 220px; margin-bottom: 14px;">
-	                        <table id="createdSiteVoucherTable">
+	                    <div class="table-scroll labour-voucher-list">
+	                        <table id="createdSiteVoucherTable" class="labour-definition-table">
 	                            <thead>
 	                                <tr>
 	                                    <th>Voucher #</th>
@@ -1036,8 +1057,8 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
 	                            </tbody>
 	                        </table>
 	                    </div>
-	                    <div class="table-scroll" style="max-height: 300px;">
-	                        <table id="siteReportTable table">
+	                    <div class="table-scroll labour-report-list">
+	                        <table id="siteReportTable table" class="labour-definition-table">
 	                            <thead>
 	                                <tr>
                                     <th>Labour</th>
@@ -1059,15 +1080,14 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
 
         <!-- Person Report -->
         <section id="personReport" class="page hid">
-            <div class="card">
+            <div class="card blue-labour-directory">
                 <div class="hd"><b>Person Wise Report</b><span class="caps">details & totals</span></div>
-                <div class="bd">
-                    <form class="row" action="{{ route('labours.print.person.report') }}" method="POST"
+                <div class="bd labour-report-body">
+                    <form class="row labour-report-query" action="{{ route('labours.print.person.report') }}" method="POST"
                         target="_blank" id="personWiseForm">
                         @csrf
                         <div class="col-4">
-                            <input id="personQuery" name="search" class="" placeholder="Search by name or mobile"
-                                style="min-width:260px" />
+                            <input id="personQuery" name="search" class="form-control" placeholder="Search by name or mobile" />
                             <label class="fw-bold text-primary" style="font-size: 14px"></label>
                         </div>
                         <div class="col-4">
@@ -1094,16 +1114,16 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                                 <option value="{{ $contractor->id }}">{{ $contractor->code }} — {{ $contractor->name }}</option>
                             @endforeach
                         </select>
-                        <button class="btn" id="btnPersonRun">Run</button>
+                        <button type="button" class="btn btn-sm btn-primary" id="btnPersonRun">Run</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="btnPersonExport">
                             Print Report
                         </button>
                     </div>
-                    <div id="personHeader" class="row" style="margin-bottom:10px"></div>
+                    <div id="personHeader" class="row labour-report-summary"></div>
                     {{-- <div style="margin-top:14px" class="help">On first load, all labours are listed below. Use search to
                         pick someone.</div> --}}
-                    <div style="margin-top:8px" class="table-scroll max-height">
-                        <table id="personAll table">
+                    <div class="table-scroll labour-report-list">
+                        <table id="personAll table" class="labour-definition-table">
                             <thead>
                                 <tr>
                                     <th>Name</th>
@@ -1776,7 +1796,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
             });
 
             function fitLabourDefinition(){
-                const card=document.querySelector('.labour-page #addLabour:not(.hid) .card,.labour-page #sites:not(.hid) .card');
+                const card=document.querySelector('.labour-page #addLabour:not(.hid) .card,.labour-page #sites:not(.hid) .card,.labour-page #siteReport:not(.hid) .card,.labour-page #personReport:not(.hid) .card');
                 if(!card)return;
                 const footer=$('.main-footer').outerHeight()||38;
                 const wrap=$('.labour-wrap')[0],bottom=(wrap?parseFloat(getComputedStyle(wrap).paddingBottom)||0:0);
