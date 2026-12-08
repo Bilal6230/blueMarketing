@@ -94,7 +94,9 @@
     <script>
         $(document).ready(function () {
             var lastbalanceAmount = 0;
+            $.financeVoucherFeedback.bindTableSkeleton('#your-datatable-id');
             var table = $('#your-datatable-id').DataTable({
+                ordering:false,
                 ajax: {
                     url: "{{ route('fetch-data-url') }}",
                     type: "POST",
@@ -216,20 +218,10 @@
                     // { targets: [3, 4], visible: false } // Indexes of columns to hide (0-indexed)
                 ],
                 initComplete: function () {
-                    var table = this.api();
-
-                    table.columns().every(function () {
-                        var column = this;
-
-                        // Skip adding input for the "ID" column
-                        if (column.index() == 1 || column.index() == 5) {
-                            var input = $('<input>')[0];
-                            $(input).addClass('form-control').appendTo($(column.header())).on('keyup change',
-                                function () {
-                                    column.search($(this).val()).draw();
-                                }).css('width', '100px'); // Adjust the width as needed
-                        }
-                    });
+                    $.financeVoucherComponents.attachDataTableHeadingFilters($('#your-datatable-id'),{kinds:['none','text','none','choices','choices','choices','text','text','text','text','none']});
+                    // Running balances depend on original ledger order; disable reordering here.
+                    ($('#your-datatable-id').data('fvc-heading-filters')||[]).forEach(function(item){item.filter.$sort.hide();});
+                    $.financeVoucherComponents.attachDataTablePager('#your-datatable-id');
                 },
                 footerCallback: function (row, data, start, end, display) {
                     var api = this.api();
@@ -278,6 +270,7 @@
             });
 
             $('#startdate, #enddate').on('change', function () {
+                if($('#startdate').val()&&$('#enddate').val()&&$('#startdate').val()>$('#enddate').val()){$.blueUiFeedback.notify('warning','Start date cannot be after end date.');return;}
                 lastbalanceAmount = 0; // Reset running balance
                 table.ajax.reload();
             });
