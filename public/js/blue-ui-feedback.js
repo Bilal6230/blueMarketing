@@ -14,7 +14,17 @@ function notify(icon,message,title){
 }
 function confirm(options){
  if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(false);}
- return window.Swal.fire({icon:'warning',heightAuto:false,title:options.title||'Confirm action',text:options.text||'Do you want to continue?',showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:'Cancel',focusCancel:true}).then(function(result){return !!result.isConfirmed;});
+ return window.Swal.fire({icon:options.icon||'warning',heightAuto:false,title:options.title||'Confirm action',text:options.text||'Do you want to continue?',showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:options.cancelText||'Cancel',confirmButtonColor:options.confirmButtonColor||undefined,allowOutsideClick:options.allowOutsideClick,focusCancel:true}).then(function(result){return !!result.isConfirmed;});
+}
+function prompt(options){
+ if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(null);}
+ var validator=options.inputValidator;
+ return window.Swal.fire({icon:options.icon||'warning',heightAuto:false,title:options.title||'Confirm action',text:options.text||undefined,
+  input:options.input||'textarea',inputLabel:options.inputLabel||undefined,inputPlaceholder:options.inputPlaceholder||undefined,
+  inputAttributes:options.inputAttributes||{},showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',
+  cancelButtonText:options.cancelText||'Cancel',focusCancel:true,confirmButtonColor:options.confirmButtonColor||undefined,
+  inputValidator:function(value){var message=validator?validator(value):null;if(message&&$.blueValidationFeedback){var $input=$(window.Swal.getInput());$input.addClass('is-invalid blue-validation-shake');$.blueValidationFeedback.tone();setTimeout(function(){$input.removeClass('blue-validation-shake');},440);}return message;}
+ }).then(function(result){return result.isConfirmed?result.value:null;});
 }
 function validate($form){
  if(!$.blueValidationFeedback){fallback('Validation is unavailable. Refresh the page before saving.');return false;}
@@ -27,5 +37,5 @@ function failure($form,xhr,message){
  var safe=$.financeVoucherFeedback?$.financeVoucherFeedback.error(xhr,message):message;
  return notify('error',safe||'Unable to complete the action.',xhr&&xhr.status===422?'Validation failed':undefined);
 }
-$.blueUiFeedback={available,notify,confirm,validate,failure};
+$.blueUiFeedback={available,notify,confirm,prompt,validate,failure};
 })(jQuery);

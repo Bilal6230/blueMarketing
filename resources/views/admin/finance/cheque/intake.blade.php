@@ -31,7 +31,6 @@
     .cheque-register-page .cheque-table-panel > .d-flex:last-child {flex-shrink:0;}
     .cheque-filter-actions {display:flex;align-items:end;gap:5px;padding-bottom:8px;}
     #cheque-intake-form .is-invalid {border-color:#dc3545!important;box-shadow:0 0 0 .1rem rgba(220,53,69,.12);}
-    #cheque-intake-form .cheque-field-error {display:block;color:#dc3545;font-size:var(--bm-font-xs);margin-top:4px;}
     #cheque-intake-form .cheque-upload {border:1px dashed #8cbea0;border-radius:7px;background:#f4faf6;padding:6px 10px;text-align:center;cursor:pointer;min-height:61px;height:61px;overflow:hidden;}
     #cheque-intake-form .cheque-upload .fa-cloud-upload-alt { display:inline-block!important; margin:0 6px 0 0!important; font-size:var(--bm-font-md); }
     #cheque-intake-form .cheque-upload .cheque-file-name { margin:0!important; max-height:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -343,11 +342,10 @@
 @endsection
 @push('script')
 <script src="{{ asset('js/finance-bank-linked-history.js') }}?v=1"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 $(function () {
     'use strict';
-    var currentPage=1, listRequest=null, saveBusy=false, searchTimer=null, listSeq=0;
+    var currentPage=1, listRequest=null, saveBusy=false, saveConfirmBusy=false, searchTimer=null, listSeq=0;
     var $form=$('#cheque-intake-form'), $create=$('#cheque-create-modal');
     var bankEditUrl=@json(route('finance.bank-management.edit',['method'=>'cheque','id'=>'__SOURCE_ID__']));
     var bankUpdateUrl=@json(route('finance.bank-management.update',['method'=>'cheque','id'=>'__SOURCE_ID__']));
@@ -374,59 +372,45 @@ $(function () {
     fitPage();
     $(window).on('resize.chequeRegister',fitPage);
     function toast(message,error) {
-        if (window.toastr && $.isFunction(window.toastr.error)) {
-            if (error) window.toastr.error(message); else window.toastr.success(message);
+        if ($.blueUiFeedback) {
+            $.blueUiFeedback.notify(error?'error':'success',message,error?'Action failed':undefined);
         } else {
             $('#cheque-toast').toggleClass('alert-success',!error).toggleClass('alert-danger',!!error).text(message)
                 .stop(true,true).fadeIn(150).delay(3500).fadeOut(200);
         }
     }
-    function fieldError($input,message) {
-        var $group=$input.closest('.form-group');
-        $input.addClass('is-invalid').attr('aria-invalid','true');
-        $input.next('.ts-wrapper').addClass('is-invalid');
-        if ($input.is('[type=file]')) $('#cheque-upload').addClass('is-invalid');
-        $group.find('.cheque-field-error').remove();
-        $('<small>').addClass('cheque-field-error').text(message).appendTo($group);
-    }
-    function clearError($input) {
-        $input.removeClass('is-invalid').removeAttr('aria-invalid');
-        $input.next('.ts-wrapper').removeClass('is-invalid');
-        $input.closest('.form-group').find('.cheque-field-error').remove();
-        if ($input.is('[type=file]')) $('#cheque-upload').removeClass('is-invalid');
-    }
     function clearErrors() {
+        if($.blueValidationFeedback)$.blueValidationFeedback.clear($form);
         $form.find('.is-invalid').removeClass('is-invalid').removeAttr('aria-invalid');
         $form.find('.ts-wrapper.is-invalid').removeClass('is-invalid');
-        $form.find('.cheque-field-error').remove();
         $('#cheque-upload').removeClass('is-invalid');
     }
     function validate() {
         clearErrors();
-        var valid=true, first=null;
+        var errors={};
         $form.find('input[name],select[name],textarea[name]').not('[type=hidden]').each(function () {
             var $f=$(this), val=$.trim(String($f.val()||'')), error='';
             if ($f.prop('required') && !val) error='This field is required.';
             else if (val && $f.prop('validity') && !$f.prop('validity').valid) error=$f.is('[type=number]')?'Enter a valid amount (greater than zero, max 2 decimals).':'Enter a valid value.';
-            if (error) { fieldError($f,error);valid=false;if(!first)first=$f; }
+            if (error) errors[$f.attr('name')]=error;
         });
         var $amount=$form.find('[name=amount]');
         if (!$amount.hasClass('is-invalid') && !(Number($amount.val())>0)) {
-            fieldError($amount,'Enter a valid amount greater than zero.');valid=false;if(!first)first=$amount;
+            errors.amount='Enter a valid amount greater than zero.';
         }
         var $file=$('#cheque-attachment'), files=$file.prop('files');
         if (files && files.length) {
             if (!/\.(jpg|jpeg|png|pdf)$/i.test(files[0].name) || files[0].size>5*1024*1024) {
-                fieldError($file,'Only JPG, PNG or PDF up to 5MB is allowed.');
-                valid=false;if(!first)first=$('#cheque-upload');
+                errors[$file.attr('name')]='Only JPG, PNG or PDF up to 5MB is allowed.';
             }
         }
-        if(first)first.trigger('focus');
-        return valid;
+        if(Object.keys(errors).length){
+            if($.blueValidationFeedback)$.blueValidationFeedback.showErrors($form,errors);
+            toast('Please correct the highlighted fields.',true);
+            return false;
+        }
+        return true;
     }
-    $form.on('input change','input[name],select[name],textarea[name]',function(){
-        if($(this).hasClass('is-invalid'))clearError($(this));
-    });
     $('#cheque-attachment').on('change',function(){
         var files=$(this).prop('files');
         $('#cheque-file-name').text(files&&files.length?files[0].name:'No file selected');
@@ -622,13 +606,9 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
     // Reuse the same SweetAlert2 dialogs as the CR voucher. Keep the cheque form open behind them.
     $form.on('submit',function(e){
         e.preventDefault();
-        if(saveBusy) return;
-        if(!validate()) {
-            if($.isFunction(window.Swal && window.Swal.fire)) {
-                window.Swal.fire({icon:'warning',title:'Validation error',text:'Please correct the highlighted fields.'});
-            }
-            return;
-        }
+        if(saveBusy||saveConfirmBusy) return;
+        if(!$.blueUiFeedback||!$.blueValidationFeedback){toast('Shared validation and confirmation are unavailable. Refresh the page before saving.',true);return;}
+        if(!validate()) return;
         if(editingChequeCorrection){
             var reason=$.trim($('#cheque-replacement-reason').val());
             if(reason.length<3 || reason.length>500){toast('Correction reason must be 3–500 characters.',true);return;}
@@ -652,29 +632,29 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
         if(editingChequeReplacement){
             var reason=$.trim($('#cheque-replacement-reason').val());
             if(reason.length<3 || reason.length>500){
-                $('#cheque-replacement-reason').addClass('is-invalid').trigger('focus');
+                $.blueValidationFeedback.showErrors($form,{reason:'Enter a replacement reason of 3–500 characters.'});
                 toast('Replacement reason must be 3–500 characters.',true);
                 return;
             }
-            $('#cheque-replacement-reason').removeClass('is-invalid');
         }
-        if(!window.Swal || !$.isFunction(window.Swal.fire)) {
+        if(!$.blueUiFeedback||!$.blueUiFeedback.available()) {
             toast('Confirmation dialog is unavailable. Please reload the page.',true);
             return;
         }
-        window.Swal.fire({
+        saveConfirmBusy=true;$('#cheque-save').prop('disabled',true);
+        $.blueUiFeedback.confirm({
             icon:'question',
             title:'Confirm Cheque Receiving',
             text:editingChequeReplacement
                 ?'Original linked vouchers will be voided; a NEW cheque reference must complete bank clearance again.'
                 :(editingChequeId?'Update this unlinked cheque?':'Save this cheque receiving record?'),
-            showCancelButton:true,
             confirmButtonText:'Yes, Save Cheque',
             cancelButtonText:'Cancel',
             confirmButtonColor:'#168348',
             allowOutsideClick:false
-        }).then(function(result){
-            if(!result.isConfirmed || saveBusy) return;
+        }).then(function(confirmed){
+            saveConfirmBusy=false;
+            if(!confirmed || saveBusy){$('#cheque-save').prop('disabled',false);return;}
             saveBusy=true;
             $('#cheque-save').prop('disabled',true);
             var payload=new FormData($form[0]);
@@ -685,17 +665,14 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
                     return String(item.head_id)===String($('#cheque-head-account').val())
                         && String(item.subhead_id)===String($('#cheque-child-account').val());
                 })[0];
-                if(!selected){toast('Select a valid project account.',true);saveBusy=false;$('#cheque-save').prop('disabled',false);return;}
+                if(!selected){$.blueValidationFeedback.showErrors($form,{account_mapping_id:'Select a valid project account.'});toast('Please correct the highlighted fields.',true);saveBusy=false;$('#cheque-save').prop('disabled',false);return;}
                 payload.set('account_mapping_id',String(selected.id));
             }
             $.ajax({
                 url:$form.attr('action'),method:'POST',data:payload,
                 processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}
             }).done(function(data){
-                toast(data.message||'Cheque saved successfully.',false);
-                // Leave the modal visible behind the SweetAlert popup.
-                window.Swal.fire({icon:'success',title:'Cheque Saved Successfully',
-                    text:data.message||'Cheque received.',confirmButtonText:'OK'}).then(function(){
+                $.blueUiFeedback.notify('success',data.message||'Cheque received.','Cheque saved').then(function(){
                     $create.modal('hide');
                     resetForm();
                 });
@@ -704,16 +681,8 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
                 var msg='Unable to save cheque. Please try again.';
                 if(xhr.status===419) msg='Session expired. Refresh and try again.';
                 else if(xhr.status===403) msg='You do not have permission to create cheques.';
-                else if(xhr.responseJSON) {
-                    msg=xhr.responseJSON.message||msg;
-                    if(xhr.responseJSON.errors) $.each(xhr.responseJSON.errors,function(name,messages){
-                        var $field=$form.find('[name="'+name+'"]');
-                        if($field.length) fieldError($field,messages[0]||msg);
-                        msg=messages[0]||msg;
-                    });
-                }
-                toast(msg,true);
-                window.Swal.fire({icon:'error',title:'Cheque Not Saved',text:msg,confirmButtonText:'OK'});
+                else if(xhr.responseJSON) msg=xhr.responseJSON.message||msg;
+                $.blueUiFeedback.failure($form,xhr,msg);
             }).always(function(){
                 saveBusy=false;
                 $('#cheque-save').prop('disabled',false);
@@ -825,19 +794,22 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
          }).fail(function(xhr){toast(xhr.responseJSON&&xhr.responseJSON.message||'Unable to open cheque editor.',true);});
     });
     $('#cheque-table-body').on('click','.cheque-delete-source',function(){
-        var id=String($(this).attr('data-id'));
-        if(!window.Swal)return;
-        window.Swal.fire({title:'Withdraw Cheque Source?',text:'Linked voucher postings will be voided and their allocations released in one transaction. Bank evidence remains.',
+        var $button=$(this),id=String($button.attr('data-id'));
+        if($button.data('busy'))return;
+        if(!$.blueUiFeedback||!$.blueUiFeedback.available()){toast('Confirmation dialog unavailable. Refresh the page before continuing.',true);return;}
+        $button.data('busy',true).prop('disabled',true);
+        $.blueUiFeedback.prompt({title:'Withdraw Cheque Source?',text:'Linked voucher postings will be voided and their allocations released in one transaction. Bank evidence remains.',
             input:'textarea',inputPlaceholder:'Reason (3–500 characters)',showCancelButton:true,
             confirmButtonText:'Withdraw',confirmButtonColor:'#d33',inputValidator:function(value){
                 if(!value||value.trim().length<3)return 'Enter a reason of at least 3 characters.';
-            }}).then(function(result){
-                if(!result.isConfirmed)return;
+            }}).then(function(reason){
+                if(reason===null){$button.data('busy',false).prop('disabled',false);return;}
                 $.ajax({url:bankDeleteUrl.replace('__SOURCE_ID__',id),method:'DELETE',
-                    data:{_token:$form.find('[name="_token"]').val(),reason:result.value},dataType:'json'})
-                .done(function(data){toast(data.message||'Cheque source withdrawn.',false);load(1);})
-                .fail(function(xhr){toast(xhr.responseJSON&&xhr.responseJSON.message||'Cheque withdrawal blocked.',true);});
-            });
+                    data:{_token:$form.find('[name="_token"]').val(),reason:reason},dataType:'json',headers:{Accept:'application/json'}})
+                .done(function(data){$.blueUiFeedback.notify('success',data.message||'Cheque source withdrawn.');load(1);})
+                .fail(function(xhr){$.blueUiFeedback.failure($('#cheque-action-form'),xhr,'Cheque withdrawal blocked.');})
+                .always(function(){$button.data('busy',false).prop('disabled',false);});
+            }).catch(function(){$button.data('busy',false).prop('disabled',false);});
         });
     // Bank-clearing / direct-withdrawal workflows. No accounting postings are made here.
     @if(auth()->user()->can('finance cheque clear') || auth()->user()->can('finance cheque withdraw') || auth()->user()->can('finance cheque return') || auth()->user()->can('finance cheque reject'))
@@ -873,21 +845,20 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
         var $form=$(this),kind=actionTarget.kind;
         var bankId=$('#cheque-action-bank-account').val(),date=$('#cheque-action-date').val();
         var bankName=$.trim($('#cheque-action-bank-name').val()),collector=$.trim($('#cheque-action-collector').val());
-        var errors=[];
-        if(!date)errors.push('Action date is required.');
-        if(kind==='clearing'&&actionTarget.direction==='in'&&!bankId)errors.push('Select the receiving bank account.');
-        if(kind==='withdrawal'&&!bankName)errors.push('Bank name is required.');
-        if(kind==='withdrawal'&&!collector)errors.push('Collector name is required.');
-        if(errors.length){$('#cheque-action-errors').text(errors.join(' '));return;}
-        if(!window.Swal || !$.isFunction(window.Swal.fire)){toast('Confirmation dialog unavailable.',true);return;}
-        window.Swal.fire({
+        var errors=[],fieldErrors={};
+        if(!date){errors.push('Action date is required.');fieldErrors.action_date='Action date is required.';}
+        if(kind==='clearing'&&actionTarget.direction==='in'&&!bankId){errors.push('Select the receiving bank account.');fieldErrors.bank_account_id='Select the receiving bank account.';}
+        if(kind==='withdrawal'&&!bankName){errors.push('Bank name is required.');fieldErrors.bank_name='Bank name is required.';}
+        if(kind==='withdrawal'&&!collector){errors.push('Collector name is required.');fieldErrors.collector_name='Collector name is required.';}
+        if(errors.length){$('#cheque-action-errors').text(errors.join(' '));$.blueValidationFeedback.showErrors($form,fieldErrors);toast('Please correct the highlighted fields.',true);return;}
+        if(!$.blueUiFeedback||!$.blueUiFeedback.available()){toast('Confirmation dialog unavailable.',true);return;}
+        actionBusy=true;$('#cheque-action-submit').prop('disabled',true);
+        $.blueUiFeedback.confirm({
             icon:'warning',title:'Confirm Cheque Action',
             text:kind==='clearing'?'Submit this cheque for bank clearing? It will remain unposted until clearance is verified.':'Confirm this cheque was withdrawn directly from the bank? This records withdrawal but does not post an accounting voucher.',
-            showCancelButton:true,confirmButtonText:'Yes, Confirm',cancelButtonText:'Cancel',confirmButtonColor:'#168348'
-        }).then(function(result){
-            if(!result.isConfirmed || actionBusy)return;
-            actionBusy=true;
-            $('#cheque-action-submit').prop('disabled',true);
+            confirmButtonText:'Yes, Confirm',cancelButtonText:'Cancel',confirmButtonColor:'#168348'
+        }).then(function(confirmed){
+            if(!confirmed){actionBusy=false;$('#cheque-action-submit').prop('disabled',false);return;}
             $.ajax({
                 url:actionUrlTemplate.replace('__CHEQUE_ID__',String(actionTarget.id)),
                 method:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}
@@ -895,16 +866,11 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
                 $('#cheque-action-modal').modal('hide');
                 toast(data.message||'Cheque status updated.',false);
                 load(1);
-                window.Swal.fire({icon:'success',title:'Action Recorded',text:data.message||'Cheque updated.'});
             }).fail(function(xhr){
                 var message=xhr.responseJSON&&xhr.responseJSON.message?xhr.responseJSON.message:'Unable to update cheque.';
-                if(xhr.responseJSON&&xhr.responseJSON.errors){
-                    $.each(xhr.responseJSON.errors,function(_,messages){message=messages[0]||message;return false;});
-                }
                 $('#cheque-action-errors').text(message);
-                toast(message,true);
-                window.Swal.fire({icon:'error',title:'Action Not Saved',text:message});
-            }).always(function(){actionBusy=false;$('#cheque-action-submit').prop('disabled',false);});
+                $.blueUiFeedback.failure($form,xhr,message);
+        }).always(function(){actionBusy=false;$('#cheque-action-submit').prop('disabled',false);});
         });
     });
     @endif
@@ -967,32 +933,31 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
     $('#cheque-finalize-form').on('submit',function(e){
         e.preventDefault();
         if(!finalizeTarget||finalizeBusy)return;
-        var decision=finalizeTarget.decision,errors=[];
-        if(!$('#cheque-finalize-date').val())errors.push('Decision date is required.');
+        var decision=finalizeTarget.decision,errors=[],fieldErrors={};
+        if(!$('#cheque-finalize-date').val()){errors.push('Decision date is required.');fieldErrors.action_date='Decision date is required.';}
         if(decision==='cleared'){
-            if(!$.trim($('#cheque-finalize-reference').val()))errors.push('Bank statement reference is required.');
-            if(!$('#cheque-finalize-verified').prop('checked'))errors.push('Bank statement verification is required.');
+            if(!$.trim($('#cheque-finalize-reference').val())){errors.push('Bank statement reference is required.');fieldErrors.bank_statement_reference='Bank statement reference is required.';}
+            if(!$('#cheque-finalize-verified').prop('checked')){errors.push('Bank statement verification is required.');fieldErrors.bank_statement_verified='Confirm bank statement verification.';}
         }else{
-            if(!$.trim($('#cheque-finalize-reason').val()))errors.push('Return/rejection reason is required.');
+            if(!$.trim($('#cheque-finalize-reason').val())){errors.push('Return/rejection reason is required.');fieldErrors.reason='Return/rejection reason is required.';}
             var files=$('#cheque-finalize-memo').prop('files');
-            if(!files||!files.length)errors.push('Bank memo attachment is required.');
-            else if(files[0].size>5*1024*1024||!/\.(pdf|jpe?g|png)$/i.test(files[0].name))errors.push('Bank memo must be PDF/JPG/PNG under 5 MB.');
+            if(!files||!files.length){errors.push('Bank memo attachment is required.');fieldErrors.bank_memo='Bank memo attachment is required.';}
+            else if(files[0].size>5*1024*1024||!/\.(pdf|jpe?g|png)$/i.test(files[0].name)){errors.push('Bank memo must be PDF/JPG/PNG under 5 MB.');fieldErrors.bank_memo='Bank memo must be PDF/JPG/PNG under 5 MB.';}
         }
-        if(errors.length){$('#cheque-finalize-errors').text(errors.join(' '));return;}
-        if(!window.Swal||!$.isFunction(window.Swal.fire)){toast('Confirmation dialog unavailable.',true);return;}
-        window.Swal.fire({
+        if(errors.length){$('#cheque-finalize-errors').text(errors.join(' '));$.blueValidationFeedback.showErrors($('#cheque-finalize-form'),fieldErrors);toast('Please correct the highlighted fields.',true);return;}
+        if(!$.blueUiFeedback||!$.blueUiFeedback.available()){toast('Confirmation dialog unavailable.',true);return;}
+        finalizeBusy=true;$('#cheque-finalize-save').prop('disabled',true);
+        $.blueUiFeedback.confirm({
             icon:decision==='cleared'?'warning':'question',
             title:decision==='cleared'?'Bank Statement Verification':'Confirm Cheque Decision',
             text:decision==='cleared'
                 ?$('#cheque-finalize-verification-message').text()
                 :'Confirm cheque status as '+decision+'? The original cheque amount will remain unchanged.',
-            showCancelButton:true,confirmButtonText:decision==='cleared'?'OK – Confirm Cheque Cleared':'Yes, Confirm',
+            confirmButtonText:decision==='cleared'?'OK – Confirm Cheque Cleared':'Yes, Confirm',
             cancelButtonText:decision==='cleared'?'Cancel – Do Not Confirm':'Cancel',
             confirmButtonColor:'#168348',allowOutsideClick:false
-        }).then(function(result){
-            if(!result.isConfirmed||finalizeBusy)return;
-            finalizeBusy=true;
-            $('#cheque-finalize-save').prop('disabled',true);
+        }).then(function(confirmed){
+            if(!confirmed){finalizeBusy=false;$('#cheque-finalize-save').prop('disabled',false);return;}
             var formData=new FormData($('#cheque-finalize-form')[0]);
             $.ajax({
                 url:finalizeUrlTemplate.replace('__CHEQUE_ID__',String(finalizeTarget.id)),
@@ -1002,13 +967,10 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
                 toast(response.message||'Cheque status updated.',false);
                 $('#cheque-finalize-modal').modal('hide');
                 load(1);
-                window.Swal.fire({icon:'success',title:'Cheque Status Updated',text:response.message||'Saved'});
             }).fail(function(xhr){
                 var msg=xhr.responseJSON&&xhr.responseJSON.message?xhr.responseJSON.message:'Unable to finalize cheque.';
-                if(xhr.responseJSON&&xhr.responseJSON.errors)$.each(xhr.responseJSON.errors,function(_,messages){msg=messages[0]||msg;return false;});
                 $('#cheque-finalize-errors').text(msg);
-                toast(msg,true);
-                window.Swal.fire({icon:'error',title:'Cheque Not Updated',text:msg});
+                $.blueUiFeedback.failure($('#cheque-finalize-form'),xhr,msg);
             }).always(function(){finalizeBusy=false;$('#cheque-finalize-save').prop('disabled',false);});
         });
     });

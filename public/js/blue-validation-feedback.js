@@ -98,5 +98,5 @@ function validate($form){
  return true;
 }
 $(document).on('input.blueField change.blueField',':input',function(){if($(this).data('blue-field-error'))clearField($(this));});
-$.blueValidationFeedback={invalid,tone,clear,showErrors,validate};
+$.blueValidationFeedback={invalid,tone,clear,clearField,showErrors,validate};
 })(jQuery);
