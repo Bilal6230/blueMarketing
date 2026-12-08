@@ -40,17 +40,17 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
         @if ($canCreateSnapshot && !request('employee_id') && $rows->isNotEmpty())
             <div class="card border-primary"><div class="card-body d-flex justify-content-between align-items-center flex-wrap">
                 <div><strong>Consolidated payroll snapshot</strong><div class="text-muted">Stores a fixed copy of this month’s ready preview for approval. It does not create accounting entries or payments.</div></div>
-                <form method="POST" action="{{ route('employee-payroll.snapshot') }}">@csrf<input type="hidden" name="month" value="{{ $month }}"><button class="btn btn-primary" @disabled($totals['review'] > 0)>Create immutable snapshot</button></form>
+                <form method="POST" action="{{ route('employee-payroll.snapshot') }}" novalidate data-shared-confirm="Create immutable payroll snapshot?">@csrf<input type="hidden" name="month" value="{{ $month }}"><button class="btn btn-primary" @disabled($totals['review'] > 0)>Create immutable snapshot</button></form>
             </div></div>
         @endif
         @if ($runs->isNotEmpty())
             <div class="card"><div class="card-header"><strong>Payroll run history · {{ $month }}</strong></div><div class="card-body table-responsive">
-                <table class="table table-bordered table-sm mb-0"><thead><tr><th>Run</th><th>Status</th><th>Employees</th><th>Gross</th><th>Net</th><th>Created</th><th>Action</th></tr></thead><tbody>
+                <table class="table bm-table table-bordered table-sm mb-0"><thead><tr><th>Run</th><th>Status</th><th>Employees</th><th>Gross</th><th>Net</th><th>Created</th><th>Action</th></tr></thead><tbody>
                 @foreach ($runs as $run)
                     <tr><td>#{{ $run->run_number }}</td><td><span class="badge badge-{{ $run->status === 'approved' ? 'success' : 'warning' }}">{{ ucfirst(str_replace('_', ' ', $run->status)) }}</span></td><td>{{ $run->employee_count }}</td><td>{{ number_format((float) $run->gross_total, 2) }}</td><td>{{ number_format((float) $run->net_total, 2) }}</td><td>{{ $run->created_at }}</td><td>
                         <a class="btn btn-sm btn-outline-primary mb-1" href="{{ route('employee-payroll.run', $run->id) }}">View slips</a>
                         @if ($run->status === 'pending_approval' && $canApprovePayroll)
-                            <form data-ajax="off" method="POST" action="{{ route('employee-payroll.approve', $run->id) }}" onsubmit="return confirm('Approve this locked payroll snapshot? No payment will be posted.');">@csrf<button class="btn btn-sm btn-success">Approve and lock</button></form>
+                            <form method="POST" action="{{ route('employee-payroll.approve', $run->id) }}" novalidate data-shared-confirm="Approve and lock payroll snapshot? No payment will be posted.">@csrf<button class="btn btn-sm btn-success">Approve and lock</button></form>
                         @elseif ($run->status === 'approved')<span class="text-muted">Locked</span>@else<span class="text-muted">Awaiting approver</span>@endif
                     </td></tr>
                 @endforeach
@@ -58,7 +58,7 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
             </div></div>
         @endif
         <div class="card"><div class="card-header"><strong>Employee-wise preview</strong></div><div class="card-body table-responsive">
-            <table class="table table-bordered table-striped table-sm"><thead><tr><th>Employee</th><th>Department / Designation</th><th>Attendance</th><th>Basic</th><th>Allowances / additions</th><th>Attendance deductions</th><th>Late fine</th><th>Early departure</th><th>Overtime</th><th>Other deductions</th><th>Gross</th><th>Net preview</th><th>Readiness</th></tr></thead><tbody>
+            <table class="table bm-table table-bordered table-striped table-sm"><thead><tr><th>Employee</th><th>Department / Designation</th><th>Attendance</th><th>Basic</th><th>Allowances / additions</th><th>Attendance deductions</th><th>Late fine</th><th>Early departure</th><th>Overtime</th><th>Other deductions</th><th>Gross</th><th>Net preview</th><th>Readiness</th></tr></thead><tbody>
             @forelse ($rows as $row)
                 <tr>
                     <td>{{ $row['employee'] }}<br><small>{{ $row['code'] }}</small></td>
