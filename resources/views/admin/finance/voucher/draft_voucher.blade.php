@@ -145,9 +145,9 @@
                                                 <div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table exports and column controls"><button type="button" class="bm-modern-export-btn" disabled>Column Visibility</button><button type="button" class="bm-modern-export-btn" disabled>Copy</button><button type="button" class="bm-modern-export-btn" disabled>CSV</button><button type="button" class="bm-modern-export-btn" disabled>Excel</button><button type="button" class="bm-modern-export-btn" disabled>PDF</button><button type="button" class="bm-modern-export-btn" disabled>Print</button></div>
                                                 <div class="table-responsive bm-draft-scroll">
                                                     @canany(['finance draft edit', 'finance draft delete'])
-                                                        @php($draftSkeletonWidths = [45,65,80,80,80,100,60,55,75])
+                                                        @php $draftSkeletonWidths = [45,65,80,80,80,100,60,55,75]; @endphp
                                                     @else
-                                                        @php($draftSkeletonWidths = [45,65,80,80,80,100,60,55])
+                                                        @php $draftSkeletonWidths = [45,65,80,80,80,100,60,55]; @endphp
                                                     @endcanany
                                                     <table id="bmDraftTable" class="table bm-table table-bordered table-hover align-middle mb-0 w-100 bm-pending-directory">
                                                         <thead class="table-light border-bottom">
