@@ -48,7 +48,8 @@ final class AttendanceMachineModalFlowContractTest extends TestCase
         self::assertStringContainsString('if(firstSavedDevice)chooseDevice(firstSavedDevice)', $view);
         self::assertStringContainsString('EmployeeProfile::query()->with(', $settings);
         self::assertStringContainsString("->where('project_id', \$projectId)->where('is_active', 1)", $settings);
-        self::assertStringContainsString('Staff &amp; Employees of the selected project', $view);
+        self::assertStringContainsString('Select an existing Staff Employee and enter the matching machine user ID.', $view);
+        self::assertStringContainsString('@foreach($attendanceEmployees as $employee)', $view);
         self::assertStringContainsString('name="employee_profile_id"', $view);
         self::assertStringNotContainsString('name="user_id" class="form-control"', $view);
     }
