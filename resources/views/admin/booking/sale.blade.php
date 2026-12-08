@@ -392,6 +392,8 @@
             // A blank Discount must never be required as a trigger for
             // computing the read-only Grand Total on Booking creation.
             $('form[action="{{ route('bookings.store') }}"]').attr('novalidate','novalidate').on('submit',function(event){
+                event.preventDefault();
+                const $form=$(this);if($form.data('confirming')||!$.blueUiFeedback.validate($form))return;
                 if($.trim($('#discount_value').val())==='')$('#discount_value').val('0');
                 var rate=parseFloat(String($('#plot_rate').val()||'').replace(/,/g,''))||0;
                 var size=parseFloat(String($('#plot_size').val()||'').replace(/,/g,''))||0;
@@ -403,11 +405,10 @@
                 var total=parseFloat(String($('#total_price').val()||'').replace(/,/g,''))||0;
                 if(total<=0){
                     event.preventDefault();
-                    $.blueUiFeedback.notify('warning','Select a plot with a positive rate. Discount can be zero.','Invalid Booking Price');
+                    $.blueValidationFeedback.showFields([{field:$('#plot_rate'),message:'Select a plot with a positive rate.'}]);
+                    $.blueUiFeedback.notify('error','Select a plot with a positive rate. Discount can be zero.','Invalid Booking Price');
                     return;
                 }
-                event.preventDefault();
-                const $form=$(this);if($form.data('confirming')||!$.blueUiFeedback.validate($form))return;
                 $form.data('confirming',true);
                 $.blueUiFeedback.confirm({title:'Save booking?',confirmText:'Yes, Save'}).then(function(ok){if(ok)$form[0].submit();}).finally(function(){$form.removeData('confirming');});
             });
