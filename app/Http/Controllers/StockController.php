@@ -1322,8 +1322,8 @@ class StockController extends Controller
             'name' => ['required', 'string', 'max:190'],
             'mobile' => ['nullable', 'string', 'max:40'],
             'address' => ['nullable', 'string', 'max:255'],
-            'head' => ['nullable', 'integer', 'min:1'],
-            'subhead' => ['nullable', 'integer', 'min:1'],
+            'head' => ['required_without:account_id', 'nullable', 'integer', 'min:1'],
+            'subhead' => ['required_without:account_id', 'nullable', 'integer', 'min:1'],
             'account_id' => ['nullable', 'integer', 'min:1'],
         ]);
         if ($validator->fails()) {
@@ -1341,7 +1341,7 @@ class StockController extends Controller
             'address' => $data['address'] ?? null,
             'created_by' => auth()->id(),
             ]);
-            if ($account) $this->savePartyProjectAccount($projectId, (int) $party->id, (int) $account->id);
+            $this->savePartyProjectAccount($projectId, (int) $party->id, (int) $account->id);
             if ($data['type'] === 'Supplier' && Schema::hasColumn('stock_parties', 'vendor_code')) {
                 $party->vendor_code = sprintf('SUP-%06d', $party->id);
                 $party->save();
@@ -1432,8 +1432,8 @@ class StockController extends Controller
             'name' => ['required', 'string', 'max:190'],
             'mobile' => ['nullable', 'string', 'max:40'],
             'address' => ['nullable', 'string', 'max:255'],
-            'head' => ['nullable', 'integer', 'min:1'],
-            'subhead' => ['nullable', 'integer', 'min:1'],
+            'head' => ['required_without:account_id', 'nullable', 'integer', 'min:1'],
+            'subhead' => ['required_without:account_id', 'nullable', 'integer', 'min:1'],
             'account_id' => ['nullable', 'integer', 'min:1'],
         ]);
         if ($validator->fails()) {
@@ -1452,7 +1452,7 @@ class StockController extends Controller
                 'address' => $data['address'] ?? null,
                 'updated_by' => auth()->id(),
             ]);
-            if ($account) $this->savePartyProjectAccount($projectId, (int) $party->id, (int) $account->id);
+            $this->savePartyProjectAccount($projectId, (int) $party->id, (int) $account->id);
             return $account;
         });
         if ($data['type'] === 'Supplier' && Schema::hasColumn('stock_parties', 'vendor_code') && empty($party->vendor_code)) {
@@ -2447,19 +2447,21 @@ class StockController extends Controller
             $account = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
                 ->whereKey((int) $accountId)->whereNull('plot_id')->whereNull('customer_id')
                 ->lockForUpdate()->first();
-            if (!$account) throw new HttpException(422, 'The selected account does not belong to this project or is inactive.');
+            if (!$account || ($headId !== null && (int)$headId !== (int)$account->head_accounting_id) || ($subheadId !== null && (int)$subheadId !== (int)$account->subhead_accounting_id)) throw \Illuminate\Validation\ValidationException::withMessages(['account_id' => ['Select a valid active account in this project.']]);
             return $account;
         }
-        if ($headId === null && $subheadId === null) return null;
+        if ($headId === null && $subheadId === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['head' => ['Select a Head Account.'], 'subhead' => ['Select a Sub Head Account.']]);
+        }
         if (!$headId || !$subheadId) {
-            throw new HttpException(422, 'Select both a head account and its sub-account.');
+            throw \Illuminate\Validation\ValidationException::withMessages(['head' => ['Select both a Head Account and Sub Head Account.'], 'subhead' => ['Select both a Head Account and Sub Head Account.']]);
         }
 
         $account = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
             ->where('head_accounting_id', (int) $headId)
             ->where('subhead_accounting_id', (int) $subheadId)
             ->whereNull('plot_id')->whereNull('customer_id')->lockForUpdate()->first();
-        if (!$account) throw new HttpException(422, 'The selected account does not belong to this project or is inactive.');
+        if (!$account) throw \Illuminate\Validation\ValidationException::withMessages(['subhead' => ['Select an active Sub Head Account linked to the selected Head in this project.']]);
         return $account;
     }
 
