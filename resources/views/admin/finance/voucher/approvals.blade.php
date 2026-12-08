@@ -48,13 +48,14 @@
   <div class="vap-card bm-card">
    <div class="vap-card-head"><strong>Pending Approval Queue</strong>
     <div><span class="badge badge-warning mr-2">{{ $queue->total() }} Pending</span>
-     <a class="btn btn-sm btn-outline-secondary" href="{{ route('finance.daily-vouchers.approvals.index') }}">Refresh</a>
+     <button class="btn btn-sm btn-outline-secondary vap-refresh" type="button">Refresh</button>
     </div>
    </div>
    <div class="table-responsive vap-table-wrap">
-    <table class="table bm-table table-sm table-bordered table-hover vap-table">
+    <table id="vap-queue-table" class="table bm-table table-sm table-bordered table-hover vap-table">
      <thead><tr><th>#</th><th>Submitted</th><th>Voucher No</th><th>Submitted By</th><th>Assigned Approver</th><th>Status</th><th>Reason for Revision / Edit</th><th>Actions</th></tr></thead>
      <tbody>
+     @if(request()->ajax())
      @forelse($queue as $item)
       <tr id="vap-row-{{ $item->id }}">
        <td>{{ $item->id }}</td>
@@ -89,6 +90,9 @@
      @empty
       <tr><td colspan="8" class="text-center text-muted py-4">No pending voucher approvals.</td></tr>
      @endforelse
+     @else
+      @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,70,80,85,85,60,95,70]])
+     @endif
      </tbody>
     </table>
    </div>
@@ -97,9 +101,10 @@
 
   <div class="vap-card bm-card">
    <div class="vap-card-head"><strong>Recent Approval History</strong><span class="text-muted small">Last 50 decisions · Read-only</span></div>
-   <div class="table-responsive vap-table-wrap"><table class="table bm-table table-sm table-bordered table-hover vap-table">
+   <div class="table-responsive vap-table-wrap"><table id="vap-history-table" class="table bm-table table-sm table-bordered table-hover vap-table">
     <thead><tr><th>Decided At</th><th>Voucher No</th><th>Submitted By</th><th>Decision</th><th>Assigned Approver</th><th>Rejection Reason</th><th>Revision / Edit Reason</th><th>Audit</th></tr></thead>
     <tbody>
+     @if(request()->ajax())
      @forelse($history as $item)
       <tr>
        <td>{{ $item->decided_at?->format('d-M-Y H:i:s') }}</td>
@@ -136,6 +141,9 @@
      @empty
       <tr><td colspan="8" class="text-muted text-center py-4">No completed decisions yet.</td></tr>
      @endforelse
+     @else
+      @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[70,85,85,70,85,95,95,70]])
+     @endif
     </tbody>
    </table></div>
   </div>
@@ -171,20 +179,50 @@
 <div class="alert vap-alert" id="vap-alert" role="status"></div>
 @endsection
 @push('script')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 $(function(){
  'use strict';
- var selected=null,busy=false;
+ var selected=null,busy=false,refreshSequence=0,initialLoad=true;
  $.blueActionMenu.enhance($('.vap-table td.blue-actions-cell'));
  function toast(msg,failed){
-  if(window.toastr&&$.isFunction(window.toastr.error)){
-   if(failed)window.toastr.error(msg);else window.toastr.success(msg);
-  }else $('#vap-alert').removeClass('alert-success alert-danger')
-   .addClass(failed?'alert-danger':'alert-success').text(msg)
-   .stop(true,true).fadeIn(100).delay(3500).fadeOut(200);
+  if($.blueUiFeedback)$.blueUiFeedback.notify(failed?'error':'success',msg,failed?'Action failed':undefined);
+  else $('#vap-alert').removeClass('alert-success alert-danger').addClass(failed?'alert-danger':'alert-success').text(msg).show();
  }
- $('.vap-history').on('click',function(){
+ function refreshApprovalPage(url,allowPrevious){
+  var sequence=++refreshSequence,target=url||window.location.href;
+  var $queue=$('#vap-queue-table'),$history=$('#vap-history-table');
+  var stopQueue=$.blueTableSkeleton.begin($queue.find('tbody'),{rows:10,columns:8,directory:true});
+  var stopHistory=$.blueTableSkeleton.begin($history.find('tbody'),{rows:10,columns:8,directory:true});
+  return $.ajax({url:target,method:'GET',dataType:'html',cache:false,headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}})
+   .done(function(html){
+    if(sequence!==refreshSequence){stopQueue();stopHistory();return;}
+    var $page=$('<div>').append($.parseHTML(html,document,false));
+    var $sourceQueue=$page.find('#vap-queue-table tbody'),$sourceHistory=$page.find('#vap-history-table tbody');
+    if(!$sourceQueue.length||!$sourceHistory.length){stopQueue();stopHistory();toast('Unable to refresh voucher approvals.',true);return;}
+    var parsed=new URL(target,window.location.href),activePage=Number(parsed.searchParams.get('page')||1);
+    if(allowPrevious!==false&&activePage>1&&$sourceQueue.find('td[colspan]').length){
+     stopQueue();stopHistory();parsed.searchParams.set('page',String(activePage-1));refreshApprovalPage(parsed.toString(),false);return;
+    }
+    $queue.find('tbody').empty().append($sourceQueue.children().clone());
+    $history.find('tbody').empty().append($sourceHistory.children().clone());
+    var $sourceCard=$page.find('#vap-queue-table').closest('.vap-card');
+    $queue.closest('.vap-card').find('.vap-card-head .badge').first().text($sourceCard.find('.vap-card-head .badge').first().text());
+    $queue.closest('.vap-card').find('.vap-card-footer').html($sourceCard.find('.vap-card-footer').html());
+    $.blueActionMenu.enhance($('.vap-table td.blue-actions-cell'));
+    stopQueue();stopHistory();
+    if(target!==window.location.href)window.history.pushState({},'',target);
+    initialLoad=false;
+   }).fail(function(){
+    if(sequence!==refreshSequence){stopQueue();stopHistory();return;}
+    stopQueue();stopHistory();
+    if(initialLoad){
+     $queue.find('tbody').html('<tr><td colspan="8" class="text-center text-danger py-4">Unable to load voucher approvals. Use Refresh to try again.</td></tr>');
+     $history.find('tbody').html('<tr><td colspan="8" class="text-center text-danger py-4">Unable to load approval history.</td></tr>');
+    }
+    toast('Unable to refresh voucher approvals.',true);
+   });
+ }
+ $('.vap-page').on('click','.vap-history',function(){
   var $template=$($(this).attr('data-target'));
   var $content=$('#vap-history-content').empty();
   if(!$template.length||!$template.children().length){
@@ -192,12 +230,13 @@ $(function(){
   }else $template.children().clone().removeClass('d-none').appendTo($content);
   $('#vap-history-modal').modal('show');
  });
- $('.vap-decision').on('click',function(){
+ $('.vap-page').on('click','.vap-decision',function(){
   var $b=$(this);
   selected={url:$b.attr('data-url'),type:$b.attr('data-type'),
    action:$b.attr('data-action'),source:$b.attr('data-source'),id:$b.attr('data-id')};
   $('#vap-source').text(selected.source);
   $('#vap-reason-error').text('');
+  if($.blueValidationFeedback)$.blueValidationFeedback.clearField($('#vap-reason'));
   $('#vap-reason').val('');
   $('#vap-reason-group').toggle(selected.action==='reject');
   $('#vap-decision-title').text(selected.action==='approve'?'Approve Voucher':'Reject Voucher');
@@ -210,37 +249,47 @@ $(function(){
  });
  $('#vap-decision-form').on('submit',function(e){
   e.preventDefault();if(busy||!selected)return;
-  var reason=$.trim($('#vap-reason').val());
+  var $form=$(this),$reason=$('#vap-reason'),reason=$.trim($reason.val());
   if(selected.action==='reject'&&reason.length<2){
-   $('#vap-reason-error').text('Provide a rejection reason with at least 2 characters.');return;
+   var validationMessage='Provide a rejection reason with at least 2 characters.';
+   $('#vap-reason-error').text(validationMessage);
+   $.blueValidationFeedback.showErrors($form,{reason:validationMessage});
+   $.blueUiFeedback.notify('error',validationMessage,'Validation failed');return;
   }
   $('#vap-reason-error').text('');
-  if(!window.Swal||!$.isFunction(window.Swal.fire)){toast('Confirmation dialog unavailable.',true);return;}
-  window.Swal.fire({icon:'warning',
+  if(!$.blueUiFeedback||!$.blueUiFeedback.available()){toast('Confirmation dialog unavailable.',true);return;}
+  busy=true;var $submit=$('#vap-submit').prop('disabled',true);
+  $.blueUiFeedback.confirm({icon:'warning',
    title:selected.action==='approve'?'Confirm Voucher Approval?':'Confirm Voucher Rejection?',
    text:selected.action==='approve'
     ?'This will activate the selected voucher under the existing guarded approval workflow.'
     :'This will reject the voucher; posting remains inactive.',
-   showCancelButton:true,confirmButtonText:selected.action==='approve'?'Yes, Approve':'Yes, Reject',
-   cancelButtonText:'Cancel',confirmButtonColor:selected.action==='approve'?'#168348':'#bd293b'
-  }).then(function(result){
-   if(!result.isConfirmed||busy)return;
-   busy=true;$('#vap-submit').prop('disabled',true);
-   $.ajax({url:selected.url,method:'POST',data:{_token:$('#vap-decision-form [name=_token]').val(),reason:reason},
+   confirmText:selected.action==='approve'?'Yes, Approve':'Yes, Reject',
+   cancelText:'Cancel',confirmButtonColor:selected.action==='approve'?'#168348':'#bd293b'
+  }).then(function(confirmed){
+   if(!confirmed){busy=false;$submit.prop('disabled',false);return;}
+   $.ajax({url:selected.url,method:'POST',data:{_token:$form.find('[name=_token]').val(),reason:reason},
     dataType:'json',headers:{Accept:'application/json'}})
     .done(function(response){
      $('#vap-decision-modal').modal('hide');
-     toast(response.message||'Voucher decision recorded.',false);
-     window.Swal.fire({icon:'success',title:'Decision Recorded',text:response.message||'Saved.'})
-      .then(function(){window.location.reload();});
+     $.blueUiFeedback.notify('success',response.message||'Voucher decision recorded.');
+     refreshApprovalPage(window.location.href);
     }).fail(function(xhr){
-     var message=xhr.responseJSON&&xhr.responseJSON.message?xhr.responseJSON.message:'Unable to process voucher.';
-     if(xhr.responseJSON&&xhr.responseJSON.errors)$.each(xhr.responseJSON.errors,function(_,errors){message=errors[0]||message;return false;});
-     $('#vap-reason-error').text(message);toast(message,true);
-     window.Swal.fire({icon:'error',title:'Decision Not Saved',text:message});
-    }).always(function(){busy=false;$('#vap-submit').prop('disabled',false);});
-  });
+     var message='Unable to process voucher.';
+     if(xhr.responseJSON&&xhr.responseJSON.errors&&xhr.responseJSON.errors.reason){
+      message=xhr.responseJSON.errors.reason[0]||message;$('#vap-reason-error').text(message);
+     }
+     $.blueUiFeedback.failure($form,xhr,message);
+    }).always(function(){busy=false;$submit.prop('disabled',false);});
+  }).catch(function(){busy=false;$submit.prop('disabled',false);});
  });
+ $('#vap-decision-form').on('input change','#vap-reason',function(){
+  $('#vap-reason-error').text('');if($.blueValidationFeedback)$.blueValidationFeedback.clearField($(this));
+ });
+ $('.vap-page').on('click','.vap-refresh,.vap-card-footer a',function(event){
+  event.preventDefault();refreshApprovalPage($(this).attr('href')||window.location.href);
+ });
+ refreshApprovalPage(window.location.href);
 });
 </script>
 @include('admin.finance.voucher.bank_linked_correction_script')
