@@ -28,6 +28,13 @@
 - Never claim a task is completed without appropriate verification.
 - If blocked, explain the exact reason and evidence rather than repeating the same steps.
 
+### Tracker-driven continuation (owner instruction, 2026-12-08)
+- Before implementation, read `docs/README.md` and the active tracker. Use the latest confirmed checkpoint to select the next pending target; do not restart a completed project inspection or reopen unchanged/owner-accepted pages unless a relevant shared-component change creates a regression risk.
+- If inventory is partial, inspect only the uninspected route/view scope needed to classify it. Record each confirmed missing UI rule, shared component, duplicate adapter, browser/runtime evidence and genuine blocker in the existing tracker. Never infer completion from a marker scan or syntax test.
+- Follow this loop continuously without asking for page-by-page confirmation: select the next target, inspect only its relevant files, implement the missing behavior with shared components, run targeted checks, update `docs/README.md` and the existing tracker, commit the completed batch when the owner has requested commits, then continue to the next independent target.
+- A blocker on one page does not stop independent work. Record browser acceptance as pending when browser access is unavailable. Run the combined regression only in the final batch; do not rerun the full suite after each page.
+- Preserve finance rules, permissions, project scoping, database configuration and existing functionality. Never bypass security review or use a rejected egress route; continue safe local work while a push is blocked.
+
 ## 3. Task Classification
 
 ### Small Tasks
