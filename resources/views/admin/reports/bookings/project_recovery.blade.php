@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 @push('style')
-<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}?v=report-summary-2">
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}?v=report-summary-3">
 @endpush
 @section('content')
     <div class="content-wrapper bm-modern-accounts" data-account-kind="project-recovery-report">
