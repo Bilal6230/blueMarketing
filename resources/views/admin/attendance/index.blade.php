@@ -278,23 +278,21 @@ $(function(){
         datePopover.add(employeePopover).prop('hidden',true);
         $page.find('[data-at-filter]').attr('aria-expanded','false');
     }
+    var restoreRows=null;
     function skeleton(){
-        var $wrap=$page.find('.at-table-wrap');
-        var lines='';
-        for(var i=0;i<10;i++)lines+='<div class="at-skeleton-line"></div>';
-        $wrap.find('.at-skeleton').remove();
-        $wrap.append($('<div class="at-skeleton" role="status" aria-label="Loading attendance records"></div>').html(lines));
+        var $body=$page.find('.at-table tbody');
+        if(!restoreRows)restoreRows=$body.children().detach();
+        $.blueTableSkeleton.show($body,{rows:10,columns:6,directory:true,widths:[85,75,65,65,55,80]});
         $page.find('.at-panel').attr('aria-busy','true');
     }
     function endLoading(){
         isBusy=false;
-        $page.find('.at-skeleton').remove();
+        var $body=$page.find('.at-table tbody');
+        if(restoreRows){$body.empty().append(restoreRows);restoreRows=null;}
         $page.find('.at-panel').removeAttr('aria-busy');
     }
     function notifyError(){
-        var message='Attendance records could not be loaded. Please try again.';
-        if(window.toastr)window.toastr.error(message);
-        else $page.find('.at-toolrow').append($('<span class="text-danger small at-load-error" role="alert"></span>').text(message));
+        $.blueUiFeedback.notify('error','Attendance records could not be loaded. Please try again.');
     }
     function params(){
         var p=new URLSearchParams();
@@ -327,6 +325,7 @@ $(function(){
             // Keep machine controls and chosen dates/device during AJAX filters.
             var machineToolbar=$page.find('#at-machine-sync').detach();
             if(machineToolbar.length)$(updated).find('#at-machine-sync').replaceWith(machineToolbar);
+            restoreRows=null;
             $page.find('.at-panel').replaceWith(updated);
             // Keep the original popup nodes so their delegated handlers remain
             // bound after every table refresh. Sync only field values/options.
@@ -349,7 +348,7 @@ $(function(){
     function applyFilters(){
         var p=params(),from=p.get('from'),to=p.get('to');
         if(from && to && from>to){
-            if(window.toastr)window.toastr.warning('From Date cannot be after To Date.');
+            $.blueUiFeedback.notify('warning','From Date cannot be after To Date.');
             return;
         }
         // URL comes exclusively from our server-rendered attendance form.
