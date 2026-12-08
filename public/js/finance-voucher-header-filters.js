@@ -67,8 +67,8 @@
         }
         $.each([
             ['#bankTransferApp','#openTransferCreate','.bt-heading'],
-            ['#plotReceiptApp','#prFilterForm [data-target="#plotReceiptCreateModal"]','.pr-heading'],
-            ['#plotPurchaseApp','#ppFilterForm [data-target="#plotPurchaseCreateModal"]','.bm-voucher-heading']
+            ['#plotReceiptApp','#prNewVoucher','.pr-heading'],
+            ['#plotPurchaseApp','#ppNewVoucher','.bm-voucher-heading']
         ],function(_,cfg){
             var $root=$(cfg[0]);if(!$root.length)return;
             var $header=$root.find(cfg[2]).first();
@@ -296,6 +296,10 @@
                     return;
                 }
                 if(!$.blueUiFeedback.validate($entry))return;
+                if($entry.is('#voucherForm')){
+                    var $amount=$entry.find('[name=amount]'),amount=Number(String($amount.val()||'').replace(/,/g,''));
+                    if(!Number.isFinite(amount)||amount<=0){$.blueValidationFeedback.showFields([{field:$amount,message:'Enter an amount greater than zero.'}]);return;}
+                }
                 var $buttons=$entry.find('[type="submit"],.bm-extra-save').prop('disabled',true);
                 $entry.data('fvc-confirming',true);
                 $.blueUiFeedback.confirm(options).then(function(confirmed){
@@ -344,7 +348,7 @@
                 });
             }
             $(document).on('finance:extra-changed.fvc',function(){refreshExtraDirectory();});
-            var $chargeTypeForm=$('#modal-charge-type form').first();
+            var $chargeTypeForm=$('#modal-charge-type form').first().attr('novalidate','novalidate');
             $chargeTypeForm.on('submit.fvcAjax',function(event){
                 event.preventDefault();
                 confirmExtraSubmit($(this),{title:'Save Charge Type?',text:'Save this extra charge type for the selected project?',confirmText:'Yes, Save'},function(){
