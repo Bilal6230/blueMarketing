@@ -121,30 +121,35 @@ $(function(){
    renumber($f);preview($f);
  });
  function validate($f){
-   var invalid=null;
-   $f.find(':input[name]').each(function(){
-     if(!invalid && !this.disabled && this.willValidate && !this.checkValidity())invalid=this;
-   });
-   if(!invalid)return true;
-   var $field=$(invalid),id=$field.closest('.tab-pane').attr('id');
-   var label=$field.closest('.form-group').find('label').first().text()||$field.attr('name');
-   $f.find('.proposal-errors').text(label+': '+(invalid.validationMessage||'Please enter a valid value.'));
-   if(id)$modal.find('a[href="#'+id+'"]').tab('show');
-   if(invalid.tomselect)invalid.tomselect.focus();else $field.trigger('focus');
-   return false;
+   if(!$.blueUiFeedback||!$.blueValidationFeedback){
+     if($.blueUiFeedback)$.blueUiFeedback.notify('error','Shared confirmation and validation are unavailable. Refresh before saving.');
+     return false;
+   }
+   return $.blueUiFeedback.validate($f);
  }
  $modal.on('submit','form',function(e){
    e.preventDefault();var $f=$(this);if($f.data('saving'))return;
-   renumber($f);if(!validate($f))return;$f.data('saving',true);var $submit=$f.find(':submit').prop('disabled',true);
+   renumber($f);if(!validate($f))return;
+   if(!$.blueUiFeedback||!$.blueUiFeedback.available()){
+     if($.blueUiFeedback)$.blueUiFeedback.notify('error','Confirmation is unavailable. Refresh before saving.');
+     return;
+   }
+   $f.data('saving',true);var $submit=$f.find(':submit').prop('disabled',true);
    $f.find('.proposal-errors').empty();
-   $.ajax({url:$f.attr('action'),method:'POST',data:$f.serialize(),dataType:'json'}).done(function(res){
-     $f.removeData('saving');$modal.modal('hide');if(window.toastr)toastr.success(res.message);$(document).trigger('bm:account-refresh',[true]);
-   }).fail(function(x){
-     var res=x.responseJSON||{},messages=[],first=null;
-     $.each(res.errors||{},function(k,v){if(!first)first=k;messages=messages.concat(v);});
-     $f.find('.proposal-errors').text(messages.join(' ')||(x.status>=500?'Server error. Check the list before retrying.':res.message||'Unable to save proposal.'));
-     if(first){var tab=first.indexOf('payment_schedule')===0?'schedule':/customer|plot_id|valid_until/.test(first)?'buyer':'pricing';$modal.find('a[href="#proposal-'+tab+'"]').tab('show');}
-   }).always(function(){$f.removeData('saving');$submit.prop('disabled',false);});
+   $.blueValidationFeedback.clear($f);
+   var editing=String($f.find('[name="_method"]').val()||'').toUpperCase()==='PUT';
+   $.blueUiFeedback.confirm({title:editing?'Update proposal?':'Create proposal?',text:editing?'Save the changes to this proposal?':'Create this proposal using the entered terms?',confirmText:editing?'Update':'Create'}).then(function(confirmed){
+     if(!confirmed){$f.removeData('saving');$submit.prop('disabled',false);return;}
+     $.ajax({url:$f.attr('action'),method:'POST',data:$f.serialize(),dataType:'json'}).done(function(res){
+       $modal.modal('hide');$.blueUiFeedback.notify('success',res.message||'Proposal saved.');$(document).trigger('bm:account-refresh',[true]);
+     }).fail(function(x){
+       var res=x.responseJSON||{},errors=res.errors||{},messages=[];
+       $.each(errors,function(k,v){messages=messages.concat(v);});
+       if(Object.keys(errors).length)$.blueValidationFeedback.showErrors($f,errors);
+       $f.find('.proposal-errors').text(messages.length?'':(x.status>=500?'Server error. Check the list before retrying.':res.message||'Unable to save proposal.'));
+       $.blueUiFeedback.failure($(),x,'Unable to save proposal.');
+     }).always(function(){$f.removeData('saving');$submit.prop('disabled',false);});
+   },function(){$f.removeData('saving');$submit.prop('disabled',false);});
  });
 });
 })(window.jQuery);

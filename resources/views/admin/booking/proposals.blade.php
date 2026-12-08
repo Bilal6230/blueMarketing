@@ -84,17 +84,29 @@ $(function(){
         e.preventDefault();
         var $form=$(this);
         if($form.data('saving'))return;
+        if(!$.blueUiFeedback||!$.blueValidationFeedback){if($.blueUiFeedback)$.blueUiFeedback.notify('error','Shared confirmation and validation are unavailable. Refresh before continuing.');return;}
+        $.blueValidationFeedback.clear($form);
+        if(!$.blueUiFeedback.validate($form))return;
+        if(!$.blueUiFeedback.available()){ $.blueUiFeedback.notify('error','Confirmation is unavailable. Refresh before continuing.');return; }
         $form.data('saving',true);
         var $submit=$form.find(':submit').prop('disabled',true);
         $form.find('.proposal-transition-error').empty();
-        $.ajax({url:$form.attr('action'),method:'POST',data:$form.serialize(),dataType:'json'}).done(function(res){
-            $form.removeData('saving');$modal.modal('hide');
-            if(window.toastr)toastr.success(res.message);
-            $(document).trigger('bm:account-refresh',[true]);
-        }).fail(function(xhr){
-            var res=xhr.responseJSON||{};
-            $form.find('.proposal-transition-error').text(xhr.status>=500?'Server error. Refresh and check status before retrying.':res.message||'Action failed.');
-        }).always(function(){$form.removeData('saving');$submit.prop('disabled',false);});
+        var converting=$form.attr('action').indexOf('/convert')!==-1;
+        var action=$form.find('[name=action] option:selected').text().trim();
+        var title=converting?'Convert proposal to draft booking?':'Apply proposal action?';
+        var detail=converting?'Reserve the currently available plot as a draft booking? No payment receipt or sale posting will be created.':'Apply '+(action||'the selected action').toLowerCase()+' to this proposal?';
+        $.blueUiFeedback.confirm({title:title,text:detail,confirmText:converting?'Convert':'Apply action'}).then(function(confirmed){
+            if(!confirmed){$form.removeData('saving');$submit.prop('disabled',false);return;}
+            $.ajax({url:$form.attr('action'),method:'POST',data:$form.serialize(),dataType:'json'}).done(function(res){
+                $modal.modal('hide');$.blueUiFeedback.notify('success',res.message||'Proposal updated.');
+                $(document).trigger('bm:account-refresh',[true]);
+            }).fail(function(xhr){
+                var res=xhr.responseJSON||{},errors=res.errors||{};
+                if(Object.keys(errors).length)$.blueValidationFeedback.showErrors($form,errors);
+                $form.find('.proposal-transition-error').text(Object.keys(errors).length?'':(xhr.status>=500?'Server error. Refresh and check status before retrying.':res.message||'Action failed.'));
+                $.blueUiFeedback.failure($(),xhr,'Unable to complete proposal action.');
+            }).always(function(){$form.removeData('saving');$submit.prop('disabled',false);});
+        },function(){$form.removeData('saving');$submit.prop('disabled',false);});
     });
     $modal.on('change','[name=action]',function(){
         var revise=$(this).val()==='revise';

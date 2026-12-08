@@ -48,8 +48,19 @@ final class BookingProposalBladeSyntaxTest extends TestCase
         self::assertStringNotContainsString('dropdownParent:', $script);
         self::assertStringContainsString('shown.bs.tab', $script);
         self::assertStringContainsString('form novalidate', $editor);
-        self::assertStringContainsString('this.checkValidity()', $script);
+        self::assertStringContainsString('$.blueUiFeedback.validate($f)', $script);
         self::assertStringContainsString('if(!validate($f))return;', $script);
+    }
+    public function test_proposal_mutations_use_shared_confirmation_and_validation_feedback(): void
+    {
+        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php'));
+        $script=file_get_contents(public_path('js/booking-proposal-editor.js'));
+        self::assertStringContainsString("$.blueUiFeedback.confirm({title:title,text:detail",$directory);
+        self::assertStringContainsString('$.blueValidationFeedback.showErrors($form,errors)',$directory);
+        self::assertStringContainsString("$.blueUiFeedback.confirm({title:editing?'Update proposal?'",$script);
+        self::assertStringContainsString('$.blueValidationFeedback.showErrors($f,errors)',$script);
+        self::assertStringContainsString("$.blueUiFeedback.notify('success'",$script);
+        self::assertStringNotContainsString('toastr.',$directory.$script);
     }
     public function test_picker_search_and_preview_are_bounded():void
     {
