@@ -1,6 +1,7 @@
 @extends('admin.layouts.master')
 
 @section('content')
+@php($registerSkeletonWidths = [40, 72, 68, 70, 84, 66, 62, 54])
 <style>
 /* CV retains its existing blue identity while sharing CR/DR density. */
 .cv-directory{--voucher-accent:#087cfa;--voucher-tint:#e7efff}
@@ -36,8 +37,9 @@
 
                         <!-- Table -->
                         <x-finance.voucher-table-card class="mb-3">
+                        @include('admin.partials.table-export-placeholder')
                         <div id="cv-list-error" class="alert alert-warning d-none" role="alert" aria-live="polite"></div>
-                        <table id="journalTable" class="table table-bordered">
+                        <table id="journalTable" class="table table-bordered" data-skeleton-widths='@json($registerSkeletonWidths)'>
                             <thead class="bg-primary text-white">
                                 <tr>
                                     <th>ID</th>
@@ -53,7 +55,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <!-- Data will be dynamically loaded by AJAX -->
+                                @include('admin.partials.table-skeleton-rows', ['columnWidths' => $registerSkeletonWidths])
                             </tbody>
                         </table>
                         </x-finance.voucher-table-card>
@@ -85,7 +87,7 @@
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
-                <form id="deleteForm" method="POST">
+                <form id="deleteForm" method="POST" novalidate>
                     @csrf
                     @method('DELETE')
                     <input type="hidden" name="operation" value="">
@@ -122,9 +124,7 @@
 @endsection
 
 @section('js')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
-<script src="{{ asset('js/commission-action-feedback.js') }}?v=1"></script>
+<script src="{{ asset('js/commission-action-feedback.js') }}?v=2"></script>
     <script>
         let isDateChanged = false;
         $(document).on('click.cvEditor','.cv-open-editor, #journalTable a[href*="/commision-vouchers/"][href*="/edit"]',function(e){
@@ -175,6 +175,7 @@
             e.preventDefault();
             var $form=$(this),$button=$form.find(':submit'),$error=$('#cv-delete-error');
             if($form.data('fvc-busy')||!$form.attr('action'))return;
+            if(!$.blueUiFeedback.validate($form))return;
             $form.data('fvc-busy',true);$button.prop('disabled',true);
             $error.addClass('d-none').text('');
             $.cvActionFeedback.confirm($form.find('[name=operation]').val()==='delete_draft'?'Delete draft?':'Reverse voucher?').then(function(ok){
@@ -194,7 +195,7 @@
                 if(!message)message=xhr.status===403?'You do not have permission for this action.':xhr.status===419?'Session expired. Refresh and sign in again.':'Voucher operation failed. Please retry.';
                 $error.text(message).removeClass('d-none');$.cvActionFeedback.server(xhr,$form,message);
             }).always(function(){$form.data('fvc-busy',false);$button.prop('disabled',false);});
-            });
+            },function(){$form.data('fvc-busy',false);$button.prop('disabled',false);});
         });
         $('#deleteModal').on('hide.bs.modal.cvLifecycle',function(e){if($('#deleteForm').data('fvc-busy'))e.preventDefault();});
 
@@ -214,8 +215,11 @@
             }
 
             // Initialize DataTable with AJAX
-            $('#journalTable').DataTable({
-                processing: true,
+            var $table=$('#journalTable');
+            $table.find('tbody .bm-cell-skeleton-row').remove();
+            var api=$table.DataTable({
+                processing: false,
+                dom: 'rt<"cv-footer"ip>',
                 serverSide: true,
                 autoWidth: false,
                 pageLength:25,
@@ -246,6 +250,8 @@
                     },
                     dataSrc: 'data',
                     error: function(xhr) {
+                        if(xhr.statusText==='abort')return;
+                        $.financeVoucherFeedback.tableSkeleton($table,false);
                         // DataTables owns the processing indicator; on failed
                         // requests explain the failure without leaking response
                         // payloads or leaving a spinner blocking the directory.
@@ -260,16 +266,16 @@
                         data: 'id'
                     },
                     {
-                        data: 'voucher_number'
+                        data: 'voucher_number', render: $.fn.dataTable.render.text()
                     },
                     {
-                        data: 'reference'
+                        data: 'reference', render: $.fn.dataTable.render.text()
                     },
                     {
-                        data: 'date'
+                        data: 'date', render: $.fn.dataTable.render.text()
                     },
                     {
-                        data: 'description'
+                        data: 'description', render: $.fn.dataTable.render.text()
                     },
                     {
                         data: 'total_debit'
@@ -282,6 +288,10 @@
                         data: 'actions'
                     } // Action column for edit, delete, and print
                 ]
+            });
+            $.blueModernDirectoryTools.mountServerTable({
+                table:$table,api:api,card:$table.closest('.bm-voucher-table-card'),title:@json($title),
+                readRow:function(row){return [row.id,row.voucher_number,row.reference,row.date,row.description,row.total_debit,row.approval_status];}
             });
         }
     </script>

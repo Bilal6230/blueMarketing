@@ -136,6 +136,40 @@ class CommissionVoucherListingResponseTest extends TestCase
         app(CommissionVoucherController::class)->edit(41);
     }
 
+    public function test_listing_detects_only_reversals_linked_to_the_selected_project(): void
+    {
+        Schema::create('finance_posting_batches', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('project_id');
+            $table->unsignedBigInteger('reversal_of_batch_id')->nullable();
+        });
+        Schema::create('finance_posting_commission_sources', function (Blueprint $table) {
+            $table->unsignedBigInteger('posting_batch_id');
+            $table->unsignedBigInteger('commision_voucher_id');
+        });
+        DB::table('commision_vouchers')->insert([
+            ['id' => 41, 'project_id' => 7, 'voucher_number' => '41'],
+            ['id' => 42, 'project_id' => 7, 'voucher_number' => '42'],
+        ]);
+        DB::table('finance_posting_batches')->insert([
+            ['id' => 1, 'project_id' => 7, 'reversal_of_batch_id' => null],
+            ['id' => 2, 'project_id' => 7, 'reversal_of_batch_id' => 1],
+            ['id' => 3, 'project_id' => 8, 'reversal_of_batch_id' => null],
+            ['id' => 4, 'project_id' => 7, 'reversal_of_batch_id' => 3],
+        ]);
+        DB::table('finance_posting_commission_sources')->insert([
+            ['posting_batch_id' => 1, 'commision_voucher_id' => 41],
+            ['posting_batch_id' => 3, 'commision_voucher_id' => 42],
+        ]);
+        $request = Request::create('/commision-voucher', 'GET');
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+        $request->cookies->set('selected_action', '7');
+        $this->app->instance('request', $request);
+
+        $payload = app(CommissionVoucherController::class)->index($request)->getData(true);
+        $this->assertSame([42 => 'Draft', 41 => 'Reversed'], array_column($payload['data'], 'approval_status', 'id'));
+    }
+
     public function test_foreign_project_commission_print_is_not_found(): void
     {
         DB::table('commision_vouchers')->insert([

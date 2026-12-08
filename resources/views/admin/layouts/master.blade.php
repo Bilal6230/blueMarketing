@@ -273,12 +273,12 @@
     <!-- jQuery -->
     <script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script>
     <script src="{{ asset('js/blue-table-skeleton.js') }}?v=3"></script>
-    <script src="{{ asset('js/blue-validation-feedback.js') }}?v=6"></script>
-    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=3"></script>
-    <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=11"></script>
+    <script src="{{ asset('js/blue-validation-feedback.js') }}?v=7"></script>
+    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=4"></script>
+    <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=12"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
-    <script src="{{ asset('js/blue-modern-directory-tools.js') }}?v=7"></script>
+    <script src="{{ asset('js/blue-modern-directory-tools.js') }}?v=8"></script>
     @yield('js')
     @include('admin.layouts.script')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
@@ -726,16 +726,16 @@
     <script src="{{ asset('js/blue-action-menu.js') }}?v=6"></script>
     <script src="{{ asset('js/blue-voucher-register-actions.js') }}?v=1"></script>
     <script src="{{ asset('js/blue-voucher-pagination.js') }}?v=1"></script>
-    <script src="{{ asset('js/blue-voucher-column-filter.js') }}?v=1"></script>
-    <script src="{{ asset('js/finance-voucher-components.js') }}?v=11"></script>
+    <script src="{{ asset('js/blue-voucher-column-filter.js') }}?v=2"></script>
+    <script src="{{ asset('js/finance-voucher-components.js') }}?v=12"></script>
     @stack('script')
 {{-- Canonical design system loads after every page-specific style and script. --}}
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-system.css') }}?v=3">
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-components.css') }}?v=15">
 
-<script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=17"></script>
+<script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=18"></script>
 <script src="{{ asset('js/finance-voucher-heading-columns.js') }}?v=3"></script>
-<script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=10"></script>
+<script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=11"></script>
 </body>
 
 </html>

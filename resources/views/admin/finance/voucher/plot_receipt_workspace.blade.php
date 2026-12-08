@@ -35,10 +35,7 @@
  </div>
     <form id="prFilterForm" class="d-none" aria-hidden="true"></form>
  <x-finance.voucher-table-card class="pr-table-card">
-  <div class="bm-voucher-table-toolbar pr-tools bm-records-toolbar">
-   <label>Show <select id="prLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select> entries</label>
-   <label>Search: <input id="prQuickSearch" class="form-control form-control-sm" placeholder="Search vouchers"></label>
-  </div>
+  @include('admin.partials.table-export-placeholder')
   <div id="prListError" class="alert alert-danger d-none m-2" role="alert"></div>
   <div class="bm-voucher-table-scroll pr-table-wrap">
    <table id="prTable" class="table bm-table bm-voucher-table table-bordered table-hover table-sm w-100">
@@ -49,13 +46,12 @@
      @endforeach
      <th>Actions</th>
     </tr></thead>
-    <tbody id="prHistoryRows" aria-busy="true">@include('components.finance.voucher-skeleton-rows', ['columns' => 8])</tbody>
+    <tbody id="prHistoryRows" aria-busy="true">@include('admin.partials.table-skeleton-rows', ['columnWidths' => [40, 70, 72, 75, 82, 66, 58, 48]])</tbody>
    </table>
   </div>
-  <div class="bm-voucher-table-footer pr-footer"><span id="prSummary" class="bm-voucher-count pr-count">Loading records…</span><div id="prPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
+  <div class="bm-voucher-table-footer pr-footer"><label class="fvc-page-size"><span>Rows</span><select id="prLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn btn-outline-secondary btn-sm" id="prResetFilters">Reset Filters</button><span id="prSummary" class="bm-voucher-count pr-count">Loading records…</span><div id="prPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
  </x-finance.voucher-table-card>
 </div>
-<x-finance.voucher-column-filters />
 @endsection
 
 @section('modal')
@@ -108,9 +104,9 @@
 <div class="modal fade" id="prNarrationModal" tabindex="-1" role="dialog" aria-labelledby="prNarrationTitle" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
   <div class="modal-header"><h5 class="modal-title" id="prNarrationTitle">Edit voucher narration</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="prNarrationForm"><div class="modal-body">
+  <form id="prNarrationForm" novalidate><div class="modal-body">
    <p class="small text-muted">Narration only; financial postings, amounts, allocations and plot inventory are unchanged.</p>
-   <label for="prNarrationValue">Narration</label><textarea id="prNarrationValue" class="form-control" maxlength="2000" rows="4" required></textarea>
+   <label for="prNarrationValue">Narration</label><textarea id="prNarrationValue" name="narration" class="form-control" maxlength="2000" rows="4" required></textarea>
    <div id="prNarrationError" class="alert alert-danger d-none mt-2"></div>
   </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal">Cancel</button>
    <button id="prNarrationSubmit" class="btn btn-primary btn-sm" type="submit">Save narration</button></div></form>
@@ -121,9 +117,9 @@
 <div class="modal fade" id="prDeleteModal" tabindex="-1" role="dialog" aria-label="Delete voucher">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
   <div class="modal-header"><h5 class="modal-title">Delete voucher</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
-  <form id="prDeleteForm"><div class="modal-body">
+  <form id="prDeleteForm" novalidate><div class="modal-body">
    <p class="small text-muted">The voucher is archived, not permanently erased. Linked financial entries are offset to keep balances consistent.</p>
-   <label for="prDeleteReason">Reason</label><textarea id="prDeleteReason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
+   <label for="prDeleteReason">Reason</label><textarea id="prDeleteReason" name="reason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
    <div id="prDeleteError" class="alert alert-danger d-none mt-2" role="alert"></div>
   </div><div class="modal-footer">
    <button type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal">Cancel</button>
@@ -136,10 +132,10 @@
 <div class="modal fade" id="prVoidModal" tabindex="-1" role="dialog" aria-labelledby="prVoidTitle" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
   <div class="modal-header"><h5 id="prVoidTitle" class="modal-title">Reverse Plot Receipt</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="prVoidForm"><div class="modal-body">
+  <form id="prVoidForm" novalidate><div class="modal-body">
    <p class="text-muted small">This preserves the original posting and creates exact reversing entries.</p>
-   <label for="prVoidReason">Reason</label><textarea id="prVoidReason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
-   <label for="prVoidDate" class="mt-2">Effective date</label><input id="prVoidDate" type="date" class="form-control" required value="{{ now()->toDateString() }}">
+   <label for="prVoidReason">Reason</label><textarea id="prVoidReason" name="reason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
+   <label for="prVoidDate" class="mt-2">Effective date</label><input id="prVoidDate" name="effective_date" type="date" class="form-control" required value="{{ now()->toDateString() }}">
    <div id="prVoidError" class="alert alert-danger d-none mt-2" role="alert"></div>
   </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
    <button id="prVoidSubmit" type="submit" class="btn btn-danger">Reverse voucher</button></div></form>
@@ -161,11 +157,7 @@
  var money=function(n){return (Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});};
  var key=function(){return 'plotreceipt'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);};
  var notify=function(kind,message){
-  var type=kind==='danger'?'error':kind,feedback=$.financeVoucherFeedback||{};
-  if($.isFunction(feedback.toast))feedback.toast(type,message);
-  else if(window.toastr&&$.isFunction(window.toastr[type]))window.toastr[type](message);
-  else $('<div>',{'class':'alert alert-'+(type==='success'?'success':'danger')+' fvc-feedback-fallback',role:'alert',text:message})
-   .appendTo('body').delay(4500).fadeOut(250,function(){$(this).remove();});
+  $.blueUiFeedback.notify(kind==='danger'?'error':kind,message);
   $('#prAlert').attr('class','alert alert-'+kind).text(message);
  };
  var ajax=function(url,method,data){
@@ -284,23 +276,28 @@
    $body.append($row);
   });
   if($.blueActionMenu)$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
+  if(exportTools)exportTools.refresh();
   $.blueVoucherPagination.render({container:'#prPages',summary:'#prSummary',
    total:rows.length,length:length,start:start,buttonClass:'bm-voucher-page-btn',
    onPage:function(next){page=Math.floor(next/length)+1;drawHistory();}});
  };
  var loadHistory=function(){
   $('#prListError').addClass('d-none').empty();
-  if($.blueTableSkeleton)$.blueTableSkeleton.show('#prHistoryRows',{rows:10,columns:8});
+  $('#prHistoryRows > .bm-cell-skeleton-row').remove();
+  var stop=$.blueTableSkeleton.begin('#prHistoryRows',{rows:10,columns:8,directory:true,widths:[40,70,72,75,82,66,58,48]});
   return ajax($root.attr('data-history-url'),'GET').done(function(res){
    history=res.data||[];var names={};
    history.forEach(function(r){if(r.customer)names[r.customer]=true;});
    var $filter=$('#prFilterCustomer'),chosen=$filter.val();
    $filter.empty().append($('<option>',{value:'',text:'All customers'}));
    Object.keys(names).sort().forEach(function(name){$filter.append($('<option>',{value:name,text:name}));});
-   $filter.val(chosen||'');page=1;drawHistory();
-   if($.blueTableSkeleton)$.blueTableSkeleton.clear('#prHistoryRows');
-  }).fail(function(xhr){if($.blueTableSkeleton)$.blueTableSkeleton.clear('#prHistoryRows');$('#prHistoryRows').empty().append($('<tr>').append($('<td>',{colspan:8,'class':'text-danger p-3',text:xhr.responseJSON&&xhr.responseJSON.message||'Unable to load receipts'})));
-   $('#prListError').removeClass('d-none').text(xhr.responseJSON&&xhr.responseJSON.message||'Unable to load receipts');});
+   $filter.val(chosen||'');drawHistory();
+   
+  }).fail(function(xhr){
+   var message=$.financeVoucherFeedback.error(xhr,'Unable to load receipts.');
+   $('#prListError').removeClass('d-none').text(message);
+   if(!history.length)drawHistory();
+  }).always(function(){stop();$('#prHistoryRows').removeAttr('aria-busy');});
  };
  var loadBookings=function(){
   return ajax($root.attr('data-options-url'),'GET').done(function(res){
@@ -331,7 +328,7 @@
   }).fail(function(xhr){$('#prDetailsBody').text(xhr.responseJSON&&xhr.responseJSON.message||'Unable to load details');});
  };
  columns=$.blueVoucherColumnFilters.init({
-  initialOptions:{head:[],subhead:[],account_relations:[]},
+  clientRows:true,initialOptions:{head:[],subhead:[],account_relations:[]},
   formSelector:'#prFilterForm',quickSearchSelector:'#prQuickSearch',
   triggerSelector:'#plotReceiptApp .dv-excel-trigger',tableWrapSelector:'.pr-table-wrap',
   getStart:function(){return (page-1)*(Number($('#prLength').val())||25);},
@@ -342,7 +339,10 @@
   choicesFor:function(field){return Array.from(new Set(history.map(function(r){return getValue(r,field);}))).sort();}
  });
  $('#prLength').on('change',function(){page=1;drawHistory();});
- $('#prQuickSearch').on('input',function(){page=1;drawHistory();});
+ $('#prResetFilters').on('click',function(){sort='date';direction='desc';columns.reset();page=1;drawHistory();});
+ var exportTools=$.blueModernDirectoryTools.mount({card:'.pr-table-card',table:'#prTable',title:'Plot Receipt Vouchers',strictReport:true,
+  getRows:function(){return filtered().map(function(row,index){return [index+1,row.date,row.number,row.customer,row.narration,row.amount,getValue(row,'status')];});}
+ });
  @can('finance plot-receipt edit')
  $('#prHistoryRows').on('click','.pr-edit',function(){
   var id=$(this).attr('data-id');
@@ -376,20 +376,25 @@
   });
   $('#prNarrationForm').on('submit',function(event){
    event.preventDefault();
-   var id=$(this).data('source-id'),$button=$('#prNarrationSubmit');
-   if(!id||$button.prop('disabled'))return;
+   var $form=$(this),id=$form.data('source-id'),$button=$('#prNarrationSubmit');
+   if(!id||$button.prop('disabled')||!$.blueUiFeedback.validate($form))return;
    $button.prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Update voucher narration?',confirmText:'Update'}).then(function(confirmed){
+   if(!confirmed){$button.prop('disabled',false);return;}
    $.ajax({
     url:$root.attr('data-details-base')+'/'+encodeURIComponent(id)+'/narration',
     type:'PATCH',contentType:'application/json',dataType:'json',
     headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
     data:JSON.stringify({narration:$.trim($('#prNarrationValue').val())})
    }).done(function(response){
+   if(response.status==='error'){$.blueUiFeedback.notify('error',response.message||'Voucher action failed.');return;}
     $('#prNarrationModal').modal('hide');
     notify('success',response.message||'Narration updated');loadHistory();
    }).fail(function(xhr){
+   $.blueUiFeedback.failure($form,xhr,'The voucher action failed.');
     $('#prNarrationError').removeClass('d-none').text(xhr.responseJSON&&xhr.responseJSON.message||'Unable to update narration');
    }).always(function(){$button.prop('disabled',false);});
+  },function(){$button.prop('disabled',false);});
   });
   @endcan
   $('#prHistoryRows').on('click','.pr-detail',function(){showDetails($(this).attr('data-id'));});
@@ -401,42 +406,52 @@
  });
  $('#prDeleteForm').on('submit',function(event){
   event.preventDefault();
-  var id=$(this).data('source-id'),$button=$('#prDeleteSubmit');
-  if(!id||$button.prop('disabled'))return;
+  var $form=$(this),id=$form.data('source-id'),$button=$('#prDeleteSubmit');
+  if(!id||$button.prop('disabled')||!$.blueUiFeedback.validate($form))return;
   $button.prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Delete plot voucher?',confirmText:'Delete'}).then(function(confirmed){
+   if(!confirmed){$button.prop('disabled',false);return;}
   $.ajax({
    url:$root.attr('data-details-base')+'/'+encodeURIComponent(id),
    type:'DELETE',contentType:'application/json',dataType:'json',
    headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
    data:JSON.stringify({reason:$.trim($('#prDeleteReason').val())})
   }).done(function(response){
+   if(response.status==='error'){$.blueUiFeedback.notify('error',response.message||'Voucher action failed.');return;}
    $('#prDeleteModal').modal('hide');
    notify('success',response.message||'Voucher deleted');
    loadHistory();
   }).fail(function(xhr){
+   $.blueUiFeedback.failure($form,xhr,'The voucher action failed.');
    $('#prDeleteError').removeClass('d-none').text(xhr.responseJSON&&xhr.responseJSON.message||'Unable to delete voucher');
   }).always(function(){$button.prop('disabled',false);});
+  },function(){$button.prop('disabled',false);});
  });
 @endcan
  @can('finance plot-receipt reverse')
  $('#prHistoryRows').on('click','.pr-void',function(){
-  $('#prVoidForm').data('source-id',$(this).attr('data-id'));
+  $('#prVoidForm').data('source-id',$(this).attr('data-id')).data('request-key',key());
   $('#prVoidReason').val('');$('#prVoidError').addClass('d-none').text('');
   $('#prVoidModal').modal('show');
  });
  $('#prVoidForm').on('submit',function(event){
   event.preventDefault();
-  var id=$(this).data('source-id'),$button=$('#prVoidSubmit');
-  if(!id||$button.prop('disabled'))return;
+  var $form=$(this),id=$form.data('source-id'),$button=$('#prVoidSubmit');
+  if(!id||$button.prop('disabled')||!$.blueUiFeedback.validate($form))return;
   $button.prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Reverse plot voucher?',confirmText:'Reverse'}).then(function(confirmed){
+   if(!confirmed){$button.prop('disabled',false);return;}
   ajax($root.attr('data-void-base')+'/'+encodeURIComponent(id)+'/reverse','POST',{
-   reason:$.trim($('#prVoidReason').val()),effective_date:$('#prVoidDate').val(),request_key:key()
+   reason:$.trim($('#prVoidReason').val()),effective_date:$('#prVoidDate').val(),request_key:$form.data('request-key')
   }).done(function(response){
+   if(response.status==='error'){$.blueUiFeedback.notify('error',response.message||'Voucher action failed.');return;}
    $('#prVoidModal').modal('hide');notify('success',response.message||'Receipt reversed');loadHistory();
   }).fail(function(xhr){
+   $.blueUiFeedback.failure($form,xhr,'The voucher action failed.');
    var message=xhr.responseJSON&&xhr.responseJSON.message||'Unable to reverse this receipt';
    $('#prVoidError').removeClass('d-none').text(message);
   }).always(function(){$button.prop('disabled',false);});
+  },function(){$button.prop('disabled',false);});
  });
  @endcan
  // Original single-booking PPR form uses the existing booking source writer.

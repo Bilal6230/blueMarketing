@@ -36,10 +36,7 @@
  </div>
     <form id="ppFilterForm" class="d-none" aria-hidden="true"></form>
  <x-finance.voucher-table-card class="bm-voucher-table-card pp-table-card">
-  <div class="bm-voucher-table-toolbar bm-records-toolbar">
-   <label>Show <select id="ppLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select> entries</label>
-   <label>Search: <input id="ppQuickSearch" class="form-control form-control-sm" placeholder="Search purchases"></label>
-  </div>
+  @include('admin.partials.table-export-placeholder')
   <div class="bm-voucher-table-scroll pp-scroll">
    <table id="ppTable" class="table bm-table bm-voucher-table table-bordered table-hover table-sm w-100">
     <colgroup><col style="width:45px"><col style="width:125px"><col style="width:155px"><col style="width:225px"><col><col style="width:75px"><col style="width:120px"><col style="width:85px"></colgroup>
@@ -49,13 +46,12 @@
       @endforeach
       <th>Actions</th>
     </tr></thead>
-    <tbody id="ppHistory" aria-busy="true">@include('components.finance.voucher-skeleton-rows', ['columns' => 8])</tbody>
+    <tbody id="ppHistory" aria-busy="true">@include('admin.partials.table-skeleton-rows', ['columnWidths' => [40, 70, 72, 75, 82, 66, 58, 48]])</tbody>
    </table>
   </div>
-  <div class="bm-voucher-table-footer"><small id="ppSummary" class="bm-voucher-count">Loading records…</small><div id="ppPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
+  <div class="bm-voucher-table-footer"><label class="fvc-page-size"><span>Rows</span><select id="ppLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn btn-outline-secondary btn-sm" id="ppResetFilters">Reset Filters</button><small id="ppSummary" class="bm-voucher-count">Loading records…</small><div id="ppPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
  </x-finance.voucher-table-card>
 </main>
-<x-finance.voucher-column-filters />
 @endsection
 @section('modal')
 <div class="modal fade" id="plotPurchaseCreateModal" tabindex="-1" role="dialog" aria-labelledby="ppCreateTitle" aria-hidden="true">
@@ -86,9 +82,9 @@
 <div class="modal fade" id="ppNarrationModal" tabindex="-1" role="dialog" aria-labelledby="ppNarrationTitle" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
   <div class="modal-header"><h5 class="modal-title" id="ppNarrationTitle">Edit voucher narration</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="ppNarrationForm"><div class="modal-body">
+  <form id="ppNarrationForm" novalidate><div class="modal-body">
    <p class="small text-muted">Narration only; financial postings, amounts, allocations and plot inventory are unchanged.</p>
-   <label for="ppNarrationValue">Narration</label><textarea id="ppNarrationValue" class="form-control" maxlength="2000" rows="4" required></textarea>
+   <label for="ppNarrationValue">Narration</label><textarea id="ppNarrationValue" name="narration" class="form-control" maxlength="2000" rows="4" required></textarea>
    <div id="ppNarrationError" class="alert alert-danger d-none mt-2"></div>
   </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal">Cancel</button>
    <button id="ppNarrationSubmit" class="btn btn-primary btn-sm" type="submit">Save narration</button></div></form>
@@ -99,9 +95,9 @@
 <div class="modal fade" id="ppDeleteModal" tabindex="-1" role="dialog" aria-label="Delete voucher">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
   <div class="modal-header"><h5 class="modal-title">Delete voucher</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
-  <form id="ppDeleteForm"><div class="modal-body">
+  <form id="ppDeleteForm" novalidate><div class="modal-body">
    <p class="small text-muted">The voucher is archived, not permanently erased. Linked financial entries are offset to keep balances consistent.</p>
-   <label for="ppDeleteReason">Reason</label><textarea id="ppDeleteReason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
+   <label for="ppDeleteReason">Reason</label><textarea id="ppDeleteReason" name="reason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
    <div id="ppDeleteError" class="alert alert-danger d-none mt-2" role="alert"></div>
   </div><div class="modal-footer">
    <button type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal">Cancel</button>
@@ -114,10 +110,10 @@
 <div class="modal fade" id="ppVoidModal" tabindex="-1" role="dialog" aria-labelledby="ppVoidTitle" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
   <div class="modal-header"><h5 id="ppVoidTitle" class="modal-title">Reverse Plot Purchase</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="ppVoidForm"><div class="modal-body">
+  <form id="ppVoidForm" novalidate><div class="modal-body">
    <p class="small text-muted">The original financial posting stays in history. Purchase inventory can only reverse when it has not been sold or booked.</p>
-   <label for="ppVoidReason">Reason</label><textarea id="ppVoidReason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
-   <label for="ppVoidDate" class="mt-2">Effective date</label><input id="ppVoidDate" type="date" class="form-control" required value="{{ now()->toDateString() }}">
+   <label for="ppVoidReason">Reason</label><textarea id="ppVoidReason" name="reason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
+   <label for="ppVoidDate" class="mt-2">Effective date</label><input id="ppVoidDate" name="effective_date" type="date" class="form-control" required value="{{ now()->toDateString() }}">
    <div id="ppVoidError" class="alert alert-danger d-none mt-2" role="alert"></div>
   </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
    <button id="ppVoidSubmit" type="submit" class="btn btn-danger">Reverse purchase</button></div></form>
@@ -153,11 +149,7 @@
   };
   const root=$('#plotPurchaseApp')[0];if(!root)return;const byId=id=>$('#'+$.escapeSelector(id))[0],esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=n=>(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});let options={roads:[],facings:[]},busy=false,pendingRequestKey=null,editPurchaseId=null;
  const alert=(kind,msg)=>{
-  var type=kind==='danger'?'error':kind,feedback=$.financeVoucherFeedback||{};
-  if($.isFunction(feedback.toast))feedback.toast(type,msg);
-  else if(window.toastr&&$.isFunction(window.toastr[type]))window.toastr[type](msg);
-  else $('<div>',{'class':'alert alert-'+(type==='success'?'success':'danger')+' fvc-feedback-fallback',role:'alert',text:msg})
-   .appendTo('body').delay(4500).fadeOut(250,function(){$(this).remove();});
+  $.blueUiFeedback.notify(kind==='danger'?'error':kind,msg);
   $('#ppAlert').attr('class','alert alert-'+kind).text(msg);
  };
  function fillSelect(select,items,label){select.innerHTML=`<option value="">Select ${label}</option>`+items.map(x=>`<option value="${x.id}" data-legacy="${esc(x.legacy_value??'')}" data-size="${esc(x.size_value??'')}" data-unit="${esc(x.unit_code??'')}">${esc(x.code?x.code+' · ':'')}${esc(x.name)}</option>`).join('')}
@@ -169,7 +161,7 @@
    const values={date:x.date,number:x.number,seller:x.seller,detail:x.narration,items:x.items,amount:x.amount};
    return String(values[field]==null?'':values[field]);
  }
- function drawHistory(){
+ function filteredHistory(){
    const search=String($('#ppQuickSearch').val()||'').trim().toLowerCase();
    let rows=history.filter(x=>{
      const hay=[x.number,x.date,x.seller,x.narration,x.items,x.amount].join(' ').toLowerCase();
@@ -186,6 +178,10 @@
        return historyDirection==='asc'?compare:-compare;
      });
    }
+   return rows;
+ }
+ function drawHistory(){
+   const rows=filteredHistory();
    const size=Number($('#ppLength').val())||25,pages=Math.max(1,Math.ceil(rows.length/size));
    historyPage=Math.min(historyPage,pages);
    const start=(historyPage-1)*size,visible=rows.slice(start,start+size);
@@ -223,29 +219,30 @@
      $body.append($tr);
    });
    if($.blueActionMenu&&typeof $.blueActionMenu.enhance==='function')$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
+   if(exportTools)exportTools.refresh();
    if($.blueVoucherPagination)$.blueVoucherPagination.render({
      container:'#ppPages',summary:'#ppSummary',total:rows.length,length:size,start:start,
      buttonClass:'bm-voucher-page-btn',onPage:function(next){historyPage=Math.floor(next/size)+1;drawHistory();}
    });
  }
  async function loadHistory(){
-   if($.blueTableSkeleton)$.blueTableSkeleton.show('#ppHistory',{rows:10,columns:8});
+   $('#ppHistory > .bm-cell-skeleton-row').remove();
+  const stop=$.blueTableSkeleton.begin('#ppHistory',{rows:10,columns:8,directory:true,widths:[40,70,72,75,82,66,58,48]});
    try{
      const response=await requestJson(root.dataset.historyUrl,{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
      const data=await response.json();
      if(!response.ok)throw Error(data.message||'Could not load purchases');
-     history=data.data||[];historyPage=1;drawHistory();
-     if($.blueTableSkeleton)$.blueTableSkeleton.clear('#ppHistory');
+     history=data.data||[];drawHistory();
+     
    }catch(error){
-     if($.blueTableSkeleton)$.blueTableSkeleton.clear('#ppHistory');
-     $('#ppHistory').empty().append($('<tr>').append($('<td>',{colspan:8,'class':'text-danger p-3',text:error.message||'Unable to load'})));
-     $('#ppSummary').text('Unable to load purchases');
-   }
+     $.blueUiFeedback.notify('error',error.message||'Unable to load purchases.');
+     if(!history.length)drawHistory();
+   }finally{stop();$('#ppHistory').removeAttr('aria-busy');}
  }
  async function details(id){const body=byId('ppDetails');body.innerHTML='<div class="text-center p-4">Loading…</div>';$('#ppDetailsModal').modal('show');try{const r=await requestJson(`${root.dataset.detailsBase}/${encodeURIComponent(id)}`,{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}}),j=await r.json();if(!r.ok)throw Error(j.message||'Could not load purchase');const p=j.purchase,items=j.items||[];body.innerHTML=`<div class="d-flex justify-content-between"><div><h4>${esc(p.purchase_number)}</h4><div>${esc(p.purchase_date)} · Seller: ${esc(p.seller||'Seller account')}</div><p>${esc(p.narration)}</p></div><a class="btn btn-primary btn-sm align-self-start" target="_blank" href="${root.dataset.detailsBase}/${encodeURIComponent(id)}/print">Print</a></div><div class="table-responsive"><table class="table table-bordered"><thead><tr><th>Plot</th><th>Description</th><th>Area</th><th>Unit</th><th>Unit rate</th><th>Cost</th><th>Inventory account</th></tr></thead><tbody>${items.map(x=>`<tr><td>${esc(x.plot_code)}</td><td>${esc(x.description)}</td><td>${esc(x.area)}</td><td>${esc(x.unit)}</td><td>${money(x.unit_rate)}</td><td>${money(x.amount)}</td><td>#${x.inventory_account_id}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="5" class="text-right">Total</th><th>${money(p.amount)}</th><th></th></tr></tfoot></table></div>`}catch(e){body.innerHTML=`<div class="alert alert-danger">${esc(e.message)}</div>`}}
  async function init(){try{const r=await requestJson(root.dataset.optionsUrl,{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}}),j=await r.json();if(!r.ok)throw Error(j.message||'Could not load plot purchase options');options=j;row();await loadHistory()}catch(e){alert('danger',e.message)}}
  purchaseColumns=$.blueVoucherColumnFilters.init({
-   initialOptions:{head:[],subhead:[],account_relations:[]},
+   clientRows:true,initialOptions:{head:[],subhead:[],account_relations:[]},
    formSelector:'#ppFilterForm',quickSearchSelector:'#ppQuickSearch',
    triggerSelector:'#plotPurchaseApp .dv-excel-trigger',tableWrapSelector:'.pp-scroll',
    getStart:function(){return (historyPage-1)*(Number($('#ppLength').val())||25);},
@@ -255,7 +252,11 @@
    onChange:function(){historyPage=1;drawHistory();},
    choicesFor:function(field){return Array.from(new Set(history.map(x=>historyValue(x,field)))).sort();}
  });
- $('#ppLength,#ppQuickSearch').on('input change',function(){historyPage=1;drawHistory();});
+ $('#ppLength').on('change',function(){historyPage=1;drawHistory();});
+ $('#ppResetFilters').on('click',function(){historySort='date';historyDirection='desc';purchaseColumns.reset();historyPage=1;drawHistory();});
+ var exportTools=$.blueModernDirectoryTools.mount({card:'.pp-table-card',table:'#ppTable',title:'Plot Purchase Vouchers',strictReport:true,
+  getRows:function(){return filteredHistory().map(function(row,index){return [index+1,row.date,[row.number,row.approval_draft_id?(row.approval_status==='rejected'?'Rejected':'Pending'):(row.reversed?'Reversed':'')].filter(Boolean).join(' '),row.seller,row.narration,row.items,row.amount];});}
+ });
  @can('finance plot-purchase edit')
   $('#ppHistory').on('click','.pp-edit',function(){
    var id=$(this).attr('data-id');
@@ -302,20 +303,25 @@
   });
   $('#ppNarrationForm').on('submit',function(event){
    event.preventDefault();
-   var id=$(this).data('source-id'),$button=$('#ppNarrationSubmit');
-   if(!id||$button.prop('disabled'))return;
+   var $form=$(this),id=$form.data('source-id'),$button=$('#ppNarrationSubmit');
+   if(!id||$button.prop('disabled')||!$.blueUiFeedback.validate($form))return;
    $button.prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Update voucher narration?',confirmText:'Update'}).then(function(confirmed){
+   if(!confirmed){$button.prop('disabled',false);return;}
    $.ajax({
     url:$('#plotPurchaseApp').attr('data-details-base')+'/'+encodeURIComponent(id)+'/narration',
     type:'PATCH',contentType:'application/json',dataType:'json',
     headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
     data:JSON.stringify({narration:$.trim($('#ppNarrationValue').val())})
    }).done(function(response){
+   if(response.status==='error'){$.blueUiFeedback.notify('error',response.message||'Voucher action failed.');return;}
     $('#ppNarrationModal').modal('hide');
     alert('success',response.message||'Narration updated');loadHistory();
    }).fail(function(xhr){
+   $.blueUiFeedback.failure($form,xhr,'The voucher action failed.');
     $('#ppNarrationError').removeClass('d-none').text(xhr.responseJSON&&xhr.responseJSON.message||'Unable to update narration');
    }).always(function(){$button.prop('disabled',false);});
+  },function(){$button.prop('disabled',false);});
   });
   @endcan
   $('#ppHistory').on('click','.pp-detail',function(){details($(this).attr('data-id'));});
@@ -327,45 +333,55 @@
  });
  $('#ppDeleteForm').on('submit',function(event){
   event.preventDefault();
-  var id=$(this).data('source-id'),$button=$('#ppDeleteSubmit');
-  if(!id||$button.prop('disabled'))return;
+  var $form=$(this),id=$form.data('source-id'),$button=$('#ppDeleteSubmit');
+  if(!id||$button.prop('disabled')||!$.blueUiFeedback.validate($form))return;
   $button.prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Delete plot voucher?',confirmText:'Delete'}).then(function(confirmed){
+   if(!confirmed){$button.prop('disabled',false);return;}
   $.ajax({
    url:$('#plotPurchaseApp').attr('data-details-base')+'/'+encodeURIComponent(id),
    type:'DELETE',contentType:'application/json',dataType:'json',
    headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
    data:JSON.stringify({reason:$.trim($('#ppDeleteReason').val())})
   }).done(function(response){
+   if(response.status==='error'){$.blueUiFeedback.notify('error',response.message||'Voucher action failed.');return;}
    $('#ppDeleteModal').modal('hide');
    alert('success',response.message||'Voucher deleted');
    loadHistory();
   }).fail(function(xhr){
+   $.blueUiFeedback.failure($form,xhr,'The voucher action failed.');
    $('#ppDeleteError').removeClass('d-none').text(xhr.responseJSON&&xhr.responseJSON.message||'Unable to delete voucher');
   }).always(function(){$button.prop('disabled',false);});
+  },function(){$button.prop('disabled',false);});
  });
 @endcan
  @can('finance plot-purchase reverse')
  $('#ppHistory').on('click','.pp-void',function(){
-  $('#ppVoidForm').data('source-id',$(this).attr('data-id'));
+  $('#ppVoidForm').data('source-id',$(this).attr('data-id')).data('request-key','plotpurchasevoid'+Date.now().toString(36)+Math.random().toString(36).slice(2,14));
   $('#ppVoidReason').val('');$('#ppVoidError').addClass('d-none').text('');
   $('#ppVoidModal').modal('show');
  });
  $('#ppVoidForm').on('submit',function(event){
   event.preventDefault();
-  var id=$(this).data('source-id'),$submit=$('#ppVoidSubmit');
-  if(!id||$submit.prop('disabled'))return;
+  var $form=$(this),id=$form.data('source-id'),$submit=$('#ppVoidSubmit');
+  if(!id||$submit.prop('disabled')||!$.blueUiFeedback.validate($form))return;
   $submit.prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Reverse plot voucher?',confirmText:'Reverse'}).then(function(confirmed){
+   if(!confirmed){$submit.prop('disabled',false);return;}
   $.ajax({
    url:$('#plotPurchaseApp').attr('data-void-base')+'/'+encodeURIComponent(id)+'/reverse',
    type:'POST',contentType:'application/json',dataType:'json',
    headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
    data:JSON.stringify({reason:$.trim($('#ppVoidReason').val()),effective_date:$('#ppVoidDate').val(),
-    request_key:'plotpurchasevoid'+Date.now().toString(36)+Math.random().toString(36).slice(2,14)})
+    request_key:$form.data('request-key')})
   }).done(function(response){
+   if(response.status==='error'){$.blueUiFeedback.notify('error',response.message||'Voucher action failed.');return;}
    $('#ppVoidModal').modal('hide');alert('success',response.message||'Purchase reversed');loadHistory();
   }).fail(function(xhr){
+   $.blueUiFeedback.failure($form,xhr,'The voucher action failed.');
    $('#ppVoidError').removeClass('d-none').text(xhr.responseJSON&&xhr.responseJSON.message||'Unable to reverse purchase');
   }).always(function(){$submit.prop('disabled',false);});
+  },function(){$submit.prop('disabled',false);});
  });
  @endcan
  $('#ppAdd').on('click',row);['ppNumber','ppDate','ppSeller','ppNarration'].forEach(id=>$('#'+$.escapeSelector(id)).on('input',recalc));$('#ppPost').on('click',async()=>{recalc();if(byId('ppPost').disabled)return;busy=true;recalc();const payload={request_key:(pendingRequestKey||(pendingRequestKey=('plotpurchase'+Date.now().toString(36)+Math.random().toString(36).slice(2,15)))),purchase_number:byId('ppNumber').value.trim(),date:byId('ppDate').value,seller_account_id:Number(byId('ppSeller').value),narration:byId('ppNarration').value.trim(),items:$('.pp-item').toArray().map(el=>{const o={};$(el).find('[data-field]').toArray().forEach(x=>o[x.dataset.field]=x.value);for(const k of ['type','road_id','facing_id','is_corner','inventory_account_id'])if(o[k]==='')delete o[k];return o})};try{const r=await requestJson(editPurchaseId?root.dataset.detailsBase+'/'+editPurchaseId:root.dataset.postUrl,{method:editPurchaseId?'PATCH':'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},body:JSON.stringify(payload)}),j=await r.json();if(!r.ok)throw Error(j.message||Object.values(j.errors||{}).flat().join(' ')||'Purchase was rejected');pendingRequestKey=null;alert('success',editPurchaseId?'Plot Purchase updated.':(j.message||`Purchase ${payload.purchase_number} posted. Posting batch #${j.data.posting_batch_id}.`));editPurchaseId=null;byId('ppNumber').value='';byId('ppNarration').value='';await loadHistory();$('#plotPurchaseCreateModal').modal('hide')}catch(e){alert('danger',e.message);$('#ppAlert').removeClass('d-none')}finally{busy=false;recalc()}});init()});

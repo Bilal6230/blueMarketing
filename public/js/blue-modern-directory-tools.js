@@ -104,5 +104,28 @@ function skeleton(selector){
  var $body=$(selector).first().find('table').first().find('tbody').first();
  return $.blueTableSkeleton.begin($body,{directory:true});
 }
-$.blueModernDirectoryTools={mount:mount,skeleton:skeleton};
+function mountServerTable(options){
+ var $table=$(options.table),api=options.api;
+ var tools=mount({
+  table:$table,card:options.card,title:options.title,strictReport:true,
+  getRows:async function(){
+   var params=$.extend(true,{},api.ajax.params()),rows=[],total=null;
+   do{
+    var result=await $.ajax({url:api.ajax.url(),data:$.extend({},params,{start:rows.length,length:100}),
+     dataType:'json',headers:{Accept:'application/json'}});
+    var records=Number(result.recordsFiltered);
+    if(!Array.isArray(result.data)||!Number.isSafeInteger(records)||records<0)
+     throw new Error('The server could not confirm the export records.');
+    if(total===null)total=records;
+    if(records!==total||(!result.data.length&&rows.length<total))
+     throw new Error('Records changed during export. Please try again.');
+    for(var row of result.data)rows.push(options.readRow(row));
+   }while(rows.length<total);
+   return rows;
+  }
+ });
+ if(tools){$table.on('draw.dt.bmModernExports',tools.refresh);tools.refresh();}
+ return tools;
+}
+$.blueModernDirectoryTools={mount:mount,mountServerTable:mountServerTable,skeleton:skeleton};
 })(jQuery);

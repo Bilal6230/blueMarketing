@@ -16,7 +16,7 @@ $remaining=$advance['amount']===null?'0.00':bcsub((string)$draft->total_price,$a
 </div>
 @if($advance['error'])<div class="alert alert-warning">{{ $advance['error'] }}</div>@endif
 @if(!$advance['error'] && ($canReceive||$canRefund))
-<form method="POST" action="{{ route('booking.drafts.advance',$draft->id) }}" class="draft-advance-form" data-booking-id="{{ $draft->id }}" data-receipt-limit="{{ $remaining }}" data-refund-limit="{{ $advance['amount'] }}">
+<form method="POST" novalidate action="{{ route('booking.drafts.advance',$draft->id) }}" class="draft-advance-form" data-booking-id="{{ $draft->id }}" data-receipt-limit="{{ $remaining }}" data-refund-limit="{{ $advance['amount'] }}">
 @csrf
 <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
 <div class="draft-fields-grid">

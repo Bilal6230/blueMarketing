@@ -92,7 +92,6 @@
 @endsection
 
 @section('js')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="{{ asset('js/modern-account-directory.js') }}?v=lead1"></script>
 <script src="{{ asset('js/blue-validation-feedback.js') }}?v=1"></script>
     <script>
@@ -127,6 +126,7 @@
                 if (!$form.length) {
                     return;
                 }
+                $.blueValidationFeedback.clear($form);
                 $form.find('.is-invalid').removeClass('is-invalid').removeAttr('aria-invalid');
                 $form.find('.client-error').remove();
                 $form.find('.server-error').addClass('d-none');
@@ -212,28 +212,17 @@
             $(document).on('change','#filter',function(){
                 const url=@json(route('crm.lead.index'))+'?filter='+encodeURIComponent(this.value);
                 refreshDirectory(url)
-                    .then(()=>history.replaceState(null,'',url)).catch(()=>Swal.fire({icon:'error',title:'Unable to refresh leads'}));
+                    .then(()=>history.replaceState(null,'',url)).catch(()=>$.blueUiFeedback.notify('error','Unable to refresh leads.'));
             });
             $(document).on('submit','#lead-create-form,#lead-edit-form,#lead-delete-form',function(e){
                 e.preventDefault();
                 const $form=$(this),$submit=$form.find('button[type="submit"]').last(),deleting=this.id==='lead-delete-form';
-                if(!window.Swal || typeof window.Swal.fire!=='function'){$form.find('.modal-body').prepend($('<div>',{class:'alert alert-danger client-error',text:'Confirmation unavailable. Refresh the page before saving.'}));return;}
                 if($form.data('busy'))return;
                 clearLeadErrors($form);
+                const feedback=$.blueUiFeedback;
                 function showValidation(errors){
-                    let $first=$();
-                    $.each(errors,function(key,messages){
-                        const name=key.split('.')[0],$field=$form.find(':input').filter(function(){return this.name===name||this.name===name+'[]';}).first();
-                        if(!$field.length)return;
-                        if(!$first.length)$first=$field;
-                        $.blueValidationFeedback.invalid($field,false);
-                        $('<div>',{class:'invalid-feedback d-block client-error',text:messages[0]}).insertAfter($field.hasClass('select2-hidden-accessible')?$field.next('.select2'):$field);
-                    });
-                    $.blueValidationFeedback.tone();
-                    return Swal.fire({icon:'warning',title:'Validation error',text:Object.values(errors).map(v=>v[0]).join(' ')}).then(function(){
-                        if($first.length){const $visible=$first.hasClass('select2-hidden-accessible')?$first.next('.select2').find('.select2-selection'):$first;
-                            $visible[0]?.scrollIntoView({block:'nearest'});$visible.trigger('focus');}
-                    });
+                    $.blueValidationFeedback.showErrors($form,errors);
+                    feedback.notify('error',Object.values(errors).map(values=>values[0]).join(' '),'Validation failed');
                 }
                 if(!deleting){
                     const errors={};
@@ -248,27 +237,25 @@
                     if(Object.keys(errors).length){showValidation(errors);return;}
                 }
                 $form.data('busy',true);
-                Swal.fire({icon:'question',title:deleting?'Confirm delete':'Confirm save',showCancelButton:true,confirmButtonText:deleting?'Delete':'Save'}).then(function(result){
-                    if(!result.isConfirmed)return;
+                feedback.confirm({
+                    title:deleting?'Delete lead?':this.id==='lead-edit-form'?'Update lead?':'Create lead?',
+                    confirmText:deleting?'Delete':'Save'
+                }).then(function(confirmed){
+                    if(!confirmed)return;
                     setButtonLoading($submit,'Processing...');
-                    Swal.fire({title:'Processing...',allowOutsideClick:false,didOpen:()=>Swal.showLoading()});
-                    return $.ajax({url:$form.attr('action'),method:'POST',data:new FormData($form[0]),processData:false,contentType:false,headers:{Accept:'application/json'}})
-                    .then(function(resp){
-                        if(resp.success!==true)throw new Error(resp.message||'Action failed');
+                    return $.ajax({url:$form.attr('action'),method:'POST',data:new FormData($form[0]),processData:false,
+                        contentType:false,headers:{Accept:'application/json'}}).then(function(resp){
+                        if(resp.success!==true){
+                            feedback.notify('error',resp.message||'The server did not confirm the lead action.');
+                            return;
+                        }
                         $form.closest('.modal').modal('hide');
                         if($form[0].id==='lead-create-form')$form[0].reset();
                         return refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent($('#filter').val()||'all'))
-                            .then(()=>Swal.fire({icon:'success',title:resp.message}));
-                    },function(xhr){
-                        const errors=xhr.responseJSON?.errors||{};
-                        if(Object.keys(errors).length)return showValidation(errors);
-                        return Swal.fire({icon:'error',title:'Action not saved',text:xhr.responseJSON?.message||'Please check the form.'});
-                    });
-                }).catch(()=>Swal.fire({icon:'error',title:'Unable to complete action',text:'Check the saved record before retrying.'})).finally(()=>{$form.data('busy',false);resetButtonLoading($submit);});
-            });
-            $(document).on('input change','.lead-form :input',function(){
-                $(this).removeClass('is-invalid').removeAttr('aria-invalid').next('.select2').removeClass('is-invalid');
-                $(this).closest('.form-group,.input-group').find('.client-error').remove();
+                            .then(()=>feedback.notify('success',resp.message),
+                                ()=>feedback.notify('warning','Lead action saved. The directory could not be refreshed.'));
+                    },xhr=>feedback.failure($form,xhr,'The lead action could not be saved.'));
+                }).finally(()=>{$form.data('busy',false);resetButtonLoading($submit);});
             });
 
             $(document).on("click", '.btn-edit', function() {
@@ -328,7 +315,7 @@
                     },
                     error: function() {
                         $('#modal-loading').modal('hide');
-                        Swal.fire({icon:'error',title:'Unable to load lead'});
+                        $.blueUiFeedback.notify('error','Unable to load lead.');
                     },
                     complete: function() {
                         resetButtonLoading(activeEditButton);

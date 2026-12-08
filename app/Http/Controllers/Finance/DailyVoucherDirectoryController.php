@@ -493,9 +493,12 @@ final class DailyVoucherDirectoryController extends Controller
             $typedCommissionIds=[];
             if($type==='CV' && \App\Services\Finance\FinanceWorkflowAccess::mergedWriterAllowed()
                 && Schema::hasTable('finance_posting_commission_sources')){
-                $typedCommissionIds=array_fill_keys(DB::table('finance_posting_commission_sources')
-                    ->where('project_id',$projectId)->whereIn('commision_voucher_id',$voucherResults->pluck('id'))
-                    ->pluck('commision_voucher_id')->map(fn($id)=>(int)$id)->all(),true);
+                $typedCommissionIds=array_fill_keys(DB::table('finance_posting_commission_sources as source')
+                    ->join('finance_posting_batches as batch','batch.id','=','source.posting_batch_id')
+                    ->where('batch.project_id',$projectId)->whereIn('source.commision_voucher_id',$voucherResults->pluck('id'))
+                    ->whereNotExists(fn($reversal) => $reversal->selectRaw('1')->from('finance_posting_batches as reversal')
+                        ->whereColumn('reversal.reversal_of_batch_id','batch.id')->where('reversal.project_id',$projectId))
+                    ->pluck('source.commision_voucher_id')->all(),true);
             }
             foreach ($voucherResults as $voucher) {
                 $actualType = (string) ($voucher->type ?? $type);
@@ -546,10 +549,12 @@ final class DailyVoucherDirectoryController extends Controller
                     'edit_url' => auth()->user()?->can('finance '.strtolower($type).' edit') ? route($type === 'JV' ? 'journal.voucher.edit' : 'commision.voucher.edit', ['id' => $voucher->id]) : null,
                     'delete_url' => ($type==='JV' && auth()->user()?->can('finance jv delete'))
                         || ($type==='CV' && $isCommissionDraft && auth()->user()?->can('finance cv delete'))
-                        || ($type==='CV' && !$isCommissionDraft && $isTypedCommission && auth()->user()?->can('finance cv reverse'))
+                        || ($type==='CV' && !$isCommissionDraft && $isTypedCommission
+                            && auth()->user()?->can('finance cv delete') && auth()->user()?->can('finance cv reverse'))
                             ? route($type === 'JV' ? 'journal.voucher.delete' : 'commision.voucher.delete', ['id' => $voucher->id]) : null,
                     'delete_is_reverse' => $type==='CV' && !$isCommissionDraft && $isTypedCommission
-                        && auth()->user()?->can('finance cv reverse'),
+                        && auth()->user()?->can('finance cv delete') && auth()->user()?->can('finance cv reverse'),
+                    'delete_is_commission_draft' => $isCommissionDraft,
                 ]);
             }
         }

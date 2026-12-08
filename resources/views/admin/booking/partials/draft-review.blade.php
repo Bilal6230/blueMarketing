@@ -65,7 +65,7 @@
 </div>
 <div class="modal-footer d-block">
 @if($actions)
-<form method="POST" action="{{ route('booking.drafts.transition',$draft->id) }}" class="draft-review-form mb-0">
+<form method="POST" novalidate action="{{ route('booking.drafts.transition',$draft->id) }}" class="draft-review-form mb-0">
 @csrf
 <input type="hidden" name="expected_version" value="{{ $version }}">
 <div class="draft-fields-grid">

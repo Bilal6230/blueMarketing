@@ -407,7 +407,7 @@
     const voucherColumns=$.blueVoucherColumnFilters.init({
         initialOptions:@json($initialFilterOptions),
         formSelector:'#daily-voucher-filters',
-        sharedRenderer:true,
+        
         immediateChoices:true,
         triggerSelector:'.dv-excel-trigger',
         tableWrapSelector:'#dv-table-wrap',
@@ -457,9 +457,14 @@
             if(requestId!==activeRequest)return;
             filtered=Number(result.recordsFiltered||0);
             total=Number(result.recordsTotal||0);
+            if(start>0&&start>=filtered){
+                start=filtered?Math.floor((filtered-1)/length)*length:0;
+                load();
+                return;
+            }
             renderPagination();
             $.blueActionMenu.close();
-            $('#dv-rows').html(result.data.length?result.data.map((row,index)=>`<tr><td>${start+index+1}</td><td>${esc(row.date)}</td><td class="font-weight-bold">${esc(row.number)}</td><td>${esc(row.head)||'—'}</td><td>${esc(row.subhead)||'—'}</td><td class="text-truncate" style="max-width:420px" title="${esc(row.detail)}">${esc(row.detail)||'—'}</td><td class="text-right">${Number(row.amount||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><span class="badge badge-${row.status==='Pending'?'warning':row.status==='Approved'?'success':row.status==='Rejected'?'danger':'secondary'}" title="${esc(row.status==='Rejected' ? 'Rejection Reason: '+(row.rejection_reason||'Not recorded') : (row.approval_approver||''))}">${esc(row.status||'Posted')}</span>${row.last_edit_status==='rejected'? ` <span class="badge badge-danger" title="${esc('Edit rejected: '+(row.last_edit_reason||'Reason not recorded'))}">Edit Rejected</span>` : ''}</td>${showApprovedBy ? `<td class="small">${esc(row.approved_by)||'—'}</td>` : ''}<td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-secondary dv-details" data-row="${esc(JSON.stringify(row))}">Details</button> ${row.edit_url?`<button type="button" class="btn btn-sm btn-outline-primary dv-edit" data-url="${esc(row.edit_url)}" data-number="${esc(row.number)}" title="Edit voucher" aria-label="Edit voucher ${esc(row.number)}"><i class="fas fa-edit" aria-hidden="true"></i></button>`:''} ${row.revise_url?`<button type="button" class="btn btn-sm btn-outline-warning dv-edit" data-url="${esc(row.revise_url)}" data-number="${esc(row.number)}" title="Revise rejected cash voucher"><i class="fas fa-redo"></i> Revise</button>`:''} ${row.release_url?`<button type="button" class="btn btn-sm btn-outline-danger dv-bank-release" data-url="${esc(row.release_url)}" data-number="${esc(row.number)}" data-status="${esc(row.status)}" title="Audited allocation release / administrative void"><i class="fas fa-unlink" aria-hidden="true"></i> Release / Void</button>`:''} ${row.reverse_url?`<button type="button" class="btn btn-sm btn-outline-danger dv-typed-reverse" data-url="${esc(row.reverse_url)}" data-number="${esc(row.number)}" data-commission-void="${row.commission_void?1:0}" title="${row.commission_void?'Void commission payment':'Reverse typed cash voucher'}"><i class="fas fa-undo"></i> ${row.commission_void?'Void':'Reverse'}</button>`:''} ${row.delete_url?`<button type="button" class="btn btn-sm btn-outline-danger dv-delete" title="${row.delete_is_reverse?'Void commission voucher':'Delete voucher'}" aria-label="${row.delete_is_reverse?'Void commission voucher':'Delete voucher'} ${esc(row.number)}" data-reverse="${row.delete_is_reverse?1:0}" data-url="${esc(row.delete_url)}" data-id="${esc(row.delete_id||'')}" data-number="${esc(row.number)}"><i class="fas fa-trash-alt" aria-hidden="true"></i></button>`:''} ${row.url?`<a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="${esc(row.url)}" aria-label="Print ${esc(row.number)}"><i class="fas fa-print"></i></a>`:'<span class="small text-muted">—</span>'}</td></tr>`).join(''):'<tr><td colspan="${rowColumnCount}" class="text-center text-muted p-4">No vouchers match these filters.</td></tr>' );
+            $('#dv-rows').html(result.data.length?result.data.map((row,index)=>`<tr><td>${start+index+1}</td><td>${esc(row.date)}</td><td class="font-weight-bold">${esc(row.number)}</td><td>${esc(row.head)||'—'}</td><td>${esc(row.subhead)||'—'}</td><td class="text-truncate" style="max-width:420px" title="${esc(row.detail)}">${esc(row.detail)||'—'}</td><td class="text-right">${Number(row.amount||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><span class="badge badge-${row.status==='Pending'?'warning':row.status==='Approved'?'success':row.status==='Rejected'?'danger':'secondary'}" title="${esc(row.status==='Rejected' ? 'Rejection Reason: '+(row.rejection_reason||'Not recorded') : (row.approval_approver||''))}">${esc(row.status||'Posted')}</span>${row.last_edit_status==='rejected'? ` <span class="badge badge-danger" title="${esc('Edit rejected: '+(row.last_edit_reason||'Reason not recorded'))}">Edit Rejected</span>` : ''}</td>${showApprovedBy ? `<td class="small">${esc(row.approved_by)||'—'}</td>` : ''}<td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-secondary dv-details" data-row="${esc(JSON.stringify(row))}">Details</button> ${row.edit_url?`<button type="button" class="btn btn-sm btn-outline-primary dv-edit" data-url="${esc(row.edit_url)}" data-number="${esc(row.number)}" title="Edit voucher" aria-label="Edit voucher ${esc(row.number)}"><i class="fas fa-edit" aria-hidden="true"></i></button>`:''} ${row.revise_url?`<button type="button" class="btn btn-sm btn-outline-warning dv-edit" data-url="${esc(row.revise_url)}" data-number="${esc(row.number)}" title="Revise rejected cash voucher"><i class="fas fa-redo"></i> Revise</button>`:''} ${row.release_url?`<button type="button" class="btn btn-sm btn-outline-danger dv-bank-release" data-url="${esc(row.release_url)}" data-number="${esc(row.number)}" data-status="${esc(row.status)}" title="Audited allocation release / administrative void"><i class="fas fa-unlink" aria-hidden="true"></i> Release / Void</button>`:''} ${row.reverse_url?`<button type="button" class="btn btn-sm btn-outline-danger dv-typed-reverse" data-url="${esc(row.reverse_url)}" data-number="${esc(row.number)}" data-commission-void="${row.commission_void?1:0}" title="${row.commission_void?'Void commission payment':'Reverse typed cash voucher'}"><i class="fas fa-undo"></i> ${row.commission_void?'Void':'Reverse'}</button>`:''} ${row.delete_url?`<button type="button" class="btn btn-sm btn-outline-danger dv-delete" title="${row.delete_is_reverse?'Void commission voucher':'Delete voucher'}" aria-label="${row.delete_is_reverse?'Void commission voucher':'Delete voucher'} ${esc(row.number)}" data-reverse="${row.delete_is_reverse?1:0}" data-commission-draft="${row.delete_is_commission_draft?1:0}" data-url="${esc(row.delete_url)}" data-id="${esc(row.delete_id||'')}" data-number="${esc(row.number)}"><i class="fas fa-trash-alt" aria-hidden="true"></i></button>`:''} ${row.url?`<a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="${esc(row.url)}" aria-label="Print ${esc(row.number)}"><i class="fas fa-print"></i></a>`:'<span class="small text-muted">—</span>'}</td></tr>`).join(''):'<tr><td colspan="${rowColumnCount}" class="text-center text-muted p-4">No vouchers match these filters.</td></tr>' );
             $.blueActionMenu.enhance($('#dv-rows > tr > td.blue-actions-cell'));
         }).fail((xhr,status)=>{
             if(requestId!==activeRequest||status==='abort')return;
@@ -517,6 +522,7 @@
         if(!requestedEntryUrl || entryFrame.src==='about:blank')return;
         try{
             const doc=$('#dv-entry-frame').contents();
+            if(doc.find('#journalForm').length){revealEntry();return;}
             if(entryMode==='edit')return;
             if(doc.find('#voucherForm').length){
                 // The iframe load event is a fallback for a missed child ready message.
@@ -555,6 +561,17 @@
         $('#dv-entry-modal').modal('show');
     }
     function openVoucherType(selected){
+        if(['JV','SV','CV'].includes(selected)){
+            const url=new URL(dedicatedRoutes[selected],window.location.href);
+            url.searchParams.set('embed','1');
+            $(entryChoose).addClass('d-none');
+            $(methodWrap).addClass('d-none');
+            $('#dv-entry-title').text('New '+selected+' voucher');
+            $('#dv-entry-frame').css('display','block');
+            loadEntry(url.toString());
+            $('#dv-entry-modal').modal('show');
+            return;
+        }
         if(dedicatedRoutes[selected]){
             window.location.assign(dedicatedRoutes[selected]);
             return;
@@ -587,6 +604,12 @@
         else openVoucherType(selected);
     });
     $('#dv-entry-modal').on('hidden.bs.modal',()=>{requestedEntryUrl='';$(entryLoading).addClass('d-none');$(entryError).addClass('d-none');$(entryChoose).addClass('d-none');$('#dv-entry-frame').css('visibility','hidden').attr('src','about:blank');});
+    $(document).on('finance:journal-saved.dvDirectory finance:commission-saved.dvDirectory',function(_,response){
+        if(!requestedEntryUrl||!$('#dv-entry-modal').hasClass('show'))return;
+        $('#dv-entry-modal').modal('hide');
+        $.blueUiFeedback.notify('success',response?.message||'Voucher saved.');
+        load();
+    });
     $(window).on('message',messageEvent=>{
         const event=messageEvent.originalEvent;
         if(event.origin!==window.location.origin || event.source!==entryFrame.contentWindow)return;
@@ -631,10 +654,12 @@
         if(!actionFeedbackAvailable())return;
         var $form=$('#dvReasonForm'),voucher=String($button.data('number')||''),isRelease=kind==='release',isCommissionReverse=kind==='delete'&&String($button.data('reverse'))==='1',hasId=!!$button.data('id');
         var action=isRelease?(String($button.data('status')||'')==='Rejected'?'release its reserved allocation':'administratively void its active posting and release its allocation'):(isCommissionReverse?'void the posted commission voucher through its authorized reversal workflow':'deactivate the voucher while retaining its ledger history');
-        $form.data('action-kind',kind).data('source-button',$button).data('busy',false);
+        var commissionDraft=String($button.data('commission-draft'))==='1';
+        $form.data('action-kind',kind).data('source-button',$button).data('busy',false)
+            .data('request-key','dailyvoucherdelete'+Date.now().toString(36)+Math.random().toString(36).slice(2,14));
         $.blueValidationFeedback.clear($form);
         $('#dvReasonText').val('').attr('maxlength',!isRelease&&!hasId?200:500);
-        $('#dvReasonTitle').text(isRelease?'Release bank allocation?':(isCommissionReverse?'Void commission voucher?':'Deactivate voucher?'));
+        $('#dvReasonTitle').text(isRelease?'Release bank allocation?':(isCommissionReverse?'Void commission voucher?':commissionDraft?'Delete commission draft?':'Deactivate voucher?'));
         $('#dvReasonHelp').text(isRelease?'Enter the audit reason to '+action+' for '+voucher+'. This action is recorded and cannot be undone.':(isCommissionReverse?'Enter the reason and effective date to '+action+' '+voucher+'.':'Enter the audit reason for '+voucher+'. No ledger rows will be physically deleted.'));
         $('#dvReasonSubmit').text(isRelease?'Confirm release / void':(isCommissionReverse?'Confirm commission void':'Confirm deactivation'));
         $('#dvReasonDateGroup').toggleClass('d-none',isRelease||hasId);
@@ -660,8 +685,9 @@
                 data._method='DELETE';data.id=$button.data('id');data.delete_reason=reason;
             }else{
                 data._method='DELETE';data.reason=reason;data.effective_date=$('#dvReasonDate').val();
-                data.request_key='dailyvoucherdelete'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);
+                data.request_key=$form.data('request-key');
                 if(isCommissionReverse)data.reverse=1;
+                if(String($button.data('commission-draft'))==='1')data.operation='delete_draft';
             }
             $.ajax({url:String($button.data('url')),type:'POST',dataType:'json',data:data,
                 headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
@@ -670,7 +696,7 @@
                     $.blueUiFeedback.failure($form,{responseJSON:response},'Unable to complete the voucher action.');return;
                 }
                 $.blueUiFeedback.notify('success',response.message||(isRelease?'Bank allocation released.':'Voucher deactivated.'));
-                $('#dvReasonModal').modal('hide');start=0;load();
+                $('#dvReasonModal').modal('hide');load();
             }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,isRelease?'Allocation release failed.':'Unable to deactivate voucher.');})
             .always(function(){$form.data('busy',false);$submit.prop('disabled',false);$button.prop('disabled',false);});
         },function(){

@@ -19,10 +19,6 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
 #bankTransferApp .bt-filter-actions{display:flex;gap:.4rem;white-space:nowrap}
 #bankTransferApp .bt-filter-actions .btn-primary,#bankTransferApp .bt-filter-actions .btn-success {background:var(--dv-accent);border-color:var(--dv-accent);color:#fff}
 #bankTransferApp .bt-table-card{flex:1 1 0;min-height:0;margin:0!important;display:flex;flex-direction:column;background:#fff}
-#bankTransferApp .bt-tools{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:.4rem .55rem;background:#fff}
-#bankTransferApp .bt-tools label{font-size:.82rem;display:flex;gap:6px;align-items:center;margin:0}
-#bankTransferApp .bt-tools select{width:73px}
-#bankTransferApp .bt-tools input{width:195px}
 #bankTransferApp .bt-table-wrap{flex:1 1 0;min-height:0;overflow:auto}
 #bankTransferApp #transferTable{border-collapse:separate;border-spacing:0;min-width:1050px;margin:0;table-layout:fixed;font-size:.8rem}
 #bankTransferApp #transferTable thead th {background:var(--dv-pale);border-bottom:2px solid var(--dv-accent);position:sticky;top:0;z-index:2;font-weight:700;padding:.52rem .45rem;white-space:nowrap}
@@ -39,7 +35,6 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
 #bankTransferApp .bt-page-btn:disabled{opacity:.45}
 #bankTransferApp .bt-record-count{font-size:.79rem;color:#657286}
 #bankTransferCreateModal .modal-body label{font-weight:600}
-#bankTransferApp.bt-page .bt-tools select{font-size:12px}
 #bankTransferApp .bt-filter-row .ts-wrapper{width:100%;min-width:0}
 #bankTransferApp .bt-filter-row .ts-control{min-height:34px;border-radius:5px;font-size:12px}
 .bt-modern-modal .modal-content{overflow:visible!important}
@@ -83,10 +78,7 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
     </div>
     <form id="btFilterForm" class="d-none" aria-hidden="true"></form>
     <x-finance.voucher-table-card class="bt-table-card">
-        <div class="bt-tools bm-records-toolbar">
-            <label>Show <select class="form-control form-control-sm" id="btLength"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select> entries</label>
-            <label>Search: <input class="form-control form-control-sm" id="btQuickSearch" placeholder="Search vouchers"></label>
-        </div>
+        @include('admin.partials.table-export-placeholder')
         <div id="transferListError" class="alert alert-danger d-none m-2" role="alert"></div>
         <div class="bt-table-wrap">
             <table class="table bm-table table-bordered table-hover table-sm w-100" id="transferTable">
@@ -97,16 +89,17 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                         <button type="button" class="dv-excel-trigger" data-column="{{ $field }}" aria-label="Sort or filter {{ $label }}" aria-expanded="false" aria-haspopup="dialog" title="Sort and filter {{ $label }}"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
                     @endforeach
                     <th>Actions</th></tr></thead>
-                <tbody id="transferRows" aria-busy="true">@include('components.finance.voucher-skeleton-rows', ['columns' => 9])</tbody>
+                <tbody id="transferRows" aria-busy="true">@include('admin.partials.table-skeleton-rows', ['columnWidths' => [40, 66, 68, 72, 72, 82, 62, 58, 46]])</tbody>
             </table>
         </div>
-        <div class="bt-footer">
+        <div class="bt-footer fvc-pagination-footer">
+            <label class="fvc-page-size"><span>Rows</span><select class="form-control form-control-sm" id="btLength"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btResetFilters">Reset Filters</button>
             <span id="btRecordSummary" class="bt-record-count">Loading records…</span>
             <div id="btPagination" class="d-flex align-items-center flex-wrap" style="gap:4px"></div>
         </div>
     </x-finance.voucher-table-card>
 </div>
-<x-finance.voucher-column-filters />
 @endsection
 
 @section('modal')
@@ -132,7 +125,7 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                     <div class="form-group bt-verified-source d-none">
                         <label>Cleared IN Cheque <span class="text-danger">*</span></label>
                         <div class="input-group">
-                            <input id="btPassedLabel" class="form-control" readonly placeholder="Choose cleared IN cheque">
+                            <input id="btPassedLabel" name="passed_source_id" class="form-control" readonly placeholder="Choose cleared IN cheque">
                             <div class="input-group-append"><button type="button" class="btn btn-outline-primary" id="btOpenPassedPicker">Choose Source</button></div>
                         </div>
                         <small class="text-muted">Amount cannot exceed the available verified cheque balance.</small>
@@ -142,9 +135,9 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                         <div class="form-group col-md-4"><label for="btVoucherNumber">Voucher No.</label>
                             <input id="btVoucherNumber" class="form-control" value="{{ $kind === 'deposit' ? 'BD' : 'BW' }} — loading" readonly></div>
                         <div class="form-group col-md-4"><label for="voucherDate">Date <span class="text-danger">*</span></label>
-                            <input id="voucherDate" type="date" class="form-control" value="{{ now()->toDateString() }}" required></div>
+                            <input id="voucherDate" name="date" type="date" class="form-control" value="{{ now()->toDateString() }}" required></div>
                         <div class="form-group col-md-4"><label id="btCounterLabel" for="cashAccount">{{ $kind === 'deposit' ? 'Counter Account (Cash)' : 'Counter Account (Cash / Manual)' }} <span class="text-danger">*</span></label>
-                            <select id="cashAccount" class="form-control fvc-tom-select" required>
+                            <select id="cashAccount" name="cash_account_id" class="form-control fvc-tom-select" required>
                                 <option value="">Choose counter-account</option>
                                 @foreach($depositCashAccounts as $cashOption)
                                     <option value="{{ $cashOption->account_mapping_id }}" data-manual-cash="1" @selected((int)$cashOption->account_mapping_id === (int)$depositCash?->account_mapping_id)>{{ $cashOption->display_title }}</option>
@@ -163,20 +156,20 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
                     </div>
                     <div class="row">
                         <div class="form-group col-md-6"><label for="bankAccount">Bank account <span class="text-muted small">({{ $bankAccounts->count() }} available)</span></label>
-                            <select id="bankAccount" class="form-control fvc-tom-select" required><option value="">Choose bank account</option>
+                            <select id="bankAccount" name="bank_account_id" class="form-control fvc-tom-select" required><option value="">Choose bank account</option>
                             @foreach($bankAccounts as $bank)<option value="{{ $bank->id }}" @selected($loop->first)>{{ $bank->bank_name }} · {{ $bank->account_title }}{{ $bank->branch ? ' · '.$bank->branch : '' }}</option>@endforeach</select>
                             @if($bankAccounts->isEmpty())<small class="text-danger">Configure an active Project Bank Account mapping first.</small>@endif
                         </div>
                         <div class="form-group col-md-6"><label for="voucherAmount">Amount <span class="text-danger">*</span></label>
-                            <input id="voucherAmount" type="number" class="form-control" min="0.01" step="0.01" placeholder="0.00" required></div>
+                            <input id="voucherAmount" name="amount" type="number" class="form-control" min="0.01" step="0.01" placeholder="0.00" required></div>
                     </div>
                     <div class="form-group">
                         <input id="btAmountWords" type="text" class="form-control voucher-words-output" aria-label="Amount in Words"
                             placeholder="Amount in words will appear automatically" disabled readonly>
                     </div>
-                    <div class="form-group"><label for="voucherReference">Reference number</label><input id="voucherReference" class="form-control" maxlength="120" placeholder="Optional reference"></div>
+                    <div class="form-group"><label for="voucherReference">Reference number</label><input id="voucherReference" name="reference" class="form-control" maxlength="120" placeholder="Optional reference"></div>
                     <div class="form-group"><label for="voucherDescription">Description / Narration <span class="text-danger">*</span></label>
-                        <textarea id="voucherDescription" class="form-control" rows="3" maxlength="2000" required></textarea></div>
+                        <textarea id="voucherDescription" name="description" class="form-control" rows="3" maxlength="2000" required></textarea></div>
                     <div id="transferFormError" class="alert alert-danger d-none" role="alert"></div>
                 </div>
                 <div class="modal-footer">
@@ -236,10 +229,10 @@ body:has(#bankTransferApp) .main-footer{display:none!important}
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <div class="modal-header"><h5 id="bankTransferReverseTitle" class="modal-title">Reverse Bank Voucher</h5>
    <button class="close" type="button" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="bankTransferReverseForm"><div class="modal-body">
+  <form id="bankTransferReverseForm" novalidate><div class="modal-body">
    <p class="small text-muted">The original transaction remains in history. A reversing posting is added.</p>
-   <label for="btReverseReason">Reason</label><textarea id="btReverseReason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
-   <label for="btReverseDate" class="mt-2">Effective date</label><input type="date" id="btReverseDate" class="form-control" required value="{{ now()->toDateString() }}">
+   <label for="btReverseReason">Reason</label><textarea id="btReverseReason" name="reason" class="form-control" required minlength="3" maxlength="200" rows="3"></textarea>
+   <label for="btReverseDate" class="mt-2">Effective date</label><input type="date" id="btReverseDate" name="effective_date" class="form-control" required value="{{ now()->toDateString() }}">
    <div id="btReverseError" class="alert alert-danger d-none mt-2" role="alert"></div>
   </div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-dismiss="modal">Cancel</button>
    <button class="btn btn-danger" id="btReverseSubmit" type="submit">Reverse voucher</button></div></form>
@@ -400,24 +393,14 @@ $(function () {
     };
     var printUrl = function (id) { return $root.attr('data-print-base') + '/' + encodeURIComponent(id) + '/print'; };
     var formatMoney = function (value) { return Number(value || 0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); };
-    // Reuse the CR/DR finance toast/error UX. Never open browser alert dialogs.
-    var feedback = $.financeVoucherFeedback || {};
-    var notify = function (type, title, message) {
-        var text=$.trim([title,message].filter(Boolean).join(' · '));
-        if($.isFunction(feedback.toast))feedback.toast(type,text);
-        else if(window.toastr&&$.isFunction(window.toastr[type]))window.toastr[type](text);
-        else $('<div>',{'class':'alert alert-'+(type==='success'?'success':'danger')+' fvc-feedback-fallback',role:'alert',text:text})
-            .appendTo('body').delay(5000).fadeOut(250,function(){$(this).remove();});
-    };
-    var showError = function ($box, messageOrXhr, defaultMessage) {
-        var message=typeof messageOrXhr==='string'?messageOrXhr:
-            ($.isFunction(feedback.error)?feedback.error(messageOrXhr,defaultMessage):
-              (messageOrXhr.responseJSON||{}).message||defaultMessage||'Request failed');
-        // For server responses pass the sanitized object to the common error handler.
-        if(/sqlstate|stack trace|\binsert into\b|\bexception\b/i.test(message))
-            message=defaultMessage||'The operation failed. Please retry.';
+    var feedback=$.financeVoucherFeedback;
+    var actions=$.blueUiFeedback;
+    var notify=function(type,title,message){return actions.notify(type,message,title);};
+    var showError=function($box,error,fallback,$fields){
+        var message=typeof error==='string'?error:feedback.error(error,fallback);
         $box.text(message).removeClass('d-none');
-        notify('error','Request failed',message);
+        if($fields&&typeof error!=='string')return actions.failure($fields,error,fallback);
+        return notify('error','Request failed',message);
     };
     var syncSelect = function(selector) {
         $(selector).each(function(){if(this.tomselect)this.tomselect.sync();});
@@ -436,26 +419,11 @@ $(function () {
                 && amount<=btPassedAmountMax))
             && !!$('#cashAccount').val()
             && !!$('#bankAccount').val() && !!$.trim($('#voucherDescription').val());
-        $save.prop('disabled', !ok);
+        $save.prop('disabled', busy || !editReady);
         return ok;
     };
-    // Apply the toolbar only when requested, as in CR/DR. Quick search filters
-    // the already loaded project-scoped entries without server mutations.
-    var activeFilters = {from:'',to:'',bank:'',search:''};
-    var selectRows = function () {
-        var quick = $.trim($('#btQuickSearch').val()).toLowerCase();
-        var filtered=$.grep(allRows, function (r) {
-            var date = String(r.date || '').slice(0,10);
-            var bank = String(r.bank || '').toLowerCase();
-            var haystack = [r.voucher,r.date,r.cash_account,r.bank,r.cheque,r.narration,r.amount].join(' ').toLowerCase();
-            return (!activeFilters.from || date >= activeFilters.from)
-                && (!activeFilters.to || date <= activeFilters.to)
-                && (!activeFilters.bank || bank === activeFilters.bank)
-                && (!activeFilters.search || haystack.indexOf(activeFilters.search) >= 0)
-                && (!quick || haystack.indexOf(quick) >= 0);
-        });
-        return columnFilters ? columnFilters.filterRows(filtered, columnValue) : filtered;
-    };
+    var exportTools=null;
+    var selectRows=function(){return columnFilters?columnFilters.filterRows(allRows,columnValue):allRows;};
     var drawRows = function () {
         var rows = selectRows();
         var length = Math.max(1, Number($('#btLength').val()) || 25);
@@ -515,6 +483,7 @@ $(function () {
             $tbody.append($tr);
         });
         if ($.blueActionMenu) $.blueActionMenu.enhance($('#transferRows > tr > td.blue-actions-cell'));
+        if(exportTools)exportTools.refresh();
         $.blueVoucherPagination.render({
             container:'#btPagination', summary:'#btRecordSummary',
             total:rows.length,start:start,length:length,
@@ -524,22 +493,24 @@ $(function () {
     };
     var loadHistory = function () {
         $('#transferListError').addClass('d-none');
-        if ($.blueTableSkeleton) $.blueTableSkeleton.show('#transferRows',{rows:10,columns:9});
+        $('#transferRows > .bm-cell-skeleton-row').remove();
+        var stop=$.blueTableSkeleton.begin('#transferRows',{rows:10,columns:9,directory:true,
+            widths:[40,66,68,72,72,82,62,58,46]});
         return $.ajax({
             url:$root.attr('data-history-url'),dataType:'json',headers:{Accept:'application/json'}
-        }).done(function (json) {
-            allRows = $.isArray(json.data) ? json.data : [];
-            page = 1;drawRows();
-            if ($.blueTableSkeleton) $.blueTableSkeleton.clear('#transferRows');
-        }).fail(function(xhr) {
-            if ($.blueTableSkeleton) $.blueTableSkeleton.clear('#transferRows');
-            $('#transferRows').empty().append($('<tr>').append($('<td>',{colspan:9,'class':'text-center text-muted p-4',text:'Unable to load voucher history'})));
+        }).done(function(json){
+            allRows=Array.isArray(json.data)?json.data:[];
+            drawRows();
+        }).fail(function(xhr){
             showError($('#transferListError'),xhr,'Could not load voucher history');
+            if(!allRows.length)drawRows();
+        }).always(function(){
+            stop();$('#transferRows').removeAttr('aria-busy');
         });
     };
     columnFilters=$.blueVoucherColumnFilters.init({
         initialOptions:{head:[],subhead:[],status:['Posted','Pending','Rejected'],account_relations:[]},
-        formSelector:'#btFilterForm',quickSearchSelector:'#btQuickSearch',
+        clientRows:true,formSelector:'#btFilterForm',
         triggerSelector:'#bankTransferApp .dv-excel-trigger',
         tableWrapSelector:'.bt-table-wrap',
         getStart:()=>Math.max(0,(page-1)*(Number($('#btLength').val())||25)),
@@ -551,7 +522,10 @@ $(function () {
             return [...new Set(allRows.map(row=>columnValue(row,field)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
         }
     });
-    $('#btQuickSearch').on('input',function(){page=1;drawRows();});
+    $('#btResetFilters').on('click',function(){columnSort='date';columnDirection='desc';columnFilters.reset();page=1;drawRows();});
+    exportTools=$.blueModernDirectoryTools.mount({card:'.bt-table-card',table:'#transferTable',title:@json($kind==='deposit'?'Bank Deposit Vouchers':'Bank Withdrawal Vouchers'),strictReport:true,
+        getRows:function(){return selectRows().map(function(row,index){return [index+1,row.date,row.voucher,columnValue(row,'head'),columnValue(row,'subhead'),row.narration,row.amount,columnValue(row,'status')];});}
+    });
     $('#btLength').on('change',function(){page=1;drawRows();});
     $('#transferRows').on('click','.bt-view',function() {
         var id=Number($(this).attr('data-id'));
@@ -578,35 +552,41 @@ $(function () {
         var batch=Number($(this).attr('data-id'));
         var row=$.grep(allRows,function(r){return Number(r.posting_batch_id)===batch;})[0];
         if(!row||!row.can_reverse)return;
-        $('#bankTransferReverseForm').data('batch',batch);
+        var $reverse=$('#bankTransferReverseForm');
+        $.blueValidationFeedback.clear($reverse);
+        $reverse.data('batch',batch).data('request-key','banktransferreverse'+Date.now().toString(36)+Math.random().toString(36).slice(2,14));
         $('#btReverseReason').val('');
         $('#btReverseError').addClass('d-none').text('');
         $('#bankTransferReverseModal').modal('show');
     });
     $('#bankTransferReverseForm').on('submit',function(e){
         e.preventDefault();
-        var batch=Number($(this).data('batch')),$button=$('#btReverseSubmit');
-        if(!batch||$button.prop('disabled'))return;
+        var $reverse=$(this),batch=Number($reverse.data('batch')),$button=$('#btReverseSubmit');
+        if(!batch||$button.prop('disabled')||!actions.validate($reverse))return;
         $button.prop('disabled',true);
-        $.ajax({
-            url:$root.attr('data-reverse-base')+'/'+encodeURIComponent(batch)+'/reverse',
-            type:'POST',dataType:'json',contentType:'application/json',
-            headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest',
-                'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
-            data:JSON.stringify({effective_date:$('#btReverseDate').val(),
-                reason:$.trim($('#btReverseReason').val()),
-                request_key:'banktransferreverse'+Date.now().toString(36)+Math.random().toString(36).slice(2,14)})
-        }).done(function(response){
-            $('#bankTransferReverseModal').modal('hide');
-            notify('success','Voucher reversed',response.message||'Reversal posted');
-            loadHistory();
-        }).fail(function(xhr){
-            showError($('#btReverseError'),xhr,'Unable to reverse voucher');
-        }).always(function(){$button.prop('disabled',false);});
+        actions.confirm({title:'Reverse bank voucher?',confirmText:'Reverse'}).then(function(confirmed){
+            if(!confirmed){$button.prop('disabled',false);return;}
+            $.ajax({
+                url:$root.attr('data-reverse-base')+'/'+encodeURIComponent(batch)+'/reverse',
+                type:'POST',dataType:'json',contentType:'application/json',
+                headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest',
+                    'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
+                data:JSON.stringify({effective_date:$('#btReverseDate').val(),
+                    reason:$.trim($('#btReverseReason').val()),
+                    request_key:$reverse.data('request-key')})
+            }).done(function(response){
+                if(response.status!=='success'){notify('error','Reversal failed','The server did not confirm the reversal.');return;}
+                $('#bankTransferReverseModal').modal('hide');
+                notify('success','Voucher reversed',response.message||'Reversal posted');
+                loadHistory();
+            }).fail(function(xhr){
+                showError($('#btReverseError'),xhr,'Unable to reverse voucher',$reverse);
+            }).always(function(){$button.prop('disabled',false);});
+        },function(){$button.prop('disabled',false);});
     });
     @endcan
     $('#bankTransferCreateModal').on('show.bs.modal',function(){
-        $form[0].reset();pendingRequestKey=null;clearBtPassed();editReady=!editingBatch;
+        $form[0].reset();$.blueValidationFeedback.clear($form);pendingRequestKey=null;clearBtPassed();editReady=!editingBatch;
         if(!editingBatch){
             $('#cashAccount').val($('#cashAccount option[selected]').val() || '');
             $('#bankAccount').val($('#bankAccount option[value!=""]').first().val() || '');
@@ -672,18 +652,22 @@ $(function () {
         var $button=$(this),batch=Number($button.data('batch'));
         if(!batch||$button.prop('disabled'))return;
         $button.prop('disabled',true);
-        $.ajax({
-            url:$root.attr('data-update-base')+'/'+encodeURIComponent(batch),
-            type:'DELETE',dataType:'json',
-            headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest',
-                'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')}
-        }).done(function(response){
-            $('#bankTransferDeleteModal').modal('hide');
-            notify('success','Voucher deleted',response.message||'Bank voucher removed.');
-            loadHistory();
-        }).fail(function(xhr){
-            showError($('#btDeleteError'),xhr,'Unable to delete bank voucher');
-        }).always(function(){$button.prop('disabled',false);});
+        actions.confirm({title:'Delete bank voucher?',confirmText:'Delete'}).then(function(confirmed){
+            if(!confirmed){$button.prop('disabled',false);return;}
+            $.ajax({
+                url:$root.attr('data-update-base')+'/'+encodeURIComponent(batch),
+                type:'DELETE',dataType:'json',
+                headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest',
+                    'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')}
+            }).done(function(response){
+                if(response.status!=='success'){notify('error','Deletion failed','The server did not confirm the deletion.');return;}
+                $('#bankTransferDeleteModal').modal('hide');
+                notify('success','Voucher deleted',response.message||'Bank voucher removed.');
+                loadHistory();
+            }).fail(function(xhr){
+                showError($('#btDeleteError'),xhr,'Unable to delete bank voucher');
+            }).always(function(){$button.prop('disabled',false);});
+        },function(){$button.prop('disabled',false);});
     });
     $('#transferRows').on('click','.bt-edit',function(){
         var batch=Number($(this).attr('data-id'));
@@ -695,39 +679,53 @@ $(function () {
     $('#bankTransferCreateModal').on('hidden.bs.modal',function(){editingBatch=null;});
     $form.on('submit',function(event){
         event.preventDefault();
-        if(!valid()||busy)return;
+        if(!editReady||busy||!actions.validate($form))return;
+        if(!valid()){
+            var error=$root.data('passed-source-id')?{'amount':'Enter an amount within the verified source balance.'}:
+                {'passed_source_id':'Choose a verified source for this payment.'};
+            $.blueValidationFeedback.showErrors($form,error);
+            notify('error','Validation failed',Object.values(error)[0]);
+            return;
+        }
         busy=true;valid();$('#transferFormError').addClass('d-none');
-        if(!pendingRequestKey) pendingRequestKey='transfer'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);
-        var payload={
-            date:$('#voucherDate').val(),amount:Number($('#voucherAmount').val()).toFixed(2),
-            cash_account_id:Number($('#cashAccount').val()),bank_account_id:Number($('#bankAccount').val()),
-            reference:$('#voucherReference').val(),description:$('#voucherDescription').val(),
-            request_key:pendingRequestKey,
-            cheque_source_id:null,
-            payment_type:Number($('#btPaymentType').val())||1,
-            passed_source_method:btBankMethod(),
-            passed_source_id:btBankMethod()?Number($root.data('passed-source-id'))||null:null
-        };
-        $.ajax({
-            url:editingBatch?$root.attr('data-update-base')+'/'+encodeURIComponent(editingBatch):$root.attr('data-post-url'),
-            method:editingBatch?'PUT':'POST',data:JSON.stringify(editingBatch?{
-                date:payload.date,amount:payload.amount,
-                cash_account_id:payload.cash_account_id,bank_account_id:payload.bank_account_id,
-                narration:$.trim([payload.reference?('Ref: '+payload.reference+' | '):'',payload.description].join(''))
-            }:payload),
-            contentType:'application/json',dataType:'json',
-            headers:{'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content'),Accept:'application/json'}
-        }).done(function(json){
-            pendingRequestKey=null;
-            $('#bankTransferCreateModal').modal('hide');
-            notify('success',editingBatch?'Voucher updated':(json.data&&json.data.pending?'Pending approval':'Voucher posted'),
-                json.message||(editingBatch?'Voucher updated successfully.':
-                    (json.data&&json.data.pending?'Awaiting assigned approver.':
-                        'Posting batch #'+json.data.posting_batch_id)));
-            loadHistory();
-        }).fail(function(xhr){
-            showError($('#transferFormError'),xhr,'Voucher could not be posted');
-        }).always(function(){busy=false;valid();});
+        var batch=editingBatch;
+        actions.confirm({title:batch?'Update bank voucher?':'Save bank voucher?',confirmText:batch?'Update':'Save'}).then(function(confirmed){
+            if(!confirmed){busy=false;valid();return;}
+            if(!pendingRequestKey) pendingRequestKey='transfer'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);
+            var payload={
+                date:$('#voucherDate').val(),amount:Number($('#voucherAmount').val()).toFixed(2),
+                cash_account_id:Number($('#cashAccount').val()),bank_account_id:Number($('#bankAccount').val()),
+                reference:$('#voucherReference').val(),description:$('#voucherDescription').val(),
+                request_key:pendingRequestKey,
+                cheque_source_id:null,
+                payment_type:Number($('#btPaymentType').val())||1,
+                passed_source_method:btBankMethod(),
+                passed_source_id:btBankMethod()?Number($root.data('passed-source-id'))||null:null
+            };
+            $.ajax({
+                url:batch?$root.attr('data-update-base')+'/'+encodeURIComponent(batch):$root.attr('data-post-url'),
+                method:batch?'PUT':'POST',data:JSON.stringify(batch?{
+                    date:payload.date,amount:payload.amount,
+                    cash_account_id:payload.cash_account_id,bank_account_id:payload.bank_account_id,
+                    narration:$.trim([payload.reference?('Ref: '+payload.reference+' | '):'',payload.description].join(''))
+                }:payload),
+                contentType:'application/json',dataType:'json',
+                headers:{'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content'),Accept:'application/json'}
+            }).done(function(json){
+                if(json.status!=='success'){notify('error','Save failed','The server did not confirm the save.');return;}
+                pendingRequestKey=null;
+                $('#bankTransferCreateModal').modal('hide');
+                notify('success',batch?'Voucher updated':(json.data&&json.data.pending?'Pending approval':'Voucher posted'),
+                    json.message||(batch?'Voucher updated successfully.':
+                        (json.data&&json.data.pending?'Awaiting assigned approver.':
+                            'Posting batch #'+json.data.posting_batch_id)));
+                loadHistory();
+            }).fail(function(xhr){
+                var errors=xhr.responseJSON?.errors;
+                if(errors?.narration&&!errors.description)errors.description=errors.narration;
+                showError($('#transferFormError'),xhr,'Voucher could not be posted',$form);
+            }).always(function(){busy=false;valid();});
+        },function(){busy=false;valid();});
     });
     initSelects();
     $('#bankTransferCreateModal').on('shown.bs.modal',initSelects);

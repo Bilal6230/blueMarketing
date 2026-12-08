@@ -63,13 +63,12 @@ function fieldError($field,message){
  $anchor.after($error);
  $field.data('blue-field-error',$error);invalid($field,false);
 }
-function showErrors($form,errors){
+function showFields(fields){
  var $first=$(),count=0;
- $.each(errors||{},function(name,messages){
-  var bracket=name.replace(/\.([^.]*)/g,'[$1]');
-  var $field=$form.find(':input').filter(function(){return this.name===name||this.name===bracket;}).first();
+ fields.forEach(function(entry){
+  var $field=$(entry.field);
   if(!$field.length)return;
-  fieldError($field,Array.isArray(messages)?messages[0]:messages);
+  fieldError($field,entry.message);
   if(!count)$first=$field;count++;
  });
  if(count){
@@ -85,18 +84,39 @@ function showErrors($form,errors){
  }
  return count;
 }
+function showErrors($form,errors){
+ var $fields=$form.find(':input'),fields=[];
+ $.each(errors||{},function(name,messages){
+  var bracket=name.replace(/\.([^.]*)/g,'[$1]');
+  var $field=$fields.filter(function(){return this.name===name||this.name===bracket;}).first();
+  if(!$field.length){
+   var indexed=name.match(/^([^.]+)\.(\d+)$/);
+   var arrayName=(indexed?indexed[1]:name)+'[]';
+   $field=$fields.filter(function(){return this.name===arrayName;}).eq(indexed?Number(indexed[2]):0);
+  }
+  fields.push({field:$field,message:Array.isArray(messages)?messages[0]:messages});
+ });
+ return showFields(fields);
+}
 function validate($form){
  clear($form);
- var errors={};
+ var errors={},arrayIndices=Object.create(null);
  $form.find(':input').each(function(){
+  var name=this.name;
+  if(name&&name.endsWith('[]')){
+   var key=name.slice(0,-2);
+   var index=arrayIndices[key]||0;
+   arrayIndices[key]=index+1;
+   name=key+'.'+index;
+  }
   if(this.name&&this.willValidate){
-   if(this.required&&typeof this.value==='string'&&!this.value.trim())errors[this.name]=this.validationMessage||'This field is required.';
-   else if(!this.validity.valid)errors[this.name]=this.validationMessage||'Please check this field.';
+   if(this.required&&typeof this.value==='string'&&!this.value.trim())errors[name]=this.validationMessage||'This field is required.';
+   else if(!this.validity.valid)errors[name]=this.validationMessage||'Please check this field.';
   }
  });
  if(Object.keys(errors).length){showErrors($form,errors);return false;}
  return true;
 }
 $(document).on('input.blueField change.blueField',':input',function(){if($(this).data('blue-field-error'))clearField($(this));});
-$.blueValidationFeedback={invalid,tone,clear,clearField,showErrors,validate};
+$.blueValidationFeedback={invalid,tone,clear,clearField,showErrors,showFields,validate};
 })(jQuery);

@@ -165,11 +165,10 @@
 @section('js')
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
-<script src="{{ asset('js/commission-action-feedback.js') }}?v=1"></script>
+<script src="{{ asset('js/commission-action-feedback.js') }}?v=2"></script>
 <script>
 $(function(){
  const $form=$('#modal-tambah form').attr('novalidate',true);
- $form.on('input change',':input',function(){$(this).removeClass('is-invalid').removeAttr('aria-invalid').next('.cv-inline-error').remove();});
  $form.on('submit.crmLog',function(e){
   e.preventDefault();if($form.data('busy'))return;
   const $button=$form.find(':submit'),$bad=$form.find('[name=type],[name=call_status],[name=call_duration],[name=comment]').filter(function(){

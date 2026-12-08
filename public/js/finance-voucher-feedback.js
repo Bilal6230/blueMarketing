@@ -70,7 +70,7 @@
     if($node.data('fvc-cell-skeleton-stop'))return;
     if(!$.blueTableSkeleton||!$.isFunction($.blueTableSkeleton.begin))return;
     var $headers=$node.find('thead tr').last().children('th');
-    var widths=$headers.map(function(){return Math.max(22,Math.floor($(this).outerWidth()||70));}).get();
+    var widths=$node.data('skeleton-widths')||[];
     var hidden=$headers.map(function(){return $(this).css('display')==='none';}).get();
     var stop=$.blueTableSkeleton.begin($body,{rows:10,columns:$headers.length||1,widths:widths,hidden:hidden,directory:true});
     $node.data('fvc-cell-skeleton-stop',stop);

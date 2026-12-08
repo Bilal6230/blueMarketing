@@ -16,6 +16,11 @@ function confirm(options){
  if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(false);}
  return window.Swal.fire({icon:options.icon||'warning',heightAuto:false,title:options.title||'Confirm action',text:options.text||'Do you want to continue?',showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:options.cancelText||'Cancel',confirmButtonColor:options.confirmButtonColor||undefined,allowOutsideClick:options.allowOutsideClick,focusCancel:true}).then(function(result){return !!result.isConfirmed;});
 }
+function processing(message){
+ if(!available())return;
+ return window.Swal.fire({title:message||'Processing…',heightAuto:false,showConfirmButton:false,
+  allowOutsideClick:false,allowEscapeKey:false,didOpen:function(){window.Swal.showLoading();}});
+}
 function prompt(options){
  if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(null);}
  var validator=options.inputValidator;
@@ -43,5 +48,5 @@ function failure($form,xhr,message){
  var safe=$.financeVoucherFeedback?$.financeVoucherFeedback.error(xhr,message):message;
  return notify('error',safe||'Unable to complete the action.',xhr&&xhr.status===422?'Validation failed':undefined);
 }
-$.blueUiFeedback={available,notify,confirm,prompt,validate,failure};
+$.blueUiFeedback={available,notify,confirm,processing,prompt,validate,failure};
 })(jQuery);

@@ -1,35 +1,23 @@
 @extends('admin.layouts.master')
 @section('title', $title)
 @section('content')
+@php($registerSkeletonWidths = [40, 72, 68, 70, 84, 66, 62, 54])
 <style>
 body.jv-directory-active{overflow:hidden!important}
 .main-content.page-content:has(> .jv-page){height:auto!important;min-height:0!important;overflow:visible!important;padding-bottom:0!important}
 .jv-page{padding:8px 10px;background:#edf3ff;height:var(--jv-viewport-height,calc(100dvh - 155px))!important;max-height:var(--jv-viewport-height,calc(100dvh - 155px))!important;min-height:0!important;display:flex;flex-direction:column;gap:8px;overflow:hidden!important;box-sizing:border-box}
-.jv-head,.jv-filters{flex:0 0 auto}
+.jv-head{flex:0 0 auto}
 .jv-head{background:#e8f0ff;border-bottom:2px solid #0673f9;border-radius:8px;display:flex;align-items:center;justify-content:space-between;padding:11px 14px;gap:10px}
 .jv-head h4{margin:0;font-size:19px;font-weight:700;color:#0861d4}
 .jv-head small{color:#6c7d91;font-size:13px}
-.jv-filters,.jv-card{background:#fff;border:1px solid #c9d9f2;border-top:3px solid #0780ff;border-radius:10px;padding:11px}
-.jv-page .jv-filters>.card-body{padding:0}
-.jv-page .jv-filters,.jv-page .jv-card{border-top-color:#0780ff}
-.jv-filter-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;align-items:end;gap:9px}
-.jv-filter-grid label{font-size:13px;font-weight:700;margin:0 0 4px}
-.jv-filter-grid .form-control{height:34px;font-size:13px}
-.jv-filter-buttons{display:flex;gap:5px;align-items:center}
 .jv-card{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:8px;overflow:hidden}
 .jv-table-wrap{min-height:0;flex:1 1 auto;overflow:hidden;display:flex;flex-direction:column}
 .jv-record-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:auto;overscroll-behavior:contain}
 .jv-record-scroll .jv-table{margin-bottom:0}
 .jv-card .dataTables_wrapper>.d-flex{flex:0 0 auto}
 .jv-card .dataTables_wrapper>.jv-footer{flex:0 0 auto;min-height:35px;background:#fff}
-.jv-table{width:100%!important;margin:0;font-size:13px}
-.jv-table th{background:#e7efff!important;border-bottom:2px solid #087cff!important;font-weight:700;color:#192a46!important}
-.jv-table td{vertical-align:middle}
-.jv-table thead tr.jv-column-search th{top:35px!important;padding:4px!important;background:#e7efff!important}
+.jv-table{width:100%!important;margin:0}
 .jv-table thead tr:first-child th{position:sticky;top:0;z-index:3}
-.jv-table thead tr.jv-column-search th{position:sticky;z-index:2}
-.jv-column-search input,.jv-column-search select{height:27px!important;min-height:27px!important;padding:2px 5px!important;font-size:12px!important;width:100%;background:#fff;box-sizing:border-box}
-.jv-column-search select{appearance:auto!important;-webkit-appearance:menulist!important}
 .jv-actions{display:flex;flex-wrap:nowrap;gap:4px;align-items:center}
 .jv-actions .btn{padding:4px 8px;white-space:nowrap;font-size:13px}
 .jv-footer{border-top:1px solid #dde6f4;padding-top:8px}
@@ -49,29 +37,9 @@ body.jv-directory-active{overflow:hidden!important}
 .jv-page .btn-primary{background:#087cfa;border-color:#087cfa}
 .jv-page .btn,.jv-card .dataTables_length,.jv-card .dataTables_filter{font-size:13px}
 .jv-page .badge-warning{background:#f5b51e;color:#231d12}
-@media(max-width:1000px){.jv-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.jv-filter-buttons{grid-column:1/-1}}
-@media(max-width:650px){.jv-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .jv-table{border-collapse:separate;border-spacing:0}
-.jv-table th,.jv-table td{border-right:1px solid #d3dfec!important;border-bottom:1px solid #d3dfec!important}
 .jv-filter-heading{white-space:nowrap}
-.jv-excel-trigger{float:right;background:transparent;border:1px solid transparent;border-radius:4px;color:#64748b;min-width:24px}
-.jv-excel-trigger:hover,.jv-excel-trigger.jv-filter-on,.jv-excel-trigger[aria-expanded=true]{background:white;border-color:#087cff;color:#087cff}
-.jv-excel-pop{position:fixed;z-index:1100;width:285px;max-width:calc(100vw - 20px);border:1px solid #cad5e2;border-radius:8px;background:white;box-shadow:0 12px 36px rgba(12,32,55,.22);padding:12px;font-size:12px}
-.jv-excel-pop.d-none{display:none!important}
-.jv-excel-sort{display:block;width:100%;border:0;background:white;text-align:left;padding:8px;border-radius:4px}
-.jv-excel-sort:hover{background:#eef5ff}
-.jv-excel-items{height:185px;overflow:auto;border:1px solid #dbe4ed;border-radius:4px;margin-top:8px;padding:4px}
-.jv-excel-choice{display:flex;align-items:center;gap:7px;padding:5px 2px;margin:0;cursor:pointer;overflow-wrap:anywhere}
-.jv-excel-choice:hover{background:#f0f5fc}
-.jv-excel-choice input{margin:0;flex-shrink:0}
-.jv-excel-bottom{display:flex;gap:5px;justify-content:flex-end;margin-top:10px}
-.jv-excel-pop.jv-date-mode #jv-excel-items,.jv-excel-pop.jv-date-mode #jv-excel-search-wrap,
-.jv-excel-pop.jv-date-mode #jv-excel-apply,.jv-excel-pop.jv-date-mode #jv-excel-cancel,
-.jv-excel-pop.jv-search-mode #jv-excel-items,.jv-excel-pop.jv-search-mode .jv-excel-bottom{display:none!important}
-.jv-excel-pop.jv-date-mode #jv-excel-dates{display:block!important}
-.jv-excel-pop.jv-date-mode .jv-excel-bottom{display:flex!important}
-.jv-excel-pop #jv-excel-dates label{display:block;font-size:12px;font-weight:600;margin-bottom:4px}
 </style>
 <div class="content-wrapper bm-ui bm-voucher-directory jv-page" style="--voucher-accent:#087cfa;--voucher-tint:#e7efff">
  <div class="jv-head">
@@ -85,30 +53,25 @@ body.jv-directory-active{overflow:hidden!important}
  @if(session('success'))<div class="alert alert-success m-0" role="status">{{ session('success') }}</div>@endif
  @if($errors->any())<div class="alert alert-danger m-0">{{ $errors->first() }}</div>@endif
  <x-finance.voucher-table-card class="jv-card">
+  @include('admin.partials.table-export-placeholder')
+  <div id="jv-list-error" class="alert alert-warning d-none" role="alert"></div>
   <div class="jv-table-wrap">
-   <table id="jv-directory" class="table table-sm table-bordered table-hover jv-table">
+   <table id="jv-directory" class="table table-sm table-bordered table-hover jv-table" data-skeleton-widths='@json($registerSkeletonWidths)'>
     <thead>
      <tr>
       @foreach(['id'=>'ID','voucher_number'=>'Voucher #','reference'=>'Reference','date'=>'Date','description'=>'Description','total_debit'=>'Amount'] as $field=>$title)
-      <th class="jv-filter-heading"><span>{{ $title }}</span><button type="button" class="jv-excel-trigger" data-field="{{ $field }}" data-col="{{ $loop->index }}" aria-label="Sort or filter {{ $title }}" aria-haspopup="dialog" aria-expanded="false"><i class="fas fa-caret-down"></i></button></th>
+      <th class="jv-filter-heading"><span>{{ $title }}</span><button type="button" class="bm-column-heading-trigger" data-field="{{ $field }}" data-col="{{ $loop->index }}" aria-label="Sort or filter {{ $title }}" aria-haspopup="dialog" aria-expanded="false"><i class="fas fa-caret-down"></i></button></th>
       @endforeach
-      @if(in_array($type,['JV','SV'],true))<th class="jv-filter-heading"><span>Status</span><button type="button" class="jv-excel-trigger" data-field="approval_status" data-col="6" aria-label="Filter status" aria-haspopup="dialog" aria-expanded="false"><i class="fas fa-caret-down"></i></button></th>@endif
+      @if(in_array($type,['JV','SV'],true))<th class="jv-filter-heading"><span>Status</span><button type="button" class="bm-column-heading-trigger" data-field="approval_status" data-col="6" aria-label="Filter status" aria-haspopup="dialog" aria-expanded="false"><i class="fas fa-caret-down"></i></button></th>@endif
       <th>Actions</th>
      </tr>
-    </thead><tbody></tbody>
+    </thead><tbody>
+      @include('admin.partials.table-skeleton-rows', ['columnWidths' => $registerSkeletonWidths])
+    </tbody>
    </table>
   </div>
  </x-finance.voucher-table-card>
 </div>
-<div id="jv-excel-pop" class="jv-excel-pop d-none" role="dialog" aria-label="Journal voucher column filter"><strong id="jv-excel-title"></strong>
- <button type="button" class="jv-excel-sort" data-dir="asc">Sort A to Z / Small to Large</button><button type="button" class="jv-excel-sort" data-dir="desc">Sort Z to A / Large to Small</button>
- <div id="jv-excel-dates" class="d-none">
-  <label for="jv-excel-date-from">From Date</label><input type="date" id="jv-excel-date-from" class="form-control form-control-sm">
-  <label for="jv-excel-date-to" class="mt-2">To Date</label><input type="date" id="jv-excel-date-to" class="form-control form-control-sm">
- </div>
- <div id="jv-excel-search-wrap"><label for="jv-excel-search" class="sr-only">Search filter values</label><input type="search" id="jv-excel-search" class="form-control form-control-sm" placeholder="Search values…" autocomplete="off"></div>
- <div id="jv-excel-items" class="jv-excel-items"></div><div class="jv-excel-bottom">
- <button type="button" class="btn btn-sm btn-light" id="jv-excel-clear">Clear</button><button type="button" class="btn btn-sm btn-light" id="jv-excel-cancel">Cancel</button><button type="button" class="btn btn-sm btn-primary" id="jv-excel-apply">Apply</button></div></div>
 <div class="modal fade jv-modal" id="jv-entry" tabindex="-1" role="dialog" aria-hidden="true">
  <div class="modal-dialog" role="document"><div class="modal-content">
   <div class="modal-header"><h5 class="modal-title" id="jv-entry-title">{{ $type === 'SV' ? 'Sales Voucher' : 'Journal Voucher' }}</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
@@ -119,7 +82,7 @@ body.jv-directory-active{overflow:hidden!important}
 <div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <div class="modal-header bg-danger text-white"><h5 class="modal-title">{{ $type === 'SV' ? 'Delete Sales Voucher' : 'Reverse Journal Voucher' }}</h5><button class="close text-white" type="button" data-dismiss="modal"><span>&times;</span></button></div>
-  <form id="deleteForm" method="POST">
+  <form id="deleteForm" method="POST" novalidate>
    @csrf @method('DELETE')
    <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
    <div class="modal-body">
@@ -146,17 +109,10 @@ body.jv-directory-active{overflow:hidden!important}
 $(function(){
  'use strict';
  var $table=$('#jv-directory'),timer=null,table=null,entryUrl='';
- var jvExcelSelections={},jvExcelExclusions={},jvExcelText={},
-  jvExcelDates={from:'',to:''},jvExcelCurrent=null,jvExcelOptions=[],jvExcelDraft=new Set(),
-  jvExcelTimer=null,$jvExcel=$('#jv-excel-pop');
- var initialJvFilters={approval_status:['Pending','Approved','Rejected','Posted']};
- function jvMode(field){return field==='date'?'date':
-  ['voucher_number','reference','description','total_debit'].includes(field)?'search':'checkbox';}
- function jvFilterActive(field){return !!(jvExcelSelections[field]||jvExcelExclusions[field]||
-  jvExcelText[field]||(field==='date'&&(jvExcelDates.from||jvExcelDates.to)));}
- function scheduleJvFilter(){clearTimeout(jvExcelTimer);jvExcelTimer=setTimeout(function(){
-  updateJvExcelButtons();apply();
- },300);}
+ var filterText={},dateRange={from:'',to:''},statusChoices=['Pending','Approved','Rejected','Posted'];
+ var selectedStatuses=statusChoices.slice(),$activeFilter=null;
+ var filter=$.financeVoucherComponents.createFilter({kind:'heading'});
+ var initialOrder=[[0,'desc']];
  $('body').addClass('jv-directory-active');
  function fitJournalDirectory(){
   var $page=$('.jv-page'),top=$page.offset().top;
@@ -169,26 +125,29 @@ $(function(){
  var baseUrl=@json($type==='SV'?route('sales.voucher.index'):route('journal.voucher.index'));
  var createUrl=@json($type==='SV'?route('sales.voucher.create'):route('journal.voucher.create'));
  function esc(value){return $('<div>').text(value==null?'':String(value)).html();}
- function apply(){
-  table.ajax.reload(null,true);
+ function reloadFilters(){
+  clearTimeout(timer);
+  timer=setTimeout(function(){table.ajax.reload(null,true);},240);
  }
- // Sales (SV) and Journal (JV) share the exact CR skeleton for AJAX
- // listing/filter reloads; no duplicate page-specific loading overlay.
+ $table.find('tbody .bm-cell-skeleton-row').remove();
  if($.financeVoucherFeedback)$.financeVoucherFeedback.bindTableSkeleton($table);
  table=$table.DataTable({
-  processing:true,serverSide:true,autoWidth:false,pageLength:25,
-  order:[[0,'desc']],orderCellsTop:true,
-  dom:'<"d-flex align-items-center justify-content-between mb-2 px-1"l f>rt<"d-flex align-items-center justify-content-between jv-footer"ip>',
-  ajax:{url:baseUrl,type:'GET',data:function(req){
-   req.filter_voucher_number=$('#jv-from').val();
-   req.filter_date=$('#jv-date').val();
-   req.filter_amount_min=$('#jv-min').val();
-   req.filter_amount_max=$('#jv-max').val();
-   req.filter_reference=$('#jv-reference').val();
-   $.each(jvExcelSelections,function(field,values){req.excel_values??={};req.excel_values[field]=values;});
-   $.each(jvExcelExclusions,function(field,values){req.excel_excluded??={};req.excel_excluded[field]=values;});
-   req.excel_date_from=jvExcelDates.from;req.excel_date_to=jvExcelDates.to;
-   req.excel_text=jvExcelText;
+  processing:false,serverSide:true,autoWidth:false,pageLength:25,
+  order:initialOrder,orderCellsTop:true,
+  dom:'rt<"jv-footer"ip>',
+  ajax:{url:baseUrl,type:'GET',error:function(xhr){
+   if(xhr.statusText==='abort')return;
+   $.financeVoucherFeedback.tableSkeleton($table,false);
+   $('#jv-list-error').text($.financeVoucherFeedback.error(xhr,'Voucher records could not be loaded.')).removeClass('d-none');
+  },data:function(req){
+   $('#jv-list-error').addClass('d-none').empty();
+   req.columns[0].search.value=filterText.id||'';
+   req.excel_text=$.extend({},filterText);
+   delete req.excel_text.id;
+   req.excel_date_from=dateRange.from;
+   req.excel_date_to=dateRange.to;
+   if(!selectedStatuses.length)req.excel_status_empty=1;
+   else if(selectedStatuses.length!==statusChoices.length)req.excel_values={approval_status:selectedStatuses};
   }},
   columns:[
    {data:'id',name:'id'},
@@ -225,108 +184,85 @@ $(function(){
  // Scroll only the rows/header region; toolbar and pagination remain visible.
  $table.wrap('<div class="jv-record-scroll"></div>');
  fitJournalDirectory();
- function closeJvExcel(){
-  $jvExcel.addClass('d-none').removeClass('jv-date-mode jv-search-mode jv-checkbox-mode');
-  $('.jv-excel-trigger').attr('aria-expanded','false');jvExcelCurrent=null;
+ function closeFilter(){
+  filter.close();
+  if($activeFilter)$activeFilter.attr('aria-expanded','false');
+  $activeFilter=null;
  }
- function updateJvExcelButtons(){
-  $('.jv-excel-trigger').each(function(){
-   $(this).toggleClass('jv-filter-on',jvFilterActive($(this).data('field')));
+ function updateFilterButtons(){
+  $table.find('.bm-column-heading-trigger').each(function(){
+   var $button=$(this),field=$button.data('field');
+   var active=field==='date'?dateRange.from||dateRange.to:
+    field==='approval_status'?selectedStatuses.length!==statusChoices.length:filterText[field];
+   $button.toggleClass('bm-column-active',!!active);
   });
  }
- function renderJvExcel(){
-  var search=$.trim($('#jv-excel-search').val()).toLocaleLowerCase(),$box=$('#jv-excel-items').empty();
-  var visible=jvExcelOptions.filter(function(v){return String(v).toLocaleLowerCase().includes(search);});
-  $box.append($('<label>',{'class':'jv-excel-choice'})
-   .append($('<input>',{type:'checkbox','class':'jv-check-all',
-    checked:visible.length>0&&visible.every(function(v){return jvExcelDraft.has(String(v));})}))
-   .append($('<span>',{text:'(Select All Results)'})));
-  $.each(visible,function(_,v){
-   var str=String(v);
-   $box.append($('<label>',{'class':'jv-excel-choice'})
-    .append($('<input>',{type:'checkbox','class':'jv-excel-item',value:str,checked:jvExcelDraft.has(str)}))
-    .append($('<span>',{text:str||'(Blank)'})));
-  });
- }
- $('.jv-excel-trigger').on('click',function(e){
-  e.preventDefault();e.stopPropagation();
-  var $btn=$(this),field=$btn.data('field');
-  if(jvExcelCurrent===field){closeJvExcel();return;}
-  closeJvExcel();jvExcelCurrent=field;jvExcelOptions=[];
-  var mode=jvMode(field);
-  $jvExcel.addClass('jv-'+mode+'-mode').removeClass('d-none');
-  $('.jv-excel-trigger').attr('aria-expanded','false');$btn.attr('aria-expanded','true');
-  $('#jv-excel-title').text($btn.closest('th').find('span:first').text());
-  $('#jv-excel-search').val(mode==='search'?(jvExcelText[field]||''):'');
-  $('#jv-excel-date-from').val(jvExcelDates.from);
-  $('#jv-excel-date-to').val(jvExcelDates.to);
-  $jvExcel.find('.jv-excel-sort').toggle(field!=='approval_status');
-  if(mode==='checkbox'){
-   jvExcelOptions=(initialJvFilters[field]||[]).map(String);
-   jvExcelDraft=new Set(jvExcelSelections[field]||[]);
-   if(Object.prototype.hasOwnProperty.call(jvExcelExclusions,field))
-    jvExcelDraft=new Set(jvExcelOptions.filter(function(v){return !jvExcelExclusions[field].includes(v);}));
-   else if(!Object.prototype.hasOwnProperty.call(jvExcelSelections,field))
-    $.each(jvExcelOptions,function(_,v){jvExcelDraft.add(v);});
-   renderJvExcel();
+ $table.on('click','.bm-column-heading-trigger',function(event){
+  event.preventDefault();event.stopPropagation();
+  var $button=$(this),field=$button.data('field'),same=$activeFilter&&$activeFilter.is($button);
+  closeFilter();
+  if(same)return;
+  $activeFilter=$button.attr('aria-expanded','true');
+  var $heading=$button.closest('th');
+  filter.setTitle($heading.find('span').first().text());
+  filter.$sort.toggle(field!=='approval_status');
+  switch($.financeVoucherComponents.filterKind($heading.find('span').first().text())){
+   case 'date':
+    filter.dates(dateRange,function(key,value){
+     var candidate=$.extend({},dateRange);
+     candidate[key]=value;
+     var invalid=candidate.from&&candidate.to&&candidate.from>candidate.to;
+     filter.$control.find('.fvc-date-input').toggleClass('is-invalid',!!invalid);
+     if(invalid)return;
+     dateRange=candidate;updateFilterButtons();reloadFilters();
+    });
+    break;
+   case 'choices':
+    filter.choices(statusChoices,selectedStatuses,function(values){
+     selectedStatuses=values;updateFilterButtons();reloadFilters();
+    });
+    break;
+   default:
+    filter.search(filterText[field],function(value){
+     filterText[field]=$.trim(value);updateFilterButtons();reloadFilters();
+    });
+    filter.$control.find('input').attr('maxlength',100);
   }
-  var pos=$btn.offset(),height=mode==='date'?250:mode==='search'?180:355;
-  $jvExcel.css({left:Math.max(8,Math.min(pos.left-$(window).scrollLeft(),$(window).width()-300))+'px',
-   top:Math.max(8,Math.min(pos.top-$(window).scrollTop()+$btn.outerHeight(),$(window).height()-height))+'px'});
-  if(mode==='search')$('#jv-excel-search').trigger('focus');
+  filter.position($button);
+  filter.$control.find('input[type="search"]').first().trigger('focus');
  });
- $jvExcel.on('change','.jv-excel-item',function(){
-  if($(this).is(':checked'))jvExcelDraft.add($(this).val());else jvExcelDraft.delete($(this).val());
-  renderJvExcel();
- }).on('change','.jv-check-all',function(){
-  var search=$.trim($('#jv-excel-search').val()).toLocaleLowerCase(),enabled=$(this).is(':checked');
-  $.each(jvExcelOptions,function(_,v){if(String(v).toLocaleLowerCase().includes(search)){
-   if(enabled)jvExcelDraft.add(String(v));else jvExcelDraft.delete(String(v));
-  }});renderJvExcel();
+ filter.$sort.on('click','button',function(){
+  if(!$activeFilter)return;
+  var column=Number($activeFilter.data('col'));
+  closeFilter();clearTimeout(timer);table.order([[column,$(this).data('direction')]]).draw();
  });
- $('#jv-excel-search').on('input',function(){
-  if(jvExcelCurrent&&jvMode(jvExcelCurrent)==='search'){
-   jvExcelText[jvExcelCurrent]=$.trim($(this).val());scheduleJvFilter();
-  }else renderJvExcel();
+ filter.$clear.on('click',function(){
+  if(!$activeFilter)return;
+  var field=$activeFilter.data('field'),column=Number($activeFilter.data('col'));
+  if(field==='date')dateRange={from:'',to:''};
+  else if(field==='approval_status')selectedStatuses=statusChoices.slice();
+  else delete filterText[field];
+  if(table.order()[0]?.[0]===column)table.order(initialOrder);
+  closeFilter();updateFilterButtons();reloadFilters();
  });
- $('#jv-excel-date-from,#jv-excel-date-to').on('change',function(){
-  var from=$('#jv-excel-date-from').val(),to=$('#jv-excel-date-to').val();
-  if(from&&to&&from>to){$(this).addClass('is-invalid');return;}
-  $('#jv-excel-date-from,#jv-excel-date-to').removeClass('is-invalid');
-  jvExcelDates.from=from;jvExcelDates.to=to;scheduleJvFilter();
+ $(document).on('pointerdown.jvFilter',function(event){
+  if(!$(event.target).closest(filter.$popup).length&&!$(event.target).closest('.bm-column-heading-trigger').length)closeFilter();
+ }).on('keydown.jvFilter',function(event){
+  if(event.key==='Escape'&&$activeFilter){$activeFilter.trigger('focus');closeFilter();}
  });
- $('#jv-excel-apply').on('click',function(){
-  if(!jvExcelCurrent||jvMode(jvExcelCurrent)!=='checkbox')return;
-  if(!jvExcelDraft.size){$('#jv-excel-items').prepend($('<p>',{'class':'text-danger mb-1',
-   text:'Select a value or Clear.'}));return;}
-  var removed=jvExcelOptions.filter(function(v){return !jvExcelDraft.has(String(v));});
-  if(!removed.length){
-   delete jvExcelSelections[jvExcelCurrent];delete jvExcelExclusions[jvExcelCurrent];
-  }else if(removed.length<jvExcelDraft.size){
-   delete jvExcelSelections[jvExcelCurrent];jvExcelExclusions[jvExcelCurrent]=removed;
-  }else{
-   delete jvExcelExclusions[jvExcelCurrent];jvExcelSelections[jvExcelCurrent]=[...jvExcelDraft];
+ $('.jv-record-scroll').on('scroll',closeFilter);
+ var $reset=$('<button>',{type:'button','class':'btn btn-sm btn-outline-secondary',text:'Reset Filters'}).on('click',function(){
+  filterText={};dateRange={from:'',to:''};selectedStatuses=statusChoices.slice();
+  table.order(initialOrder);closeFilter();updateFilterButtons();reloadFilters();
+ });
+ $.financeVoucherComponents.attachDataTablePager($table);
+ $('.jv-card .fvc-pagination-footer').first().append($reset);
+ $.blueModernDirectoryTools.mountServerTable({
+  table:$table,api:table,card:'.jv-card',title:@json($type === 'SV' ? 'Sales Voucher Register' : 'Journal Voucher Register'),
+  readRow:function(row){
+   return [row.id,row.voucher_number,row.reference,row.date,row.description,Number(row.total_debit||0).toFixed(2),row.approval_status];
   }
-  closeJvExcel();updateJvExcelButtons();apply();
  });
- $('#jv-excel-cancel').on('click',closeJvExcel);
- $('#jv-excel-clear').on('click',function(){
-  if(!jvExcelCurrent)return;
-  if(jvExcelCurrent==='date'){jvExcelDates.from='';jvExcelDates.to='';}
-  else if(jvMode(jvExcelCurrent)==='search')delete jvExcelText[jvExcelCurrent];
-  else{delete jvExcelSelections[jvExcelCurrent];delete jvExcelExclusions[jvExcelCurrent];}
-  closeJvExcel();updateJvExcelButtons();apply();
- });
- $jvExcel.on('click','.jv-excel-sort',function(){
-  if(!jvExcelCurrent)return;
-  var field=jvExcelCurrent,idx=Number($('.jv-excel-trigger[data-field="'+field+'"]').data('col'));
-  var dir=$(this).data('dir');closeJvExcel();table.order([[idx,dir]]).draw();
- });
- $(document).on('pointerdown.jvExcel',function(e){
-  if(!$(e.target).closest('#jv-excel-pop,.jv-excel-trigger').length)closeJvExcel();
- }).on('keydown.jvExcel',function(e){if(e.key==='Escape')closeJvExcel();});
- $('.jv-record-scroll').on('scroll',function(){if(jvExcelCurrent)closeJvExcel();});
- updateJvExcelButtons();
  function openEntry(url,title){
   entryUrl=url;var separator=url.indexOf('?')>=0?'&':'?';
   $('#jv-entry-title').text(title);
@@ -383,8 +319,7 @@ $(function(){
  // Close the iframe modal and refresh exactly once after an AJAX save.
  // Dismissal without saving never triggers a list query or a skeleton.
  $(document).on('finance:journal-saved.fvc',function(_,response){
-  if($.financeVoucherFeedback)
-    $.financeVoucherFeedback.toast('success',(response&&response.message)||'Journal Voucher saved.');
+  $.blueUiFeedback.notify('success',(response&&response.message)||'Journal Voucher saved.');
   $('#jv-entry').modal('hide');
   table.ajax.reload(null,false);
  });

@@ -201,18 +201,10 @@ $(function(){
         $form.find('[data-draft-planned]').text(money(planned));
         $form.find('[data-draft-difference]').text(money(net-planned)).toggleClass('text-danger',net!==planned);
     }
-    function revealDraftField($form,$field){
-        var id=$field.closest('.tab-pane').attr('id');
-        if(id)$form.find('.nav-link').filter(function(){return $(this).attr('href')==='#'+id;}).tab('show');
-    }
     $(document).on('shown.bs.modal','#draft-queue-modals .modal',function(){
         $(this).find('.draft-correction-form').each(function(){draftPreview($(this));});
     });
     $(document).on('input change','#draft-queue-modals .draft-correction-form :input',function(){draftPreview($(this).closest('form'));});
-    $(document).on('click','#draft-queue-modals .draft-correction-form [type=submit]',function(event){
-        var $form=$(this).closest('form'),$invalid=$form.find(':input').filter(function(){return this.willValidate&&!this.validity.valid;}).first();
-        if($invalid.length){event.preventDefault();revealDraftField($form,$invalid);$invalid.trigger('focus');$invalid[0].reportValidity();}
-    });
     $(document).on('change','#draft-queue-modals .draft-section-toggle',function(){
         $(this).closest('label').next('fieldset').prop('disabled',!this.checked);
     });
@@ -305,38 +297,37 @@ $(function(){
         e.preventDefault();
         var $form=$(this),$button=$form.find('[type=submit]');
         if($form.data('saving')||$button.prop('disabled'))return;
+        var feedback=$.blueUiFeedback;
+        if(!feedback.validate($form))return;
+
+        var title='Save draft corrections?';
         if($form.hasClass('draft-bank-form')){
-            if(!$form[0].checkValidity()){$form[0].reportValidity();return;}
-            if(!window.confirm($form.hasClass('draft-bank-release')?'Release this instrument reservation?':'Reserve this instrument for the draft?'))return;
-        }
-        if($form.hasClass('draft-advance-form')){
-            if(!$form[0].checkValidity()){$form[0].reportValidity();return;}
-            if(!window.confirm('Post this advance transaction?'))return;
-        }
-        if($form.hasClass('draft-review-form')){
-            var action=$form.find('[name=action]').val();
-            if(!$form[0].checkValidity()){ $form[0].reportValidity();return; }
+            title=$form.hasClass('draft-bank-release')?'Release this instrument reservation?':'Reserve this instrument for the draft?';
+        }else if($form.hasClass('draft-advance-form')){
+            title='Post this advance transaction?';
+        }else if($form.hasClass('draft-review-form')){
             var prompts={approve:'Approve and post the final booking sale?',submit:'Submit this draft for approval?',return:'Return this draft for correction?',reject:'Reject this draft and retain its plot hold?',cancel:'Cancel this draft and release its plot hold?'};
-            if(!prompts[action]||!window.confirm(prompts[action]))return;
+            title=prompts[$form.find('[name=action]').val()];
+            if(!title){feedback.notify('error','Select a review action.');return;}
         }
         $form.data('saving',true);
-        $button.prop('disabled',true);
-        $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
-        .done(function(result){
-            if(window.toastr)toastr.success(result.message);
-            $form.closest('.modal').modal('hide');
-            $(document).trigger('bm:account-refresh',[true]);
-        }).fail(function(xhr){var payload=xhr.responseJSON||{},message=xhr.status>=500?'Action failed on the server. No successful posting has been confirmed. Refresh before retrying.':xhr.status===403?'You do not have permission for this action.':xhr.status===419?'Session expired. Refresh and sign in again.':xhr.status===401?'Sign in again before continuing.':payload.message||'Action failed.';
-            var $first=$();
-            $.each(payload.errors||{},function(key,messages){
-                message+=' '+messages.join(' ');
-                var parts=key.split('.'),name=parts.shift()+parts.map(function(part){return '['+part+']';}).join('');
-                var $field=$form.find(':input').filter(function(){return $(this).attr('name')===name;}).first();
-                if($field.length&&!$first.length)$first=$field;
-            });
-            if($first.length)revealDraftField($form,$first);
-            $form.find('.draft-error').remove();$form.prepend($('<div>',{'class':'draft-error text-danger',text:message}));
-        }).always(function(){$form.removeData('saving');$button.prop('disabled',false);if($form.hasClass('draft-advance-form'))updateAdvance($form);});
+        var label=$button.prop('disabled',true).html();
+        function finish(){
+            $form.removeData('saving');$button.prop('disabled',false).html(label);
+            if($form.hasClass('draft-advance-form'))updateAdvance($form);
+        }
+        feedback.confirm({title:title}).then(function(confirmed){
+            if(!confirmed){finish();return;}
+            $button.text('Processing?');
+            $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+            .done(function(result){
+                $form.closest('.modal').modal('hide');
+                feedback.notify('success',result.message||'Draft action saved.');
+                $(document).trigger('bm:account-refresh',[true]);
+            }).fail(function(xhr){
+                feedback.failure($form,xhr,'The booking draft action could not be completed.');
+            }).always(finish);
+        },finish);
     });
 });
 </script>

@@ -37,7 +37,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                 workflow to change a posted voucher.
                             </div>
                         @endif
-                        <form id="journalForm" enctype="multipart/form-data" action="{{ route('commision.voucher.update', request()->boolean('embed') ? ['id'=>$voucher->id,'embed'=>1] : ['id'=>$voucher->id]) }}" method="POST">
+                        <form id="journalForm" novalidate enctype="multipart/form-data" action="{{ route('commision.voucher.update', request()->boolean('embed') ? ['id'=>$voucher->id,'embed'=>1] : ['id'=>$voucher->id]) }}" method="POST">
                             @csrf
                             @method('PUT')
                             <fieldset @if($readOnly ?? false) disabled @endif>
@@ -215,7 +215,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                         </form>
                         @if(!($readOnly ?? false) && \App\Services\Finance\FinanceWorkflowAccess::enabled() && $voucher->status === 'draft')
                             @can('can approve')
-                                <form id="commissionApproveForm" action="{{ route('commision.voucher.approve', request()->boolean('embed') ? ['id'=>$voucher->id,'embed'=>1] : ['id'=>$voucher->id]) }}" method="POST" class="text-center mt-3">
+                                <form id="commissionApproveForm" novalidate action="{{ route('commision.voucher.approve', request()->boolean('embed') ? ['id'=>$voucher->id,'embed'=>1] : ['id'=>$voucher->id]) }}" method="POST" class="text-center mt-3">
                                     @csrf
                                     <input type="hidden" name="request_key" value="{{ old('request_key', (string) \Illuminate\Support\Str::uuid()) }}">
                                     <button type="submit" class="btn btn-success">Approve saved voucher and post</button>
@@ -229,52 +229,10 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
     </div>
 @endsection
 
-@section('modal')
-    <div class="modal fade" id="errorModal" tabindex="-1" aria-labelledby="errorModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title" id="errorModalLabel">Validation Error</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <p>Total Debit and Credit must be equal. Please review your entries.</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
-        </div>
-    </div>
 
-    <div class="modal fade" id="confirmationModal" tabindex="-1" aria-labelledby="confirmationModalLabel"
-        aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-warning text-white">
-                    <h5 class="modal-title" id="confirmationModalLabel">Confirm Submission</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <p>Are you sure you want to Update this Journal Voucher?</p>
-                </div>
-                   <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="confirmSubmit">Yes, Submit</button>
-                </div>
-            </div>
-        </div>
-    </div>
-@endsection
 
 @section('js')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="{{ asset('js/blue-validation-feedback.js') }}?v=2"></script>
-<script src="{{ asset('js/commission-action-feedback.js') }}?v=1"></script>
+<script src="{{ asset('js/commission-action-feedback.js') }}?v=2"></script>
 <script src="{{ asset('js/commission-booking-selector.js') }}?v=5"></script>
     <script>
         $(document).ready(function() {
@@ -358,124 +316,44 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 
             $(function(){ calculateTotals(); });
 
-            // Trigger Submission Confirmation Modal
-            $('#journalForm').on('submit', function(e) {
-                e.preventDefault();
-                const totalDebit = parseFloat($('#totalDebit').val()) || 0;
-                const totalCredit = parseFloat($('#totalCredit').val()) || 0;
-
-                if (totalDebit !== totalCredit) {
-                    // Show Error Modal
-                    $('#errorModal').modal('show');
-                } else {
-                    // Show Confirmation Modal
-                    $('#confirmationModal').modal('show');
-                }
-            });
-
-            // AJAX only: show toast, close parent modal and refresh listing
-            // through the same event contract as the CV Create form.
-            var cvUpdateBusy=false;
-            $('#confirmSubmit').on('click.fvcCommissionEdit', function() {
-                if(cvUpdateBusy)return;
-                var $form=$('#journalForm'),$button=$(this),$body=$form.closest('.card-body');
-                cvUpdateBusy=true;$button.prop('disabled',true);
-                $('#confirmationModal').modal('hide');
-                if(fvcFeedback)fvcFeedback.skeleton($body,true);
-                $.ajax({
-                    url:$form.attr('action'),type:'POST',
-                    data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',
-                    headers:{Accept:'application/json'}
-                }).done(function(response){
-                    if(response && response.status==='success'){
-                        if(window.parent!==window&&window.parent.jQuery){
-                            var parentJQ=window.parent.jQuery;
-                            parentJQ(window.parent.document)
-                                .trigger('finance:commission-saved',[response]);
-                            // Do not leave the edited iframe visible after an
-                            // AJAX success, even if an older host page has no
-                            // event listener for the shared voucher event.
-                            var $modals=parentJQ(window.parent.document).find('.modal.show');
-                            $modals.each(function(){
-                                if(parentJQ.fn.modal)parentJQ(this).modal('hide');
-                            });
-                            var refreshed=false;
-                            if(parentJQ.fn.dataTable){
-                                parentJQ(window.parent.document).find('table').each(function(){
-                                    if(parentJQ.fn.dataTable.isDataTable(this)){
-                                        var table=parentJQ(this).DataTable();
-                                        if(table.ajax&&typeof table.ajax.reload==='function'){
-                                            table.ajax.reload(null,false);
-                                        }else{
-                                            table.draw(false);
-                                        }
-                                        refreshed=true;
-                                    }
-                                });
-                            }
-                            if(!refreshed)window.parent.location.reload();
-                        }else{
-                            if(fvcFeedback)fvcFeedback.toast('success',response.message||'Commission voucher updated.');
-                            window.location.assign(response.redirect||@json(route('commision.voucher.index')));
-                        }
-                    }else if(fvcFeedback){
-                        fvcFeedback.toast('error','Commission update was not confirmed.');
-                    }
-                }).fail(function(xhr){
-                    if(fvcFeedback)fvcFeedback.toast('error',
-                        fvcFeedback.error(xhr,'Commission voucher could not be updated.'));
-                }).always(function(){
-                    cvUpdateBusy=false;$button.prop('disabled',false);
-                    if(fvcFeedback)fvcFeedback.skeleton($body,false);
-                });
-            });
-
-            // Approval has the same JSON/feedback contract as Edit. Never
-            // navigate an iframe to a Laravel 409 debug exception page.
-            var cvApprovalBusy=false;
-            $('#commissionApproveForm').on('submit.fvcCommissionApprove',function(event){
+            $('#journalForm,#commissionApproveForm').on('submit.cvWrite',function(event){
                 event.preventDefault();
-                if(cvApprovalBusy)return;
-                var $form=$(this),$button=$form.find('button[type=submit]'),
-                    $body=$form.closest('.card-body');
-                cvApprovalBusy=true;$button.prop('disabled',true);
-                if(fvcFeedback)fvcFeedback.skeleton($body,true);
-                $.ajax({
-                    url:$form.attr('action'),type:'POST',
-                    data:$form.serialize(),dataType:'json',
-                    headers:{Accept:'application/json'}
-                }).done(function(response){
-                    if(!response||response.status!=='success'){
-                        var error=(response&&response.message)||'Commission approval was not confirmed.';
-                        if(fvcFeedback)fvcFeedback.toast('error',error);
-                        $('#errorModal .modal-body').text(error);
-                        $('#errorModal').modal('show');
-                        return;
-                    }
-                    if(window.parent!==window&&window.parent.jQuery){
-                        var parentJQ=window.parent.jQuery;
-                        parentJQ(window.parent.document).trigger('finance:commission-saved',[response]);
-                        parentJQ(window.parent.document).find('.modal.show').each(function(){
-                            if(parentJQ.fn.modal)parentJQ(this).modal('hide');
-                        });
-                        // Reload the shared register: approved status and
-                        // ledger-linked balances are immediately reflected.
-                        window.parent.location.reload();
-                    }else{
-                        if(fvcFeedback)fvcFeedback.toast('success',response.message);
-                        window.location.assign(response.redirect||@json(route('commision.voucher.index')));
-                    }
-                }).fail(function(xhr){
-                    var message=(xhr.responseJSON&&xhr.responseJSON.message)
-                        ||(fvcFeedback?fvcFeedback.error(xhr,'Commission approval failed.'):
-                            'Commission approval failed. Please check voucher details.');
-                    if(fvcFeedback)fvcFeedback.toast('error',message);
-                    $('#errorModal .modal-body').text(message);
-                    $('#errorModal').modal('show');
-                }).always(function(){
-                    cvApprovalBusy=false;$button.prop('disabled',false);
-                    if(fvcFeedback)fvcFeedback.skeleton($body,false);
-                });
+                const $form=$(this),$button=$form.find('button[type="submit"]');
+                if($form.data('fvc-busy'))return;
+                const approving=this.id==='commissionApproveForm';
+                const feedback=$.blueUiFeedback;
+                if(!feedback.validate($form))return;
+                if(!approving&&Number($('#totalDebit').val())!==Number($('#totalCredit').val())){
+                    $.cvActionFeedback.invalid('Debit and credit totals must match.',$form.find('[name="debit[]"]').first());
+                    return;
+                }
+                $form.data('fvc-busy',true);
+                const label=$button.prop('disabled',true).html();
+                function finish(){$form.removeData('fvc-busy');$button.prop('disabled',false).html(label);}
+                feedback.confirm({
+                    title:approving?'Approve Commission Voucher?':'Update Commission Voucher?',
+                    confirmText:approving?'Approve and Post':'Update Voucher'
+                }).then(function(confirmed){
+                    if(!confirmed){finish();return;}
+                    $button.text('Processing?');
+                    $.ajax({url:$form.attr('action'),type:'POST',data:new FormData($form[0]),processData:false,
+                        contentType:false,dataType:'json',headers:{Accept:'application/json'}})
+                    .done(function(response){
+                        if(!response||response.status!=='success'){
+                            feedback.notify('error','The server did not confirm the voucher action.');
+                            return;
+                        }
+                        if(window.parent!==window&&window.parent.jQuery){
+                            window.parent.jQuery(window.parent.document).trigger('finance:commission-saved',[response]);
+                        }else{
+                            feedback.notify('success',response.message||'Commission voucher saved.').then(function(){
+                                window.location.assign(response.redirect||@json(route('commision.voucher.index')));
+                            });
+                        }
+                    }).fail(function(xhr){
+                        feedback.failure($form,xhr,approving?'Commission approval failed.':'Commission voucher could not be updated.');
+                    }).always(finish);
+                },finish);
             });
 
             // Fetch Sub-Accounts dynamically via AJAX when account is selected

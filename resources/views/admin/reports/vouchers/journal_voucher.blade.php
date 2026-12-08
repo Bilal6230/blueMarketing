@@ -77,7 +77,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                 until the approval-aware V2 workflow is configured.
                             </div>
                         @endif
-                        <form id="journalForm" novalidate action="{{ $type === 'SV' ? route('sales.voucher.store') : route('journal.voucher.store') }}" method="POST">
+                        <form id="journalForm" novalidate data-journal-editor="create" data-journal-register="{{ route($type === 'SV' ? 'sales.voucher.index' : 'journal.voucher.index') }}" novalidate action="{{ $type === 'SV' ? route('sales.voucher.store') : route('journal.voucher.store') }}" method="POST">
+                            <div class="alert alert-danger d-none journal-feedback-unavailable" role="alert">Shared confirmation is unavailable. Refresh before saving.</div>
                             @csrf
                             {{-- A stable key for this rendered form; browser retries reuse it.
                                  Legacy installs without metadata keep the old no-key path. --}}
@@ -226,6 +227,7 @@ html body .main-content.page-content > .content-wrapper .card-body{
 @endsection
 
 @section('js')
+    <script src="{{ asset('js/journal-voucher-editor.js') }}"></script>
     <script>
         $(document).ready(function() {
             // The JV iframe is its own document. Initialize the shared single
@@ -297,78 +299,6 @@ html body .main-content.page-content > .content-wrapper .card-body{
 
             $(function(){ calculateTotals(); });
 
-            // Trigger Submission Confirmation Modal
-            $('#journalForm').on('submit', function(e) {
-                e.preventDefault();
-                const totalDebit = parseFloat($('#totalDebit').val()) || 0;
-                const totalCredit = parseFloat($('#totalCredit').val()) || 0;
-
-                var $form=$(this);
-                var $description=$form.find('[name="description"]');
-                if(!$.trim(String($description.val()||''))){
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error','Enter voucher description.');
-                    $description.trigger('focus');return;
-                }
-                var $missing=$form.find('#journalTable tbody select.account-select, #journalTable tbody select.sub-account-select')
-                    .filter(function(){return !$(this).val();}).first();
-                if($missing.length){
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error','Select Account and Sub-Account on every voucher line.');
-                    if($missing[0].tomselect)$missing[0].tomselect.focus();
-                    else $missing.trigger('focus');
-                    return;
-                }
-                if (totalDebit<=0 || totalDebit !== totalCredit) {
-                    if($.financeVoucherFeedback)
-                        $.financeVoucherFeedback.toast('error','Debit and Credit totals must match and be greater than zero.');
-                    else $('#errorModal').modal('show');
-                } else {
-                    $('#confirmationModal').modal('show');
-                }
-            });
-
-            // One confirmed click -> one AJAX request; keep the original
-            // idempotency key intact across retries and never navigate iframe.
-            let journalSubmissionStarted = false;
-            $('#confirmSubmit').on('click',function(){
-                if (journalSubmissionStarted) return;
-                const $form=$('#journalForm'),$button=$(this);
-                journalSubmissionStarted = true;
-                $(this).prop('disabled', true);
-                $('#confirmationModal').modal('hide');
-                var $body=$form.closest('.card-body');
-                if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,true);
-                $form.find('input[name="debit[]"],input[name="credit[]"]').each(function(){
-                    if($.trim($(this).val())==='')$(this).val('0');
-                });
-                $.ajax({
-                    url:$form.attr('action'),type:'POST',data:$form.serialize(),
-                    dataType:'json',headers:{Accept:'application/json'}
-                }).done(function(response){
-                    if(response&&response.status==='success'){
-                        if(window.parent!==window&&window.parent.jQuery){
-                            window.parent.jQuery(window.parent.document)
-                              .trigger('finance:journal-saved',[response]);
-                        }else{
-                            if($.financeVoucherFeedback)
-                                $.financeVoucherFeedback.toast('success',response.message||'Voucher saved.');
-                            window.location.assign(response.redirect||@json($type==='SV'?route('sales.voucher.index'):route('journal.voucher.index')));
-                        }
-                    }else if($.financeVoucherFeedback){
-                        $.financeVoucherFeedback.toast('error','Server did not confirm the voucher save.');
-                    }
-                }).fail(function(xhr){
-                    var message=$.financeVoucherFeedback?
-                        $.financeVoucherFeedback.error(xhr,'Could not save {{ $type === 'SV' ? 'Sales' : 'Journal' }} Voucher.'):
-                        'Could not save {{ $type === 'SV' ? 'Sales' : 'Journal' }} Voucher.';
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error',message);
-                    else $('#errorModal').modal('show');
-                }).always(function(){
-                    journalSubmissionStarted = false;
-                    $button.prop('disabled',false);
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,false);
-                });
-            });
-
             // Dependent TomSelect values must be updated through its API, not
             // by replacing <option> nodes underneath an initialized control.
             // Replacing native options and calling sync() left a broken,
@@ -417,48 +347,4 @@ html body .main-content.page-content > .content-wrapper .card-body{
 
         });
     </script>
-@endsection
-
-
-
-@section('modal')
-    <div class="modal fade" id="errorModal" tabindex="-1" aria-labelledby="errorModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title" id="errorModalLabel">Validation Error</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <p>Total Debit and Credit must be equal. Please review your entries.</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="modal fade" id="confirmationModal" tabindex="-1" aria-labelledby="confirmationModalLabel"
-        aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title" id="confirmationModalLabel">Confirm Submission</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <p>Are you sure you want to submit this Journal Voucher?</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="confirmSubmit">Yes, Submit</button>
-                </div>
-            </div>
-        </div>
-    </div>
 @endsection

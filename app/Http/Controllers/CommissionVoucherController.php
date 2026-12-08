@@ -94,13 +94,21 @@ class CommissionVoucherController extends Controller
                     ->whereIn('source_id',$vouchers->pluck('id'))
                     ->pluck('status','source_id')
                 :collect();
-            $reversedIds=DB::table('finance_posting_commission_sources as s')
-                ->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
-                ->join('finance_posting_batches as r','r.reversal_of_batch_id','=','b.id')
-                ->where('b.project_id',(int)$selectedProjectId)->where('r.project_id',(int)$selectedProjectId)
-                ->whereIn('s.commision_voucher_id',$vouchers->pluck('id'))->pluck('s.commision_voucher_id')->map(fn($id)=>(int)$id)->all();
-            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$reversedIds) {
-                $isReversed=in_array((int)$voucher->id,$reversedIds,true);
+            $typedIds = $reversedIds = [];
+            if (\Illuminate\Support\Facades\Schema::hasTable('finance_posting_commission_sources')) {
+                $sources = DB::table('finance_posting_commission_sources as s')
+                    ->join('finance_posting_batches as b', 'b.id', '=', 's.posting_batch_id')
+                    ->where('b.project_id', (int) $selectedProjectId)
+                    ->whereIn('s.commision_voucher_id', $vouchers->pluck('id'));
+                $typedIds = array_fill_keys((clone $sources)->pluck('s.commision_voucher_id')->all(), true);
+                $reversedIds = array_fill_keys($sources
+                    ->join('finance_posting_batches as r', 'r.reversal_of_batch_id', '=', 's.posting_batch_id')
+                    ->where('r.project_id', (int) $selectedProjectId)->pluck('s.commision_voucher_id')->all(), true);
+            }
+            $canUseTypedWriter = \App\Services\Finance\FinanceWorkflowAccess::mergedWriterAllowed();
+            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$reversedIds,$typedIds,$canUseTypedWriter) {
+                $isReversed = isset($reversedIds[$voucher->id]);
+                $canReverseSource = $canUseTypedWriter && isset($typedIds[$voucher->id]);
                 $centralStatus=$approvalStatuses[$voucher->id]??null;
                 $approvalPending=in_array($centralStatus,['pending','rejected'],true);
                 return [
@@ -115,7 +123,7 @@ class CommissionVoucherController extends Controller
                         ? ucfirst((string)$centralStatus)
                         : ($voucher->status==='approved'?'Posted':'Draft')),
                     'actions' => view('admin.reports.vouchers.actions',
-                        compact('voucher','approvalPending','isReversed'))->render(),
+                        compact('voucher','approvalPending','isReversed','canReverseSource'))->render(),
                 ];
             });
             return response()->json([

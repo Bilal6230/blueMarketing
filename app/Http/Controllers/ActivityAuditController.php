@@ -30,6 +30,8 @@ final class ActivityAuditController extends Controller
             'column_excluded' => ['nullable', 'array'],
             'column_excluded.*' => ['array', 'max:100'],
             'column_excluded.*.*' => ['string', 'max:100'],
+            'column_empty' => ['nullable', 'array:method,status'],
+            'column_empty.*' => ['boolean'],
         ]);
         $base = DB::table('activity_audits as a')
             ->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
@@ -74,6 +76,7 @@ final class ActivityAuditController extends Controller
                 ->where('i.table_name', 'like', '%'.addcslashes($needle, '%_\\\\').'%'));
         }
         foreach (['method' => 'a.action', 'status' => 'a.response_status'] as $field => $column) {
+            if (!empty($filters['column_empty'][$field])) $filtered->whereRaw('1 = 0');
             $includes = $filters['column_values'][$field] ?? [];
             $excludes = $filters['column_excluded'][$field] ?? [];
             if ($includes) $filtered->whereIn($column, $includes);

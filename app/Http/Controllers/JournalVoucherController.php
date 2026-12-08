@@ -227,6 +227,9 @@ class JournalVoucherController extends Controller
                         ->where('approval.source_table','journal_vouchers');
                 });
             }
+            if ($request->boolean('excel_status_empty')) {
+                $query->whereRaw('1 = 0');
+            }
             // Pagination parameters
             $start = max(0, (int) $request->input('start', 0));
             $length = min(100, max(1, (int) $request->input('length', 10)));
@@ -406,11 +409,17 @@ class JournalVoucherController extends Controller
             }
         }
         $this->applyLiveExcelFilters($query,$request,'SV',(int)$selectedProjectId);
-        // If it's an AJAX request, return JSON data
         if ($request->ajax()) {
+            $id = trim((string) $request->input('columns.0.search.value', ''));
+            if ($id !== '') {
+                ctype_digit($id) ? $query->where('id', $id) : $query->whereRaw('1 = 0');
+            }
+            if ($request->boolean('excel_status_empty')) {
+                $query->whereRaw('1 = 0');
+            }
             // Pagination parameters
-            $start = (int) $request->input('start', 0);
-            $length = (int) $request->input('length', 10);
+            $start = max(0, (int) $request->input('start', 0));
+            $length = min(100, max(1, (int) $request->input('length', 10)));
 
             $recordsTotal = (clone $baseQuery)->count();
             $recordsFiltered = (clone $query)->count();

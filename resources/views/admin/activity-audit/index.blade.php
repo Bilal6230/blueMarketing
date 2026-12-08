@@ -85,7 +85,6 @@
    <nav id="dv-pages" aria-label="Activity pagination"></nav>
   </div>
  </div>
- <x-finance.voucher-column-filters />
  <div class="modal fade" id="audit-detail-modal" tabindex="-1" role="dialog" aria-labelledby="audit-detail-title" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered" role="document"><div class="modal-content">
    <div class="modal-header"><div><h5 class="modal-title" id="audit-detail-title">Activity Details</h5><small id="audit-detail-subtitle" class="text-muted"></small></div>
@@ -106,7 +105,7 @@ $(function(){
   initialOptions:@json($initialFilterOptions),formSelector:'#audit-unused-form',
   quickSearchSelector:'#dv-table-search',triggerSelector:'.dv-excel-trigger',
   tableWrapSelector:'#dv-table-wrap',
-  searchOnly:['actor_id','route','table','ip'],checkboxes:['method','status'],
+  searchOnly:['actor_id','route','table','ip'],selectionLimit:100,
   choicesFor:function(field,fallback){return (@json($initialFilterOptions))[field]||fallback;},
   getStart:()=>start,getLength:()=>length,getSortColumn:()=>sortColumn,
   getSortDirection:()=>sortDirection,

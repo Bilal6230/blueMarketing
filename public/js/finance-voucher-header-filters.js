@@ -65,72 +65,6 @@
             var $jh=$jv.find('.jv-head').first();
             moveCreate($jv,'#jv-add',$jh);
         }
-        var $cv=$('.cv-directory');
-        if($cv.length){
-            var $ch=$cv.find('.cv-shell>.card-header').first();
-            moveCreate($cv,'#filtersSection a[href*="create"]',$ch);
-        }
-        // Commission uses its original create route/form in an iframe: do not duplicate its posting logic.
-        if ($cv.length) {
-            var $commissionCreate = $cv.find('a.bm-header-new[href]').first();
-            if ($commissionCreate.length) {
-                var $commissionModal = $('<div>',{'class':'modal fade bm-commission-entry-modal',id:'bmCommissionEntryModal',tabindex:'-1',role:'dialog','aria-hidden':'true'})
-                    .append($('<div>',{'class':'modal-dialog',role:'document'})
-                        .append($('<div>',{'class':'modal-content'})
-                            .append($('<div>',{'class':'modal-header'})
-                                .append($('<h5>',{'class':'modal-title'}).text('New Commission Voucher'))
-                                .append($('<button>',{'class':'close',type:'button','data-dismiss':'modal','aria-label':'Close'}).html('&times;')))
-                            .append($('<div>',{'class':'modal-body'})
-                                .append($('<iframe>',{id:'bmCommissionFrame',title:'Commission Voucher Form',src:'about:blank'})))
-                            .append($('<div>',{'class':'modal-footer'})
-                                .append($('<button>',{type:'button','class':'btn btn-outline-secondary btn-sm','data-dismiss':'modal'}).text('Close')))));
-                $commissionModal.addClass('fvc-modern-modal fvc-modal-blue');
-                $('body').append($commissionModal);
-                function loadCommissionForm(url){
-                    var $body=$commissionModal.find('.modal-body');
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,true);
-                    var $frame=$('#bmCommissionFrame');
-                    $frame.off('load.fvc').one('load.fvc',function(){
-                        if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,false);
-                    }).attr('src',url+(url.indexOf('?')===-1?'?':'&')+'embed=1');
-                }
-                $commissionCreate.on('click.bmCommission',function(e){
-                    e.preventDefault();
-                    var url=$(this).attr('href');
-                    loadCommissionForm(url);
-                    $commissionModal.modal('show');
-                });
-                $cv.on('click.bmCommission','#journalTable a[href*="/edit"]',function(e){
-                    e.preventDefault();
-                    var url=$(this).attr('href');
-                    $commissionModal.find('.modal-title').text('Edit Commission Voucher');
-                    $('#bmCommissionFrame').attr('src',url+(url.indexOf('?')===-1?'?':'&')+'embed=1');
-                    $commissionModal.modal('show');
-                });
-                $commissionCreate.on('click.bmCommissionTitle',function(){
-                    $commissionModal.find('.modal-title').text('New Commission Voucher');
-                });
-                // Closing an unchanged form must not re-fetch the directory.
-                // A successful save refreshes exactly once after the modal closes.
-                var commissionNeedsRefresh=false;
-                $(document).on('finance:commission-saved.fvc',function(_,response){
-                    commissionNeedsRefresh=true;
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('success',
-                        (response&&response.message)||'Commission voucher saved.');
-                    $commissionModal.modal('hide');
-                });
-                $commissionModal.on('hidden.bs.modal',function(){
-                    $('#bmCommissionFrame').off('load.fvc').attr('src','about:blank');
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($commissionModal.find('.modal-body'),false);
-                    if(commissionNeedsRefresh){
-                        commissionNeedsRefresh=false;
-                        if($.fn.DataTable && $.fn.DataTable.isDataTable('#journalTable')){
-                            $('#journalTable').DataTable().ajax.reload(null,false);
-                        }
-                    }
-                });
-            }
-        }
         $.each([
             ['#bankTransferApp','#openTransferCreate','.bt-heading'],
             ['#plotReceiptApp','#prFilterForm [data-target="#plotReceiptCreateModal"]','.pr-heading'],
@@ -251,7 +185,7 @@
                 });
             }
             if($.financeVoucherComponents&&$.financeVoucherComponents.attachDataTableHeadingFilters)
-                $.financeVoucherComponents.attachDataTableHeadingFilters('#bmDraftTable',{accent:'#1769e0'});
+                $.financeVoucherComponents.attachDataTableHeadingFilters('#bmDraftTable',{accent:'#1769e0',scroll:true});
             var draftExports=null;
             if($draftCard.length && $draftTable.length && $.blueModernDirectoryTools){
                 draftExports=$.blueModernDirectoryTools.mount({

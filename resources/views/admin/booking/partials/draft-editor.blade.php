@@ -1,5 +1,5 @@
 @php($buyer=$draft->buyer_snapshot ?? \App\Services\Booking\BookingAgreementFields::snapshot($draft->customer))
-<form method="POST" action="{{ route('booking.drafts.update',$draft->id) }}" class="draft-correction-form" data-size="{{ $draft->plot_size }}" data-park="{{ $draft->is_park ? $draft->park_facing : 0 }}" data-corner="{{ $draft->is_corner ? $draft->carner_price : 0 }}" data-total="{{ $draft->total_price }}" data-discount="{{ $draft->dicount_value }}">
+<form method="POST" novalidate action="{{ route('booking.drafts.update',$draft->id) }}" class="draft-correction-form" data-size="{{ $draft->plot_size }}" data-park="{{ $draft->is_park ? $draft->park_facing : 0 }}" data-corner="{{ $draft->is_corner ? $draft->carner_price : 0 }}" data-total="{{ $draft->total_price }}" data-discount="{{ $draft->dicount_value }}">
 @csrf @method('PUT')
 <input type="hidden" name="expected_version" value="{{ \App\Services\Booking\DraftLifecycle::editVersion($draft) }}">
 <ul class="nav nav-tabs bm-booking-tabs" role="tablist">

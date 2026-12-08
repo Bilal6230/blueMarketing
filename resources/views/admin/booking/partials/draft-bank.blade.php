@@ -9,7 +9,7 @@
 <div class="modal-body">
 <p class="small text-muted">Linking reserves an incoming instrument for this draft only. It does not create a voucher or count as an advance. Confirm online transactions or clear cheques in Bank Management, then use Advance Payments to post the verified amount.</p>
 @if($canLink)
-<form method="POST" action="{{ route('booking.drafts.bank-attribution',$draft->id) }}" class="draft-bank-form">
+<form method="POST" novalidate action="{{ route('booking.drafts.bank-attribution',$draft->id) }}" class="draft-bank-form">
 @csrf
 <input type="hidden" name="action" value="link">
 <div class="draft-fields-grid">
@@ -28,7 +28,7 @@
 @empty<tr><td colspan="5" class="text-center text-muted">No linked instruments.</td></tr>@endforelse
 </tbody></table></div>
 @if($canRelease && $linked->isNotEmpty())
-<form method="POST" action="{{ route('booking.drafts.bank-attribution',$draft->id) }}" class="draft-bank-form draft-bank-release">
+<form method="POST" novalidate action="{{ route('booking.drafts.bank-attribution',$draft->id) }}" class="draft-bank-form draft-bank-release">
 @csrf
 <input type="hidden" name="action" value="release">
 <input type="hidden" name="method">

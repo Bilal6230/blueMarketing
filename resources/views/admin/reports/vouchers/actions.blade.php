@@ -16,7 +16,7 @@
             @if(!($approvalPending ?? false) && !($isReversed ?? false))
                 @if($voucher->status === 'draft')
                     <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="delete_draft" data-blue-action-label="Delete" data-blue-action-type="delete"><i class="fas fa-trash"></i> Delete</button>
-                @elseif($voucher->status === 'approved')
+                @elseif($voucher->status === 'approved' && ($canReverseSource ?? false))
                     @can('finance cv reverse')
                         <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="reverse" data-blue-action-label="Reverse" data-blue-action-type="delete"><i class="fas fa-undo"></i> Reverse</button>
                     @endcan
@@ -28,9 +28,10 @@
         @endcan
     </div>
 @else
-@canany(['edit jv', 'delete jv', 'print jv', 'finance sv edit', 'finance sv delete', 'finance sv print'])
+@php($actionModule = $voucher->type === 'SV' ? 'sv' : 'jv')
+@canany(['finance '.$actionModule.' edit', 'finance '.$actionModule.' delete', 'finance '.$actionModule.' print', 'finance '.$actionModule.' resubmit'])
     <div class="btn-group">
-        @canany(['edit jv','finance sv edit'])
+        @can('finance '.$actionModule.' edit')
             {{-- SV uses the same typed journal source editor, with pending-approval
                  and posted-source lifecycle checks enforced server-side. --}}
             @if($voucher->type !== 'SV' && !($approvalPending ?? false) && (!($approvalTracked ?? false) || (\App\Services\Finance\FinanceWorkflowAccess::normalErpMode() && !($canResubmit ?? false))))
@@ -40,7 +41,7 @@
             @endif
         @endcan
 
-        @canany(['delete jv','finance sv delete'])
+        @can('finance '.$actionModule.' delete')
             @if($voucher->type !== 'SV' && !($approvalPending ?? false) && (!($approvalTracked ?? false) || (\App\Services\Finance\FinanceWorkflowAccess::normalErpMode() && !($canResubmit ?? false))))
             <button class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}">
                 <i class="fas fa-undo"></i> {{ $voucher->type === 'SV' ? 'Delete' : 'Reverse' }}
@@ -49,14 +50,14 @@
         @endcan
 
         @if(($canResubmit ?? false) && $voucherRoutePrefix === 'journal.voucher' && !\App\Services\Finance\FinanceWorkflowAccess::selected())
-            @can('edit jv')
+            @can('finance jv resubmit')
                 <a href="{{ route('journal.voucher.edit', $voucher->id) }}?resubmit=1" class="btn btn-sm btn-outline-warning jv-resubmit" title="Revise rejected voucher and resubmit for approval">
                     <i class="fas fa-redo"></i> Revise
                 </a>
             @endcan
         @endif
 
-        @canany(['print jv','finance sv print'])
+        @can('finance '.$actionModule.' print')
             <a href="{{ route($voucherRoutePrefix.'.print', $voucher->id) }}" target="_blank" rel="noopener" data-blue-action-label="{{ $voucher->type === 'SV' ? 'View / Print Sales Voucher' : 'Print Journal Voucher' }}" class="btn btn-sm btn-info">
                 <i class="fas fa-print"></i> Print
             </a>

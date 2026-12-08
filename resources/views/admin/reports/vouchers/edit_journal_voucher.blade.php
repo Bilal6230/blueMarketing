@@ -69,7 +69,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                 <div class="small">This change will stay unposted until the authorized approver approves it.</div>
                             </div>
                             @endif
-                        <form id="journalForm" action="{{ ($isRevision ?? false) ? route('journal.voucher.resubmit',$voucher->id) : route('journal.voucher.update', $voucher->id) }}" method="POST">
+                        <form id="journalForm" novalidate data-journal-editor="update" data-journal-register="{{ route('journal.voucher.index') }}" action="{{ ($isRevision ?? false) ? route('journal.voucher.resubmit',$voucher->
+                            <div class="alert alert-danger d-none journal-feedback-unavailable" role="alert">Shared confirmation is unavailable. Refresh before saving.</div>id) : route('journal.voucher.update', $voucher->id) }}" method="POST">
                             @csrf
                             @unless($isRevision ?? false) @method('PUT') @endunless
                             <!-- Voucher Details -->
@@ -246,46 +247,10 @@ html body .main-content.page-content > .content-wrapper .card-body{
     </div>
 @endsection
 
-@section('modal')
-    <div class="modal fade" id="errorModal" tabindex="-1" aria-labelledby="errorModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title" id="errorModalLabel">Validation Error</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p>Total Debit and Credit must be equal. Please review your entries.</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
-        </div>
-    </div>
 
-    <div class="modal fade" id="confirmationModal" tabindex="-1" aria-labelledby="confirmationModalLabel"
-        aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-warning text-white">
-                    <h5 class="modal-title" id="confirmationModalLabel">Confirm Submission</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p>Are you sure you want to Update this Journal Voucher?</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="confirmSubmit">Yes, Submit</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-@endsection
 
 @section('js')
+    <script src="{{ asset('js/journal-voucher-editor.js') }}"></script>
     <script>
         $(document).ready(function () {
             // Add a new row to the table
@@ -349,56 +314,6 @@ html body .main-content.page-content > .content-wrapper .card-body{
             }
 
             $(function(){ calculateTotals(); });
-
-            // Trigger Submission Confirmation Modal
-            $('#journalForm').on('submit', function (e) {
-                e.preventDefault();
-                const totalDebit = parseFloat($('#totalDebit').val()) || 0;
-                const totalCredit = parseFloat($('#totalCredit').val()) || 0;
-
-                if (totalDebit !== totalCredit) {
-                    // Show Error Modal
-                    $('#errorModal').modal('show');
-                } else {
-                    // Show Confirmation Modal
-                    $('#confirmationModal').modal('show');
-                }
-            });
-
-            // One confirmation -> one AJAX write; server 409/422 errors must
-            // appear in toast instead of navigating iframe to a Laravel stack.
-            var editBusy=false;
-            $('#confirmSubmit').on('click.fvcJournalEdit',function(){
-                if(editBusy)return;
-                var $form=$('#journalForm'),$button=$(this),$body=$form.closest('.card-body');
-                editBusy=true;$button.prop('disabled',true);
-                $('#confirmationModal').modal('hide');
-                if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,true);
-                $.ajax({
-                    url:$form.attr('action'),
-                    type:'POST',data:$form.serialize(),dataType:'json',
-                    headers:{Accept:'application/json'}
-                }).done(function(response){
-                    if(response && response.status==='success'){
-                        if(window.parent!==window&&window.parent.jQuery)
-                            window.parent.jQuery(window.parent.document)
-                                .trigger('finance:journal-saved',[response]);
-                        else{
-                            if($.financeVoucherFeedback)
-                                $.financeVoucherFeedback.toast('success',response.message||'Voucher updated.');
-                            window.location.assign(response.redirect||@json(route('journal.voucher.index')));
-                        }
-                    }else if($.financeVoucherFeedback)
-                        $.financeVoucherFeedback.toast('error','Voucher update was not confirmed.');
-                }).fail(function(xhr){
-                    if($.financeVoucherFeedback)
-                        $.financeVoucherFeedback.toast('error',
-                            $.financeVoucherFeedback.error(xhr,'Voucher cannot be updated in its current status.'));
-                }).always(function(){
-                    editBusy=false;$button.prop('disabled',false);
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,false);
-                });
-            });
 
             // Fetch Sub-Accounts dynamically via AJAX when account is selected
             $(document).on('change', '.account-select', function () {
