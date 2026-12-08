@@ -11,29 +11,15 @@
     </div>
   </div>
   <div class="bm-task-shell">
-    <form method="GET" data-task-filters class="bm-task-toolbar">
-      <label for="repeat-per-page">Show</label><select id="repeat-per-page" name="per_page" class="form-control">
-        @foreach([10,25,50,100] as $count)<option value="{{ $count }}" @selected((int)request('per_page',25)===$count)>{{ $count }} records</option>@endforeach
-      </select>
-      <input type="search" name="search" class="form-control bm-task-search-right" placeholder="Search repeat task..." value="{{ request('search') }}">
-      <select name="employee_id" class="form-control bm-task-toolbar-hidden" aria-label="Employee">
-        <option value="">All employees</option>
-        @foreach($employees as $employee)<option value="{{ $employee->id }}" @selected((string)request('employee_id')===(string)$employee->id)>{{ $employee->name ?: $employee->employee_code }} ({{ $employee->employee_code }})</option>@endforeach
-      </select>
-      <select name="status" class="form-control bm-task-toolbar-hidden" aria-label="Schedule status">
-        <option value="">All statuses</option><option value="active" @selected(request('status')==='active')>Active</option><option value="paused" @selected(request('status')==='paused')>Paused</option>
-      </select>
-
-    </form>
-    <div class="bm-task-table-scroll" data-task-table-wrap>
+    <div class="bm-task-table-scroll bm-account-table-wrap" data-task-table-wrap>
       <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
       <table class="bm-task-table"><thead><tr>
-        <th data-task-col="id">#</th><th data-task-col="task"><span class="bm-task-th-inline">Task Name<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="task" title="Filter / sort Task Name" aria-label="Filter / sort Task Name"><i class="fas fa-filter"></i></button></span></th><th data-task-col="employee"><span class="bm-task-th-inline">Assigned Employee<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="employee" title="Filter / sort Assigned Employee" aria-label="Filter / sort Assigned Employee"><i class="fas fa-filter"></i></button></span></th><th data-task-col="frequency"><span class="bm-task-th-inline">Frequency<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="frequency" title="Filter / sort Frequency" aria-label="Filter / sort Frequency"><i class="fas fa-filter"></i></button></span></th><th data-task-col="next"><span class="bm-task-th-inline">Next Assignment<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="next" title="Filter / sort Next Assignment" aria-label="Filter / sort Next Assignment"><i class="fas fa-filter"></i></button></span></th><th data-task-col="end"><span class="bm-task-th-inline">End Date<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="end" title="Filter / sort End Date" aria-label="Filter / sort End Date"><i class="fas fa-filter"></i></button></span></th><th data-task-col="deadline"><span class="bm-task-th-inline">Deadline<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="deadline" title="Filter / sort Deadline" aria-label="Filter / sort Deadline"><i class="fas fa-filter"></i></button></span></th><th data-task-col="status"><span class="bm-task-th-inline">Status<button type="button" class="bm-task-col-filter-btn" data-task-header-filter="status" title="Filter / sort Status" aria-label="Filter / sort Status"><i class="fas fa-filter"></i></button></span></th><th data-task-col="actions">Actions</th>
+        <th data-task-col="id">#</th><th data-task-col="task" data-filter="choices"><span class="bm-task-th-inline">Task Name</span></th><th data-task-col="employee" data-filter="choices"><span class="bm-task-th-inline">Assigned Employee</span></th><th data-task-col="frequency" data-filter="choices"><span class="bm-task-th-inline">Frequency</span></th><th data-task-col="next" data-filter="date"><span class="bm-task-th-inline">Next Assignment</span></th><th data-task-col="end" data-filter="date"><span class="bm-task-th-inline">End Date</span></th><th data-task-col="deadline"><span class="bm-task-th-inline">Deadline</span></th><th data-task-col="status"><span class="bm-task-th-inline">Status</span></th><th data-task-col="actions">Actions</th>
       </tr></thead><tbody data-task-rows>
         @forelse($rules as $rule)
         <tr data-edit-url="{{ route('employee-task-recurrences.update',$rule) }}">
           <td data-task-col="id">{{ $rule->id }}</td>
-          <td data-task-col="task"><strong>{{ $rule->title }}</strong><span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($rule->description,115) }}</span>
+          <td data-task-col="task" data-directory-value="{{ $rule->title }}"><strong>{{ $rule->title }}</strong><span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($rule->description,115) }}</span>
             <span class="d-none" data-field="title">{{ $rule->title }}</span>
             <span class="d-none" data-field="description">{{ $rule->description }}</span>
             <span class="d-none" data-field="employee_profile_id">{{ $rule->employee_profile_id }}</span>
@@ -46,8 +32,8 @@
           </td>
           <td data-task-col="employee">{{ $rule->staffAssignee?->displayName() ?? $rule->assignee?->name ?? 'Unavailable' }}</td>
           <td data-task-col="frequency">Every {{ $rule->repeat_every }} {{ ucfirst($rule->repeat_unit) }}</td>
-          <td data-task-col="next">{{ $rule->next_run_at?->format('d M Y, h:i A') ?? '—' }}</td>
-          <td data-task-col="end">{{ $rule->ends_at?->format('d M Y') ?? 'Never' }}</td>
+          <td data-task-col="next" data-directory-value="{{ $rule->next_run_at?->format('Y-m-d H:i') }}">{{ $rule->next_run_at?->format('d M Y, h:i A') ?? '—' }}</td>
+          <td data-task-col="end" data-directory-value="{{ $rule->ends_at?->format('Y-m-d H:i') }}">{{ $rule->ends_at?->format('d M Y') ?? 'Never' }}</td>
           <td data-task-col="deadline">{{ $rule->due_after_days }} day(s)</td>
           <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
           <td data-task-col="actions">
@@ -70,17 +56,14 @@
         @empty<tr><td colspan="9" class="text-center text-muted p-4">No repeat schedules found.</td></tr>@endforelse
       </tbody></table>
     </div>
-    <div class="bm-task-foot" data-task-footer>
-      <div class="d-flex align-items-center flex-wrap" style="gap:10px"><div><strong>Showing {{ $rules->firstItem()??0 }}–{{ $rules->lastItem()??0 }}</strong> of {{ $rules->total() }} schedules</div><button type="button" data-task-reset class="btn btn-outline-secondary btn-sm bm-task-filter-clear"><i class="fas fa-undo-alt mr-1"></i> Reset Filters</button></div>
-      <div>{{ $rules->onEachSide(1)->links('pagination::bootstrap-4') }}</div>
-    </div>
+
   </div>
 </div></section></div>
 <div class="modal fade bm-task-editor" id="bm-task-editor" tabindex="-1" role="dialog" aria-labelledby="bm-task-editor-title" aria-hidden="true" style="--task-accent:#8054a3;--task-soft:#faf5fc">
 <div class="modal-dialog modal-dialog-centered modal-lg" role="document"><div class="modal-content">
   <div class="modal-header"><h5 class="modal-title" id="bm-task-editor-title" data-editor-title>New Repeat Schedule</h5>
     <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-  <form method="POST" action="{{ route('employee-task-recurrences.store') }}" data-task-editor-form>@csrf
+  <form method="POST" action="{{ route('employee-task-recurrences.store') }}" data-task-editor-form data-ajax="off" novalidate>@csrf
     <input type="hidden" name="_method" value="POST">
     <div class="modal-body">
       <div class="bm-task-error" role="alert"></div>
@@ -105,5 +88,16 @@
   </form>
 </div></div></div>
 @endsection
-@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=4">@endpush
-@push('script')<script defer src="{{ asset('js/employee-task-modern.js') }}?v=4"></script>@endpush
+@push('style')<style>
+.bm-repeat-page .bm-task-shell{display:flex;flex-direction:column;min-height:0}
+.bm-repeat-page .bm-task-table-scroll{flex:1;min-height:0;overflow:auto}
+.bm-repeat-page .bm-account-footer,.bm-repeat-page .bm-account-footer-left,.bm-repeat-page .bm-account-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bm-repeat-page .bm-account-footer{justify-content:space-between;padding:8px;border-top:1px solid #b8c9da}
+.bm-repeat-page .bm-account-col{float:right;border:0;background:transparent;color:#405a78}
+.bm-repeat-page .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
+.bm-repeat-page .dv-page-btn.active{background:#2563eb;color:white}
+</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=4">@endpush
+@push('script')
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=1"></script>
+@endpush
