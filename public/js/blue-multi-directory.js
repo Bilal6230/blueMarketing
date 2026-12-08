@@ -9,13 +9,13 @@ function mount(card,title){
  var $footer=$('<div>',{class:'bm-account-footer'}),$summary=$('<small>'),$pages=$('<div>',{class:'bm-account-pages'}),$size=$('<select>',{'aria-label':'Rows per page'}),$reset=$('<button>',{type:'button',class:'btn btn-outline-secondary btn-sm',text:'Reset filters'});
  [10,25,50,100].forEach(n=>$size.append($('<option>',{value:n,text:n,selected:n===25})));
  $footer.append($('<div>',{class:'bm-account-footer-left'}).append($summary,$size,$reset),$pages);$card.append($footer);
- function value(row,i){return $.trim($(row).children('td').eq(i).text()).replace(/\s+/g,' ');}
+ function value(row,i){var $cell=$(row).children('td').eq(i);return $.trim($cell.attr('data-directory-value')??$cell.text()).replace(/\s+/g,' ');}
  function matching(){
  var out=rows.filter(row=>Object.keys(filters).every(i=>$.financeVoucherComponents.matchesFilter(value(row,i),filters[i]))&&Object.keys(dates).every(i=>{var v=value(row,i).slice(0,10),d=dates[i];return (!d.from||v>=d.from)&&(!d.to||v<=d.to);}));
  if(sort>=0)out.sort((a,b)=>(desc?-1:1)*value(a,sort).localeCompare(value(b,sort),undefined,{numeric:true,sensitivity:'base'}));
  return out;
  }
- var exports=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:title,strictReport:true,getRows:()=>matching().map(row=>$(row).children('td').map(function(){return $.trim($(this).text());}).get())});
+ var exports=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:title,strictReport:true,getRows:()=>matching().map(row=>$(row).children('td').map(function(i){return value(row,i);}).get())});
  function close(){widget.close();active=-1;}
  function render(){
  var list=matching();page=Math.max(1,Math.min(page,Math.ceil(list.length/size)||1));var start=(page-1)*size;
