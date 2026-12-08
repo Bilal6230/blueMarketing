@@ -24,13 +24,7 @@
 <th>Request ID</th><th>Lead</th><th>Current Assigned Users</th><th>Requested User</th><th>Submitted At</th><th>Status</th><th>Actions</th>
 </tr></thead>
 <tbody>
-@for($skeletonIndex=0;$skeletonIndex<6;$skeletonIndex++)
-<tr class="bm-cell-skeleton-row" aria-hidden="true">
-@for($columnIndex=0;$columnIndex<7;$columnIndex++)
-<td><span class="bm-cell-skeleton"></span></td>
-@endfor
-</tr>
-@endfor
+@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,80,90,80,75,55,45]])
                                 @forelse($pendingUpdates as $update)
                                     <tr>
                                         <td>{{ $update->id }}</td>
@@ -89,14 +83,13 @@
                     </h5>
                 </div>
                 <div class="modal-body" id="leadApprovalModalBody"></div>
-                <div class="modal-footer"></div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div>
             </div>
         </div>
     </div>
 @endsection
 
 @section('js')
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         $(function() {
             const csrfToken = '{{ csrf_token() }}';
@@ -134,57 +127,18 @@
                 return $card;
             }
 
-            function showActionPrompt(title, text, confirmClass, confirmText, url) {
-                Swal.fire({
-                    title: title,
-                    text: text,
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonText: confirmText,
-                    cancelButtonText: 'Cancel',
-                    customClass: {
-                        confirmButton: confirmClass,
-                        cancelButton: 'btn btn-secondary'
-                    },
-                    buttonsStyling: false
-                }).then((result) => {
-                    if (!result.isConfirmed) {
-                        return;
-                    }
-
-                    $.ajax({
-                        url: url,
-                        type: 'POST',
-                        data: {
-                            _token: csrfToken
-                        },
-                        dataType: 'json',
-                        headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
-                        success: function(response) {
-                            if(window.toastr)toastr.success(response.message || 'Request processed successfully.');
-                            $(document).trigger('bm:account-refresh');
-                        },
-                        error: function(xhr) {
-                            Swal.fire({
-                                icon: 'error',
-                                title: 'Error',
-                                text: (xhr.responseJSON || {}).message || 'Something went wrong.'
-                            });
-                        }
-                    });
-                });
-            }
-
-            $(document).on('click', '.approve-btn', function(e) {
+            $(document).on('click','.approve-btn,.reject-btn',function(e){
                 e.preventDefault();
-                showActionPrompt('Approve Lead Request?', 'Approve this lead assignment request?', 'btn btn-success me-2',
-                    'Yes, Approve', $(this).data('url'));
-            });
-
-            $(document).on('click', '.reject-btn', function(e) {
-                e.preventDefault();
-                showActionPrompt('Reject Lead Request?', 'Reject this lead assignment request?', 'btn btn-danger me-2',
-                    'Yes, Reject', $(this).data('url'));
+                const $button=$(this),$row=$button.closest('tr'),$buttons=$row.find('.approve-btn,.reject-btn'),approve=$button.hasClass('approve-btn');
+                if($row.data('decision-busy'))return;
+                $row.data('decision-busy',true);$buttons.prop('disabled',true);
+                function finish(){$row.removeData('decision-busy');$buttons.prop('disabled',false);}
+                $.blueUiFeedback.confirm({title:approve?'Approve Lead Request?':'Reject Lead Request?',text:approve?'Approve this lead assignment request?':'Reject this lead assignment request?',confirmText:approve?'Yes, Approve':'Yes, Reject'}).then(function(ok){
+                    if(!ok){finish();return;}
+                    $.ajax({url:$button.data('url'),type:'POST',data:{_token:csrfToken},dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
+                    .done(function(response){$.blueUiFeedback.notify('success',response.message||'Request processed successfully.');$(document).trigger('bm:account-refresh',[true]);})
+                    .fail(function(xhr){$.blueUiFeedback.failure($(),xhr,'Lead request could not be processed.');}).always(finish);
+                },finish);
             });
 
             $(document).on('click', '.btn-view-details', function() {
@@ -220,8 +174,7 @@
 
                 $body.append($summary, $commentsSection);
 
-                const modal = new bootstrap.Modal($('#leadApprovalModal')[0]);
-                modal.show();
+                $('#leadApprovalModal').modal('show');
             });
         });
     </script>
