@@ -112,11 +112,13 @@ final class UnifiedNormalLedgerReport
         $totals = [];
         foreach ($rows as $row) {
             $key = (string) ($row[$group] ?? '');
+            // A pending account type is a classification gap, not a missing ledger account.
+            if ($group === 'acct_type' && $key === '') { $key = 'pending'; }
             if ($key === '') {
                 throw new \DomainException('UNIFIED_LEDGER_MISSING_GROUP_ACCOUNT');
             }
             $totals[$key] ??= [
-                $group => $row[$group],
+                $group => $row[$group] ?? null,
                 'project_head_subheads_id' => $row['project_head_subheads_id'] ?? null,
                 'head_accounting_id' => $row['head_accounting_id'] ?? null,
                 'acct_type' => $row['acct_type'] ?? null,
