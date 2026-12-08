@@ -147,6 +147,9 @@ The Daily Voucher Directory release/deactivation/typed reversal now use shared S
 
 Verification: targeted Daily Voucher source/lifecycle/revision/approval suite 20/20 (161 assertions), skeleton suite 6/6 (59 assertions), shared JS filter contract 30/30, PHP/JS syntax, Blade cache and `git diff --check` passed. `NormalTypedCashReversalGateTest` separately had 1 pass/1 failure because a source assertion expects a legacy status expression; no runtime financial behavior failure established. Validation/audio, footer scroll, exports, no-reload and permission variants remain browser-unverified.
 
+### B01 — Daily Voucher reversal contract correction (2026-12-08)
+Updated the stale source contract to match the controller's current reversed-status and reversal-eligibility expressions; no production controller or reversal behavior changed. `NormalTypedCashReversalGateTest` now passes 2/2 (17 assertions); Daily Voucher directory/revision source suite passes 9/9 (79 assertions). Browser acceptance and remaining directory/export/permission gaps remain pending.
+
 ### B01 — Cheque Intake shared feedback adapter (2026-12-08)
 Cheque create, withdrawal, bank-action and finalization now use shared SweetAlert2 confirmation, outcome and validation helpers. Client and Laravel field errors map through `blueValidationFeedback`, including enhanced account controls; confirmation locks begin before dialogs to prevent duplicate prompts/requests. Added a reusable shared prompt helper that validates its textarea, marks it invalid, and plays one shared error tone. Removed this page's duplicate SweetAlert CDN include; the master shell already loads the installed package. No controller, permission, cascade, posting, schema or data changes.
 

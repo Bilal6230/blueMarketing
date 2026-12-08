@@ -3296,6 +3296,9 @@ Daily Voucher release/deactivation/typed reversal now use shared confirmation/va
 
 Automated results: Daily Voucher source/lifecycle/revision/approval suite 20/20 (161 assertions); FinanceVoucherInitialSkeletonTest 6/6 (59 assertions); shared JS filter contract 30/30; PHP/JS syntax, Blade cache and diff check passed. NormalTypedCashReversalGateTest 1 pass/1 fail on an outdated source assertion. Payment Clearance browser acceptance remains pending. Broader source audit and B02/B03/B04 continue.
 
+### P11-M02-B01 — Daily Voucher reversal contract correction (2026-12-08)
+Corrected two stale assertions in `NormalTypedCashReversalGateTest` to match the current status label and reverse-eligibility guard. Production reversal behavior was not changed. `NormalTypedCashReversalGateTest` 2/2 (17 assertions) and Daily Voucher directory/revision contracts 9/9 (79 assertions) pass. Browser acceptance and Daily Voucher full directory compliance remain pending.
+
 ### P11-M02-B01 — Cheque Intake shared feedback adapter (2026-12-08)
 Cheque create, withdrawal, bank action and finalization now use shared confirmation/outcome/validation adapters; the page's duplicate SweetAlert CDN and toastr integration were removed. Extended `blueUiFeedback` with a confirmed textarea prompt; shared validation marks its client-side errors and plays one tone. Client and 422 field errors for native/enhanced form fields use `blueValidationFeedback`. Prompt reason server errors cannot yet restore/mark the SweetAlert input and remain tracked. Top filters, exports, column visibility, card scroll and linked-correction integration are not complete. No controller, permission, cascade, posting, schema or data changes.
 

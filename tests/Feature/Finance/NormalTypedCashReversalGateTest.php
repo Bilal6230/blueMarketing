@@ -32,8 +32,9 @@ final class NormalTypedCashReversalGateTest extends TestCase
         $this->assertStringContainsString('reversal_of_batch_id', $controller);
         $this->assertStringContainsString('orWhereExists($reversedTypedExists)', $controller);
         $this->assertStringContainsString('function reverseTypedCashSource(', $controller);
-        $this->assertStringContainsString("'status' => \$typedPosting && \$typedPosting->reversal_id", $controller);
-        $this->assertStringContainsString("'reverse_url' => \$typedPosting", $controller);
+        $this->assertStringContainsString(": (\$typedPosting && \$typedPosting->reversal_id", $controller);
+        $this->assertStringContainsString("? 'Reversed'", $controller);
+        $this->assertStringContainsString("\$typedPosting && !\$typedPosting->reversal_id", $controller);
         $this->assertStringContainsString("name('finance.daily-vouchers.sources.reverse')", $routes);
         $this->assertStringContainsString('dvTypedReverseModal', $view);
         $this->assertStringContainsString('dv-typed-reverse', $view);
