@@ -14,13 +14,7 @@
 @endforeach
 </div>
 <div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory"><thead><tr><th>#</th><th>Booking</th><th>Plot</th><th>Dealer</th><th>Type</th><th>Basis</th><th>Agreed Amount</th><th>Action</th></tr></thead><tbody>
-@for($i=0;$i<6;$i++)
-<tr class="bm-cell-skeleton-row" aria-hidden="true">
-@for($j=0;$j<8;$j++)
-<td><span class="bm-cell-skeleton"></span></td>
-@endfor
-</tr>
-@endfor
+@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,70,85,65,70,75,45]])
 @foreach($rows as $row)
 <tr><td>{{ $loop->iteration }}</td><td>{{ $row->final_booking_number??$row->booking_id }}</td><td>{{ $row->plot_name }}</td><td>{{ $row->dealer_name }}</td><td>{{ ucfirst($row->commission_type) }}</td><td>{{ ucfirst(str_replace('_',' ',$row->basis)) }}</td><td>{{ number_format($row->agreed_amount,2) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary revision-open" data-blue-action-label="View / revise agreement" data-blue-action-type="view" data-url="{{ route('booking.dealer-revisions.show',$row->id) }}"><i class="fas fa-eye"></i></button></td></tr>
 @endforeach
@@ -30,5 +24,5 @@
 @endsection
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=revision1"></script>
-<script src="{{ asset('js/dealer-agreement-revisions.js') }}?v=1"></script>
+<script src="{{ asset('js/dealer-agreement-revisions.js') }}?v=2"></script>
 @endsection
