@@ -11,8 +11,9 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
     .table { font-size: 9pt; }
     .table td, .table th { padding: 4px !important; }
 }
+@media screen and (min-width:768px){.bm-employee-workspace{height:calc(100dvh - 100px);min-height:0!important;display:flex;flex-direction:column;overflow:hidden}.bm-employee-workspace>.content{flex:1;min-height:0;overflow:hidden}.bm-employee-workspace [data-ajax-panel="payroll-preview-panel"]{height:100%;display:flex;flex-direction:column;min-height:0;overflow:auto}.bm-employee-workspace .content-header{padding:8px 12px}.bm-employee-workspace .content-header h1{font-size:18px;font-weight:700}.bm-employee-workspace .card{margin-bottom:8px;border-radius:8px}.bm-employee-workspace .card-body{padding:8px 12px}.bm-employee-workspace .form-group{margin-bottom:4px}.bm-employee-workspace .small-box{margin-bottom:6px;min-height:0!important}.bm-employee-workspace .small-box .inner{padding:8px 12px}.bm-employee-workspace .small-box h4{font-size:18px;margin:0}.bm-employee-workspace .small-box p{margin:0;font-size:12px}.bm-employee-workspace .alert{padding:6px 10px;margin-bottom:8px;font-size:12px}.bm-employee-workspace .bm-employee-list{flex:1 0 180px;min-height:0;display:flex;flex-direction:column;overflow:hidden}.bm-employee-workspace .bm-employee-list>.card-body{flex:1;min-height:0;max-height:none;overflow:auto;padding:0}.bm-employee-workspace .bm-table thead th{position:sticky;top:0;z-index:2;background:#e8f0fa}.bm-employee-workspace .bm-table{margin-bottom:0}.bm-employee-workspace .bm-table td,.bm-employee-workspace .bm-table th{font-size:13px;border:1.5px solid var(--fvd-table-border,#c4d2e0)}.bm-employee-workspace .bm-table tbody tr:nth-child(even){background:#f4f7fa}.bm-employee-workspace .bm-employee-footer{padding:6px 10px;border-top:1px solid #d9e4ef}.bm-employee-workspace .bm-employee-footer nav{margin:0}.bm-employee-workspace .payroll-slip__body{padding:10px}.bm-employee-workspace .payroll-slip{margin-bottom:10px;flex-shrink:0}}
 </style>
-<div class="content-wrapper">
+<div class="content-wrapper bm-employee-workspace">
     <section class="content-header"><div class="container-fluid d-flex justify-content-between align-items-center flex-wrap">
         <div><h1>Monthly Payroll Preview</h1><div class="text-muted">Project {{ $projectId }} · {{ $month }} · Preview only; no payroll voucher or payment is created.</div></div>
         <div class="payroll-actions btn-group">
@@ -32,7 +33,7 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
                 <div class="form-group col-md-2"><button class="btn btn-primary btn-block">Refresh preview</button></div>
             </form>
         </div></div>
-        <div class="row mb-3">
+        <div class="row mb-1">
             @foreach ([['Employees ready', $totals['ready']], ['Need review', $totals['review']], ['Gross preview', number_format($totals['gross'] / 100, 2)], ['Net preview', number_format($totals['net'] / 100, 2)]] as [$label, $value])
                 <div class="col-6 col-xl-3"><div class="small-box bg-light"><div class="inner"><h4>{{ $value }}</h4><p>{{ $label }}</p></div></div></div>
             @endforeach
@@ -57,8 +58,8 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
                 </tbody></table>
             </div></div>
         @endif
-        <div class="card"><div class="card-header"><strong>Employee-wise preview</strong></div><div class="card-body table-responsive">
-            <table class="table bm-table table-bordered table-striped table-sm"><thead><tr><th>Employee</th><th>Department / Designation</th><th>Attendance</th><th>Basic</th><th>Allowances / additions</th><th>Attendance deductions</th><th>Late fine</th><th>Early departure</th><th>Overtime</th><th>Other deductions</th><th>Gross</th><th>Net preview</th><th>Readiness</th></tr></thead><tbody>
+        <div class="card bm-card bm-employee-list"><div class="card-header"><strong>Employee-wise preview</strong></div><div class="card-body table-responsive">
+            <table id="employeePayrollPreviewTable" class="table bm-table table-bordered table-striped table-sm"><thead><tr><th>Employee</th><th>Department / Designation</th><th>Attendance</th><th>Basic</th><th>Allowances / additions</th><th>Attendance deductions</th><th>Late fine</th><th>Early departure</th><th>Overtime</th><th>Other deductions</th><th>Gross</th><th>Net preview</th><th>Readiness</th></tr></thead><tbody>
             @forelse ($rows as $row)
                 <tr>
                     <td>{{ $row['employee'] }}<br><small>{{ $row['code'] }}</small></td>
@@ -82,4 +83,9 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
         </div></div>
     </div></section>
 </div>
+@push('script')
+<script>
+$(function(){function mountPayrollPreview(){var $table=$('#employeePayrollPreviewTable');if(!$table.length||!$.fn.DataTable||$.fn.DataTable.isDataTable($table)||$table.find('tbody td[colspan]').length)return;$table.DataTable({dom:'t',paging:false,ordering:true,autoWidth:false});$.financeVoucherComponents.attachDataTableHeadingFilters($table,{kinds:['choices','choices','text','text','text','text','text','text','text','text','text','text','text']});}mountPayrollPreview();$(document).on('ajaxComplete.bmPayrollPreview',mountPayrollPreview);});
+</script>
+@endpush
 @endsection
