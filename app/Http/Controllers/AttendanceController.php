@@ -37,6 +37,7 @@ class AttendanceController extends Controller
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'user_id' => ['nullable', 'integer', 'min:1'],
             'employee_profile_id' => ['nullable', 'integer', 'min:1'],
+            'employee_choices' => ['nullable', 'string', 'max:12000', 'regex:/^(?:none|[1-9][0-9]*(?:,[1-9][0-9]*)*)$/D'],
             'per_page' => ['nullable', 'integer', 'in:25,50,100'],
             'device_id' => ['nullable', 'integer', 'min:1'],
         ]);
@@ -52,6 +53,9 @@ class AttendanceController extends Controller
         if ($to !== null) $query->whereDate('punch_in', '<=', $to);
         if (!$this->canManage()) {
             $query->where('user_id', auth()->id());
+        } elseif (!empty($filters['employee_choices'])) {
+            if ($filters['employee_choices'] === 'none') $query->whereRaw('1 = 0');
+            else $query->whereIn('employee_profile_id', explode(',', $filters['employee_choices']));
         } elseif (!empty($filters['employee_profile_id'])) {
             $query->where('employee_profile_id', $filters['employee_profile_id']);
         } elseif (!empty($filters['user_id'])) {
