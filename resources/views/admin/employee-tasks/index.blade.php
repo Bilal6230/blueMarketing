@@ -8,7 +8,7 @@
       @if($canCreate)<button type="button" class="btn btn-primary btn-sm" data-task-add><i class="fas fa-plus mr-1"></i> New Task</button>@endif
     </div>
   </div>
-  <div class="bm-task-shell">
+  <div class="bm-task-shell bm-task-initializing" aria-busy="true">
     <div class="bm-task-table-scroll bm-account-table-wrap" data-task-table-wrap>
       <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
       <table class="bm-task-table"><thead><tr>
@@ -103,8 +103,8 @@
   </form>
 </div></div></div>
 @endsection
-@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=5">@endpush
+@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=6">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=2"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=3"></script>
 @endpush
