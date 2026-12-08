@@ -392,7 +392,8 @@ class BookingController extends Controller
         $projects = Project::where('id', getSelectedTown())->get();
         $x['projects'] = $projects;
         $x['booking'] = $booking = Booking::where('project_id', (int) getSelectedTown())->findOrFail($id);
-        $x['customers'] = Lead::where('project_id', getSelectedTown())->get();
+        $x['customers'] = Lead::where('project_id', getSelectedTown())->whereKey($booking->customer_id)
+            ->get(['id','first_name','last_name','relate','father_name','phone_number']);
         $x['plots'] = Plot::whereDoesntHave('holdPlots')
             ->where('type', $booking->plot_type)
             ->where('project_id', getSelectedTown())
@@ -419,6 +420,31 @@ class BookingController extends Controller
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Response
      */
+
+    public function fileTransferCustomerOptions(Request $request)
+    {
+        $projectId = (int) getSelectedTown();
+        $actor = $request->user();
+        abort_unless($actor && ($actor->hasRole('superadmin') || (int) $actor->project_id === $projectId), 403);
+        $data = $request->validate(['q' => ['nullable','string','max:100']]);
+        $term = trim($data['q'] ?? '');
+        $query = Lead::query()->where('project_id', $projectId);
+        if ($term !== '') {
+            $query->where(function ($q) use ($term) {
+                foreach (['first_name','last_name','father_name','nic_number','phone_number','mobile_number'] as $field) {
+                    $q->orWhere($field, 'like', '%'.$term.'%');
+                }
+                $q->orWhereRaw("CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,'')) LIKE ?", ['%'.$term.'%']);
+                if (ctype_digit($term)) $q->orWhere('id', (int) $term);
+            });
+        }
+        return response()->json(['items' => $query->orderBy('first_name')->orderBy('id')->limit(30)
+            ->get(['id','first_name','last_name','relate','father_name','phone_number','mobile_number'])
+            ->map(fn ($lead) => [
+                'id' => (string) $lead->id,
+                'text' => '#'.$lead->id.' — '.trim($lead->first_name.' '.$lead->last_name.' '.$lead->relate.' '.$lead->father_name).' — '.($lead->phone_number ?: $lead->mobile_number),
+            ])->values()]);
+    }
 
     public function store(Request $request)
     {
@@ -1254,6 +1280,9 @@ class BookingController extends Controller
                 $oldCustomerId = (int) $existingBooking->customer_id;
                 $oldPlotId = (int) $existingBooking->plot_id;
                 $newCustomerId = (int) $request->input('customer_id');
+                if (!Lead::where('project_id', $oldProjectId)->whereKey($newCustomerId)->exists()) {
+                    throw ValidationException::withMessages(['customer_id' => 'Select a customer from the current project.']);
+                }
                 $isTransfer = $oldCustomerId !== $newCustomerId;
                 $plotType = $this->plotTypePrefix((int) $existingBooking->plot_type);
                 $transferDate = Carbon::parse($request->input('booking_date'))->format('Y-m-d');
