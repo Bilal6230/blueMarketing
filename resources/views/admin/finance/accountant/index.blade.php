@@ -67,17 +67,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @for ($skeletonIndex = 0; $skeletonIndex < 6; $skeletonIndex++)
-                                            <tr class="bm-cell-skeleton-row" aria-hidden="true">
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                            </tr>
-                                        @endfor
+                                        @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,85,75,90,75,55,45]])
                                         @foreach ($accountants as $idx => $user)
                                             <tr>
                                                 <td>{{ $idx + 1 }}</td>
@@ -116,7 +106,7 @@
     {{-- Ledger Modal --}}
     <div class="modal fade" id="ledgerModal" tabindex="-1" aria-labelledby="ledgerModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content">
+            <div class="modal-content fvc-modern-modal">
                 <div class="modal-header">
                     <h5 class="modal-title">
                         Ledgers — <span id="ledgerUserName"></span>
@@ -161,7 +151,7 @@
                     </div>
 
                     <div class="table-responsive">
-                        <table class="table table-striped" id="ledgerTable" style="display:none;">
+                        <table class="table bm-table table-bordered table-striped" id="ledgerTable" style="display:none;">
                             <thead>
                                 <tr>
                                     <th>#</th>
@@ -188,7 +178,6 @@
 @endsection
 
 @section('js')
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
     (function () {
         "use strict";
@@ -222,11 +211,13 @@
                 searching: true,
                 ordering: true,
                 order: [[3, "asc"]], // Date column
-                dom: 'Bfrtip',
+                dom: 'Blrtip',
                 buttons: ["copy", "csv", "excel", "pdf", "print", "colvis"],
+                columnDefs: [{targets:[1,2,3],render:$.fn.dataTable.render.text()}],
                 stateSave: false // make sure it doesn't persist page/search/order across reloads
             });
-            ledgerDt.buttons().container().appendTo('#ledgerTable_wrapper .col-md-6:eq(0)');
+            $.financeVoucherComponents.attachDataTableHeadingFilters($('#ledgerTable'),{kinds:['none','choices','text','date','text','text','text']});
+            $.financeVoucherComponents.attachDataTablePager($('#ledgerTable'));
             return ledgerDt;
         }
 
@@ -322,16 +313,7 @@
             })
             .fail(function (xhr) {
                 $('#ledgerLoading').hide();
-                Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon: 'error',
-                    title: 'Failed to load ledgers.',
-                    text: (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Please try again.',
-                    showConfirmButton: false,
-                    timer: 3000,
-                    timerProgressBar: true
-                });
+                $.blueUiFeedback.failure($(),xhr,'Failed to load ledgers.');
             });
         });
 
@@ -341,15 +323,7 @@
     @if ($errors->any())
         <script>
         $(function() {
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'error',
-                title: `{!! implode('<br>', $errors->all()) !!}`,
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true
-            });
+            $.blueUiFeedback.notify('error',@json($errors->first()));
         });
         </script>
     @endif
@@ -357,15 +331,7 @@
     @if (session('success'))
         <script>
         $(function() {
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'success',
-                title: '{{ session('success') }}',
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true
-            });
+            $.blueUiFeedback.notify('success',@json(session('success')));
         });
         </script>
     @endif
