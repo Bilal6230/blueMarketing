@@ -16,7 +16,14 @@
 .crm-activity-card>.card-body{overflow:auto;min-height:0;overscroll-behavior:contain}
 .crm-activity-card .timeline-item{border:1px solid #c4d2e3;border-radius:6px;background:#fff!important;box-shadow:none}
 .crm-activity-card .timeline-header{background:#f4f8fd;color:#173a75!important}
-.crm-activity-card .timeline-body{font-size:14px;overflow-wrap:anywhere}
+.crm-activity-card .timeline-body{font-size:14px;overflow-wrap:anywhere;text-align:left;padding:14px 18px}
+.crm-lead-summary .card-body{padding:10px 16px}.crm-lead-summary .card-footer{padding:6px 16px}
+.crm-activity-card .timeline-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#f4f8fd!important;color:#173a75!important;padding:10px 16px}
+.crm-activity-card .timeline-header .badge{font-size:12px}.crm-activity-card .timeline-item>.time{float:none;display:block;text-align:right;padding:8px 16px;color:#53677c}
+.crm-activity-card .timeline-body .description-block{text-align:left;margin:0;white-space:pre-wrap}
+.crm-activity-card .timeline-item>.card-footer{display:none}
+.crm-activity-card .timeline-item{margin-bottom:14px!important}
+.crm-workspace .crm-lead-summary{margin-bottom:12px}
 </style>
 @endpush
 @section('content')
@@ -106,20 +113,7 @@
                                                         </h3>
 
                                                         <div class="timeline-body">
-                                                            <div class="row">
-                                                                <div class="col-sm-2 col-2">
-                                                                    <img class="avatar"
-                                                                        src="/storage/{{ $c->user?->avatar }}"
-                                                                        alt="{{ $c->user?->name ?? 'System' }}"
-                                                                        style="height:90px; width:90px; border:3px solid;">
-                                                                </div>
-                                                                <div class="col-sm-10 col-10">
-                                                                    <div class="description-block ">
-                                                                        {{-- Safely handle comment data --}}
-                                                                        {{ is_array($c->comment) ? implode(', ', $c->comment) : $c->comment }}
-                                                                    </div>
-                                                                </div>
-                                                            </div>
+                                                            <div class="description-block">{{ is_array($c->comment) ? implode(', ', $c->comment) : $c->comment }}</div>
                                                         </div>
 
                                                         <div class="card-footer">
@@ -171,7 +165,7 @@ $(function(){
   const $button=$form.find(':submit'),$bad=$form.find('[name=type],[name=call_status],[name=call_duration],[name=comment]').filter(function(){
    const v=$.trim($(this).val()||'');return !v||v==='Select'||(this.name==='call_duration'&&(!Number.isFinite(Number(v))||Number(v)<0));
   });
-  if($bad.length){$.blueValidationFeedback.showFields($bad.toArray().map(field=>({field:field,message:'Enter a valid value.'})));return;}
+  if($bad.length){$.blueValidationFeedback.showFields($bad.toArray().map(field=>({field:field,message:'Enter a valid value.'})));$.blueUiFeedback.notify('error','Please correct the highlighted fields.','Validation failed');return;}
   $form.data('busy',true);$button.prop('disabled',true);
   $.blueUiFeedback.confirm({title:'Save call log?',confirmText:'Yes, Save'}).then(function(ok){
    if(!ok){$form.data('busy',false);$button.prop('disabled',false);return;}
@@ -274,7 +268,7 @@ $(function(){
                                     <label class="fbox">Type</label>
                                     <div class="input-group">
                                         <select class="form-control" name="type">
-                                            <option>Select</option>
+                                            <option value="">Select</option>
                                             <option value="1">Call</option>
                                             <option value="2">Visit</option>
 
@@ -294,7 +288,7 @@ $(function(){
                                     <label class="fbox">Call Status</label>
                                     <div class="input-group">
                                         <select class="form-control" name="call_status">
-                                            <option>Select</option>
+                                            <option value="">Select</option>
                                             <option value="1">Invalide Number</option>
                                             <option value="2">Interested</option>
                                             <option value="3">Schedule Later</option>
