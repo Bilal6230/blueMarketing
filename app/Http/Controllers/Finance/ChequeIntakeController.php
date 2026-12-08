@@ -67,6 +67,10 @@ final class ChequeIntakeController extends Controller
             'voucher_status'=>['nullable',Rule::in(['pending','partial','completed'])],
             'direction' => ['nullable', Rule::in(['in','out'])],
             'received_date' => ['nullable','date_format:Y-m-d'],
+            'column_choices' => ['nullable', 'array:direction,status,voucher_status'],
+            'column_choices.direction' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:in|out)(?:,(?:in|out))*)$/D'],
+            'column_choices.status' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:received|issued|pending_clearing|cleared|returned|rejected|withdrawn)(?:,(?:received|issued|pending_clearing|cleared|returned|rejected|withdrawn))*)$/D'],
+            'column_choices.voucher_status' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:pending|partial|completed|not_ready)(?:,(?:pending|partial|completed|not_ready))*)$/D'],
             'column_date_from' => ['nullable','date_format:Y-m-d'],
             'column_date_to' => ['nullable','date_format:Y-m-d'],
             'amount' => ['nullable','numeric','min:0'],
@@ -121,6 +125,33 @@ final class ChequeIntakeController extends Controller
                 $query, $project, 'cheque', $filters['voucher_status'],
                 'c.status', 'c.amount', 'c.id'
             );
+        }
+        // Shared heading checkbox filters apply to the entire authorized result before KPIs and pagination.
+        foreach (['direction' => 'c.direction', 'status' => 'c.status'] as $field => $column) {
+            $selection = $filters['column_choices'][$field] ?? null;
+            if ($selection === 'none') {
+                $query->whereRaw('1 = 0');
+            } elseif ($selection) {
+                $query->whereIn($column, explode(',', $selection));
+            }
+        }
+        $selection = $filters['column_choices']['voucher_status'] ?? null;
+        if ($selection === 'none') {
+            $query->whereRaw('1 = 0');
+        } elseif ($selection) {
+            $completion = app(\App\Services\Finance\BankSourceVoucherCompletion::class);
+            $base = clone $query;
+            $query->where(function ($group) use ($selection, $completion, $base, $project) {
+                foreach (array_unique(explode(',', $selection)) as $status) {
+                    $matching = clone $base;
+                    if ($status === 'not_ready') {
+                        $matching->where('c.status', '<>', 'cleared');
+                    } else {
+                        $completion->filterByStatus($matching, $project, 'cheque', $status, 'c.status', 'c.amount', 'c.id');
+                    }
+                    $group->orWhereIn('c.id', $matching->select('c.id'));
+                }
+            });
         }
         // Phase 09: aggregate the complete filtered project set, not just this page.
         // Read-only: no ledger or cheque lifecycle side effects.
