@@ -55,6 +55,9 @@ final class StaffDirectoryController extends Controller
                 'early_departure_method','early_departure_deduction','overtime_method','overtime_rate',
             ]),
         ])->values();
+        if (request()->expectsJson() && request()->boolean('directory_rows')) {
+            return response()->json(['rows' => $rows]);
+        }
         return view('admin.employees.staff-directory', [
             'title' => 'Staff & Employees', 'rows' => $rows, 'definitions' => $definitions,
             'canWrite' => auth()->user()->can('create employee') || auth()->user()->can('update employee'),
