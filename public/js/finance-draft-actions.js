@@ -65,13 +65,17 @@ function mount(options){
   $source.data('fvc-busy',true);
   var $submitButtons=$source.find('button[type="submit"]');$submitButtons.prop('disabled',true);
   function finishSubmit(){$source.data('fvc-busy',false);$submitButtons.prop('disabled',false);}
-  var posting=!!$source.data('fvc-post-as-voucher');
+  // The clicked submit button determines the endpoint for this attempt only.
+  // Cancelling Save as Voucher cannot turn a later Update into a posting.
+  var posting=$(event.originalEvent&&event.originalEvent.submitter).is('[data-draft-post]');
+  var actionUrl=posting?$source.attr('data-voucher-post-url'):$source.attr('action');
+  if(!actionUrl){finishSubmit();alertMissing();return;}
   $.blueUiFeedback.confirm({title:posting?'Save voucher?':'Update draft voucher?',text:posting?'Submit this voucher using the existing posting workflow?':'Save these draft changes?',confirmText:posting?'Yes, Save Voucher':'Yes, Update'}).then(function(confirmed){
    var $buttons=$source.find('button[type="submit"]'),$modalBody=$('#modal-edit .modal-body');
    if(!confirmed){finishSubmit();return;}
    $buttons.prop('disabled',true);
    if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($modalBody,true);
-   $.ajax({url:$source.attr('action'),type:'POST',data:new FormData($source[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}})
+   $.ajax({url:actionUrl,type:'POST',data:new FormData($source[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}})
     .done(function(response){if(!response||response.status!=='success'){fail($source,{responseJSON:response},'Unable to save the voucher.');return;}$.blueUiFeedback.notify('success',response.message||(posting?'Voucher saved.':'Draft updated.'));$('#modal-edit').modal('hide');refreshRegister();})
     .fail(function(xhr){fail($source,xhr,'Unable to save the voucher.');})
     .always(function(){finishSubmit();if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($modalBody,false);});
