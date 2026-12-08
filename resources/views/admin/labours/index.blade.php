@@ -1205,7 +1205,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
     <div class="modal" id="attnModal" aria-hidden="true">
         <div class="panel">
             <div class="hd"><b>Mark Attendance</b><button class=" btn ghost" id="btnCloseModal">✕</button></div>
-            <form action="{{ route('labours.attendance') }}" method="post" id="addAttendanceForm">
+            <form action="{{ route('labours.attendance') }}" method="post" id="addAttendanceForm" novalidate data-ajax="off">
                 @csrf
                 <div class="bd">
                     <div class="row">
@@ -1220,7 +1220,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                         </div>
                         <div class="col">
                             <label>Status</label>
-                            <select id="mStatus" name="status">
+                            <select id="mStatus" name="status" required>
                                 <option value="present">Present</option>
                                 <option value="absent">Absent</option>
                             </select>
@@ -1230,7 +1230,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                     <div class="row">
                         <div class="col">
                             <label>Site</label>
-                            <select id="mSite" name="site_id">
+                            <select id="mSite" name="site_id" required>
                                 @foreach ($sites as $site)
                                     @if ($site->is_active ?? true)
                                         <option value="{{ $site->id }}">{{ $site->site_name }}</option>
@@ -1244,14 +1244,14 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                         </div>
                         <div class="col">
                             <label>Rate (per 8h)</label>
-                            <input id="mRate" type="number" name="rate" />
+                            <input id="mRate" type="number" name="rate" required min="0" step="any" />
                         </div>
                     </div>
 
                     <div class="row">
                         <div class="col">
                             <label>Shift</label>
-                            <select id="mHours" name="hours">
+                            <select id="mHours" name="hours" required>
                                 <option value="8">Full Day</option>
                                 <option value="4">Half Day</option>
                             </select>
@@ -2256,7 +2256,13 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
             $('#addAttendanceForm').on('submit', function(e) {
                 e.preventDefault();
 
-                let formData = $(this).serialize();
+                const $form=$(this),$button=$('#btnSaveAttn');
+                if($form.data('busy')||!$.blueUiFeedback.validate($form))return;
+                $form.data('busy',true);$button.prop('disabled',true);
+                function finish(){$form.removeData('busy');$button.prop('disabled',false);}
+                let formData=$form.serialize();
+                $.blueUiFeedback.confirm({title:'Save labour attendance?',confirmText:'Yes, Save'}).then(function(ok){
+                    if(!ok){finish();return;}
 
                 $.ajax({
                     url: "{{ route('labours.attendance') }}",
@@ -2327,12 +2333,12 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                             }
                         }
 
-                        $('#attnModal').modal('hide');
+                        if(res.success){$('#attnModal').modal('hide');$.blueUiFeedback.notify('success',res.message||'Attendance saved successfully.');}
+                        else $.blueUiFeedback.notify('error',res.message||'Attendance could not be saved.');
                     },
-                    error: function() {
-                        alert('Error saving attendance!');
-                    }
+                    error: function(xhr) {$.blueUiFeedback.failure($form,xhr,'Error saving attendance.');},complete:finish
                 });
+                },finish);
             });
 	            $(document).on('click', '#reportBtnSiteRun, #voucherBtnSiteRun', function(e) {
 	                e.preventDefault();
