@@ -30,96 +30,15 @@
                 <div class="row">
                     <div class="col-12">
                         <div class="card bm-account-card">
-                            @can('create lead')
-                            <div class="card-header">
-                                <h3 class="card-title">
-                                    <a href="#" class="btn btn-sm btn-success" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static" data-keyboard="false"><i class="fas fa-plus"></i> Add</a>
-                                </h3>
-                                <div class="row">
-
-
-
-
-                                    <div class="col-sm-3">
-
-                                        <div class="input-group">
-                                            <label class="fbox">Filter</label>
-                                            <div class="input-group">
-                                                <select class="form-control" id="filter">
-                                                    <option value="" @selected(empty($filter['type']))>Select Filter</option>
-                                                    <option value="all" @selected(($filter['type'] ?? null) === 'all')>All Leads</option>
-                                                    <option value="schedule" @selected(($filter['type'] ?? null) === 'schedule')>Schedule Now</option>
-                                                    <option value="today" @selected(($filter['type'] ?? null) === 'today')>Add Today</option>
-                                                </select>
-
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="col-sm-3">
-
-                                        <div class="input-group">
-                                            <label class="fbox">User</label>
-                                            <div class="input-group">
-
-                                                <select class="form-control" id="user">
-                                                    <option value="">Select User</option>
-
-                                                    @foreach ($users as $u )
-                                                            @if ($filter['user'] == $u->id)
-                                                                <option value="{{ $u->id }}" selected>{{ $u->name }}</option>
-                                                            @else
-                                                                <option value="{{ $u->id }}" >{{ $u->name }}</option>
-                                                            @endif
-
-                                                    @endforeach
-                                                </select>
-
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="col-sm-3">
-
-                                        <div class="input-group">
-                                            <label class="fbox">From Date</label>
-                                            <div class="input-group">
-                                                <input type="date" class="form-control" id="fdate" >
-
-
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="col-sm-3">
-
-                                        <div class="input-group">
-                                            <label class="fbox">To Date</label>
-                                            <div class="input-group">
-                                                <input type="date" class="form-control" id="tdate" >
-
-
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="col-sm-3">
-
-                                        <div class="input-group">
-                                            <div class="input-group">
-
-                                                <button class="btn btn-primary" id="searchfilter">Filter</button>
-
-                                            </div>
-                                        </div>
-                                    </div>
-
-
-
-
+                            <div class="card-header d-flex align-items-center justify-content-between py-2">
+                                <div class="d-flex align-items-center" style="gap:8px">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="crmReportScope">Report scope</button>
+                                    <small class="text-muted"> {{ ['all'=>'All leads','schedule'=>'Schedule now','today'=>'Added today'][$filter['type'] ?? 'all'] ?? 'All leads' }} · {{ $users->firstWhere('id',$filter['user'])?->name ?? 'All permitted users' }}</small>
                                 </div>
+                                @can('create lead')
+                                <a href="#" class="btn btn-sm btn-success" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static" data-keyboard="false"><i class="fas fa-plus"></i> Add</a>
+                                @endcan
                             </div>
-                            @endcan
                             <!-- /.card-header -->
                             @include('admin.partials.table-export-placeholder')
                             <div class="card-body table-responsive bm-account-table-wrap">
@@ -195,22 +114,30 @@
 <script src="{{ asset('js/modern-account-directory.js') }}?v=phase11-reports"></script>
     <script>
         $(document).ready(function() {
-            $("#searchfilter").click(function () {
-                const params = new URLSearchParams();
-                const filter = $("#filter").val();
-                const user = $("#user").val();
-                const fdate = $("#fdate").val();
-                const tdate = $("#tdate").val();
-
-                if (filter) params.set('filter', filter);
-                if (user) params.set('user', user);
-                if (fdate) params.set('fdate', fdate);
-                if (tdate) params.set('tdate', tdate);
-
-                const reportUrl = @json(route('report.lead.index'));
-                window.location.href = reportUrl + (params.toString() ? '?' + params.toString() : '');
-
+            const scopeWidget=$.financeVoucherComponents.createFilter({kind:'heading'});
+            scopeWidget.setTitle('Report scope');
+            scopeWidget.$sort.hide();
+            const reportUrl=@json(route('report.lead.index'));
+            const users=@json($users->map(fn($u)=>['id'=>(string)$u->id,'label'=>$u->name.' (#'.$u->id.')'])->values());
+            const modes=[{id:'all',label:'All leads'},{id:'schedule',label:'Schedule now'},{id:'today',label:'Added today'}];
+            $('#crmReportScope').on('click',function(e){
+                e.stopPropagation();
+                const params=new URLSearchParams(location.search);
+                scopeWidget.$control.empty();
+                const $mode=$('<select>',{class:'form-control form-control-sm mb-2','aria-label':'Report scope'});
+                modes.forEach(m=>$mode.append($('<option>',{value:m.id,text:m.label})));
+                $mode.val(params.get('filter')||'all');
+                const $user=$('<select>',{class:'form-control form-control-sm mb-2','aria-label':'Report user'});
+                $user.append($('<option>',{value:'',text:'Default user scope'}));
+                users.forEach(u=>$user.append($('<option>',{value:u.id,text:u.label})));
+                $user.val(@json((string)($filter['user']??'')));
+                const $apply=$('<button>',{type:'button',class:'btn btn-sm btn-primary',text:'Apply scope'});
+                $apply.on('click',function(){const next=new URLSearchParams();next.set('filter',$mode.val());if($user.val())next.set('user',$user.val());location.href=reportUrl+'?'+next.toString();});
+                scopeWidget.$control.append($('<label>').text('Lead scope'),$mode,$('<label>').text('User'),$user,$apply);
+                scopeWidget.position($(this));
             });
+            scopeWidget.$clear.on('click',function(){location.href=reportUrl;});
+            $(document).on('click',function(e){if(!$(e.target).closest('#crmReportScope,.fvc-filter-popover').length)scopeWidget.close();});
 
             $(document).on("click", '.btn-edit', function() {
                 let id = $(this).attr("data-id");
