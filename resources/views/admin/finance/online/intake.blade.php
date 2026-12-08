@@ -144,7 +144,7 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
        <th></th><th></th>
       </tr>
      </thead>
-     <tbody id="online-rows"><tr><td colspan="13" class="text-muted text-center">Loading transactions...</td></tr></tbody>
+     <tbody id="online-rows">@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,70,80,55,75,75,90,90,65,60,60,45,45]])</tbody>
     </table>
    </div>
    <div class="d-flex justify-content-between align-items-center mt-2"><small class="text-muted" id="online-count">Loading...</small><div id="online-pages" class="btn-group btn-group-sm"></div></div>
@@ -467,7 +467,7 @@ $(function(){
  function load(page){
   var seq=++sequence;
   if(request)request.abort();
-  $.blueTableSkeleton.show($rows,{rows:10,columns:13,tone:'credit'});
+  $.blueTableSkeleton.show($rows,{rows:10,columns:13,tone:'neutral',directory:true,widths:[45,70,80,55,75,75,90,90,65,60,60,45,45]});
   $('#online-count').text('Loading records...');$('#online-pages').empty();
   $('#online-live-summary .online-kpi-count').text('Updating...');
   request=$.ajax({url:@json(route('finance.online.data')),dataType:'json',data:filters(page)})
