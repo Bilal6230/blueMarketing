@@ -656,11 +656,15 @@
         const notifyUpdated = $updated => $(document).trigger('ajax:panel-updated',[{panel:$updated[0]}]);
         $(document).on('submit','form',function(event){
             const $form=$(this);
-            if ($form.data('ajax')==='off')return;
+            if (event.isDefaultPrevented()||$form.data('ajax')==='off')return;
             const $panel=getPanel(this),selector=getSelector($panel);
             if (!selector)return;
             event.preventDefault();
-            if ($form.data('confirm') && !window.confirm($form.data('confirm')))return;
+            if($form.data('shared-confirm-busy'))return;
+            const sharedConfirm=$form.attr('data-shared-confirm');
+            if(sharedConfirm&&!$.blueUiFeedback.validate($form))return;
+            $form.data('shared-confirm-busy',true);
+            const submitRequest=function(){
             const $buttons=$form.find('button[type="submit"],button:not([type])').prop('disabled',true).attr('data-ajax-busy','1');
             $panel.addClass('ajax-panel-loading');
             const method=($form.attr('method')||'GET').toUpperCase();
@@ -684,6 +688,7 @@
                     const $alert=$(html).find('.alert-danger,.alert-success,.alert-warning').first();
                     if($alert.length&&!$updated.find('.alert-danger,.alert-success,.alert-warning').length)$updated.prepend($alert.clone());
                     $updated.removeClass('ajax-panel-loading');
+                    if(sharedConfirm&&$alert.length)$.blueUiFeedback.notify($alert.hasClass('alert-danger')?'error':$alert.hasClass('alert-warning')?'warning':'success',$alert.text().trim());
                     notifyUpdated($updated);
                 }catch(error){
                     $panel.removeClass('ajax-panel-loading');
@@ -701,7 +706,9 @@
                 $panel.removeClass('ajax-panel-loading');
                 $panel.find('.ajax-error').remove();
                 $panel.prepend($('<div>',{'class':'alert alert-danger ajax-error',text:'Unable to save changes.'}));
-            }).always(()=>$buttons.prop('disabled',false).removeAttr('data-ajax-busy'));
+            }).always(()=>{$buttons.prop('disabled',false).removeAttr('data-ajax-busy');$form.removeData('shared-confirm-busy');});
+            };
+            if(sharedConfirm){$.blueUiFeedback.confirm({title:sharedConfirm,confirmText:'Yes, Confirm'}).then(function(ok){if(ok)submitRequest();else $form.removeData('shared-confirm-busy');},function(){$form.removeData('shared-confirm-busy');});}else if($form.data('confirm')&&!window.confirm($form.data('confirm'))){$form.removeData('shared-confirm-busy');}else submitRequest();
         });
         $(document).on('click','[data-ajax-link],[data-ajax-panel] .pagination a',function(event){
             const $panel=getPanel(this),selector=getSelector($panel);
