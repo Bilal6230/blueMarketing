@@ -1,49 +1,72 @@
 (function($){
 'use strict';
 $(function(){
- var $root=$('.bm-repeat-page');if(!$root.length)return;
+ var $root=$('.bm-repeat-page,.bm-standard-task-page');if(!$root.length)return;
  var $shell=$root.find('.bm-task-shell'),$modal=$('#bm-task-editor').appendTo('body'),$form=$modal.find('form'),busy=false;
- var directory=$.blueMultiDirectory.mount($shell,'Repeat Task Schedules');
+ var repeat=$root.hasClass('bm-repeat-page');
+ function actions($scope){
+  $scope.find('td[data-task-col=actions]').each(function(){
+   var $cell=$(this),$source=$cell.children('.bm-task-action-source');
+   if(!$source.length)return;
+   $source.find('form').each(function(){var $f=$(this),$b=$f.find('button');$b.data('taskPayload',{url:$f.attr('action'),data:$f.serialize()});});
+   $source.find('button').removeClass('dropdown-item').addClass('btn btn-outline-primary btn-sm').appendTo($cell);
+   $source.remove();$.blueActionMenu.enhance($cell);
+  });
+ }
+ actions($shell);
+ var directory=$.blueMultiDirectory.mount($shell,repeat?'Repeat Task Schedules':'Employee Tasks');
+ $shell.on('blue:directory-render',function(){$.blueActionMenu.close();});
+ $shell.find('.bm-task-table-scroll').on('scroll',function(){$.blueActionMenu.close();});
  document.body.classList.add('bm-task-viewport');
  function fit(){var footer=$('.main-footer').outerHeight()||38;$root.css('--bm-task-height',Math.max(300,window.innerHeight-$root[0].getBoundingClientRect().top-footer-10)+'px');}
  fit();$(window).on('resize.blueRepeat',fit);
- function open(row){
+ function open(row,status){
   if(busy)return;
   $form[0].reset();$.blueValidationFeedback.clear($form);
-  $form.attr('action',row?$(row).attr('data-edit-url'):$root.attr('data-store-url'));
-  $form.find('[name=_method]').val(row?'PUT':'POST');
+  $form.attr('action',row?$(row).attr(status?'data-status-url':'data-edit-url'):$root.attr('data-store-url'));
+  $form.find('[name=_method]').val(row?(status?'PATCH':'PUT'):'POST');
   if(row)$(row).find('[data-field]').each(function(){var el=$form[0].elements.namedItem(this.dataset.field);if(el)el.value=this.textContent;});
-  $modal.find('[data-editor-title]').text(row?'Edit Repeat Schedule':'New Repeat Schedule');$modal.modal('show');
+  var mode=status?'status':row?'edit':'create';
+  $form.find('[data-editor-section]').each(function(){var visible=this.dataset.editorSection.split(' ').includes(mode);this.hidden=!visible;$(this).find(':input').prop('disabled',!visible);});
+  $form.find('[data-create-task-status]').prop('disabled',!!status).val(row?$(row).attr('data-status')||'new':'new');
+  if(status)$form.find('[data-editor-section=status] [name=status]').val($(row).attr('data-status'));
+  $form.find('[name=repeat_enabled]').trigger('change');
+  $modal.find('[data-editor-title]').text(status?'Update Task Status':row?$root.attr('data-edit-label'):$root.attr('data-create-label'));$modal.modal('show');
  }
- $root.on('click','[data-task-add]',()=>open(null)).on('click','[data-task-edit]',function(){open($(this).closest('tr')[0]);});
+ $root.on('click','[data-task-add]',()=>open(null)).on('click','[data-task-edit]',function(){open($(this).closest('tr')[0]);}).on('click','[data-task-status]',function(){open($(this).closest('tr')[0],true);});
  function refresh(message,finish){
   var stop=$.blueTableSkeleton.begin($shell.find('tbody'),{directory:true});
   $.ajax({url:location.pathname,dataType:'html',headers:{Accept:'text/html'}}).done(function(html){
-   var $fresh=$('<div>').append($.parseHTML(html)).find('.bm-repeat-page .bm-task-shell');
+   var $fresh=$('<div>').append($.parseHTML(html)).find('.bm-task-page .bm-task-shell');
    if(!$fresh.length){$.blueUiFeedback.notify('warning','Saved. Refresh the page to see changes.');return;}
-   directory.replace($fresh);$.blueUiFeedback.notify('success',message);
+   actions($fresh);directory.replace($fresh);$.blueUiFeedback.notify('success',message);
   }).fail(function(){$.blueUiFeedback.notify('warning','Saved, but refresh failed. Reload the page.');}).always(function(){stop();finish();});
  }
- function save($source,$button,editing){
+ function save($source,$button,editing,payload){
   if(busy)return;
   if(editing){
    if(!$.blueUiFeedback.validate($source))return;
    var next=$source.find('[name=next_run_at]').val(),end=$source.find('[name=ends_at]').val(),errors={};
-   if(new Date(next)<=new Date())errors.next_run_at=['Choose a future assignment time.'];
-   if(end&&end<next)errors.ends_at=['End date cannot precede next assignment.'];
+   if(next&&new Date(next)<=new Date())errors.next_run_at=['Choose a future assignment time.'];
+   if(next&&end&&end<next)errors.ends_at=['End date cannot precede next assignment.'];
+   var start=$source.find('[name=start_date]').val(),due=$source.find('[name=due_date]').val(),repeatEnd=$source.find('[name=repeat_ends_at]').val();
+   if(start&&due&&due<start)errors.due_date=['Due date cannot precede start date.'];
+   if(next&&repeatEnd&&repeatEnd<next)errors.repeat_ends_at=['End date cannot precede next assignment.'];
+   if($source.find('[data-editor-section=status] [name=status]:enabled').val()==='rework'&&!$.trim($source.find('[name=completion_note]').val()))errors.completion_note=['Enter a rework note.'];
    if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($source,errors);return;}
   }
   busy=true;$button.prop('disabled',true);
   function finish(){busy=false;$button.prop('disabled',false);}
   $.blueUiFeedback.confirm({title:editing?'Save schedule?':'Change schedule status?',confirmText:editing?'Save':'Apply'}).then(function(ok){
    if(!ok){finish();return;}
-   $.ajax({url:$source.attr('action'),type:'POST',data:$source.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(function(result){
+   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:$source.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(function(result){
     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'Unable to save schedule.');finish();return;}
     if(editing)$modal.modal('hide');refresh(result.message||'Saved.',finish);
    }).fail(function(xhr){$.blueUiFeedback.failure($source,xhr,'Unable to save schedule.');finish();});
   },finish);
  }
  $form.on('submit',function(e){e.preventDefault();e.stopImmediatePropagation();save($form,$form.find('[type=submit]'),true);});
- $root.on('click','[data-task-toggle]',function(e){e.preventDefault();save($(this).closest('form'),$(this),false);});
+ $root.on('click','[data-task-toggle],[data-task-archive]',function(e){e.preventDefault();save($(),$(this),false,$(this).data('taskPayload'));});
+ $form.on('change','[name=repeat_enabled]',function(){var enabled=this.checked&&!this.disabled;$form.find('[data-task-repeat-fields]').prop('hidden',!enabled).find(':input').prop('disabled',!enabled);$form.find('[data-required-repeat]').prop('required',enabled);});
 });
 })(jQuery);
