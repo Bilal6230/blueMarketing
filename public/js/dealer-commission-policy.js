@@ -53,26 +53,28 @@ $(function(){
       conflict=false;$review.addClass('d-none');feedback('Latest policy: '+(r.state.current?r.state.current.threshold+'%':'Not configured')+'. Your input is retained. Review it and press Save again to confirm.',false);
     }).fail(function(xhr){feedback(error(xhr),true);}).always(function(){busy(false);});
   });
-  $form.on('submit',function(e){
+  $form.attr('novalidate','novalidate').on('submit',function(e){
     e.preventDefault();if($form.data('busy')||conflict)return;
+    if(!$.blueUiFeedback.validate($form))return;
     busy(true);$feedback.empty();$form.find('.is-invalid').removeClass('is-invalid');$form.find('.policy-field-error').remove();
     var payload=$form.serializeArray();
     if(action==='delete')payload=payload.map(function(item){return item.name==='_method'?{name:'_method',value:'DELETE'}:item;});
+    $.blueUiFeedback.confirm({title:action==='delete'?'Deactivate Commission Policy?':'Save Commission Policy?',confirmText:action==='delete'?'Yes, Deactivate':'Yes, Save'}).then(function(ok){
+    if(!ok){busy(false);return;}
     $.ajax({url:action==='delete'?deleteUrl:$form.attr('action'),method:'POST',data:$.param(payload),dataType:'json'})
       .done(function(r){
         latest(r);$form.find('[name=reason]').val('');$form.data('busy',false);$modal.modal('hide');
-        if(window.toastr)toastr.success(r.message);
+        $.blueUiFeedback.notify('success',r.message);
         $(document).trigger('bm:account-refresh',[true]);
       }).fail(function(xhr){
         if(xhr.status===409){conflict=true;$review.removeClass('d-none');feedback(error(xhr)+' Use Review latest policy; no page reload is needed.',true);}
         else {
           feedback(error(xhr),true);
-          $.each((xhr.responseJSON||{}).errors||{},function(name,messages){
-            $form.find('[name="'+name+'"]').addClass('is-invalid').after($('<small>',{'class':'text-danger d-block policy-field-error',text:messages[0]}));
-          });
+
         }
-        if(window.toastr)toastr.error(error(xhr));
+        $.blueUiFeedback.failure($form,xhr,error(xhr));
       }).always(function(){busy(false);});
+    },function(){busy(false);});
   });
 });
 })(window.jQuery);
