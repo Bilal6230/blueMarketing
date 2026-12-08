@@ -18,6 +18,7 @@
             var widget=$.financeVoucherComponents.createFilter({kind:'heading',
                 accent:$root.css('--fvd-accent')||'#168348'});
             var $popover=widget.$popup;
+            var choiceState={},choiceInputs={};
             var active=null,activeTrigger=null;
             function close() {
                 widget.close();
@@ -29,6 +30,7 @@
                     var $button=$headings.eq(Number(index)).find('.bm-column-heading-trigger');
                     var $origin=$cells.eq(Number(index)).find('[data-column]').first();
                     var selected=$origin.length && String($origin.val()||'')!=='';
+                    if(choiceInputs[field])selected=choiceInputs[field].val()!=='';
                     var sorted=$sortColumn.val()===field;
                     if(field==='received_date'||field==='transaction_date')
                         selected=!!($dateFrom.val()||$dateTo.val());
@@ -51,8 +53,23 @@
                     widget.setTitle($.trim($th.text()));
                     var $container=$popover.find('.bm-heading-column-control').empty();
                     var $origin=$cells.eq(active).find('[data-column]').first();
-                    if($origin.length && $origin.is('[type=date]')){
+                    if($origin.is('select')){
+                        var choices=$origin.find('option').filter(function(){return this.value!=='';}).map(function(){return this.value;}).get();
+                        if(field==='voucher_status'&&!choices.includes('not_ready'))choices.push('not_ready');
+                        var labels={};$origin.find('option').each(function(){labels[this.value]=$(this).text();});labels.not_ready='Not Ready';
+                        var reverse={};choices.forEach(function(value){reverse[labels[value]||value]=value;});
+                        if(!choiceInputs[field])choiceInputs[field]=$('<input>',{type:'hidden',name:'column_choices['+field+']'}).appendTo($form);
+                        var selected=Object.prototype.hasOwnProperty.call(choiceState,field)?choiceState[field]:choices;
+                        widget.choices(choices.map(function(value){return labels[value]||value;}),selected.map(function(value){return labels[value]||value;}),function(values){
+                            choiceState[field]=values.map(function(label){return reverse[label];});
+                            choiceInputs[field].val(values.length===choices.length?'':values.length?choiceState[field].join(','):'none');
+                            $origin.val('');updateButtons();$form.trigger('submit');
+                        });
+                    }else if($origin.length && $origin.is('[type=date]')){
                         widget.dates({from:$dateFrom.val(),to:$dateTo.val()},function(key,value){
+                            var from=key==='from'?value:$dateFrom.val(),to=key==='to'?value:$dateTo.val();
+                            var invalid=!!(from&&to&&from>to);widget.$control.find('.fvc-date-input').toggleClass('is-invalid',invalid);
+                            if(invalid)return;
                             (key==='from'?$dateFrom:$dateTo).val(value);
                             $origin.val('');
                             updateButtons();
@@ -86,6 +103,8 @@
                 if($origin.is('[type=date]')){
                     $dateFrom.val('');$dateTo.val('');$origin.val('');
                     $form.trigger('submit');
+                }else if($origin.is('select')){
+                    var field=config.fields[active];delete choiceState[field];if(choiceInputs[field])choiceInputs[field].val('');$origin.val('');$form.trigger('submit');
                 }else if($origin.length)$origin.val('').trigger('input');
                 if($sortColumn.val()===config.fields[active]){$sortColumn.val('');$sortDirection.val('');$form.trigger('submit');}
                 updateButtons();close();
@@ -97,6 +116,7 @@
             $form.on('reset.bmColumn'+config.key,function(){
                 $sortColumn.val('');$sortDirection.val('');
                 $dateFrom.val('');$dateTo.val('');
+                choiceState={};$.each(choiceInputs,function(_,input){input.val('');});
                 close();
                 // The caller clears column-filter fields and reloads itself.
                 updateButtons();
