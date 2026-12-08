@@ -279,6 +279,7 @@ class FinanceVoucherUnifiedComponentsTest extends TestCase
         $this->assertStringContainsString("filter.state.selected.length?'^(?:'", $components);
         $this->assertStringContainsString("resetDataTableHeadingFilters:function(selector)", $components);
         $this->assertStringContainsString("attachDataTableHeadingFilters('#bmDraftTable'", $header);
+        $this->assertStringContainsString("api.column(index,{search:'none',page:'all'}).nodes()", $components);
         $this->assertStringContainsString("dom:'rtp'", $header);
         $this->assertStringContainsString('.fvc-page-size select', $styles);
     }

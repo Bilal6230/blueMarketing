@@ -343,24 +343,23 @@
                                     <table id="example1" class="table table-striped table-bordered bm-pending-directory" style="width:100%">
                                         <thead>
                                             <tr>
-                                                <th style="width: 5px">#</th>
-                                                <th style="width: 60px">Date</th>
-
-                                                <th>Customer</th>
-                                                <th style="width: 5px">Plot</th>
-                                                <th style="width: 5px">Ref</th>
-                                                <th>Detail</th>
-                                                <th>Amount</th>
-                                                <th>Received</th>
-                                                <th>Pending</th>
-                                                <th>Outstanding</th>
-                                                <th>Cash Payment</th>
-                                                <th>Type</th>
-                                                <th>Approve</th>
+                                                <th data-filter="none" style="width: 5px">#</th>
+                                                <th data-filter="date" style="width: 60px">Date</th>
+                                                <th data-filter="choices">Customer</th>
+                                                <th data-filter="choices" style="width: 5px">Plot</th>
+                                                <th data-filter="text" style="width: 5px">Ref</th>
+                                                <th data-filter="text">Detail</th>
+                                                <th data-filter="text">Amount</th>
+                                                <th data-filter="text">Received</th>
+                                                <th data-filter="text">Pending</th>
+                                                <th data-filter="text">Outstanding</th>
+                                                <th data-filter="text">Cash Payment</th>
+                                                <th data-filter="choices">Type</th>
+                                                <th data-filter="choices">Approve</th>
 
 
                                                 @canany(['delete slip', 'can approve', 'finance extra-charge edit', 'finance extra-charge delete'])
-                                                    <th>Action</th>
+                                                    <th data-filter="none">Action</th>
                                                 @endcanany
                                             </tr>
                                         </thead>

@@ -270,6 +270,31 @@
         // Extra Charge: keep existing voucherForm/confirmation lifecycle, only relocate the entry UI.
         var $extra=$('.bm-modern-extra');
         if ($extra.length) {
+            var $extraDirectory=$extra.find('#example1').first(),extraDirectoryMounted=false;
+            function mountExtraDirectory(){
+                if(extraDirectoryMounted||!$extraDirectory.length||!$.fn.DataTable||
+                   !$.fn.DataTable.isDataTable($extraDirectory))return;
+                extraDirectoryMounted=true;
+                if($.financeVoucherComponents&&$.financeVoucherComponents.attachDataTableHeadingFilters)
+                    $.financeVoucherComponents.attachDataTableHeadingFilters($extraDirectory,{accent:'#7b4bb7'});
+                var $card=$extraDirectory.closest('.card');
+                var exporter=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
+                    card:$card,table:$extraDirectory,title:'Extra Charge Register',strictReport:true,
+                    getRows:function(){
+                        if(!$.fn.DataTable.isDataTable($extraDirectory))return [];
+                        return $extraDirectory.DataTable().rows({search:'applied',order:'applied',page:'all'})
+                            .nodes().toArray().map(function(row){
+                                return $(row).children('td').map(function(){return $.trim($(this).text());}).get();
+                            });
+                    }
+                });
+                $extraDirectory.on('draw.dt.fvcExtraDirectory',function(){if(exporter)exporter.refresh();});
+                $extraDirectory.closest('.dataTables_wrapper').find('.dataTables_filter,.dt-buttons').remove();
+            }
+            mountExtraDirectory();
+            $(document).on('init.dt.fvcExtraDirectory',function(event,settings){
+                if(settings&&settings.nTable===$extraDirectory[0])mountExtraDirectory();
+            });
             var $extraModals=$('#modal-charge-type,#modal-edit,#modal-view,#modal-approve,#modal-delete')
                 .addClass('fvc-modern-modal fvc-modal-purple');
             // A modal's initial paint uses the CR form skeleton; never leave

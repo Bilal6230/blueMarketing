@@ -200,7 +200,7 @@ function attachDataTableHeadingFilters(selector,options){
  $table.find('thead tr:first th').each(function(index){
   var $th=$(this),label=$.trim($th.clone().children().remove().end().text()),kind=settings.kinds&&settings.kinds[index]||$.financeVoucherComponents.filterKind(label,$th.attr('data-filter'));
   if(kind==='none')return;
-  var values=$.financeVoucherComponents.choiceValues(api.column(index,{search:'none'}).nodes().toArray().map(function(node){return $.trim($(node).text());}),function(value){return value;});
+  var values=$.financeVoucherComponents.choiceValues(api.column(index,{search:'none',page:'all'}).nodes().toArray().map(function(node){return $.trim($(node).text());}),function(value){return value;});
   var state={selected:values.slice(),text:'',from:'',to:''},filter=$.financeVoucherComponents.createFilter({kind:'heading',accent:settings.accent||'#087cfa'});
   filter.setTitle(label+' Filter');filter.$popup.attr('aria-label',label+' column filter');
   var $trigger=$('<button>',{type:'button','class':'fvd-column-trigger btn btn-sm','aria-label':'Filter and sort '+label})
