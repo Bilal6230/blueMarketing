@@ -1229,7 +1229,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                       </div>
                       <div class="col-md-6">
                         <label>Head Accounts</label>
-                        <select class="form-control select2" name="accounts_id" id="accounts_id">
+                        <select class="form-control select2" name="head" id="accounts_id" required>
                           <option value="">Select Head</option>
                           @foreach (collect($partyAccountOptions ?? [])->unique('head_id') as $head)
                             <option value="{{ $head['head_id'] }}">
@@ -1240,7 +1240,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                       </div>
                       <div class="col-md-6">
                         <label>Sub Head Accounts</label>
-                        <select class="form-control select2" name="subaccounts_id" id="subaccounts_id">
+                        <select class="form-control select2" name="subhead" id="subaccounts_id" required>
                           <option value="">Select Sub Head</option>
                         </select>
                       </div>
@@ -2090,7 +2090,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         `
       );
 
-      if(definitionEdit)$(form).find("[name=name],[name=unit],[name=type]").prop("required",true);
+      if(definitionEdit)$(form).find("[name=name],[name=unit],[name=type],[name=account_id]").prop("required",true);
       stockEnhanceDropdowns($('#editModal'));
       $(form).find(".pv-money").toArray().forEach((el) => {
         pvFormatAmountNoDecimal(el);
@@ -2153,6 +2153,11 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       e.preventDefault();e.stopImmediatePropagation();
       const $form=$(e.currentTarget),$save=$form.find('[type=submit]');
       if($form.data('busy')||!$.blueUiFeedback.validate($form))return;
+      const head=$form.find('[name=head]').val(),subhead=$form.find('[name=subhead]').val();
+      const errors={};
+      if(!head)errors.head=['Select a Head Account.'];
+      if(!subhead)errors.subhead=['Select a Sub Head Account.'];
+      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
       $form.data('busy',true);$save.prop('disabled',true);
       try{
         if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this party?',confirmText:'Save'}))return;
@@ -2161,7 +2166,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       if (!name) return;
 
       try {
-        await apiPost(endpoints.storeParty, {
+        const result = await apiPost(endpoints.storeParty, {
           type,
           name,
           mobile: $('#partyMobile')[0].value.trim(),
@@ -2170,14 +2175,19 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
           subhead: $('#subaccounts_id')[0].value.trim(),
         });
 
+        if(result?.status!=='success'||!result?.data?.party?.id||!result?.data?.party?.account_id){
+          throw {status:422,data:{message:'Party account mapping was not confirmed.',errors:{subhead:['Select a valid project account.']}}};
+        }
         viewToast("success", "Added", "Party created.");
         stockModal('#stockPartyCreateModal','hide');
 
         $('#partyName')[0].value = "";
         $('#partyMobile')[0].value = "";
         $('#partyAddress')[0].value = "";
-        $('#accounts_id')[0].value = "";
-        $('#subaccounts_id')[0].value = "";
+        $('#accounts_id').val('').trigger('change');
+        if($('#accounts_id')[0].tomselect)$('#accounts_id')[0].tomselect.clear(true);
+        stockSetSubheads([],'Select Sub Head');
+        $.blueValidationFeedback.clear($form);
 
         await loadMeta();
         await loadPartiesTable();
@@ -2820,20 +2830,21 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                   type: "select",
                   value: p.account_id || "",
                   options: [
-                    { value: "", label: "Keep existing / unassigned" },
+                    { value: "", label: "Select Project Account" },
                     ...partyAccountOptions.map((account) => ({ value: account.id, label: account.label }))
                   ],
                 },
               ],
               async (data) => {
                 try {
-                  await apiSend(withId(endpoints.updateParty, p.id), "PUT", {
+                  const result=await apiSend(withId(endpoints.updateParty, p.id), "PUT", {
                     type: data.type || "",
                     name: data.name || "",
                     mobile: data.mobile || "",
                     address: data.address || "",
                     account_id: data.account_id || "",
                   });
+                  if(result?.status!=='success'||!result?.data?.party?.account_id)throw {status:422,data:{errors:{account_id:['Select a valid project account.']}}};
                   viewToast("success", "Updated", "Party updated.");
                   editModal.hide();
                   await loadMeta();
