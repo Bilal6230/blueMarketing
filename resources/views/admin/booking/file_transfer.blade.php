@@ -20,7 +20,7 @@
         </div><!-- /.content-header -->
 
         <!-- Main content -->
-        <form method="POST" action="{{ route('bookings.transfer') }}">
+        <form method="POST" novalidate action="{{ route('bookings.transfer') }}">
             <section class="content">
                 <div class="container-fluid">
                     <div class="row">
@@ -346,6 +346,9 @@
 @endsection
 
 @section('js')
+<script>
+$(function(){ $('form[action="{{ route('bookings.transfer') }}"]').on('submit.blueTransfer',function(event){event.preventDefault();var $form=$(this);if($form.data('confirming')||!$.blueUiFeedback.validate($form))return;$form.data('confirming',true);$.blueUiFeedback.confirm({title:'Confirm file transfer?',confirmText:'Yes, Transfer'}).then(function(ok){if(ok)$form[0].submit();}).finally(function(){$form.removeData('confirming');});}); });
+</script>
     <script>
         $(document).ready(function () {
             // Function to fetch customers based on selected project
