@@ -2164,17 +2164,6 @@
             }
             // Shared between the validation setup callback and the asynchronous save tab handler.
             window.blueVoucherErrorFeedback={markFields:markVoucherServerErrors,shake:shakeVoucherField,tone:playVoucherErrorTone};
-            // Cover existing voucher error/warning SweetAlert dialogs as well as source-limit toasts.
-            if(window.Swal && !window.Swal.__blueVoucherErrorSound){
-                const originalFire=Swal.fire.bind(Swal);
-                Swal.fire=function(...args){
-                    if(args[0] && typeof args[0]==='object' && ['error','warning'].includes(args[0].icon)){
-                        playVoucherErrorTone();
-                    }
-                    return originalFire(...args);
-                };
-                Swal.__blueVoucherErrorSound=true;
-            }
             @if($supportsPassedSources)
             // Bind after the initial form setup: opening the source picker is a user action.
             // One project-scoped verified source can be selected for this form at a time.
@@ -3064,6 +3053,7 @@
                 $.blueValidationFeedback.clear($form);
                 let isValid = true;
                 let messages = [];
+                const invalidFields=[];
 
                 // Helper function
                 function checkField(selector, message, extraCheck = null) {
@@ -3075,19 +3065,12 @@
                     const $control = $field[0] && $field[0].tomselect
                         ? $($field[0].tomselect.wrapper) : $field;
                     $control.toggleClass('is-invalid', !valid);
-                    const errorId = 'cash-create-error-' + $field.attr('name');
-                    let $error = $('#' + errorId);
                     if (!valid) {
                         isValid = false;
                         messages.push(message);
-                        shakeVoucherField($field);
-                        if (!$error.length) {
-                            $error = $('<div/>', { id: errorId, class: 'invalid-feedback d-block cash-create-validation-error' });
-                            $control.after($error);
-                        }
-                        $error.text(message);
+                        invalidFields.push({field:$field,message:message});
                     } else {
-                        $error.remove();
+                        $.blueValidationFeedback.clearField($field);
                     }
                 }
 
@@ -3164,7 +3147,7 @@
                     e.preventDefault();
                     // Sound is tied to this validation action, not dependent
                     // on the global SweetAlert wrapper.
-                    playVoucherErrorTone();
+                    if(invalidFields.length)$.blueValidationFeedback.showFields(invalidFields);else $.blueValidationFeedback.tone();
                     $.blueUiFeedback.notify('warning',messages[0] || 'Please review your input and try again.','Validation error');
                     return;
                 }
