@@ -50,9 +50,7 @@
 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
 <thead><tr><th>#</th><th>Proposal</th><th>Customer</th><th>Plot</th><th>Created Date</th><th>Valid Until Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
 <tbody>
-@for($i=0;$i<6;$i++)
-<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<9;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>
-@endfor
+@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,85,75,70,70,65,55,45]])
 @foreach($proposals as $proposal)
 <tr><td>{{ $loop->iteration }}</td><td>{{ $proposal->number() }}</td><td>{{ $proposal->snapshot['buyer']['name'] ?? '—' }}</td><td>{{ $proposal->snapshot['plot']['name'] ?? '—' }}</td><td>{{ $proposal->created_at?->toDateString() }}</td><td>{{ $proposal->valid_until?->toDateString() }}</td><td>{{ $proposal->total_price }}</td><td>{{ ucfirst(\App\Services\Booking\ProposalLifecycle::status($proposal)) }}</td><td class="blue-actions-cell">
 @can('print booking proposal')
