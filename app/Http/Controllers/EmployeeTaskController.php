@@ -56,7 +56,7 @@ class EmployeeTaskController extends Controller
         if (!empty($data['to_date'])) $q->whereDate('due_date','<=',$data['to_date']);
         $sort=$data['sort']??'id';
         $direction=$data['direction']??'desc';
-        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->orderBy($sort,$direction)->paginate($data['per_page'] ?? 25)->withQueryString(),
+        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->orderBy($sort,$direction)->get(),
             'employees'=>EmployeeProfile::where('project_id',getSelectedTown())->where('is_active',true)
                 ->orderBy('name')->get(['id','name','employee_code','user_id']),
             'canManage'=>$this->manager(),
