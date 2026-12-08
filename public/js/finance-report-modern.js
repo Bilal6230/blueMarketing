@@ -46,8 +46,9 @@
   if($.financeVoucherFeedback&&$.financeVoucherFeedback.bindTableSkeleton)
    $.financeVoucherFeedback.bindTableSkeleton('#financeReportTable');
   $table.on('xhr.dt.fvrReport draw.dt.fvrReport error.dt.fvrReport',function(){closeSkeleton();});
+  $table.find('tbody .bm-cell-skeleton-row').remove();
   var api=$table.DataTable({
-   processing:true,serverSide:false,autoWidth:false,deferRender:true,
+   processing:true,serverSide:false,autoWidth:false,deferRender:false,
    orderMulti:false,
    pageLength:25,lengthMenu:[[10,25,50,100],[10,25,50,100]],
    order:[[0,'asc']],columns:fields,dom:'Brtip',
