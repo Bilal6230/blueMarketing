@@ -61,7 +61,7 @@ class LedgerController extends Controller
         ]);
         $service = new \App\Services\Finance\UnifiedNormalLedgerReport();
         try {
-            $rows = $service->rows($project, $data['start_date'] ?? null, $data['end_date'] ?? null);
+            $rows = $service->rows($project, $data['start_date'] ?? null, $data['end_date'] ?? null, $group === null);
             $output = $group === null ? $rows : $service->totals($rows, $group);
         } catch (\DomainException $e) {
             abort(409, 'Unified ledger integrity check failed.');
@@ -1803,17 +1803,6 @@ class LedgerController extends Controller
         $x['class'] = 'cash-in';
 
 
-        $data = Ledger::with('projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting', 'projectHeadSubhead.project')
-            ->where('is_active', 1) // Add this condition to filter by is_active
-            ->where('type', 'CR')
-            ->get();
-        $data = $data->map(function ($item) {
-            $item['amount'] = floatval($item['amount_in']);
-            return $item;
-        });
-        $x['data'] = $data;
-
-
         $projects = Project::get();
         $x['projects'] = $projects;
 
@@ -1830,17 +1819,6 @@ class LedgerController extends Controller
         $x['type'] = 'CR';
         $x['account_type'] = request('type') ?? 'head';
         $x['class'] = 'cash-in';
-
-
-        $data = Ledger::with('projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting', 'projectHeadSubhead.project')
-            ->where('is_active', 1) // Add this condition to filter by is_active
-            ->where('type', 'CR')
-            ->get();
-        $data = $data->map(function ($item) {
-            $item['amount'] = floatval($item['amount_in']);
-            return $item;
-        });
-        $x['data'] = $data;
 
 
         $projects = Project::get();
