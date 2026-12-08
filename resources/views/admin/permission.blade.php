@@ -64,15 +64,10 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @for ($skeletonIndex = 0; $skeletonIndex < 6; $skeletonIndex++)
-                                            <tr class="bm-cell-skeleton-row" aria-hidden="true">
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                <td><span class="bm-cell-skeleton"></span></td>
-                                                @canany(['update permission', 'delete permission'])<td><span class="bm-cell-skeleton"></span></td>@endcanany
-                                            </tr>
-                                        @endfor
+                                        @include('admin.partials.table-skeleton-rows', [
+                                            'rowCount'=>10,
+                                            'columnWidths'=>auth()->user()->canAny(['update permission','delete permission']) ? [45,85,60,75,45] : [45,85,60,75]
+                                        ])
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
@@ -120,8 +115,11 @@
 @section('js')
     <script>
         $(document).ready(function() {
+            $('#modal-tambah').on('show.bs.modal',function(){$.blueValidationFeedback.clear($(this).find('form'));});
             $(document).on("click", '.btn-edit', function() {
-                let id = $(this).attr("data-id");
+                let id = $(this).attr("data-id"), $button=$(this);
+                if($button.data('permission-loading'))return;
+                $button.data('permission-loading',true).prop('disabled',true);
                 $('#modal-loading').modal({backdrop: 'static', keyboard: false, show: true});
                 $.ajax({
                     url: "{{ route('permission.show') }}",
@@ -133,6 +131,8 @@
                     },
                     success: function(data) {
                         var data = data.data;
+                        if(!data){$('#modal-loading').modal('hide');$.blueUiFeedback.notify('error','Permission no longer exists.');return;}
+                        $.blueValidationFeedback.clear($('#modal-edit form'));
                         $("#name").val(data.name);
                         $("#guard_name").val(data.guard_name);
                         $("#id").val(data.id);
@@ -141,8 +141,9 @@
                     },
                     error: function(xhr) {
                         $('#modal-loading').modal('hide');
-                        if(window.toastr)toastr.error((xhr.responseJSON||{}).message||'Unable to load permission details.');
-                    }
+                        $.blueUiFeedback.failure($(),xhr,'Unable to load permission details.');
+                    },
+                    complete:function(){$button.removeData('permission-loading').prop('disabled',false);}
                 });
             });
 
@@ -151,7 +152,7 @@
                 let name = $(this).attr("data-name");
                 $("#did").val(id);
                 $("#delete-data").text(name);
-                $('#modal-delete').modal({backdrop: 'static', keyboard: false, show: true});
+                $('#modal-delete form').trigger('submit');
             });
         });
     </script>
@@ -176,7 +177,7 @@
                         <div class="input-group">
                             <label>Name</label>
                             <div class="input-group">
-                                <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="Name" name="name" value="{{ old('name') }}">
+                                <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="Name" name="name" required value="{{ old('name') }}">
                                 @error('name')
                                 <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
@@ -185,7 +186,7 @@
                         <div class="input-group">
                             <label>Guard</label>
                             <div class="input-group">
-                                <select class="form-control" name="guard_name">
+                                <select class="form-control" name="guard_name" required>
                                     <option value="web">web</option>
                                     <option value="api">api</option>
                                 </select>
@@ -223,7 +224,7 @@
                         <div class="input-group">
                             <label>Name</label>
                             <div class="input-group">
-                                <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="Name" name="name" id="name" value="{{ old('name') }}">
+                                <input type="text" class="form-control @error('name') is-invalid @enderror" placeholder="Name" name="name" required id="name" value="{{ old('name') }}">
                                 @error('name')
                                 <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
@@ -232,7 +233,7 @@
                         <div class="input-group">
                             <label>Guard</label>
                             <div class="input-group">
-                                <select class="form-control" name="guard_name" id="guard_name">
+                                <select class="form-control" name="guard_name" required id="guard_name">
                                     <option value="web">web</option>
                                     <option value="api">api</option>
                                 </select>
