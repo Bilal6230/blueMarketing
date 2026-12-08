@@ -3,7 +3,8 @@
 if(!$)return;
 function mount(options){
  var $root=$('.bm-modern-draft'),$form=$('#editForm'),$delete=$('#draftDeleteForm'),$changes=$('#viewChangesModal');
- if(!$root.length)return;
+ if(!$root.length||$root.data('blue-draft-actions-mounted'))return;
+ $root.data('blue-draft-actions-mounted',true);
  function alertMissing(){
   if(window.Swal&&typeof window.Swal.fire==='function')window.Swal.fire({icon:'error',title:'Action unavailable',text:'Shared confirmation and validation components did not load. Refresh before trying again.'});
  }
@@ -23,10 +24,9 @@ function mount(options){
   return true;
  }
  function refreshRegister(){ $(document).trigger('finance:draft-saved'); }
- // Replace the legacy page handlers with this page-scoped shared action adapter.
- $(document).off('click','.btn-view-changes').off('click','.btn-approve').off('click','.btn-reject');
+ // The register owns these handlers; no global removal of other modules' events.
  $(document).on('click.blueDraftActions','.btn-view-changes',function(event){
-  event.preventDefault();var $button=$(this),newValues=$button.data('new')||{},oldValues=$button.data('old')||{},submittedBy=$button.data('submitted_by')||'Unknown User',recordId=$button.data('record_id')||$button.data('id'),$body=$('#changesTableBody'),$footer=$changes.find('.modal-footer');
+  event.preventDefault();if($changes.data('blue-decision-busy'))return;var $button=$(this),newValues=$button.data('new')||{},oldValues=$button.data('old')||{},submittedBy=$button.data('submitted_by')||'Unknown User',recordId=$button.data('record_id')||$button.data('id'),$body=$('#changesTableBody'),$footer=$changes.find('.modal-footer');
   if(typeof newValues==='string'){try{newValues=JSON.parse(newValues);}catch(_){newValues={};}}
   if(typeof oldValues==='string'){try{oldValues=JSON.parse(oldValues);}catch(_){oldValues={};}}
   $body.empty();$footer.find('.btn-approve,.btn-reject').remove();
@@ -43,37 +43,39 @@ function mount(options){
   $changes.find('.modal-title').text('Pending changes submitted by '+submittedBy);$changes.modal('show');
  });
  function decide($button,action){
-  if(!canAct()||$button.data('busy'))return;
-  var id=$button.data('id'),table=$button.data('table'),approve=action==='approve';
-  $button.data('busy',true);
+  var approve=action==='approve';
+  if(!canAct()||$changes.data('blue-decision-busy')||(approve?!options.canApprove:!options.canReject))return;
+  var id=$button.data('id'),table=$button.data('table'),$buttons=$changes.find('.btn-approve,.btn-reject');
+  $changes.data('blue-decision-busy',true);$buttons.prop('disabled',true);
+  function finish(){$changes.removeData('blue-decision-busy');$buttons.prop('disabled',false);}
   $.blueUiFeedback.confirm({title:approve?'Approve draft change?':'Reject draft change?',text:approve?'Apply the permitted draft change?':'Reject this draft change?',confirmText:approve?'Yes, Approve':'Yes, Reject'}).then(function(confirmed){
-   var $buttons=$changes.find('.btn-approve,.btn-reject');
-   if(!confirmed){$button.data('busy',false);return;}
-   $buttons.prop('disabled',true);
+   if(!confirmed){finish();return;}
    $.ajax({url:(approve?options.approveUrl:options.rejectUrl).replace('ID_PLACEHOLDER',encodeURIComponent(id)),type:'POST',data:{_token:options.csrf,table:table},dataType:'json',headers:{Accept:'application/json'}})
     .done(function(response){if(!response||response.status!=='success'){fail($(),{responseJSON:response},'Unable to process the draft change.');return;}$changes.modal('hide');$.blueUiFeedback.notify('success',response.message|| (approve?'Draft change approved.':'Draft change rejected.'));refreshRegister();})
     .fail(function(xhr){fail($(),xhr,'Unable to process the draft change.');})
-    .always(function(){$button.data('busy',false);$buttons.prop('disabled',false);});
-  });
+    .always(finish);
+  },finish);
  }
  $(document).on('click.blueDraftActions','.btn-approve',function(event){event.preventDefault();decide($(this),'approve');})
   .on('click.blueDraftActions','.btn-reject',function(event){event.preventDefault();decide($(this),'reject');});
 
  // Draft updates and posting from the editor share one confirmation, lock and AJAX lifecycle.
- $form.off('submit.fvcDraft').on('submit.blueDraftActions',function(event){
+ $form.on('submit.blueDraftActions',function(event){
   event.preventDefault();var $source=$(this);if($source.data('fvc-busy')||!validateDraft($source))return;
   $source.data('fvc-busy',true);
+  var $submitButtons=$source.find('button[type="submit"]');$submitButtons.prop('disabled',true);
+  function finishSubmit(){$source.data('fvc-busy',false);$submitButtons.prop('disabled',false);}
   var posting=!!$source.data('fvc-post-as-voucher');
   $.blueUiFeedback.confirm({title:posting?'Save voucher?':'Update draft voucher?',text:posting?'Submit this voucher using the existing posting workflow?':'Save these draft changes?',confirmText:posting?'Yes, Save Voucher':'Yes, Update'}).then(function(confirmed){
    var $buttons=$source.find('button[type="submit"]'),$modalBody=$('#modal-edit .modal-body');
-   if(!confirmed){$source.data('fvc-busy',false);return;}
+   if(!confirmed){finishSubmit();return;}
    $buttons.prop('disabled',true);
    if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($modalBody,true);
    $.ajax({url:$source.attr('action'),type:'POST',data:new FormData($source[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}})
     .done(function(response){if(!response||response.status!=='success'){fail($source,{responseJSON:response},'Unable to save the voucher.');return;}$.blueUiFeedback.notify('success',response.message||(posting?'Voucher saved.':'Draft updated.'));$('#modal-edit').modal('hide');refreshRegister();})
     .fail(function(xhr){fail($source,xhr,'Unable to save the voucher.');})
-    .always(function(){$source.data('fvc-busy',false);$buttons.prop('disabled',false);if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($modalBody,false);});
-  });
+    .always(function(){finishSubmit();if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($modalBody,false);});
+  },finishSubmit);
  });
 
  // Delete is a soft archive in the existing controller; confirmation precedes its AJAX request.
