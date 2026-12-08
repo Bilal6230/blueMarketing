@@ -220,8 +220,7 @@
         @endif
     </div></section>
     <section class="content"><div class="container-fluid">
-        {{-- The old top filter card is intentionally not rendered. Column filters
-             and the table quick search remain available without initial flash. --}}
+        {{-- Search and filtering are provided by the table column headings. --}}
         <form id="daily-voucher-filters" class="d-none" aria-hidden="true">
             @if($presetType)<input id="dv-type" name="type" type="hidden" value="{{ $presetType }}">@endif
         </form>
@@ -241,10 +240,6 @@
                 @endforeach
         </div>
         <x-finance.voucher-table-card class="daily-voucher-card daily-voucher-table-card">
-            <div class="dv-table-tools bm-records-toolbar">
-                <label for="dv-page-length">Show <select class="form-control form-control-sm" id="dv-page-length"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select> entries</label>
-                <label for="dv-table-search">Search: <input id="dv-table-search" class="form-control form-control-sm" type="search" placeholder="Search vouchers" autocomplete="off"></label>
-            </div>
             <div class="daily-voucher-table-wrap" id="dv-table-wrap"><table class="table bm-table table-sm table-hover mb-0 daily-voucher-table">
                 <colgroup><col style="width:48px"><col style="width:100px"><col style="width:125px"><col style="width:160px"><col style="width:180px"><col><col style="width:115px"><col style="width:90px">@if(\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user()))<col style="width:140px">@endif<col class="dv-col-actions"></colgroup>
                 <thead>
@@ -276,23 +271,24 @@
             </tbody></table></div>
             <div class="card-footer dv-pagination-footer">
                 <div id="dv-record-summary" class="dv-total-records" aria-live="polite">Loading records...</div>
+                <label for="dv-page-length" class="dv-page-size-label">Rows <select class="form-control form-control-sm" id="dv-page-length"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="dv-reset-filters">Reset filters</button>
                 <nav id="dv-pages" aria-label="Voucher pagination"></nav>
             </div>
         </x-finance.voucher-table-card>
     </div></section>
 </div>
-<x-finance.voucher-column-filters />
 @if(collect(['cr','dr','cp','ccr','cdr','bor','bop','jv','cv','ppr','plot-receipt','plot-purchase'])->contains(fn($module) => auth()->user()->can('finance '.$module.' delete') || auth()->user()->can('finance '.$module.' reverse')))
 <div class="modal fade" id="dvTypedReverseModal" tabindex="-1" aria-labelledby="dvTypedReverseTitle" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
   <div class="modal-header"><h5 id="dvTypedReverseTitle" class="modal-title">Reverse Cash Voucher</h5>
    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="dvTypedReverseForm"><div class="modal-body">
+  <form id="dvTypedReverseForm" novalidate><div class="modal-body">
    <p class="small text-muted" id="dvTypedReverseHelp">The original financial record stays in history. A matching reversal posting will be created.</p>
    <div class="form-group"><label for="dvTypedReverseReason">Reason</label>
-    <textarea id="dvTypedReverseReason" rows="3" minlength="3" maxlength="200" class="form-control" required></textarea></div>
+    <textarea id="dvTypedReverseReason" name="reason" rows="3" minlength="3" maxlength="200" class="form-control" required></textarea></div>
    <div class="form-group"><label for="dvTypedReverseDate">Effective date</label>
-    <input type="date" class="form-control" id="dvTypedReverseDate" value="{{ now()->toDateString() }}" required></div>
+    <input type="date" class="form-control" id="dvTypedReverseDate" name="effective_date" value="{{ now()->toDateString() }}" required></div>
    <div class="alert alert-danger d-none" id="dvTypedReverseError" role="alert"></div>
   </div><div class="modal-footer">
    <button class="btn btn-outline-secondary" type="button" data-dismiss="modal">Cancel</button>
@@ -301,6 +297,22 @@
  </div></div>
 </div>
 @endif
+<div class="modal fade" id="dvReasonModal" tabindex="-1" aria-labelledby="dvReasonTitle" aria-hidden="true">
+ <div class="modal-dialog modal-dialog-centered"><div class="modal-content fvc-modern-modal">
+  <div class="modal-header"><h5 id="dvReasonTitle" class="modal-title">Confirm voucher action</h5>
+   <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
+  <form id="dvReasonForm" novalidate><div class="modal-body">
+   <p class="small text-muted" id="dvReasonHelp"></p>
+   <div class="form-group"><label for="dvReasonText">Audit reason</label>
+    <textarea id="dvReasonText" name="reason" rows="3" minlength="3" maxlength="500" class="form-control" required></textarea></div>
+   <div class="form-group d-none" id="dvReasonDateGroup"><label for="dvReasonDate">Effective date</label>
+    <input type="date" id="dvReasonDate" name="effective_date" value="{{ now()->toDateString() }}" class="form-control" required></div>
+  </div><div class="modal-footer">
+   <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
+   <button type="submit" class="btn btn-danger" id="dvReasonSubmit">Continue</button>
+  </div></form>
+ </div></div>
+</div>
 <div class="modal fade" id="dv-detail-modal" tabindex="-1" role="dialog" aria-labelledby="dv-detail-title" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable" role="document"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="dv-detail-title">Voucher details</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="modal-body"><div class="dv-common-print-heading"><h3 class="mb-1">Voucher Details</h3><div id="dv-print-identity" class="small text-muted"></div><div class="small">Read-only voucher record · not a new accounting posting</div></div><dl class="row mb-0" id="dv-detail-fields"></dl><div id="dv-detail-lines-wrap" class="mt-3 d-none"><h6>Voucher lines</h6><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Account</th><th>Description</th><th class="text-right">Debit</th><th class="text-right">Credit</th></tr></thead><tbody id="dv-detail-lines"></tbody></table></div></div><div id="dv-detail-prints-wrap" class="mt-3 d-none"><h6>Plot receipt print views</h6><div id="dv-detail-prints" class="d-flex flex-wrap" style="gap:.5rem"></div></div><div id="dv-detail-audit-wrap" class="mt-3 d-none"><h6>Payment and audit information</h6><dl class="row mb-0" id="dv-detail-audit"></dl></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-primary dv-common-print-button" id="dv-common-print"><i class="fas fa-print mr-1"></i> Print Details (A4)</button><a id="dv-detail-print" class="btn btn-primary" target="_blank" rel="noopener"><i class="fas fa-print mr-1"></i> Open print view</a><span id="dv-no-print" class="small text-muted d-none">No posted print record is available.</span><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div></div></div></div>
 <div class="modal fade" id="dv-entry-modal" tabindex="-1" role="dialog" aria-labelledby="dv-entry-title" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
@@ -388,16 +400,15 @@
     const form=$('#daily-voucher-filters')[0], body=$('#dv-rows')[0], wrap=$('#dv-table-wrap')[0];
     let start=0, length=25, filtered=0, total=0, timer, activeRequest=0, activeController=null;
     let sortColumn='date',sortDirection='desc';
-    const tableSearch=$('#dv-table-search')[0];
     $('#dv-page-length').on('change',function(){length=Number($(this).val());start=0;load();});
-    $('#dv-table-search').on('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{start=0;load();},300);});
 
     // All static dropdown choices arrive with the page's first HTML response.
     // No facet-request-on-open and no dependence on the visible table page.
     const voucherColumns=$.blueVoucherColumnFilters.init({
         initialOptions:@json($initialFilterOptions),
         formSelector:'#daily-voucher-filters',
-        quickSearchSelector:'#dv-table-search',
+        sharedRenderer:true,
+        immediateChoices:true,
         triggerSelector:'.dv-excel-trigger',
         tableWrapSelector:'#dv-table-wrap',
         getStart:()=>start,getLength:()=>length,
@@ -408,6 +419,9 @@
     const queryParams=()=>voucherColumns.queryParams();
     const updateSortArrows=()=>voucherColumns.updateSortArrows();
     const closeExcel=()=>voucherColumns.close();
+    $('#dv-reset-filters').on('click',function(){
+        voucherColumns.reset();sortColumn='date';sortDirection='desc';start=0;load();
+    });
     const scheduleLoad=()=>{clearTimeout(timer);timer=setTimeout(()=>{start=0;load();},300);};
     function showTableSkeleton(){
         $.blueTableSkeleton.show($('#dv-rows'),{rows:10,columns:rowColumnCount,directory:true,widths:showApprovedBy?[45,70,75,85,85,95,65,55,70,45]:[45,70,75,85,85,95,65,55,45],tone:$('#dv-page').hasClass('dv-theme-debit')?'debit':'credit'});
@@ -608,31 +622,59 @@
         loadEntry(url.toString(),'edit');
         if(window.jQuery)window.jQuery('#dv-entry-modal').modal('show');
     });
-    $('#dv-rows').on('click','.dv-bank-release',function(){
-        const $button=$(this),voucher=String($button.data('number')||'');
-        const isRejected=String($button.data('status')||'')==='Rejected';
-        const action=isRejected?'release its reserved allocation':'administratively void its active posting and release its allocation';
-        const reason=window.prompt('Reason (3-500 characters) to '+action+' for '+voucher+':');
-        if(reason===null)return;
-        if(reason.trim().length<3||reason.trim().length>500){
-            window.alert('Enter an audit reason between 3 and 500 characters.');return;
-        }
-        if(!window.confirm('Confirm '+action+' for '+voucher+'? This is one-time, audited and cannot be undone.'))return;
-        $button.prop('disabled',true);
-        $.ajax({
-            url:String($button.data('url')),
-            method:'POST',dataType:'json',
-            headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},
-            data:{_token:@json(csrf_token()),reason:reason.trim()}
-        }).done(function(response){
-            if(window.toastr&&$.isFunction(window.toastr.success))window.toastr.success(response.message||'Bank allocation released.');
-            else window.alert(response.message||'Bank allocation released.');
-            load();
-        }).fail(function(xhr){
-            const message=xhr.responseJSON?.message||'Allocation release failed. Nothing was changed.';
-            if(window.toastr&&$.isFunction(window.toastr.error))window.toastr.error(message);
-            else window.alert(message);
-        }).always(function(){$button.prop('disabled',false);});
+    function actionFeedbackAvailable(){
+        if($.blueUiFeedback&&$.blueValidationFeedback)return true;
+        $('<div>',{'class':'alert alert-danger','role':'alert',text:'Shared action validation is unavailable. Refresh the page before trying again.'}).appendTo('body');
+        return false;
+    }
+    function openReasonAction($button,kind){
+        if(!actionFeedbackAvailable())return;
+        var $form=$('#dvReasonForm'),voucher=String($button.data('number')||''),isRelease=kind==='release',hasId=!!$button.data('id');
+        var action=isRelease?(String($button.data('status')||'')==='Rejected'?'release its reserved allocation':'administratively void its active posting and release its allocation'):'deactivate the voucher while retaining its ledger history';
+        $form.data('action-kind',kind).data('source-button',$button).data('busy',false);
+        $.blueValidationFeedback.clear($form);
+        $('#dvReasonText').val('').attr('maxlength',!isRelease&&!hasId?200:500);
+        $('#dvReasonTitle').text(isRelease?'Release bank allocation?':'Deactivate voucher?');
+        $('#dvReasonHelp').text(isRelease?'Enter the audit reason to '+action+' for '+voucher+'. This action is recorded and cannot be undone.':'Enter the audit reason for '+voucher+'. No ledger rows will be physically deleted.');
+        $('#dvReasonSubmit').text(isRelease?'Confirm release / void':'Confirm deactivation');
+        $('#dvReasonDateGroup').toggleClass('d-none',isRelease||hasId);
+        $('#dvReasonDate').prop('disabled',isRelease||hasId).prop('required',!isRelease&&!hasId).val(@json(now()->toDateString()));
+        $('#dvReasonModal').modal('show');
+    }
+    $('#dv-rows').on('click','.dv-bank-release',function(){openReasonAction($(this),'release');});
+    $('#dv-rows').on('click','.dv-delete',function(){openReasonAction($(this),'delete');});
+    $('#dvReasonForm').on('submit',function(event){
+        event.preventDefault();
+        var $form=$(this),$button=$form.data('source-button'),kind=$form.data('action-kind'),$submit=$('#dvReasonSubmit');
+        if($form.data('busy')||!$button||!actionFeedbackAvailable()||!$.blueUiFeedback.validate($form))return;
+        $form.data('busy',true);$submit.prop('disabled',true);$button.prop('disabled',true);
+        var reason=$.trim($('#dvReasonText').val()),number=String($button.data('number')||''),isRelease=kind==='release';
+        var confirmOptions=isRelease
+            ?{title:'Confirm release / void?',text:'Apply the audited release action for '+number+'? This cannot be undone.',confirmText:'Confirm'}
+            :{title:'Deactivate voucher?',text:'Deactivate '+number+' while preserving its ledger history?',confirmText:'Deactivate'};
+        $.blueUiFeedback.confirm(confirmOptions).then(function(confirmed){
+            if(!confirmed){$form.data('busy',false);$submit.prop('disabled',false);$button.prop('disabled',false);return;}
+            var data={_token:@json(csrf_token())};
+            if(isRelease)data.reason=reason;
+            else if($button.data('id')){
+                data._method='DELETE';data.id=$button.data('id');data.delete_reason=reason;
+            }else{
+                data._method='DELETE';data.reason=reason;data.effective_date=$('#dvReasonDate').val();
+                data.request_key='dailyvoucherdelete'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);
+            }
+            $.ajax({url:String($button.data('url')),type:'POST',dataType:'json',data:data,
+                headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
+            .done(function(response){
+                if(!response||response.status!=='success'){
+                    $.blueUiFeedback.failure($form,{responseJSON:response},'Unable to complete the voucher action.');return;
+                }
+                $.blueUiFeedback.notify('success',response.message||(isRelease?'Bank allocation released.':'Voucher deactivated.'));
+                $('#dvReasonModal').modal('hide');start=0;load();
+            }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,isRelease?'Allocation release failed.':'Unable to deactivate voucher.');})
+            .always(function(){$form.data('busy',false);$submit.prop('disabled',false);$button.prop('disabled',false);});
+        },function(){
+            $form.data('busy',false);$submit.prop('disabled',false);$button.prop('disabled',false);
+        });
     });
     // The API only supplies reverse URLs for the corresponding granular voucher grant.
     $('#dv-rows').on('click','.dv-typed-reverse',function(){
@@ -648,54 +690,20 @@
     });
     $('#dvTypedReverseForm').on('submit',function(event){
         event.preventDefault();
-        var $button=$('#dvTypedReverseSubmit'),url=$(this).data('url');
-        if(!url||$button.prop('disabled'))return;
-        $button.prop('disabled',true);
-        $.ajax({
-            url:url,type:'POST',dataType:'json',contentType:'application/json',
-            headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest',
-                'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
-            data:JSON.stringify({reason:$.trim($('#dvTypedReverseReason').val()),
-                effective_date:$('#dvTypedReverseDate').val(),
-                request_key:'typedcashreverse'+Date.now().toString(36)+Math.random().toString(36).slice(2,14)})
-        }).done(function(response){
-            $('#dvTypedReverseModal').modal('hide');
-            if(window.toastr&&$.isFunction(window.toastr.success))
-                window.toastr.success(response.message||'Voucher reversed');
-            load();
-        }).fail(function(xhr){
-            $('#dvTypedReverseError').removeClass('d-none')
-                .text((xhr.responseJSON||{}).message||'Unable to reverse voucher');
-        }).always(function(){$button.prop('disabled',false);});
-    });
-    $('#dv-rows').on('click','.dv-delete',function(){
-        const button=this;
-        const reason=window.prompt('Reason for deactivating '+$(button).data('number')+' (required):');
-        if(!reason || !reason.trim())return;
-        if(reason.trim().length>500){window.alert('Reason cannot exceed 500 characters.');return;}
-        if(!window.confirm('Deactivate '+button.dataset.number+'? No ledger record will be physically deleted.'))return;
-        // JV/CV use their independent authorized reversal workflow.
-        if(!$(button).data('id')){
-            const $deletion=$('<form>',{method:'POST',action:$(button).data('url')}).hide();
-            for(const [name,value] of [['_token',@json(csrf_token())],['_method','DELETE'],['reason',reason.trim()],['effective_date',new Date().toISOString().slice(0,10)],['request_key',String(Date.now())]]){
-                $deletion.append($('<input>',{type:'hidden',name,value}));
-            }
-            $('body').append($deletion);
-            $deletion.trigger('submit');return;
-        }
-        $(button).prop('disabled',true);
-        $.ajax({
-            url:$(button).data('url'),
-            method:'POST',
-            dataType:'json',
-            headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'},
-            data:{
-                _token:@json(csrf_token()),_method:'DELETE',
-                id:$(button).data('id'),delete_reason:reason.trim()
-            }
-        }).done(()=>load())
-          .fail(xhr=>window.alert(xhr.responseJSON?.message||'Unable to deactivate voucher.'))
-          .always(()=>$(button).prop('disabled',false));
+        var $form=$(this),$button=$('#dvTypedReverseSubmit'),url=$form.data('url');
+        if(!url||$form.data('busy')||!actionFeedbackAvailable()||!$.blueUiFeedback.validate($form))return;
+        $form.data('busy',true);$button.prop('disabled',true);
+        $.blueUiFeedback.confirm({title:$('#dvTypedReverseTitle').text()+'?',text:$('#dvTypedReverseHelp').text(),confirmText:'Confirm'}).then(function(confirmed){
+            if(!confirmed){$form.data('busy',false);$button.prop('disabled',false);return;}
+            $.ajax({url:url,type:'POST',dataType:'json',
+                headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
+                data:$form.serialize()+'&request_key='+encodeURIComponent('typedcashreverse'+Date.now().toString(36)+Math.random().toString(36).slice(2,14))
+            }).done(function(response){
+                if(!response||response.status!=='success'){$.blueUiFeedback.failure($form,{responseJSON:response},'Unable to reverse voucher.');return;}
+                $.blueUiFeedback.notify('success',response.message||'Voucher reversed.');$('#dvTypedReverseModal').modal('hide');start=0;load();
+            }).fail(function(xhr){$('#dvTypedReverseError').removeClass('d-none').text(xhr.responseJSON?.message||'Unable to reverse voucher.');$.blueUiFeedback.failure($form,xhr,'Unable to reverse voucher.');})
+              .always(function(){$form.data('busy',false);$button.prop('disabled',false);});
+        },function(){$form.data('busy',false);$button.prop('disabled',false);});
     });
     $('#dv-rows').on('click','.dv-details',function(){
         const row=JSON.parse($(this).attr('data-row'));

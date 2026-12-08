@@ -75,6 +75,8 @@ final class DailyVoucherDirectoryController extends Controller
             'column_excluded' => ['sometimes','array','max:7'],
             'column_excluded.*' => ['array','max:250'],
             'column_excluded.*.*' => ['nullable','string','max:255'],
+            'column_empty' => ['sometimes','array','max:7'],
+            'column_empty.*' => ['nullable','in:1'],
         ]);
         $rows = collect();
         $total = 0;
@@ -92,15 +94,18 @@ final class DailyVoucherDirectoryController extends Controller
         $columnKeys=array_flip(['date','number','head','subhead','detail','amount','status','approved_by']);
         $selectedValues=array_intersect_key($filters['column_values']??[],$columnKeys);
         $excludedValues=array_intersect_key($filters['column_excluded']??[],$columnKeys);
+        $emptyValues=array_intersect_key($filters['column_empty']??[],$columnKeys);
         $isSuperAdmin=\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user());
         if(!$isSuperAdmin && ($facetColumn==='approved_by' ||
             isset($selectedValues['approved_by']) || isset($excludedValues['approved_by']) ||
+            isset($emptyValues['approved_by']) ||
             ($filters['sort_column']??null)==='approved_by'))abort(403);
         $sortColumn = (string) ($filters['sort_column'] ?? 'date');
         $sortDirection = (string) ($filters['sort_direction'] ?? 'desc');
         $requiresFullCandidateSet = !empty($filters['column_date_from']) || !empty($filters['column_date_to'])
             || (bool) $columnFilters || (bool)$selectedValues
             || (bool)$excludedValues
+            || (bool)$emptyValues
             || $facetColumn !== null || $sortColumn !== 'date' || $sortDirection !== 'desc';
         $window = $requiresFullCandidateSet ? $filterCandidateLimit : $start + $length;
         $identities = app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class);
@@ -779,6 +784,12 @@ final class DailyVoucherDirectoryController extends Controller
                 return true;
             })->values();
         }
+        if ($emptyValues) {
+            $rows=$rows->filter(function(array $row)use($emptyValues){
+                foreach($emptyValues as $key=>$empty) if($empty==='1') return false;
+                return true;
+            })->values();
+        }
         if ($facetColumn !== null) {
             $options=$rows->map(fn($row)=>$facetColumn==='amount'
                 ? number_format((float)($row['amount']??0),2,'.','')
@@ -787,7 +798,7 @@ final class DailyVoucherDirectoryController extends Controller
             return response()->json(['options'=>$options,'truncated'=>$rows->count()>5000,
                 'more_options'=>$rows->pluck($facetColumn)->unique()->count()>500]);
         }
-        $filteredTotal = ($columnFilters || $selectedValues || $excludedValues
+        $filteredTotal = ($columnFilters || $selectedValues || $excludedValues || $emptyValues
             || !empty($filters['column_date_from']) || !empty($filters['column_date_to']))
             ? $rows->count() : $total;
         return response()->json([
