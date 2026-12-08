@@ -32,15 +32,15 @@
  <section class="content"><div class="container-fluid">
   @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
   @if($errors->any())<div class="alert alert-danger"><strong>Please review:</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-  <form id="publish-landing" method="POST" action="{{ route('landing-page.admin.publish') }}">@csrf</form>
-  <form id="landing-editor" method="POST" action="{{ route('landing-page.admin.update') }}">@csrf @method('PUT')</form>
+  <form data-ajax="off" novalidate data-landing-confirm="Publish saved draft? Unsaved changes are not included." id="publish-landing" method="POST" action="{{ route('landing-page.admin.publish') }}">@csrf</form>
+  <form data-ajax="off" novalidate data-landing-confirm="Save landing page draft?" id="landing-editor" method="POST" action="{{ route('landing-page.admin.update') }}">@csrf @method('PUT')</form>
   <div class="lp-toolbar d-flex align-items-center justify-content-between flex-wrap">
    <div><strong>Landing Page Editor</strong><div><span class="badge badge-info">Theme: {{ ucfirst($page->theme ?: 'corporate') }}</span>
    <span class="badge {{ $hasDraft?'badge-warning':'badge-success' }}">{{ $hasDraft?'Unpublished draft':'Published / no draft' }}</span></div></div>
    <div class="lp-actions">
     @can('update landing page')<button type="submit" form="landing-editor" class="btn btn-primary">Save Draft</button>@endcan
     <a href="{{ route('landing-page.admin.preview') }}" target="_blank" rel="noopener" class="btn btn-outline-info">Preview Draft ↗</a>
-    @can('update landing page')<button type="submit" form="publish-landing" class="btn btn-success" onclick="return confirm('Publish the saved draft? Unsaved changes are not included.')">Publish Saved Draft</button>@endcan
+    @can('update landing page')<button type="submit" form="publish-landing" class="btn btn-success">Publish Saved Draft</button>@endcan
    </div>
   </div>
   <nav class="lp-nav" aria-label="Landing editor sections" role="tablist">
@@ -83,7 +83,7 @@
        @if($page->contentValue($slot))<img src="{{ $page->contentValue($slot) }}" alt="Current {{ $group }} image" loading="lazy">@endif
        <input form="landing-editor" class="form-control mb-2" id="lp-{{ $slot }}" name="content[{{ $slot }}]" maxlength="2048" value="{{ old('content.'.$slot,$page->contentValue($slot)) }}" placeholder="Image URL or /storage/landing-page/...">
        <button type="button" class="btn btn-sm btn-outline-secondary mb-3 reset-image" data-target="lp-{{ $slot }}">Use default image</button>
-       <form method="POST" action="{{ route('landing-page.admin.upload-image') }}" enctype="multipart/form-data" class="mt-2">@csrf
+       <form data-ajax="off" novalidate data-landing-confirm="Upload selected image?" method="POST" action="{{ route('landing-page.admin.upload-image') }}" enctype="multipart/form-data" class="mt-2">@csrf
         <input type="hidden" name="slot" value="{{ $slot }}"><input type="file" name="image" accept="image/jpeg,image/png,image/webp" required class="form-control-file mb-2">
         <button class="btn btn-sm btn-outline-primary" type="submit">Upload {{ $group }} image</button>
        </form>
@@ -122,7 +122,7 @@
        <label for="project-image-{{ $project->id }}">Cover image URL</label>
        <input form="landing-editor" id="project-image-{{ $project->id }}" class="form-control mb-2" maxlength="2048" name="project_overrides[{{ $project->id }}][image]" value="{{ old('project_overrides.'.$project->id.'.image',$page->projectOverride($project->id,'image')) }}">
        <button type="button" class="btn btn-sm btn-outline-secondary mb-2 reset-image" data-target="project-image-{{ $project->id }}">Use default artwork</button>
-       <form method="POST" action="{{ route('landing-page.admin.upload-image') }}" enctype="multipart/form-data" class="mt-2">@csrf
+       <form data-ajax="off" novalidate data-landing-confirm="Upload selected image?" method="POST" action="{{ route('landing-page.admin.upload-image') }}" enctype="multipart/form-data" class="mt-2">@csrf
        <input type="hidden" name="slot" value="project_image"><input type="hidden" name="project_id" value="{{ $project->id }}">
        <input type="file" name="image" accept="image/jpeg,image/png,image/webp" required class="form-control-file mb-2">
        <button class="btn btn-sm btn-outline-primary" type="submit">Upload project cover</button></form>
@@ -134,7 +134,7 @@
   </div>
   <div id="lp-tab-contact" class="lp-tab" role="tabpanel" aria-labelledby="lp-button-contact" hidden>
    <div class="lp-panel"><div class="lp-heading">Direct contact details</div><p class="text-muted">No visitor inquiry form or public database write. Contact links open WhatsApp, phone or email.</p>
-    <form id="landing-contact-form" method="POST" action="{{ route('landing-page.admin.contact') }}">@csrf
+    <form data-ajax="off" novalidate data-landing-confirm="Save contact details?" id="landing-contact-form" method="POST" action="{{ route('landing-page.admin.contact') }}">@csrf
      <div class="row">
       <div class="col-md-4 form-group"><label for="contact-phone">Phone number</label><input class="form-control" id="contact-phone" type="tel" maxlength="24" name="contact_phone" value="{{ old('contact_phone',$page->contentValue('contact_phone')) }}" placeholder="+923001234567"></div>
       <div class="col-md-4 form-group"><label for="contact-wa">WhatsApp number</label><input class="form-control" id="contact-wa" type="tel" maxlength="24" name="contact_whatsapp" value="{{ old('contact_whatsapp',$page->contentValue('contact_whatsapp')) }}" placeholder="+923001234567"></div>
@@ -174,6 +174,15 @@
 @section('js')
 <script>
 $(function(){
+ $('[data-landing-confirm]').on('submit.blueLanding',function(event){
+  event.preventDefault();event.stopImmediatePropagation();
+  const form=this,$form=$(form);if($form.data('busy'))return;
+  if(!$.blueUiFeedback.validate($form))return;
+  const invalid=Array.from(form.elements).filter(field=>!field.disabled&&field.willValidate&&!field.validity.valid);
+  if(invalid.length){$.blueValidationFeedback.showFields(invalid.map(field=>({field:field,message:field.validationMessage})));$.blueUiFeedback.notify('error','Please correct the highlighted fields.','Validation failed');return;}
+  $form.data('busy',true);
+  $.blueUiFeedback.confirm({title:$form.attr('data-landing-confirm'),confirmText:'Yes, Confirm'}).then(function(ok){if(ok)HTMLFormElement.prototype.submit.call(form);else $form.removeData('busy');},function(){$form.removeData('busy');});
+ });
  const $tabs=$('.lp-nav [data-tab]');
  function activate(id){
   $tabs.each(function(){
