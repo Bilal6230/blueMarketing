@@ -10,10 +10,14 @@
   </div>
   <div class="bm-task-shell bm-task-initializing" aria-busy="true">
     <div class="bm-task-table-scroll bm-account-table-wrap" data-task-table-wrap>
-      <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
+
       <table class="bm-task-table"><thead><tr>
         <th data-task-col="id">#</th><th data-task-col="task"><span class="bm-task-th-inline">Task / Description</span></th><th data-task-col="employee" data-filter="choices"><span class="bm-task-th-inline">Employee</span></th><th data-task-col="priority"><span class="bm-task-th-inline">Priority</span></th><th data-task-col="status"><span class="bm-task-th-inline">Status</span></th><th data-task-col="start" data-filter="date"><span class="bm-task-th-inline">Start</span></th><th data-task-col="due" data-filter="date"><span class="bm-task-th-inline">Due</span></th><th data-task-col="created" data-filter="choices"><span class="bm-task-th-inline">Created By</span></th><th data-task-col="actions">Actions</th>
-      </tr></thead><tbody data-task-rows>
+      </tr></thead>
+      <tbody data-task-initial-skeleton>
+        @include('admin.partials.table-skeleton-rows', ['columnWidths'=>[45,90,70,48,45,68,68,75,40], 'rowCount'=>10])
+      </tbody>
+      <tbody data-task-rows>
       @forelse($tasks as $task)
       <tr data-edit-url="{{ route('employee-tasks.update',$task) }}"
           data-status-url="{{ route('employee-tasks.status',$task) }}"
@@ -103,8 +107,8 @@
   </form>
 </div></div></div>
 @endsection
-@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=6">@endpush
+@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=7">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=3"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=4"></script>
 @endpush
