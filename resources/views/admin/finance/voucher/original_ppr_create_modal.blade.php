@@ -3,7 +3,7 @@
  <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document"><div class="modal-content">
   <div class="modal-header"><h5 id="prOriginalTitle" class="modal-title">New Plot Receive Payment (PPR)</h5>
    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="prOriginalForm" method="POST" action="{{ route('booking.customer.deposit') }}">
+  <form id="prOriginalForm" novalidate method="POST" action="{{ route('booking.customer.deposit') }}">
    @csrf
    <input type="hidden" name="passed_source_method" id="prPassedMethod" value="">
    <input type="hidden" name="passed_source_id" id="prPassedId" value="">
