@@ -300,15 +300,14 @@
             // A modal's initial paint uses the CR form skeleton; never leave
             // the mask on top of usable inputs after Bootstrap has opened it.
             $(document).on('show.bs.modal.fvcExtraLoad',
-                '.fvc-modal-purple:not(#bmExtraConfirmModal)',function(){
+                '.fvc-modal-purple',function(){
                     if($.financeVoucherFeedback)
                         $.financeVoucherFeedback.skeleton($(this).find('.modal-body').first(),true);
                 }).on('shown.bs.modal.fvcExtraLoad',
-                '.fvc-modal-purple:not(#bmExtraConfirmModal)',function(){
+                '.fvc-modal-purple',function(){
                     if($.financeVoucherFeedback)
                         $.financeVoucherFeedback.skeleton($(this).find('.modal-body').first(),false);
                 });
-            var extraSaveCompleted=false;
             function refreshExtraDirectory(){
                 var $table=$extra.find('#example1');
                 if($.financeVoucherFeedback && $table.length &&
@@ -345,14 +344,34 @@
                             $.financeVoucherFeedback.enhanceSelects($old);
                     }
                 }).fail(function(){
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error',
-                      'Saved, but the register could not refresh. Please refresh the listing.');
+                    if($.blueUiFeedback)$.blueUiFeedback.notify('warning',
+                      'Saved, but the register could not refresh. Refresh the listing to see the latest records.');
                 }).always(function(){
                     if($.financeVoucherFeedback)$.financeVoucherFeedback.tableSkeleton($table,false);
                 });
             }
-            // Shared, project-safe AJAX form submission. Existing endpoints
-            // still own validation, authorization, posting and idempotency.
+            // Shared validation and confirmation guard every Extra Charge write.
+            function confirmExtraSubmit($entry,options,onSaved){
+                if($entry.data('fvc-busy')||$entry.data('fvc-confirming'))return;
+                if(!$.blueUiFeedback){
+                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error','Shared confirmation is unavailable. Refresh before saving.');
+                    return;
+                }
+                if(!$.blueUiFeedback.available()){
+                    $.blueUiFeedback.notify('error','Confirmation is unavailable. Refresh before saving.');
+                    return;
+                }
+                if(!$.blueUiFeedback.validate($entry))return;
+                var $buttons=$entry.find('[type="submit"],.bm-extra-save').prop('disabled',true);
+                $entry.data('fvc-confirming',true);
+                $.blueUiFeedback.confirm(options).then(function(confirmed){
+                    $entry.data('fvc-confirming',false);$buttons.prop('disabled',false);
+                    if(confirmed)submitExtraAjax($entry,onSaved);
+                }).catch(function(){
+                    $entry.data('fvc-confirming',false);$buttons.prop('disabled',false);
+                });
+            }
+            // Existing endpoints still own authorization, posting and idempotency.
             function submitExtraAjax($entry,onSaved){
                 if($entry.data('fvc-busy'))return;
                 var $feedback=$entry.find('.fvc-modal-feedback').first();
@@ -363,8 +382,7 @@
                 $feedback.addClass('d-none').text('');
                 $entry.data('fvc-busy',true);
                 var $buttons=$entry.find('[type="submit"],.bm-extra-save').prop('disabled',true);
-                var $loadingBody=$entry.is('#voucherForm')?
-                    $('#bmExtraConfirmModal .modal-body'):$entry.closest('.modal-body');
+                var $loadingBody=$entry.closest('.modal-body');
                 if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($loadingBody,true);
                 $.ajax({
                     url:$entry.attr('action'),type:($entry.attr('method')||'POST').toUpperCase(),
@@ -372,32 +390,30 @@
                     headers:{Accept:'application/json'}
                 }).done(function(response){
                     if(response&&response.status==='success'){
-                        if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('success',response.message||'Saved.');
+                        $.blueUiFeedback.notify('success',response.message||'Saved.');
                         onSaved(response);
                     }
-                    else $feedback.removeClass('d-none').text('The server did not confirm the save.');
+                    else{
+                        var failureMessage='The server did not confirm the save.';
+                        $feedback.removeClass('d-none').text(failureMessage);
+                        $.blueUiFeedback.notify('error',failureMessage);
+                    }
                 }).fail(function(xhr){
-                    var data=xhr.responseJSON||{};
                     var message=$.financeVoucherFeedback?
                         $.financeVoucherFeedback.error(xhr,'Unable to save. Check the entered data.'):
                         'Unable to save. Check the entered data.';
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error',message);
                     $feedback.text(message).removeClass('d-none');
-                    if($entry.is('#voucherForm')){
-                        $('#bmExtraConfirmModal').modal('hide');
-                        $('#bmExtraEntryModal').modal('show');
-                    }
+                    $.blueUiFeedback.failure($entry,xhr,message);
                 }).always(function(){
                     $entry.data('fvc-busy',false);$buttons.prop('disabled',false);
                     if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($loadingBody,false);
-                    $('#bmExtraConfirmSave').prop('disabled',false);
                 });
             }
             $(document).on('finance:extra-changed.fvc',function(){refreshExtraDirectory();});
             var $chargeTypeForm=$('#modal-charge-type form').first();
             $chargeTypeForm.on('submit.fvcAjax',function(event){
                 event.preventDefault();
-                submitExtraAjax($(this),function(){
+                confirmExtraSubmit($(this),{title:'Save Charge Type?',text:'Save this extra charge type for the selected project?',confirmText:'Yes, Save'},function(){
                     $('#modal-charge-type').modal('hide');
                     $chargeTypeForm[0].reset();
                     refreshExtraDirectory();
@@ -406,9 +422,7 @@
             var $form=$extra.find('#voucherForm');
             $form.on('submit.fvcAjax',function(event){
                 event.preventDefault();
-                submitExtraAjax($form,function(){
-                    extraSaveCompleted=true;
-                    $('#bmExtraConfirmModal').modal('hide');
+                confirmExtraSubmit($form,{title:'Save Extra Charge?',text:'Save this charge using the entered project, customer and posting accounts?',confirmText:'Yes, Save'},function(){
                     $('#bmExtraEntryModal').modal('hide');
                     refreshExtraDirectory();
                 });
@@ -425,34 +439,9 @@
                 $form.detach().appendTo($modal.find('.modal-body'));
                 $modal.addClass('fvc-modern-modal fvc-modal-purple');
                 $('body').append($modal);
-                // Original Save referenced #confirmModal, which is not present on this page.
-                // Preserve the original Laravel posting form and add an explicit confirmation
-                // without allowing two Bootstrap modals to trap focus simultaneously.
-                var $confirm=$('<div>',{'class':'modal fade',id:'bmExtraConfirmModal',tabindex:'-1',role:'dialog','aria-hidden':'true'})
-                    .append($('<div>',{'class':'modal-dialog modal-dialog-centered',role:'document'})
-                    .append($('<div>',{'class':'modal-content'})
-                    .append($('<div>',{'class':'modal-header'})
-                        .append($('<h5>',{'class':'modal-title'}).text('Confirm Extra Charge')))
-                    .append($('<div>',{'class':'modal-body'}).text('Save this extra charge using the entered project, customer and posting accounts?'))
-                    .append($('<div>',{'class':'modal-footer'})
-                        .append($('<button>',{type:'button','class':'btn btn-outline-secondary btn-sm','data-dismiss':'modal'}).text('Cancel'))
-                        .append($('<button>',{type:'button','class':'btn btn-primary btn-sm',id:'bmExtraConfirmSave'}).text('Confirm Save')))));
-                $confirm.addClass('fvc-modern-modal fvc-modal-purple');
-                $('body').append($confirm);
                 $form.on('click.bmExtraSave','.bm-extra-save',function(event){
                     event.preventDefault();
-                    $modal.one('hidden.bs.modal',function(){$confirm.modal('show');});
-                    $modal.modal('hide');
-                });
-                $confirm.on('click','#bmExtraConfirmSave',function(){
-                    if($(this).prop('disabled'))return;
-                    $(this).prop('disabled',true);
                     $form.trigger('submit');
-                });
-                $confirm.on('hidden.bs.modal',function(){
-                    $('#bmExtraConfirmSave').prop('disabled',false);
-                    if(extraSaveCompleted){extraSaveCompleted=false;return;}
-                    if (!$('body').hasClass('modal-open')) $modal.modal('show');
                 });
                 if($extra.attr('data-extra-errors')==='1'){
                     $modal.modal('show');
@@ -522,19 +511,7 @@
                 event.preventDefault();
                 var $paymentForm=$(this);
                 if(window.syncOriginalPostingForm)window.syncOriginalPostingForm(this);
-                var $invalid=$paymentForm.find(':input[required]').filter(function(){
-                    if(this.disabled)return false;
-                    var value=$.trim(String($(this).val()||''));
-                    return !value||(this.validity&&!this.validity.valid);
-                }).first();
-                if($invalid.length){
-                    var msg='Complete all required collection fields before saving.';
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error',msg);
-                    var select=$invalid[0];
-                    if(select.tomselect)select.tomselect.focus();else $invalid.trigger('focus');
-                    return;
-                }
-                submitExtraAjax($paymentForm,function(){
+                confirmExtraSubmit($paymentForm,{title:'Record Extra Charge Payment?',text:'Record this collection using the entered amount, payment method and project accounts?',confirmText:'Yes, Record Payment'},function(){
                     $paymentModal.modal('hide');
                     refreshExtraDirectory();
                 });
