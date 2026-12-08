@@ -68,5 +68,6 @@ $(function(){
  $form.on('submit',function(e){e.preventDefault();e.stopImmediatePropagation();save($form,$form.find('[type=submit]'),true);});
  $root.on('click','[data-task-toggle],[data-task-archive]',function(e){e.preventDefault();save($(),$(this),false,$(this).data('taskPayload'));});
  $form.on('change','[name=repeat_enabled]',function(){var enabled=this.checked&&!this.disabled;$form.find('[data-task-repeat-fields]').prop('hidden',!enabled).find(':input').prop('disabled',!enabled);$form.find('[data-required-repeat]').prop('required',enabled);});
+ $shell.removeClass('bm-task-initializing').attr('aria-busy','false');
 });
 })(jQuery);
