@@ -20,7 +20,7 @@
         </div><!-- /.content-header -->
 
         <!-- Main content -->
-        <form method="POST" novalidate action="{{ route('bookings.transfer') }}">
+        <form id="booking-transfer-form" method="POST" novalidate action="{{ route('bookings.transfer') }}">
             <section class="content">
                 <div class="container-fluid">
                     <div class="row">
@@ -108,7 +108,7 @@
                                                 {{-- <label for="customer">Customer</label> --}}
                                                 <input type="hidden" name="old_customer_id"
                                                     value="{{ $booking->customer_id }}">
-                                                <select class="form-control select2" name="customer_id" id="customer_id">
+                                                <select class="form-control select2" name="customer_id" id="customer_id" required>
                                                     <option value="">Select Customer</option>
                                                     @foreach ($customers as $v)
                                                         <option value="{{ $v->id }}" {{ $booking->customer_id == $v->id ? 'selected' : '' }}>
@@ -347,7 +347,7 @@
 
 @section('js')
 <script>
-$(function(){ $('form[action="{{ route('bookings.transfer') }}"]').on('submit.blueTransfer',function(event){event.preventDefault();var $form=$(this);if($form.data('confirming')||!$.blueUiFeedback.validate($form))return;$form.data('confirming',true);$.blueUiFeedback.confirm({title:'Confirm file transfer?',confirmText:'Yes, Transfer'}).then(function(ok){if(ok)$form[0].submit();}).finally(function(){$form.removeData('confirming');});}); });
+$(function(){ $('#booking-transfer-form').on('submit.blueTransfer',function(event){event.preventDefault();var $form=$(this);if($form.data('confirming')||!$.blueUiFeedback.validate($form))return;$form.data('confirming',true);$.blueUiFeedback.confirm({title:'Confirm file transfer?',confirmText:'Yes, Transfer'}).then(function(ok){if(ok)HTMLFormElement.prototype.submit.call($form[0]);}).finally(function(){$form.removeData('confirming');});}); });
 </script>
     <script>
         $(document).ready(function () {
