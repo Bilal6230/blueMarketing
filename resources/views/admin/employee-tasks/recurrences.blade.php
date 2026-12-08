@@ -12,10 +12,14 @@
   </div>
   <div class="bm-task-shell bm-task-initializing" aria-busy="true">
     <div class="bm-task-table-scroll bm-account-table-wrap" data-task-table-wrap>
-      <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
+
       <table class="bm-task-table"><thead><tr>
         <th data-task-col="id">#</th><th data-task-col="task" data-filter="choices"><span class="bm-task-th-inline">Task Name</span></th><th data-task-col="employee" data-filter="choices"><span class="bm-task-th-inline">Assigned Employee</span></th><th data-task-col="frequency" data-filter="choices"><span class="bm-task-th-inline">Frequency</span></th><th data-task-col="next" data-filter="date"><span class="bm-task-th-inline">Next Assignment</span></th><th data-task-col="end" data-filter="date"><span class="bm-task-th-inline">End Date</span></th><th data-task-col="deadline"><span class="bm-task-th-inline">Deadline</span></th><th data-task-col="status"><span class="bm-task-th-inline">Status</span></th><th data-task-col="actions">Actions</th>
-      </tr></thead><tbody data-task-rows>
+      </tr></thead>
+      <tbody data-task-initial-skeleton>
+        @include('admin.partials.table-skeleton-rows', ['columnWidths'=>[45,85,70,65,78,65,52,45,40], 'rowCount'=>10])
+      </tbody>
+      <tbody data-task-rows>
         @forelse($rules as $rule)
         <tr data-edit-url="{{ route('employee-task-recurrences.update',$rule) }}">
           <td data-task-col="id">{{ $rule->id }}</td>
@@ -93,8 +97,8 @@
 .bm-repeat-page .bm-account-col{float:right;border:0;background:transparent;color:#405a78}
 .bm-repeat-page .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
 .bm-repeat-page .dv-page-btn.active{background:#2563eb;color:white}
-</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=6">@endpush
+</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=7">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=3"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=4"></script>
 @endpush
