@@ -21,7 +21,7 @@
 <div class="card-body bm-account-table-wrap">
 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
 <thead><tr>
-<th>Request ID</th><th>Lead</th><th>Current Assigned Users</th><th>Requested User</th><th>Submitted At</th><th>Status</th><th>Actions</th>
+<th>Request ID</th><th data-filter="choices">Lead</th><th data-filter="choices">Current Assigned Users</th><th data-filter="choices">Requested User</th><th>Submitted At</th><th>Status</th><th>Actions</th>
 </tr></thead>
 <tbody>
 @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,80,90,80,75,55,45]])
