@@ -19,7 +19,7 @@
                 <button class="btn btn-outline-primary">View</button>
             </form>
             @if ($canSnapshot && $hasProfiles)
-                <form method="POST" action="{{ route('employee-attendance.prepare') }}" class="mb-2">@csrf
+                <form method="POST" action="{{ route('employee-attendance.prepare') }}" novalidate data-shared-confirm="Prepare attendance month?" class="mb-2">@csrf
                     <input type="hidden" name="month" value="{{ $month }}">
                     <button class="btn btn-primary btn-sm">Prepare month</button>
                 </form>
@@ -27,11 +27,10 @@
                 @can('read employee')<a class="btn btn-outline-primary mb-2" href="{{ route('staff.index') }}">Set up staff first</a>@endcan
             @endif
             @if ($canSnapshot && $canReview && $hasProfiles)
-                <form method="POST" action="{{ route('employee-attendance.refresh-unreviewed') }}" class="mb-2">
+                <form method="POST" action="{{ route('employee-attendance.refresh-unreviewed') }}" novalidate data-shared-confirm="Refresh only unreviewed attendance from punches?" class="mb-2">
                     @csrf
                     <input type="hidden" name="month" value="{{ $month }}">
-                    <button class="btn btn-outline-success btn-sm" type="submit"
-                        onclick="return confirm('Refresh only unreviewed attendance days from imported punches? Reviewed days will remain unchanged.')">
+                    <button class="btn btn-outline-success btn-sm" type="submit">
                         Refresh Unreviewed from Punches
                     </button>
                 </form>
@@ -44,7 +43,7 @@
         </div>
         @if ($unreviewed > 0)<div class="small text-warning mb-2"><i class="fas fa-exclamation-triangle"></i> {{ $unreviewed }} day(s) need review before payroll.</div>@endif
         <div class="card"><div class="card-header"><strong>Attendance snapshots</strong></div><div class="card-body table-responsive attendance-snapshot-list">
-            <table class="table table-bordered table-striped"><thead><tr><th>Date</th><th>Employee</th><th>Department / Designation</th><th>Punch in</th><th>Punch out</th><th>Source events</th><th>Status</th><th>Review</th></tr></thead><tbody>
+            <table class="table bm-table table-bordered table-striped"><thead><tr><th>Date</th><th>Employee</th><th>Department / Designation</th><th>Punch in</th><th>Punch out</th><th>Source events</th><th>Status</th><th>Review</th></tr></thead><tbody>
             @forelse ($records as $record)
                 <tr>
                     <td>{{ $record->work_date->format('Y-m-d') }}</td>
@@ -57,7 +56,7 @@
                     </td>
                     <td>
                         @if ($canReview)
-                            <form method="POST" action="{{ route('employee-attendance.review', $record->id) }}" class="d-flex" style="min-width:280px">@csrf @method('PATCH')
+                            <form method="POST" action="{{ route('employee-attendance.review', $record->id) }}" novalidate data-shared-confirm="Save attendance review?" class="d-flex" style="min-width:280px">@csrf @method('PATCH')
                                 <select class="form-control form-control-sm mr-1" name="status" required>
                                     <option value="">Select status</option>
                                     @foreach (['present', 'absent', 'leave', 'half_day', 'short_leave', 'holiday', 'weekly_off'] as $status)
