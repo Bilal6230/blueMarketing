@@ -39,13 +39,7 @@
 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
 <thead><tr><th>Revision</th><th>Threshold</th><th>Changed by (ID)</th><th>Changed Date</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead>
 <tbody id="policy-history">
-@for($i=0;$i<6;$i++)
-<tr class="bm-cell-skeleton-row" aria-hidden="true">
-@for($j=0;$j<7;$j++)
-<td><span class="bm-cell-skeleton"></span></td>
-@endfor
-</tr>
-@endfor
+@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,60,65,75,55,90,45]])
 @foreach(array_reverse($state['history']) as $row)
 <tr><td>{{ $row['revision'] }}</td><td>{{ $row['threshold'] }}%</td><td>{{ $row['actor_id'] }}</td><td>{{ $row['changed_at'] }}</td><td>{{ ($row['action']??'set')==='deactivate'?'Deactivation':(($state['current']['revision']??null)===$row['revision']?'Current':'Historical') }}</td><td>{{ $row['reason'] }}</td>
 <td class="blue-actions-cell">
@@ -88,5 +82,5 @@
 @endsection
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=policy1"></script>
-<script src="{{ asset('js/dealer-commission-policy.js') }}?v=4"></script>
+<script src="{{ asset('js/dealer-commission-policy.js') }}?v=5"></script>
 @endsection
