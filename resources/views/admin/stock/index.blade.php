@@ -983,7 +983,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                       </div>
                     </div>
                     @if(!empty($stockAbilities['items']['create']))
-                    <form id="itemImportForm" class="row g-2 align-items-end mt-2">
+                    <form id="itemImportForm" novalidate class="row g-2 align-items-end mt-2">
                       <div class="col-md-8">
                         <label class="form-label pv-small" for="itemImportFile">Import Excel or CSV</label>
                         <input class="form-control form-control-sm" id="itemImportFile" name="file" type="file" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required>
@@ -1455,9 +1455,10 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       event.preventDefault();
       const form = event.currentTarget;
       const file = $('#itemImportFile')[0]?.files?.[0];
-      if (!file) return;
+      if (!file) {$.blueValidationFeedback.showFields([{field:$('#itemImportFile'),message:"Select a CSV file."}]);$.blueUiFeedback.notify("error","Please select a CSV file.","Validation failed");return;}
       const button = $(form).find('button[type="submit"]')[0];
       const preview = $('#itemImportPreview')[0];
+      if(button.disabled)return;
       button.disabled = true;
       button.textContent = "Uploading and validating...";
       preview.hidden = false;
@@ -1480,6 +1481,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       } catch (error) {
         const message = error?.data?.message || error?.data?.errors?.file?.[0] || "Could not stage this CSV import.";
         $(preview).html(`<div class="alert alert-danger mb-0">${importHtml(message)}</div>`);
+        $.blueUiFeedback.failure($(form),{status:error.status,responseJSON:error.data||{}},message);
       } finally {
         button.disabled = false;
         $(button).html('<i class="bi bi-upload me-1"></i>Preview Import');
@@ -1506,9 +1508,11 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         <div class="table-responsive" style="max-height:280px"><table class="table table-sm table-bordered align-middle mb-0"><thead><tr><th>Row</th><th>Item ID</th><th>Name</th><th>Action</th><th>Validation</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`);
       $('#applyItemImport').on("click", async (event) => {
         const button = event.currentTarget;
-        const confirmation = await Swal.fire({ icon: "warning", title: "Apply item import?", text: "Only item names, units and default rates will change. Stock balances and transaction history will remain unchanged.", showCancelButton: true, confirmButtonText: "Apply import" });
-        if (!confirmation.isConfirmed) return;
+        if(button.disabled)return;
         button.disabled = true;
+        let confirmed=false;
+        try{confirmed=await $.blueUiFeedback.confirm({title:"Apply item import?",text:"Only item names, units and default rates will change. Stock balances and transaction history will remain unchanged.",confirmText:"Apply import"});}catch(error){}
+        if(!confirmed){button.disabled=false;return;}
         button.textContent = "Applying...";
         try {
           const applied = await apiPost(applyUrl, { confirmed: true });
@@ -1655,17 +1659,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       return state.parties.find((x) => x.id === Number(id));
     }
 
-    function viewToast(icon, title, text) {
-      return Swal.fire({
-        icon,
-        title,
-        text,
-        timer: 1400,
-        showConfirmButton: false,
-        toast: true,
-        position: "top-end",
-      });
-    }
+    function viewToast(icon, title, text) {return $.blueUiFeedback.notify(icon,text,title);}
 
     /* ===========================
   VIEW SWITCH
@@ -1900,7 +1894,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       });
       if(!$(entryLinesWrap).find('.pv-line').length){$(entryLinesWrap).append(makeLineRow('entry',1));errors['lines.0.item_id']=['Select an item.'];errors['lines.0.qty']=['Enter a quantity greater than zero.'];stockEnhanceDropdowns($form);}
       if(!Object.keys(errors).length && !@json(\App\Services\Finance\FinanceWorkflowAccess::selected()) && !$form.find('.pv-line').toArray().some(row=>pvParseIntAmount($(row).find('.line-rate').val())>0))errors['lines.0.rate']=['Enter a rate that produces a positive accounting total.'];
-      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
+      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);$.blueUiFeedback.notify("error","Please correct the highlighted fields.","Validation failed");return;}
       if(!$.blueUiFeedback.validate($form))return;
       const lines=collectLines(entryLinesWrap);
       $save.prop('disabled',true);
@@ -1999,7 +1993,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         if(pvParseIntAmount($(this).find('.line-qty').val())<=0)errors['lines.'+i+'.qty']=['Enter a quantity greater than zero.'];
       });
       if(!$(billLinesWrap).find('.pv-line').length){$(billLinesWrap).append(makeLineRow('bill',1));errors['lines.0.item_id']=['Select an item.'];errors['lines.0.qty']=['Enter a quantity greater than zero.'];stockEnhanceDropdowns($form);}
-      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
+      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);$.blueUiFeedback.notify("error","Please correct the highlighted fields.","Validation failed");return;}
       if(!$.blueUiFeedback.validate($form))return;
       const lines=collectLines(billLinesWrap);
       $save.prop('disabled',true);
@@ -2157,7 +2151,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       const errors={};
       if(!head)errors.head=['Select a Head Account.'];
       if(!subhead)errors.subhead=['Select a Sub Head Account.'];
-      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
+      if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);$.blueUiFeedback.notify("error","Please correct the highlighted fields.","Validation failed");return;}
       $form.data('busy',true);$save.prop('disabled',true);
       try{
         if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this party?',confirmText:'Save'}))return;
@@ -2386,7 +2380,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
             const actualDate=value.slice(0,10);
             if(condition.from && actualDate<condition.from)visible=false;
             if(condition.to && actualDate>condition.to)visible=false;
-          }else if(condition.values && condition.values.length && $.inArray(value,condition.values)<0){
+          }else if(Array.isArray(condition.values) && $.inArray(value,condition.values)<0){
             visible=false;
           }
         });
@@ -3351,7 +3345,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                   rate:$line.find('.stock-doc-rate').val()
               });
           });
-          if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
+          if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);$.blueUiFeedback.notify("error","Please correct the highlighted fields.","Validation failed");return;}
           if(!lines.length){$.blueUiFeedback.notify('error','Add at least one item.');return;}
           if(!$.blueUiFeedback.validate($form))return;
           $button.prop('disabled',true);
