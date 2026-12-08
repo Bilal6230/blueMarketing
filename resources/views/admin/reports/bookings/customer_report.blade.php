@@ -31,7 +31,7 @@
 
                             <div class="card-body">
 
-                                <form method="POST" action="{{ route('booking.customer.report.display') }}">
+                                <form method="POST" action="{{ route('booking.customer.report.display') }}" data-ajax="off" novalidate data-report-form>
                                     @csrf
                                     {{-- <input type="text" name='booking_id' value="{{ $data->id }}" hidden required>
                                     <input type="text" name='total_price' value="{{ $data->total_price }}" hidden> --}}
@@ -106,7 +106,7 @@
                                         <div class="col-md-3">
                                             <div class="form-group">
                                                 <label for="action">Report Type</label>
-                                                <select class="form-control select2" name="action" id="action">
+                                                <select class="form-control select2" name="action" id="action" required>
                                                     <option value=""> Select Report </option>
                                                     <option value="booking_file"> Booking File </option>
                                                     {{-- <option value="customer_report"> Customer Report </option>
@@ -141,6 +141,16 @@
 @endsection
 
 @section('js')
+<script>
+$(function(){
+ $(document).on('submit.blueReportForm','[data-report-form]',function(e){
+  var $form=$(this);
+  if(!$.blueUiFeedback.validate($form)){e.preventDefault();e.stopImmediatePropagation();return;}
+  var from=$form.find('[name=from]').val(),to=$form.find('[name=to]').val();
+  if(from&&to&&from>to){e.preventDefault();e.stopImmediatePropagation();$.blueValidationFeedback.showFields([{field:$form.find('[name=to]'),message:'End date cannot be before start date.'}]);$.blueUiFeedback.notify('error','Check the date range.','Validation failed');}
+ });
+});
+</script>
 
 <script>
     // Define a JavaScript variable to hold installment options
