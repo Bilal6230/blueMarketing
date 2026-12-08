@@ -86,14 +86,14 @@
                                     <thead>
                                         <tr>
                                             <th>#</th>
-                                            <th>Unit Type</th>
-                                            <th>Unit Name</th>
-                                            <th>Size</th>
-                                            <th>Road</th>
-                                            <th>Sold</th>
-                                            <th>Status</th>
+                                            <th data-filter="choices">Unit Type</th>
+                                            <th data-filter="choices">Unit Name</th>
+                                            <th data-filter="choices">Size</th>
+                                            <th data-filter="choices">Road</th>
+                                            <th data-filter="choices">Sold</th>
+                                            <th data-filter="choices">Status</th>
                                             <th>Reason</th>
-                                            <th>Hold Source</th>
+                                            <th data-filter="choices">Hold Source</th>
                                             @canany(['update plot', 'delete plot'])
                                                 <th>Action</th>
                                             @endcanany
