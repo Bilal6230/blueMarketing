@@ -93,7 +93,6 @@
 
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=lead1"></script>
-<script src="{{ asset('js/blue-validation-feedback.js') }}?v=1"></script>
     <script>
         $(document).ready(function() {
             const createForm = $('#lead-create-form');
