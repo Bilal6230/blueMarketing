@@ -38,9 +38,7 @@
           <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
           <td data-task-col="actions">
             @if(auth()->user()->can('update employee task') || auth()->user()->hasAnyRole(['superadmin','super-admin']))
-            <div class="dropdown bm-task-row-menu">
-              <button type="button" class="bm-task-action" title="Schedule actions" data-toggle="dropdown" aria-expanded="false"><i class="fas fa-plus"></i></button>
-              <div class="dropdown-menu dropdown-menu-right bm-task-row-dropdown">
+            <div class="bm-task-action-source">
                 <button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit schedule</button>
                 <form method="POST" action="{{ route('employee-task-recurrences.toggle',$rule) }}">@csrf @method('PATCH')
                   <input type="hidden" name="is_active" value="{{ $rule->is_active?0:1 }}">
@@ -49,8 +47,7 @@
                   </button>
                 </form>
               </div>
-            </div>
-            @endif
+@endif
           </td>
         </tr>
         @empty<tr><td colspan="9" class="text-center text-muted p-4">No repeat schedules found.</td></tr>@endforelse
@@ -96,8 +93,8 @@
 .bm-repeat-page .bm-account-col{float:right;border:0;background:transparent;color:#405a78}
 .bm-repeat-page .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
 .bm-repeat-page .dv-page-btn.active{background:#2563eb;color:white}
-</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=4">@endpush
+</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=5">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=1"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=2"></script>
 @endpush
