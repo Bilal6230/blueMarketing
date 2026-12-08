@@ -95,13 +95,14 @@
 @endsection
 
 @section('js')
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         $(function() {
-            $('#financeApprovalTable').DataTable({
+            var approvalTable=$('#financeApprovalTable').DataTable({
                 responsive: true,
-                autoWidth: false
+                autoWidth: false,
+                language:{emptyTable:'No finance change approvals found'}
             });
+            $.blueActionMenu.enhance($('#financeApprovalTable tbody td:last-child'));
 
             const csrfToken = '{{ csrf_token() }}';
 
@@ -131,54 +132,40 @@
                 return String(value);
             }
 
-            function showActionPrompt(title, text, confirmClass, confirmText, url) {
-                Swal.fire({
-                    title: title,
-                    text: text,
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonText: confirmText,
-                    cancelButtonText: 'Cancel',
-                    customClass: {
-                        confirmButton: confirmClass,
-                        cancelButton: 'btn btn-secondary'
-                    },
-                    buttonsStyling: false
-                }).then((result) => {
-                    if (!result.isConfirmed) {
-                        return;
-                    }
-
-                    $.ajax({
-                        url: url,
-                        type: 'POST',
-                        data: {
-                            _token: csrfToken
-                        },
-                        success: function() {
-                            window.location.reload();
-                        },
-                        error: function(xhr) {
-                            Swal.fire({
-                                icon: 'error',
-                                title: 'Error',
-                                text: xhr.responseJSON?.message || 'Something went wrong.'
-                            });
-                        }
-                    });
-                });
+            function showActionPrompt(title, text, action, confirmText, url, $button) {
+                if($button.data('busy'))return;
+                if(!$.blueUiFeedback||!$.blueUiFeedback.available()){
+                    if($.blueUiFeedback)$.blueUiFeedback.notify('error','Confirmation is unavailable. Refresh before continuing.');
+                    return;
+                }
+                var $row=$button.closest('tr');
+                if($row.hasClass('child'))$row=$row.prev();
+                $button.data('busy',true);
+                $row.find('.approve-btn,.reject-btn').prop('disabled',true);
+                $.blueUiFeedback.confirm({icon:'question',title:title,text:text,confirmText:confirmText,
+                    cancelText:'Cancel',confirmButtonColor:action==='approve'?'#168348':'#bd293b'
+                }).then(function(confirmed){
+                    if(!confirmed){$button.data('busy',false);$row.find('.approve-btn,.reject-btn').prop('disabled',false);return;}
+                    $.ajax({url:url,type:'POST',data:{_token:csrfToken},dataType:'json',headers:{Accept:'application/json'}})
+                    .done(function(response){
+                        approvalTable.row($row).remove().draw(false);
+                        $.blueUiFeedback.notify('success',response.message||'Finance change '+(action==='approve'?'approved':'rejected')+' successfully.');
+                    }).fail(function(xhr){
+                        $.blueUiFeedback.failure($(),xhr,xhr.responseJSON&&xhr.responseJSON.message||'Unable to process finance change.');
+                    }).always(function(){$button.data('busy',false);});
+                }).catch(function(){$button.data('busy',false);$row.find('.approve-btn,.reject-btn').prop('disabled',false);});
             }
 
             $(document).on('click', '.approve-btn', function(e) {
                 e.preventDefault();
-                showActionPrompt('Approve Finance Change?', 'Approve this finance change request?', 'btn btn-success me-2',
-                    'Yes, Approve', $(this).data('url'));
+                showActionPrompt('Approve Finance Change?', 'Approve this finance change request?', 'approve',
+                    'Yes, Approve', $(this).data('url'),$(this));
             });
 
             $(document).on('click', '.reject-btn', function(e) {
                 e.preventDefault();
-                showActionPrompt('Reject Finance Change?', 'Reject this finance change request?', 'btn btn-danger me-2',
-                    'Yes, Reject', $(this).data('url'));
+                showActionPrompt('Reject Finance Change?', 'Reject this finance change request?', 'reject',
+                    'Yes, Reject', $(this).data('url'),$(this));
             });
 
             $(document).on('click', '.btn-view-details', function() {
