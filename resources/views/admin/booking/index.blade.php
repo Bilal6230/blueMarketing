@@ -797,65 +797,9 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             });
             if($.blueActionMenu)$.blueActionMenu.enhance($('#bmBookingTable tbody td.blue-actions-cell'));
         }
-        // All column filters stay in the heading, never in a separate filter row.
-        const columnFilters={};
-        let $filterMenu=null;
-        const columnLabels=['#','Date','Broker','Plot','Customer','Phone','Sale Amount','Booking Status','Plot Status','Actions'];
-        const actionColumn=$('#bmBookingTable thead th').toArray().findIndex(th=>$(th).text().trim()==='Action');
-        $('#bmBookingTable thead th').removeClass('sorting sorting_asc sorting_desc').off('click.DT keypress.DT');
-        function closeColumnFilter(){
-            if($filterMenu){$filterMenu.remove();$filterMenu=null;}
-            $('#bmBookingTable .bm-booking-column-btn').attr('aria-expanded','false');
-        }
-        $('#bmBookingTable thead th').each(function(i){
-            if(i===0 || i===actionColumn)return;
-            const $th=$(this),label=$th.text().trim();
-            const $button=$('<button>',{type:'button','class':'bm-booking-column-btn',
-                'aria-label':'Filter '+label,'aria-haspopup':'dialog','aria-expanded':'false',
-                title:'Sort and filter '+label,html:'<i class="fas fa-caret-down"></i>'});
-            $th.append($button);
-            $button.on('click',function(ev){
-                ev.preventDefault();ev.stopImmediatePropagation();
-                if($filterMenu && $filterMenu.data('column')===i){closeColumnFilter();return;}
-                closeColumnFilter();
-                $filterMenu=$('<div>',{'class':'bm-booking-filter-menu',role:'dialog','aria-label':'Filter '+label}).data('column',i);
-                $filterMenu.append($('<div>',{'class':'bm-filter-title',text:label}));
-                const $sortAsc=$('<button>',{'class':'btn btn-light btn-block text-left',type:'button',text:'Sort A to Z / Small to Large'});
-                const $sortDesc=$('<button>',{'class':'btn btn-light btn-block text-left',type:'button',text:'Sort Z to A / Large to Small'});
-                $sortAsc.on('click',function(){table.order([i,'asc']).draw();closeColumnFilter();});
-                $sortDesc.on('click',function(){table.order([i,'desc']).draw();closeColumnFilter();});
-                $filterMenu.append($sortAsc,$sortDesc,$('<hr>').css('margin','7px 0'));
-                if(i===1){
-                    const $from=$('<input>',{type:'date','class':'form-control','aria-label':'Booking date from',value:bookingDateStart});
-                    const $to=$('<input>',{type:'date','class':'form-control','aria-label':'Booking date to',value:bookingDateEnd});
-                    $filterMenu.append($('<label>',{text:'From date'}),$from,$('<label>',{text:'To date'}),$to);
-                    $from.add($to).on('change',function(){
-                        bookingDateStart=$from.val();bookingDateEnd=$to.val();
-                        table.draw();$button.toggleClass('is-filtered',!!bookingDateStart||!!bookingDateEnd);
-                    });
-                }
-                const $input=$('<input>',{'class':'form-control',type:'search',placeholder:'Search '+label+'...',value:columnFilters[i]||''});
-                $input.on('input',function(){
-                    if(this.value)columnFilters[i]=this.value;else delete columnFilters[i];
-                    table.column(i).search(this.value).draw();
-                    $button.toggleClass('is-filtered',!!this.value);
-                });
-                const $clear=$('<button>',{'class':'btn btn-outline-secondary btn-sm float-right',type:'button',text:'Clear'});
-                $clear.on('click',function(){delete columnFilters[i];table.column(i).search('').draw();$button.removeClass('is-filtered');closeColumnFilter();});
-                $filterMenu.append($input,$clear);
-                $('body').append($filterMenu);
-                const offset=$button.offset();
-                const left=Math.max(8,Math.min(window.innerWidth-260,offset.left-210));
-                const top=Math.min(window.innerHeight-190,offset.top-$(window).scrollTop()+27);
-                $filterMenu.css({left:left+'px',top:Math.max(8,top)+'px'});
-                $button.attr('aria-expanded','true');
-                $input.trigger('focus');
-            });
-        });
-        $(document).on('mousedown.bmBookingFilters',function(e){
-            if(!$(e.target).closest('.bm-booking-filter-menu,.bm-booking-column-btn').length)closeColumnFilter();
-        }).on('keydown.bmBookingFilters',function(e){if(e.key==='Escape')closeColumnFilter();});
-        $('#bmBookingScroll').on('scroll',function(){closeColumnFilter();if($.blueActionMenu)$.blueActionMenu.close();});
+        // Use the shared heading renderer with explicit booking column semantics.
+        $.financeVoucherComponents.attachDataTableHeadingFilters($('#bmBookingTable'),{kinds:['none','date','choices','choices','choices','text','text','choices','choices','none']});
+        $('#bmBookingScroll').on('scroll',function(){if($.blueActionMenu)$.blueActionMenu.close();});
         function syncBookingHeight(){
             const root=document.getElementById('bmBookingDirectory');
             if(!root)return;
@@ -872,8 +816,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
         $('#bmBookingLength').on('change',function(){table.page.len(Number(this.value)).draw()});
         $('#bmBookingReset').on('click',function(){
             bookingDateStart='';bookingDateEnd='';
-            closeColumnFilter();Object.keys(columnFilters).forEach(key=>delete columnFilters[key]);
-            $('.bm-booking-column-btn').removeClass('is-filtered');
+            ($('#bmBookingTable').data('fvc-heading-filters')||[]).forEach(function(item){item.filter.$clear.trigger('click');});
             table.search('').columns().search('').page.len(25).draw();
             $('#bmBookingLength').val('25');
         });
