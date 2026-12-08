@@ -780,6 +780,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
 .labour-page :is(#addLabour,#sites) .table-scroll{flex:1 1 0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;position:relative}
 .labour-definition-table tbody.labour-initial-pending{visibility:hidden}
 .labour-page .table-scroll:has(tbody.labour-initial-pending)::after{content:"";position:absolute;top:48px;left:12px;right:12px;height:252px;pointer-events:none;background:repeating-linear-gradient(to bottom,#e8eff7 0 25px,transparent 25px 42px);border-radius:5px}
+#attnModal .panel{width:min(800px,94vw);max-height:90vh;overflow:auto}#attnModal .panel .bd{padding:16px}#attnModal label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}#attnModal .form-control{width:100%;height:34px;min-width:0}#attnModal .row{margin-bottom:8px}#attnModal .panel .ft{display:flex;justify-content:flex-end}#attnModal .help{margin-top:8px}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1204,23 +1205,23 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
     @can('create attendance')
     <div class="modal" id="attnModal" aria-hidden="true">
         <div class="panel">
-            <div class="hd"><b>Mark Attendance</b><button class=" btn ghost" id="btnCloseModal">✕</button></div>
+            <div class="hd"><b>Mark Attendance</b><button type="button" class="btn btn-sm btn-outline-secondary" id="btnCloseModal">✕</button></div>
             <form action="{{ route('labours.attendance') }}" method="post" id="addAttendanceForm" novalidate data-ajax="off">
                 @csrf
                 <div class="bd">
                     <div class="row">
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Date</label>
-                            <input id="mDate" name="date" readonly />
+                            <input class="form-control" id="mDate" name="date" readonly />
                         </div>
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Labour</label>
                             <input id="mLabourid" hidden name="labour_id" readonly />
-                            <input id="mLabour" disabled />
+                            <input class="form-control" id="mLabour" disabled />
                         </div>
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Status</label>
-                            <select id="mStatus" name="status" required>
+                            <select class="form-control" id="mStatus" name="status" required>
                                 <option value="present">Present</option>
                                 <option value="absent">Absent</option>
                             </select>
@@ -1228,9 +1229,9 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                     </div>
 
                     <div class="row">
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Site</label>
-                            <select id="mSite" name="site_id" required>
+                            <select class="form-control" id="mSite" name="site_id" required>
                                 @foreach ($sites as $site)
                                     @if ($site->is_active ?? true)
                                         <option value="{{ $site->id }}">{{ $site->site_name }}</option>
@@ -1238,38 +1239,38 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Designation</label>
-                            <input id="mRole" disabled name="role" />
+                            <input class="form-control" id="mRole" disabled name="role" />
                         </div>
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Rate (per 8h)</label>
-                            <input id="mRate" type="number" name="rate" required min="0" step="any" />
+                            <input class="form-control" id="mRate" type="number" name="rate" required min="0" step="any" />
                         </div>
                     </div>
 
                     <div class="row">
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Shift</label>
-                            <select id="mHours" name="hours" required>
+                            <select class="form-control" id="mHours" name="hours" required>
                                 <option value="8">Full Day</option>
                                 <option value="4">Half Day</option>
                             </select>
                         </div>
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Overtime (hrs)</label>
-                            <input id="mOT" type="number" min="0" max="12" value="0"
+                            <input class="form-control" id="mOT" type="number" min="0" max="12" value="0"
                                 name="ot_hours" />
                         </div>
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Amount (auto)</label>
-                            <input id="mAmount" disabled name="amount" />
+                            <input class="form-control" id="mAmount" disabled name="amount" />
                         </div>
                     </div>
 
                     <!-- ⭐ NEW RATING FIELD -->
                     <div class="row">
-                        <div class="col">
+                        <div class="col-md-4 col-12 form-group mb-2">
                             <label>Rating</label>
                             <div class="star-rating">
                                 <span data-value="1">★</span>
