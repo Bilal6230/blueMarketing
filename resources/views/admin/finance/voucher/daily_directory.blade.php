@@ -240,6 +240,10 @@
                 @endforeach
         </div>
         <x-finance.voucher-table-card class="daily-voucher-card daily-voucher-table-card">
+            <div class="dv-table-tools bm-records-toolbar">
+                <label for="dv-page-length" class="dv-page-size-label">Show <select class="form-control form-control-sm" id="dv-page-length"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select> entries</label>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="dv-reset-filters">Reset filters</button>
+            </div>
             <div class="daily-voucher-table-wrap" id="dv-table-wrap"><table class="table bm-table table-sm table-hover mb-0 daily-voucher-table">
                 <colgroup><col style="width:48px"><col style="width:100px"><col style="width:125px"><col style="width:160px"><col style="width:180px"><col><col style="width:115px"><col style="width:90px">@if(\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user()))<col style="width:140px">@endif<col class="dv-col-actions"></colgroup>
                 <thead>
@@ -271,8 +275,6 @@
             </tbody></table></div>
             <div class="card-footer dv-pagination-footer">
                 <div id="dv-record-summary" class="dv-total-records" aria-live="polite">Loading records...</div>
-                <label for="dv-page-length" class="dv-page-size-label">Rows <select class="form-control form-control-sm" id="dv-page-length"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="dv-reset-filters">Reset filters</button>
                 <nav id="dv-pages" aria-label="Voucher pagination"></nav>
             </div>
         </x-finance.voucher-table-card>
@@ -780,25 +782,6 @@
     });
     $(window).on('afterprint.dailyVoucherCommon',()=>{$('body').removeClass('dv-common-print-active');});
     $('#dv-detail-modal').on('hidden.bs.modal',()=>{$('body').removeClass('dv-common-print-active');});
-    $.blueModernDirectoryTools.mount({
-        card:'.daily-voucher-table-card',table:'.daily-voucher-table',title:'Daily Voucher Directory',
-        getRows:async()=>{
-            const base=queryParams(),all=[];let offset=0,expected=null;
-            do{
-                const result=await $.ajax({url:@json(route('finance.daily-vouchers.data')),method:'GET',data:{...base,start:offset,length:100},dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
-                expected=Number(result.recordsFiltered||0);
-                if(expected>=5000)throw new Error('This directory applies a 5,000-row filtered-query limit. Narrow the filters before exporting to avoid an incomplete file.');
-                const rows=Array.isArray(result.data)?result.data:[];
-                rows.forEach((row,index)=>all.push([
-                    String(offset+index+1),row.date||'',row.number||'',row.head||'',row.subhead||'',row.detail||'',
-                    Number(row.amount||0).toFixed(2),row.status||'Posted',...(showApprovedBy?[row.approved_by||'']:[])
-                ]));
-                offset+=rows.length;
-                if(!rows.length||offset>=expected)break;
-            }while(offset<expected);
-            return all;
-        }
-    });
     load();
 })();
 </script>
