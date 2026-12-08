@@ -20,6 +20,7 @@ final class ChequeIntakeSharedFeedbackContractTest extends TestCase
         self::assertStringContainsString('$.blueUiFeedback.failure(', $view);
         self::assertStringContainsString('$.blueValidationFeedback.showErrors(', $view);
         self::assertStringContainsString("headers:{Accept:'application/json'}", $view);
+        self::assertStringContainsString('submit:function(reason){return $.ajax(', $view);
     }
 
     public function test_shared_prompt_validates_and_marks_its_input(): void
@@ -32,6 +33,8 @@ final class ChequeIntakeSharedFeedbackContractTest extends TestCase
         self::assertStringContainsString('function prompt(options)', $feedback);
         self::assertStringContainsString('$.blueValidationFeedback.tone()', $feedback);
         self::assertStringContainsString("addClass('is-invalid blue-validation-shake')", $feedback);
+        self::assertStringContainsString('preConfirm:options.submit?', $feedback);
+        self::assertStringContainsString('showValidationMessage(message)', $feedback);
         self::assertStringContainsString('clearField,showErrors,validate', $validation);
     }
 }

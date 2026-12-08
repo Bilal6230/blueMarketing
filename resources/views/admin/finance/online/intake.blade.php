@@ -628,13 +628,12 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
    input:'textarea',inputPlaceholder:'Required reason (3–500 characters)',showCancelButton:true,
    confirmButtonText:'Withdraw',confirmButtonColor:'#d33',inputValidator:function(value){
     if(!value||value.trim().length<3)return 'Please enter a reason of at least 3 characters.';
-   }}).then(function(reason){
-    if(reason===null){$button.data('busy',false).prop('disabled',false);return;}
-    $.ajax({url:bankMutationDeleteUrl.replace('__SOURCE_ID__',id),method:'DELETE',
-     data:{_token:$entry.find('[name="_token"]').val(),reason:reason},dataType:'json',headers:{Accept:'application/json'}})
-     .done(function(data){toast(data.message||'Source withdrawn.',false);load(1);})
-     .fail(function(xhr){$.blueUiFeedback.failure($entry,xhr,'Withdrawal refused.');})
-     .always(function(){$button.data('busy',false).prop('disabled',false);});
+   },submit:function(reason){return $.ajax({url:bankMutationDeleteUrl.replace('__SOURCE_ID__',id),method:'DELETE',
+    data:{_token:$entry.find('[name="_token"]').val(),reason:reason},dataType:'json',headers:{Accept:'application/json'}});}
+  }).then(function(response){
+    if(response===null){$button.data('busy',false).prop('disabled',false);return;}
+    $.blueUiFeedback.notify('success',response.message||'Source withdrawn.');load(1);
+    $button.data('busy',false).prop('disabled',false);
    }).catch(function(){$button.data('busy',false).prop('disabled',false);});
  });
  // 02.2: read-only project-scoped history for all records.

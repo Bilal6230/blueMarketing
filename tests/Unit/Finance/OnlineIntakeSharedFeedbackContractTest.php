@@ -18,5 +18,6 @@ final class OnlineIntakeSharedFeedbackContractTest extends TestCase
         self::assertStringContainsString('$.blueUiFeedback.failure(', $view);
         self::assertStringContainsString('$.blueValidationFeedback.showErrors(', $view);
         self::assertStringContainsString("headers:{Accept:'application/json'}", $view);
+        self::assertStringContainsString('submit:function(reason){return $.ajax(', $view);
     }
 }

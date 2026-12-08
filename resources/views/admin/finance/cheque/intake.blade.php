@@ -802,13 +802,12 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
             input:'textarea',inputPlaceholder:'Reason (3–500 characters)',showCancelButton:true,
             confirmButtonText:'Withdraw',confirmButtonColor:'#d33',inputValidator:function(value){
                 if(!value||value.trim().length<3)return 'Enter a reason of at least 3 characters.';
-            }}).then(function(reason){
-                if(reason===null){$button.data('busy',false).prop('disabled',false);return;}
-                $.ajax({url:bankDeleteUrl.replace('__SOURCE_ID__',id),method:'DELETE',
-                    data:{_token:$form.find('[name="_token"]').val(),reason:reason},dataType:'json',headers:{Accept:'application/json'}})
-                .done(function(data){$.blueUiFeedback.notify('success',data.message||'Cheque source withdrawn.');load(1);})
-                .fail(function(xhr){$.blueUiFeedback.failure($('#cheque-action-form'),xhr,'Cheque withdrawal blocked.');})
-                .always(function(){$button.data('busy',false).prop('disabled',false);});
+            },submit:function(reason){return $.ajax({url:bankDeleteUrl.replace('__SOURCE_ID__',id),method:'DELETE',
+                data:{_token:$form.find('[name="_token"]').val(),reason:reason},dataType:'json',headers:{Accept:'application/json'}});}
+        }).then(function(response){
+                if(response===null){$button.data('busy',false).prop('disabled',false);return;}
+                $.blueUiFeedback.notify('success',response.message||'Cheque source withdrawn.');load(1);
+                $button.data('busy',false).prop('disabled',false);
             }).catch(function(){$button.data('busy',false).prop('disabled',false);});
         });
     // Bank-clearing / direct-withdrawal workflows. No accounting postings are made here.
