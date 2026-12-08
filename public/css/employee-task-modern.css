@@ -173,3 +173,9 @@ body.bm-task-viewport .bm-task-page .bm-task-foot{
 .bm-task-content .dv-page-btn:disabled{opacity:.45}
 .bm-task-content td[data-task-col=actions]{text-align:center;width:100px}
 .bm-task-editor .form-control.is-invalid{border-color:#dc3545!important}
+
+/* Initial paint: keep headers, mask unenhanced rows until directory is ready. */
+.bm-task-shell.bm-task-initializing tbody{visibility:hidden}
+.bm-task-shell.bm-task-initializing .bm-task-table-scroll{position:relative}
+.bm-task-shell.bm-task-initializing .bm-task-skeleton{display:block;top:44px;pointer-events:none}
+.bm-task-shell.bm-task-initializing .bm-task-action-source{visibility:hidden}
