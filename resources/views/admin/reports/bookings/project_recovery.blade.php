@@ -1,6 +1,9 @@
 @extends('admin.layouts.master')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+@endpush
 @section('content')
-    <div class="content-wrapper">
+    <div class="content-wrapper bm-modern-accounts" data-account-kind="project-recovery-report">
         <!-- Content Header (Page header) -->
         <div class="content-header">
             <div class="container-fluid">
@@ -59,21 +62,22 @@
                 <!-- Table -->
                 <div class="row">
                     <div class="col-12">
-                        <div class="card">
+                        <div class="card bm-account-card">
                             <div class="card-header">
                                 <h3 class="card-title">{{ $title }}</h3>
                             </div>
 
                             <!-- Table Content -->
-                            <div class="card-body table-responsive">
-                                <table id="example1" class="table table-bordered table-striped">
+                            @include('admin.partials.table-export-placeholder')
+                            <div class="card-body table-responsive bm-account-table-wrap">
+                                <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
                                     <thead>
                                         <tr>
                                             <th>#</th>
                                             <th>Date</th>
-                                            <th>Broker</th>
-                                            <th>Plot</th>
-                                            <th>Customer</th>
+                                            <th data-filter="choices">Broker</th>
+                                            <th data-filter="choices">Plot</th>
+                                            <th data-filter="choices">Customer</th>
                                             <th>Phone</th>
                                             <th>Due Amount</th>
                                             <th>Received</th>
@@ -81,6 +85,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
+ @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,75,65,85,75,75,75,75]])
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
@@ -107,6 +112,7 @@
 @endsection
 
 @section('js')
+<script src="{{ asset('js/modern-account-directory.js') }}?v=phase11-reports"></script>
     <script>
         $(document).ready(function() {
             $(document).on("click", '.btn-edit', function() {
