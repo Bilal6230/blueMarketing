@@ -297,23 +297,6 @@
         });
     </script>
     <script>
-        function submitForm() {
-            $('#voucherForm')[0].submit();
-        }
-
-        function saveAsLedger() {
-            const form = $('#editForm')[0];
-            form.action = "{{ route('ledger.store') }}";
-            // The shared draft adapter confirms and submits the selected posting action.
-            $(form).data('fvc-post-as-voucher',true);
-        }
-        $(function(){
-            $('#modal-edit').on('hidden.bs.modal',function(){
-                $('#editForm').data('fvc-post-as-voucher',false)
-                    .attr('action',@json(route('ledger.save_as_draft')));
-            });
-        });
-
         $(document).ready(function() {
             $('#acct_type').change(function() {
                 var acctType = $(this).val();
@@ -921,7 +904,7 @@
             input.value = value;
         }
     </script>
-    <script src="{{ asset('js/finance-draft-actions.js') }}?v=2"></script>
+    <script src="{{ asset('js/finance-draft-actions.js') }}?v=3"></script>
     <script>
         $(function(){
             $.blueFinanceDraftActions.mount({
@@ -948,7 +931,7 @@
                 </div>
                 <div class="modal-body">
                     <form action="{{ route('ledger.save_as_draft') }}" method="POST" enctype="multipart/form-data"
-                        id="editForm">
+                        id="editForm" novalidate data-voucher-post-url="{{ route('ledger.store') }}">
                         @csrf
                         <div class="row">
                             <div class="col-sm-12 mb-2">
@@ -1225,7 +1208,7 @@
                             <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
                             <div class="update-buttons">
                                 <button type="submit" class="btn btn-success">Update</button>
-                                <button type="submit" class="btn btn-primary" onclick="saveAsLedger()">Save as
+                                <button type="submit" class="btn btn-primary" data-draft-post="true">Save as
                                     Voucher</button>
                             </div>
                         </div>
