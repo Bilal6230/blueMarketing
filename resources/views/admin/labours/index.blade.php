@@ -2362,6 +2362,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                     id: id
                 };
 
+                const stopReport=$.blueTableSkeleton.begin($('#siteReportTableBody'),{rows:10,directory:true});
                 $.ajax({
                     url: "{{ route('labours.report') }}",
                     type: "POST",
@@ -2415,7 +2416,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                             confirmButtonText: 'OK'
                         });
                     }
-                });
+                }).always(stopReport);
             });
 
             $(document).on('click', '#btnPersonRun', function(e) {
@@ -2434,6 +2435,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                     search: search,
                 };
 
+                const stopReport=$.blueTableSkeleton.begin($('#personAllBody'),{rows:10,directory:true});
                 $.ajax({
                     url: "{{ route('labours.person.report') }}",
                     type: "POST",
@@ -2487,7 +2489,7 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
                             confirmButtonText: 'OK'
                         });
                     }
-                });
+                }).always(stopReport);
             });
 
 
