@@ -770,6 +770,16 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
 .labour-definition-table:has(tbody.labour-initial-pending){min-height:240px}
 .labour-page :is(#addLabour,#sites) .card{display:flex;flex-direction:column;height:calc(100dvh - 190px);min-height:0;overflow:hidden}
 .labour-page :is(#addLabour,#sites) .table-scroll{flex:1 1 0;min-height:0;overflow:auto}
+
+/* Definition tabs use the available viewport, not an independent guessed height. */
+body:has(.labour-content-wrapper #addLabour:not(.hid)),body:has(.labour-content-wrapper #sites:not(.hid)){overflow:hidden!important}
+body:has(.labour-content-wrapper #addLabour:not(.hid)) .main-content.page-content,body:has(.labour-content-wrapper #sites:not(.hid)) .main-content.page-content,
+body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,body:has(.labour-content-wrapper #sites:not(.hid)) .labour-content-wrapper{height:auto!important;min-height:0!important;overflow:hidden!important}
+.labour-page :is(#addLabour,#sites) .card{height:var(--labour-card-height,calc(100dvh - 240px));min-height:0;max-height:none;margin-bottom:0}
+.labour-page :is(#addLabour,#sites) .card>.hd,.labour-page :is(#addLabour,#sites) .bm-account-footer{flex-shrink:0}
+.labour-page :is(#addLabour,#sites) .table-scroll{flex:1 1 0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;position:relative}
+.labour-definition-table tbody.labour-initial-pending{visibility:hidden}
+.labour-page .table-scroll:has(tbody.labour-initial-pending)::after{content:"";position:absolute;top:48px;left:12px;right:12px;height:252px;pointer-events:none;background:repeating-linear-gradient(to bottom,#e8eff7 0 25px,transparent 25px 42px);border-radius:5px}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1764,6 +1774,14 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                 });
             });
 
+            function fitLabourDefinition(){
+                const card=document.querySelector('.labour-page #addLabour:not(.hid) .card,.labour-page #sites:not(.hid) .card');
+                if(!card)return;
+                const footer=$('.main-footer').outerHeight()||38;
+                const wrap=$('.labour-wrap')[0],bottom=(wrap?parseFloat(getComputedStyle(wrap).paddingBottom)||0:0);
+                card.style.setProperty('--labour-card-height',Math.max(160,window.innerHeight-card.getBoundingClientRect().top-footer-bottom-12)+'px');
+            }
+            $(window).on('resize.labourDefinition',fitLabourDefinition);
             $('.labour-wrap .tab[data-tab]').on('click', function() {
                 // Remove active state from all tabs
                 $('.labour-wrap .tab[data-tab]').attr('aria-selected', 'false');
@@ -1777,6 +1795,7 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                 $(this).attr('aria-selected', 'true');
                 // Show the target section
                 $('#' + target).removeClass('hid');
+                fitLabourDefinition();requestAnimationFrame(fitLabourDefinition);
             });
             // Definition shortcuts open the correct existing Labour page.
             const definitionTab = new URLSearchParams(window.location.search).get('definition');
@@ -2105,10 +2124,11 @@ body .labour-page .blue-labour-directory{height:calc(100dvh - 190px);min-height:
                 if(!$body.length)return;
                 $card.addClass('blue-labour-directory');
                 try{
-                    definitionDirectories[kind]=$.blueMultiDirectory.mount($card,kind==='site'?'Sites':'Labours');
                     $.blueActionMenu.enhance($body.find('td:last-child'));
+                    definitionDirectories[kind]=$.blueMultiDirectory.mount($card,kind==='site'?'Sites':'Labours');
                 }finally{$body.removeClass('labour-initial-pending');}
             });
+            fitLabourDefinition();requestAnimationFrame(fitLabourDefinition);
             function saveDefinition($form,kind,editing){
                 if($form.data('definitionBusy')||!$.blueUiFeedback.validate($form))return;
                 const $button=$form.find('button[type=submit],button:not([type])').last();
