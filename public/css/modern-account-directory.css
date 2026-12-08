@@ -290,4 +290,9 @@ body.bm-account-directory-page .bm-modern-accounts>.content>.container-fluid>.ro
 .bm-modern-accounts .bm-directory-notice{flex:0 0 auto;margin-bottom:8px;padding:8px 12px}
 
 body.bm-account-directory-page .bm-modern-accounts>.content>.container-fluid>.row.bm-directory-listing,
-body.bm-account-directory-page .bm-modern-accounts>.content>.container-fluid>.row.bm-directory-listing>.col-12{height:auto!important;min-height:0!important;flex:1 1 0%!important}
+body.bm-account-directory-page .bm-modern-accounts>.content>.container-fluid>.row.bm-directory-listing>.col-12{height:0!important;min-height:0!important;flex:1 1 0%!important;overflow:hidden!important}
+
+/* Explicit listing rows must shrink within the remaining vertical budget. */
+body.bm-account-directory-page .bm-modern-accounts>.content>.container-fluid>.bm-directory-listing{display:flex!important;flex-wrap:nowrap!important}
+body.bm-account-directory-page .bm-directory-listing>.col-12{height:100%!important;flex:0 0 100%!important;max-width:100%!important;display:flex!important;flex-direction:column!important}
+body.bm-account-directory-page .bm-directory-listing .bm-account-card{height:0!important;flex:1 1 0%!important;min-height:0!important}
