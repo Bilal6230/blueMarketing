@@ -100,7 +100,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-@for($skeletonIndex=0;$skeletonIndex<6;$skeletonIndex++)<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($column=0;$column<9;$column++)<td><span class="bm-cell-skeleton"></span></td>@endfor @canany(['update plot','delete plot'])<td><span class="bm-cell-skeleton"></span></td>@endcanany</tr>@endfor
+@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>auth()->user()->canAny(['update plot','delete plot']) ? [45,70,75,75,70,65,65,75,65,45] : [45,70,75,75,70,65,65,75,65]])
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
