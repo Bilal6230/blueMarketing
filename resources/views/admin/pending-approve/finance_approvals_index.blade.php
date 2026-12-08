@@ -1,28 +1,46 @@
 @extends('admin.layouts.master')
 
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<style>
+.finance-change-directory{--fvd-directory-height:calc(100dvh - 150px);--voucher-accent:var(--bm-info);--fvd-accent:var(--bm-info);--voucher-tint:var(--bm-panel-tint)}
+.finance-change-directory>.content,.finance-change-directory>.content>.container-fluid{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.finance-change-directory .bm-voucher-table-card{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+.finance-change-directory .card-body{display:flex;flex-direction:column;flex:1 1 0;min-height:0;padding:0}
+.finance-change-directory .fvd-datatable-wrapper{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.finance-change-directory .fvd-datatable-scroll{flex:1 1 0;min-height:0;overflow:auto}
+.finance-change-directory table thead th{position:sticky;top:0;z-index:2;font-size:var(--fvd-table-heading);background:var(--voucher-tint);border:1.5px solid var(--fvd-table-border)}
+.finance-change-directory table tbody td{font-size:var(--fvd-table-font);border:1.5px solid var(--fvd-table-border)}
+.finance-change-directory table tbody tr:nth-child(even){background:var(--fvd-table-alt)}
+#financeApprovalTable.bm-pending-directory tbody tr:not(.bm-cell-skeleton-row){display:none!important}
+</style>
+@endpush
+
 @section('content')
-    <div class="content-wrapper">
+    <div class="content-wrapper bm-ui bm-voucher-directory fvd-fit-viewport finance-change-directory">
         <div class="content">
             <div class="container-fluid mt-2">
-                <div class="card shadow-lg border-0">
-                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <div class="card bm-card bm-voucher-table-card">
+                    <div class="card-header bm-panel-heading d-flex justify-content-between align-items-center">
                         <h4 class="mb-0">{{ $title }}</h4>
                     </div>
+                    @include('admin.partials.table-export-placeholder')
                     <div class="card-body">
-                        <table id="financeApprovalTable" class="table table-bordered table-hover">
-                            <thead class="bg-dark text-white">
+                        <table id="financeApprovalTable" class="table bm-table table-bordered table-hover bm-pending-directory">
+                            <thead>
                                 <tr>
-                                    <th style="background-color: black !important">Request ID</th>
-                                    <th style="background-color: black !important">Table</th>
-                                    <th style="background-color: black !important">Record ID</th>
-                                    <th style="background-color: black !important">Submitted By</th>
-                                    <th style="background-color: black !important">Status</th>
-                                    <th style="background-color: black !important">Submitted At</th>
-                                    <th style="background-color: black !important">Actions</th>
+                                    <th>Request ID</th>
+                                    <th>Table</th>
+                                    <th>Record ID</th>
+                                    <th>Submitted By</th>
+                                    <th>Status</th>
+                                    <th>Submitted At</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse($pendingUpdates as $update)
+                                @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[50,75,55,75,55,75,45]])
+                                @foreach($pendingUpdates as $update)
                                     <tr>
                                         <td>{{ $update->id }}</td>
                                         <td>{{ $update->table_name }}</td>
@@ -54,11 +72,7 @@
                                             </script>
                                         </td>
                                     </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="7" class="text-center text-muted">No finance change approvals found</td>
-                                    </tr>
-                                @endforelse
+                                @endforeach
                             </tbody>
                         </table>
                     </div>
@@ -69,12 +83,13 @@
 
     <div class="modal fade" id="financeApprovalModal" tabindex="-1" aria-labelledby="financeApprovalModalLabel"
         aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-info text-white">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content fvc-modern-modal">
+                <div class="modal-header">
                     <h5 class="modal-title" id="financeApprovalModalLabel">
                         <i class="fas fa-exchange-alt me-2"></i> Finance Change Details
                     </h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 </div>
                 <div class="modal-body">
                     <table class="table table-bordered table-hover">
@@ -88,7 +103,7 @@
                         <tbody id="financeChangesTableBody"></tbody>
                     </table>
                 </div>
-                <div class="modal-footer"></div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div>
             </div>
         </div>
     </div>
@@ -97,12 +112,25 @@
 @section('js')
     <script>
         $(function() {
-            var approvalTable=$('#financeApprovalTable').DataTable({
-                responsive: true,
-                autoWidth: false,
+
+            var $table=$('#financeApprovalTable');
+            $table.find('tbody tr.bm-cell-skeleton-row').remove();
+            var approvalTable=$table.DataTable({
+                responsive:false,autoWidth:false,pageLength:25,
+                dom:'tip',order:[[5,'desc']],columnDefs:[{targets:6,orderable:false,searchable:false}],
                 language:{emptyTable:'No finance change approvals found'}
             });
-            $.blueActionMenu.enhance($('#financeApprovalTable tbody td:last-child'));
+            $table.removeClass('bm-pending-directory');
+            $.financeVoucherComponents.attachDataTableHeadingFilters($table,{scroll:true,kinds:['text','choices','text','choices','choices','date','none']});
+            $.financeVoucherComponents.attachDataTablePager($table);
+            var exportTools=$.blueModernDirectoryTools.mount({table:$table,card:'.finance-change-directory .bm-voucher-table-card',title:'Finance Change Approvals',strictReport:true,
+                getRows:function(){return approvalTable.rows({search:'applied',order:'applied',page:'all'}).nodes().toArray().map(function(row){return $(row).children('td').map(function(index){return index===6?'':$.trim($(this).text());}).get();});}
+            });
+            function enhanceRows(){
+                $.blueActionMenu.enhance($table.find('tbody tr').not('.bm-skeleton-row').children('td:last-child').filter(function(){return $(this).children('button').length>0;}));
+                if(exportTools)exportTools.refresh();
+            }
+            $table.on('draw.dt.financeChange',enhanceRows);enhanceRows();
 
             const csrfToken = '{{ csrf_token() }}';
 
@@ -151,8 +179,8 @@
                         approvalTable.row($row).remove().draw(false);
                         $.blueUiFeedback.notify('success',response.message||'Finance change '+(action==='approve'?'approved':'rejected')+' successfully.');
                     }).fail(function(xhr){
-                        $.blueUiFeedback.failure($(),xhr,xhr.responseJSON&&xhr.responseJSON.message||'Unable to process finance change.');
-                    }).always(function(){$button.data('busy',false);});
+                        $.blueUiFeedback.failure($(),xhr,'Unable to process finance change.');
+                    }).always(function(){$button.data('busy',false);$row.find('.approve-btn,.reject-btn').prop('disabled',false);});
                 }).catch(function(){$button.data('busy',false);$row.find('.approve-btn,.reject-btn').prop('disabled',false);});
             }
 
@@ -198,8 +226,7 @@
                     });
                 }
 
-                const modal = new bootstrap.Modal($('#financeApprovalModal')[0]);
-                modal.show();
+                $('#financeApprovalModal').modal('show');
             });
         });
     </script>
