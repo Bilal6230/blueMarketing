@@ -7,17 +7,12 @@
 .activity-audit-page .audit-heading h2{font-size:16px;font-weight:750;color:var(--dv-accent);margin:0 0 4px}
 .activity-audit-page .audit-heading small{color:#59796b}
 .activity-audit-page .audit-register{border:1px solid #d8e5dd;border-top:3px solid var(--dv-accent);background:#fff;border-radius:10px;box-shadow:0 2px 13px #193a2910;overflow:hidden;flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-.activity-audit-page .dv-table-tools{padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;flex:0 0 auto}
-.activity-audit-page .dv-table-tools label{display:flex;align-items:center;gap:6px;margin:0;font-size:11px;font-weight:600}
-.activity-audit-page .dv-table-tools select{width:66px}
-.activity-audit-page .dv-table-tools input{width:195px}
-.activity-audit-page .dv-table-tools .form-control{height:29px;font-size:11px}
 .activity-audit-page .audit-table-wrap{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;position:relative}
 .activity-audit-page table.audit-table{font-size:11px;width:100%;margin:0;white-space:nowrap}
 .activity-audit-page .audit-table thead th{position:sticky;top:0;background:#e8f7ee;color:#27394b;border:1px solid #d8e4de;border-bottom:2px solid var(--dv-accent);padding:7px;vertical-align:middle;font-weight:750;z-index:1}
 .activity-audit-page .audit-table td{border:1px solid #e0e8e3;padding:7px;vertical-align:middle;height:42px}
-.activity-audit-page .audit-table tbody tr:nth-child(even){background:#f6fbf8}
-.activity-audit-page .audit-table tbody tr:hover{background:#eaf7ee}
+.activity-audit-page .audit-table tbody tr:nth-child(even){background:var(--fvd-table-alt)}
+.activity-audit-page .audit-table tbody tr:hover{background:var(--fvd-table-hover)}
 .activity-audit-page .dv-excel-trigger{float:right;background:transparent;border:1px solid transparent;color:var(--dv-accent);border-radius:4px;min-width:22px;height:22px}
 .activity-audit-page .dv-excel-trigger:hover,.activity-audit-page .dv-excel-trigger[aria-expanded=true],.activity-audit-page .dv-excel-trigger.dv-has-filter{border-color:var(--dv-accent);background:white}
 .activity-audit-page .dv-pagination-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 12px;flex-wrap:wrap;border-top:1px solid #dbe9de;flex:0 0 auto}
@@ -33,26 +28,6 @@
 .activity-audit-page .audit-diff th{background:#eaf8ef}
 .activity-audit-page .audit-impact{border:1px solid #dce8e1;border-radius:7px;padding:10px;margin:8px 0}
 .activity-audit-page .audit-sql-note{padding:9px;background:#fff9e8;border:1px solid #f0e2b1;border-radius:6px}
-.dv-excel-popover{position:fixed;z-index:1100;width:288px;max-width:calc(100vw - 20px);background:#fff;border:1px solid #c9d3de;border-radius:8px;box-shadow:0 14px 38px #0d223838;padding:10px;color:#273549;font-size:12px}
-.dv-excel-popover.d-none{display:none!important}
-.dv-excel-popover .dv-excel-title{font-weight:700;font-size:12px;margin-bottom:7px}
-.dv-excel-popover .dv-excel-sort{width:100%;display:block;border:0;background:white;text-align:left;padding:8px;border-radius:4px;color:#273549}
-.dv-excel-popover .dv-excel-sort:hover{background:#eef6f1}
-.dv-excel-popover .dv-excel-divider{border-top:1px solid #e1e7ed;margin:8px 0}
-.dv-excel-popover .dv-excel-values{height:190px;overflow:auto;border:1px solid #dde4ec;border-radius:5px;margin-top:7px;padding:5px}
-.dv-excel-popover .dv-excel-choice{display:flex;gap:7px;align-items:center;margin:0;padding:5px 3px}
-.dv-excel-popover .dv-excel-choice input{flex:0 0 auto}
-.dv-excel-popover .dv-excel-footer{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
-.dv-excel-popover .dv-excel-date-label{display:block;font-size:11px;font-weight:600;margin:8px 0 4px}
-.dv-excel-popover.dv-date-mode #dv-excel-values,.dv-excel-popover.dv-date-mode #dv-excel-search-area{display:none}
-.dv-excel-popover.dv-date-mode #dv-excel-dates{display:block!important}
-.dv-excel-popover.dv-checkbox-mode #dv-excel-dates,.dv-excel-popover.dv-search-mode #dv-excel-dates{display:none!important}
-.dv-excel-popover.dv-search-mode #dv-excel-values{display:none}
-.dv-excel-popover.dv-date-mode #dv-excel-apply,.dv-excel-popover.dv-date-mode #dv-excel-cancel,.dv-excel-popover.dv-search-mode #dv-excel-apply,.dv-excel-popover.dv-search-mode #dv-excel-cancel{display:none}
-.dv-excel-popover .btn-primary{background:#167d42;border-color:#167d42}
-.activity-audit-page .bm-skeleton-row td{height:42px}
-.activity-audit-page .bm-skeleton-bar{height:12px;display:block;border-radius:5px;background:#e0e9e4}
-@media(max-width:700px){.activity-audit-page .dv-table-tools input{width:140px}}
 @media(max-height:480px){.activity-audit-page{height:auto;min-height:380px;overflow:visible}.activity-audit-page .audit-register{min-height:260px}}
 </style>
 @endpush
@@ -63,13 +38,10 @@
   <div><h2>Activity Audit</h2><small>Authenticated activity · Related database impact</small></div>
   <a href="{{ route('dashboard') }}" class="btn btn-outline-secondary btn-sm">Dashboard</a>
  </div>
- <div class="audit-register">
-  <div class="dv-table-tools bm-records-toolbar">
-   <label for="dv-page-length">Show <select class="form-control form-control-sm" id="dv-page-length"><option>10</option><option selected>25</option><option>50</option><option>100</option></select> entries</label>
-   <label for="dv-table-search">Search: <input type="search" id="dv-table-search" class="form-control form-control-sm" placeholder="Search activities" autocomplete="off"></label>
-  </div>
-  <div class="audit-table-wrap" id="dv-table-wrap">
-   <table class="table bm-table table-sm table-hover audit-table">
+ <div class="audit-register bm-card bm-voucher-table-card">
+  @include('admin.partials.table-export-placeholder')
+  <div class="audit-table-wrap table-responsive" id="dv-table-wrap">
+   <table id="activityAuditTable" class="table bm-table table-bordered table-hover audit-table">
     <thead><tr><th>#</th>
     @foreach(['date'=>'Date / Time','actor_id'=>'Actor','method'=>'Action','route'=>'Route','table'=>'Affected Tables','status'=>'Status','ip'=>'IP'] as $field=>$label)
     <th class="dv-filter-heading" data-field="{{ $field }}"><span>{{ $label }}</span>
@@ -77,11 +49,11 @@
     </th>
     @endforeach
     <th>Actions</th></tr></thead>
-    <tbody id="dv-rows"></tbody>
+    <tbody id="dv-rows">@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,80,60,90,90,55,70,45]])</tbody>
    </table>
   </div>
   <div class="dv-pagination-footer">
-   <span id="dv-record-summary" class="dv-total-records">Loading records...</span>
+   <div class="d-flex align-items-center" style="gap:8px"><span id="dv-record-summary" class="dv-total-records">Loading records...</span><label class="bm-records-toolbar mb-0">Rows <select class="form-control form-control-sm" id="dv-page-length" aria-label="Rows per page"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><button class="btn btn-outline-secondary btn-sm" type="button" id="audit-reset">Reset filters</button></div>
    <nav id="dv-pages" aria-label="Activity pagination"></nav>
   </div>
  </div>
@@ -100,10 +72,10 @@
 $(function(){
  const indexUrl=@json(route('activity-audit.index')),detailBase=@json(url('/admin/activity-audit'));
  const $body=$('#dv-rows');
- let start=0,length=25,filtered=0,total=0,sortColumn='date',sortDirection='desc',xhr=null,timer=null,seq=0;
+ let start=0,length=25,filtered=0,total=0,sortColumn='date',sortDirection='desc',xhr=null,seq=0;
  const voucherColumns=$.blueVoucherColumnFilters.init({
   initialOptions:@json($initialFilterOptions),formSelector:'#audit-unused-form',
-  quickSearchSelector:'#dv-table-search',triggerSelector:'.dv-excel-trigger',
+  triggerSelector:'#activityAuditTable .dv-excel-trigger',
   tableWrapSelector:'#dv-table-wrap',
   searchOnly:['actor_id','route','table','ip'],selectionLimit:100,
   choicesFor:function(field,fallback){return (@json($initialFilterOptions))[field]||fallback;},
@@ -112,7 +84,23 @@ $(function(){
   onSort:(field,direction)=>{sortColumn=field;sortDirection=direction;},
   onChange:()=>{start=0;load();}
  });
- function cell(value){return $('<td>').text(value===null||value===undefined||value===''?'—':String(value));}
+ function display(value){return value===null||value===undefined||value===''?'—':String(value);}
+ function cell(value){return $('<td>').text(display(value));}
+ function rowValues(row){return [row.id,row.created_at,(row.actor_name||'Former user')+' (#'+row.actor_id+')',row.action,row.route_name,row.affected_tables,row.response_status,row.ip_address,''].map(display);}
+ const exportTools=$.blueModernDirectoryTools.mount({table:'#activityAuditTable',card:'.activity-audit-page .audit-register',title:'Activity Audit',strictReport:true,
+  getRows:async function(){
+   const params=$.extend({},voucherColumns.queryParams()),rows=[];let expected=null;
+   do{
+    const result=await $.ajax({url:indexUrl,method:'GET',data:$.extend({},params,{start:rows.length,length:100}),dataType:'json',headers:{Accept:'application/json'}});
+    const count=Number(result.recordsFiltered);
+    if(!Array.isArray(result.data)||!Number.isSafeInteger(count)||count<0||count>5000)throw new Error('Narrow the audit filters before exporting (maximum 5,000 rows).');
+    if(expected===null)expected=count;
+    if(expected!==count||(!result.data.length&&rows.length<expected)||rows.length+result.data.length>expected)throw new Error('Audit records changed during export. Please retry.');
+    result.data.forEach(function(row){rows.push(rowValues(row));});
+   }while(rows.length<expected);
+   return rows;
+  }
+ });
  function pagination(){
   $.blueVoucherPagination.render({container:'#dv-pages',summary:'#dv-record-summary',
    total:filtered,allTotal:total,start:start,length:length,buttonClass:'dv-page-btn',
@@ -121,7 +109,8 @@ $(function(){
  }
  function load(){
   const current=++seq;if(xhr)xhr.abort();
-  $.blueTableSkeleton.show($body,{rows:10,columns:9,tone:'neutral'});
+  $.blueTableSkeleton.show($body,{rows:10,columns:9,tone:'neutral',directory:true,widths:[45,75,80,60,90,90,55,70,45]});
+  if(exportTools)exportTools.refresh();
   $('#dv-record-summary').text('Loading records...');$('#dv-pages').empty();
   xhr=$.ajax({url:indexUrl,method:'GET',data:voucherColumns.queryParams(),
    dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
@@ -138,14 +127,16 @@ $(function(){
      $body.append($tr);
     });
     if(!filtered)$body.append($('<tr>').append($('<td>',{colspan:9,'class':'text-center text-muted py-4',text:'No matching activity records.'})));
-    pagination();
+    pagination();if(exportTools)exportTools.refresh();
    }).fail(function(response,status){
     if(status==='abort'||current!==seq)return;
     $body.empty().append($('<tr>').append($('<td>',{colspan:9,'class':'text-center text-danger py-4',text:'Could not load activity records. Check filters and retry.'})));
+    $('#dv-record-summary').text('Unable to load records');
+    $.blueUiFeedback.failure($(),response,'Could not load activity records. Check filters and retry.');
    }).always(function(){if(current===seq)$.blueTableSkeleton.clear($body);});
  }
  $('#dv-page-length').on('change',function(){length=Number($(this).val())||25;start=0;load();});
- $('#dv-table-search').on('input',function(){clearTimeout(timer);timer=setTimeout(function(){start=0;load();},300);});
+ $('#audit-reset').on('click',function(){voucherColumns.reset();sortColumn='date';sortDirection='desc';start=0;length=25;$('#dv-page-length').val('25');voucherColumns.updateSortArrows();load();});
  function renderDiff($target,before,after){
   const names=[...new Set([...Object.keys(before||{}),...Object.keys(after||{})])].filter(key=>JSON.stringify((before||{})[key])!==JSON.stringify((after||{})[key]));
   if(!names.length){$target.append($('<div>',{'class':'text-muted',text:'Record identity captured; no allowlisted field values available.'}));return;}
@@ -178,7 +169,7 @@ $(function(){
    $target.append($('<p>',{'class':'audit-sql-note',text:'These statements ran during the request. Their table and operation are observed; affected row IDs/counts and final committed changes are NOT established by a SQL statement alone.'}));
    if(!sql.length)$target.append($('<p>',{'class':'text-muted',text:'No SQL write statements captured.'}));
    $.each(sql,function(_,item){$target.append($('<div>',{'class':'audit-impact',text:item.table_name+' · '+item.operation+' · '+item.statement_count+' statement(s) observed'}));});
-  }).fail(function(){$target.empty().append($('<p>',{'class':'text-danger',text:'Unable to load activity details.'}));});
+  }).fail(function(xhr){$target.empty().append($('<p>',{'class':'text-danger',text:'Unable to load activity details.'}));$.blueUiFeedback.failure($(),xhr,'Unable to load activity details.');});
  });
  load();
 });
