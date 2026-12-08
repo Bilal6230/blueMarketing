@@ -10,7 +10,7 @@
       @endif
     </div>
   </div>
-  <div class="bm-task-shell">
+  <div class="bm-task-shell bm-task-initializing" aria-busy="true">
     <div class="bm-task-table-scroll bm-account-table-wrap" data-task-table-wrap>
       <div class="bm-task-skeleton" aria-hidden="true">@for($i=0;$i<9;$i++)<div class="bm-task-skeleton-line" style="width:{{ 90-($i%3)*10 }}%"></div>@endfor</div>
       <table class="bm-task-table"><thead><tr>
@@ -93,8 +93,8 @@
 .bm-repeat-page .bm-account-col{float:right;border:0;background:transparent;color:#405a78}
 .bm-repeat-page .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
 .bm-repeat-page .dv-page-btn.active{background:#2563eb;color:white}
-</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=5">@endpush
+</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=6">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=2"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=3"></script>
 @endpush
