@@ -670,20 +670,20 @@
  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <div class="modal-header"><h5 id="fvcExtraCashEditTitle" class="modal-title">Edit Extra Charge</h5>
    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
-  <form id="fvcExtraCashEditForm"><div class="modal-body">
+  <form id="fvcExtraCashEditForm" novalidate><div class="modal-body">
    <div class="alert alert-info small">The original EC/ECP voucher number and ledger links remain unchanged.</div>
    <div class="alert alert-secondary small">Account mappings are tied to this Extra Charge: EC uses dedicated Receivable and Income accounts; Cash ECP uses dedicated Cash and Receivable accounts. The exact stored Debit / Credit direction is shown below. Customer, plot and charge-type changes require a separately reviewed correction, not an ordinary amount edit.</div>
    <div id="fvcExtraCashIdentityFields">
     <div class="form-row">
      <div class="form-group col-md-6"><label for="fvcExtraCashCustomer">Customer</label>
-      <select id="fvcExtraCashCustomer" class="form-control fvc-tom-select">
+      <select id="fvcExtraCashCustomer" name="customer_id" class="form-control fvc-tom-select">
        <option value="">Choose customer</option>
        @foreach(($customers ?? collect()) as $customer)
         <option value="{{ $customer->id }}">{{ $customer->first_name }} {{ $customer->last_name }}</option>
        @endforeach
       </select></div>
      <div class="form-group col-md-6"><label for="fvcExtraCashPlot">Plot</label>
-      <select id="fvcExtraCashPlot" class="form-control fvc-tom-select">
+      <select id="fvcExtraCashPlot" name="plot_id" class="form-control fvc-tom-select">
        <option value="">Choose booked plot</option>
        @foreach(($ecEditableBookings ?? collect()) as $booking)
         <option value="{{ $booking->plot_id }}" data-customer="{{ $booking->customer_id }}">
@@ -694,14 +694,14 @@
     </div>
     <div class="form-row">
      <div class="form-group col-md-6"><label for="fvcExtraCashChargeType">Charge Type</label>
-      <select id="fvcExtraCashChargeType" class="form-control">
+      <select id="fvcExtraCashChargeType" name="charge_type_id" class="form-control">
        <option value="">Existing charge type</option>
        @foreach(($chargeTypes ?? collect()) as $chargeType)
         <option value="{{ $chargeType->id }}">{{ $chargeType->name }}</option>
        @endforeach
       </select></div>
      <div class="form-group col-md-6"><label for="fvcExtraCashReference">Slip Reference</label>
-      <input id="fvcExtraCashReference" type="text" class="form-control" maxlength="100"></div>
+      <input id="fvcExtraCashReference" name="reference" type="text" class="form-control" maxlength="100"></div>
     </div>
     <div class="alert alert-warning small">Customer, Plot, Charge Type and Slip Reference changes are permitted only before any linked EC payments/reservations exist. The original voucher and both GL legs will be amended atomically.</div>
    </div>
@@ -709,9 +709,9 @@
     <textarea id="fvcExtraCashPostingAccounts" class="form-control" rows="2" readonly></textarea>
     <small class="text-muted">Original voucher ledger account identities cannot be changed through a same-source amount correction.</small>
    </div>
-   <div class="form-group"><label for="fvcExtraCashDate">Date</label><input type="date" class="form-control" id="fvcExtraCashDate" required></div>
-   <div class="form-group"><label for="fvcExtraCashAmount">Amount</label><input type="number" min="0.01" step="0.01" class="form-control" id="fvcExtraCashAmount" required></div>
-   <div class="form-group"><label for="fvcExtraCashDescription">Description</label><textarea class="form-control" id="fvcExtraCashDescription" rows="3" maxlength="1000"></textarea></div>
+   <div class="form-group"><label for="fvcExtraCashDate">Date</label><input type="date" class="form-control" id="fvcExtraCashDate" name="date" required></div>
+   <div class="form-group"><label for="fvcExtraCashAmount">Amount</label><input type="number" name="amount" min="0.01" step="0.01" class="form-control" id="fvcExtraCashAmount" required></div>
+   <div class="form-group"><label for="fvcExtraCashDescription">Description</label><textarea name="description" class="form-control" id="fvcExtraCashDescription" rows="3" maxlength="1000"></textarea></div>
    <div id="fvcExtraCashEditError" class="alert alert-danger d-none" role="alert"></div>
   </div><div class="modal-footer">
    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
@@ -1197,14 +1197,15 @@
             var extraCashBase=@json(url('admin/finance/extra-charge/cash'));
             var extraCashFeedback=$.financeVoucherFeedback||{};
             var extraCashNotify=function(type,message){
-                if($.isFunction(extraCashFeedback.toast))extraCashFeedback.toast(type,message);
-                else if(window.toastr&&$.isFunction(window.toastr[type]))window.toastr[type](message);
+                if($.blueUiFeedback)$.blueUiFeedback.notify(type,message);
+                else extraCashFeedback.toast?.(type,message);
             };
-            var extraCashError=function($box,xhr){
+            var extraCashError=function($box,xhr,$form){
                 var text=(xhr.responseJSON&&xhr.responseJSON.message)
                     ||($.isFunction(extraCashFeedback.error)?extraCashFeedback.error(xhr,'Voucher change failed.'):'Voucher change failed.');
                 $box.text(text).removeClass('d-none');
-                extraCashNotify('error',text);
+                if($.blueUiFeedback&&$form&&$form.length)$.blueUiFeedback.failure($form,xhr,text);
+                else extraCashNotify('error',text);
             };
             // Refresh table rows through jQuery GET without a full document
             // navigation; the server remains authoritative for EC outstanding.
@@ -1318,16 +1319,23 @@
             });
             $('#fvcExtraCashEditForm').on('submit.fvcExtraCash',function(event){
                 event.preventDefault();
-                var source=Number($(this).data('source')),$button=$('#fvcExtraCashEditSubmit');
+                var $form=$(this),source=Number($form.data('source')),$button=$('#fvcExtraCashEditSubmit');
                 if(!source||$button.prop('disabled'))return;
-                if($('#fvcExtraCashIdentityFields').is(':visible')
-                    &&(!$('#fvcExtraCashCustomer').val()
-                        ||!$('#fvcExtraCashPlot').val()
-                        ||!$.trim($('#fvcExtraCashReference').val()))){
-                    extraCashNotify('error','Select a valid booked Customer / Plot and enter the slip reference.');
-                    return;
+                if(!$.blueUiFeedback||!$.blueValidationFeedback){extraCashNotify('error','Shared confirmation and validation are unavailable. Refresh before saving.');return;}
+                var errors={};
+                if($('#fvcExtraCashIdentityFields').is(':visible')){
+                    if(!$('#fvcExtraCashCustomer').val())errors.customer_id='Choose a customer.';
+                    if(!$('#fvcExtraCashPlot').val())errors.plot_id='Choose a booked plot.';
+                    if(!$.trim($('#fvcExtraCashReference').val()))errors.reference='Enter the slip reference.';
                 }
-                $button.prop('disabled',true);
+                var date=$('#fvcExtraCashDate').val(),amount=Number($('#fvcExtraCashAmount').val());
+                if(!date)errors.date='Date is required.';
+                if(!Number.isFinite(amount)||amount<=0)errors.amount='Enter a positive amount.';
+                if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);extraCashNotify('error','Please correct the highlighted fields.');return;}
+                $button.prop('disabled',true).data('confirming',true);
+                $.blueUiFeedback.confirm({title:'Update Extra Charge?',text:'The selected voucher will be updated in place with its existing accounting identity.',confirmText:'Update Voucher'}).then(function(confirmed){
+                $button.data('confirming',false);
+                if(!confirmed){$button.prop('disabled',false);return;}
                 $.ajax({url:extraCashBase+'/'+source,type:'PUT',dataType:'json',
                     headers:{Accept:'application/json','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
                     data:{date:$('#fvcExtraCashDate').val(),amount:$('#fvcExtraCashAmount').val(),
@@ -1340,8 +1348,9 @@
                     $('#fvcExtraCashEditModal').modal('hide');
                     extraCashNotify('success',result.message||'Extra Charge updated.');
                     refreshExtraCashTable();
-                }).fail(function(xhr){extraCashError($('#fvcExtraCashEditError'),xhr);})
+                }).fail(function(xhr){extraCashError($('#fvcExtraCashEditError'),xhr,$form);})
                 .always(function(){$button.prop('disabled',false);});
+                }).catch(function(){$button.data('confirming',false).prop('disabled',false);});
             });
             $(document).on('click.fvcExtraCash','#example1 .btn-delete,#fvcPaymentHistoryModal .btn-delete',function(event){
                 event.preventDefault();event.stopImmediatePropagation();
@@ -1353,7 +1362,10 @@
             $('#fvcExtraCashDeleteSubmit').on('click.fvcExtraCash',function(){
                 var $button=$(this),source=Number($button.data('source'));
                 if(!source||$button.prop('disabled'))return;
+                if(!$.blueUiFeedback){extraCashNotify('error','Shared confirmation is unavailable. Refresh before deleting.');return;}
                 $button.prop('disabled',true);
+                $.blueUiFeedback.confirm({title:'Delete Extra Charge?',text:'The source will be deactivated while original IDs and inactive ledger evidence remain.',confirmText:'Delete Voucher'}).then(function(confirmed){
+                if(!confirmed){$button.prop('disabled',false);return;}
                 $.ajax({url:extraCashBase+'/'+source,type:'DELETE',dataType:'json',
                     headers:{Accept:'application/json','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')}})
                 .done(function(result){
@@ -1362,6 +1374,7 @@
                     refreshExtraCashTable();
                 }).fail(function(xhr){extraCashError($('#fvcExtraCashDeleteError'),xhr);})
                 .always(function(){$button.prop('disabled',false);});
+                }).catch(function(){$button.prop('disabled',false);});
             });
 
             $(document).on('click.fvcExtraView','#example1 .btn-view',function(event){
@@ -1428,33 +1441,39 @@
                 if(missing.length){
                     var msg='Select valid Debit and Credit posting accounts before approval.';
                     $message.text(msg).removeClass('d-none');
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error',msg);
-                    if(missing[0].tomselect)missing[0].tomselect.focus();else missing.trigger('focus');
+                    if($.blueValidationFeedback)$.blueValidationFeedback.showErrors($form,{[missing.attr('name')]:msg});
+                    if($.blueUiFeedback)$.blueUiFeedback.notify('error',msg,'Validation failed');
                     return;
                 }
+                if(!$.blueUiFeedback){$message.text('Shared confirmation is unavailable.').removeClass('d-none');return;}
                 $form.data('fvc-busy',true);$button.prop('disabled',true);
+                $.blueUiFeedback.confirm({title:'Approve Extra Charge?',text:'Confirm the two balanced posting accounts and approve this voucher.',confirmText:'Approve'}).then(function(confirmed){
+                if(!confirmed){$form.data('fvc-busy',false);$button.prop('disabled',false);return;}
                 if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,true);
                 $.ajax({
                     url:$form.attr('action'),type:'POST',data:$form.serialize(),
                     headers:{Accept:'application/json'},dataType:'json'
                 }).done(function(data){
                     if(data && data.status==='success'){
-                        if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('success',data.message||'Approval saved.');
+                        extraCashNotify('success',data.message||'Approval saved.');
                         $('#modal-approve,#modal-view').modal('hide');
                         $(document).trigger('finance:extra-changed');
                     }else{
-                        $message.text('Approval was not confirmed by the server.').removeClass('d-none');
+                        var responseMessage='Approval was not confirmed by the server.';
+                        $message.text(responseMessage).removeClass('d-none');
+                        $.blueUiFeedback.notify('error',responseMessage);
                     }
                 }).fail(function(xhr){
                     var msg=$.financeVoucherFeedback?
                         $.financeVoucherFeedback.error(xhr,'Approval could not be completed.'):
                         'Approval could not be completed.';
                     $message.text(msg).removeClass('d-none');
-                    if($.financeVoucherFeedback)$.financeVoucherFeedback.toast('error',msg);
+                    $.blueUiFeedback.failure($form,xhr,msg);
                 }).always(function(){
                     $form.data('fvc-busy',false);$button.prop('disabled',false);
                     if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($body,false);
                 });
+                }).catch(function(){$form.data('fvc-busy',false);$button.prop('disabled',false);});
             });
 
             $(document).on("click", '.btn-approve', function(event) {
@@ -1548,32 +1567,24 @@
                 // Append buttons before the Close button
                 $modalFooter.prepend(approveBtn, rejectBtn);
 
-                // Show Bootstrap modal
-                const modal = new bootstrap.Modal($('#viewChangesModal')[0]);
-                modal.show();
+                $('#viewChangesModal').modal('show');
             });
             // Approve voucher
             $(document).on('click', '.btn-approved', function(e) {
                 e.preventDefault();
-                const id = $(this).data('id');
+                const $button=$(this),id=$button.data('id');
                 const table = $(this).data('table');
-                const container = $(this).closest(
-                    '.admin_approval'); // full container to remove
-
-                Swal.fire({
+                if($button.data('busy')||!$.blueUiFeedback){extraCashNotify('error','Shared confirmation is unavailable.');return;}
+                $button.data('busy',true).prop('disabled',true);
+                $.blueUiFeedback.confirm({
                     title: 'Approve Voucher?',
                     text: 'Are you sure you want to approve this voucher?',
                     icon: 'question',
-                    showCancelButton: true,
                     confirmButtonText: 'Yes, Approve',
                     cancelButtonText: 'Cancel',
-                    customClass: {
-                        confirmButton: 'btn btn-success me-2',
-                        cancelButton: 'btn btn-secondary'
-                    },
-                    buttonsStyling: false
-                }).then((result) => {
-                    if (result.isConfirmed) {
+                    confirmButtonColor:'#168348'
+                }).then((confirmed) => {
+                    if (!confirmed){$button.data('busy',false).prop('disabled',false);return;}
                         $.ajax({
                             url: "{{ route('finance.voucher.approve', ['id' => 'ID_PLACEHOLDER']) }}"
                                 .replace('ID_PLACEHOLDER', id),
@@ -1582,52 +1593,34 @@
                                 _token: '{{ csrf_token() }}',
                                 table: table
                             },
-                            success: function() {
-                                Swal.fire({
-                                    icon: 'success',
-                                    title: 'Approved!',
-                                    text: 'Voucher approved successfully.',
-                                    timer: 100,
-                                    showConfirmButton: false
-                                });
+                            success: function(response) {
+                                extraCashNotify('success',response.message||'Voucher approved successfully.');
                                 // 🗑 Remove container completely
                                 refreshExtraCashTable();
 
                             },
                             error: function(xhr) {
-                                const error = xhr.responseJSON?.message ||
-                                    'Something went wrong.';
-                                Swal.fire({
-                                    icon: 'error',
-                                    title: 'Error',
-                                    text: error
-                                });
+                                $.blueUiFeedback.failure($(),xhr,'Voucher approval failed.');
                             }
-                        });
-                    }
+                        }).always(function(){$button.data('busy',false).prop('disabled',false);});
                 });
             });
             // Reject voucher
             $(document).on('click', '.admin_approval .btn-rejected, #viewChangesModal .btn-rejected', function(e) {
                 e.preventDefault();
-                const id = $(this).data('id');
+                const $button=$(this),id=$button.data('id');
                 const table = $(this).data('table');
-                const container = $(this).closest('.admin_approval');
-
-                Swal.fire({
+                if($button.data('busy')||!$.blueUiFeedback){extraCashNotify('error','Shared confirmation is unavailable.');return;}
+                $button.data('busy',true).prop('disabled',true);
+                $.blueUiFeedback.confirm({
                     title: 'Reject Voucher?',
                     text: 'Are you sure you want to reject this voucher?',
                     icon: 'warning',
-                    showCancelButton: true,
                     confirmButtonText: 'Yes, Reject',
                     cancelButtonText: 'Cancel',
-                    customClass: {
-                        confirmButton: 'btn btn-danger me-2',
-                        cancelButton: 'btn btn-secondary'
-                    },
-                    buttonsStyling: false
-                }).then((result) => {
-                    if (result.isConfirmed) {
+                    confirmButtonColor:'#c82333'
+                }).then((confirmed) => {
+                    if (!confirmed){$button.data('busy',false).prop('disabled',false);return;}
                         $.ajax({
                             url: "{{ route('finance.voucher.reject', ['id' => 'ID_PLACEHOLDER']) }}"
                                 .replace('ID_PLACEHOLDER', id),
@@ -1636,28 +1629,15 @@
                                 _token: '{{ csrf_token() }}',
                                 table: table,
                             },
-                            success: function() {
-                                Swal.fire({
-                                    icon: 'success',
-                                    title: 'Rejected!',
-                                    text: 'Voucher rejected successfully.',
-                                    timer: 100,
-                                    showConfirmButton: false
-                                });
+                            success: function(response) {
+                                extraCashNotify('success',response.message||'Voucher rejected successfully.');
                                 // 🗑 Remove container completely
                                 refreshExtraCashTable();
                             },
                             error: function(xhr) {
-                                const error = xhr.responseJSON?.message ||
-                                    'Something went wrong.';
-                                Swal.fire({
-                                    icon: 'error',
-                                    title: 'Error',
-                                    text: error
-                                });
+                                $.blueUiFeedback.failure($(),xhr,'Voucher rejection failed.');
                             }
-                        });
-                    }
+                        }).always(function(){$button.data('busy',false).prop('disabled',false);});
                 });
             });
 
