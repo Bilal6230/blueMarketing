@@ -68,9 +68,7 @@
 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
 <thead><tr><th>#</th><th>Draft</th><th>Customer</th><th>Plot</th><th>Booking Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
 <tbody>
-@for($i=0;$i<6;$i++)
-<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<8;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>
-@endfor
+@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,85,75,70,65,55,45]])
 @foreach($drafts as $draft)
 <tr><td>{{ $loop->iteration }}</td><td>{{ $draft->draft_number }}</td><td>{{ $draft->buyer_snapshot['buyer_name'] ?? trim(($draft->customer?->first_name ?? '').' '.($draft->customer?->last_name ?? '')) }}</td><td>{{ $draft->plot?->name }}</td><td>{{ substr((string)$draft->booking_date,0,10) }}</td><td>{{ $draft->total_price }}</td><td>{{ ucfirst($draft->lifecycle_status) }}</td><td class="blue-actions-cell">
 @if(auth()->user()->can('print booking'))
@@ -175,7 +173,7 @@ $(function(){
         if(message.data.type==='bm-booking-editor-saving')$loading.prop('hidden',!message.data.saving);
         if(message.data.type==='bm-booking-saved'){
             $editor.modal('hide');
-            if(window.toastr)toastr.success(message.data.message||'Draft booking saved.');
+            $.blueUiFeedback.notify('success',message.data.message||'Draft booking saved.');
             $(document).trigger('bm:account-refresh',[true]);
         }
     });
