@@ -283,3 +283,8 @@ body.bm-account-directory-page .content-wrapper.bm-modern-accounts{
 .bm-modern-accounts .bm-account-table .bm-cell-skeleton-row td:first-child .bm-cell-skeleton,
 .bm-modern-accounts .bm-account-table .bm-cell-skeleton-row td:last-child .bm-cell-skeleton{width:40%;min-width:23px}
 @media(prefers-reduced-motion:reduce){.bm-modern-accounts .bm-account-table .bm-cell-skeleton{animation:none}}
+
+/* Shared directory auxiliary rows retain intrinsic height; only the listing consumes remaining space. */
+body.bm-account-directory-page .bm-modern-accounts>.content>.container-fluid>.row.bm-directory-summary{flex:0 0 auto!important;min-height:auto!important;margin-bottom:8px!important}
+.bm-directory-summary .card{margin-bottom:0!important}.bm-directory-summary .card-body{padding:10px 12px}.bm-directory-summary h5{font-size:14px;margin-bottom:4px}.bm-directory-summary p{font-size:18px;margin:0}
+.bm-modern-accounts .bm-directory-notice{flex:0 0 auto;margin-bottom:8px;padding:8px 12px}
