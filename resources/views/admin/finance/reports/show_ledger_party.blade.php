@@ -6,5 +6,5 @@
 @endsection
 
 @section('js')
-<script src="{{ asset('js/finance-report-modern.js') }}?v=1"></script>
+<script src="{{ asset('js/finance-report-modern.js') }}?v=2"></script>
 @endsection
