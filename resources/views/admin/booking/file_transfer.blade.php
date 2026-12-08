@@ -352,6 +352,8 @@ $(function(){
     const embedded=new URLSearchParams(location.search).get('booking_modal')==='1'&&window.parent!==window;
     let busy=false,customerRequest=null;
     const customerUrl=@json(route('booking.transfer.customer-options'));
+    if($customer.hasClass('select2-hidden-accessible'))$customer.select2('destroy');
+    if($customer[0].tomselect)$customer[0].tomselect.destroy();
     if(window.TomSelect){
         new TomSelect($customer[0],{
             valueField:'id',labelField:'text',searchField:['text'],maxOptions:30,loadThrottle:300,
@@ -371,7 +373,6 @@ $(function(){
     }
     function setBusy(value){
         busy=value;$button.prop('disabled',value).text(value?'Processing...':'Submit');
-        if(embedded)window.parent.postMessage({type:'bm-booking-editor-saving',saving:value},location.origin);
     }
     function submitTransfer(event){
         event.preventDefault();event.stopImmediatePropagation();
@@ -380,6 +381,7 @@ $(function(){
         setBusy(true);
         $.blueUiFeedback.confirm({title:'Confirm file transfer?',text:'Save the entered transfer details for this booking?',confirmText:'Yes, Transfer'}).then(function(ok){
             if(!ok){setBusy(false);return;}
+            // Keep the editor visible, including confirmation and validation feedback.
             $.ajax({url:$form.attr('action'),type:'POST',data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
                 .done(function(result){
                     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'File transfer could not be completed.');return;}
@@ -587,6 +589,19 @@ $(function () {
 
 @if(request()->boolean('booking_modal'))
     @push('script')
-        <script src="{{ asset('js/booking-modal-bridge.js') }}?v=3"></script>
+        <script>
+$(function(){
+    // File Transfer owns its submission; do not install the generic native-submit bridge.
+    const form=document.getElementById('booking-transfer-form'),button=document.getElementById('booking-transfer-submit');
+    if(new URLSearchParams(location.search).get('booking_modal')!=='1'||window.parent===window)return;
+    const root=document.querySelector('.content-wrapper');
+    if(!root||!form||!button)return;
+    const footer=document.createElement('div');footer.className='bm-booking-editor-footer';
+    button.setAttribute('form',form.id);button.classList.add('bm-booking-modal-submit');footer.appendChild(button);root.appendChild(footer);
+    const resize=()=>window.parent.postMessage({type:'bm-booking-editor-size'},location.origin);
+    if(window.ResizeObserver)new ResizeObserver(resize).observe(root);
+    $(window).on('load.blueTransfer',resize);resize();
+});
+</script>
     @endpush
 @endif
