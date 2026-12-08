@@ -13,6 +13,7 @@ $(function(){
    $source.remove();$.blueActionMenu.enhance($cell);
   });
  }
+ $shell.find('[data-task-initial-skeleton]').remove();
  actions($shell);
  var directory=$.blueMultiDirectory.mount($shell,repeat?'Repeat Task Schedules':'Employee Tasks');
  $shell.on('blue:directory-render',function(){$.blueActionMenu.close();});
@@ -35,10 +36,11 @@ $(function(){
  }
  $root.on('click','[data-task-add]',()=>open(null)).on('click','[data-task-edit]',function(){open($(this).closest('tr')[0]);}).on('click','[data-task-status]',function(){open($(this).closest('tr')[0],true);});
  function refresh(message,finish){
-  var stop=$.blueTableSkeleton.begin($shell.find('tbody'),{directory:true});
+  var stop=$.blueTableSkeleton.begin($shell.find('tbody'),{directory:true,rows:10,widths:repeat?[45,85,70,65,78,65,52,45,40]:[45,90,70,48,45,68,68,75,40]});
   $.ajax({url:location.pathname,dataType:'html',headers:{Accept:'text/html'}}).done(function(html){
    var $fresh=$('<div>').append($.parseHTML(html)).find('.bm-task-page .bm-task-shell');
    if(!$fresh.length){$.blueUiFeedback.notify('warning','Saved. Refresh the page to see changes.');return;}
+   $fresh.find('[data-task-initial-skeleton]').remove();
    actions($fresh);directory.replace($fresh);$.blueUiFeedback.notify('success',message);
   }).fail(function(){$.blueUiFeedback.notify('warning','Saved, but refresh failed. Reload the page.');}).always(function(){stop();finish();});
  }
