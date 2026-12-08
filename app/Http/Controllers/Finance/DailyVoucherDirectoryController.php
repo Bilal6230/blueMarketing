@@ -490,8 +490,17 @@ final class DailyVoucherDirectoryController extends Controller
             $voucherApprovals=$type==='JV'
                 ? app(\App\Services\Finance\VoucherApprovalStatusReader::class)->forSources($projectId,'journal_vouchers',$voucherResults->pluck('id'))
                 : [];
+            $typedCommissionIds=[];
+            if($type==='CV' && \App\Services\Finance\FinanceWorkflowAccess::mergedWriterAllowed()
+                && Schema::hasTable('finance_posting_commission_sources')){
+                $typedCommissionIds=array_fill_keys(DB::table('finance_posting_commission_sources')
+                    ->where('project_id',$projectId)->whereIn('commision_voucher_id',$voucherResults->pluck('id'))
+                    ->pluck('commision_voucher_id')->map(fn($id)=>(int)$id)->all(),true);
+            }
             foreach ($voucherResults as $voucher) {
                 $actualType = (string) ($voucher->type ?? $type);
+                $isCommissionDraft=$type==='CV' && (string)($voucher->status??'')==='draft';
+                $isTypedCommission=$type==='CV' && isset($typedCommissionIds[(int)$voucher->id]);
                 $detailsTable = $type === 'JV' ? 'journal_voucher_details' : 'commision_voucher_details';
                 $foreignKey = $type === 'JV' ? 'journal_voucher_id' : 'commision_voucher_id';
                 $lines = Schema::hasTable($detailsTable)
@@ -521,7 +530,7 @@ final class DailyVoucherDirectoryController extends Controller
                     'reference' => (string) ($voucher->reference ?? ''), 'account' => $lines[0]['account'] ?? '—',
                     'head' => $lines[0]['head'] ?? '—', 'subhead' => $lines[0]['subhead'] ?? '—',
                     'amount' => (float) ($voucher->total_debit ?? 0),
-                    'status' => ucfirst((string)($voucherApprovals[$voucher->id]['status']??'posted')),
+                    'status' => ucfirst((string)($type==='CV'?($voucher->status??'posted'):($voucherApprovals[$voucher->id]['status']??'posted'))),
                     'approval_approver' => $voucherApprovals[$voucher->id]['approver']??null,
                     'approved_by' => \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                         ? ($voucherApprovals[$voucher->id]['approved_by'] ?? null) : null,
@@ -535,7 +544,12 @@ final class DailyVoucherDirectoryController extends Controller
                     ], fn ($value) => $value !== null && $value !== ''),
                     'url' => auth()->user()?->can('finance '.strtolower($type).' print') ? route($printRoute, ['id' => $voucher->id]) : null,
                     'edit_url' => auth()->user()?->can('finance '.strtolower($type).' edit') ? route($type === 'JV' ? 'journal.voucher.edit' : 'commision.voucher.edit', ['id' => $voucher->id]) : null,
-                    'delete_url' => auth()->user()?->can('finance '.strtolower($type).' delete') ? route($type === 'JV' ? 'journal.voucher.delete' : 'commision.voucher.delete', ['id' => $voucher->id]) : null,
+                    'delete_url' => ($type==='JV' && auth()->user()?->can('finance jv delete'))
+                        || ($type==='CV' && $isCommissionDraft && auth()->user()?->can('finance cv delete'))
+                        || ($type==='CV' && !$isCommissionDraft && $isTypedCommission && auth()->user()?->can('finance cv reverse'))
+                            ? route($type === 'JV' ? 'journal.voucher.delete' : 'commision.voucher.delete', ['id' => $voucher->id]) : null,
+                    'delete_is_reverse' => $type==='CV' && !$isCommissionDraft && $isTypedCommission
+                        && auth()->user()?->can('finance cv reverse'),
                 ]);
             }
         }
