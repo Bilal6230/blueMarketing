@@ -456,8 +456,7 @@
 
                                     {{-- Buttons --}}
                                     <div class="d-flex justify-content-end mt-3" style="gap: 10px">
-                                        <button type="button " class="btn {{ $theme['secondary'] }}" data-toggle="modal"
-                                            data-target="#confirmedModal" onclick="saveAsDraft()">Save as Draft</button>
+                                        <button type="button" class="btn {{ $theme['secondary'] }}" id="save-draft-button">Save as Draft</button>
                                         <button type="button" class="btn {{ $theme['primary'] }}" id="submit-button"
                                             tab-number="1">Save</button>
                                     </div>
@@ -1264,9 +1263,7 @@
     </script>
 
     <script>
-        function saveAsDraft() {
-            $('#voucherForm').attr('action', @json($voucherDraftAction));
-        }
+        // Both Save and Save as Draft use the same validated confirmation flow.
 
 
         $(document).ready(function() {
@@ -2205,7 +2202,7 @@
                         .css({background:'#eef6ff',borderColor:'#c9dff6',color:'#264967'});
                 }
                 $amount.toggleClass('is-invalid',overflow);
-                $('#submitForm,#submit-button').prop('disabled',overflow);
+                $('#save-draft-button,#submit-button').prop('disabled',overflow);
                 if(overflow && !lastSourceOverLimit){
                     shakeVoucherField($amount);
                     Swal.fire({toast:true,position:'top-end',icon:'error',
@@ -2237,7 +2234,7 @@
                 $('.bank-source-balance-slot').hide();
                 $('#passed-bank-balance').empty();
                 lastSourceOverLimit=false;
-                $('#submitForm,#submit-button').prop('disabled',false);
+                $('#save-draft-button,#submit-button').prop('disabled',false);
                 $('#t_number').prop('readonly',false);
                 if(hadSource){
                     setPassedBankNarration(null);
@@ -3058,11 +3055,13 @@
                     }
                 });
             });
-            $(document).on("click", "#submit-button", function(e) {
+            $(document).on("click", "#submit-button,#save-draft-button", function(e) {
                 e.preventDefault();
-                @if(in_array($voucherType,['CCR','CDR'],true))
-                    $('#voucherForm').attr('action', @json($cashOnlyAction));
-                @endif
+                const $form=$('#voucherForm');
+                if(!$form.length||$form.data('blue-save-busy'))return;
+                const draft=this.id==='save-draft-button';
+                const action=draft?@json($voucherDraftAction):@json($voucherCreateAction);
+                $.blueValidationFeedback.clear($form);
                 let isValid = true;
                 let messages = [];
 
@@ -3166,15 +3165,18 @@
                     // Sound is tied to this validation action, not dependent
                     // on the global SweetAlert wrapper.
                     playVoucherErrorTone();
-                    Swal.fire({
-                        icon: 'warning',
-                        title: 'Validation error',
-                        text: messages[0] || 'Please review your input and try again.'
-                    });
+                    $.blueUiFeedback.notify('warning',messages[0] || 'Please review your input and try again.','Validation error');
                     return;
-                } else {
-                    $('#confirmedModal').modal('show');
                 }
+                const allocationError=$form.data('validateDealerAllocation')?.();
+                if(allocationError){$.blueUiFeedback.notify('error',allocationError,'Validation error');return;}
+                $form.data('blue-save-busy',true);
+                $('#submit-button,#save-draft-button').prop('disabled',true);
+                function unlock(){$form.removeData('blue-save-busy');$('#submit-button,#save-draft-button').prop('disabled',false);}
+                $.blueUiFeedback.confirm({title:draft?'Save as draft?':'Save voucher?',text:draft?'Save these details as a draft?':'Confirm this voucher and save the record.',confirmText:draft?'Yes, Save Draft':'Yes, Save'}).then(function(confirmed){
+                    if(!confirmed){unlock();return;}
+                    $form.triggerHandler('blue:confirmed-voucher-save',[action,unlock]);
+                },unlock);
             });
 
 
@@ -4154,14 +4156,9 @@
 
             // Submit/save handler
             let voucherSaveInFlight=false;
-            $('#confirmedModal').on('show.bs.modal',function(){
-                $('#voucher-save-error').addClass('d-none').text('');
-                if(!voucherSaveInFlight)$('#submitForm').prop('disabled',false).text('Save');
-            });
-            $(document).on('click', '#submitForm', function(e) {
-                e.preventDefault();
-                if(voucherSaveInFlight)return;
-                $('#voucher-save-error').addClass('d-none').text('');
+            $('#voucherForm').on('blue:confirmed-voucher-save', function(e,action,unlock) {
+                if(voucherSaveInFlight){unlock();return;}
+                function failValidation(message,title){$.blueUiFeedback.notify('warning',message,title);unlock();}
 
                 const tabNumber = parseInt($('#submit-button').attr('tab-number'), 10) || currentTab;
                 const $form = $('#voucherForm');
@@ -4178,48 +4175,28 @@
                     const pendingAmount = selectedPendingRow ? window.normalizePendingMoneyValue(selectedPendingRow.amount) : null;
 
                     if (!selectedPendingId) {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Pending voucher required',
-                            text: 'Please select a pending Online/Check voucher before saving.'
-                        });
+                        failValidation('Please select a pending Online/Check voucher before saving.','Pending voucher required');
                         return;
                     }
                     if (!pendingStatus) {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Status required',
-                            text: 'Please select a pending status before saving.'
-                        });
+                        failValidation('Please select a pending status before saving.','Status required');
                         return;
                     }
                     if (!passingDate) {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Passing date required',
-                            text: 'Please select passing date before saving.'
-                        });
+                        failValidation('Please select passing date before saving.','Passing date required');
                         return;
                     }
                     if (!detail) {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Details required',
-                            text: 'Please enter details before saving.'
-                        });
+                        failValidation('Please enter details before saving.','Details required');
                         return;
                     }
                     if (!selectedPendingRow || !submittedAmount || !pendingAmount || submittedAmount !== pendingAmount) {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Amount mismatch',
-                            text: window.pendingAmountMismatchMessage || 'Amount must match the selected pending voucher.'
-                        });
+                        failValidation(window.pendingAmountMismatchMessage || 'Amount must match the selected pending voucher.','Amount mismatch');
                         return;
                     }
                 }
                 const allocationError=$form.data('validateDealerAllocation')?.();
-                if(allocationError){$('#voucher-save-error').removeClass('d-none').text(allocationError);return;}
+                if(allocationError){failValidation(allocationError,'Validation error');return;}
                 voucherSaveInFlight=true;
                 const formData = new FormData($form[0]);
                 formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
@@ -4229,18 +4206,16 @@
                     }
                 });
                 const request=$.ajax({
-                    url: $form.attr('action'),
+                    url: action,
                     type: $form.attr('method') || 'POST',
                     data: formData,
                     dataType: "JSON",
                     processData: false, // required for FormData
                     contentType: false, // required for FormData
                     beforeSend: function() {
-                        $('#submitForm').prop('disabled', true).text('Saving...');
-                        $('#submit-button').prop('disabled', true);
+                        $('#submit-button,#save-draft-button').prop('disabled', true);
                     },
                     success: function(response) {
-                        $('#confirmedModal').modal('hide');
                         console.log(response, tabNumber);
 
                         if (response?.flow_type === 'pending_payment_status_updated') {
@@ -4259,11 +4234,7 @@
                         }
 
                         // Notify + reset form
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Saved!',
-                            text: response?.message || 'Voucher saved successfully.'
-                        });
+                        $.blueUiFeedback.notify('success',response?.message || 'Voucher saved successfully.','Saved!');
                         @if($embeddedVoucher ?? false)
                             if (window.parent && window.parent !== window) {
                                 window.parent.postMessage({ type: 'daily-voucher-saved' }, window.location.origin);
@@ -4279,22 +4250,14 @@
                     error: function(xhr) {
                         const result=xhr.responseJSON||{};
                         const msg=result.message||'Voucher could not be saved. Check the fields and retry.';
-                        // Display inside the CURRENT confirmation dialog. A nested
-                        // SweetAlert can sit behind Bootstrap's iframe modal,
-                        // leaving users looking at an apparently stuck Saving state.
-                        $('#voucher-save-error').removeClass('d-none').text(msg);
-                        try {
-                            window.blueVoucherErrorFeedback?.markFields(result,$form);
-                            window.blueVoucherErrorFeedback?.tone();
-                        }catch(error){console.warn('Voucher error decoration failed',error);}
+                        $.blueUiFeedback.failure($form,xhr,msg);
                     }
                 });
                 // Attach independently of error decoration and modal callbacks:
                 // always recover Retry/Save, even on HTTP 409/422/500.
                 request.always(function(){
                     voucherSaveInFlight=false;
-                    $('#submitForm').prop('disabled',false).text('Save');
-                    $('#submit-button').prop('disabled',false);
+                    unlock();
                 });
             });
             $(document).ready(function() {
@@ -4967,33 +4930,6 @@
                     <button type="submit" class="btn btn-danger">Yes</button>
                 </div>
                 </form>
-            </div>
-        </div>
-    </div>
-    <div class="modal fade" id="confirmedModal" tabindex="-1" role="dialog" aria-labelledby="confirmModalLabel"
-        aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title" id="confirmModalLabel">Confirm Save</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <div id="voucher-save-error" class="alert alert-danger d-none mb-3" role="alert" aria-live="assertive"></div>
-                    <center>
-                        {{-- <img
-                            src="https://mir-s3-cdn-cf.behance.net/project_modules/disp/cd514331234507.564a1d2324e4e.gif"
-                            alt="555" class="img" width="200"> --}}
-                        <br>
-                        Are You Sure You Want To Save?
-                    </center>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary" id="submitForm">Save</button>
-                </div>
             </div>
         </div>
     </div>
