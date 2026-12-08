@@ -67,10 +67,8 @@
     <link rel="stylesheet" href="{{ asset('css/bm-capsule-navigation.css') }}?v=9">
     {{-- Critical first-frame table rules MUST arrive in HEAD before initial HTML is painted. --}}
     <style>
-      .bm-voucher-directory .bm-voucher-initial-pending {position:relative!important;min-height:420px!important}
-      .bm-voucher-directory .bm-voucher-initial-pending>table[id] {position:absolute!important;visibility:hidden!important;pointer-events:none!important}
-      .bm-voucher-directory .bm-voucher-initial-skeleton {display:block;min-height:420px;width:100%}
-      .bm-voucher-directory .bm-voucher-initial-skeleton table {width:100%;table-layout:fixed;margin:0}
+      .bm-modern-draft #bmDraftTable.bm-pending-directory tbody tr:not(.bm-cell-skeleton-row),
+      .bm-modern-extra #example1.bm-pending-directory tbody tr:not(.bm-cell-skeleton-row) {display:none!important}
       .bm-voucher-directory .bm-skeleton-row td {height:44px;padding:8px 7px;vertical-align:middle}
       .bm-voucher-directory .bm-skeleton-neutral .bm-skeleton-bar {display:block;height:12px;border-radius:5px;background:linear-gradient(90deg,color-mix(in srgb,var(--voucher-accent,#1769e0) 13%,white) 22%,color-mix(in srgb,var(--voucher-accent,#1769e0) 5%,white) 42%,color-mix(in srgb,var(--voucher-accent,#1769e0) 13%,white) 67%);background-size:220% 100%;animation:bm-skeleton-pulse 1.3s ease-in-out infinite}
       @media(prefers-reduced-motion:reduce){.bm-voucher-directory .bm-skeleton-neutral .bm-skeleton-bar{animation:none}}
@@ -277,7 +275,7 @@
     <script src="{{ asset('js/blue-table-skeleton.js') }}?v=3"></script>
     <script src="{{ asset('js/blue-validation-feedback.js') }}?v=5"></script>
     <script src="{{ asset('js/blue-ui-feedback.js') }}?v=1"></script>
-    <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=10"></script>
+    <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=11"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
     <script src="{{ asset('js/blue-modern-directory-tools.js') }}?v=6"></script>
@@ -729,13 +727,13 @@
     <script src="{{ asset('js/blue-voucher-register-actions.js') }}?v=1"></script>
     <script src="{{ asset('js/blue-voucher-pagination.js') }}?v=1"></script>
     <script src="{{ asset('js/blue-voucher-column-filter.js') }}?v=1"></script>
-    <script src="{{ asset('js/finance-voucher-components.js') }}?v=9"></script>
+    <script src="{{ asset('js/finance-voucher-components.js') }}?v=10"></script>
     @stack('script')
 {{-- Canonical design system loads after every page-specific style and script. --}}
-<link rel="stylesheet" href="{{ asset('css/finance-voucher-system.css') }}?v=2">
-<link rel="stylesheet" href="{{ asset('css/finance-voucher-components.css') }}?v=13">
+<link rel="stylesheet" href="{{ asset('css/finance-voucher-system.css') }}?v=3">
+<link rel="stylesheet" href="{{ asset('css/finance-voucher-components.css') }}?v=14">
 
-<script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=14"></script>
+<script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=15"></script>
 <script src="{{ asset('js/finance-voucher-heading-columns.js') }}?v=3"></script>
 <script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=9"></script>
 </body>

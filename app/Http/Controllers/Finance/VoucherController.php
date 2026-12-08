@@ -265,7 +265,10 @@ class VoucherController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Record approved successfully.');
+        $message = 'Record approved successfully.';
+        return $request->expectsJson()
+            ? response()->json(['status' => 'success', 'message' => $message])
+            : back()->with('success', $message);
     }
 
     public function rejectFinancePending($id, Request $request)
@@ -295,7 +298,10 @@ class VoucherController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Voucher rejected.');
+        $message = 'Voucher rejected.';
+        return $request->expectsJson()
+            ? response()->json(['status' => 'success', 'message' => $message])
+            : back()->with('success', $message);
     }
 
     /**
@@ -559,7 +565,10 @@ class VoucherController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Record approved successfully.');
+        $message = 'Record approved successfully.';
+        return $request->expectsJson()
+            ? response()->json(['status' => 'success', 'message' => $message])
+            : back()->with('success', $message);
     }
 
 
@@ -604,7 +613,10 @@ class VoucherController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Voucher rejected.');
+        $message = 'Voucher rejected.';
+        return $request->expectsJson()
+            ? response()->json(['status' => 'success', 'message' => $message])
+            : back()->with('success', $message);
     }
     public function GetComment(Request $request)
     {

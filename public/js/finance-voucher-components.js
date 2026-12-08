@@ -142,11 +142,18 @@ function attachDataTablePager(selector){
  $host.addClass('fvc-pagination-host');
  $footer.empty();
  var $summary=$('<div>',{'class':'fvc-pagination-info'});
+ var $pageSize=$('<label>',{'class':'fvc-page-size'}).append($('<span>',{text:'Rows'}));
+ var $sizeSelect=$('<select>',{'class':'form-control form-control-sm','aria-label':'Rows per page'});
+ [10,25,50,100].forEach(function(size){$sizeSelect.append($('<option>',{value:size,text:size}));});
+ $pageSize.append($sizeSelect);
  var $nav=$('<nav>',{'class':'fvc-pagination dv-pagination','aria-label':'Voucher pages'});
- $footer.append($summary,$nav);
+ $footer.append($summary,$pageSize,$nav);
  $table.data('fvc-pager',true);
+ $sizeSelect.val(api.page.len());
+ $sizeSelect.on('change.fvcPageSize',function(){api.page.len(Number($(this).val())||25).draw();});
  function render(){
   var info=api.page.info();if(!info)return;
+  $sizeSelect.val(info.length);
   $.blueVoucherPagination.render({container:$nav,summary:$summary,
    total:info.recordsDisplay,allTotal:info.recordsTotal,
    length:info.length,start:info.start,
@@ -158,6 +165,58 @@ function attachDataTablePager(selector){
  }
  $table.on('draw.dt.fvcPaginator length.dt.fvcPaginator',render);
  render();
+}
+function attachDataTableHeadingFilters(selector,options){
+ var $table=$(selector),settings=options||{};
+ if(!$table.length||!$.fn.DataTable||!$.fn.DataTable.isDataTable($table)||$table.data('fvc-heading-filters'))return;
+ var api=$table.DataTable(),tableNode=$table[0],filters=[];
+ function cellText(row,column){var node=api.cell(row,column).node();return node?$.trim($(node).text()):'';}
+ function dateValue(value){
+  var match=String(value||'').match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
+  if(match){var year=Number(match[3]);if(year<100)year+=2000;return new Date(year,Number(match[2])-1,Number(match[1])).getTime();}
+  var parsed=Date.parse(value);return Number.isNaN(parsed)?null:parsed;
+ }
+ function matchesDate(value,state){
+  var stamp=dateValue(value);if(stamp===null)return false;
+  var from=state.from?dateValue(state.from):null,to=state.to?dateValue(state.to):null;
+  if(from!==null&&stamp<from)return false;if(to!==null&&stamp>to+86399999)return false;return true;
+ }
+ function apply(){
+  filters.forEach(function(filter){
+   if(filter.kind==='choices'){
+    var all=filter.values.length>0&&filter.state.selected.length===filter.values.length;
+    var expression=all?'':filter.state.selected.length?'^(?:'+filter.state.selected.map(function(value){return String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}).join('|')+')$':'a^';
+    api.column(filter.index).search(expression,true,false);
+   }else if(filter.kind==='text')api.column(filter.index).search(filter.state.text||'');
+   else api.column(filter.index).search('');
+  });
+  api.draw(false);
+ }
+ var dateSearch=function(dtSettings,data,dataIndex){
+  if(dtSettings.nTable!==tableNode)return true;
+  return filters.every(function(filter){return filter.kind!=='date'||(!filter.state.from&&!filter.state.to)||matchesDate(cellText(dataIndex,filter.index),filter.state);});
+ };
+ $.fn.dataTable.ext.search.push(dateSearch);
+ $table.find('thead tr:first th').each(function(index){
+  var $th=$(this),label=$.trim($th.clone().children().remove().end().text()),kind=settings.kinds&&settings.kinds[index]||$.financeVoucherComponents.filterKind(label,$th.attr('data-filter'));
+  if(kind==='none')return;
+  var values=$.financeVoucherComponents.choiceValues(api.column(index,{search:'none'}).nodes().toArray().map(function(node){return $.trim($(node).text());}),function(value){return value;});
+  var state={selected:values.slice(),text:'',from:'',to:''},filter=$.financeVoucherComponents.createFilter({kind:'heading',accent:settings.accent||'#087cfa'});
+  filter.setTitle(label+' Filter');filter.$popup.attr('aria-label',label+' column filter');
+  var $trigger=$('<button>',{type:'button','class':'fvd-column-trigger btn btn-sm','aria-label':'Filter and sort '+label})
+   .append($('<i>',{'class':'fas fa-caret-down','aria-hidden':'true'}));
+  $th.append($trigger).attr('data-fvc-filter-kind',kind);
+  if(kind==='choices')filter.choices(values,state.selected,function(selected){state.selected=selected;apply();});
+  else if(kind==='date')filter.dates(state,function(key,value){state[key]=value;apply();});
+  else filter.search('',function(value){state.text=value;apply();},'Search this column...');
+  $trigger.on('click.fvcHeadingFilter',function(event){event.stopPropagation();if(filter.$popup.hasClass('fvc-open'))filter.close();else filter.position($trigger);});
+  filter.$popup.on('click.fvcHeadingFilter',function(event){event.stopPropagation();});
+  filter.$sort.on('click.fvcHeadingFilter','.fvc-sort-button',function(){api.order([index,$(this).data('direction')]).draw();filter.close();});
+  filter.$clear.on('click.fvcHeadingFilter',function(){state.selected=values.slice();state.text='';state.from='';state.to='';if(kind==='choices')filter.choices(values,state.selected,function(selected){state.selected=selected;apply();});else if(kind==='date')filter.dates(state,function(key,value){state[key]=value;apply();});else filter.search('',function(value){state.text=value;apply();});api.column(index).search('');apply();filter.close();});
+  filters.push({index:index,kind:kind,state:state,values:values,filter:filter});
+ });
+ $table.data('fvc-heading-filters',filters);
+ $(document).on('click.fvcHeadingFilter'+tableNode.id,function(event){if(!$(event.target).closest('.fvc-filter-popover,.fvd-column-trigger').length)filters.forEach(function(item){item.filter.close();});});
 }
 function adoptLegacyFilter(selector,accent){
  var $popup=$(selector);if(!$popup.length||$popup.data('fvc-adopted'))return;
@@ -187,7 +246,8 @@ function adoptLegacyFilter(selector,accent){
  $popup.find('#jv-excel-search').addClass('fvc-search-input');
  $popup.find('#jv-excel-items').addClass('fvc-choices-list');
 }
-$.financeVoucherComponents={createFilter,filterKind,choiceValues,matchesFilter,adoptLegacyFilter,attachDataTablePager,
+$.financeVoucherComponents={createFilter,filterKind,choiceValues,matchesFilter,adoptLegacyFilter,attachDataTablePager,attachDataTableHeadingFilters,
+ resetDataTableHeadingFilters:function(selector){var filters=$(selector).data('fvc-heading-filters')||[];filters.forEach(function(item){item.filter.$clear.trigger('click');});},
  attachAllPagers:function(){
   ['#jv-directory','#journalTable','#bmDraftTable','#example1'].forEach(attachDataTablePager);
  }};

@@ -59,58 +59,31 @@
         onInitialize:function(){this.wrapper.classList.add('fvc-ts-ready');}});
     });
  }
- // The actual approved CR skeleton is $.blueTableSkeleton (real table rows).
- // Render that same row markup in a temporary overlay table: DataTables keeps
- // ownership of its tbody and active paging/filter state during AJAX redraws.
  function tableSkeleton($table,show){
-    var $node=$($table),$wrap=$node.closest('.dataTables_wrapper');
-    if(!$wrap.length)return;
+    var $node=$($table).first(),$body=$node.find('tbody').first();
+    if(!$body.length)return;
     if(!show){
-      $wrap.removeClass('fvc-table-loading').children('.fvc-table-skeleton').remove();
+      var stop=$node.data('fvc-cell-skeleton-stop');
+      if(stop){stop();$node.removeData('fvc-cell-skeleton-stop');}
       return;
     }
-    if($wrap.children('.fvc-table-skeleton').length)return;
-    var $thead=$node.find('thead').first(),$headers=$thead.find('tr:first th');
-    var cols=$headers.length||7;
-    var $layer=$('<div>',{'class':'fvc-table-skeleton',role:'status',
-      'aria-label':'Loading records'});
-    var $ghost=$('<table>',{'class':'table table-bordered fvc-skeleton-table'})
-      .append($('<tbody>'));
-    if($.blueTableSkeleton){
-      $.blueTableSkeleton.show($ghost.find('tbody'),{
-        rows:10,columns:cols,tone:'neutral'
-      });
-    }
-    // Match the actual live column widths without replacing DataTable nodes.
-    var widths=[];
-    $headers.each(function(){widths.push($(this).outerWidth());});
-    if(widths.length){
-      var $group=$('<colgroup>');
-      $.each(widths,function(_,width){$group.append($('<col>').css('width',width+'px'));});
-      $ghost.prepend($group);
-    }
-    // Overlay starts exactly BELOW the live heading row, like CR. The
-    // toolbar and column headings remain visible throughout the request.
-    var $heading=$node.find('thead').first();
-    if($heading.length&&$heading.offset()&&$wrap.offset()){
-      var top=Math.max(0,Math.ceil($heading.offset().top+
-        $heading.outerHeight()-$wrap.offset().top));
-      $layer.css('top',top+'px');
-    }
-    $layer.append($ghost);
-    $wrap.addClass('fvc-table-loading').append($layer);
+    if($node.data('fvc-cell-skeleton-stop'))return;
+    if(!$.blueTableSkeleton||!$.isFunction($.blueTableSkeleton.begin))return;
+    var $headers=$node.find('thead tr').last().children('th');
+    var widths=$headers.map(function(){return Math.max(22,Math.floor($(this).outerWidth()||70));}).get();
+    var hidden=$headers.map(function(){return $(this).css('display')==='none';}).get();
+    var stop=$.blueTableSkeleton.begin($body,{rows:10,columns:$headers.length||1,widths:widths,hidden:hidden,directory:true});
+    $node.data('fvc-cell-skeleton-stop',stop);
  }
  function bindTableSkeleton(selector){
     var $table=$(selector);
     if(!$table.length||$table.data('fvc-table-skeleton-bound'))return;
     $table.data('fvc-table-skeleton-bound',true);
     $table.on('preXhr.dt.fvcSkeleton',function(){tableSkeleton($table,true);})
-      .on('draw.dt.fvcSkeleton error.dt.fvcSkeleton',function(event,settings){
-        // Server AJAX redraw closes at completion. Client tables display the
-        // exact same CR skeleton for the short filter-redraw transition and
-        // close it with the adapter's completion timer.
-        if(event.type==='error' || (settings&&settings.oFeatures&&settings.oFeatures.bServerSide))
-            tableSkeleton($table,false);
+      .on('draw.dt.fvcSkeleton error.dt.fvcSkeleton',function(){
+        // A successful DataTables draw replaces the body placeholder with rows;
+        // a failed request restores the detached rows saved by begin().
+        tableSkeleton($table,false);
       });
 
  }

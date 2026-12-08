@@ -228,17 +228,20 @@ class FinanceVoucherUnifiedComponentsTest extends TestCase
         $this->assertStringContainsString("widget.dates(state.dates", $adapter);
         $this->assertStringNotContainsString("text:'Apply'", $adapter);
         $this->assertStringNotContainsString('draftFilters=', $adapter);
-        $this->assertStringContainsString('$.blueTableSkeleton.show(', $feedback);
-        // The table loader must reuse CR rows, while the separate form-modal
-        // loader is still allowed to use its own fvc-skeleton-shimmer markup.
+        $this->assertStringContainsString('$.blueTableSkeleton.begin(', $feedback);
+        // Table refresh replaces only tbody rows and restores detached rows
+        // after failed requests; form-modal shimmer remains separate.
         $tableStart=strpos($feedback, 'function tableSkeleton(');
         $tableEnd=strpos($feedback, 'function bindTableSkeleton(', $tableStart === false ? 0 : $tableStart);
         $this->assertNotFalse($tableStart);
         $this->assertNotFalse($tableEnd);
         $tableLoader=substr($feedback, $tableStart, $tableEnd-$tableStart);
-        $this->assertStringContainsString('$.blueTableSkeleton.show(', $tableLoader);
+        $this->assertStringContainsString('$.blueTableSkeleton.begin(', $tableLoader);
         $this->assertStringNotContainsString("class':'fvc-skeleton-shimmer'", $tableLoader);
-        $this->assertStringContainsString('fvc-skeleton-table', $styles);
+        $this->assertStringContainsString('var $node=$($table).first(),$body=$node.find(\'tbody\').first();', $tableLoader);
+        $this->assertStringNotContainsString('fvc-table-skeleton', $tableLoader);
+        $cellStyles=file_get_contents(public_path('js/blue-table-skeleton.js'));
+        $this->assertStringContainsString('bm-cell-skeleton-row', $cellStyles);
         $this->assertStringContainsString('.cv-directory .cv-shell>.card-body', $styles);
         $this->assertStringContainsString("bindTableSkeleton('#journalTable')", $cv);
     }
@@ -251,8 +254,9 @@ class FinanceVoucherUnifiedComponentsTest extends TestCase
         $cv=file_get_contents(resource_path('views/admin/reports/vouchers/commision_index.blade.php'));
         $controller=file_get_contents(app_path('Http/Controllers/CommissionVoucherController.php'));
 
-        $this->assertStringContainsString('$heading.outerHeight()-$wrap.offset().top', $feedback);
-        $this->assertStringContainsString('fvc-table-skeleton', $feedback);
+        $this->assertStringContainsString('var $node=$($table).first(),$body=$node.find(\'tbody\').first();', $feedback);
+        $this->assertStringContainsString('$.blueTableSkeleton.begin($body', $feedback);
+        $this->assertStringNotContainsString("'class':'fvc-table-skeleton'", $feedback);
         $this->assertStringContainsString('color-mix(in srgb,var(--fvd-accent', $css);
         $this->assertStringContainsString('border-top:3px solid var(--fvd-accent', $css);
         $this->assertStringContainsString('.fvc-entry-table tbody td:has(> .ts-wrapper)', $css);
@@ -262,6 +266,21 @@ class FinanceVoucherUnifiedComponentsTest extends TestCase
         $this->assertStringContainsString('d.fvd_date_to = columnState.dates.to;', $cv);
         $this->assertStringContainsString("whereDate('date','>=',", $controller);
         $this->assertStringContainsString("whereDate('date','<=',", $controller);
+    }
+
+    public function test_shared_datatable_heading_filters_and_bottom_page_size_contract(): void
+    {
+        $components=file_get_contents(public_path('js/finance-voucher-components.js'));
+        $header=file_get_contents(public_path('js/finance-voucher-header-filters.js'));
+        $styles=file_get_contents(public_path('css/finance-voucher-components.css'));
+
+        $this->assertStringContainsString('function attachDataTableHeadingFilters(selector,options)', $components);
+        $this->assertStringContainsString("api.column(filter.index).search(expression,true,false);", $components);
+        $this->assertStringContainsString("filter.state.selected.length?'^(?:'", $components);
+        $this->assertStringContainsString("resetDataTableHeadingFilters:function(selector)", $components);
+        $this->assertStringContainsString("attachDataTableHeadingFilters('#bmDraftTable'", $header);
+        $this->assertStringContainsString("dom:'rtp'", $header);
+        $this->assertStringContainsString('.fvc-page-size select', $styles);
     }
 
     public function test_commission_save_is_single_ajax_request_with_visible_validation_errors(): void

@@ -1,7 +1,9 @@
 /* Finance Voucher Design System v2 — central tokens, reusable anatomy, themed accents.
    Loaded AFTER page-local styles to eliminate competing design implementations. */
 :root{
- --fvd-font:13px;--fvd-caption:12px;--fvd-title:19px;--fvd-row-height:42px;
+ --fvd-font:13px;--fvd-caption:12px;--fvd-title:19px;--fvd-row-height:47px;
+ --fvd-table-font:14px;--fvd-table-heading:13px;--fvd-table-border:#c5d2e2;
+ --fvd-table-alt:#f2f5f9;--fvd-table-hover:#e8f1ff;
  --fvd-header-height:59px;--fvd-toolbar-height:41px;--fvd-footer-height:40px;
  --fvd-radius:9px;--fvd-gap:8px;--fvd-pad:10px;--fvd-action-size:32px;
  --fvd-border:#d8e5ed;--fvd-ink:#25374b;--fvd-shadow:0 4px 14px rgba(21,43,73,.07);
@@ -18,6 +20,7 @@
 .jv-page,.cv-directory{--fvd-accent:#087cfa;--fvd-pale:#e8f0ff}
 .bm-modern-extra{--fvd-accent:#7145bd;--fvd-pale:#f2edff}
 .bm-modern-draft{--fvd-accent:#1769e0;--fvd-pale:#eaf2ff}
+.bm-modern-draft #bmDraftTable.bm-pending-directory tbody tr:not(.bm-cell-skeleton-row){display:none!important}
 /* Global directory heading: same hierarchy, spacing, action alignment everywhere. */
 :is(.daily-voucher-page .content-header .container-fluid,.jv-page .jv-head,
  .cv-directory .cv-shell>.card-header,.cheque-register-page .cheque-heading,
@@ -66,19 +69,30 @@
 :is(.daily-voucher-page,.jv-page,.cv-directory,.cheque-register-page,.online-register-page,
  .bm-voucher-workspace,.bt-page,.bm-modern-extra,.bm-modern-draft) table thead tr:first-child th{
  background:var(--fvd-pale)!important;color:var(--fvd-ink)!important;
- font-size:var(--fvd-caption)!important;font-weight:700!important;
+ font-size:var(--fvd-table-heading)!important;font-weight:700!important;
+ border-right:1.5px solid var(--fvd-table-border)!important;
  border-bottom:2px solid var(--fvd-accent)!important;padding:8px 7px!important;
  height:34px!important;white-space:nowrap;vertical-align:middle!important;
  background-image:none!important;
 }
 :is(.daily-voucher-page,.jv-page,.cv-directory,.cheque-register-page,.online-register-page,
  .bm-voucher-workspace,.bt-page,.bm-modern-extra,.bm-modern-draft) table tbody td{
- font-size:var(--fvd-caption)!important;height:var(--fvd-row-height)!important;
- padding:6px 7px!important;vertical-align:middle!important;
+ font-size:var(--fvd-table-font)!important;height:var(--fvd-row-height)!important;
+ border-right:1.5px solid var(--fvd-table-border)!important;
+ border-bottom:1.5px solid var(--fvd-table-border)!important;
+ padding:7px 8px!important;vertical-align:middle!important;
 }
 :is(.daily-voucher-page,.jv-page,.cv-directory,.cheque-register-page,.online-register-page,
  .bm-voucher-workspace,.bt-page,.bm-modern-extra,.bm-modern-draft) table tbody tr:nth-child(even){
- background:color-mix(in srgb,var(--fvd-pale) 35%,white)!important;
+ background:var(--fvd-table-alt)!important;
+}
+:is(.daily-voucher-page,.jv-page,.cv-directory,.cheque-register-page,.online-register-page,
+ .bm-voucher-workspace,.bt-page,.bm-modern-extra,.bm-modern-draft) table tbody tr:nth-child(odd){
+ background:#fff!important;
+}
+:is(.daily-voucher-page,.jv-page,.cv-directory,.cheque-register-page,.online-register-page,
+ .bm-voucher-workspace,.bt-page,.bm-modern-extra,.bm-modern-draft) table tbody tr:hover{
+ background:var(--fvd-table-hover)!important;
 }
 /* DataTables stock multi-sort arrows (including CSS pseudo glyphs) are redundant. */
 :is(.jv-page,.cv-directory,.bm-modern-extra,.bm-modern-draft) table.dataTable thead
@@ -364,7 +378,7 @@
 }
 .bm-voucher-directory table tbody td{
  height:var(--fvd-row-height)!important;max-height:none!important;
- padding:6px 7px!important;font-size:var(--fvd-caption)!important;
+ padding:7px 8px!important;font-size:var(--fvd-table-font)!important;
 }
 @media(max-width:850px){
  .bm-voucher-directory :is(.dv-pagination-footer,.bt-footer,.pr-footer,.bm-voucher-table-footer,.jv-footer){

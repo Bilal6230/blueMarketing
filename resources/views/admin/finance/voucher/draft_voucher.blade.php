@@ -4,7 +4,7 @@
     <div class="content-wrapper bm-ui bm-voucher-directory bm-modern-draft">
         <div class="bm-draft-heading">
             <div><h4>Draft Vouchers</h4><small>Selected project records · Pending draft history</small></div>
-            <div class="bm-draft-actions"><a href="{{ route('dashboard') }}" class="btn btn-outline-secondary btn-sm">Dashboard</a></div>
+            <div class="bm-draft-actions"><button type="button" id="draftResetFilters" class="btn btn-outline-primary btn-sm">Reset filters</button><a href="{{ route('dashboard') }}" class="btn btn-outline-secondary btn-sm">Dashboard</a></div>
         </div>
         <div class="content-header">
             <div class="container-fluid">
@@ -142,12 +142,17 @@
                                                 </div>
 
                                                 <!-- Table -->
-                                                <div class="table-responsive bm-draft-scroll bm-voucher-initial-pending">
-                                                    <div class="bm-voucher-initial-skeleton" role="status" aria-label="Loading draft vouchers"><table class="table table-bordered w-100" aria-hidden="true"><tbody id="draftVoucherInitialSkeleton">@include('components.finance.voucher-skeleton-rows', ['columns' => 9])</tbody></table></div>
-                                                    <table id="bmDraftTable" class="table bm-table table-bordered table-hover align-middle mb-0 w-100">
+                                                <div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table exports and column controls"><button type="button" class="bm-modern-export-btn" disabled>Column Visibility</button><button type="button" class="bm-modern-export-btn" disabled>Copy</button><button type="button" class="bm-modern-export-btn" disabled>CSV</button><button type="button" class="bm-modern-export-btn" disabled>Excel</button><button type="button" class="bm-modern-export-btn" disabled>PDF</button><button type="button" class="bm-modern-export-btn" disabled>Print</button></div>
+                                                <div class="table-responsive bm-draft-scroll">
+                                                    @canany(['finance draft edit', 'finance draft delete'])
+                                                        @php($draftSkeletonWidths = [45,65,80,80,80,100,60,55,75])
+                                                    @else
+                                                        @php($draftSkeletonWidths = [45,65,80,80,80,100,60,55])
+                                                    @endcanany
+                                                    <table id="bmDraftTable" class="table bm-table table-bordered table-hover align-middle mb-0 w-100 bm-pending-directory">
                                                         <thead class="table-light border-bottom">
                                                             <tr>
-                                                                <th>#</th>
+                                                                <th data-filter="none">#</th>
                                                                 <th>Date</th>
                                                                 <th>Project</th>
                                                                 <th>Head Account</th>
@@ -160,7 +165,8 @@
                                                                 @endcanany
                                                             </tr>
                                                         </thead>
-                                                        <tbody>
+                                                        <tbody id="draftVoucherInitialSkeleton">
+                                                            @include('admin.partials.table-skeleton-rows', ['columnWidths' => $draftSkeletonWidths, 'rowCount' => 10])
                                                             @forelse ($data as $i)
                                                                 <tr>
                                                                     <td>{{ $loop->iteration }}</td>
@@ -202,11 +208,7 @@
                                                                         </td>
                                                                     @endcanany
                                                                 </tr>
-                                                            @empty
-                                                                <tr>
-                                                                    <td colspan="9" class="text-center text-muted py-4">No
-                                                                        vouchers found</td>
-                                                                </tr>
+                                                                @empty
                                                             @endforelse
                                                         </tbody>
                                                     </table>
@@ -256,19 +258,15 @@
 @endsection
 
 @section('js')
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
     <script>
-        $(function(){
-            if($.blueTableSkeleton && $('#draftVoucherInitialSkeleton').length){
-                $.blueTableSkeleton.show('#draftVoucherInitialSkeleton',{rows:10,columns:$('#bmDraftTable thead th').length});
-            }
-        });
         $(document).on('init.dt',function(event,settings){
             if(settings && settings.nTable && settings.nTable.id==='bmDraftTable'){
-                $('#bmDraftTable').closest('.bm-draft-scroll').removeClass('bm-voucher-initial-pending')
-                    .find('.bm-voucher-initial-skeleton').remove();
+                $('#bmDraftTable').removeClass('bm-pending-directory')
+                    .find('tbody .bm-cell-skeleton-row').remove();
             }
+        });
+        $(document).on('click.draftFilters','#draftResetFilters',function(){
+            if($.financeVoucherComponents)$.financeVoucherComponents.resetDataTableHeadingFilters('#bmDraftTable');
         });
         $(function () {
             // Draft edit handlers access .tomselect immediately after fetching
@@ -454,14 +452,14 @@
     </script>
     <script>
         $(function() {
-            const textarea = $('.text-area')[0];
-            const charCount = $('#char-count')[0];
+            const $textarea = $('.text-area');
+            const $charCount = $('#char-count');
 
-            if (textarea && charCount) {
-                $(textarea).on('input', function() {
-                    charCount.textContent = this.value.length;
+            if ($textarea.length && $charCount.length) {
+                $textarea.on('input', function() {
+                    $charCount.text(this.value.length);
                 });
-                charCount.textContent = textarea.value.length;
+                $charCount.text($textarea.val().length);
             }
         });
     </script>
@@ -1119,6 +1117,18 @@
             input.value = value;
         }
     </script>
+    <script src="{{ asset('js/finance-draft-actions.js') }}?v=1"></script>
+    <script>
+        $(function(){
+            $.blueFinanceDraftActions.mount({
+                approveUrl:@json(route('finance.voucher.approve',['id'=>'ID_PLACEHOLDER'])),
+                rejectUrl:@json(route('finance.voucher.reject',['id'=>'ID_PLACEHOLDER'])),
+                csrf:@json(csrf_token()),
+                canApprove:@json(auth()->user()?->can('finance draft approve') ?? false),
+                canReject:@json(auth()->user()?->can('finance draft reject') ?? false)
+            });
+        });
+    </script>
 @endsection
 
 @section('modal')
@@ -1431,17 +1441,17 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <form action="{{ route('draft.ledger.destroy') }}" method="POST" enctype="multipart/form-data">
+                    <form id="draftDeleteForm" action="{{ route('draft.ledger.destroy') }}" method="POST" enctype="multipart/form-data">
                         @csrf
                         @method('DELETE')
                         <p class="modal-text">Are you sure you want to delete? <b id="delete-data"></b></p>
                         <input type="hidden" name="id" id="did">
-                </div>
-                <div class="modal-footer justify-content-between">
-                    <button type="button" class="btn btn-default" data-dismiss="modal">No</button>
-                    <button type="submit" class="btn btn-danger">Yes</button>
-                </div>
+                        <div class="modal-footer justify-content-between">
+                            <button type="button" class="btn btn-default" data-dismiss="modal">No</button>
+                            <button type="submit" class="btn btn-danger">Yes</button>
+                        </div>
                 </form>
+                </div>
             </div>
         </div>
     </div>

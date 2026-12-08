@@ -334,9 +334,13 @@
                             <!-- /.card-header -->
                             @can('finance extra-charge view')
                                 <x-finance.voucher-table-card class="mb-2">
-                                <div class="table-responsive bm-extra-list-pending bm-voucher-initial-pending">
-                                    <div class="bm-extra-list-skeleton bm-voucher-initial-skeleton" role="status" aria-label="Loading extra charges"><table class="table table-bordered w-100" aria-hidden="true"><tbody id="extraChargeInitialSkeleton">@include('components.finance.voucher-skeleton-rows', ['columns' => 14])</tbody></table></div>
-                                    <table id="example1" class="table table-striped table-bordered " style="width:100%">
+                                <div class="table-responsive">
+                                    @canany(['delete slip', 'can approve', 'finance extra-charge edit', 'finance extra-charge delete'])
+                                        @php($extraSkeletonWidths = [40,65,90,65,75,100,65,65,65,65,70,60,65,70])
+                                    @else
+                                        @php($extraSkeletonWidths = [40,65,90,65,75,100,65,65,65,65,70,60,65])
+                                    @endcanany
+                                    <table id="example1" class="table table-striped table-bordered bm-pending-directory" style="width:100%">
                                         <thead>
                                             <tr>
                                                 <th style="width: 5px">#</th>
@@ -360,7 +364,8 @@
                                                 @endcanany
                                             </tr>
                                         </thead>
-                                        <tbody>
+                                        <tbody id="extraChargeInitialSkeleton">
+                                            @include('admin.partials.table-skeleton-rows', ['columnWidths' => $extraSkeletonWidths, 'rowCount' => 10])
                                             @foreach ($data as $i)
                                                 <tr>
                                                     <td>{{ $loop->iteration }}</td>
@@ -1061,7 +1066,9 @@
 @section('js')
     <script>
         $(function(){
-            if($.blueTableSkeleton)$.blueTableSkeleton.show('#extraChargeInitialSkeleton',{rows:10,columns:14});
+            // The canonical initial rows are already in the real table body.
+            // Remove them before the layout's DataTables initializer counts rows.
+            $('#example1 tbody .bm-cell-skeleton-row').remove();
         });
         // Some shared table layouts render both a toolbar pager and the
         // standard bottom pager. Preserve only the final bottom control.
@@ -1073,8 +1080,8 @@
         };
         $(document).on('init.dt draw.dt',function(event,settings){
             if(settings&&settings.nTable&&settings.nTable.id==='example1'){
-                var $wrap=$('#example1').closest('.table-responsive');
-                $wrap.removeClass('bm-extra-list-pending bm-voucher-initial-pending').find('.bm-extra-list-skeleton').remove();
+                $('#example1').removeClass('bm-pending-directory')
+                    .find('tbody .bm-cell-skeleton-row').remove();
                 keepExtraChargeBottomPager();
             }
         });
@@ -1205,6 +1212,7 @@
                 $.get(window.location.href).done(function(html){
                     var $page=$('<div>').append($.parseHTML(html,document,false)),
                         $new=$page.find('#example1 tbody'),$table=$('#example1');
+                    var $newRows=$new.children('tr').not('.bm-cell-skeleton-row');
                     var $newPayments=$page.find('#fvcPaymentRows');
                     if($newPayments.length){
                         var currentCharge=$('#fvcPaymentRows tr:visible').first().attr('data-charge-id');
@@ -1218,7 +1226,7 @@
                     if(!$new.length)return;
                     var hasDataTable=$.fn.dataTable&&$.fn.dataTable.isDataTable('#example1');
                     if(hasDataTable)$table.DataTable().destroy();
-                    $table.find('tbody').html($new.html());
+                    $table.find('tbody').empty().append($newRows);
                     if(hasDataTable)$table.DataTable();
                     keepExtraChargeBottomPager();
                     if($.blueActionMenu)$.blueActionMenu.enhance($table.find('td.blue-actions-cell'));

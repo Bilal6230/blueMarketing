@@ -219,7 +219,8 @@
                     }
                     var count=$draftTable.find('thead tr:first th').length;
                     var rows=$source.find('tbody>tr').filter(function(){
-                        return $(this).children('td').length===count;
+                        return !$(this).hasClass('bm-cell-skeleton-row')
+                            && $(this).children('td').length===count;
                     }).toArray();
                     api.clear();if(rows.length)api.rows.add(rows);
                     api.draw(false);
@@ -238,6 +239,7 @@
                 $.blueVoucherRegisterActions.enhance($draftTable);
             if($draftTable.length && $.fn.DataTable && !$.fn.DataTable.isDataTable($draftTable)){
                 // Blade's "No vouchers found" colspan row is replaced by the DataTables empty message.
+                $draftTable.find('tbody .bm-cell-skeleton-row').remove();
                 $draftTable.find('tbody tr').filter(function(){
                     return $(this).children('td[colspan]').length>0;
                 }).remove();
@@ -245,8 +247,24 @@
                     pageLength:25,lengthMenu:[[10,25,50,100],[10,25,50,100]],
                     order:[[1,'desc']],autoWidth:false,
                     language:{emptyTable:'No draft vouchers found'},
-                    dom:'<"d-flex justify-content-between align-items-center flex-wrap p-2"l f>rt<"d-flex justify-content-between align-items-center flex-wrap p-2"ip>'
+                    dom:'rtp'
                 });
+            }
+            if($.financeVoucherComponents&&$.financeVoucherComponents.attachDataTableHeadingFilters)
+                $.financeVoucherComponents.attachDataTableHeadingFilters('#bmDraftTable',{accent:'#1769e0'});
+            var draftExports=null;
+            if($draftCard.length && $draftTable.length && $.blueModernDirectoryTools){
+                draftExports=$.blueModernDirectoryTools.mount({
+                    card:$draftCard,table:$draftTable,title:'Draft Vouchers',strictReport:true,
+                    getRows:function(){
+                        if(!$.fn.DataTable||!$.fn.DataTable.isDataTable($draftTable))return [];
+                        return $draftTable.DataTable().rows({search:'applied',order:'applied',page:'all'})
+                            .nodes().toArray().map(function(row){
+                                return $(row).children('td').map(function(){return $.trim($(this).text());}).get();
+                            });
+                    }
+                });
+                $draftTable.on('draw.dt.fvcDraftExport',function(){if(draftExports)draftExports.refresh();});
             }
         }
         // Extra Charge: keep existing voucherForm/confirmation lifecycle, only relocate the entry UI.
