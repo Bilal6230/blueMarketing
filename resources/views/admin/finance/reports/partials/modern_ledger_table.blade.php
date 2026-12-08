@@ -34,7 +34,7 @@
                     @endif
                     <th>Cash In</th><th>Cash Out</th><th>Balance</th>
                 </tr></thead>
-                <tbody></tbody>
+                <tbody>@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>$reportMode === 'party' ? [75,80,85,65,65,65] : [85,65,65,65]])</tbody>
                 <tfoot><tr>
                     @if($reportMode === 'party')
                         <th colspan="3">Page total</th>
