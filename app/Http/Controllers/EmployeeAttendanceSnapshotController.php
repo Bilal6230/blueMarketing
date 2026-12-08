@@ -36,7 +36,7 @@ final class EmployeeAttendanceSnapshotController extends Controller
     {
         $this->requireSchema();
         $projectId = $this->projectId();
-        $data = $request->validate(['month' => ['nullable', 'date_format:Y-m']]);
+        $data = $request->validate(['month' => ['nullable', 'date_format:Y-m'], 'employee_choices' => ['nullable','string','max:12000','regex:/^(?:none|[1-9][0-9]*(?:,[1-9][0-9]*)*)$/D'], 'status_choices' => ['nullable','string','max:200','regex:/^(?:none|(?:unreviewed|present|absent|leave|half_day|short_leave|holiday|weekly_off)(?:,(?:unreviewed|present|absent|leave|half_day|short_leave|holiday|weekly_off))*)$/D'], 'from' => ['nullable','date_format:Y-m-d'], 'to' => ['nullable','date_format:Y-m-d','after_or_equal:from']]);
         $month = $data['month'] ?? now()->format('Y-m');
         $start = CarbonImmutable::createFromFormat('!Y-m-d', $month.'-01');
         abort_if($start->startOfMonth()->gt(now()->startOfMonth()), 422, 'Future attendance periods are not available.');
@@ -44,6 +44,13 @@ final class EmployeeAttendanceSnapshotController extends Controller
         $query = EmployeeAttendanceRecord::with(['employee.department', 'employee.designation', 'user:id,name'])
             ->where('project_id', $projectId)->whereBetween('work_date', [$start->toDateString(), $end->toDateString()]);
         $counts = (clone $query)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        foreach (['employee_choices'=>'employee_profile_id','status_choices'=>'status'] as $key=>$column) {
+            if (($data[$key] ?? '') === 'none') $query->whereRaw('1 = 0');
+            elseif (!empty($data[$key])) $query->whereIn($column, explode(',', $data[$key]));
+        }
+        if (!empty($data['from'])) $query->whereDate('work_date','>=',$data['from']);
+        if (!empty($data['to'])) $query->whereDate('work_date','<=',$data['to']);
+        $filterEmployees = EmployeeProfile::with('user:id,name')->where('project_id',$projectId)->orderBy('employee_code')->get();
         $records = $query->orderBy('work_date')->orderBy('employee_profile_id')->paginate(50)->withQueryString();
         $hasProfiles = EmployeeProfile::where('project_id', $projectId)->exists();
 
@@ -51,7 +58,7 @@ final class EmployeeAttendanceSnapshotController extends Controller
             'title' => 'Employee Attendance Review', 'month' => $month, 'records' => $records,
             'counts' => $counts, 'projectId' => $projectId, 'canSnapshot' => auth()->user()->can('create attendance'),
             'canReview' => auth()->user()->can('update attendance'), 'unreviewed' => (int) ($counts['unreviewed'] ?? 0),
-            'hasProfiles' => $hasProfiles,
+            'hasProfiles' => $hasProfiles, 'filterEmployees' => $filterEmployees,
         ]);
     }
 
