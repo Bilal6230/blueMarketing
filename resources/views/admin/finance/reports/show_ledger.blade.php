@@ -1,9 +1,7 @@
 @extends('admin.layouts.master')
 @section('content')
-    @if(\App\Services\Finance\FinanceWorkflowAccess::selected())
-        <div class="alert alert-info">New finance postings only. Historical balances are pending reconciliation.</div>
-    @endif
-    <div class="content-wrapper">
+<link rel="stylesheet" href="{{ asset('css/finance-report-modern.css') }}?v=3">
+    <div class="content-wrapper fvr-report bm-voucher-directory">
         <div class="content-header">
             <div class="container-fluid">
                 <div class="row mb-2">
@@ -19,35 +17,11 @@
                 </div>
             </div>
         </div>
-        <section class="content">
-            <div class="container-fluid">
-                <div class="row">
-                    <div class="col-md-12 mb-3">
-                        <div class="custom_card">
-                            <div class="card-body">
-                                <div class="card_header mb-3 d-flex align-items-center ">
-                                    <i class="fa fa-filter mr-2"></i>
-                                    <h4 class="mb-0"> Filter </h4>
-                                </div>
-                                <div class="row">
-                                    <div class="col-md-4 col-xl-3 mb-3 mb-md-0">
-                                        <label for="startdate" class="form-label"> Start Date </label>
-                                        <input type="date" class="form-control" name="startdate" id="startdate"
-                                            placeholder="Start Date">
-                                    </div>
-                                    <div class="col-md-4 col-xl-3">
-                                        <label for="enddate" class="form-label"> End Date </label>
-                                        <input type="date" class="form-control" name="enddate" id="enddate"
-                                            placeholder="End Date">
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-                    <div class="col-12">
-                        <div class="custom_card">
-                            <div class="card-body table-responsive">
+        @if(\App\Services\Finance\FinanceWorkflowAccess::selected())<div class="alert alert-info mb-1">New finance postings only. Historical balances are pending reconciliation.</div>@endif
+        <section class="fvr-card bm-voucher-table-card">
+          <div class="fvr-toolbar"><div class="fvr-buttons" id="cashBookExports"></div></div>
+          <input type="hidden" id="startdate"><input type="hidden" id="enddate">
+          <div class="fvr-table-viewport">
                                 <table id="your-datatable-id" class="table table-striped table-bordered "
                                     style="width:100%">
 
@@ -55,7 +29,7 @@
                                         <tr>
                                             <th>ID</th>
                                             <th>Voucher Number</th>
-                                            <th>Date</th>
+                                            <th>Date <button type="button" class="fvd-column-trigger btn btn-sm" id="cashBookDateFilter" aria-label="Filter date"><i class="fas fa-caret-down"></i></button></th>
                                             <th>Accountant</th>
                                             <th>Head Account</th>
                                             <th>Party Account</th>
@@ -80,12 +54,7 @@
                                         </tr>
                                     </tfoot>
                                 </table>
-
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+          </div>
         </section>
     </div>
 @endsection
@@ -179,7 +148,7 @@
                     changeColumnTextColor(row, data, 'amount_out', 'red');
                     changeColumnTextColor(row, data, 'balance_amount', 'red');
                 },
-                dom: 'Bfrtip', // Enable Buttons
+                dom: 'Brtip', // Enable Buttons
                 buttons: [{
                     extend: 'copy',
                     text: 'Copy',
@@ -221,7 +190,17 @@
                     $.financeVoucherComponents.attachDataTableHeadingFilters($('#your-datatable-id'),{kinds:['none','text','none','choices','choices','choices','text','text','text','text','none']});
                     // Running balances depend on original ledger order; disable reordering here.
                     ($('#your-datatable-id').data('fvc-heading-filters')||[]).forEach(function(item){item.filter.$sort.hide();});
+                    var $buttons=$('#your-datatable-id_wrapper .dt-buttons');$buttons.appendTo('#cashBookExports');
                     $.financeVoucherComponents.attachDataTablePager('#your-datatable-id');
+                    var widget=$.financeVoucherComponents.createFilter({kind:'heading'});widget.setTitle('Date Filter');widget.$sort.hide();
+                    function dates(){widget.dates({from:$('#startdate').val(),to:$('#enddate').val()},function(key,value){
+                      var $field=$(key==='from'?'#startdate':'#enddate'),old=$field.val();$field.val(value);
+                      if($('#startdate').val()&&$('#enddate').val()&&$('#startdate').val()>$('#enddate').val()){$field.val(old);$.blueUiFeedback.notify('warning','Start date cannot be after end date.');dates();return;}
+                      $field.trigger('change');
+                    });}
+                    $('#cashBookDateFilter').on('click',function(e){e.stopPropagation();dates();widget.position($(this));});
+                    widget.$clear.on('click',function(){$('#startdate,#enddate').val('');$('#startdate').trigger('change');dates();});
+                    $(document).on('click.cashBookDate',function(e){if(!$(e.target).closest('#cashBookDateFilter,.fvc-filter-popover').length)widget.close();});
                 },
                 footerCallback: function (row, data, start, end, display) {
                     var api = this.api();
