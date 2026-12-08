@@ -13,6 +13,10 @@
 .finance-change-directory table tbody td{font-size:var(--fvd-table-font);border:1.5px solid var(--fvd-table-border)}
 .finance-change-directory table tbody tr:nth-child(even){background:var(--fvd-table-alt)}
 #financeApprovalTable.bm-pending-directory tbody tr:not(.bm-cell-skeleton-row){display:none!important}
+/* Shared heading popup owns sorting; hide only DataTables' native indicators. */
+#financeApprovalTable thead th.sorting,#financeApprovalTable thead th.sorting_asc,#financeApprovalTable thead th.sorting_desc{background-image:none!important}
+#financeApprovalTable thead th.sorting:before,#financeApprovalTable thead th.sorting:after,#financeApprovalTable thead th.sorting_asc:before,#financeApprovalTable thead th.sorting_asc:after,#financeApprovalTable thead th.sorting_desc:before,#financeApprovalTable thead th.sorting_desc:after{display:none!important;content:none!important}
+#financeApprovalTable thead .dt-column-order{display:none!important}
 </style>
 @endpush
 
