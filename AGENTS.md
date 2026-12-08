@@ -348,3 +348,6 @@ Work efficiently, protect existing BlueMarketing functionality, complete the req
 
 ### Mandatory table skeleton design
 - Initial page paint and AJAX record refresh must use canonical cell-based table skeletons (`blueTableSkeleton` and server-rendered `admin.partials.table-skeleton-rows`), matching the CR voucher design. Preserve real table headings, column grid, borders and footer; render one placeholder per visible cell with content-appropriate width, including status and actions. Default to ten rows, adapting to table size when necessary. Never use full-width paragraph bars, overlay lines or a separate content skeleton on table listings. Raw records/actions must not flash before initialization. Remove initial skeleton rows before directory mounting or replacing fetched records, and never include skeletons in filtering, exports or counts. No arbitrary artificial loading delay.
+
+### UI scope clarification (owner, 2026-12-08)
+Modernize existing export controls only; never add Copy/CSV/Excel/PDF/Print/Column Visibility where they did not exist. Preserve original Rows and Reset placement. Validate before confirmation; clear corrected field errors immediately; no error tone on valid confirmation. Prevent legacy loading flash. Preserve accepted pages and existing permissions, financial logic and HOLD scopes.
