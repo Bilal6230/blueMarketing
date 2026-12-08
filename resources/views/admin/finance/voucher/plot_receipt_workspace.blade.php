@@ -35,7 +35,7 @@
  </div>
     <form id="prFilterForm" class="d-none" aria-hidden="true"></form>
  <x-finance.voucher-table-card class="pr-table-card">
-  @include('admin.partials.table-export-placeholder')
+  <div class="bm-records-toolbar d-flex align-items-center justify-content-between px-2 py-1"><label class="fvc-page-size"><span>Rows</span><select id="prLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn btn-outline-secondary btn-sm" id="prResetFilters">Reset Filters</button></div>
   <div id="prListError" class="alert alert-danger d-none m-2" role="alert"></div>
   <div class="bm-voucher-table-scroll pr-table-wrap">
    <table id="prTable" class="table bm-table bm-voucher-table table-bordered table-hover table-sm w-100">
@@ -49,7 +49,7 @@
     <tbody id="prHistoryRows" aria-busy="true">@include('admin.partials.table-skeleton-rows', ['columnWidths' => [40, 70, 72, 75, 82, 66, 58, 48]])</tbody>
    </table>
   </div>
-  <div class="bm-voucher-table-footer pr-footer"><label class="fvc-page-size"><span>Rows</span><select id="prLength" class="form-control form-control-sm"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn btn-outline-secondary btn-sm" id="prResetFilters">Reset Filters</button><span id="prSummary" class="bm-voucher-count pr-count">Loading records…</span><div id="prPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
+  <div class="bm-voucher-table-footer pr-footer"><span id="prSummary" class="bm-voucher-count pr-count">Loading records…</span><div id="prPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
  </x-finance.voucher-table-card>
 </div>
 @endsection
@@ -198,7 +198,7 @@
       && !!$('#prTypedPassedMethod').val()
       && Number.isFinite(prTypedRemaining) && sum<=prTypedRemaining;
   }
-  $('#prPost').prop('disabled',!valid||busy);
+  $('#prPost').prop('disabled',busy);
   return {rows:rows,sum:sum,valid:!!valid};
  };
  var drawBookings=function(){
@@ -259,7 +259,7 @@
     var $legacyActions=$('<td>',{'class':'blue-actions-cell'}).append(
      $('<a>',{'class':'btn btn-sm btn-outline-primary',target:'_blank',rel:'noopener',
       href:$root.attr('data-legacy-print-base')+'/'+encodeURIComponent(r.legacy_id),
-      text:'View / Print'}));
+      'data-blue-action-label':'View / Print','data-blue-action-type':'print',html:'<i class="fas fa-print" aria-hidden="true"></i>'}));
     $row.append($legacyActions);$body.append($row);return;
    }
    var $actions=$('<td>',{'class':'blue-actions-cell'}).append($('<button>',{'type':'button','class':'btn btn-sm btn-outline-primary pr-detail','data-id':r.id,text:'Details'}));
@@ -276,7 +276,7 @@
    $body.append($row);
   });
   if($.blueActionMenu)$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
-  if(exportTools)exportTools.refresh();
+  
   $.blueVoucherPagination.render({container:'#prPages',summary:'#prSummary',
    total:rows.length,length:length,start:start,buttonClass:'bm-voucher-page-btn',
    onPage:function(next){page=Math.floor(next/length)+1;drawHistory();}});
@@ -340,9 +340,7 @@
  });
  $('#prLength').on('change',function(){page=1;drawHistory();});
  $('#prResetFilters').on('click',function(){sort='date';direction='desc';columns.reset();page=1;drawHistory();});
- var exportTools=$.blueModernDirectoryTools.mount({card:'.pr-table-card',table:'#prTable',title:'Plot Receipt Vouchers',strictReport:true,
-  getRows:function(){return filtered().map(function(row,index){return [index+1,row.date,row.number,row.customer,row.narration,row.amount,getValue(row,'status')];});}
- });
+ 
  @can('finance plot-receipt edit')
  $('#prHistoryRows').on('click','.pr-edit',function(){
   var id=$(this).attr('data-id');
@@ -633,14 +631,18 @@
  });
  $('#prOriginalForm').on('submit',function(event){
   event.preventDefault();
+  var $form=$(this),$save=$('#prOriginalSave');
+  if($save.prop('disabled')||!$.blueUiFeedback.validate($form))return;
   var bankPayment=['2','3'].includes(String($('#prOriginalPayment').val()));
   if(bankPayment&&(!$('#prPassedId').val()||!$('#prPassedMethod').val())){
    $('#prOriginalError').removeClass('d-none').text('Select a cleared Cheque or confirmed Online transaction before saving.');
    $('#prPassedPickerModal').modal('show');return;
   }
 
-  var $form=$(this),$save=$('#prOriginalSave').prop('disabled',true);
+  $save.prop('disabled',true);
   $('#prOriginalError').addClass('d-none');
+  $.blueUiFeedback.confirm({title:'Save plot receipt?',confirmText:'Yes, Save'}).then(function(confirmed){
+  if(!confirmed){$save.prop('disabled',false);return;}
   $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',
    headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
    .done(function(response){
@@ -648,10 +650,12 @@
     notify('success',response.message||'PPR voucher saved.');
     loadHistory();
    }).fail(function(xhr){
+    $.blueUiFeedback.failure($form,xhr,'PPR voucher could not be saved.');
     var data=xhr.responseJSON||{};
     $('#prOriginalError').removeClass('d-none')
      .text(data.message||Object.values(data.errors||{}).flat().join(' ')||'PPR voucher could not be saved.');
    }).always(function(){$save.prop('disabled',false);});
+  },function(){$save.prop('disabled',false);});
  });
  $('#prCustomer').on('change',drawBookings);
  $('#prSearch').on('input',drawBookings);
@@ -660,7 +664,14 @@
  $('#prNumber,#prDate,#prAccount,#prNarration').on('input change',recalc);
  $('#plotReceiptCreateModal').on('show.bs.modal',function(){$('#prAlert').addClass('d-none');recalc();});
  $('#prPost').on('click',function(){
-  var state=recalc();if(!state.valid||busy)return;busy=true;recalc();
+  if(busy)return;var state=recalc();
+  if(!state.valid){var fields=[];['prDate','prCustomer','prAccount','prNarration'].forEach(function(id){var $f=$('#'+id);if(!$.trim($f.val()))fields.push({field:$f,message:'This field is required.'});});
+   state.rows.forEach(function(row){var $f=$('.pr-amount[data-amount="'+row.booking_id+'"]');if(!(Number($f.val())>0))fields.push({field:$f,message:'Enter a positive amount.'});});
+   if(fields.length)$.blueValidationFeedback.showFields(fields);else $.blueValidationFeedback.tone();
+   notify('danger','Complete the required fields and select valid plot allocations and bank source before saving.');return;}
+  busy=true;recalc();
+  $.blueUiFeedback.confirm({title:editReceiptId?'Update plot receipt?':'Post plot receipt?',confirmText:editReceiptId?'Yes, Update':'Yes, Save'}).then(function(confirmed){
+  if(!confirmed){busy=false;recalc();return;}
   if(!pendingKey)pendingKey=key();
   var payload={customer_id:Number($('#prCustomer').val()),receipt_number:$.trim($('#prNumber').val()),
    date:$('#prDate').val(),amount:state.sum.toFixed(2),cash_account_id:Number($('#prAccount').val()),
@@ -683,6 +694,7 @@
    var error=xhr.responseJSON||{};
    notify('danger',error.message||Object.values(error.errors||{}).flat().join(' ')||'Receipt was rejected');$('#prAlert').removeClass('d-none');
   }).always(function(){busy=false;recalc();});
+  },function(){busy=false;recalc();});
  });
  loadBookings();loadHistory();
  });
