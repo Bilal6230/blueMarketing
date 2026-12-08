@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 @push('style')
-<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}?v=report-summary-1">
 @endpush
 @section('content')
     <div class="content-wrapper bm-modern-accounts" data-account-kind="project-recovery-report">
@@ -26,7 +26,7 @@
             <div class="container-fluid">
 
                 <!-- Summary Cards -->
-                <div class="row mb-4">
+                <div class="row bm-directory-summary">
                     <!-- Card 1 -->
                     <div class="col-md-4">
                         <div class="card shadow" style="background-color: #fd7e14; color: #fff; border-radius: 10px;">
@@ -58,14 +58,11 @@
                     </div>
                 </div>
 
-                @if($unreconciled)<div class="alert alert-warning">{{ $unreconciled }} booking(s) require reconciliation. Their amounts are excluded from summary totals; totals are partial.</div>@endif
+                @if($unreconciled)<div class="alert alert-warning bm-directory-notice">{{ $unreconciled }} booking(s) require reconciliation. Their amounts are excluded from summary totals; totals are partial.</div>@endif
                 <!-- Table -->
                 <div class="row">
                     <div class="col-12">
                         <div class="card bm-account-card">
-                            <div class="card-header">
-                                <h3 class="card-title">{{ $title }}</h3>
-                            </div>
 
                             <!-- Table Content -->
                             @include('admin.partials.table-export-placeholder')
