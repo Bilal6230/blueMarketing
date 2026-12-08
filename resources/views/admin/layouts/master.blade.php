@@ -668,7 +668,7 @@
             const $buttons=$form.find('button[type="submit"],button:not([type])').prop('disabled',true).attr('data-ajax-busy','1');
             $panel.addClass('ajax-panel-loading');
             const method=($form.attr('method')||'GET').toUpperCase();
-            const payload=new FormData(this);
+            const payload=new FormData($form[0]);
             const submitter=event.originalEvent?.submitter;
             if (submitter?.name)payload.append(submitter.name,submitter.value);
             const url=$form.attr('action')||window.location.href;
@@ -693,8 +693,10 @@
                 }catch(error){
                     $panel.removeClass('ajax-panel-loading');
                     $panel.prepend($('<div>',{'class':'alert alert-danger ajax-error',text:error.message}));
+                    if(sharedConfirm)$.blueUiFeedback.notify('error','Unable to refresh the panel. Verify the saved record before retrying.');
                 }
             }).fail(xhr=>{
+                if(sharedConfirm&&xhr.responseJSON){$panel.removeClass('ajax-panel-loading');$.blueUiFeedback.failure($form,xhr,'Unable to save changes.');return;}
                 if(xhr.status===422&&xhr.responseText){
                     try{
                         const $updated=swapPanel($panel,xhr.responseText,selector);
@@ -706,6 +708,7 @@
                 $panel.removeClass('ajax-panel-loading');
                 $panel.find('.ajax-error').remove();
                 $panel.prepend($('<div>',{'class':'alert alert-danger ajax-error',text:'Unable to save changes.'}));
+                if(sharedConfirm)$.blueUiFeedback.notify('error','Unable to confirm the operation. Check the record before retrying.');
             }).always(()=>{$buttons.prop('disabled',false).removeAttr('data-ajax-busy');$form.removeData('shared-confirm-busy');});
             };
             if(sharedConfirm){$.blueUiFeedback.confirm({title:sharedConfirm,confirmText:'Yes, Confirm'}).then(function(ok){if(ok)submitRequest();else $form.removeData('shared-confirm-busy');},function(){$form.removeData('shared-confirm-busy');});}else if($form.data('confirm')&&!window.confirm($form.data('confirm'))){$form.removeData('shared-confirm-busy');}else submitRequest();
