@@ -43,7 +43,7 @@ final class TaskRecurrenceController extends Controller
         $direction=$filters['direction']??'desc';
         return view('admin.employee-tasks.recurrences',[
             'title'=>'Task Name & Repeat Setting',
-            'rules'=>$query->orderBy($sort,$direction)->paginate($filters['per_page']??25)->withQueryString(),
+            'rules'=>$query->orderBy($sort,$direction)->get(),
             'employees'=>EmployeeProfile::where('project_id',$project)->where('is_active',true)
                 ->orderBy('name')->get(['id','name','employee_code','user_id']),
         ]);
