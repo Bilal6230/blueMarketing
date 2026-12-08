@@ -15,8 +15,9 @@
  <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-toggle="modal" data-target="#chequeHistoryEvents">Lifecycle events ({{ isset($lifecycleEvents) ? $lifecycleEvents->count() : 0 }})</button></div>
  <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
  <div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
- <thead><tr>@foreach(['#','Passing Date','Status','Description Note','Bank Name','Account','Last Updated Date'] as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
- <tbody>@foreach ($checkHistory ?? [] as $index => $history)
+ <thead><tr>@foreach(['#','Passing Date','Status','Description Note','Bank Name','Account','Last Updated Date'] as $label)<th @if(in_array($label,['Status','Bank Name','Account'])) data-filter="choices" @endif>{{ $label }}</th>@endforeach</tr></thead>
+ <tbody>@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,65,90,75,85,75]])
+ @foreach ($checkHistory ?? [] as $index => $history)
                             <tr>
                                 <td>{{ $index + 1 }}</td>
                                 <td>{{ $history['passing_date'] ?? '—' }}</td>
