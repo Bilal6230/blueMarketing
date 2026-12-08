@@ -22,7 +22,7 @@ final class UnifiedNormalLedgerReport
             && Schema::hasTable('finance_posting_source_claims');
     }
 
-    public function rows(int $projectId, ?string $from = null, ?string $through = null): array
+    public function rows(int $projectId, ?string $from = null, ?string $through = null, bool $resolveVoucherDisplay = true): array
     {
         if ($projectId < 1 || !$this->available()) {
             throw new \DomainException('UNIFIED_LEDGER_UNAVAILABLE');
@@ -62,7 +62,7 @@ final class UnifiedNormalLedgerReport
                 'date' => (string) $ledger->date,
                 'type' => $ledger->type,
                 'voucher_number' => $ledger->voucher_number,
-                'display_voucher_number' => $display->display($ledger, $projectId),
+                'display_voucher_number' => $resolveVoucherDisplay ? $display->display($ledger, $projectId) : '',
                 'amount_in' => (string) ($ledger->amount_in ?? 0),
                 'amount_out' => (string) ($ledger->amount_out ?? 0),
                 'detail' => $ledger->detail ?? '',
