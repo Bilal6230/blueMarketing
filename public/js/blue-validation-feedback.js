@@ -45,14 +45,18 @@ function control($field){
  return $field[0]&&$field[0].tomselect?$($field[0].tomselect.wrapper):$field.hasClass('select2-hidden-accessible')?$field.next('.select2'):$field;
 }
 function clearField($field){
+ if(!$field.length)return;
  var $visible=control($field);
  $field.removeClass('is-invalid').removeAttr('aria-invalid');
- $visible.removeClass('is-invalid blue-validation-shake');
+ $visible.removeClass('is-invalid blue-validation-shake voucher-error-shake');
  $field.data('blue-field-error')?.remove();
  $field.removeData('blue-field-error');
 
 }
-function clear($form){$form.find(':input').each(function(){if($(this).data('blue-field-error'))clearField($(this));});}
+function clear($form){$form.find(':input').each(function(){var $field=$(this);if(!$field.data('blue-field-error'))return;
+ var value=$field.val();if(value===null||value===''||(Array.isArray(value)&&!value.length)||(!Array.isArray(value)&&!String(value).trim()))return;
+ if(this.validity&&!this.validity.valid)return;
+ clearField($field);});}
 function fieldError($field,message){
  clearField($field);
  var $visible=control($field),$error=$('<small>',{'class':'blue-field-error text-danger d-block',text:String(message||'Invalid value')});
