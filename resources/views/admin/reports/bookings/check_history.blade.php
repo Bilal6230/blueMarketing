@@ -6,6 +6,13 @@
 .bm-cheque-history .bm-cheque-events{max-height:25vh;overflow:auto}
 .bm-cheque-history .bm-cheque-events th{position:sticky;top:0;z-index:1}
 </style>
+@if(request()->boolean('history_modal'))
+<style>
+body .main-header,body .main-sidebar,body .main-footer,body .control-sidebar{display:none!important}
+body .content-wrapper.bm-cheque-history{margin:0!important;padding:8px!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important}
+body .bm-cheque-history .content-header a{display:none!important}
+</style>
+@endif
 @endpush
 @section('content')
 <div class="content-wrapper bm-modern-accounts bm-cheque-history" data-account-kind="cheque-history">
