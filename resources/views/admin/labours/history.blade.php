@@ -149,7 +149,14 @@
                 grid-template-columns: 1fr;
             }
         }
-    </style>
+     .labour-history-page .table-wrap{max-height:52vh;overflow:auto}
+ .labour-history-page .table thead th{position:sticky;top:0;background:#eaf2fa;color:#253f60;z-index:2;border:1.5px solid #becfe0}
+ .labour-history-page .table tbody td{border:1.5px solid #becfe0}
+ .labour-history-page .table tbody tr:nth-child(even){background:#edf2f8}
+ .labour-history-page .grid-4{gap:10px;margin-bottom:10px}
+ .labour-history-page .card.stat{padding:8px 12px;margin-bottom:0}
+ .labour-history-page .stat b{font-size:18px}
+ </style>
 
     <div class="content-wrapper labour-history-content-wrapper">
         <section class="content pt-2 labour-history-page">
@@ -214,7 +221,7 @@
                         <h3>Attendance History</h3>
 
                         <div class="table-wrap">
-                            <table class="table">
+                            <table class="table table-bordered table-striped" id="labourAttendanceHistoryTable">
                                 <thead>
                                     <tr>
                                         <th>Date</th>
@@ -268,6 +275,16 @@
 @endsection
 
 @section('js')
+<script>
+$(function(){
+ const $table=$('#labourAttendanceHistoryTable');
+ if(!$table.length||!$.fn.DataTable||$.fn.DataTable.isDataTable($table)||$table.find('tbody td[colspan]').length)return;
+ $table.DataTable({dom:'rtip',pageLength:25,ordering:false,autoWidth:false});
+ $.financeVoucherComponents.attachDataTableHeadingFilters($table,{kinds:['date','choices','choices','text','text','text','text','text','none']});
+ ($table.data('fvc-heading-filters')||[]).forEach(function(item){item.filter.$sort.hide();});
+ $.financeVoucherComponents.attachDataTablePager($table);
+});
+</script>
 <div class="modal fade" id="labourCpEditModal" tabindex="-1" aria-labelledby="labourCpEditTitle">
   <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
     <div class="modal-header"><h5 id="labourCpEditTitle" class="modal-title">Edit Labour CP</h5>
