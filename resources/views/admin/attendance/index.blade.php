@@ -266,6 +266,15 @@ $(function(){
     var datePopover=$('#at-filter-date-popup').appendTo('body');
     var employeePopover=$('#at-filter-employee-popup').appendTo('body');
 
+    var employeeSelection=null;
+    function syncSelection(url){var p=new URL(url,location.href).searchParams,v=p.get('employee_choices');employeeSelection=v==='none'?[]:v?v.split(','):p.get('employee_profile_id')?[p.get('employee_profile_id')]:null;}
+    syncSelection(location.href);
+    var dateWidget=$.financeVoucherComponents.createFilter({kind:'heading'}),employeeWidget=$.financeVoucherComponents.createFilter({kind:'heading'});
+    dateWidget.setTitle('Date Filter');employeeWidget.setTitle('Employee Filter');dateWidget.$sort.hide();employeeWidget.$sort.hide();
+    function renderEmployeeChoices(){var options=employeePopover.find('option').filter(function(){return !!this.value;}).map(function(){return {id:this.value,label:$.trim($(this).text())};}).get();var selected=employeeSelection===null?options:options.filter(o=>employeeSelection.includes(o.id));employeeWidget.choices(options.map(o=>o.label),selected.map(o=>o.label),function(labels){employeeSelection=labels.length===options.length?null:options.filter(o=>labels.includes(o.label)).map(o=>o.id);$page.find('[name=employee_profile_id]').val('');applyFilters(true);});}
+    function renderDateChoices(){dateWidget.dates({from:$page.find('[name=from]').val(),to:$page.find('[name=to]').val()},function(key,value){var $field=$page.find('#attendance-filters [name='+key+']'),previous=$field.val();$field.val(value);var p=params();if(p.get('from')&&p.get('to')&&p.get('from')>p.get('to')){$field.val(previous);$.blueUiFeedback.notify('warning','From Date cannot be after To Date.');renderDateChoices();return;}applyFilters(true);});}
+    employeeWidget.$clear.on('click',function(){employeeSelection=null;$page.find('[name=employee_profile_id]').val('');renderEmployeeChoices();applyFilters(true);});
+    dateWidget.$clear.on('click',function(){$page.find('#attendance-filters [name=from],#attendance-filters [name=to]').val('');renderDateChoices();applyFilters(true);});
     function fitAttendanceCard(){
         var element=$page.get(0),footer=document.querySelector('.main-footer');
         if(!element)return;
@@ -276,6 +285,7 @@ $(function(){
     }
     function closeFilters(){
         datePopover.add(employeePopover).prop('hidden',true);
+        dateWidget.close();employeeWidget.close();
         $page.find('[data-at-filter]').attr('aria-expanded','false');
     }
     var restoreRows=null;
@@ -304,11 +314,12 @@ $(function(){
         if(!from && !to)p.set('all_dates','1');
         var employee=$form.find('[name=employee_profile_id]').val();
         if(employee)p.set('employee_profile_id',employee);
+        if(employeeSelection!==null){p.delete('employee_profile_id');p.set('employee_choices',employeeSelection.length?employeeSelection.join(','):'none');}
         p.set('per_page',$page.find('#at-per-page').val()||'25');
         return p;
     }
-    function fetchAttendance(url,changeHistory){
-        closeFilters();
+    function fetchAttendance(url,changeHistory,keepPopup){
+        if(!keepPopup)closeFilters();
         if(activeRequest&&activeRequest.readyState!==4)activeRequest.abort();
         isBusy=true;
         $page.find('.at-load-error').remove();
@@ -339,13 +350,14 @@ $(function(){
                 employeePopover.find('#at-employee-select').html($(newEmployee).find('#at-employee-select').html());
                 employeePopover.find('#at-employee-search').val('');
             }
+            if(!keepPopup)syncSelection(url);
             if(changeHistory)window.history.pushState({attendance:true},'',url);
             fitAttendanceCard();
         }).fail(function(xhr,status){
             if(status!=='abort')notifyError();
         }).always(function(){endLoading();});
     }
-    function applyFilters(){
+    function applyFilters(keepPopup){
         var p=params(),from=p.get('from'),to=p.get('to');
         if(from && to && from>to){
             $.blueUiFeedback.notify('warning','From Date cannot be after To Date.');
@@ -353,7 +365,7 @@ $(function(){
         }
         // URL comes exclusively from our server-rendered attendance form.
         var base=$page.find('#attendance-filters').attr('action');
-        fetchAttendance(base+'?'+p.toString(),true);
+        fetchAttendance(base+'?'+p.toString(),true,keepPopup===true);
     }
     function applyDate(){
         var from=datePopover.find('#at-date-from').val(),to=datePopover.find('#at-date-to').val();
@@ -364,43 +376,17 @@ $(function(){
     }
 
     $page.on('click','[data-at-filter]',function(event){
-        event.preventDefault();
-        event.stopPropagation();
-        var $button=$(this),kind=$button.attr('data-at-filter');
-        var $popup=kind==='date'?datePopover:employeePopover;
-        var wasOpen=!$popup.prop('hidden');
-        closeFilters();
-        if(wasOpen)return;
-        $popup.prop('hidden',false);
-        var rect=this.getBoundingClientRect(),width=$popup.outerWidth();
-        var left=Math.max(9,Math.min(rect.left,window.innerWidth-width-9));
-        var below=rect.bottom+6;
-        var top=window.innerHeight-below>$popup.outerHeight()+12
-            ?below:Math.max(9,rect.top-$popup.outerHeight()-6);
-        $popup.css({left:left+'px',top:top+'px'});
-        $button.attr('aria-expanded','true');
-        $popup.find('input:visible').first().trigger('focus');
-    });
-    datePopover.add(employeePopover).on('click',function(event){event.stopPropagation();});
-    datePopover.on('change','#at-date-from,#at-date-to',function(){
-        clearTimeout(filterTimer);
-        filterTimer=setTimeout(applyDate,180);
-    });
-    employeePopover.on('change','#at-employee-select',function(){
-        $page.find('#attendance-filters [name=employee_profile_id]').val($(this).val());
-        applyFilters();
-    });
-    employeePopover.on('input','#at-employee-search',function(){
-        var q=$.trim($(this).val()||'').toLowerCase();
-        employeePopover.find('#at-employee-select option').each(function(){
-            $(this).prop('hidden',!!this.value&&!$(this).text().toLowerCase().includes(q));
-        });
+        event.preventDefault();event.stopPropagation();
+        var isDate=$(this).attr('data-at-filter')==='date',widget=isDate?dateWidget:employeeWidget,open=widget.$popup.hasClass('fvc-open');
+        closeFilters();if(open)return;
+        if(isDate)renderDateChoices();else renderEmployeeChoices();
+        widget.position($(this));$(this).attr('aria-expanded','true');
     });
     $page.on('change','#at-per-page',applyFilters);
     $page.on('click','.at-reset-filters',function(){
         // Reset all filters, including today's default date restriction.
         var base=$page.find('#attendance-filters').attr('action');
-        fetchAttendance(base+'?all_dates=1',true);
+        employeeSelection=null;fetchAttendance(base+'?all_dates=1',true);
     });
     $page.on('click','.at-pagination a',function(event){
         event.preventDefault();
@@ -408,7 +394,7 @@ $(function(){
         if(href)fetchAttendance(href,true);
     });
     $(document).on('click.atAttendanceFilters',function(event){
-        if(!$(event.target).closest('.at-column-filter-popover').length)closeFilters();
+        if(!$(event.target).closest('.at-column-filter-popover,.fvc-filter-popover').length)closeFilters();
     });
     $(document).on('keydown.atAttendanceFilters',function(event){
         if(event.key==='Escape')closeFilters();
@@ -418,7 +404,7 @@ $(function(){
         closeFilters();fitAttendanceCard();
     });
     $(window).on('popstate.atAttendanceFilters',function(){
-        fetchAttendance(window.location.href,false);
+        syncSelection(window.location.href);fetchAttendance(window.location.href,false);
     });
     fitAttendanceCard();
 });
