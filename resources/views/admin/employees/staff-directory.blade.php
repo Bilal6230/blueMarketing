@@ -13,6 +13,14 @@
 #staffFormModal .modal-body{max-height:68vh;overflow-y:auto}
 #staffFormModal .form-control{font-size:14px;min-height:37px;border:1px solid #b9c8d8}
 #staffFormModal label{font-weight:650;font-size:13px;margin-bottom:4px}
+.staff-directory-card{display:flex;flex-direction:column;height:calc(100dvh - 195px);min-height:280px}
+.staff-directory-table{flex:1;min-height:0;max-height:none}
+.staff-directory-card .bm-account-footer,.staff-directory-card .bm-account-footer-left,.staff-directory-card .bm-account-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.staff-directory-card .bm-account-footer{justify-content:space-between;padding:8px;border-top:1px solid #b8c9da}
+.staff-directory-card .bm-account-col{float:right;border:0;background:transparent;color:#405a78}
+.staff-directory-card .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
+.staff-directory-card .dv-page-btn.active{background:#2563eb;color:white}
+#staffFormModal .form-control.is-invalid{border-color:#dc3545!important}
 </style>
 <div class="content-wrapper">
  <section class="content-header"><div class="container-fluid d-flex flex-wrap justify-content-between align-items-center">
@@ -22,29 +30,20 @@
  </div></section>
  <section class="content"><div class="container-fluid"><div class="staff-directory-card">
   <div class="staff-directory-toolbar">
-    <div class="d-flex flex-wrap align-items-center" style="gap:10px">
-     <input type="search" id="staff-search" class="form-control form-control-sm" placeholder="Search staff name, code, phone..." style="width:275px">
-     <select id="staff-status" class="form-control form-control-sm" style="width:145px">
-      <option value="all">All staff</option><option value="active">Active</option><option value="inactive">Inactive</option>
-     </select><span class="text-muted" id="staff-count"></span>
-    </div>
+    <strong>Employee directory</strong>
     @can('create employee')<button type="button" class="btn btn-primary btn-sm" id="staff-add"><i class="fas fa-plus mr-1"></i>Add Employee</button>@endcan
   </div>
-  <div class="staff-directory-table"><table class="table table-bordered mb-0">
-   <thead><tr><th>Code</th><th>Employee Name</th><th>Phone</th><th>Department</th><th>Designation</th><th>Status</th><th>ERP Login</th><th>Actions</th></tr></thead>
+  <div class="staff-directory-table bm-account-table-wrap"><table class="table table-bordered mb-0">
+   <thead><tr><th>Code</th><th data-filter="choices">Employee Name</th><th>Phone</th><th data-filter="choices">Department</th><th data-filter="choices">Designation</th><th>Status</th><th data-filter="choices">ERP Login</th><th>Actions</th></tr></thead>
    <tbody id="staff-rows"></tbody>
   </table></div>
-  <div class="d-flex justify-content-between align-items-center p-2 border-top">
-   <span class="text-muted small" id="staff-page-label"></span>
-   <div><button type="button" id="staff-prev" class="btn btn-outline-primary btn-sm">Previous</button> <button type="button" id="staff-next" class="btn btn-outline-primary btn-sm">Next</button></div>
-  </div>
  </div></div></section>
 </div>
 <div class="modal fade" id="staffFormModal" tabindex="-1" role="dialog" aria-labelledby="staffModalTitle" aria-hidden="true">
  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document">
  <div class="modal-content">
   <div class="modal-header" style="background:#f3f8fd"><h5 class="modal-title font-weight-bold" id="staffModalTitle">Add Employee</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-  <form id="staff-form" action="{{ route('staff.save') }}" method="POST" data-ajax="off">@csrf
+  <form id="staff-form" novalidate action="{{ route('staff.save') }}" method="POST" data-ajax="off">@csrf
    <div class="modal-body">
     <div class="alert alert-info">This creates a staff record for payroll and attendance. It does not create a software login or change any attendance punches.</div>
     <input type="hidden" name="employee_id">
@@ -54,7 +53,7 @@
      <div class="form-group col-md-5"><label>Full Name *</label><input class="form-control" name="name" required maxlength="160"></div>
      <div class="form-group col-md-4"><label>Phone</label><input class="form-control" name="phone" maxlength="40"></div>
      <div class="form-group col-md-4"><label>Email</label><input class="form-control" type="email" name="email" maxlength="190"></div>
-     <div class="form-group col-md-4"><label>CNIC</label><input class="form-control" name="cnic" maxlength="20" placeholder="12345-1234567-1"></div>
+     <div class="form-group col-md-4"><label>CNIC</label><input class="form-control" name="cnic" pattern="[0-9]{5}-?[0-9]{7}-?[0-9]" maxlength="20" placeholder="12345-1234567-1"></div>
      <div class="form-group col-md-4"><label>Emergency Phone</label><input class="form-control" name="emergency_contact" maxlength="40"></div>
      <div class="form-group col-12"><label>Home Address</label><textarea class="form-control" name="address" rows="2" maxlength="1500"></textarea></div>
     </div>
@@ -72,7 +71,7 @@
       <small class="d-block text-muted">Creates a new salary/duty revision; previous payroll and attendance records are never recalculated. Advanced fine/overtime policies can be configured separately.</small></div>
     <div id="staff-terms-fields" class="form-row">
       <div class="form-group col-md-3"><label>Effective From *</label><input name="effective_from" class="form-control" type="date" required value="{{ now()->toDateString() }}"></div>
-      <div class="form-group col-md-3"><label>Basic Monthly Salary</label><input name="basic_salary" class="form-control" type="number" min="0" step="0.01" value="0"></div>
+      <div class="form-group col-md-3"><label>Basic Monthly Salary</label><input name="basic_salary" class="form-control" type="number" max="9999999999.99" min="0" step="0.01" value="0"></div>
       <div class="form-group col-md-3"><label>Payment Method</label><select name="payment_method" class="form-control"><option value="cash">Cash</option><option value="bank">Bank</option><option value="other">Other</option></select></div>
       <div class="form-group col-md-3"><label>Salary Status</label><select name="salary_status" class="form-control"><option value="active">Active</option><option value="hold">Hold</option></select></div>
       <div class="form-group col-md-3"><label>Duty Start</label><input name="duty_start" class="form-control" type="time"></div>
@@ -112,25 +111,17 @@
 @endsection
 
 @push('script')
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
 <script>
 $(function(){
  'use strict';
  var staff=@json($rows),page=0,pageSize=25,
   $modal=$('#staffFormModal').appendTo('body'),$form=$('#staff-form'),
   canUpdate=@json(auth()->user()->can('update employee'));
- function filtered(){
-   var q=($('#staff-search').val()||'').trim().toLowerCase(),status=$('#staff-status').val();
-   return staff.filter(function(x){
-     if(status==='active'&&!x.is_active)return false;
-     if(status==='inactive'&&x.is_active)return false;
-     return !q||[x.name,x.employee_code,x.phone,x.department,x.designation].some(v=>String(v||'').toLowerCase().includes(q));
-   });
- }
+ var directory;
  function render(){
-   var list=filtered(),pages=Math.max(1,Math.ceil(list.length/pageSize));
-   page=Math.min(page,pages-1);
-   var $body=$('#staff-rows').empty();
-   $.each(list.slice(page*pageSize,(page+1)*pageSize),function(_,item){
+   var $body=$('<tbody>');
+   $.each(staff,function(_,item){
       var $row=$('<tr>');
       [item.employee_code,item.name,item.phone||'—',item.department||'—',item.designation||'—',item.is_active?'Active':'Inactive',item.is_erp_user?'Linked':'No login'].forEach(v=>$row.append($('<td>').text(v)));
       var $action=$('<td>');
@@ -138,16 +129,13 @@ $(function(){
       else $action.text('—');
       $body.append($row.append($action));
    });
-   if(!list.length)$body.append($('<tr>').append($('<td>',{'colspan':8,'class':'text-center py-4 text-muted'}).text('No staff records found.')));
-   $('#staff-count').text(list.length+' staff');
-   $('#staff-page-label').text('Page '+(page+1)+' of '+pages);
-   $('#staff-prev').prop('disabled',page===0);$('#staff-next').prop('disabled',page>=pages-1);
+
+   var $fresh=$('<table>').append($body);
+   if(directory)directory.replace($fresh);
+   else {$('#staff-rows').append($body.children());directory=$.blueMultiDirectory.mount($('.staff-directory-card'),'Staff & Employees');}
  }
- $('#staff-search,#staff-status').on('input change',function(){page=0;render();});
- $('#staff-prev').on('click',function(){page=Math.max(0,page-1);render();});
- $('#staff-next').on('click',function(){page++;render();});
  function openForm(item){
-    $form[0].reset();$('#staff-save-errors').addClass('d-none').empty();
+    $.blueValidationFeedback.clear($form);$form[0].reset();$form.find('[name=name]').prop('readonly',!!(item&&item.is_erp_user));$('#staff-save-errors').addClass('d-none').empty();
     $form.find('[name=employee_id]').val(item?item.id:'');
     if(item)$.each(['name','phone','email','cnic','address','emergency_contact','joining_date','department_definition_id','designation_definition_id','employee_category_definition_id'],function(_,k){$form.find('[name='+k+']').val(item[k]||'');});
     $('#staff-code').val(item?item.employee_code:'Generated on Save');
@@ -181,13 +169,22 @@ $(function(){
  $('#staff-terms-toggle').on('change',function(){
    var active=this.checked;
    $('#staff-terms-fields').toggleClass('d-none',!active);
+   $('#staff-terms-fields :input,#staff-advanced-policy :input').prop('disabled',!active);
    $('#staff-terms-fields [name=effective_from]').prop('required',active);
+   $('#staff-advanced-policy').toggleClass('d-none',!active);
  });
  $('#staff-add').on('click',function(){openForm(null);});
  $('#staff-rows').on('click','.staff-edit',function(){var item=staff.find(x=>String(x.id)===$(this).attr('data-id'));if(item)openForm(item);});
  $form.on('submit',function(e){
     e.preventDefault();e.stopImmediatePropagation();
-    if(!this.checkValidity()){this.reportValidity();return;}
+    if($('#staff-submit').prop('disabled'))return;
+    if(!$.blueUiFeedback.validate($form))return;
+    var errors={},v=name=>$form.find('[name='+name+']').val();
+    if($('#staff-terms-toggle').prop('checked')){
+      if(v('joining_date')&&v('effective_from')&&v('effective_from')<v('joining_date'))errors.effective_from=['Employment terms cannot start before joining date.'];
+      if(v('duty_start')&&v('duty_start')===v('duty_end'))errors.duty_end=['Duty end must differ from duty start.'];
+    }
+    if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);return;}
     $('#staff-submit').prop('disabled',true);
     $('#staff-save-errors').addClass('d-none').empty();
     // Never submit a generated/legacy code, including any stale hidden input.
@@ -197,13 +194,21 @@ $(function(){
         var item=payload.find(function(field){return field.name===name;});
         if(item&&/^[0-9]{2}:[0-9]{2}:[0-9]{2}$/.test(item.value))item.value=item.value.slice(0,5);
     });
+    $.blueUiFeedback.confirm({title:'Save employee?',confirmText:'Save'}).then(function(ok){
+    if(!ok){$('#staff-submit').prop('disabled',false);return;}
     $.ajax({url:$form.attr('action'),method:'POST',data:$.param(payload),dataType:'json',headers:{Accept:'application/json'}})
-    .done(function(result){if(window.toastr)toastr.success(result.message||'Employee saved');window.location.reload();})
-    .fail(function(xhr){
-      var j=xhr.responseJSON||{},errors=j.errors||{},text=j.message||'Could not save employee.';
-      var messages=Object.keys(errors).flatMap(k=>errors[k]);
-      $('#staff-save-errors').removeClass('d-none').text(messages.join(' ')||text);
-    }).always(function(){$('#staff-submit').prop('disabled',false);});
+    .done(function(result){
+      $modal.modal('hide');
+      var stop=$.blueTableSkeleton.begin($('#staff-rows'),{directory:true});
+      $.getJSON("{{ route('staff.index') }}",{directory_rows:1}).done(function(data){staff=data.rows;render();$.blueUiFeedback.notify('success',result.message||'Employee saved');})
+       .fail(function(){$.blueUiFeedback.notify('warning','Employee saved. Refresh to see the updated directory.');})
+       .always(function(){stop();$('#staff-submit').prop('disabled',false);});
+    }).fail(function(xhr){
+      $('#staff-advanced-policy').prop('open',true);
+      $.blueUiFeedback.failure($form,xhr,'Unable to save employee.');$('#staff-submit').prop('disabled',false);
+    });
+    },function(){$('#staff-submit').prop('disabled',false);});
+
  });
  render();
 });
