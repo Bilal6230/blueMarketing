@@ -63,8 +63,7 @@
                                                 <td>{{ $i->transaction_type ?? 'N/A' }}</td>
                                                 <td>{{ getBankNameById($i->bank_id) }}</td>
                                                 <td>
-                                                    <a href="{{ route('admin.reports.check_history', ['id' => $i->id]) }}"
-                                                        target="_blank" class="btn btn-link">
+                                                    <a href="{{ route('admin.reports.check_history', ['id' => $i->id]) }}" data-cheque-history="true" class="btn btn-link">
                                                         {{ $i->t_number }}
                                                     </a>
                                                 </td>
@@ -82,7 +81,7 @@
                                                 <td>{{ $i->note }}</td>
                                                 {{-- @canany(['pass cheque']) --}}
                                                 <td class="blue-actions-cell">
-<a class="btn btn-sm btn-outline-primary" data-blue-action-label="History" href="{{ route('admin.reports.check_history', ['id' => $i->id]) }}" target="_blank" rel="noopener" title="History"><i class="fas fa-history"></i></a>
+<a class="btn btn-sm btn-outline-primary" data-blue-action-label="History" href="{{ route('admin.reports.check_history', ['id' => $i->id]) }}" data-cheque-history="true" title="History"><i class="fas fa-history"></i></a>
 @can('pass cheque')
                                                     <div class="btn-group">
                                                         @if((int)$i->passing_status===0 && in_array($i->transaction_type,['CR','PPR'],true))
@@ -109,6 +108,12 @@
 <script>
 $(function(){
  const $modal=$('#modal-edit'),$form=$('#cheque-update-form');
+ $(document).on('click','a[data-cheque-history]',function(e){
+  e.preventDefault();
+  const url=new URL(this.href,location.href);url.searchParams.set('history_modal','1');
+  $('#chequeHistoryFrame').attr('src',url.href);$('#chequeHistoryModal').modal('show');
+ });
+ $('#chequeHistoryModal').on('hidden.bs.modal',function(){$('#chequeHistoryFrame').attr('src','about:blank');});
  let busy=false,load=null,accounts=null;
  function alertError(message){Swal.fire({icon:'error',title:'Unable to complete action',text:message});}
  function clearErrors(){$form.find('.cheque-error').remove();$form.find('.is-invalid').removeClass('is-invalid').removeAttr('aria-invalid');}
@@ -170,6 +175,13 @@ $(function(){
 </script>
 @endsection
 @section('modal')
+<div class="modal fade" id="chequeHistoryModal" tabindex="-1" aria-labelledby="chequeHistoryModalTitle">
+ <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+ <div class="modal-header"><h5 class="modal-title" id="chequeHistoryModalTitle">Cheque History</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+ <div class="modal-body" style="height:70vh;padding:0;overflow:hidden"><iframe title="Cheque history" id="chequeHistoryFrame" style="border:0;width:100%;height:100%;display:block" src="about:blank"></iframe></div>
+ <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div>
+ </div></div>
+</div>
     {{-- Modal Update --}}
     <div class="modal fade" id="modal-edit">
         <div class="modal-dialog modal-lg modal-dialog-centered">
