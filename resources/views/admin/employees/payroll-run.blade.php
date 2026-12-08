@@ -5,7 +5,7 @@
 .payroll-slip{border:1px solid #cbd5e1;border-radius:8px;margin-bottom:18px;background:#fff;overflow:hidden}.payroll-slip__head{background:#13243a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.payroll-slip__body{padding:16px}.payroll-slip__totals{font-size:1.1rem;font-weight:700;background:#eef4fa}.payroll-slip table{margin-bottom:0}@media print{.main-sidebar,.main-header,.main-footer,.payroll-actions,.payroll-filter,.content-header{display:none!important}.content-wrapper{margin:0!important;padding:0!important;min-height:0!important}.payroll-slip{break-inside:avoid;page-break-inside:avoid;box-shadow:none!important}.payroll-slip:not(:last-child){page-break-after:always}}
 </style>
 <div class="content-wrapper"><section class="content-header"><div class="container-fluid d-flex justify-content-between align-items-center flex-wrap"><div><h1>Payroll Run #{{ $run->run_number }}</h1><div class="text-muted">Project {{ $projectId }} · {{ $run->payroll_month }} · {{ ucfirst(str_replace('_', ' ', $run->status)) }}</div></div><div class="payroll-actions"><a class="btn btn-outline-primary" href="{{ route('employee-payroll.preview', ['month' => $run->payroll_month]) }}">Back to payroll</a> <button class="btn btn-secondary" onclick="window.print()">Print slips</button></div></div></section>
-<section class="content"><div class="container-fluid">
+<section class="content"><div class="container-fluid" data-ajax-panel="payroll-run-panel">
     @if(session('success'))<div class="alert alert-success payroll-actions">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger payroll-actions">{{ $errors->first() }}</div>@endif
     <div class="card payroll-filter"><div class="card-body"><form method="GET" class="form-row align-items-end">
@@ -28,7 +28,7 @@
             <div class="mt-3 payroll-actions"><strong>Paid: {{ number_format($paidCents / 100, 2) }}</strong> · Remaining: {{ number_format(max(0, (int) $s['net'] - $paidCents) / 100, 2) }}
                 @foreach($links as $link)<div class="small text-muted">CP source #{{ $link->customer_ledger_id }} · {{ number_format((float) $link->amount, 2) }} · {{ $link->created_at }}</div>@endforeach
                 @if($canLinkPayment && $paidCents < (int) $s['net'])
-                    <form class="form-row align-items-end mt-2" method="POST" action="{{ route('employee-payroll.payment.link', ['runId' => $run->id]) }}">@csrf
+                    <form class="form-row align-items-end mt-2" method="POST" action="{{ route('employee-payroll.payment.link', ['runId' => $run->id]) }}" novalidate data-shared-confirm="Link this posted CP payment to the payroll slip?">@csrf
                         <input type="hidden" name="payroll_run_item_id" value="{{ $item->id }}">
                         <div class="form-group col-md-4"><label for="cp-{{ $item->id }}">Posted CP source ID</label><input id="cp-{{ $item->id }}" class="form-control" type="number" min="1" name="customer_ledger_id" required></div>
                         <div class="form-group col-md-4"><label for="amount-{{ $item->id }}">Amount</label><input id="amount-{{ $item->id }}" class="form-control" type="number" min="0.01" step="0.01" max="{{ number_format(((int) $s['net'] - $paidCents) / 100, 2, '.', '') }}" name="amount" required></div>
