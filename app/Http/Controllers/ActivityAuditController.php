@@ -65,7 +65,14 @@ final class ActivityAuditController extends Controller
 
         foreach (['actor_id','method','route','status','ip'] as $field) {
             if (!empty($filters['column_'.$field])) {
-                $filtered->where($fieldMap[$field], 'like', '%'.addcslashes($filters['column_'.$field], '%_\\\\').'%');
+                $like = '%'.addcslashes($filters['column_'.$field], '%_\\\\').'%';
+                if ($field === 'actor_id') {
+                    $filtered->where(fn ($q) => $q->where('a.actor_id', 'like', $like)->orWhere('u.name', 'like', $like));
+                } elseif ($field === 'route') {
+                    $filtered->where(fn ($q) => $q->where('a.route_name', 'like', $like)->orWhere('a.request_path', 'like', $like));
+                } else {
+                    $filtered->where($fieldMap[$field], 'like', $like);
+                }
             }
         }
         if (!empty($filters['column_table'])) {
