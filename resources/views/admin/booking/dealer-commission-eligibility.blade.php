@@ -19,7 +19,7 @@
 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
 <thead><tr><th>#</th><th>Booking</th><th>Plot</th><th>Dealer</th><th>Sale amount</th><th>Confirmed recovery</th><th>Threshold %</th><th>Agreed</th><th>Eligible</th><th>Approved CV</th><th>Pending CV</th><th>Available</th><th>Excess</th><th>Eligibility state</th><th>Action</th></tr></thead>
 <tbody>
-@for($i=0;$i<6;$i++)<tr class="bm-cell-skeleton-row" aria-hidden="true">@for($j=0;$j<15;$j++)<td><span class="bm-cell-skeleton"></span></td>@endfor</tr>@endfor
+@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,70,65,80,70,70,55,65,65,65,65,65,65,75,45]])
 @foreach($rows as $row)
 <tr><td>{{ $loop->iteration }}</td><td>{{ $row->final_booking_number??$row->booking_id }}</td><td>{{ $row->plot_name }}</td><td>{{ $row->dealer_name }}</td>
 @foreach(['sale','paid','threshold','agreed','eligible','approved','pending','available','excess'] as $key)
