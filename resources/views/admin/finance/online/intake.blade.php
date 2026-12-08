@@ -63,7 +63,6 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
 #online-entry-modal label{font-size:var(--bm-font-sm);font-weight:700}
 #online-entry-modal .modal-body{max-height:75vh;overflow-y:auto}
 #online-entry-form .is-invalid,#online-entry-form .ts-wrapper.is-invalid .ts-control{border-color:#dc3545!important}
-#online-entry-form .online-field-error{font-size:var(--bm-font-xs);color:#dc3545;display:block;margin-top:3px}
 .online-upload{min-height:66px;border:1px dashed #8cbea0;border-radius:7px;background:#f3faf5;padding:9px;text-align:center;cursor:pointer}
 .online-upload input{position:absolute;opacity:0;width:1px;height:1px}
 .online-upload label{cursor:pointer;display:block}
@@ -235,8 +234,6 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
 @endsection
 @push('script')
 <script src="{{ asset('js/finance-bank-linked-history.js') }}?v=1"></script>
-{{-- Same SweetAlert2 asset used by the existing CR/Cheque voucher dialogs. --}}
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 $(function(){
  'use strict';
@@ -259,9 +256,8 @@ $(function(){
  }
  fit();$(window).on('resize.onlinePage',fit);
  function toast(message,error){
-  if(window.toastr&&$.isFunction(window.toastr.error)){
-   if(error)window.toastr.error(message);else window.toastr.success(message);
-  } else $('#online-toast').toggleClass('alert-danger',!!error).toggleClass('alert-success',!error)
+  if($.blueUiFeedback)$.blueUiFeedback.notify(error?'error':'success',message,error?'Action failed':undefined);
+  else $('#online-toast').toggleClass('alert-danger',!!error).toggleClass('alert-success',!error)
      .text(message).stop(true,true).fadeIn(150).delay(3500).fadeOut(200);
  }
  function tsSet($field,value){
@@ -307,46 +303,34 @@ $(function(){
   }
  });
  initSelects();
- function fieldError($field,message){
-  $field.addClass('is-invalid').attr('aria-invalid','true');
-  $field.next('.ts-wrapper').addClass('is-invalid');
-  var $group=$field.closest('.form-group');
-  $group.find('.online-field-error').remove();
-  $('<small>').addClass('online-field-error').text(message).appendTo($group);
- }
  function clearErrors(){
+  if($.blueValidationFeedback)$.blueValidationFeedback.clear($entry);
   $entry.find('.is-invalid').removeClass('is-invalid').removeAttr('aria-invalid');
   $entry.find('.ts-wrapper.is-invalid').removeClass('is-invalid');
-  $entry.find('.online-field-error').remove();
   $('#online-errors').empty();
  }
- $entry.on('input change','input[name],textarea[name],select[name]',function(){
-  if($(this).hasClass('is-invalid')){
-   $(this).removeClass('is-invalid').removeAttr('aria-invalid');
-   $(this).next('.ts-wrapper').removeClass('is-invalid');
-   $(this).closest('.form-group').find('.online-field-error').remove();
-  }
- });
  function validate(){
   clearErrors();
-  var valid=true,first=null;
+  var errors={};
   $entry.find('input[name],select[name],textarea[name]').not('[type=hidden]').each(function(){
    var $f=$(this),val=$.trim(String($f.val()||'')),msg='';
    if($f.prop('required')&&!val)msg='This field is required.';
    else if(val&&this.validity&&!this.validity.valid)msg='Please enter a valid value.';
-   if(msg){fieldError($f,msg);valid=false;if(!first)first=$f;}
+   if(msg)errors[$f.attr('name')]=msg;
   });
   var $amount=$entry.find('[name=amount]'),num=Number($amount.val());
   if(!$amount.hasClass('is-invalid')&&(!Number.isFinite(num)||num<=0)){
-   fieldError($amount,'Enter a positive amount.');valid=false;if(!first)first=$amount;
+   errors.amount='Enter a positive amount.';
   }
   var files=$('#online-proof').prop('files');
   if(files&&files.length&&(!/\.(pdf|jpg|jpeg|png)$/i.test(files[0].name)||files[0].size>5*1024*1024)){
-   fieldError($('#online-proof'),'Proof must be PDF/JPG/PNG and at most 5 MB.');valid=false;
-   if(!first)first=$('#online-proof');
+   errors[$('#online-proof').attr('name')]='Proof must be PDF/JPG/PNG and at most 5 MB.';
   }
-  if(first)first.trigger('focus');
-  return valid;
+  if(Object.keys(errors).length){
+   if($.blueValidationFeedback)$.blueValidationFeedback.showErrors($entry,errors);
+   toast('Please correct the highlighted fields.',true);return false;
+  }
+  return true;
  }
  $('#online-proof').on('change',function(){
   var files=$(this).prop('files');
@@ -529,15 +513,17 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
   clearTimeout(searchTimer);searchTimer=setTimeout(function(){load(1);},300);
  });
  $entry.on('submit',function(e){
-  e.preventDefault();if(busy||!validate())return;
+  e.preventDefault();if(busy)return;
+  if(!$.blueUiFeedback||!$.blueValidationFeedback){toast('Shared validation and confirmation are unavailable. Refresh the page before saving.',true);return;}
+  if(!validate())return;
   if(editingOnlineCorrection){
    var reason=$.trim($('#online-replacement-reason').val());
-   if(reason.length<3 || reason.length>500){toast('Correction reason must be 3–500 characters.',true);return;}
+   if(reason.length<3 || reason.length>500){$.blueValidationFeedback.showErrors($entry,{reason:'Enter a correction reason of 3–500 characters.'});toast('Please correct the highlighted fields.',true);return;}
    var account=$.grep(mappings,function(m){
     return String(m.head_id)===String($('#online-head').val())
      && String(m.child_id)===String($('#online-child').val());
    })[0];
-   if(!account){toast('Select a valid project account.',true);return;}
+   if(!account){$.blueValidationFeedback.showErrors($entry,{account_mapping_id:'Select a valid project account.'});toast('Please correct the highlighted fields.',true);return;}
    var changes={};
    $.each(['reference','type','transaction_date','amount','sending_bank',
     'sending_account','receiving_bank','receiving_account','sender_name',
@@ -554,50 +540,41 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
   if(editingOnlineReplacement){
    var reason=$.trim($('#online-replacement-reason').val());
    if(reason.length<3 || reason.length>500){
-    $('#online-replacement-reason').addClass('is-invalid').trigger('focus');
+    $.blueValidationFeedback.showErrors($entry,{reason:'Enter a replacement reason of 3–500 characters.'});
     toast('Replacement reason must be 3–500 characters.',true);
     return;
    }
-   $('#online-replacement-reason').removeClass('is-invalid');
   }
-  if(!window.Swal||!$.isFunction(window.Swal.fire)){toast('Confirmation popup unavailable.',true);return;}
-  window.Swal.fire({
+  if(!$.blueUiFeedback.available()){toast('Confirmation popup unavailable.',true);return;}
+  busy=true;$('#online-save').prop('disabled',true);
+  $.blueUiFeedback.confirm({
    icon:'question',title:'Confirm Online Transaction',
    text:editingOnlineReplacement
     ?'Linked vouchers will be voided and allocations released. A NEW pending reference must be bank-verified again.'
     :(editingOnlineId?'Update this unlinked Pending transaction?':'Save this Pending transaction?'),
-   showCancelButton:true,confirmButtonText:'Yes, Save Pending',cancelButtonText:'Cancel',confirmButtonColor:'#168348'
-  }).then(function(result){
-   if(!result.isConfirmed||busy)return;
-   busy=true;$('#online-save').prop('disabled',true);
+   confirmButtonText:'Yes, Save Pending',cancelButtonText:'Cancel',confirmButtonColor:'#168348'
+  }).then(function(confirmed){
+   if(!confirmed){busy=false;$('#online-save').prop('disabled',false);return;}
    var payload=new FormData($entry[0]);
    if(editingOnlineId){
     payload.append('_method','PUT');
     if(editingOnlineReplacement)payload.set('reason',$.trim($('#online-replacement-reason').val()));
     var head=$('#online-head').val(),child=$('#online-child').val();
     var account=$.grep(mappings,function(m){return String(m.head_id)===String(head)&&String(m.child_id)===String(child);})[0];
-    if(!account){toast('Select a valid project account.',true);busy=false;$('#online-save').prop('disabled',false);return;}
+    if(!account){$.blueValidationFeedback.showErrors($entry,{account_mapping_id:'Select a valid project account.'});toast('Please correct the highlighted fields.',true);busy=false;$('#online-save').prop('disabled',false);return;}
     payload.set('account_mapping_id',String(account.id));
    }
    $.ajax({
     url:$entry.attr('action'),method:'POST',data:payload,
     processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}
    }).done(function(data){
-    toast(data.message||'Online transaction saved.',false);
     load(1);
-    window.Swal.fire({icon:'success',title:'Pending Transaction Saved',text:data.message||'Saved.'}).then(function(){
+    $.blueUiFeedback.notify('success',data.message||'Online transaction saved.','Transaction saved').then(function(){
      $modal.modal('hide');resetEntry();
     });
    }).fail(function(xhr){
     var msg=xhr.responseJSON&&xhr.responseJSON.message?xhr.responseJSON.message:'Unable to save online transaction.';
-    if(xhr.responseJSON&&xhr.responseJSON.errors){
-     $.each(xhr.responseJSON.errors,function(name,messages){
-      var $field=$entry.find('[name="'+name+'"]');
-      if($field.length)fieldError($field,messages[0]||msg);
-      msg=messages[0]||msg;
-     });
-    }
-    toast(msg,true);window.Swal.fire({icon:'error',title:'Online Transaction Not Saved',text:msg});
+    $.blueUiFeedback.failure($entry,xhr,msg);
    }).always(function(){busy=false;$('#online-save').prop('disabled',false);});
   });
  });
@@ -643,19 +620,22 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
    }).fail(function(xhr){toast(xhr.responseJSON&&xhr.responseJSON.message||'Cannot load source for editing.',true);});
  });
  $rows.on('click','.online-delete-button',function(){
-  var id=String($(this).attr('data-id'));
-  if(!window.Swal)return;
-  window.Swal.fire({title:'Withdraw Online Transaction?',text:'Verified linked vouchers will be voided and allocations released atomically. Original evidence is retained.',
+  var $button=$(this),id=String($button.attr('data-id'));
+  if($button.data('busy'))return;
+  if(!$.blueUiFeedback||!$.blueUiFeedback.available()){toast('Confirmation dialog unavailable. Refresh the page before continuing.',true);return;}
+  $button.data('busy',true).prop('disabled',true);
+  $.blueUiFeedback.prompt({title:'Withdraw Online Transaction?',text:'Verified linked vouchers will be voided and allocations released atomically. Original evidence is retained.',
    input:'textarea',inputPlaceholder:'Required reason (3–500 characters)',showCancelButton:true,
    confirmButtonText:'Withdraw',confirmButtonColor:'#d33',inputValidator:function(value){
     if(!value||value.trim().length<3)return 'Please enter a reason of at least 3 characters.';
-   }}).then(function(result){
-    if(!result.isConfirmed)return;
+   }}).then(function(reason){
+    if(reason===null){$button.data('busy',false).prop('disabled',false);return;}
     $.ajax({url:bankMutationDeleteUrl.replace('__SOURCE_ID__',id),method:'DELETE',
-     data:{_token:$entry.find('[name="_token"]').val(),reason:result.value},dataType:'json'})
+     data:{_token:$entry.find('[name="_token"]').val(),reason:reason},dataType:'json',headers:{Accept:'application/json'}})
      .done(function(data){toast(data.message||'Source withdrawn.',false);load(1);})
-     .fail(function(xhr){toast(xhr.responseJSON&&xhr.responseJSON.message||'Withdrawal refused.',true);});
-   });
+     .fail(function(xhr){$.blueUiFeedback.failure($entry,xhr,'Withdrawal refused.');})
+     .always(function(){$button.data('busy',false).prop('disabled',false);});
+   }).catch(function(){$button.data('busy',false).prop('disabled',false);});
  });
  // 02.2: read-only project-scoped history for all records.
  $rows.on('click','.online-history-button',function(){
@@ -723,26 +703,25 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
  $('#online-confirm-form').on('submit',function(e){
   e.preventDefault();
   if(confirmBusy||!confirmRecord)return;
-  var errors=[];
+  var errors=[],fieldErrors={};
   var date=$('#online-verify-date').val(),reference=$.trim($('#online-statement-reference').val());
-  if(!date)errors.push('Verification date is required.');
-  if(date&&date<confirmRecord.date)errors.push('Verification date cannot be earlier than transaction date.');
-  if(!reference)errors.push('Bank statement reference is required.');
-  if(!$('#online-verified').prop('checked'))errors.push('Bank statement verification is mandatory.');
-  if(errors.length){$('#online-confirm-errors').text(errors.join(' '));return;}
+  if(!date){errors.push('Verification date is required.');fieldErrors.verification_date='Verification date is required.';}
+  if(date&&date<confirmRecord.date){errors.push('Verification date cannot be earlier than transaction date.');fieldErrors.verification_date='Date cannot be earlier than the transaction.';}
+  if(!reference){errors.push('Bank statement reference is required.');fieldErrors.statement_reference='Bank statement reference is required.';}
+  if(!$('#online-verified').prop('checked')){errors.push('Bank statement verification is mandatory.');fieldErrors.statement_verified='Bank statement verification is mandatory.';}
+  if(errors.length){$('#online-confirm-errors').text(errors.join(' '));$.blueValidationFeedback.showErrors($('#online-confirm-form'),fieldErrors);toast('Please correct the highlighted fields.',true);return;}
   $('#online-confirm-errors').empty();
-  if(!window.Swal||!$.isFunction(window.Swal.fire)){toast('Confirmation dialog unavailable.',true);return;}
-  window.Swal.fire({
+  if(!$.blueUiFeedback||!$.blueUiFeedback.available()){toast('Confirmation dialog unavailable.',true);return;}
+  confirmBusy=true;$('#online-confirm-submit').prop('disabled',true);
+  $.blueUiFeedback.confirm({
    icon:'warning',title:'Verify Bank Statement Before Confirmation',
    text:confirmRecord.type==='receipt'
     ?'Kya aap ne bank statement se verify kar liya hai ke amount relevant bank account mein credit ho chuka hai?'
     :'Kya aap ne bank statement se verify kar liya hai ke amount relevant bank account se debit ho chuka hai?',
-   showCancelButton:true,confirmButtonText:'Yes, Bank Verified',cancelButtonText:'Cancel',
+   confirmButtonText:'Yes, Bank Verified',cancelButtonText:'Cancel',
    confirmButtonColor:'#168348',allowOutsideClick:false
-  }).then(function(result){
-   if(!result.isConfirmed||confirmBusy)return;
-   confirmBusy=true;
-   $('#online-confirm-submit').prop('disabled',true);
+  }).then(function(confirmed){
+   if(!confirmed){confirmBusy=false;$('#online-confirm-submit').prop('disabled',false);return;}
    $.ajax({
     url:confirmUrlTemplate.replace('__ONLINE_ID__',confirmRecord.id),method:'POST',
     data:$('#online-confirm-form').serialize(),dataType:'json',headers:{Accept:'application/json'}
@@ -750,15 +729,10 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
     toast(data.message||'Transaction confirmed.',false);
     $('#online-confirm-modal').modal('hide');
     load(1);
-    window.Swal.fire({icon:'success',title:'Bank Verification Recorded',text:data.message||'Confirmed.'});
    }).fail(function(xhr){
     var msg=xhr.responseJSON&&xhr.responseJSON.message?xhr.responseJSON.message:'Unable to confirm online transaction.';
-    if(xhr.responseJSON&&xhr.responseJSON.errors){
-     $.each(xhr.responseJSON.errors,function(_,messages){msg=messages[0]||msg;return false;});
-    }
     $('#online-confirm-errors').text(msg);
-    toast(msg,true);
-    window.Swal.fire({icon:'error',title:'Transaction Not Confirmed',text:msg});
+    $.blueUiFeedback.failure($('#online-confirm-form'),xhr,msg);
    }).always(function(){confirmBusy=false;$('#online-confirm-submit').prop('disabled',false);});
   });
  });
