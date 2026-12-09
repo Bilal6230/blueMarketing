@@ -326,7 +326,7 @@ Baseline branch: `upgrade/laravel-framework`; last code commit before hold: `097
 |---|---|---|
 | 01 | Ledger reconciliation, historical PPR compatibility, fine classification | Partial; HOLD at historical compatibility |
 | 02 | Actual plot-to-block association, block filters, Block_Name | HOLD — client must confirm Sector vs Block |
-| 03 | First Notice / Final Warning / Payment Notice / General Circular classification, selection and register filtering | Implemented — local acceptance pending |
+| 03 | First Notice / Final Warning / Payment Notice / General Circular classification, selection and register filtering | Locally accepted — owner confirmation |
 | 04 | Official QR payload (serial, manual reference, verification link), draft QR placement preview | Pending |
 | 05 | Editor security review, production enablement, PDF renderer and fonts | Pending |
 
@@ -346,3 +346,7 @@ Owner authorizes Batch 03 while Batch 01 historical reconciliation remains HOLD 
 
 ### Batch 03 browser correction (2026-12-09)
 Owner terminal at 580a5e32: Integrity 6/6 (52 assertions), RegisterPerformance 9/9 (64 assertions), Blade cache PASS. Browser confirms dropdown visible but general mode incorrectly allows financial types. Source reinspection found initial commit omitted three intended JS changes: category payload, selector lock, and mode initialization. Corrected actual JS: rebuild options from original Blade options per captured audience mode on each modal open, default appropriate type, lock general-only selection and lock during requests/after issuance, send category in preview/issue payload, preserve preview invalidation and synchronize footer. Asset v101. JS parse and source checks PASS; focused browser retest pending. Backend unchanged; no DB changes. Batch 03 remains pending browser acceptance.
+
+
+### Batch 03 owner acceptance and communication handoff (2026-12-09)
+Owner confirms browser fix at 35f7d949 working fine; prior Integrity 6/6 and RegisterPerformance 9/9 (116 assertions total) and Blade cache PASS retained. Batch 03 locally accepted by owner; overall original 39/45 unchanged (separate backlog batches). Batch 01 historical reconciliation and Batch 02 block/sector remain HOLD. Batch 04 QR and Batch 05 production compatibility remain pending; new centralized communication roadmap starts C01 with WhatsApp before real-time notifications. See COMMUNICATION_REQUIREMENTS.md and COMMUNICATION_DEVELOPMENT_TRACKER.md. No production approval.
