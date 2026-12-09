@@ -225,3 +225,7 @@ Owner screenshot showed fixed 153px day columns leaving unused right-side space,
 
 ### Voucher Approval Dashboard sizing correction — 2026-12-09
 Owner screenshot showed narrow voucher cards wrapping names/dates and clipped History action. Increased card grid minimum to 520px (responsive) and maximum to 660px; pending table keeps values on one line with local overflow for long names or narrow screens. Both details actions now use accessible compact eye icons; History table uses explicit responsive column sizing with a fixed action column and wraps long reasons. Existing modal, AJAX, authorization and financial behavior unchanged. Source/JS syntax checks passed; browser visual verification pending. Phase 11 remains closed.
+
+
+### Voucher Approval compact workspace — 2026-12-09
+Removed descriptive banner/subtitle per owner, moved live counters to header center and permission-gated bank corrections beside settings. Compact card headings, table rows and footer; bounded pending/history panels with internal scrolling, preserving readable card widths and existing AJAX/modal actions. Source and inline JS syntax checked; browser sizing pending. No finance changes.

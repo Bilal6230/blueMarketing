@@ -71,27 +71,54 @@
 #vap-history-modal .modal-footer,#vap-history-modal .modal-header{flex-shrink:0}
 @media(min-width:1000px){.vap-page{height:calc(100dvh - 125px);min-height:0;overflow:auto}}
 @media(max-width:700px){.vap-summary{grid-template-columns:1fr}.vap-grid{padding:8px}}
+/* Compact approval workspace; preserve approved card widths and row readability. */
+.vap-page{box-sizing:border-box}
+.vap-page>.container-fluid{display:flex;flex-direction:column;min-height:0;height:100%;gap:8px}
+.vap-page .vap-heading{display:flex!important;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex:0 0 auto;margin:0;padding:8px 12px}
+.vap-heading h4{white-space:nowrap}
+.vap-heading .vap-summary{display:flex;align-items:center;justify-content:center;gap:8px;flex:1 1 auto;margin:0}
+.vap-heading .vap-stat{gap:7px;padding:5px 10px;min-width:0;border-radius:6px;font-size:12px;white-space:nowrap}
+.vap-heading .vap-stat i{width:26px;height:26px;flex-basis:26px;font-size:13px}
+.vap-heading .vap-stat strong{font-size:17px}
+.vap-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vap-heading-actions .btn{white-space:nowrap;margin:0!important}
+#vap-dashboard-data{display:flex;flex-direction:column;flex:1 1 0;min-height:0;gap:8px}
+#vap-dashboard-data>.vap-card{margin:0;display:flex;flex-direction:column;min-height:0}
+.vap-pending-panel{flex: 1 1 62%}
+.vap-history-panel{flex: 1 1 38%}
+.vap-card-head{padding:5px 10px;flex:0 0 auto}
+.vap-grid{padding:8px;gap:8px;overflow:auto;min-height:0;flex:1 1 auto}
+.vap-type-card{display:flex;flex-direction:column;min-height:0}
+.vap-type-card .vap-card-head{padding:5px 8px}
+.vap-type-card .vap-type-icon{width:28px;height:28px;flex-basis:28px;font-size:14px}
+.vap-type-card .vap-card-head small{line-height:1.15}
+.vap-type-card .vap-table-wrap{max-height:none;min-height:0}
+.vap-page .vap-table th{padding:4px 7px!important;line-height:1.25}
+.vap-page .vap-table td{padding:3px 7px!important;line-height:1.3}
+.vap-page .vap-table th:last-child,.vap-page .vap-table td:last-child:not([colspan]){padding:2px!important}
+.vap-page .vap-history.vap-eye{width:29px;min-width:29px;height:25px}
+.vap-card-footer{padding:3px 8px;min-height:27px;flex:0 0 auto}
+.vap-history-panel>.vap-table-wrap{flex:1 1 0;min-height:0;max-height:none}
+@media(min-width:1000px){.vap-page{overflow:hidden!important}.vap-grid{grid-auto-rows:max-content}.vap-type-card .vap-table-wrap{max-height:clamp(120px,calc(100dvh - 385px),440px)}}
+@media(max-width:999px){.vap-page>.container-fluid{height:auto}.vap-heading .vap-summary{order:3;flex-basis:100%;flex-wrap:wrap}.vap-grid{max-height:65vh}.vap-history-panel>.vap-table-wrap{max-height:40vh}}
 </style>
 <div class="content-wrapper bm-ui vap-page">
  <div class="container-fluid">
-  <div class="vap-heading bm-page-heading d-flex justify-content-between align-items-center flex-wrap">
-   <div><h4>Voucher Approval Dashboard</h4><small class="text-muted">Project #{{ (int)getSelectedTown() }} · Voucher approvals · {{ \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user()) ? 'Super Admin: all project requests' : 'Assigned requests only' }}</small></div>
-   <a href="{{ route('finance.voucher-settings.index') }}" class="btn btn-outline-success btn-sm"><i class="fas fa-cog mr-1"></i> Voucher Settings</a>
-  </div>
-  <div class="alert alert-info small mb-3">
-   New vouchers with approval ON remain inactive until the assigned approver or a Super Admin explicitly approves.
-   Rejected vouchers remain inactive. Existing voucher posting checks, project isolation and approval history are retained.
-  </div>
   @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
   @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
-
-  <div id="vap-dashboard-data">
+  <div class="vap-heading bm-page-heading">
+   <h4>Voucher Approval Dashboard</h4>
    <div class="vap-summary">
     <div class="vap-stat"><i class="fas fa-layer-group" aria-hidden="true"></i><div>Total Pending<strong>{{ $totalPending }}</strong></div></div>
     <div class="vap-stat"><i class="fas fa-user-check" aria-hidden="true"></i><div>My Approvals<strong>{{ $myPending }}</strong></div></div>
     <div class="vap-stat"><i class="fas fa-file-alt" aria-hidden="true"></i><div>Voucher Types Active<strong>{{ count($queues) }}</strong></div></div>
    </div>
-   <div class="vap-card bm-card">
+   <div class="vap-heading-actions">
+    <a href="{{ route('finance.voucher-settings.index') }}" class="btn btn-outline-success btn-sm"><i class="fas fa-cog mr-1"></i> Voucher Settings</a>
+   </div>
+  </div>
+  <div id="vap-dashboard-data">
+   <div class="vap-card bm-card vap-pending-panel">
     <div class="vap-card-head"><h5 class="vap-section-title">Pending Vouchers by Type</h5><div class="d-flex align-items-center"><span class="text-muted small mr-2">{{ count($queues) }} voucher types with pending approvals</span><button class="btn btn-sm btn-outline-secondary vap-refresh" type="button"><i class="fas fa-sync-alt mr-1"></i>Refresh</button></div></div>
     @php
      $typeLabels = ['CR'=>'Credit Voucher','DR'=>'Debit Voucher','CP'=>'Cash Payment','CCR'=>'Contra Credit Voucher','CDR'=>'Contra Debit Voucher','BOR'=>'Bank Receipt','BOP'=>'Bank Payment','JV'=>'Journal Voucher','SV'=>'Sales Voucher','CV'=>'Commission Voucher','BD'=>'Bank Deposit','BW'=>'Bank Withdrawal','PPR'=>'Plot Payment Receipt','PP'=>'Plot Purchase'];
@@ -121,7 +148,7 @@
      @endforelse
     </div>
    </div>
-  <div class="vap-card bm-card">
+  <div class="vap-card bm-card vap-history-panel">
    <div class="vap-card-head"><strong>Recent Approval History</strong><span class="text-muted small">Last 50 decisions · Read-only</span></div>
    <div class="table-responsive vap-table-wrap"><table id="vap-history-table" class="table bm-table table-sm table-bordered table-hover vap-table">
     <thead><tr><th>Decided At</th><th>Type</th><th>Voucher No</th><th>Submitted By</th><th>Decision</th><th>Assigned Approver</th><th>Rejection Reason</th><th>Revision / Edit Reason</th><th>Audit</th></tr></thead>
@@ -228,12 +255,15 @@
 $(function(){
  'use strict';
  var selected=null,busy=false,refreshSequence=0,initialLoad=true;
+ // The shared bank-correction script inserts its permission-gated button on ready.
+ $(function(){var $bank=$('#bank-correction-approval-open');if($bank.length)$bank.prependTo('.vap-heading-actions');});
 
  function toast(msg,failed){
   if($.blueUiFeedback)$.blueUiFeedback.notify(failed?'error':'success',msg,failed?'Action failed':undefined);
   else $('#vap-alert').removeClass('alert-success alert-danger').addClass(failed?'alert-danger':'alert-success').text(msg).show();
  }
  function refreshApprovalPage(url){
+  var $bank=$('#bank-correction-approval-open');if($bank.length)$bank.prependTo('.vap-heading-actions');
   var sequence=++refreshSequence,target=url||window.location.href;
   var stops=[];
   $('#vap-dashboard-data .vap-table > tbody').each(function(){
@@ -245,6 +275,9 @@ $(function(){
     if(sequence!==refreshSequence)return;
     var $page=$('<div>').append($.parseHTML(html,document,false)), $incoming=$page.find('#vap-dashboard-data');
     if(!$incoming.length){toast('Unable to refresh voucher approvals.',true);return;}
+    var $summary=$page.find('.vap-heading .vap-summary');
+    if(!$summary.length){toast('Unable to refresh approval counters.',true);return;}
+    $('.vap-heading .vap-summary').replaceWith($summary);
     $('#vap-dashboard-data').replaceWith($incoming);
     if(target!==window.location.href)window.history.replaceState({},'',target);
     initialLoad=false;
