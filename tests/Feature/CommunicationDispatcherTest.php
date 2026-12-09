@@ -9,6 +9,9 @@ use App\Services\Communication\WhatsAppOutboxReliability;
 use App\Services\Communication\WhatsAppConfiguration;
 use App\Services\Communication\WhatsAppOutboxTransport;
 use App\Services\Communication\WhatsAppService;
+use App\Services\Communication\WhatsAppOutbox;
+use App\Services\Correspondence\PrintSnapshot;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -164,7 +167,9 @@ class CommunicationDispatcherTest extends TestCase
             $table->id(); $table->unsignedBigInteger('project_id');
             $table->unsignedBigInteger('notice_booking_id')->nullable();
             $table->string('status'); $table->string('serial')->nullable(); $table->string('contact')->nullable();
+            $table->string('snapshot')->nullable(); $table->text('events')->nullable();
         });
+        Storage::fake('local');
         (require database_path('migrations/2026_12_09_171000_create_whatsapp_outbox_table.php'))->up();
         DB::table('correspondence_letters')->insert(['id' => 11, 'project_id' => 1,
             'notice_booking_id' => 8, 'status' => 'Issued', 'serial' => 'N-1', 'contact' => '+923001234567']);
@@ -250,6 +255,7 @@ class CommunicationDispatcherTest extends TestCase
     {
         $this->noticeFixture();
         $id = (int) $this->prepareNotice();
+        $this->bindFixtureSnapshot(11, $id);
         // Simulate a future approved test intent with durable fixture consent; no provider call.
         $this->enableFixtureApi();
         app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'fixture-consent-1', '+923001234567');
@@ -471,6 +477,7 @@ class CommunicationDispatcherTest extends TestCase
         DB::table('correspondence_letters')->insert(['id' => 12, 'project_id' => 1,
             'notice_booking_id' => 9, 'status' => 'Issued', 'serial' => 'N-2', 'contact' => '+923001234567']);
         $second = (int) app(CommunicationDispatcher::class)->dispatch(CommunicationEvent::NoticeWhatsAppRequested, 12, 1, 7);
+        $this->bindFixtureSnapshot(12, $second);
         DB::table('whatsapp_outbox')->where('id', $second)->update([
             'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
             'metadata' => '{"delivery_blocked":false,"consent_verified":true}',
@@ -784,6 +791,172 @@ class CommunicationDispatcherTest extends TestCase
             $this->assertSame('Cannot roll back recorded WhatsApp consent history.', $exception->getMessage());
             $this->assertDatabaseCount('whatsapp_consent_events', 1);
         }
+    }
+
+    private function fixtureSnapshot(int $noticeId, string $kind = 'private', int $count = 1): string
+    {
+        $snapshot = PrintSnapshot::save(1, "%PDF-1.7\nfixture ".$noticeId,
+            ['size' => 'a4', 'top' => 35, 'right' => 20, 'bottom' => 25, 'left' => 20],
+            '<p>Fixture</p>', $kind);
+        DB::table('correspondence_letters')->where('id', $noticeId)->update([
+            'snapshot' => $snapshot,
+            'events' => json_encode([['action' => 'PDF created', 'details' => ['snapshot' => $snapshot, 'count' => $count]]]),
+        ]);
+        return $snapshot;
+    }
+
+    private function bindFixtureSnapshot(int $noticeId, int $id): string
+    {
+        $snapshot = $this->fixtureSnapshot($noticeId);
+        app(WhatsAppOutbox::class)->configurePrepared(1, $id, 7);
+        return $snapshot;
+    }
+
+    public function test_w03_snapshot_binding_and_utc_schedule_are_idempotent_and_blocked(): void
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        $snapshot = $this->fixtureSnapshot(11);
+        $service = app(WhatsAppOutbox::class);
+        $when = new \DateTimeImmutable('2026-12-10T10:00:00+05:00');
+        $service->configurePrepared(1, $id, 7, $when);
+        $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+        $service->configurePrepared(1, $id, 7, $when);
+        $this->assertSame($row->metadata, DB::table('whatsapp_outbox')->where('id', $id)->value('metadata'));
+        $this->assertSame("correspondence/1/$snapshot/document.pdf", $row->attachment_path);
+        $this->assertSame(hash('sha256', PrintSnapshot::read(1, $snapshot)), $row->attachment_sha256);
+        $this->assertSame('2026-12-10 05:00:00', $row->scheduled_at);
+        $this->assertSame('prepared', $row->status);
+        $this->assertTrue(json_decode($row->metadata, true)['delivery_blocked']);
+        $this->assertSame(['prepared', 'configured'], array_column(json_decode($row->metadata, true)['history'], 'action'));
+        $this->assertSame((string) $id, $this->prepareNotice());
+        $this->assertDatabaseCount('whatsapp_outbox', 1);
+    }
+
+    public function test_w03_sample_combined_missing_and_tampered_snapshots_are_denied(): void
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        $service = app(WhatsAppOutbox::class);
+        foreach (['missing', 'sample', 'combined', 'tampered'] as $case) {
+            if ($case !== 'missing') {
+                $snapshot = $this->fixtureSnapshot(11, $case === 'sample' ? 'sample' : 'private', $case === 'combined' ? 2 : 1);
+                if ($case === 'tampered') {
+                    Storage::disk('local')->put("correspondence/1/$snapshot/document.pdf", '%PDF-1.7 modified');
+                }
+            }
+            try {
+                $service->configurePrepared(1, $id, 7);
+                $this->fail('Expected snapshot denial');
+            } catch (\DomainException $exception) {
+                $this->assertSame('WHATSAPP_SNAPSHOT_UNAVAILABLE', $exception->getMessage());
+                $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'attachment_path' => null, 'attachment_sha256' => null]);
+            }
+        }
+    }
+
+    public function test_w03_bound_snapshot_cannot_be_replaced(): void
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        $first = $this->bindFixtureSnapshot(11, $id);
+        $this->fixtureSnapshot(11);
+        try {
+            app(WhatsAppOutbox::class)->configurePrepared(1, $id, 7);
+            $this->fail('Expected immutable snapshot denial');
+        } catch (\DomainException $exception) {
+            $this->assertSame('WHATSAPP_SNAPSHOT_IMMUTABLE', $exception->getMessage());
+            $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'attachment_path' => "correspondence/1/$first/document.pdf"]);
+        }
+    }
+
+    public function test_w03_configuration_denies_wrong_project_permission_and_nonprepared_rows(): void
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        $this->fixtureSnapshot(11);
+        $service = app(WhatsAppOutbox::class);
+        DB::table('projects')->insert(['id' => 2, 'is_active' => 1]);
+        foreach ([2, 1] as $project) {
+            $this->setPermission($project === 2);
+            try {
+                $service->configurePrepared($project, $id, 7);
+                $this->fail('Expected authorization denial');
+            } catch (\Illuminate\Auth\Access\AuthorizationException) {
+                $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'attachment_path' => null]);
+            }
+        }
+        $this->setPermission(true);
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['status' => 'queued']);
+        $this->expectExceptionMessage('WHATSAPP_INTENT_NOT_EDITABLE');
+        $service->configurePrepared(1, $id, 7);
+    }
+
+    public function test_w03_configuration_rolls_back_with_caller(): void
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        $this->fixtureSnapshot(11);
+        DB::beginTransaction();
+        try {
+            app(WhatsAppOutbox::class)->configurePrepared(1, $id, 7);
+            $this->assertNotNull(DB::table('whatsapp_outbox')->where('id', $id)->value('attachment_path'));
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'attachment_path' => null, 'attachment_sha256' => null]);
+    }
+
+    public function test_w03_worker_requires_bound_snapshot_and_rechecks_bytes(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['attachment_sha256' => null]);
+        $this->assertNull($worker->claim(1, $id));
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['attachment_sha256' => $row->attachment_sha256]);
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        Storage::disk('local')->put($row->attachment_path, '%PDF-1.7 modified');
+        $this->assertFalse($worker->beginRequest(1, $id, $token));
+        $this->assertTrue($worker->retryBeforeRequest(1, $id, $token));
+    }
+
+    public function test_w03_transition_history_preserves_errors_and_distinguishes_acceptance(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertTrue($worker->retryBeforeRequest(1, $id, $token));
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['next_attempt_at' => now('UTC')->subSecond()]);
+        $token = $worker->claim(1, $id);
+        $this->assertTrue($worker->beginRequest(1, $id, $token));
+        $this->assertTrue($worker->accepted(1, $id, $token, 'wamid.fixture'));
+        $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+        $history = json_decode($row->metadata, true)['history'];
+        $this->assertSame(['claimed', 'queued', 'claimed', 'request_started', 'accepted'], array_column($history, 'action'));
+        $this->assertSame('PRE_REQUEST_FAILURE', $history[1]['error']);
+        $this->assertSame(2, $history[4]['attempt']);
+        $this->assertNull($row->last_error);
+        $this->assertNull($row->delivered_at);
+        $this->assertStringNotContainsString('wamid.fixture', json_encode($history));
+    }
+
+    public function test_w03_audit_is_bounded_and_does_not_copy_arbitrary_fields(): void
+    {
+        $meta = ['delivery_blocked' => true, 'history' => [[
+            'action' => 'prepared', 'attempt' => 0, 'at' => '2026-12-09 00:00:00',
+            'message' => 'private text', 'error' => null,
+        ]]];
+        $meta = json_decode(WhatsAppOutbox::audit($meta, 'configured', 0, null, 7), true);
+        $this->assertArrayNotHasKey('message', $meta['history'][0]);
+        for ($i = 0; $i < 40; $i++) {
+            $meta = json_decode(WhatsAppOutbox::audit($meta, 'configured', 0, null, 7), true);
+        }
+        $this->assertCount(32, $meta['history']);
+        $this->assertTrue($meta['delivery_blocked']);
+        $this->expectExceptionMessage('WHATSAPP_AUDIT_INVALID');
+        WhatsAppOutbox::audit($meta, 'failed', 1, 'raw provider response');
     }
 
 }

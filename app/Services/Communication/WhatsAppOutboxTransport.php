@@ -44,10 +44,10 @@ final class WhatsAppOutboxTransport implements WhatsAppTransport
                     'project_id' => $projectId, 'source_type' => 'correspondence_notice', 'source_id' => $sourceId,
                     'recipient_phone' => $phone, 'message' => $message, 'mode' => $mode, 'status' => 'prepared',
                     'idempotency_key' => $key, 'created_by' => $actorId,
-                    'metadata' => json_encode([
+                    'metadata' => WhatsAppOutbox::audit([
                         'delivery_blocked' => true, 'consent_verified' => false,
                         'template' => WhatsAppService::NOTICE_TEMPLATE, 'language' => WhatsAppService::NOTICE_LANGUAGE,
-                    ], JSON_THROW_ON_ERROR),
+                    ], 'prepared', 0, null, $actorId),
                     'created_at' => now('UTC'), 'updated_at' => now('UTC'),
                 ]));
                 return (string) $id;

@@ -2,9 +2,17 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 5/26 verified at milestone scope; Part A CLOSED; W02 implementation delivered, local verification pending.
+Progress: 6/26 verified at milestone scope; Part A CLOSED; W03 implementation delivered, local verification pending.
 
-## W02 — Central WhatsApp service (implementation delivered; local verification pending)
+## W03 — Persistent WhatsApp outbox (implementation delivered; local verification pending)
+
+- W02 VERIFIED at faedbb5d by owner: CommunicationDispatcherTest 51 passed / 318 assertions; CommunicationDatabaseFoundationTest 8 passed / 29 assertions (59 / 347 combined). Targeted consent migration succeeded on confirmed previous local MySQL connection; table exists with zero records. No production changes.
+- W03 reuses existing whatsapp_outbox columns/indexes and existing transport/worker rather than a second persistence flow. Internal WhatsAppOutbox::configurePrepared binds the source-owned first individual private PDF, verifies the existing PrintSnapshot checksum and private kind, stores derived path/hash, and accepts an optional timezone-aware schedule persisted in UTC. Exact replay is a no-op; snapshot replacement, combined/sample/missing/tampered PDFs, wrong project/permission and nonprepared edits are rejected. No caller-supplied path/hash, public URL, or queue release. W04/W05/W06 still own real assisted dispatch, notice lifecycle/recipient integration and scheduling execution.
+- Worker claim and request boundary now require the bound PDF to match the source reference and private file checksum, in addition to existing consent/config/source checks. Existing Issued guard remains fail-closed pending W05; no live provider calls. Existing historical outbox rows without binding cannot be claimed. No changes to notice/finance status.
+- Existing metadata stores a bounded last-32 server-defined transition history (prepared/configured/claim/request/retry/failure/acceptance/uncertain), UTC timestamps, attempt number, actor for preparation/configuration and allowlisted error codes; no raw provider response, token or message text in history. It is application-level bounded history, not an immutable database audit ledger. No new table, migration, dependency, UI or route.
+- Eight W03 focused cases added to existing dispatcher suite; existing simulated queued fixtures bind individual private PDFs. Source reviewed; PHP runtime/lint not executed in connector session. Local gate: php artisan test --filter=CommunicationDispatcherTest; php artisan test --filter=CommunicationDatabaseFoundationTest; git diff --check. No migration or browser testing required for this backend-only batch. Real MySQL concurrency/hosting and provider checks remain later gates. W03 verified only after owner supplies output; W04 next.
+
+## W02 — Central WhatsApp service (historical implementation checkpoint; verified above)
 
 - Baseline W01 commit 4ebff66e. Central WhatsAppService normalizes structurally valid international numbers, 00-prefix input and unambiguous +92 local mobile numbers; other country-local formats require explicit international input. No claim of number ownership/provider reachability. Existing notice text is the only application-allowlisted template (notice_issued/en); actual Meta approval remains W07.
 - Existing CRM Lead model/baseline schema has phone/mobile and project identity, but no durable consent evidence. One additive whatsapp_consent_events migration is justified instead of storing sensitive history in generic settings or overwriting outbox markers. Restrictive project/customer/recorder FKs, server UTC timestamp, latest-event index and unique scoped evidence reference; rollback refuses nonempty history. No backfill or implicit opt-in.
@@ -33,8 +41,8 @@ Progress: 5/26 verified at milestone scope; Part A CLOSED; W02 implementation de
 | C03 | Central dispatcher | VERIFIED - 15 tests / 70 assertions; C02 regression passed |
 | C04 | Reliability and security | VERIFIED - infrastructure and focused tests passed |
 | W01 | WhatsApp configuration | VERIFIED - configuration and focused tests passed |
-| W02 | Central WhatsApp service | IMPLEMENTED — focused runtime and local migration acceptance pending |
-| W03 | WhatsApp outbox | Pending |
+| W02 | Central WhatsApp service | VERIFIED — 59 tests / 347 assertions including regression; local migration applied |
+| W03 | WhatsApp outbox | IMPLEMENTED — focused runtime acceptance pending |
 | W04 | Free assisted mode | Pending |
 | W05 | Notice integration | Pending |
 | W06 | Scheduler and queue | Pending |

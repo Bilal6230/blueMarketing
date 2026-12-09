@@ -49,7 +49,7 @@ final class WhatsAppOutboxReliability
                 'claimed_until' => $now->copy()->addSeconds(self::LEASE_SECONDS),
                 'attempts' => $row->attempts + 1, 'next_attempt_at' => null,
                 'last_error' => null, 'updated_at' => $now,
-                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR),
+                'metadata' => WhatsAppOutbox::audit($metadata, 'claimed', (int) $row->attempts + 1),
             ]);
             return $token;
         }, 3);
@@ -81,7 +81,7 @@ final class WhatsAppOutboxReliability
             }
             $metadata['request_started_at'] = $now->toDateTimeString();
             $this->query($projectId, $id)->update([
-                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR), 'updated_at' => $now,
+                'metadata' => WhatsAppOutbox::audit($metadata, 'request_started', (int) $row->attempts), 'updated_at' => $now,
             ]);
             return true;
         }, 3);
@@ -143,6 +143,7 @@ final class WhatsAppOutboxReliability
             $this->query($projectId, $id)->update([
                 'status' => 'uncertain', 'last_error' => 'WORKER_LEASE_EXPIRED',
                 'claim_token' => null, 'claimed_until' => null, 'next_attempt_at' => null, 'updated_at' => $now,
+                'metadata' => WhatsAppOutbox::audit($this->metadata($row), 'uncertain', (int) $row->attempts, 'WORKER_LEASE_EXPIRED'),
             ]);
             return true;
         }, 3);
@@ -163,6 +164,8 @@ final class WhatsAppOutboxReliability
             }
             $this->query($projectId, $id)->update($changes + [
                 'claim_token' => null, 'claimed_until' => null, 'updated_at' => $now,
+                'metadata' => WhatsAppOutbox::audit($this->metadata($row), $changes['status'],
+                    (int) $row->attempts, $changes['last_error'] ?? null),
             ]);
             return true;
         }, 3);
@@ -170,8 +173,7 @@ final class WhatsAppOutboxReliability
 
     private function metadata(object $row): array
     {
-        $metadata = json_decode((string) $row->metadata, true);
-        return is_array($metadata) ? $metadata : [];
+        return WhatsAppOutbox::metadata($row);
     }
 
     private function validClaim(?object $row, string $token, $now): bool
@@ -211,6 +213,7 @@ final class WhatsAppOutboxReliability
             return false;
         }
         return $message === $row->message
+            && app(WhatsAppOutbox::class)->matchesSnapshot($projectId, $notice, $row)
             && $service->hasCurrentNoticeConsent($projectId, (int) $notice->notice_booking_id, $row->recipient_phone);
     }
 
