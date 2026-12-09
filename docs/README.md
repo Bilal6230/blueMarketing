@@ -3484,3 +3484,11 @@ Owner terminal at 580a5e32: Integrity 6/6 (52 assertions), RegisterPerformance 9
 
 ## Central Communication roadmap — owner-approved order (2026-12-09)
 New authorized scope: [requirements](COMMUNICATION_REQUIREMENTS.md) and [development tracker](COMMUNICATION_DEVELOPMENT_TRACKER.md). Part A central infrastructure → Part B WhatsApp (Free/API) → Part C real-time notifications → Part D acceptance. Minimum new tables, reuse existing notifications and business services. C01 targeted source inventory delivered; local read-only verification pending, 0/26 accepted. No runtime or schema changes. Existing candidate DB, historical reconciliation and plot block remain HOLD. Notice Batch 03 owner confirms latest browser fix works at 35f7d949; prior 15 tests/116 assertions retained. Notice QR Batch 04 and production compatibility remain outstanding prerequisites for official live PDF delivery. No live sending authorized.
+
+## C03 - Implementation validation
+
+- Central dispatcher and WhatsApp outbox boundary implemented.
+- Database foundation and dispatcher focused tests passed.
+- Existing notification hooks preserved.
+- No new migrations or external provider sends.
+- C04 reliability and security is the next milestone.

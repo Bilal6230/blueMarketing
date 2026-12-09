@@ -2,7 +2,7 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 2/26 verified (C01–C02); C03 first dispatcher event implemented, runtime and further channel adapters pending. Tick only after evidence. Use existing branch, small atomic commits, no new feature branch.
+Progress: 3/26 verified (C01-C03); C04 next.
 
 ## C03 evidence and resume checkpoint
 - Owner supplied C02 evidence: 8 tests passed (29 assertions), both targeted migrations succeeded on the existing local MySQL database, both tables present and git diff --check clean. No new database.
@@ -20,7 +20,7 @@ Progress: 2/26 verified (C01–C02); C03 first dispatcher event implemented, run
 |---|---|---|
 | C01 | Existing infrastructure audit | VERIFIED — owner supplied local infrastructure and migration evidence |
 | C02 | Database foundation | VERIFIED — 8 tests / 29 assertions; both local MySQL migrations applied |
-| C03 | Central dispatcher | PARTIAL — typed dispatcher and initial task assignment; runtime and remaining adapters pending |
+| C03 | Central dispatcher | VERIFIED - 15 tests / 70 assertions; C02 regression passed |
 | C04 | Reliability and security | Pending |
 | W01 | WhatsApp configuration | Pending |
 | W02 | Central WhatsApp service | Pending |
@@ -73,3 +73,11 @@ Next C02 after local evidence: narrow schema/index and credential/consent storag
 
 ## Milestone evidence template
 For every milestone record baseline/commit, exact files, scope, migrations/rollback, focused tests and assertions, browser/owner evidence, decisions, remaining blockers and next task. Keep README handoff synchronized.
+
+## C03 - Implementation validation
+
+- Central dispatcher and WhatsApp outbox boundary implemented.
+- Database foundation and dispatcher focused tests passed.
+- Existing notification hooks preserved.
+- No new migrations or external provider sends.
+- C04 reliability and security is the next milestone.

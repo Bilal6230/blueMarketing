@@ -12,11 +12,13 @@ use Ramsey\Uuid\Uuid;
 /** Internal domain entry point; never expose directly as an HTTP action. */
 final class CommunicationDispatcher
 {
-    /** Returns the persisted notification ID, or null when no eligible recipient exists. */
-    public function dispatch(CommunicationEvent $event, int $sourceId, int $projectId): ?string
+    /** Returns the persisted channel record ID, or null for an ineligible task recipient.
+     * Actor ID must come from trusted server authentication, never request input. */
+    public function dispatch(CommunicationEvent $event, int $sourceId, int $projectId, ?int $actorId = null): ?string
     {
         return match ($event) {
             CommunicationEvent::TaskAssigned => $this->taskAssigned($sourceId, $projectId),
+            CommunicationEvent::NoticeWhatsAppRequested => $this->noticeRequested($sourceId, $projectId, $actorId),
         };
     }
 
@@ -26,17 +28,12 @@ final class CommunicationDispatcher
             $task = EmployeeTask::query()->where('project_id', $projectId)
                 ->whereKey($sourceId)->lockForUpdate()->firstOrFail();
 
-            if (! DB::table('projects')->where('id', $projectId)->where('is_active', 1)
-                ->whereNull('deleted_at')->exists() || ! $task->assigned_to || $task->status === 'cancelled') {
+            if (! $this->activeProject($projectId) || ! $task->assigned_to || $task->status === 'cancelled') {
                 return null;
             }
 
-            // Strict project boundary; no implicit cross-project administrator exception.
-            $recipient = User::query()->where('project_id', $projectId)
-                ->where('status_id', 1)->whereNull('deleted_at')
-                ->whereKey($task->assigned_to)->lockForUpdate()->first();
-
-            if (! $recipient || ! $recipient->can('read employee task')) {
+            $recipient = $this->eligibleUser((int) $task->assigned_to, $projectId, CommunicationEvent::TaskAssigned);
+            if (! $recipient) {
                 return null;
             }
 
@@ -51,7 +48,7 @@ final class CommunicationDispatcher
             $id = Uuid::uuid5(Uuid::NAMESPACE_URL, 'bluemarketing:communication:v1:'.
                 CommunicationEvent::TaskAssigned->value.':'.$projectId.':'.$sourceId.':'.$recipient->getKey())->toString();
 
-            $notification = new EmployeeTaskNotification($task, 'A new task was assigned to you.',
+            $notification = new EmployeeTaskNotification($task, CommunicationEvent::TaskAssigned->message(),
                 CommunicationEvent::TaskAssigned->value);
             $notification->id = $id;
 
@@ -67,5 +64,41 @@ final class CommunicationDispatcher
 
             return $id;
         });
+    }
+
+    private function activeProject(int $projectId): bool
+    {
+        return DB::table('projects')->where('id', $projectId)->where('is_active', 1)
+            ->whereNull('deleted_at')->exists();
+    }
+
+    private function eligibleUser(int $userId, int $projectId, CommunicationEvent $event): ?User
+    {
+        $user = User::query()->where('project_id', $projectId)->where('status_id', 1)
+            ->whereNull('deleted_at')->whereKey($userId)->lockForUpdate()->first();
+        return $user && $user->can($event->permission()) ? $user : null;
+    }
+
+    private function noticeRequested(int $sourceId, int $projectId, ?int $actorId): string
+    {
+        return DB::transaction(function () use ($sourceId, $projectId, $actorId) {
+            if (! $actorId || ! $this->activeProject($projectId)
+                || ! $this->eligibleUser($actorId, $projectId, CommunicationEvent::NoticeWhatsAppRequested)) {
+                throw new \Illuminate\Auth\Access\AuthorizationException();
+            }
+            $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
+                ->where('id', $sourceId)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
+            if (! $notice || $notice->status !== 'Issued' || ! $notice->serial) {
+                throw new \DomainException('WHATSAPP_NOTICE_NOT_ISSUED');
+            }
+            // Only the persisted notice contact is used. W02/W05 must verify current consent,
+            // recipient identity, attachment and settings before any operator/provider delivery.
+            return $this->whatsAppTransport()->prepare($projectId, $sourceId, $actorId,
+                trim((string) $notice->contact), (string) $notice->serial);
+        });
+    }
+    private function whatsAppTransport(): WhatsAppTransport
+    {
+        return app(WhatsAppOutboxTransport::class);
     }
 }

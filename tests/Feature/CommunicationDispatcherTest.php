@@ -52,7 +52,7 @@ class CommunicationDispatcherTest extends TestCase
     private function setPermission(bool $allowed): void
     {
         $gate = new \Illuminate\Auth\Access\Gate($this->app, fn () => null);
-        $gate->before(fn (User $user, string $ability) => $ability === 'read employee task' ? $allowed : null);
+        $gate->before(fn (User $user, string $ability) => in_array($ability, ['read employee task', 'correspondence notice dispatch'], true) ? $allowed : null);
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class, $gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
     }
@@ -132,5 +132,93 @@ class CommunicationDispatcherTest extends TestCase
             DB::rollBack();
         }
         $this->assertDatabaseCount('notifications', 0);
+    }
+
+    private function noticeFixture(): void
+    {
+        Schema::create('correspondence_letters', function (Blueprint $table) {
+            $table->id(); $table->unsignedBigInteger('project_id');
+            $table->unsignedBigInteger('notice_booking_id')->nullable();
+            $table->string('status'); $table->string('serial')->nullable(); $table->string('contact')->nullable();
+        });
+        (require database_path('migrations/2026_12_09_171000_create_whatsapp_outbox_table.php'))->up();
+        DB::table('correspondence_letters')->insert(['id' => 11, 'project_id' => 1,
+            'notice_booking_id' => 8, 'status' => 'Issued', 'serial' => 'N-1', 'contact' => '+923001234567']);
+    }
+
+    private function prepareNotice(int $project = 1, ?int $actor = 7): ?string
+    {
+        return app(CommunicationDispatcher::class)->dispatch(CommunicationEvent::NoticeWhatsAppRequested, 11, $project, $actor);
+    }
+
+    public function test_notice_prepares_only_and_replay_preserves_intent(): void
+    {
+        $this->noticeFixture();
+        $id = $this->prepareNotice();
+        $this->assertSame($id, $this->prepareNotice());
+        $this->assertDatabaseCount('whatsapp_outbox', 1);
+        $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+        $this->assertSame('prepared', $row->status);
+        $this->assertSame('+923001234567', $row->recipient_phone);
+        $this->assertNull($row->provider_message_id);
+        $this->assertTrue(json_decode($row->metadata, true)['delivery_blocked']);
+    }
+
+    public function test_notice_requires_authorized_actor(): void
+    {
+        $this->noticeFixture();
+        $this->setPermission(false);
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        $this->prepareNotice();
+    }
+
+    public function test_notice_cross_project_source_rejected(): void
+    {
+        $this->noticeFixture();
+        DB::table('correspondence_letters')->where('id', 11)->update(['project_id' => 2]);
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('WHATSAPP_NOTICE_NOT_ISSUED');
+        $this->prepareNotice();
+    }
+
+    public function test_notice_draft_rejected(): void
+    {
+        $this->noticeFixture();
+        DB::table('correspondence_letters')->where('id', 11)->update(['status' => 'Draft']);
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('WHATSAPP_NOTICE_NOT_ISSUED');
+        $this->prepareNotice();
+    }
+
+    public function test_notice_changed_contact_replay_rejected(): void
+    {
+        $this->noticeFixture();
+        $this->prepareNotice();
+        DB::table('correspondence_letters')->where('id', 11)->update(['contact' => '+923009876543']);
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('WHATSAPP_INTENT_CONFLICT');
+        $this->prepareNotice();
+    }
+
+    public function test_notice_invalid_phone_rejected(): void
+    {
+        $this->noticeFixture();
+        DB::table('correspondence_letters')->where('id', 11)->update(['contact' => 'invalid']);
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('WHATSAPP_PHONE_NOT_NORMALIZED');
+        $this->prepareNotice();
+    }
+
+    public function test_notice_intent_rolls_back(): void
+    {
+        $this->noticeFixture();
+        DB::beginTransaction();
+        try {
+            $this->assertNotNull($this->prepareNotice());
+            $this->assertDatabaseCount('whatsapp_outbox', 1);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
     }
 }
