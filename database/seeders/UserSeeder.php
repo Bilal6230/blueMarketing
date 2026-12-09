@@ -3,40 +3,35 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     *
-     * @return void
-     */
-    public function run()
+    public function run(): void
     {
-        $superadmin = User::create([
-            'name'      => 'Superadmin',
-            'email'     => 'superadmin@superadmin.com',
-            'avatar'     => 'avatar/img_avatar.png',
-            'password'  => bcrypt('superadmin')
-        ]);
-        $superadmin->assignRole('superadmin');
+        DB::transaction(function (): void {
+            // Never elevate an existing ordinary account or reset credentials on rerun.
+            if (User::role('superadmin')->exists()) {
+                return;
+            }
+            if (User::withTrashed()->exists()) {
+                throw new \RuntimeException('Existing users found without an active superadmin role assignment. Resolve bootstrap manually.');
+            }
 
-        $admin = User::create([
-            'name'      => 'Admin',
-            'email'     => 'admin@admin.com',
-            'avatar'     => 'avatar/img_avatar.png',
-            'password'  => bcrypt('admin')
-        ]);
-        $admin->assignRole('admin');
-
-        $operator = User::create([
-            'name'      => 'Operator',
-            'email'     => 'operator@operator.com',
-            'avatar'     => 'avatar/img_avatar2.png',
-            'password'  => bcrypt('operator')
-        ]);
-        $operator->assignRole('operator');
+            $email = trim((string) config('bootstrap_admin.email'));
+            $password = (string) config('bootstrap_admin.password');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 16 || strlen($password) > 72) {
+                throw new \RuntimeException('Set BLUEPOS_BOOTSTRAP_ADMIN_EMAIL and BLUEPOS_BOOTSTRAP_ADMIN_PASSWORD (16–72 bytes) before initial seeding.');
+            }
+            $user = User::create([
+                'name' => 'Superadmin',
+                'email' => $email,
+                'avatar' => 'avatar/img_avatar.png',
+                'password' => Hash::make($password),
+            ]);
+            $user->assignRole('superadmin');
+        });
     }
 }

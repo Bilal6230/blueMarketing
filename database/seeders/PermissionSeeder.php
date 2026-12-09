@@ -2,89 +2,180 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Permission;
 use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 
 class PermissionSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     *
-     * @return void
-     */
-    public function run()
+    public const BASE_PERMISSIONS = [
+        'add slip',
+        'approve dealer agreement revision',
+        'approve payroll',
+        'bank posting',
+        'can approve',
+        'cheque report',
+        'convert booking proposal',
+        'correspondence category manage',
+        'correspondence letter create',
+        'correspondence letter dispatch',
+        'correspondence letter edit',
+        'correspondence letter issue',
+        'correspondence letter print',
+        'correspondence letter revoke',
+        'correspondence letter view',
+        'correspondence notice dispatch',
+        'correspondence notice generate',
+        'correspondence notice history',
+        'correspondence notice print',
+        'correspondence notice view',
+        'correspondence profile create',
+        'correspondence profile delete',
+        'correspondence profile edit',
+        'correspondence profile view',
+        'correspondence template create',
+        'correspondence template delete',
+        'correspondence template edit',
+        'correspondence template view',
+        'create accounting',
+        'create area',
+        'create attendance',
+        'create booking',
+        'create booking proposal',
+        'create calllog',
+        'create dasticash',
+        'create dealer',
+        'create employee',
+        'create employee task',
+        'create expence',
+        'create jv',
+        'create labour',
+        'create landing page',
+        'create lead',
+        'create payroll',
+        'create permission',
+        'create plot',
+        'create project',
+        'create role',
+        'create sector',
+        'create setting',
+        'create user',
+        'create voucher',
+        'dealer link',
+        'dealer status',
+        'delete accounting',
+        'delete area',
+        'delete booking',
+        'delete dasticash',
+        'delete employee task',
+        'delete expence',
+        'delete jv',
+        'delete labour',
+        'delete landing page',
+        'delete lead',
+        'delete permission',
+        'delete plot',
+        'delete project',
+        'delete report',
+        'delete role',
+        'delete sector',
+        'delete setting',
+        'delete slip',
+        'delete user',
+        'delete voucher',
+        'direct-update',
+        'edit jv',
+        'filemanager',
+        'finance bop view',
+        'finance cv view',
+        'finance directory approve',
+        'finance directory view',
+        'finance dr view',
+        'labour module',
+        'lead details',
+        'lead pendings',
+        'lead report',
+        'lead search',
+        'master report',
+        'party_reprot',
+        'pass cheque',
+        'plot voucher',
+        'plot voucher form',
+        'plot voucher report',
+        'print jv',
+        'print voucher',
+        'project report',
+        'read accounting',
+        'read activity audit',
+        'read area',
+        'read attendance',
+        'read booking',
+        'read booking proposal',
+        'read calllog',
+        'read dealer',
+        'read dealer agreement revision',
+        'read dealer commission eligibility',
+        'read dealer commission policy',
+        'read employee',
+        'read employee task',
+        'read expence',
+        'read jv',
+        'read labour',
+        'read landing page',
+        'read lead',
+        'read module',
+        'read payroll',
+        'read permission',
+        'read plot',
+        'read project',
+        'read report',
+        'read role',
+        'read sector',
+        'read setting',
+        'read slip',
+        'read user',
+        'read voucher',
+        'report cashbook',
+        'report party_ledger',
+        'report party_report',
+        'request dealer agreement revision',
+        'send sms',
+        'stock module',
+        'update accounting',
+        'update area',
+        'update attendance',
+        'update booking',
+        'update booking price',
+        'update booking proposal',
+        'update dasticash',
+        'update dealer',
+        'update dealer commission policy',
+        'update employee',
+        'update employee task',
+        'update expence',
+        'update labour',
+        'update landing page',
+        'update lead',
+        'update permission',
+        'update plot',
+        'update plot number',
+        'update project',
+        'update role',
+        'update sector',
+        'update setting',
+        'update user',
+        'update voucher',
+        'view booking report',
+        'view inventory',
+        'voucher report',
+    ];
+
+    public function run(): void
     {
-        Permission::firstOrCreate(['name' => 'read payroll']);
-        Permission::firstOrCreate(['name' => 'create payroll']);
-        Permission::firstOrCreate(['name' => 'approve payroll']);
-        Permission::create(['name' => 'filemanager']);
-        Permission::create(['name' => 'read module']);
-
-
-        Permission::create(['name' => 'delete setting']);
-        Permission::create(['name' => 'update setting']);
-        Permission::create(['name' => 'read setting']);
-        Permission::create(['name' => 'create setting']);
-
-        Permission::create(['name' => 'delete user']);
-        Permission::create(['name' => 'update user']);
-        Permission::create(['name' => 'read user']);
-        Permission::create(['name' => 'create user']);
-
-        Permission::create(['name' => 'delete role']);
-        Permission::create(['name' => 'update role']);
-        Permission::create(['name' => 'read role']);
-        Permission::create(['name' => 'create role']);
-
-        Permission::create(['name' => 'delete permission']);
-        Permission::create(['name' => 'update permission']);
-        Permission::create(['name' => 'read permission']);
-        Permission::create(['name' => 'create permission']);
-
-        Permission::create(['name' => 'delete lead']);
-        Permission::create(['name' => 'update lead']);
-        Permission::create(['name' => 'read lead']);
-        Permission::create(['name' => 'create lead']);
-
-        Permission::create(['name' => 'delete sector']);
-        Permission::create(['name' => 'update sector']);
-        Permission::create(['name' => 'read sector']);
-        Permission::create(['name' => 'create sector']);
-
-        Permission::create(['name' => 'delete project']);
-        Permission::create(['name' => 'update project']);
-        Permission::create(['name' => 'read project']);
-        Permission::create(['name' => 'create project']);
-
-        Permission::create(['name' => 'delete plot']);
-        Permission::create(['name' => 'update plot']);
-        Permission::create(['name' => 'read plot']);
-        Permission::create(['name' => 'create plot']);
-
-        Permission::create(['name' => 'delete area']);
-        Permission::create(['name' => 'update area']);
-        Permission::create(['name' => 'read area']);
-        Permission::create(['name' => 'create area']);
-
-        Permission::create(['name' => 'delete expence']);
-        Permission::create(['name' => 'update expence']);
-        Permission::create(['name' => 'read expence']);
-        Permission::create(['name' => 'create expence']);
-
-        Permission::create(['name' => 'send sms']);
-        Permission::create(['name' => 'read report']);
-        Permission::create(['name' => 'read calllog']);
-        Permission::create(['name' => 'create calllog']);
-
-        Permission::create(['name' => 'lead details']);
-        Permission::create(['name' => 'lead search']);
-        Permission::create(['name' => 'lead report']);
-        Permission::create(['name' => 'lead pendings']);
-
-
-
-
-
+        // Preserve permissions installed by migrations. Do not revoke existing grants.
+        foreach (self::BASE_PERMISSIONS as $name) {
+            Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }

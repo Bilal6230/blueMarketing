@@ -2,30 +2,30 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Permission;
+use App\Models\Role;
 use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\Role;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
 
 class RoleSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     *
-     * @return void
-     */
-    public function run()
+    public const DEFAULT_ROLES = [
+        'superadmin', 'admin', 'operator', 'Account', 'Data Operator',
+        'Partner', 'Sale Exactive & Recovery', 'JPL', 'SALE Executive + Party Report',
+    ];
+
+    public function run(): void
     {
-        Role::create([
-            'name'          => 'superadmin',
-            'guard_name'    => 'web'
-        ]);
-        Role::create([
-            'name'          => 'admin',
-            'guard_name'    => 'web'
-        ]);
-        Role::create([
-            'name'          => 'operator',
-            'guard_name'    => 'web'
-        ]);
+        DB::transaction(function (): void {
+            foreach (self::DEFAULT_ROLES as $name) {
+                $role = Role::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+                if ($name === 'superadmin') {
+                    $role->syncPermissions(Permission::where('guard_name', 'web')->get());
+                }
+                // New ordinary roles have no grants; preserve existing grants on rerun.
+            }
+        });
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }
