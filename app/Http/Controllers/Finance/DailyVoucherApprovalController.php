@@ -28,7 +28,22 @@ final class DailyVoucherApprovalController extends Controller
         $queueQuery = DailyVoucherApproval::query()->with(['assignedApprover:id,name', 'submitter:id,name', 'events'])
             ->where('project_id', $projectId)->where('status', 'pending');
         if (!$isSuperAdmin) $queueQuery->where('assigned_approver_id', (int) auth()->id());
-        $queue = $queueQuery->latest()->paginate(25);
+        // Count all authorized pending requests before paginating each family.
+        $pendingCounts = (clone $queueQuery)->reorder()->select('voucher_type', DB::raw('COUNT(*) as aggregate'))
+            ->groupBy('voucher_type')->pluck('aggregate','voucher_type');
+        $totalPending = (int) $pendingCounts->sum();
+        $myPending = (clone $queueQuery)->where('assigned_approver_id',(int)auth()->id())->count();
+        $queues = [];
+        foreach ($pendingCounts->keys()->sort() as $type) {
+            $pageName = 'queue_'.strtolower($type);
+            $family = (clone $queueQuery)->where('voucher_type',$type);
+            $page = $family->latest()->orderByDesc('id')->paginate(10,['*'],$pageName);
+            if ($page->currentPage() > $page->lastPage()) {
+                $page = $family->paginate(10,['*'],$pageName,$page->lastPage());
+            }
+            $queues[$type] = $page->withQueryString();
+        }
+        $queueItems = collect($queues)->flatMap(fn($page) => $page->items());
         $historyQuery = DailyVoucherApproval::query()->with(['assignedApprover:id,name', 'submitter:id,name', 'events'])
             ->where('project_id', $projectId)
             ->where(function ($query) {
@@ -41,11 +56,11 @@ final class DailyVoucherApprovalController extends Controller
         if (!$isSuperAdmin) $historyQuery->where('assigned_approver_id', (int) auth()->id());
         $history = $historyQuery->latest('decided_at')->limit(50)->get();
         $reader=app(\App\Services\Finance\VoucherApprovalDetailReader::class);
-        $voucherDetails=collect($queue->items())->concat($history)->unique('id')
+        $voucherDetails=$queueItems->concat($history)->unique('id')
             ->mapWithKeys(fn($approval)=>[$approval->id=>$reader->read($approval)])->all();
         $editDecisions=[];
         if (Schema::hasTable('daily_voucher_edit_snapshots')) {
-            $approvalIds=collect($queue->items())->concat($history)->pluck('id')->all();
+            $approvalIds=$queueItems->concat($history)->pluck('id')->all();
             if ($approvalIds) {
                 $editDecisions=DB::table('daily_voucher_edit_snapshots')
                     ->where('project_id',$projectId)->whereIn('approval_id',$approvalIds)
@@ -53,14 +68,14 @@ final class DailyVoucherApprovalController extends Controller
                     ->orderByDesc('id')->get()->unique('approval_id')->keyBy('approval_id')->all();
             }
         }
-        $auditUserIds=collect($queue->items())->concat($history)
+        $auditUserIds=$queueItems->concat($history)
             ->flatMap(fn($approval)=>$approval->events->pluck('actor_id'))
             ->filter()->unique()->values()->all();
         $auditActors=$auditUserIds
             ? User::query()->whereIn('id',$auditUserIds)->pluck('name','id')->all()
             : [];
         return view('admin.finance.voucher.approvals',
-            compact('policies','approvers','queue','history','voucherDetails','auditActors','editDecisions'));
+            compact('policies','approvers','queues','pendingCounts','totalPending','myPending','history','voucherDetails','auditActors','editDecisions'));
     }
 
     public function savePolicy(Request $request)

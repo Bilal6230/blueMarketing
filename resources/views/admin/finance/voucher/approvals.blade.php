@@ -31,11 +31,36 @@
 .vap-error{color:#c52a39;font-size:var(--bm-font-sm)}
 .vap-alert{position:fixed;top:78px;right:20px;max-width:420px;z-index:2200;display:none}
 .swal2-container{z-index:20000!important}
+.vap-page .container-fluid{max-width:none}
+.vap-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.vap-stat{display:flex;align-items:center;gap:12px;background:white;border:1px solid #c5d2e2;border-radius:9px;padding:12px 16px}
+.vap-stat i,.vap-type-icon{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:0 0 40px;border-radius:9px;background:#def3e7;color:#087840;font-size:18px}
+.vap-stat strong{display:block;color:#087840;font-size:24px;line-height:1.2}
+.vap-section-title{font-size:16px;color:#24364e;margin:0}
+.vap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:12px;padding:12px;align-items:start}
+.vap-type-card{min-width:0;max-width:470px;margin:0;box-shadow:0 2px 8px #233e5510}
+.vap-type-card .vap-card-head{background:#edf8f1;flex-wrap:nowrap}
+.vap-type-card .vap-table-wrap{max-height:285px}
+.vap-page .vap-table{width:100%;font-size:14px;table-layout:auto}
+.vap-page .vap-table th{font-size:13px;border:1.5px solid #b6c7da;border-bottom:2px solid var(--bm-success);padding:7px 8px}
+.vap-page .vap-table td{border:1.5px solid #c5d2e2;padding:7px 8px;white-space:normal;overflow-wrap:anywhere}
+.vap-page .vap-table tbody tr:nth-child(even){background:#edf2f6}
+.vap-page .vap-table tbody tr:hover{background:#e4effa}
+.vap-type-card .vap-table th:last-child{width:auto;min-width:65px}
+.vap-card-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.vap-card-footer .pagination{margin:0;flex-wrap:wrap}
+.vap-card-footer .page-link{padding:4px 7px;font-size:12px}
+.vap-modal .modal-content{max-height:90vh;display:flex;flex-direction:column}
+.vap-modal .modal-body{overflow:auto;min-height:0}
+#vap-history-modal .modal-dialog{max-width:min(1100px,96vw)}
+#vap-history-modal .modal-footer,#vap-history-modal .modal-header{flex-shrink:0}
+@media(min-width:1000px){.vap-page{height:calc(100dvh - 125px);min-height:0;overflow:auto}}
+@media(max-width:700px){.vap-summary{grid-template-columns:1fr}.vap-grid{padding:8px}}
 </style>
 <div class="content-wrapper bm-ui vap-page">
  <div class="container-fluid">
   <div class="vap-heading bm-page-heading d-flex justify-content-between align-items-center flex-wrap">
-   <div><h4>Voucher Approval Dashboard</h4><small class="text-muted">Project #{{ (int)getSelectedTown() }} · CR, CP, CCR, CDR, BOR, BOP, JV &amp; SV approvals · {{ \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user()) ? 'Super Admin: all project requests' : 'Assigned requests only' }}</small></div>
+   <div><h4>Voucher Approval Dashboard</h4><small class="text-muted">Project #{{ (int)getSelectedTown() }} · Voucher approvals · {{ \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user()) ? 'Super Admin: all project requests' : 'Assigned requests only' }}</small></div>
    <a href="{{ route('finance.voucher-settings.index') }}" class="btn btn-outline-success btn-sm"><i class="fas fa-cog mr-1"></i> Voucher Settings</a>
   </div>
   <div class="alert alert-info small mb-3">
@@ -45,69 +70,51 @@
   @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
   @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
-  <div class="vap-card bm-card">
-   <div class="vap-card-head"><strong>Pending Approval Queue</strong>
-    <div><span class="badge badge-warning mr-2">{{ $queue->total() }} Pending</span>
-     <button class="btn btn-sm btn-outline-secondary vap-refresh" type="button">Refresh</button>
+  <div id="vap-dashboard-data">
+   <div class="vap-summary">
+    <div class="vap-stat"><i class="fas fa-layer-group" aria-hidden="true"></i><div>Total Pending<strong>{{ $totalPending }}</strong></div></div>
+    <div class="vap-stat"><i class="fas fa-user-check" aria-hidden="true"></i><div>My Approvals<strong>{{ $myPending }}</strong></div></div>
+    <div class="vap-stat"><i class="fas fa-file-alt" aria-hidden="true"></i><div>Voucher Types Active<strong>{{ count($queues) }}</strong></div></div>
+   </div>
+   <div class="vap-card bm-card">
+    <div class="vap-card-head"><h5 class="vap-section-title">Pending Vouchers by Type</h5><div class="d-flex align-items-center"><span class="text-muted small mr-2">{{ count($queues) }} voucher types with pending approvals</span><button class="btn btn-sm btn-outline-secondary vap-refresh" type="button"><i class="fas fa-sync-alt mr-1"></i>Refresh</button></div></div>
+    @php
+     $typeLabels = ['CR'=>'Credit Voucher','DR'=>'Debit Voucher','CP'=>'Cash Payment','CCR'=>'Contra Credit Voucher','CDR'=>'Contra Debit Voucher','BOR'=>'Bank Receipt','BOP'=>'Bank Payment','JV'=>'Journal Voucher','SV'=>'Sales Voucher','CV'=>'Commission Voucher','BD'=>'Bank Deposit','BW'=>'Bank Withdrawal','PPR'=>'Plot Payment Receipt','PP'=>'Plot Purchase'];
+    @endphp
+    <div class="vap-grid">
+     @forelse($queues as $type => $family)
+      <section class="vap-card vap-type-card" data-voucher-type="{{ $type }}">
+       <div class="vap-card-head"><div class="d-flex align-items-center"><span class="vap-type-icon mr-2"><i class="fas fa-file-invoice" aria-hidden="true"></i></span><div><strong>{{ $type }}</strong><small class="d-block text-muted">{{ $typeLabels[$type] ?? 'Voucher' }}</small></div></div><span class="vap-status pending">{{ $family->total() }} Pending</span></div>
+       <div class="table-responsive vap-table-wrap">
+        <table class="table bm-table table-sm table-bordered vap-table">
+         <thead><tr><th>Voucher No</th><th>Submitted By</th><th>Submitted On</th><th>Details</th></tr></thead>
+         <tbody>
+         @if(request()->ajax())
+          @foreach($family as $item)
+           <tr><td class="vap-voucher-no">{{ $voucherDetails[$item->id]['number'] ?? '—' }}</td><td>{{ $item->submitter?->name ?? 'User #'.$item->submitted_by }}</td><td>{{ $item->created_at?->format('d-M-Y H:i') }}</td><td><button type="button" class="btn btn-sm btn-outline-success vap-history" data-target="#vap-events-{{ $item->id }}">Details</button></td></tr>
+          @endforeach
+         @else
+          @include('admin.partials.table-skeleton-rows',['rowCount'=>min(5,$family->count()),'columnWidths'=>[65,80,85,60]])
+         @endif
+         </tbody>
+        </table>
+       </div>
+       <div class="vap-card-footer"><small class="text-muted">{{ $family->firstItem() }}–{{ $family->lastItem() }} of {{ $family->total() }}</small>{{ $family->links() }}</div>
+      </section>
+     @empty
+      <div class="text-muted py-4 px-2">No pending voucher approvals.</div>
+     @endforelse
     </div>
    </div>
-   <div class="table-responsive vap-table-wrap">
-    <table id="vap-queue-table" class="table bm-table table-sm table-bordered table-hover vap-table">
-     <thead><tr><th>#</th><th>Submitted</th><th>Voucher No</th><th>Submitted By</th><th>Assigned Approver</th><th>Status</th><th>Reason for Revision / Edit</th><th>Actions</th></tr></thead>
-     <tbody>
-     @if(request()->ajax())
-     @forelse($queue as $item)
-      <tr id="vap-row-{{ $item->id }}">
-       <td>{{ $item->id }}</td>
-       <td>{{ $item->created_at?->format('d-M-Y H:i') }}</td>
-       <td class="vap-voucher-no">{{ $voucherDetails[$item->id]['number'] ?? '—' }}</td>
-       <td>{{ $item->submitter?->name ?? 'User #'.$item->submitted_by }}</td>
-       <td>{{ $item->assignedApprover?->name ?? 'User #'.$item->assigned_approver_id }}</td>
-       <td><span class="vap-status pending">Pending</span></td>
-       @php
-          $revisionEvent = $item->events->reverse()->first(fn($event) => in_array($event->event, ['revision_from_approved','revision_from_rejected','resubmitted','legacy_cash_correction','same_source_edit'], true));
-          $revisionData = $revisionEvent ? json_decode((string)$revisionEvent->remarks, true) : null;
-          $revisionReason = is_array($revisionData) ? ($revisionData['revision_reason'] ?? null) : null;
-       @endphp
-       <td style="min-width:180px;max-width:330px;white-space:normal">{{ $revisionReason ?: '—' }}</td>
-       <td class="blue-actions-cell">
-         @if(\App\Services\Finance\VoucherApproverAccess::mayDecide(auth()->user(),(int)$item->project_id,(int)$item->assigned_approver_id,(int)$item->submitted_by))
-          <button type="button" class="btn btn-sm btn-outline-success vap-decision"
-           data-url="{{ route('finance.daily-vouchers.approvals.decide',[$item,'approve']) }}"
-           data-action="approve" data-id="{{ $item->id }}" data-type="{{ $item->voucher_type }}"
-           data-source="{{ $voucherDetails[$item->id]['number'] ?? '—' }}">Approve</button>
-          <button type="button" class="btn btn-sm btn-outline-danger vap-decision"
-           data-url="{{ route('finance.daily-vouchers.approvals.decide',[$item,'reject']) }}"
-           data-action="reject" data-id="{{ $item->id }}" data-type="{{ $item->voucher_type }}"
-           data-source="{{ $voucherDetails[$item->id]['number'] ?? '—' }}">Reject</button>
-         @endif
-         <button type="button" class="btn btn-sm btn-outline-secondary vap-history" data-target="#vap-events-{{ $item->id }}">Details / History</button>
-        <div id="vap-events-{{ $item->id }}" class="d-none">
-         @include('admin.finance.voucher.partials.approval_detail', ['item'=>$item])
-        </div>
-       </td>
-      </tr>
-     @empty
-      <tr><td colspan="8" class="text-center text-muted py-4">No pending voucher approvals.</td></tr>
-     @endforelse
-     @else
-      @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,70,80,85,85,60,95,70]])
-     @endif
-     </tbody>
-    </table>
-   </div>
-   <div class="vap-card-footer">{{ $queue->links() }}</div>
-  </div>
-
   <div class="vap-card bm-card">
    <div class="vap-card-head"><strong>Recent Approval History</strong><span class="text-muted small">Last 50 decisions · Read-only</span></div>
    <div class="table-responsive vap-table-wrap"><table id="vap-history-table" class="table bm-table table-sm table-bordered table-hover vap-table">
-    <thead><tr><th>Decided At</th><th>Voucher No</th><th>Submitted By</th><th>Decision</th><th>Assigned Approver</th><th>Rejection Reason</th><th>Revision / Edit Reason</th><th>Audit</th></tr></thead>
+    <thead><tr><th>Decided At</th><th>Type</th><th>Voucher No</th><th>Submitted By</th><th>Decision</th><th>Assigned Approver</th><th>Rejection Reason</th><th>Revision / Edit Reason</th><th>Audit</th></tr></thead>
     <tbody>
      @if(request()->ajax())
      @forelse($history as $item)
       <tr>
-       <td>{{ $item->decided_at?->format('d-M-Y H:i:s') }}</td>
+       <td>{{ $item->decided_at?->format('d-M-Y H:i:s') }}</td><td>{{ $item->voucher_type }}</td>
        <td class="vap-voucher-no">{{ $voucherDetails[$item->id]['number'] ?? '—' }}</td>
        <td>{{ $item->submitter?->name ?? 'User #'.$item->submitted_by }}</td>
        @php
@@ -133,19 +140,42 @@
        <td style="max-width:280px;white-space:normal">{{ is_array($historyData) ? ($historyData['revision_reason'] ?? '—') : '—' }}</td>
        <td class="blue-actions-cell">
         <button type="button" class="btn btn-outline-secondary btn-sm vap-history" data-target="#vap-events-{{ $item->id }}">Details / History</button>
-        <div id="vap-events-{{ $item->id }}" class="d-none">
-         @include('admin.finance.voucher.partials.approval_detail', ['item'=>$item])
-        </div>
+
        </td>
       </tr>
      @empty
-      <tr><td colspan="8" class="text-muted text-center py-4">No completed decisions yet.</td></tr>
+      <tr><td colspan="9" class="text-muted text-center py-4">No completed decisions yet.</td></tr>
      @endforelse
      @else
-      @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[70,85,85,70,85,95,95,70]])
+      @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[70,50,85,85,70,85,95,95,70]])
      @endif
     </tbody>
    </table></div>
+  </div>
+  @if(request()->ajax())
+   <div id="vap-detail-store" class="d-none">
+    @foreach(collect($queues)->flatMap(fn($family)=>$family->items())->concat($history)->unique('id') as $item)
+     <div id="vap-events-{{ $item->id }}">
+      @include('admin.finance.voucher.partials.approval_detail',['item'=>$item])
+      @if($item->status === 'pending')
+       <div class="vap-detail-actions d-flex justify-content-end flex-wrap mt-3" style="gap:8px">
+         @if(\App\Services\Finance\VoucherApproverAccess::mayDecide(auth()->user(),(int)$item->project_id,(int)$item->assigned_approver_id,(int)$item->submitted_by))
+          <button type="button" class="btn btn-sm btn-outline-success vap-decision"
+           data-url="{{ route('finance.daily-vouchers.approvals.decide',[$item,'approve']) }}"
+           data-action="approve" data-id="{{ $item->id }}" data-type="{{ $item->voucher_type }}"
+           data-source="{{ $voucherDetails[$item->id]['number'] ?? '—' }}">Approve</button>
+          <button type="button" class="btn btn-sm btn-outline-danger vap-decision"
+           data-url="{{ route('finance.daily-vouchers.approvals.decide',[$item,'reject']) }}"
+           data-action="reject" data-id="{{ $item->id }}" data-type="{{ $item->voucher_type }}"
+           data-source="{{ $voucherDetails[$item->id]['number'] ?? '—' }}">Reject</button>
+         @endif
+
+       </div>
+      @endif
+     </div>
+    @endforeach
+   </div>
+  @endif
   </div>
  </div>
 </div>
@@ -183,44 +213,33 @@
 $(function(){
  'use strict';
  var selected=null,busy=false,refreshSequence=0,initialLoad=true;
- $.blueActionMenu.enhance($('.vap-table td.blue-actions-cell'));
+
  function toast(msg,failed){
   if($.blueUiFeedback)$.blueUiFeedback.notify(failed?'error':'success',msg,failed?'Action failed':undefined);
   else $('#vap-alert').removeClass('alert-success alert-danger').addClass(failed?'alert-danger':'alert-success').text(msg).show();
  }
- function refreshApprovalPage(url,allowPrevious){
+ function refreshApprovalPage(url){
   var sequence=++refreshSequence,target=url||window.location.href;
-  var $queue=$('#vap-queue-table'),$history=$('#vap-history-table');
-  var stopQueue=$.blueTableSkeleton.begin($queue.find('tbody'),{rows:10,columns:8,directory:true});
-  var stopHistory=$.blueTableSkeleton.begin($history.find('tbody'),{rows:10,columns:8,directory:true});
+  var stops=[];
+  $('#vap-dashboard-data .vap-table > tbody').each(function(){
+   stops.push($.blueTableSkeleton.begin($(this),{rows:Math.min(5,Math.max(1,$(this).children().length)),directory:true}));
+  });
+  function finish(){stops.forEach(function(stop){stop();});}
   return $.ajax({url:target,method:'GET',dataType:'html',cache:false,headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}})
    .done(function(html){
-    if(sequence!==refreshSequence){stopQueue();stopHistory();return;}
-    var $page=$('<div>').append($.parseHTML(html,document,false));
-    var $sourceQueue=$page.find('#vap-queue-table tbody'),$sourceHistory=$page.find('#vap-history-table tbody');
-    if(!$sourceQueue.length||!$sourceHistory.length){stopQueue();stopHistory();toast('Unable to refresh voucher approvals.',true);return;}
-    var parsed=new URL(target,window.location.href),activePage=Number(parsed.searchParams.get('page')||1);
-    if(allowPrevious!==false&&activePage>1&&$sourceQueue.find('td[colspan]').length){
-     stopQueue();stopHistory();parsed.searchParams.set('page',String(activePage-1));refreshApprovalPage(parsed.toString(),false);return;
-    }
-    $queue.find('tbody').empty().append($sourceQueue.children().clone());
-    $history.find('tbody').empty().append($sourceHistory.children().clone());
-    var $sourceCard=$page.find('#vap-queue-table').closest('.vap-card');
-    $queue.closest('.vap-card').find('.vap-card-head .badge').first().text($sourceCard.find('.vap-card-head .badge').first().text());
-    $queue.closest('.vap-card').find('.vap-card-footer').html($sourceCard.find('.vap-card-footer').html());
-    $.blueActionMenu.enhance($('.vap-table td.blue-actions-cell'));
-    stopQueue();stopHistory();
-    if(target!==window.location.href)window.history.pushState({},'',target);
+    if(sequence!==refreshSequence)return;
+    var $page=$('<div>').append($.parseHTML(html,document,false)), $incoming=$page.find('#vap-dashboard-data');
+    if(!$incoming.length){toast('Unable to refresh voucher approvals.',true);return;}
+    $('#vap-dashboard-data').replaceWith($incoming);
+    if(target!==window.location.href)window.history.replaceState({},'',target);
     initialLoad=false;
    }).fail(function(){
-    if(sequence!==refreshSequence){stopQueue();stopHistory();return;}
-    stopQueue();stopHistory();
-    if(initialLoad){
-     $queue.find('tbody').html('<tr><td colspan="8" class="text-center text-danger py-4">Unable to load voucher approvals. Use Refresh to try again.</td></tr>');
-     $history.find('tbody').html('<tr><td colspan="8" class="text-center text-danger py-4">Unable to load approval history.</td></tr>');
-    }
+    if(sequence!==refreshSequence)return;
+    if(initialLoad)$('#vap-dashboard-data .vap-table > tbody').each(function(){
+      $(this).empty().append($('<tr>').append($('<td>',{colspan:$(this).closest('table').find('thead th').length,class:'text-center text-danger',text:'Unable to load. Use Refresh to retry.'})));
+    });
     toast('Unable to refresh voucher approvals.',true);
-   });
+   }).always(finish);
  }
  $('.vap-page').on('click','.vap-history',function(){
   var $template=$($(this).attr('data-target'));
@@ -230,7 +249,7 @@ $(function(){
   }else $template.children().clone().removeClass('d-none').appendTo($content);
   $('#vap-history-modal').modal('show');
  });
- $('.vap-page').on('click','.vap-decision',function(){
+ $('#vap-history-modal').on('click','.vap-decision',function(){
   var $b=$(this);
   selected={url:$b.attr('data-url'),type:$b.attr('data-type'),
    action:$b.attr('data-action'),source:$b.attr('data-source'),id:$b.attr('data-id')};
@@ -245,7 +264,7 @@ $(function(){
    :'Rejecting will keep the voucher posting inactive. A reason is mandatory.');
   $('#vap-submit').toggleClass('btn-success',selected.action==='approve')
    .toggleClass('btn-danger',selected.action==='reject').text(selected.action==='approve'?'Approve & Post':'Reject Voucher');
-  $('#vap-decision-modal').modal('show');
+  $('#vap-history-modal').one('hidden.bs.modal',function(){ $('#vap-decision-modal').modal('show'); }).modal('hide');
  });
  $('#vap-decision-form').on('submit',function(e){
   e.preventDefault();if(busy||!selected)return;
@@ -271,6 +290,7 @@ $(function(){
    $.ajax({url:selected.url,method:'POST',data:{_token:$form.find('[name=_token]').val(),reason:reason},
     dataType:'json',headers:{Accept:'application/json'}})
     .done(function(response){
+     if(!response || response.success!==true){toast('Unable to confirm voucher decision.',true);return;}
      $('#vap-decision-modal').modal('hide');
      $.blueUiFeedback.notify('success',response.message||'Voucher decision recorded.');
      refreshApprovalPage(window.location.href);
