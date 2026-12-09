@@ -1531,6 +1531,13 @@ class LabourController extends Controller
             ->where('project_id', $selectedProjectId)
             ->whereBetween('date', [$startDate, $endDate]);
 
+        if (!$site) {
+            $query->where(function ($labourQuery) {
+                $labourQuery->where('description', 'LIKE', 'Labour payment for Site:%')
+                    ->orWhere('description', 'LIKE', 'Labour attendance for %');
+            });
+        }
+
         if ($site) {
 
             if ($this->journalVoucherHasSiteIdColumn()) {

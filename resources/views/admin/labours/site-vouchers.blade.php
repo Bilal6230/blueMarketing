@@ -20,7 +20,7 @@
         <tr>
             <td>{{ 'JV-' . get_jv_number($voucher->voucher_number) }}</td>
             <td data-directory-value="{{ \Carbon\Carbon::parse($voucher->date)->format('Y-m-d') }}">{{ \Carbon\Carbon::parse($voucher->date)->format('d M Y') }}</td>
-            <td> {{ str_replace('Labour payment for Site: ', '', $voucher->description ?? 'N/A') }}</td>
+            <td> {{ $voucher->site?->site_name ?? \Illuminate\Support\Str::before(str_replace(['Labour payment for Site: ', 'Labour attendance for '], '', $voucher->description ?? 'N/A'), ' | Contractor: ') }}</td>
             <td class="right">{{ number_format((float) $voucher->total_debit, 2) }}</td>
             <td>{{ $voucher->creator?->name ?? 'System' }}</td>
             <td>

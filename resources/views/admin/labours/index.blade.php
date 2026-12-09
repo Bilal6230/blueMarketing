@@ -802,13 +802,17 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
 .labour-report-body table th{background:#e8f0f8!important;color:#263e5b!important;text-transform:none!important;letter-spacing:normal!important;border-bottom:2px solid #2563eb!important}
 .labour-report-body table td{padding:8px 10px!important}
 .labour-report-body table{margin:0!important}
-.labour-report-toolbar{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;flex:0 0 auto}
-.labour-report-toolbar .labour-report-query{display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;margin:0!important}
-.labour-report-toolbar .labour-week{width:205px;max-width:100%}
+.labour-report-toolbar{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;flex:0 0 auto;width:100%}
+.labour-report-toolbar .labour-report-query{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;margin:0!important;flex:1 1 340px;min-width:0}
+.labour-report-toolbar .labour-week{flex:1 1 200px;min-width:160px;max-width:100%}
+.labour-report-toolbar .btn-sm{min-height:34px;padding:6px 14px!important;white-space:nowrap}
+.labour-report-toolbar>label{align-self:flex-start;padding-top:8px}
+.labour-report-toolbar #laboursData{display:none}
+@media(max-width:767px){.labour-report-toolbar .labour-report-query{flex-basis:100%}}
 .labour-report-toolbar .labour-week label{margin:2px 0 0;font-size:12px}
-.labour-report-toolbar #createVoucherForm{display:flex;align-items:center;gap:6px;margin:0}
-.labour-report-toolbar #createVoucherForm label{margin:0}
-.labour-report-toolbar #createVoucherForm select,.labour-report-toolbar #payroll_contractor_id{width:215px!important;max-width:100%;margin:0!important}
+.labour-report-toolbar #createVoucherForm{display:flex;align-items:center;gap:8px;margin:0;flex:1 1 370px;min-width:0}
+.labour-report-toolbar #createVoucherForm label{margin:0;white-space:nowrap}
+.labour-report-toolbar #createVoucherForm select,.labour-report-toolbar #payroll_contractor_id{flex:1 1 200px;width:0!important;min-width:160px;max-width:none!important;margin:0!important}
 .labour-report-directory{display:flex;flex-direction:column;min-height:0;overflow:hidden;flex:1 1 0}
 .labour-report-directory>.table-scroll{flex:1 1 0;min-height:0;overflow:auto}
 .labour-report-directory>.bm-account-footer{flex:0 0 auto}
@@ -820,6 +824,11 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
 .labour-report-directory th .bm-account-col.is-filtered,#contractorDirectory th .bm-account-col.is-filtered{background:#d6e8fc;color:#185fc1}
 #contractorEditor label{font-weight:600;margin-bottom:4px}
 #contractorEditor .row{row-gap:10px}
+#contractorEditor .ts-wrapper.is-invalid{border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important}
+#contractorEditor .ts-wrapper.is-invalid>.ts-control{border-color:#dc3545!important}
+#contractorEditor .ts-wrapper .ts-control>input{border:0!important;background:transparent!important;padding:0!important;box-shadow:none!important;min-height:0!important;height:auto!important}
+#contractorEditor .modal-content{overflow:visible!important}
+#contractorDirectory th{background:#e8f0f8!important;color:#263e5b!important;text-transform:none!important;letter-spacing:normal!important;border-bottom:2px solid #2563eb!important}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1059,7 +1068,7 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
 	                        <table id="siteReportTable" class="labour-definition-table">
 	                            <thead>
 	                                <tr>
-                                    <th data-filter="text">Labour</th>
+                                    <th data-filter="choices">Labour</th>
                                     <th>Mobile</th>
                                     <th>Designation</th>
                                     <th class="right" data-sort="numeric">Rate</th>
@@ -1090,7 +1099,7 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
  <button type="button" id="prevWeek_pFrom" class="btn btn-sm btn-outline-secondary">← Prev</button>
  <button type="button" id="nextWeek_pFrom" class="btn btn-sm btn-outline-secondary">Next →</button>
  </form><label for="payroll_contractor_id" class="small fw-bold mb-0">Contractor</label>
- <select id="payroll_contractor_id" class="form-control form-control-sm" style="max-width:280px">
+ <select id="payroll_contractor_id" class="form-control form-control-sm">
                             <option value="">Default Labour Party</option>
                             @foreach(($contractors ?? collect()) as $contractor)
                                 <option value="{{ $contractor->id }}">{{ $contractor->code }} — {{ $contractor->name }}</option>
@@ -1105,7 +1114,7 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
                         <table id="personAll" class="labour-definition-table">
                             <thead>
                                 <tr>
-                                    <th data-filter="text">Name</th>
+                                    <th data-filter="choices">Name</th>
                                     <th data-filter="text">Mobile</th>
                                     <th>Designation</th>
                                     <th data-sort="numeric">Rate</th>
@@ -1133,10 +1142,10 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
  <div class="card blue-labour-directory" id="contractorDirectory">
  <div class="hd"><b>Contractors</b>@can('create labour')<button type="button" class="btn btn-sm btn-primary" id="addContractor">Add Contractor</button>@endcan</div>
  <div class="table-scroll"><table class="labour-definition-table"><thead><tr>
- <th data-filter="text">Code</th><th data-filter="text">Name</th><th data-filter="text">Contact</th><th data-filter="choices">Ledger account</th><th data-filter="choices">Status</th><th data-filter="none">Action</th>
+ <th data-filter="text">Code</th><th data-filter="choices">Name</th><th data-filter="text">Contact</th><th data-filter="choices">Ledger account</th><th data-filter="choices">Status</th><th data-filter="none">Action</th>
  </tr></thead><tbody id="contractorBody"></tbody></table></div></div>
  </section>
- <div class="modal fade" id="contractorEditor" tabindex="-1" role="dialog" aria-labelledby="contractorEditorTitle"><div class="modal-dialog modal-lg modal-dialog-centered" role="document"><div class="modal-content panel">
+ <div class="modal fade fvc-modern-modal" id="contractorEditor" tabindex="-1" role="dialog" aria-labelledby="contractorEditorTitle"><div class="modal-dialog modal-lg modal-dialog-centered" role="document"><div class="modal-content panel">
  <form id="contractorForm" novalidate data-ajax="off">@csrf
  <div class="modal-header"><h5 class="modal-title" id="contractorEditorTitle">Add Contractor</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
  <div class="modal-body"><div class="row">
@@ -2077,7 +2086,7 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
                     else{
                         $account.empty().append($('<option>',{value:'',text:'Select active project account'}));
                         options.forEach(a=>$account.append($('<option>',a)));
-                        if(window.TomSelect)contractorAccountSelect=new TomSelect($account[0],{create:false,placeholder:'Select active project account',dropdownParent:'body'});
+                        if(window.TomSelect)contractorAccountSelect=new TomSelect($account[0],{create:false,placeholder:'Select active project account',dropdownParent:$contractorModal.find('.modal-content')[0]});
                     }
                     const $fresh=$('<table>').append($('<tbody>'));
                     contractorRecords.forEach(r=>{
