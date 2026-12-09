@@ -4,7 +4,8 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use App\Models\facing;
+use App\Models\Facing;
+use App\Models\User;
 
 class FacingSeeder extends Seeder
 {
@@ -15,27 +16,28 @@ class FacingSeeder extends Seeder
      */
     public function run()
     {
+        $actor = User::role('superadmin')->where('status_id', 1)->orderBy('id')->firstOrFail();
         Facing::create([
             'name'       => 'Nothing',
             'is_active'     => '1',
-            'create_by'      => '1',
+            'create_by' => $actor->id,
 
         ]);
         Facing::create([
             'name'       => 'Park Facing',
             'is_active'     => '1',
-            'create_by'      => '1',
+            'create_by' => $actor->id,
 
         ]);
         Facing::create([
             'name'       => 'Mosque Facing',
             'is_active'     => '1',
-            'create_by'      => '1',
+            'create_by' => $actor->id,
         ]);
         Facing::create([
             'name'       => 'Doubal Road',
             'is_active'     => '1',
-            'create_by'      => '1',
+            'create_by' => $actor->id,
         ]);
 
 

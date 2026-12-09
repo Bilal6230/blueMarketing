@@ -3447,3 +3447,7 @@ User management store/update/status/delete now serialize on the canonical web su
 
 ### Bootstrap password length adjustment
 Owner requested reducing initial Super Admin password minimum from 16 to 8 bytes. Maximum remains 72 bytes to avoid bcrypt truncation; secure hashing and explicit credentials remain unchanged. No database mutation. Runtime verification pending.
+
+
+### Fresh bootstrap project foreign key repair
+Fresh migration and first 521 permissions / nine roles succeeded locally; UserSeeder failed because legacy users.project_id is NOT NULL DEFAULT 1 with an FK and no projects exist yet. Add a forward migration permitting NULL with no default project, retaining the FK for all non-null values; initial global Super Admin explicitly has no project until CRM projects are restored. Existing ordinary user-management project requirements remain. No dummy projects or FK disabling. Road and Facing seeders now reference the actual active Super Admin rather than nonexistent user 1 (fresh users auto-increment starts above 1). Rollback refuses unassigned users or missing legacy default project. MySQL runtime migration/seed and login after CRM project restore pending; no data modified by commit.

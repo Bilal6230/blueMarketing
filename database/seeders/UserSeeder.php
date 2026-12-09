@@ -30,6 +30,7 @@ class UserSeeder extends Seeder
                 'email' => $email,
                 'avatar' => 'avatar/img_avatar.png',
                 'status_id' => 1,
+                'project_id' => null,
                 'password' => Hash::make($password),
             ]);
             $user->assignRole('superadmin');
