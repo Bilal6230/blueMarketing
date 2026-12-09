@@ -33,6 +33,14 @@ final class NoticeDispatchTest extends TestCase
    if($action==='consent')$this->assertContains('permission:update lead',$route->gatherMiddleware());
   }
  }
+ public function test_notice_register_compiled_blade_has_valid_php_syntax():void{
+  $compiled=app('blade.compiler')->compileString(file_get_contents(resource_path('views/admin/correspondence/notice-register.blade.php')));
+  // TOKEN_PARSE validates PHP grammar without executing the view or querying live data.
+  $tokens=token_get_all($compiled,TOKEN_PARSE);
+  $this->assertNotEmpty($tokens);
+  $this->assertStringContainsString('nrBulkWhatsApp',$compiled);
+  $this->assertStringContainsString('nrWaConsent',$compiled);
+ }
  public function test_dispatch_lifecycle_and_audit():void{
   NoticeDispatch::change(3,1,['status'=>'Printed'],42);
   NoticeDispatch::change(3,1,['status'=>'Dispatched','method'=>'Courier','courier'=>'TCS','tracking'=>'TEST-1'],42);

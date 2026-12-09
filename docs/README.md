@@ -1,3 +1,8 @@
+## W05B — Notice Register Blade parse-error fix (browser retest pending)
+
+- Owner reported browser ParseError `unexpected token endif` at notice-register.blade.php line 31 after d5267228, despite 105 tests / 630 assertions passing, PHP/JS checks, six registered routes and successful view:cache. Blade caching generates PHP but does not validate its grammar.
+- Separated adjacent Blade control directives (notably `@endif@if`) onto distinct lines; no design, permission, route, JS, database or finance changes. Added a focused test that compiles the actual view and parses generated PHP via TOKEN_PARSE, without rendering or database access beyond the existing isolated test fixture. Local runtime/browser retest pending; W05 remains acceptance pending.
+
 ## W05B — Notice Register assisted WhatsApp integration (local acceptance pending)
 
 - W05A owner evidence at 854d4b07: 104 tests / 603 assertions across seven focused suites, all nine PHP lints passed, clean synchronized branch. Browser regression not yet supplied.
