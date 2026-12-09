@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Communication\CommunicationDispatcher;
 use App\Services\Communication\CommunicationEvent;
 use App\Services\Communication\WhatsAppOutboxReliability;
+use App\Services\Communication\WhatsAppConfiguration;
 use App\Services\Communication\WhatsAppOutboxTransport;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
@@ -19,6 +20,10 @@ class CommunicationDispatcherTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['communication.whatsapp' => [
+            'enabled' => false, 'api_enabled' => false, 'mode' => 'free',
+            'default_country_code' => '+92', 'project_overrides' => '{}', 'api' => [],
+        ]]);
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         Schema::create('projects', function (Blueprint $table) {
@@ -229,9 +234,9 @@ class CommunicationDispatcherTest extends TestCase
         $this->noticeFixture();
         $id = (int) $this->prepareNotice();
         // Simulate a future W01/W02/W07-approved test intent. No real consent or provider call.
-        config(['communication.whatsapp.api_enabled' => true]);
+        $this->enableFixtureApi();
         DB::table('whatsapp_outbox')->where('id', $id)->update([
-            'mode' => 'api', 'status' => 'queued', 'provider_account_id' => 'fixture-account',
+            'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
             'metadata' => json_encode(['delivery_blocked' => false, 'consent_verified' => true], JSON_THROW_ON_ERROR),
         ]);
         return $id;
@@ -283,7 +288,7 @@ class CommunicationDispatcherTest extends TestCase
         $this->noticeFixture();
         $id = (int) $this->prepareNotice();
         $this->assertNull($this->reliability()->claim(1, $id));
-        config(['communication.whatsapp.api_enabled' => true]);
+        $this->enableFixtureApi();
         $this->assertNull($this->reliability()->claim(1, $id));
         $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared', 'attempts' => 0]);
     }
@@ -449,7 +454,7 @@ class CommunicationDispatcherTest extends TestCase
             'notice_booking_id' => 9, 'status' => 'Issued', 'serial' => 'N-2', 'contact' => '+923001234567']);
         $second = (int) app(CommunicationDispatcher::class)->dispatch(CommunicationEvent::NoticeWhatsAppRequested, 12, 1, 7);
         DB::table('whatsapp_outbox')->where('id', $second)->update([
-            'mode' => 'api', 'status' => 'queued', 'provider_account_id' => 'fixture-account',
+            'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
             'metadata' => '{"delivery_blocked":false,"consent_verified":true}',
         ]);
         $token = $worker->claim(1, $second);
@@ -466,4 +471,122 @@ class CommunicationDispatcherTest extends TestCase
         $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'accepted']);
         $this->assertDatabaseHas('whatsapp_outbox', ['id' => $second, 'status' => 'uncertain', 'provider_message_id' => null]);
     }
+
+    private function enableFixtureApi(): void
+    {
+        config([
+            'communication.whatsapp.enabled' => true,
+            'communication.whatsapp.api_enabled' => true,
+            'communication.whatsapp.project_overrides' => '{"1":{"mode":"api","allow_api":true}}',
+            'communication.whatsapp.api' => [
+                'business_account_id' => '123456789', 'phone_number_id' => '987654321',
+                'graph_version' => 'v99.0', 'access_token' => 'fixture-token',
+                'app_secret' => 'fixture-secret', 'webhook_verify_token' => 'fixture-verify',
+            ],
+        ]);
+    }
+
+    public function test_configuration_is_disabled_by_default(): void
+    {
+        $status = app(WhatsAppConfiguration::class)->status(1);
+        $this->assertTrue($status['configuration_valid']);
+        $this->assertFalse($status['enabled']);
+        $this->assertSame('free', $status['mode']);
+        $this->assertFalse($status['api_ready']);
+    }
+
+    public function test_configuration_project_overrides_are_isolated(): void
+    {
+        $this->enableFixtureApi();
+        $configuration = app(WhatsAppConfiguration::class);
+        $this->assertTrue($configuration->allowsApi(1, '123456789'));
+        $this->assertFalse($configuration->allowsApi(2, '123456789'));
+        $this->assertSame('free', $configuration->status(2)['mode']);
+        config(['communication.whatsapp.project_overrides' => '{"1":{"enabled":false,"mode":"api","allow_api":true},"2":{"default_country_code":"+44"}}']);
+        $this->assertFalse($configuration->status(1)['enabled']);
+        $this->assertSame('+44', $configuration->status(2)['default_country_code']);
+    }
+
+    public function test_configuration_master_switch_cannot_be_overridden(): void
+    {
+        $this->enableFixtureApi();
+        config(['communication.whatsapp.enabled' => false,
+            'communication.whatsapp.project_overrides' => '{"1":{"enabled":true,"mode":"api","allow_api":true}}']);
+        $this->assertFalse(app(WhatsAppConfiguration::class)->allowsApi(1, '123456789'));
+    }
+
+    public function test_configuration_rejects_malformed_or_unknown_overrides(): void
+    {
+        $this->enableFixtureApi();
+        foreach (['{', '[]', '{"01":{}}', '{"1":{"allow_api":"true"}}',
+            '{"1":{"access_token":"fixture-secret"}}', '{"1":{"mode":"invalid"}}'] as $raw) {
+            config(['communication.whatsapp.project_overrides' => $raw]);
+            $status = app(WhatsAppConfiguration::class)->status(1);
+            $this->assertFalse($status['configuration_valid']);
+            $this->assertFalse($status['api_ready']);
+        }
+    }
+
+    public function test_configuration_requires_explicit_project_api_opt_in(): void
+    {
+        $this->enableFixtureApi();
+        config(['communication.whatsapp.mode' => 'api', 'communication.whatsapp.project_overrides' => '{}']);
+        $this->assertFalse(app(WhatsAppConfiguration::class)->status(1)['api_ready']);
+    }
+
+    public function test_configuration_missing_credentials_and_wrong_account_are_rejected(): void
+    {
+        $this->enableFixtureApi();
+        $configuration = app(WhatsAppConfiguration::class);
+        $this->assertFalse($configuration->allowsApi(1, '999999'));
+        config(['communication.whatsapp.api.access_token' => '']);
+        $this->assertFalse($configuration->allowsApi(1, '123456789'));
+    }
+
+    public function test_configuration_status_does_not_expose_credentials(): void
+    {
+        $this->enableFixtureApi();
+        $status = app(WhatsAppConfiguration::class)->status(1);
+        $this->assertTrue($status['api_ready']);
+        $this->assertSame(['configuration_valid', 'enabled', 'mode', 'default_country_code', 'api_ready'], array_keys($status));
+        $this->assertStringNotContainsString('fixture-', json_encode($status, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_configuration_applies_to_new_intent_without_unblocking_delivery(): void
+    {
+        $this->noticeFixture();
+        $this->enableFixtureApi();
+        $id = (int) $this->prepareNotice();
+        $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+        $this->assertSame('api', $row->mode);
+        $this->assertSame('prepared', $row->status);
+        $this->assertTrue(json_decode($row->metadata, true)['delivery_blocked']);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        config(['communication.whatsapp.enabled' => false]);
+        $this->assertSame((string) $id, (string) $this->prepareNotice());
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'mode' => 'api', 'status' => 'prepared']);
+    }
+
+    public function test_configuration_account_binding_is_rechecked_before_request(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        config(['communication.whatsapp.api.business_account_id' => '555555']);
+        $this->assertFalse($worker->beginRequest(1, $id, $token));
+        $this->assertTrue($worker->retryBeforeRequest(1, $id, $token));
+    }
+
+    public function test_configuration_project_disable_is_rechecked_before_request(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        config(['communication.whatsapp.project_overrides' => '{"1":{"enabled":false,"mode":"api","allow_api":true}}']);
+        $this->assertFalse($worker->beginRequest(1, $id, $token));
+        $this->assertTrue($worker->retryBeforeRequest(1, $id, $token));
+    }
+
 }

@@ -16,7 +16,7 @@ final class WhatsAppOutboxReliability
     public function claim(int $projectId, int $id): ?string
     {
         $this->outsideTransaction();
-        if (config('communication.whatsapp.api_enabled', false) !== true) {
+        if (! app(WhatsAppConfiguration::class)->status($projectId)['api_ready']) {
             return null;
         }
 
@@ -31,7 +31,7 @@ final class WhatsAppOutboxReliability
             if (! $row || $row->mode !== 'api' || $row->status !== 'queued'
                 || $row->attempts >= self::MAX_ATTEMPTS || $row->claim_token !== null
                 || $row->claimed_until !== null || $row->provider_message_id !== null
-                || ! $row->provider_account_id
+                || ! app(WhatsAppConfiguration::class)->allowsApi($projectId, $row->provider_account_id)
                 || ($row->scheduled_at && $row->scheduled_at > $now->toDateTimeString())
                 || ($row->next_attempt_at && $row->next_attempt_at > $now->toDateTimeString())) {
                 return null;
@@ -59,7 +59,7 @@ final class WhatsAppOutboxReliability
     public function beginRequest(int $projectId, int $id, string $token): bool
     {
         $this->outsideTransaction();
-        if (config('communication.whatsapp.api_enabled', false) !== true) {
+        if (! app(WhatsAppConfiguration::class)->status($projectId)['api_ready']) {
             return false;
         }
         return DB::transaction(function () use ($projectId, $id, $token) {
@@ -185,8 +185,9 @@ final class WhatsAppOutboxReliability
     private function eligible(object $row, int $projectId, array $metadata): bool
     {
         // These markers are necessary, not a substitute for live W02 consent verification.
-        // No production caller or config enabling this lifecycle exists in C04.
-        if (($metadata['delivery_blocked'] ?? null) !== false || ($metadata['consent_verified'] ?? null) !== true
+        // W01 adds configuration gates; W02/W07 must still verify live consent and provider eligibility.
+        if (! app(WhatsAppConfiguration::class)->allowsApi($projectId, $row->provider_account_id)
+            || ($metadata['delivery_blocked'] ?? null) !== false || ($metadata['consent_verified'] ?? null) !== true
             || $row->source_type !== 'correspondence_notice' || ! $row->provider_account_id
             || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', $row->recipient_phone)) {
             return false;

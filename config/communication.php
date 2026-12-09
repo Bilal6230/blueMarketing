@@ -1,0 +1,20 @@
+<?php
+
+return [
+    'whatsapp' => [
+        'enabled' => env('WHATSAPP_ENABLED', false),
+        'mode' => env('WHATSAPP_MODE', 'free'),
+        'api_enabled' => env('WHATSAPP_API_ENABLED', false),
+        'default_country_code' => env('WHATSAPP_DEFAULT_COUNTRY_CODE', '+92'),
+        // Only non-secret, allowlisted options may appear in these project overrides.
+        'project_overrides' => env('WHATSAPP_PROJECT_OVERRIDES', '{}'),
+        'api' => [
+            'business_account_id' => env('WHATSAPP_BUSINESS_ACCOUNT_ID'),
+            'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+            'graph_version' => env('WHATSAPP_GRAPH_VERSION'),
+            'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
+            'app_secret' => env('WHATSAPP_APP_SECRET'),
+            'webhook_verify_token' => env('WHATSAPP_WEBHOOK_VERIFY_TOKEN'),
+        ],
+    ],
+];

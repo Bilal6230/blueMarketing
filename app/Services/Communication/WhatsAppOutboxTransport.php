@@ -39,10 +39,11 @@ final class WhatsAppOutboxTransport implements WhatsAppTransport
             $key = hash('sha256', $event->value.':'.$projectId.':'.$sourceId);
             $lookup = fn () => DB::table('whatsapp_outbox')->where('project_id', $projectId)->where('idempotency_key', $key);
             $message = $event->message($serial);
+            $mode = app(WhatsAppConfiguration::class)->preparationMode($projectId);
             try {
                 $id = DB::transaction(fn () => DB::table('whatsapp_outbox')->insertGetId([
                     'project_id' => $projectId, 'source_type' => 'correspondence_notice', 'source_id' => $sourceId,
-                    'recipient_phone' => $phone, 'message' => $message, 'mode' => 'free', 'status' => 'prepared',
+                    'recipient_phone' => $phone, 'message' => $message, 'mode' => $mode, 'status' => 'prepared',
                     'idempotency_key' => $key, 'created_by' => $actorId,
                     'metadata' => json_encode(['delivery_blocked' => true, 'consent_verified' => false], JSON_THROW_ON_ERROR),
                     'created_at' => now('UTC'), 'updated_at' => now('UTC'),

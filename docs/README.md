@@ -1,3 +1,16 @@
+## Part A CLOSED - W01 WhatsApp configuration
+
+- Part A completed at d454b592: 38 tests and 212 assertions passed.
+- W01 server-side configuration implemented and focused tests passed.
+- Free/API modes, global defaults and project overrides implemented.
+- Master switch and explicit project API opt-in enforced.
+- Credentials remain in protected server environment.
+- Worker checks effective configuration and provider account binding.
+- No new tables, migrations, databases or dependencies.
+- Configuration readiness does not establish live provider connectivity.
+- Live sending remains outside this milestone.
+- Next milestone: W02 Central WhatsApp Service.
+
 ## C04 - Reliability and security
 
 - C04 implementation and focused communication tests passed.

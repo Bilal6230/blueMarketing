@@ -2,7 +2,7 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 4/26 verified at infrastructure level (C01-C04); W01 next.
+Progress: 5/26 verified at milestone scope; Part A CLOSED; W02 next.
 
 ## C03 evidence and resume checkpoint
 - Owner supplied C02 evidence: 8 tests passed (29 assertions), both targeted migrations succeeded on the existing local MySQL database, both tables present and git diff --check clean. No new database.
@@ -22,7 +22,7 @@ Progress: 4/26 verified at infrastructure level (C01-C04); W01 next.
 | C02 | Database foundation | VERIFIED — 8 tests / 29 assertions; both local MySQL migrations applied |
 | C03 | Central dispatcher | VERIFIED - 15 tests / 70 assertions; C02 regression passed |
 | C04 | Reliability and security | VERIFIED - infrastructure and focused tests passed |
-| W01 | WhatsApp configuration | Pending |
+| W01 | WhatsApp configuration | VERIFIED - configuration and focused tests passed |
 | W02 | Central WhatsApp service | Pending |
 | W03 | WhatsApp outbox | Pending |
 | W04 | Free assisted mode | Pending |
@@ -92,3 +92,16 @@ For every milestone record baseline/commit, exact files, scope, migrations/rollb
 - Provider sending remains disabled pending WhatsApp integration.
 - Live MySQL concurrency and provider acceptance remain F02 and W07/W08 verification requirements.
 - Next milestone: W01 WhatsApp configuration.
+
+## Part A CLOSED - W01 WhatsApp configuration
+
+- Part A completed at d454b592: 38 tests and 212 assertions passed.
+- W01 server-side configuration implemented and focused tests passed.
+- Free/API modes, global defaults and project overrides implemented.
+- Master switch and explicit project API opt-in enforced.
+- Credentials remain in protected server environment.
+- Worker checks effective configuration and provider account binding.
+- No new tables, migrations, databases or dependencies.
+- Configuration readiness does not establish live provider connectivity.
+- Live sending remains outside this milestone.
+- Next milestone: W02 Central WhatsApp Service.
