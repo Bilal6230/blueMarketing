@@ -3415,3 +3415,7 @@ Owner screenshot showed narrow voucher cards wrapping names/dates and clipped Hi
 
 ### Voucher Approval compact workspace — 2026-12-09
 Removed descriptive banner/subtitle per owner, moved live counters to header center and permission-gated bank corrections beside settings. Compact card headings, table rows and footer; bounded pending/history panels with internal scrolling, preserving readable card widths and existing AJAX/modal actions. Source and inline JS syntax checked; browser sizing pending. No finance changes.
+
+
+### Voucher Approval widget expansion and full-height cards — 2026-12-09
+Owner requested equal expanding header widgets between title/actions and full-height pending cards. Header summary now distributes all remaining width across three equal tracks, with larger icons and counts. Pending grid rows fill the available panel height; each voucher card has an independently scrollable table body with fixed header/footer, and additional card rows can be reached via grid scrolling. Responsive narrow/short viewport fallback retained. Existing widths, AJAX, pagination, approvals and financial behavior unchanged. Inline JavaScript syntax checked; browser visual verification pending.

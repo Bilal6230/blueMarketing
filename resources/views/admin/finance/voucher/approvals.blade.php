@@ -76,11 +76,11 @@
 .vap-page>.container-fluid{display:flex;flex-direction:column;min-height:0;height:100%;gap:8px}
 .vap-page .vap-heading{display:flex!important;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex:0 0 auto;margin:0;padding:8px 12px}
 .vap-heading h4{white-space:nowrap}
-.vap-heading .vap-summary{display:flex;align-items:center;justify-content:center;gap:8px;flex:1 1 auto;margin:0}
-.vap-heading .vap-stat{gap:7px;padding:5px 10px;min-width:0;border-radius:6px;font-size:12px;white-space:nowrap}
-.vap-heading .vap-stat i{width:26px;height:26px;flex-basis:26px;font-size:13px}
-.vap-heading .vap-stat strong{font-size:17px}
-.vap-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vap-heading .vap-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:10px;flex:1 1 420px;min-width:0;margin:0}
+.vap-heading .vap-stat{gap:10px;padding:7px 12px;min-width:0;border-radius:6px;font-size:13px;white-space:nowrap}
+.vap-heading .vap-stat i{width:34px;height:34px;flex-basis:34px;font-size:16px}
+.vap-heading .vap-stat strong{font-size:21px}
+.vap-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:0 0 auto}
 .vap-heading-actions .btn{white-space:nowrap;margin:0!important}
 #vap-dashboard-data{display:flex;flex-direction:column;flex:1 1 0;min-height:0;gap:8px}
 #vap-dashboard-data>.vap-card{margin:0;display:flex;flex-direction:column;min-height:0}
@@ -92,15 +92,28 @@
 .vap-type-card .vap-card-head{padding:5px 8px}
 .vap-type-card .vap-type-icon{width:28px;height:28px;flex-basis:28px;font-size:14px}
 .vap-type-card .vap-card-head small{line-height:1.15}
-.vap-type-card .vap-table-wrap{max-height:none;min-height:0}
+.vap-type-card .vap-table-wrap{flex:1 1 0;max-height:none;min-height:0;overflow:auto}
 .vap-page .vap-table th{padding:4px 7px!important;line-height:1.25}
 .vap-page .vap-table td{padding:3px 7px!important;line-height:1.3}
 .vap-page .vap-table th:last-child,.vap-page .vap-table td:last-child:not([colspan]){padding:2px!important}
 .vap-page .vap-history.vap-eye{width:29px;min-width:29px;height:25px}
 .vap-card-footer{padding:3px 8px;min-height:27px;flex:0 0 auto}
 .vap-history-panel>.vap-table-wrap{flex:1 1 0;min-height:0;max-height:none}
-@media(min-width:1000px){.vap-page{overflow:hidden!important}.vap-grid{grid-auto-rows:max-content}.vap-type-card .vap-table-wrap{max-height:clamp(120px,calc(100dvh - 385px),440px)}}
-@media(max-width:999px){.vap-page>.container-fluid{height:auto}.vap-heading .vap-summary{order:3;flex-basis:100%;flex-wrap:wrap}.vap-grid{max-height:65vh}.vap-history-panel>.vap-table-wrap{max-height:40vh}}
+@media(min-width:1000px) and (min-height:500px){
+ .vap-page{overflow:hidden!important}
+ .vap-grid{align-items:stretch;align-content:start;grid-auto-rows:100%;box-sizing:border-box}
+ .vap-type-card{height:100%;max-height:100%;min-height:0}
+}
+@media(max-width:1250px){.vap-heading .vap-summary{order:3;flex-basis:100%}}
+@media(max-width:999px),(max-height:499px){
+ .vap-page{height:auto;overflow:visible!important}
+ .vap-page>.container-fluid{height:auto}
+ .vap-heading .vap-summary{order:3;flex-basis:100%}
+ .vap-grid{max-height:65vh;grid-auto-rows:minmax(220px,40vh);align-items:stretch}
+ .vap-type-card{height:100%}
+ .vap-history-panel>.vap-table-wrap{flex:auto;max-height:40vh}
+}
+@media(max-width:600px){.vap-heading .vap-summary{grid-template-columns:1fr}.vap-heading .vap-stat{white-space:normal}}
 </style>
 <div class="content-wrapper bm-ui vap-page">
  <div class="container-fluid">
