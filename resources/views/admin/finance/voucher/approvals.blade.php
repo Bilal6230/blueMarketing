@@ -37,8 +37,8 @@
 .vap-stat i,.vap-type-icon{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:0 0 40px;border-radius:9px;background:#def3e7;color:#087840;font-size:18px}
 .vap-stat strong{display:block;color:#087840;font-size:24px;line-height:1.2}
 .vap-section-title{font-size:16px;color:#24364e;margin:0}
-.vap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:12px;padding:12px;align-items:start}
-.vap-type-card{min-width:0;max-width:470px;margin:0;box-shadow:0 2px 8px #233e5510}
+.vap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:12px;padding:12px;align-items:start}
+.vap-type-card{min-width:0;max-width:660px;margin:0;box-shadow:0 2px 8px #233e5510}
 .vap-type-card .vap-card-head{background:#edf8f1;flex-wrap:nowrap}
 .vap-type-card .vap-table-wrap{max-height:285px}
 .vap-page .vap-table{width:100%;font-size:14px;table-layout:auto}
@@ -46,7 +46,22 @@
 .vap-page .vap-table td{border:1.5px solid #c5d2e2;padding:7px 8px;white-space:normal;overflow-wrap:anywhere}
 .vap-page .vap-table tbody tr:nth-child(even){background:#edf2f6}
 .vap-page .vap-table tbody tr:hover{background:#e4effa}
-.vap-type-card .vap-table th:last-child{width:auto;min-width:65px}
+.vap-type-card .vap-table{width:100%;min-width:480px;table-layout:auto}
+.vap-page .vap-type-card .vap-table th,.vap-page .vap-type-card .vap-table td{white-space:nowrap;overflow-wrap:normal}
+.vap-page .vap-table th:last-child,.vap-page .vap-table td:last-child:not([colspan]){width:54px!important;min-width:54px!important;text-align:center;padding:5px!important}
+.vap-page .vap-history.vap-eye{display:inline-flex;align-items:center;justify-content:center;width:32px;min-width:32px;height:30px;padding:0!important;white-space:nowrap;border-radius:6px;line-height:1;font-size:14px}
+.vap-page #vap-history-table{table-layout:fixed!important;width:100%!important;min-width:0!important}
+.vap-page #vap-history-table th,.vap-page #vap-history-table td{min-width:0!important;white-space:normal!important;overflow-wrap:anywhere}
+.vap-page #vap-history-table th:nth-child(1){width:15%}
+.vap-page #vap-history-table th:nth-child(2){width:5%}
+.vap-page #vap-history-table th:nth-child(3){width:9%}
+.vap-page #vap-history-table th:nth-child(4){width:15%}
+.vap-page #vap-history-table th:nth-child(5){width:11%}
+.vap-page #vap-history-table th:nth-child(6){width:15%}
+.vap-page #vap-history-table th:nth-child(7),.vap-page #vap-history-table th:nth-child(8){width:auto}
+.vap-page #vap-history-table th:last-child,.vap-page #vap-history-table td:last-child:not([colspan]){width:54px!important;min-width:54px!important}
+.vap-page #vap-history-table td:nth-child(7),.vap-page #vap-history-table td:nth-child(8){max-width:none!important}
+@media(max-width:800px){.vap-page #vap-history-table{min-width:850px!important}}
 .vap-card-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .vap-card-footer .pagination{margin:0;flex-wrap:wrap}
 .vap-card-footer .page-link{padding:4px 7px;font-size:12px}
@@ -91,7 +106,7 @@
          <tbody>
          @if(request()->ajax())
           @foreach($family as $item)
-           <tr><td class="vap-voucher-no">{{ $voucherDetails[$item->id]['number'] ?? '—' }}</td><td>{{ $item->submitter?->name ?? 'User #'.$item->submitted_by }}</td><td>{{ $item->created_at?->format('d-M-Y H:i') }}</td><td><button type="button" class="btn btn-sm btn-outline-success vap-history" data-target="#vap-events-{{ $item->id }}">Details</button></td></tr>
+           <tr><td class="vap-voucher-no">{{ $voucherDetails[$item->id]['number'] ?? '—' }}</td><td>{{ $item->submitter?->name ?? 'User #'.$item->submitted_by }}</td><td>{{ $item->created_at?->format('d-M-Y H:i') }}</td><td><button type="button" class="btn btn-sm btn-outline-success vap-history vap-eye" title="Voucher details" aria-label="View voucher details" data-target="#vap-events-{{ $item->id }}"><i class="fas fa-eye" aria-hidden="true"></i></button></td></tr>
           @endforeach
          @else
           @include('admin.partials.table-skeleton-rows',['rowCount'=>min(5,$family->count()),'columnWidths'=>[65,80,85,60]])
@@ -139,7 +154,7 @@
        @endphp
        <td style="max-width:280px;white-space:normal">{{ is_array($historyData) ? ($historyData['revision_reason'] ?? '—') : '—' }}</td>
        <td class="blue-actions-cell">
-        <button type="button" class="btn btn-outline-secondary btn-sm vap-history" data-target="#vap-events-{{ $item->id }}">Details / History</button>
+        <button type="button" class="btn btn-outline-success btn-sm vap-history vap-eye" title="Details / History" aria-label="View voucher details and approval history" data-target="#vap-events-{{ $item->id }}"><i class="fas fa-eye" aria-hidden="true"></i></button>
 
        </td>
       </tr>

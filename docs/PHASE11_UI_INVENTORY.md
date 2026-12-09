@@ -221,3 +221,7 @@ Owner screenshots: duplicate visual border on contractor account TomSelect, text
 
 ### Attendance matrix layout and tooltip correction — 2026-12-09
 Owner screenshot showed fixed 153px day columns leaving unused right-side space, short card, and an empty dark tooltip. Attendance now uses seven equal responsive day tracks, matched row heights, a viewport-sized card and synchronized internal scrolling. The old CSS pseudo-tooltip displayed padding even with an empty site name; only nonempty site names now use the existing floating text tooltip, including after marking attendance. Attendance logic, totals, permissions and other tabs unchanged. Source/JS syntax checks only; browser verification pending.
+
+
+### Voucher Approval Dashboard sizing correction — 2026-12-09
+Owner screenshot showed narrow voucher cards wrapping names/dates and clipped History action. Increased card grid minimum to 520px (responsive) and maximum to 660px; pending table keeps values on one line with local overflow for long names or narrow screens. Both details actions now use accessible compact eye icons; History table uses explicit responsive column sizing with a fixed action column and wraps long reasons. Existing modal, AJAX, authorization and financial behavior unchanged. Source/JS syntax checks passed; browser visual verification pending. Phase 11 remains closed.
