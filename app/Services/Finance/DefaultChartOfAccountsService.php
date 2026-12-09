@@ -15,10 +15,23 @@ final class DefaultChartOfAccountsService
 {
     public function installForProject(int $projectId, ?int $actorId = null): array
     {
+        return $this->install($projectId, $actorId);
+    }
+
+    /** Seed shared definitions before any project exists; never create project mappings. */
+    public function installMasters(?int $actorId = null): array
+    {
+        return $this->install(null, $actorId);
+    }
+
+    private function install(?int $projectId, ?int $actorId): array
+    {
         return DB::transaction(function () use ($projectId, $actorId): array {
             $actorId ??= (int) DB::table('users')->orderBy('id')->value('id');
             if (!$actorId) throw new \RuntimeException('A valid ERP user is required to create account definitions.');
-            Project::query()->whereKey($projectId)->lockForUpdate()->firstOrFail();
+            if ($projectId !== null) {
+                Project::query()->whereKey($projectId)->lockForUpdate()->firstOrFail();
+            }
             $categories = $this->installCategories();
             $stats = ['categories' => count($categories), 'heads' => 0, 'children' => 0, 'mappings' => 0];
 
@@ -63,16 +76,18 @@ final class DefaultChartOfAccountsService
 
                 // Project overrides remain untouched, including intentionally
                 // pending/unassigned accounts: never overwrite user decisions.
-                $existingType = DB::table('project_head_account_types')
-                    ->where('project_id', $projectId)
-                    ->where('head_accounting_id', $headId)->first();
-                if (!$existingType) {
-                    DB::table('project_head_account_types')->insert([
-                        'project_id' => $projectId,
-                        'head_accounting_id' => $headId,
-                        'account_type_id' => $categories[$category],
-                        'created_at' => now(), 'updated_at' => now(),
-                    ]);
+                if ($projectId !== null) {
+                    $existingType = DB::table('project_head_account_types')
+                        ->where('project_id', $projectId)
+                        ->where('head_accounting_id', $headId)->first();
+                    if (!$existingType) {
+                        DB::table('project_head_account_types')->insert([
+                            'project_id' => $projectId,
+                            'head_accounting_id' => $headId,
+                            'account_type_id' => $categories[$category],
+                            'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
                 }
 
                 foreach (array_unique($definition['children'] ?? []) as $childName) {
@@ -101,6 +116,7 @@ final class DefaultChartOfAccountsService
                         }
                     }
                     $stats['children']++;
+                    if ($projectId === null) continue;
                     $mapped = DB::table('project_head_subheads')
                         ->where('project_id', $projectId)
                         ->where('head_accounting_id', $headId)
@@ -198,7 +214,7 @@ final class DefaultChartOfAccountsService
         return $definitions;
     }
 
-    private function ensureHeadOnly(int $projectId, string $name, ?int $actorId): void
+    private function ensureHeadOnly(?int $projectId, string $name, ?int $actorId): void
     {
         $code = $this->defaultCode('system-head', $name);
         $head = DB::table('head_accountings')->where('default_code', $code)->first()
@@ -216,7 +232,7 @@ final class DefaultChartOfAccountsService
                 DB::table('head_accountings')->where('id', $headId)->update(['default_code' => $code]);
             }
         }
-        if (!DB::table('project_head_account_types')->where('project_id',$projectId)
+        if ($projectId !== null && !DB::table('project_head_account_types')->where('project_id',$projectId)
             ->where('head_accounting_id', $headId)->exists()) {
             DB::table('project_head_account_types')->insert([
                 'project_id'=>$projectId,'head_accounting_id'=>$headId,
