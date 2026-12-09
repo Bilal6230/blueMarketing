@@ -10,6 +10,7 @@ use App\Services\Communication\WhatsAppConfiguration;
 use App\Services\Communication\WhatsAppOutboxTransport;
 use App\Services\Communication\WhatsAppService;
 use App\Services\Communication\WhatsAppOutbox;
+use App\Services\Communication\WhatsAppManualDispatch;
 use App\Services\Correspondence\PrintSnapshot;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -63,7 +64,7 @@ class CommunicationDispatcherTest extends TestCase
     private function setPermission(bool $allowed): void
     {
         $gate = new \Illuminate\Auth\Access\Gate($this->app, fn () => null);
-        $gate->before(fn (User $user, string $ability) => in_array($ability, ['read employee task', 'correspondence notice dispatch', 'update lead'], true) ? $allowed : null);
+        $gate->before(fn (User $user, string $ability) => in_array($ability, ['read employee task', 'correspondence notice dispatch', 'correspondence notice print', 'update lead'], true) ? $allowed : null);
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class, $gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
     }
@@ -957,6 +958,172 @@ class CommunicationDispatcherTest extends TestCase
         $this->assertTrue($meta['delivery_blocked']);
         $this->expectExceptionMessage('WHATSAPP_AUDIT_INVALID');
         WhatsAppOutbox::audit($meta, 'failed', 1, 'raw provider response');
+    }
+
+    private function manualFixture(bool $consent = true): int
+    {
+        $this->noticeFixture();
+        config(['communication.whatsapp.enabled' => true]);
+        $id = (int) $this->prepareNotice();
+        $this->bindFixtureSnapshot(11, $id);
+        if ($consent) {
+            app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'manual-fixture', '03001234567');
+        }
+        return $id;
+    }
+
+    public function test_w04_manual_link_pdf_and_confirmation_are_separate(): void
+    {
+        $id = $this->manualFixture();
+        $manual = app(WhatsAppManualDispatch::class);
+        $message = CommunicationEvent::NoticeWhatsAppRequested->message('N-1');
+        $this->assertSame('https://wa.me/923001234567?text='.rawurlencode($message), $manual->open(1, $id, 7));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'manual_opened', 'manual_confirmed_at' => null]);
+        $this->assertSame("%PDF-1.7\nfixture 11", $manual->pdf(1, $id, 7));
+        $manual->confirmSent(1, $id, 7, true);
+        $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+        $this->assertSame('manual_confirmed', $row->status);
+        $this->assertEquals(7, $row->manual_confirmed_by);
+        $this->assertNotNull($row->manual_confirmed_at);
+        $this->assertNull($row->sent_at);
+        $this->assertNull($row->delivered_at);
+        $this->assertNull($row->read_at);
+        $this->assertNull($row->provider_message_id);
+        $this->assertSame(['prepared', 'configured', 'manual_opened', 'manual_confirmed'],
+            array_column(json_decode($row->metadata, true)['history'], 'action'));
+        $manual->confirmSent(1, $id, 7, true);
+        $this->assertSame($row->metadata, DB::table('whatsapp_outbox')->where('id', $id)->value('metadata'));
+        $this->assertDatabaseHas('correspondence_letters', ['id' => 11, 'status' => 'Issued']);
+        $this->assertNull($this->reliability()->claim(1, $id));
+    }
+
+    public function test_w04_no_consent_no_link(): void
+    {
+        $id = $this->manualFixture(false);
+        try {
+            app(WhatsAppManualDispatch::class)->open(1, $id, 7);
+            $this->fail('Expected consent denial');
+        } catch (\DomainException $e) {
+            $this->assertSame('WHATSAPP_MANUAL_NOT_ELIGIBLE', $e->getMessage());
+            $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
+        }
+    }
+
+    public function test_w04_mode_master_switch_schedule_and_source_are_enforced(): void
+    {
+        $id = $this->manualFixture();
+        $manual = app(WhatsAppManualDispatch::class);
+        foreach (['disabled', 'api', 'future', 'changed'] as $case) {
+            config(['communication.whatsapp.enabled' => $case !== 'disabled',
+                'communication.whatsapp.mode' => $case === 'api' ? 'api' : 'free']);
+            DB::table('whatsapp_outbox')->where('id', $id)->update(['scheduled_at' => $case === 'future' ? now('UTC')->addHour() : null]);
+            DB::table('correspondence_letters')->where('id', 11)->update(['contact' => $case === 'changed' ? '+923009876543' : '+923001234567']);
+            try {
+                $manual->open(1, $id, 7);
+                $this->fail('Expected eligibility denial');
+            } catch (\DomainException $e) {
+                $this->assertSame('WHATSAPP_MANUAL_NOT_ELIGIBLE', $e->getMessage());
+                $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
+            }
+        }
+    }
+
+    public function test_w04_requires_project_permission_and_same_operator(): void
+    {
+        $id = $this->manualFixture();
+        $manual = app(WhatsAppManualDispatch::class);
+        DB::table('projects')->insert(['id' => 2, 'is_active' => 1]);
+        DB::table('users')->insert(['id' => 8, 'project_id' => 1, 'status_id' => 1]);
+        $this->setPermission(false);
+        try {
+            $manual->open(1, $id, 7);
+            $this->fail('Expected permission denial');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
+        }
+        $this->setPermission(true);
+        try {
+            $manual->open(2, $id, 7);
+            $this->fail('Expected project denial');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
+        }
+        $manual->open(1, $id, 7);
+        foreach (['pdf', 'confirmSent'] as $action) {
+            try {
+                $action === 'pdf' ? $manual->pdf(1, $id, 8) : $manual->confirmSent(1, $id, 8, true);
+                $this->fail('Expected operator denial');
+            } catch (\Illuminate\Auth\Access\AuthorizationException) {
+                $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'manual_opened']);
+            }
+        }
+    }
+
+    public function test_w04_optout_after_open_blocks_pdf_and_confirmation(): void
+    {
+        $id = $this->manualFixture();
+        $manual = app(WhatsAppManualDispatch::class);
+        $manual->open(1, $id, 7);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, false, 'manual-optout');
+        foreach (['pdf', 'confirmSent'] as $action) {
+            try {
+                $action === 'pdf' ? $manual->pdf(1, $id, 7) : $manual->confirmSent(1, $id, 7, true);
+                $this->fail('Expected revoked consent denial');
+            } catch (\DomainException $e) {
+                $this->assertSame('WHATSAPP_MANUAL_NOT_ELIGIBLE', $e->getMessage());
+            }
+        }
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'manual_opened', 'manual_confirmed_at' => null]);
+    }
+
+    public function test_w04_tampered_pdf_is_denied_after_open(): void
+    {
+        $id = $this->manualFixture();
+        $manual = app(WhatsAppManualDispatch::class);
+        $manual->open(1, $id, 7);
+        $path = DB::table('whatsapp_outbox')->where('id', $id)->value('attachment_path');
+        Storage::disk('local')->put($path, '%PDF-1.7 changed');
+        $this->expectExceptionMessage('WHATSAPP_SNAPSHOT_UNAVAILABLE');
+        $manual->pdf(1, $id, 7);
+    }
+
+    public function test_w04_no_confirmation_without_open_and_explicit_attestation(): void
+    {
+        $id = $this->manualFixture();
+        $manual = app(WhatsAppManualDispatch::class);
+        try {
+            $manual->confirmSent(1, $id, 7, true);
+            $this->fail('Expected unopened denial');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
+        }
+        $manual->open(1, $id, 7);
+        $this->expectExceptionMessage('WHATSAPP_MANUAL_ATTESTATION_REQUIRED');
+        $manual->confirmSent(1, $id, 7, false);
+    }
+
+    public function test_w04_duplicate_open_does_not_issue_another_link(): void
+    {
+        $id = $this->manualFixture();
+        $manual = app(WhatsAppManualDispatch::class);
+        $manual->open(1, $id, 7);
+        $this->expectExceptionMessage('WHATSAPP_MANUAL_NOT_PREPARED');
+        $manual->open(1, $id, 7);
+    }
+
+    public function test_w04_refuses_link_inside_uncommitted_transaction(): void
+    {
+        $id = $this->manualFixture();
+        DB::beginTransaction();
+        try {
+            app(WhatsAppManualDispatch::class)->open(1, $id, 7);
+            $this->fail('Expected transaction guard');
+        } catch (\LogicException $e) {
+            $this->assertSame('WHATSAPP_MANUAL_REQUIRES_COMMITTED_TRANSACTION', $e->getMessage());
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
     }
 
 }

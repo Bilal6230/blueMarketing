@@ -17,7 +17,7 @@ final class WhatsAppOutbox
 {
     private const HISTORY_LIMIT = 32;
     private const ACTIONS = ['prepared', 'configured', 'claimed', 'request_started',
-        'queued', 'failed', 'accepted', 'uncertain'];
+        'queued', 'failed', 'accepted', 'uncertain', 'manual_opened', 'manual_confirmed'];
     private const ERRORS = ['PRE_REQUEST_FAILURE', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_LEASE_EXPIRED'];
 
     /**
@@ -93,6 +93,17 @@ final class WhatsAppOutbox
         }
     }
 
+    /** Return verified private bytes only to an already-authorized internal caller. */
+    public function boundPdf(int $projectId, object $notice, object $row): string
+    {
+        [$path, $hash, $pdf] = $this->snapshot($projectId, $notice);
+        if ($row->attachment_path !== $path || ! is_string($row->attachment_sha256)
+            || ! hash_equals($hash, $row->attachment_sha256)) {
+            throw new \DomainException('WHATSAPP_SNAPSHOT_UNAVAILABLE');
+        }
+        return $pdf;
+    }
+
     private function snapshot(int $projectId, object $notice): array
     {
         $id = $notice->snapshot ?? null;
@@ -123,7 +134,7 @@ final class WhatsAppOutbox
             if (! str_starts_with($pdf, '%PDF-') || strlen($pdf) > 50000000) {
                 throw new \DomainException('WHATSAPP_SNAPSHOT_UNAVAILABLE');
             }
-            return [$base.'/document.pdf', hash('sha256', $pdf)];
+            return [$base.'/document.pdf', hash('sha256', $pdf), $pdf];
         } catch (\Throwable) {
             // Storage exceptions may include private paths or raw content.
             throw new \DomainException('WHATSAPP_SNAPSHOT_UNAVAILABLE');

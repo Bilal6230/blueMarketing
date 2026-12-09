@@ -2,9 +2,17 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 6/26 verified at milestone scope; Part A CLOSED; W03 implementation delivered, local verification pending.
+Progress: 7/26 verified at milestone scope; Part A CLOSED; W04 implementation delivered, local verification pending.
 
-## W03 — Persistent WhatsApp outbox (implementation delivered; local verification pending)
+## W04 — FREE assisted WhatsApp mode (implementation delivered; local verification pending)
+
+- W03 VERIFIED at 80282434 by owner: dispatcher 59 passed / 375 assertions, database foundation 8 passed / 29 assertions (67 / 404 combined); three PHP lints passed, fast-forward synchronized and clean working tree. No migration needed.
+- W04 internal WhatsAppManualDispatch opens a single server-derived wa.me link with encoded notice-specific text, returns verified individual private PDF bytes for a future authenticated download adapter, and records explicit same-operator attestation as manual_confirmed with UTC timestamp. manual_opened means link issued, not proof of opening WhatsApp. No provider sent/delivered/read timestamps or correspondence Hand/Courier changes.
+- Each action checks active project and actor, dispatch plus print permission, effective enabled FREE mode, scoped outbox and notice, due schedule, canonical contact, template, live consent and immutable PDF hash. No API/queue release, external calls, public PDF URLs or client paths. The existing delivery_blocked marker stays true for automated delivery. No link issuance within an uncommitted outer transaction; exact confirmation replay preserves audit. Duplicate opening is denied conservatively; abandoned/lost-link reconciliation needs explicit later UX, not blind resend.
+- Scope decision: internal service only; real notice lifecycle (existing Issued mismatch), historical recipient binding, authenticated controller/download/UI, operator instructions and real consent-entry path remain W05 integration. W04 cannot yet be exercised on actual notice pages; no production sends authorized. A link or downloaded file already disclosed cannot be revoked by the app; recheck before access/confirmation, and future UI must instruct operator to verify recipient/consent before sending. Manual attestation is not delivery evidence.
+- Existing outbox helper returns the exact checksum-verified bytes; audit history includes manual_opened/manual_confirmed. No new tables, migrations, dependencies, UI or routes. Nine W04 regression cases added. PHP lint and Laravel runtime not executed in connector session; local gate: lint changed PHP files, CommunicationDispatcherTest, CommunicationDatabaseFoundationTest, git diff --check. Browser acceptance deferred to W05 when real UI is available. W04 verification pending owner output; W05 next.
+
+## W03 — Persistent WhatsApp outbox (historical implementation checkpoint; verified above)
 
 - W02 VERIFIED at faedbb5d by owner: CommunicationDispatcherTest 51 passed / 318 assertions; CommunicationDatabaseFoundationTest 8 passed / 29 assertions (59 / 347 combined). Targeted consent migration succeeded on confirmed previous local MySQL connection; table exists with zero records. No production changes.
 - W03 reuses existing whatsapp_outbox columns/indexes and existing transport/worker rather than a second persistence flow. Internal WhatsAppOutbox::configurePrepared binds the source-owned first individual private PDF, verifies the existing PrintSnapshot checksum and private kind, stores derived path/hash, and accepts an optional timezone-aware schedule persisted in UTC. Exact replay is a no-op; snapshot replacement, combined/sample/missing/tampered PDFs, wrong project/permission and nonprepared edits are rejected. No caller-supplied path/hash, public URL, or queue release. W04/W05/W06 still own real assisted dispatch, notice lifecycle/recipient integration and scheduling execution.
@@ -42,8 +50,8 @@ Progress: 6/26 verified at milestone scope; Part A CLOSED; W03 implementation de
 | C04 | Reliability and security | VERIFIED - infrastructure and focused tests passed |
 | W01 | WhatsApp configuration | VERIFIED - configuration and focused tests passed |
 | W02 | Central WhatsApp service | VERIFIED — 59 tests / 347 assertions including regression; local migration applied |
-| W03 | WhatsApp outbox | IMPLEMENTED — focused runtime acceptance pending |
-| W04 | Free assisted mode | Pending |
+| W03 | WhatsApp outbox | VERIFIED — 67 tests / 404 assertions including regression |
+| W04 | Free assisted mode | IMPLEMENTED — internal service; focused runtime acceptance pending |
 | W05 | Notice integration | Pending |
 | W06 | Scheduler and queue | Pending |
 | W07 | Official Cloud API | Pending |
