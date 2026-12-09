@@ -2,7 +2,7 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 3/26 verified (C01-C03); C04 next.
+Progress: 4/26 verified at infrastructure level (C01-C04); W01 next.
 
 ## C03 evidence and resume checkpoint
 - Owner supplied C02 evidence: 8 tests passed (29 assertions), both targeted migrations succeeded on the existing local MySQL database, both tables present and git diff --check clean. No new database.
@@ -21,7 +21,7 @@ Progress: 3/26 verified (C01-C03); C04 next.
 | C01 | Existing infrastructure audit | VERIFIED — owner supplied local infrastructure and migration evidence |
 | C02 | Database foundation | VERIFIED — 8 tests / 29 assertions; both local MySQL migrations applied |
 | C03 | Central dispatcher | VERIFIED - 15 tests / 70 assertions; C02 regression passed |
-| C04 | Reliability and security | Pending |
+| C04 | Reliability and security | VERIFIED - infrastructure and focused tests passed |
 | W01 | WhatsApp configuration | Pending |
 | W02 | Central WhatsApp service | Pending |
 | W03 | WhatsApp outbox | Pending |
@@ -81,3 +81,14 @@ For every milestone record baseline/commit, exact files, scope, migrations/rollb
 - Existing notification hooks preserved.
 - No new migrations or external provider sends.
 - C04 reliability and security is the next milestone.
+
+## C04 - Reliability and security
+
+- C04 implementation and focused communication tests passed.
+- Direct transport authorization and source validation hardened.
+- Atomic worker claims and one-use request boundary implemented.
+- Bounded pre-request retries and uncertain delivery recovery implemented.
+- No new migrations, databases or dependencies.
+- Provider sending remains disabled pending WhatsApp integration.
+- Live MySQL concurrency and provider acceptance remain F02 and W07/W08 verification requirements.
+- Next milestone: W01 WhatsApp configuration.

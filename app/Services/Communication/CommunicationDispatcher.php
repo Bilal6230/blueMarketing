@@ -25,10 +25,11 @@ final class CommunicationDispatcher
     private function taskAssigned(int $sourceId, int $projectId): ?string
     {
         return DB::transaction(function () use ($sourceId, $projectId) {
+            $activeProject = $this->activeProject($projectId);
             $task = EmployeeTask::query()->where('project_id', $projectId)
                 ->whereKey($sourceId)->lockForUpdate()->firstOrFail();
 
-            if (! $this->activeProject($projectId) || ! $task->assigned_to || $task->status === 'cancelled') {
+            if (! $activeProject || ! $task->assigned_to || $task->status === 'cancelled') {
                 return null;
             }
 
@@ -41,7 +42,7 @@ final class CommunicationDispatcher
             if ($task->employee_profile_id && ! DB::table('employee_profiles')
                 ->where('id', $task->employee_profile_id)->where('project_id', $projectId)
                 ->where('user_id', $recipient->getKey())->where('is_active', 1)
-                ->exists()) {
+                ->lockForUpdate()->first()) {
                 return null;
             }
 
@@ -51,6 +52,10 @@ final class CommunicationDispatcher
             $notification = new EmployeeTaskNotification($task, CommunicationEvent::TaskAssigned->message(),
                 CommunicationEvent::TaskAssigned->value);
             $notification->id = $id;
+
+            if ($recipient->notifications()->whereKey($id)->exists()) {
+                return $id;
+            }
 
             // Reuse Laravel's database channel and the existing task payload.
             // A savepoint isolates duplicate-key errors even inside a caller transaction.
@@ -69,7 +74,7 @@ final class CommunicationDispatcher
     private function activeProject(int $projectId): bool
     {
         return DB::table('projects')->where('id', $projectId)->where('is_active', 1)
-            ->whereNull('deleted_at')->exists();
+            ->whereNull('deleted_at')->lockForUpdate()->first() !== null;
     }
 
     private function eligibleUser(int $userId, int $projectId, CommunicationEvent $event): ?User
@@ -81,22 +86,13 @@ final class CommunicationDispatcher
 
     private function noticeRequested(int $sourceId, int $projectId, ?int $actorId): string
     {
-        return DB::transaction(function () use ($sourceId, $projectId, $actorId) {
-            if (! $actorId || ! $this->activeProject($projectId)
-                || ! $this->eligibleUser($actorId, $projectId, CommunicationEvent::NoticeWhatsAppRequested)) {
-                throw new \Illuminate\Auth\Access\AuthorizationException();
-            }
-            $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
-                ->where('id', $sourceId)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
-            if (! $notice || $notice->status !== 'Issued' || ! $notice->serial) {
-                throw new \DomainException('WHATSAPP_NOTICE_NOT_ISSUED');
-            }
-            // Only the persisted notice contact is used. W02/W05 must verify current consent,
-            // recipient identity, attachment and settings before any operator/provider delivery.
-            return $this->whatsAppTransport()->prepare($projectId, $sourceId, $actorId,
-                trim((string) $notice->contact), (string) $notice->serial);
-        });
+        if (! $actorId) {
+            throw new \Illuminate\Auth\Access\AuthorizationException();
+        }
+        // The transport owns source resolution and authorization for every caller.
+        return $this->whatsAppTransport()->prepare($projectId, $sourceId, $actorId);
     }
+
     private function whatsAppTransport(): WhatsAppTransport
     {
         return app(WhatsAppOutboxTransport::class);

@@ -1,0 +1,220 @@
+<?php
+
+namespace App\Services\Communication;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/** Internal worker lifecycle only. No provider call or scheduler is registered here. */
+final class WhatsAppOutboxReliability
+{
+    private const MAX_ATTEMPTS = 3;
+    private const LEASE_SECONDS = 120;
+
+    /** A claim is committed before returning. Caller must not send without W02/W07 checks. */
+    public function claim(int $projectId, int $id): ?string
+    {
+        $this->outsideTransaction();
+        if (config('communication.whatsapp.api_enabled', false) !== true) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($projectId, $id) {
+            $now = now('UTC');
+            $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
+                ->whereNull('deleted_at')->lockForUpdate()->first();
+            if (! $project) {
+                return null;
+            }
+            $row = $this->row($projectId, $id);
+            if (! $row || $row->mode !== 'api' || $row->status !== 'queued'
+                || $row->attempts >= self::MAX_ATTEMPTS || $row->claim_token !== null
+                || $row->claimed_until !== null || $row->provider_message_id !== null
+                || ! $row->provider_account_id
+                || ($row->scheduled_at && $row->scheduled_at > $now->toDateTimeString())
+                || ($row->next_attempt_at && $row->next_attempt_at > $now->toDateTimeString())) {
+                return null;
+            }
+            $metadata = $this->metadata($row);
+            if (($metadata['request_started_at'] ?? null) !== null
+                || ! $this->eligible($row, $projectId, $metadata)) {
+                return null;
+            }
+            $metadata['request_started_at'] = null;
+            $now = now('UTC');
+            $token = (string) Str::uuid();
+            $this->query($projectId, $id)->update([
+                'status' => 'sending', 'claim_token' => $token,
+                'claimed_until' => $now->copy()->addSeconds(self::LEASE_SECONDS),
+                'attempts' => $row->attempts + 1, 'next_attempt_at' => null,
+                'last_error' => null, 'updated_at' => $now,
+                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR),
+            ]);
+            return $token;
+        }, 3);
+    }
+
+    /** Persist a one-use request boundary before external I/O. No network call here. */
+    public function beginRequest(int $projectId, int $id, string $token): bool
+    {
+        $this->outsideTransaction();
+        if (config('communication.whatsapp.api_enabled', false) !== true) {
+            return false;
+        }
+        return DB::transaction(function () use ($projectId, $id, $token) {
+            $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
+                ->whereNull('deleted_at')->lockForUpdate()->first();
+            $row = $this->row($projectId, $id);
+            $now = now('UTC');
+            if (! $project || ! $this->validClaim($row, $token, $now)) {
+                return false;
+            }
+            $metadata = $this->metadata($row);
+            if (! array_key_exists('request_started_at', $metadata) || $metadata['request_started_at'] !== null
+                || ! $this->eligible($row, $projectId, $metadata)) {
+                return false;
+            }
+            $now = now('UTC');
+            if (! $this->validClaim($row, $token, $now)) {
+                return false;
+            }
+            $metadata['request_started_at'] = $now->toDateTimeString();
+            $this->query($projectId, $id)->update([
+                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR), 'updated_at' => $now,
+            ]);
+            return true;
+        }, 3);
+    }
+
+    /** Only a proven pre-request failure may be retried. Never pass provider errors here. */
+    public function retryBeforeRequest(int $projectId, int $id, string $token): bool
+    {
+        return $this->finish($projectId, $id, $token, function ($row, $now) {
+            $metadata = $this->metadata($row);
+            if (! array_key_exists('request_started_at', $metadata) || $metadata['request_started_at'] !== null) {
+                return null;
+            }
+            $retry = $row->attempts < self::MAX_ATTEMPTS;
+            return ['status' => $retry ? 'queued' : 'failed',
+                'next_attempt_at' => $retry ? $now->copy()->addSeconds(30 * (2 ** ($row->attempts - 1))) : null,
+                'last_error' => 'PRE_REQUEST_FAILURE'];
+        });
+    }
+
+    /** Request may have reached provider: reconcile manually; do not resend. */
+    public function uncertain(int $projectId, int $id, string $token): bool
+    {
+        return $this->finish($projectId, $id, $token, fn () => [
+            'status' => 'uncertain', 'last_error' => 'PROVIDER_OUTCOME_UNKNOWN', 'next_attempt_at' => null,
+        ]);
+    }
+
+    /** Provider acceptance is not delivery. Provider/account identity stays unique. */
+    public function accepted(int $projectId, int $id, string $token, string $providerId): bool
+    {
+        if (! preg_match('/^[A-Za-z0-9._=:+\/-]{1,191}$/D', $providerId)) {
+            throw new \DomainException('WHATSAPP_INVALID_PROVIDER_ID');
+        }
+        try {
+            return $this->finish($projectId, $id, $token, fn ($row) => is_string($this->metadata($row)['request_started_at'] ?? null) ? [
+                'status' => 'accepted', 'provider_message_id' => $providerId,
+                'last_error' => null, 'next_attempt_at' => null,
+            ] : null);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            // Do not expose provider identifiers in a duplicate SQL exception.
+            throw new \DomainException('WHATSAPP_PROVIDER_ID_CONFLICT');
+        } catch (\Illuminate\Database\QueryException) {
+            throw new \RuntimeException('WHATSAPP_PERSISTENCE_FAILED');
+        }
+    }
+
+    /** Expired leases are ambiguous, even if a worker crashed before sending. */
+    public function recoverExpired(int $projectId, int $id): bool
+    {
+        $this->outsideTransaction();
+        return DB::transaction(function () use ($projectId, $id) {
+            $row = $this->row($projectId, $id);
+            $now = now('UTC');
+            if (! $row || $row->mode !== 'api' || $row->status !== 'sending' || ! $row->claimed_until
+                || $row->claimed_until > $now->toDateTimeString()) {
+                return false;
+            }
+            $this->query($projectId, $id)->update([
+                'status' => 'uncertain', 'last_error' => 'WORKER_LEASE_EXPIRED',
+                'claim_token' => null, 'claimed_until' => null, 'next_attempt_at' => null, 'updated_at' => $now,
+            ]);
+            return true;
+        }, 3);
+    }
+
+    private function finish(int $projectId, int $id, string $token, callable $transition): bool
+    {
+        $this->outsideTransaction();
+        return DB::transaction(function () use ($projectId, $id, $token, $transition) {
+            $row = $this->row($projectId, $id);
+            $now = now('UTC');
+            if (! $this->validClaim($row, $token, $now)) {
+                return false;
+            }
+            $changes = $transition($row, $now);
+            if ($changes === null) {
+                return false;
+            }
+            $this->query($projectId, $id)->update($changes + [
+                'claim_token' => null, 'claimed_until' => null, 'updated_at' => $now,
+            ]);
+            return true;
+        }, 3);
+    }
+
+    private function metadata(object $row): array
+    {
+        $metadata = json_decode((string) $row->metadata, true);
+        return is_array($metadata) ? $metadata : [];
+    }
+
+    private function validClaim(?object $row, string $token, $now): bool
+    {
+        return $row && $row->mode === 'api' && $row->status === 'sending'
+            && $row->provider_message_id === null && $row->claim_token
+            && hash_equals($row->claim_token, $token) && $row->claimed_until
+            && $row->claimed_until > $now->toDateTimeString();
+    }
+
+    private function eligible(object $row, int $projectId, array $metadata): bool
+    {
+        // These markers are necessary, not a substitute for live W02 consent verification.
+        // No production caller or config enabling this lifecycle exists in C04.
+        if (($metadata['delivery_blocked'] ?? null) !== false || ($metadata['consent_verified'] ?? null) !== true
+            || $row->source_type !== 'correspondence_notice' || ! $row->provider_account_id
+            || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', $row->recipient_phone)) {
+            return false;
+        }
+        $actor = User::query()->whereKey($row->created_by)->where('project_id', $projectId)
+            ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
+        $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
+            ->where('id', $row->source_id)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
+        return $actor && $actor->can(CommunicationEvent::NoticeWhatsAppRequested->permission())
+            && $notice && $notice->status === 'Issued' && $notice->serial
+            && trim((string) $notice->contact) === $row->recipient_phone
+            && CommunicationEvent::NoticeWhatsAppRequested->message((string) $notice->serial) === $row->message;
+    }
+
+    private function outsideTransaction(): void
+    {
+        if (DB::transactionLevel() !== 0) {
+            throw new \LogicException('WHATSAPP_WORKER_REQUIRES_COMMITTED_TRANSACTION');
+        }
+    }
+
+    private function query(int $projectId, int $id)
+    {
+        return DB::table('whatsapp_outbox')->where('project_id', $projectId)->where('id', $id);
+    }
+
+    private function row(int $projectId, int $id): ?object
+    {
+        return $this->query($projectId, $id)->lockForUpdate()->first();
+    }
+}

@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\Communication\CommunicationDispatcher;
 use App\Services\Communication\CommunicationEvent;
+use App\Services\Communication\WhatsAppOutboxReliability;
+use App\Services\Communication\WhatsAppOutboxTransport;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -220,5 +222,248 @@ class CommunicationDispatcherTest extends TestCase
             DB::rollBack();
         }
         $this->assertDatabaseCount('whatsapp_outbox', 0);
+    }
+
+    private function queuedNotice(): int
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        // Simulate a future W01/W02/W07-approved test intent. No real consent or provider call.
+        config(['communication.whatsapp.api_enabled' => true]);
+        DB::table('whatsapp_outbox')->where('id', $id)->update([
+            'mode' => 'api', 'status' => 'queued', 'provider_account_id' => 'fixture-account',
+            'metadata' => json_encode(['delivery_blocked' => false, 'consent_verified' => true], JSON_THROW_ON_ERROR),
+        ]);
+        return $id;
+    }
+
+    private function reliability(): WhatsAppOutboxReliability
+    {
+        return app(WhatsAppOutboxReliability::class);
+    }
+
+    public function test_transport_direct_call_cannot_bypass_permission(): void
+    {
+        $this->noticeFixture();
+        $this->setPermission(false);
+        try {
+            app(WhatsAppOutboxTransport::class)->prepare(1, 11, 7);
+            $this->fail('Expected authorization failure');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseCount('whatsapp_outbox', 0);
+        }
+    }
+
+    public function test_transport_direct_call_rejects_supplied_contact_mismatch(): void
+    {
+        $this->noticeFixture();
+        try {
+            app(WhatsAppOutboxTransport::class)->prepare(1, 11, 7, '+923009876543', 'N-1');
+            $this->fail('Expected source mismatch');
+        } catch (\DomainException $exception) {
+            $this->assertSame('WHATSAPP_SOURCE_MISMATCH', $exception->getMessage());
+            $this->assertDatabaseCount('whatsapp_outbox', 0);
+        }
+    }
+
+    public function test_transport_direct_call_rejects_inactive_project(): void
+    {
+        $this->noticeFixture();
+        DB::table('projects')->where('id', 1)->update(['is_active' => 0]);
+        try {
+            app(WhatsAppOutboxTransport::class)->prepare(1, 11, 7);
+            $this->fail('Expected authorization failure');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseCount('whatsapp_outbox', 0);
+        }
+    }
+
+    public function test_worker_disabled_and_free_prepared_intent_is_not_claimable(): void
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        $this->assertNull($this->reliability()->claim(1, $id));
+        config(['communication.whatsapp.api_enabled' => true]);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared', 'attempts' => 0]);
+    }
+
+    public function test_worker_requires_enabled_config_and_consent_markers(): void
+    {
+        $id = $this->queuedNotice();
+        config(['communication.whatsapp.api_enabled' => false]);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        config(['communication.whatsapp.api_enabled' => true]);
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['metadata' => '{"delivery_blocked":false,"consent_verified":false}']);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['metadata' => '{"delivery_blocked":true,"consent_verified":true}']);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'attempts' => 0]);
+    }
+
+    public function test_worker_requires_due_schedule_and_retry_time(): void
+    {
+        $id = $this->queuedNotice();
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['scheduled_at' => now('UTC')->addMinutes(5)]);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        DB::table('whatsapp_outbox')->where('id', $id)->update([
+            'scheduled_at' => now('UTC')->subMinute(), 'next_attempt_at' => now('UTC')->addMinute(),
+        ]);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['next_attempt_at' => now('UTC')->subSecond()]);
+        $this->assertNotNull($this->reliability()->claim(1, $id));
+    }
+
+    public function test_worker_claim_is_single_use_and_project_scoped(): void
+    {
+        $id = $this->queuedNotice();
+        DB::table('projects')->insert(['id' => 2, 'is_active' => 1]);
+        $worker = $this->reliability();
+        $this->assertNull($worker->claim(2, $id));
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        $this->assertNull($worker->claim(1, $id));
+        $this->assertFalse($worker->beginRequest(2, $id, $token));
+        $this->assertFalse($worker->beginRequest(1, $id, 'wrong-token'));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'sending', 'attempts' => 1, 'claim_token' => $token]);
+    }
+
+    public function test_worker_request_boundary_prevents_duplicate_request_and_blind_retry(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        $this->assertFalse($worker->accepted(1, $id, $token, 'wamid.fixture'));
+        $this->assertTrue($worker->beginRequest(1, $id, $token));
+        $this->assertFalse($worker->beginRequest(1, $id, $token));
+        $this->assertFalse($worker->retryBeforeRequest(1, $id, $token));
+        $this->assertTrue($worker->accepted(1, $id, $token, 'wamid.fixture'));
+        $this->assertFalse($worker->accepted(1, $id, $token, 'wamid.fixture'));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'accepted',
+            'provider_message_id' => 'wamid.fixture', 'claim_token' => null, 'sent_at' => null, 'delivered_at' => null]);
+    }
+
+    public function test_worker_retry_is_bounded_and_delayed_before_request(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $token = $worker->claim(1, $id);
+            $this->assertNotNull($token);
+            $this->assertTrue($worker->retryBeforeRequest(1, $id, $token));
+            $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+            $this->assertEquals($attempt, $row->attempts);
+            $this->assertSame('PRE_REQUEST_FAILURE', $row->last_error);
+            $this->assertNull($row->claim_token);
+            if ($attempt < 3) {
+                $this->assertSame('queued', $row->status);
+                $this->assertNotNull($row->next_attempt_at);
+                $this->assertNull($worker->claim(1, $id));
+                DB::table('whatsapp_outbox')->where('id', $id)->update(['next_attempt_at' => now('UTC')->subSecond()]);
+            } else {
+                $this->assertSame('failed', $row->status);
+                $this->assertNull($row->next_attempt_at);
+            }
+        }
+        $this->assertNull($worker->claim(1, $id));
+    }
+
+    public function test_worker_expired_lease_becomes_uncertain_not_retryable(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        $this->assertFalse($worker->recoverExpired(1, $id));
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['claimed_until' => now('UTC')->subSecond()]);
+        $this->assertFalse($worker->beginRequest(1, $id, $token));
+        $this->assertFalse($worker->retryBeforeRequest(1, $id, $token));
+        $this->assertTrue($worker->recoverExpired(1, $id));
+        $this->assertFalse($worker->recoverExpired(1, $id));
+        $this->assertNull($worker->claim(1, $id));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'uncertain',
+            'last_error' => 'WORKER_LEASE_EXPIRED', 'claim_token' => null]);
+    }
+
+    public function test_worker_uncertain_outcome_cannot_be_automatically_reclaimed(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        $this->assertTrue($worker->beginRequest(1, $id, $token));
+        $this->assertTrue($worker->uncertain(1, $id, $token));
+        $this->assertNull($worker->claim(1, $id));
+        // An erroneous future status reset must not erase the request-start evidence.
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['status' => 'queued']);
+        $this->assertNull($worker->claim(1, $id));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'last_error' => 'PROVIDER_OUTCOME_UNKNOWN', 'attempts' => 1]);
+    }
+
+    public function test_worker_rejects_uncommitted_transaction(): void
+    {
+        $id = $this->queuedNotice();
+        DB::beginTransaction();
+        try {
+            $this->reliability()->claim(1, $id);
+            $this->fail('Expected committed-transaction guard');
+        } catch (\LogicException $exception) {
+            $this->assertSame('WHATSAPP_WORKER_REQUIRES_COMMITTED_TRANSACTION', $exception->getMessage());
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'queued', 'attempts' => 0]);
+    }
+
+    public function test_worker_rechecks_permission_before_request(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        $this->setPermission(false);
+        $this->assertFalse($worker->beginRequest(1, $id, $token));
+        $this->assertTrue($worker->retryBeforeRequest(1, $id, $token));
+    }
+
+    public function test_worker_rechecks_notice_contact_before_request(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        DB::table('correspondence_letters')->where('id', 11)->update(['contact' => '+923009876543']);
+        $this->assertFalse($worker->beginRequest(1, $id, $token));
+    }
+
+    public function test_worker_provider_identity_conflict_is_sanitized(): void
+    {
+        $id = $this->queuedNotice();
+        $worker = $this->reliability();
+        $token = $worker->claim(1, $id);
+        $this->assertNotNull($token);
+        $this->assertTrue($worker->beginRequest(1, $id, $token));
+        $this->assertTrue($worker->accepted(1, $id, $token, 'wamid.fixture'));
+        DB::table('correspondence_letters')->insert(['id' => 12, 'project_id' => 1,
+            'notice_booking_id' => 9, 'status' => 'Issued', 'serial' => 'N-2', 'contact' => '+923001234567']);
+        $second = (int) app(CommunicationDispatcher::class)->dispatch(CommunicationEvent::NoticeWhatsAppRequested, 12, 1, 7);
+        DB::table('whatsapp_outbox')->where('id', $second)->update([
+            'mode' => 'api', 'status' => 'queued', 'provider_account_id' => 'fixture-account',
+            'metadata' => '{"delivery_blocked":false,"consent_verified":true}',
+        ]);
+        $token = $worker->claim(1, $second);
+        $this->assertNotNull($token);
+        $this->assertTrue($worker->beginRequest(1, $second, $token));
+        try {
+            $worker->accepted(1, $second, $token, 'wamid.fixture');
+            $this->fail('Expected provider identity conflict');
+        } catch (\DomainException $exception) {
+            $this->assertSame('WHATSAPP_PROVIDER_ID_CONFLICT', $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        }
+        $this->assertTrue($worker->uncertain(1, $second, $token));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'accepted']);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $second, 'status' => 'uncertain', 'provider_message_id' => null]);
     }
 }

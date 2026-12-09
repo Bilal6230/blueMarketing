@@ -1,3 +1,14 @@
+## C04 - Reliability and security
+
+- C04 implementation and focused communication tests passed.
+- Direct transport authorization and source validation hardened.
+- Atomic worker claims and one-use request boundary implemented.
+- Bounded pre-request retries and uncertain delivery recovery implemented.
+- No new migrations, databases or dependencies.
+- Provider sending remains disabled pending WhatsApp integration.
+- Live MySQL concurrency and provider acceptance remain F02 and W07/W08 verification requirements.
+- Next milestone: W01 WhatsApp configuration.
+
 ## Central Communication — C03 first dispatcher event (2026-12-09)
 
 - C02 verified by owner: 8 tests / 29 assertions and both migrations applied on existing local MySQL.
