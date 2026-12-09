@@ -255,6 +255,10 @@ final class DailyVoucherDirectoryController extends Controller
                     return trim(implode(' ', array_filter([$lead->first_name ?? null, $lead->last_name ?? null]))) ?: (string) ($lead->business ?? '—');
                 }) : collect();
             $sourceApprovals=app(\App\Services\Finance\VoucherApprovalStatusReader::class)->forSources($projectId,'customer_ledger',$sources->pluck('id'));
+            $labourPaymentSources=Schema::hasTable('labour_ledgers') && Schema::hasColumn('labour_ledgers','customer_ledger_id')
+                ? DB::table('labour_ledgers')->where('project_id',$projectId)->whereIn('customer_ledger_id',$sources->pluck('id'))
+                    ->distinct()->pluck('customer_ledger_id')->map(fn($id)=>(int)$id)->flip()
+                : collect();
             $attachments=collect();
             if (Schema::hasTable('cash_voucher_attachments')
                 && Schema::hasColumn('cash_voucher_attachments','status') && $sources->isNotEmpty()) {
@@ -416,7 +420,7 @@ final class DailyVoucherDirectoryController extends Controller
                         && \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                         ? route('finance.daily-vouchers.bank-allocation.release',
                             ['customerLedger'=>$source->id]) : null,
-                    'revise_url' => !$commissionPayments->has($source->id) && !$bankRelease && ($sourceApprovals[$source->id]['status'] ?? '') === 'rejected'
+                    'revise_url' => !$labourPaymentSources->has((int)$source->id) && !$commissionPayments->has($source->id) && !$bankRelease && ($sourceApprovals[$source->id]['status'] ?? '') === 'rejected'
                         && in_array((int)$source->payment_type,[1,2,3],true)
                         && in_array((string)$source->transaction_type,['CR','DR','CP','CCR','CDR'],true)
                         && $canEdit
@@ -429,7 +433,7 @@ final class DailyVoucherDirectoryController extends Controller
                         && !$pendingEdits->has($source->id)
                         && $canReverse
                         ? route('finance.daily-vouchers.sources.reverse', ['customerLedger' => $source->id]) : null,
-                    'delete_url' => !$commissionPayments->has($source->id) && !$bankAllocations->has($source->id)
+                    'delete_url' => !$labourPaymentSources->has((int)$source->id) && !$commissionPayments->has($source->id) && !$bankAllocations->has($source->id)
                         && $ledgerId && $canDelete
                         && in_array((string) $source->transaction_type, ['CR', 'DR', 'CP','CCR','CDR'], true)
                         && (empty($sourceApprovals[$source->id]) ||
@@ -440,7 +444,7 @@ final class DailyVoucherDirectoryController extends Controller
                     // Editable posted/untracked and approved cash vouchers use the same source ID.
                     // Role Edit is independent of the original submitter; financial lifecycle
                     // validation still runs inside the transactional revision service.
-                    'edit_url' => $ledgerId && $canEdit
+                    'edit_url' => !$labourPaymentSources->has((int)$source->id) && $ledgerId && $canEdit
                         && in_array((string)$source->transaction_type,['CR','DR','CP','CCR','CDR'],true)
                         && (int)$source->is_active===1
                         && ((int)$source->payment_type===1 || ($displayType==='BOP' && $commissionPayments->has($source->id)))

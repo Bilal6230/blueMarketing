@@ -473,6 +473,37 @@ final class DailyVoucherApprovalWorkflow
                     throw new \DomainException('CASH_ONLY_APPROVAL_LEDGER_CARDINALITY_INVALID');
                 }
             }
+            // Labour-origin cash payments own exact worker rows. A pending DR
+            // must not reduce their balances until the central approval commits.
+            if ($approval->voucher_type==='DR' && Schema::hasTable('labour_ledgers')
+                && Schema::hasColumn('labour_ledgers','customer_ledger_id')) {
+                $members=DB::table('labour_ledgers')->where('customer_ledger_id',$source->id)
+                    ->lockForUpdate()->get();
+                if ($members->isNotEmpty()) {
+                    if (!in_array((string)$source->transaction_type,['CP','DR'],true)
+                        || (int)$source->payment_type!==1 || (int)$source->is_active!==0
+                        || $members->contains(fn($m)=>(int)$m->project_id!==(int)$approval->project_id
+                            || (int)$m->is_active!==0 || $m->deleted_at!==null)) {
+                        throw new \DomainException('LABOUR_APPROVAL_MEMBERSHIP_STATE_INVALID');
+                    }
+                    if ($active) {
+                        $total=0;
+                        foreach ($members as $member) {
+                            $amount=OriginalCustomerWorkflow::money($member->amount);
+                            $cents=(int)str_replace('.','',$amount);
+                            if ($cents<=0) throw new \DomainException('LABOUR_APPROVAL_AMOUNT_INVALID');
+                            $total+=$cents;
+                        }
+                        if ($total!==(int)str_replace('.','',OriginalCustomerWorkflow::money($source->amount_out))
+                            || OriginalCustomerWorkflow::money($source->amount_in)!=='0.00'
+                            || $members->pluck('labour_id')->unique()->count()!==$members->count()) {
+                            throw new \DomainException('LABOUR_APPROVAL_MEMBER_TOTAL_MISMATCH');
+                        }
+                        DB::table('labour_ledgers')->where('project_id',$approval->project_id)
+                            ->where('customer_ledger_id',$source->id)->update(['is_active'=>1,'updated_at'=>now()]);
+                    }
+                }
+            }
             $sourceUpdate = [];
             if (Schema::hasColumn('customer_ledger', 'is_active')) $sourceUpdate['is_active'] = $active ? 1 : 0;
             if (Schema::hasColumn('customer_ledger', 'is_approve')) $sourceUpdate['is_approve'] = $active ? 1 : 2;

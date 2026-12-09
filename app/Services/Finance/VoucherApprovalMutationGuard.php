@@ -18,6 +18,11 @@ final class VoucherApprovalMutationGuard
      */
     public function assertNoPendingCorrection(int $projectId, int $sourceId, bool $allocationMetadataOnly=false): void
     {
+        if (Schema::hasTable('labour_ledgers') && Schema::hasColumn('labour_ledgers','customer_ledger_id')
+            && DB::table('labour_ledgers')->where('project_id',$projectId)
+                ->where('customer_ledger_id',$sourceId)->exists()) {
+            throw new \DomainException('Use the Labour History workflow to correct a labour payment; its worker allocations must remain linked.');
+        }
         if(!$allocationMetadataOnly)DealerCommissionPaymentAllocation::assertPaymentMutable($projectId,$sourceId);
         \App\Services\Booking\DraftAdvanceProtection::source($projectId,$sourceId);
         if ($projectId < 1 || $sourceId < 1 ||

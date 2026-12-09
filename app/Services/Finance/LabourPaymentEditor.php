@@ -133,6 +133,9 @@ final class LabourPaymentEditor
         DB::transaction(function()use($projectId,$sourceId,$date,$reference,$description,$submitted):void{
             DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
             [$source,$leg,$old]=$this->state($projectId,$sourceId);
+            if (app(DailyVoucherApprovalWorkflow::class)->policy($projectId,'DR')) {
+                throw new \DomainException('Labour payment edits require an approval-aware correction while DR approval is enabled.');
+            }
             $used=[];$workers=[];$total=0;$all=[];
             foreach($submitted as $row) {
                 $detailId=(int)($row['detail_id']??0);

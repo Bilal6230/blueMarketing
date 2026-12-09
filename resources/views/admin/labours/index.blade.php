@@ -836,6 +836,11 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
 #attnBoard .cell:hover{background:#deedff}
 #attnBoard .ico{flex-shrink:0}
 #floating-tooltip{max-width:min(320px,calc(100vw - 24px));overflow-wrap:anywhere}
+#siteVoucherListBody td.site-voucher-status{display:table-cell;vertical-align:middle;text-align:center}
+#siteVoucherListBody .site-voucher-badge{display:inline-flex;align-items:center;justify-content:center;padding:4px 10px;border-radius:5px;font-size:12px;font-weight:600;white-space:nowrap;line-height:1.4}
+#siteVoucherListBody .site-voucher-badge.is-uncreated{background:#eef1f5;color:#49576a;border:1px solid #c5d2e2}
+#siteVoucherListBody .site-voucher-badge.is-created{background:#e4f5eb;color:#17653a;border:1px solid #abd8bc}
+#siteVoucherListBody .site-voucher-badge.is-pending{background:#fff4d5;color:#795b12;border:1px solid #edd28b}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1857,8 +1862,11 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                 if(siteDetailDirectory)siteDetailDirectory.replace(freshTable(''));
             }
             function syncSiteScope(list,filters){
-                const names=Array.isArray(filters[2])?filters[2]:[];
                 const norm=v=>String(v??'').trim().replace(/\s+/g,' ');
+                // Default all-selected checkboxes have no explicit filter.
+                // Use the single visible site only when its master identity is unambiguous.
+                const names=Array.isArray(filters[2])?filters[2].map(norm):
+                    Array.from(new Set(list.map(row=>norm($(row).children('td').eq(2).text())).filter(Boolean)));
                 const matches=names.length===1?siteChoices.filter(x=>norm(x.name)===names[0]):[];
                 const id=matches.length===1?String(matches[0].id):'';
                 if(String($('#repSite').val()||'')!==id){$('#repSite').val(id);resetSiteContext();}

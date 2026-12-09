@@ -186,7 +186,13 @@ class LabourController extends Controller
 
     public function labourPayment(Request $request)
     {
+        // Labour payments use the same debit-voucher action permission.
+        abort_unless(auth()->user()?->can('finance dr create')
+            || auth()->user()?->can('finance cp create')
+            || \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user()),403);
         if (\App\Services\Finance\FinanceWorkflowAccess::selected()) {
+            abort_if(app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)->policy((int)getSelectedTown(),'DR'),409,
+                'Use the standard labour payment workflow while DR approval is enabled.');
             $projectId = (int) getSelectedTown();
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
             $data = $request->validate([
@@ -212,12 +218,12 @@ class LabourController extends Controller
         $request->validate([
             'labours' => 'required|array|min:1',
             'labours.*.id' => 'required|integer|min:1|distinct',
-            'labours.*.amount' => 'required|numeric|gt:0',
+            'labours.*.amount' => 'required|numeric|gt:0|decimal:0,2|max:9999999999.99',
             'week' => 'required',
             'contractor_id' => 'nullable|integer|min:1',
         ]);
         $selectedProjectId = (int) getSelectedTown();
-        abort_unless(Schema::hasColumn('labour_ledgers','customer_ledger_id'),409,
+        abort_unless(Schema::hasColumn('labour_ledgers','customer_ledger_id') && Schema::hasColumn('labour_ledgers','is_active') && Schema::hasColumn('labour_ledgers','deleted_at'),409,
             'Apply the labour payment source relationship migration first.');
         $contractor = null;
         $customerSubheadId = self::LABOUR_Sub_Acount_ID;
@@ -252,6 +258,7 @@ class LabourController extends Controller
             }
             return DB::transaction(function () use ($request, $head_sub_head, $selectedProjectId, $contractor, $customerSubheadId) {
 
+                DB::table('projects')->where('id',$selectedProjectId)->where('is_active',1)->lockForUpdate()->firstOrFail();
                 $postingAccountId = (int) $head_sub_head;
                 $ledgerCustomerId = (int) $customerSubheadId;
                 if ($contractor) {
@@ -268,14 +275,14 @@ class LabourController extends Controller
 
                 $ledgerLines = [];
                 $labourLedgerRowIds=[];
-                $totalAmount = 0;
+                $totalCents = 0;
 
                 /** ------------------------
                  *  Create Labour Ledgers
                  * ------------------------ */
                 foreach ($labours as $labour) {
 
-                    $amount = (float) $labour['amount'];
+                    $amount = \App\Services\Finance\OriginalCustomerWorkflow::money($labour['amount']);
                     $dates = $this->formatDates($labour['attendanceDates'] ?? []);
                     $days = count($labour['attendanceDates'] ?? []);
 
@@ -292,12 +299,15 @@ class LabourController extends Controller
                     $ledgerLines[] =
                         "{$labour['name']} - {$days} day(s) ";
 
-                    $totalAmount += $amount;
+                    $totalCents += (int) str_replace('.','',$amount);
                 }
 
                 /** ------------------------
                  *  Ledger Narration
                  * ------------------------ */
+                $totalAmount = intdiv($totalCents,100).'.'.str_pad((string)($totalCents%100),2,'0',STR_PAD_LEFT);
+                // The existing money writer/approval integrity guard accepts up to ten integer digits.
+                \App\Services\Finance\OriginalCustomerWorkflow::money($totalAmount);
                 $start = Carbon::parse($request->start_date)->format('d M Y');
                 $end   = Carbon::parse($request->end_date)->format('d M Y');
                 $ledgerDetail =
@@ -328,7 +338,7 @@ class LabourController extends Controller
                     'is_approve' => 0,
                 ]);
                 app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
-                    (int) $selectedProjectId, 'customer_ledger', (int) $customerLedger->id, 'CP', now()->toDateString()
+                    (int) $selectedProjectId, 'customer_ledger', (int) $customerLedger->id, 'DR', now()->toDateString()
                 );
                 $linked=DB::table('labour_ledgers')->where('project_id',$selectedProjectId)
                     ->whereIn('id',$labourLedgerRowIds)->whereNull('customer_ledger_id')
@@ -359,6 +369,25 @@ class LabourController extends Controller
                     'is_active' => 1,
                 ]);
 
+                // Retain the legacy CP accounting source and Labour History
+                // relationships, but use the actual DR display/approval family.
+                $approvalPending = app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)
+                    ->submitIfRequired((int)$selectedProjectId,'DR','customer_ledger',(int)$customerLedger->id,(int)auth()->id());
+                if ($approvalPending) {
+                    DB::table('customer_ledger')->where('project_id',$selectedProjectId)
+                        ->where('id',$customerLedger->id)->update(['is_active'=>0,'is_approve'=>0]);
+                    DB::table('ledgers')->where('customer_ledger_id',$customerLedger->id)
+                        ->where('project_head_subheads_id',$postingAccountId)->update(['is_active'=>0]);
+                    DB::table('labour_ledgers')->where('project_id',$selectedProjectId)
+                        ->where('customer_ledger_id',$customerLedger->id)->whereIn('id',$labourLedgerRowIds)
+                        ->update(['is_active'=>0]);
+                    if (DB::table('labour_ledgers')->where('project_id',$selectedProjectId)
+                        ->where('customer_ledger_id',$customerLedger->id)->whereIn('id',$labourLedgerRowIds)
+                        ->where('is_active',0)->whereNull('deleted_at')->count() !== count($labourLedgerRowIds)) {
+                        throw new \DomainException('Labour pending approval membership could not be verified.');
+                    }
+                }
+
                 /** ------------------------
                  *  Rebuild Report View
                  * ------------------------ */
@@ -367,6 +396,8 @@ class LabourController extends Controller
                 $view .= view('admin.labours.person-wise-report', $x)->render();
                 return response()->json([
                     'success' => true,
+                    'approval_pending' => $approvalPending,
+                    'message' => $approvalPending ? 'Labour voucher submitted for DR approval. No payment posted yet.' : 'Labour voucher posted successfully.',
                     'view' => $view,
                 ]);
             });
