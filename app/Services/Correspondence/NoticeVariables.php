@@ -10,10 +10,17 @@ final class NoticeVariables
 
     public function read(int $project,array $row,string $mode,string $today,?string $deadline=null):array
     {
-        $lead=(new NoticeAudience)->query($project)->where('b.id',$row['booking_id'])
-            ->where('p.id',$row['plot_id'])->first(['c.father_name','c.nic_number','c.home_address','c.office_address','c.first_name','c.last_name','c.mobile_number','c.phone_number']);
+        return $this->readRecipient($project,$row,$mode,$today,$deadline)['values'];
+    }
+
+    /** Capture recipient identity from the exact row used to render the notice. */
+    public function readRecipient(int $project,array $row,string $mode,string $today,?string $deadline=null,bool $lock=false):array
+    {
+        $query=(new NoticeAudience)->query($project)->where('b.id',$row['booking_id'])->where('p.id',$row['plot_id']);
+        if($lock)$query->lockForUpdate();
+        $lead=$query->first(['c.id as customer_id','c.father_name','c.nic_number','c.home_address','c.office_address','c.first_name','c.last_name','c.mobile_number','c.phone_number']);
         if(!$lead)throw ValidationException::withMessages(['booking_id'=>'Recipient is no longer eligible.']);
-        return self::values($row,(array)$lead,$mode,$today,$deadline);
+        return ['customer_id'=>(int)$lead->customer_id,'values'=>self::values($row,(array)$lead,$mode,$today,$deadline)];
     }
 
     public static function values(array $row,array $lead,string $mode,string $today,?string $deadline=null):array

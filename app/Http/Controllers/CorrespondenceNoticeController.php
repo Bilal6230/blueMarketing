@@ -114,13 +114,14 @@ final class CorrespondenceNoticeController extends Controller
                 if($mode==='general'){
                     $row=$generalFinancial->get($row['booking_id'],$row);
                 }
-                $values=(new \App\Services\Correspondence\NoticeVariables)->read($project,$row,$mode,$today,$v['deadline']??null);
+                $recipient=(new \App\Services\Correspondence\NoticeVariables)->readRecipient($project,$row,$mode,$today,$v['deadline']??null,(bool)$v['issue']);
+                $values=$recipient['values'];
                 $serial=$v['issue']?'NTC-'.substr(\App\Services\Correspondence\LetterRules::serial($year,++$seq),4):'PREVIEW — NOT ISSUED';
                 $values['Notice_No']=$serial;
                 $html=\App\Services\Correspondence\NoticeVariables::render($body,$values,!$v['issue']);
                 $bytes+=strlen($html);
                 if($bytes>10000000)throw \Illuminate\Validation\ValidationException::withMessages(['booking_ids'=>'Batch content exceeds 10 MB. Select fewer recipients.']);
-                $docs[]=['row'=>$row,'values'=>$values,'serial'=>$serial,'html'=>$html,'sequence'=>$seq];
+                $docs[]=['row'=>$row,'values'=>$values,'serial'=>$serial,'html'=>$html,'sequence'=>$seq,'customer_id'=>$recipient['customer_id']];
             }
             if(!$v['issue'])return response()->json(['documents'=>array_map(fn($d)=>['booking_id'=>$d['row']['booking_id'],'html'=>$d['html']],$docs)])->header('Cache-Control','private, no-store');
             $records=[];
@@ -128,7 +129,7 @@ final class CorrespondenceNoticeController extends Controller
                 $values=$d['values'];$row=$d['row'];
                 $id=$db::table('correspondence_letters')->insertGetId([
                     'project_id'=>$project,'notice_booking_id'=>$row['booking_id'],'notice_request_key'=>$keys[$i],
-                    'notice_data'=>json_encode(['request_uuid'=>$v['request_key'],'request_hash'=>$hash,'mode'=>$mode,'variables'=>$values,'financial'=>$row],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
+                    'notice_data'=>json_encode(['request_uuid'=>$v['request_key'],'request_hash'=>$hash,'mode'=>$mode,'variables'=>$values,'financial'=>$row,'recipient_identity'=>['customer_id'=>$d['customer_id'],'booking_id'=>(int)$row['booking_id'],'plot_id'=>(int)$row['plot_id']]],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
                     'category'=>$category,'recipient'=>$values['Customer_Name'],'contact'=>$values['Phone_No'],'address'=>$values['Address'],'subject'=>$v['subject'],'issue_date'=>$today,'body_html'=>$d['html'],
                     'layout'=>json_encode(['size'=>'a4','top'=>25,'right'=>20,'bottom'=>25,'left'=>20,'font'=>12,'line'=>1.6,'serial'=>true,'date'=>true,'qr'=>false],JSON_THROW_ON_ERROR),
                     'serial'=>$d['serial'],'serial_year'=>$year,'serial_sequence'=>$d['sequence'],'status'=>'Generated',

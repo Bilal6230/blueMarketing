@@ -199,10 +199,9 @@ final class WhatsAppOutboxReliability
         $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
             ->where('id', $row->source_id)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
         $service = app(WhatsAppService::class);
-        // Do not expand the prior Issued guard to the live notice state machine in W02.
-        // W05 must bind the historical recipient and accepted individual PDF before release.
         if (! $actor || ! $actor->can(CommunicationEvent::NoticeWhatsAppRequested->permission())
-            || ! $notice || $notice->status !== 'Issued' || ! $notice->serial
+            || $service->noticeIdentity($notice) === null
+            || ($metadata['recipient_identity'] ?? null) !== $service->noticeIdentity($notice)
             || ! $service->matchesPhone($projectId, (string) $notice->contact, $row->recipient_phone)) {
             return false;
         }
@@ -214,7 +213,7 @@ final class WhatsAppOutboxReliability
         }
         return $message === $row->message
             && app(WhatsAppOutbox::class)->matchesSnapshot($projectId, $notice, $row)
-            && $service->hasCurrentNoticeConsent($projectId, (int) $notice->notice_booking_id, $row->recipient_phone);
+            && $service->hasNoticeConsent($projectId, $notice, $row->recipient_phone);
     }
 
     private function outsideTransaction(): void

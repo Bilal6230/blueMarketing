@@ -24,10 +24,11 @@ final class WhatsAppOutboxTransport implements WhatsAppTransport
             }
             $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
                 ->where('id', $sourceId)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
-            if (! $notice || $notice->status !== 'Issued' || ! $notice->serial) {
+            $service = app(WhatsAppService::class);
+            $identity = $service->noticeIdentity($notice);
+            if ($identity === null) {
                 throw new \DomainException('WHATSAPP_NOTICE_NOT_ISSUED');
             }
-            $service = app(WhatsAppService::class);
             $canonical = $service->normalizePhone($projectId, (string) $notice->contact);
             if (($phone !== null && ! $service->matchesPhone($projectId, $phone, $canonical))
                 || ($serial !== null && $serial !== (string) $notice->serial)) {
@@ -47,6 +48,7 @@ final class WhatsAppOutboxTransport implements WhatsAppTransport
                     'metadata' => WhatsAppOutbox::audit([
                         'delivery_blocked' => true, 'consent_verified' => false,
                         'template' => WhatsAppService::NOTICE_TEMPLATE, 'language' => WhatsAppService::NOTICE_LANGUAGE,
+                        'recipient_identity' => $identity,
                     ], 'prepared', 0, null, $actorId),
                     'created_at' => now('UTC'), 'updated_at' => now('UTC'),
                 ]));
@@ -56,7 +58,8 @@ final class WhatsAppOutboxTransport implements WhatsAppTransport
                 if (! $existing) {
                     throw new \RuntimeException('WHATSAPP_PERSISTENCE_FAILED');
                 }
-                if ($existing->recipient_phone !== $phone || $existing->message !== $message) {
+                if ($existing->recipient_phone !== $phone || $existing->message !== $message
+                    || (WhatsAppOutbox::metadata($existing)['recipient_identity'] ?? null) !== $identity) {
                     throw new \DomainException('WHATSAPP_INTENT_CONFLICT');
                 }
                 return (string) $existing->id;

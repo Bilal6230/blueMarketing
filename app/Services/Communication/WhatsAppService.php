@@ -111,7 +111,7 @@ final class WhatsAppService
     }
 
     /** Called under the worker's project lock/transaction, both at claim and before provider I/O. */
-    public function hasCurrentNoticeConsent(int $projectId, int $bookingId, string $phone): bool
+    public function hasCurrentNoticeConsent(int $projectId, int $bookingId, string $phone, ?int $customerId = null, ?int $plotId = null): bool
     {
         if (DB::transactionLevel() === 0) {
             throw new \LogicException('WHATSAPP_CONSENT_REQUIRES_TRANSACTION');
@@ -124,7 +124,8 @@ final class WhatsAppService
                 ->where('status', 'active')->where('cancel_status', '0')->whereNull('deleted_at')
                 ->where(fn ($q) => $q->whereNull('lifecycle_status')->orWhere('lifecycle_status', 'approved'))
                 ->lockForUpdate()->first();
-            if (! $booking) {
+            if (! $booking || ($customerId !== null && (int) $booking->customer_id !== $customerId)
+                || ($plotId !== null && (int) $booking->plot_id !== $plotId)) {
                 return false;
             }
             $customer = DB::table('leads')->where('project_id', $projectId)->where('id', $booking->customer_id)
@@ -138,6 +139,39 @@ final class WhatsAppService
         } catch (QueryException) {
             throw new \RuntimeException('WHATSAPP_CONSENT_LOOKUP_FAILED');
         }
+    }
+
+    /** Issued notice means a persisted notice in the actual correspondence lifecycle. */
+    public function noticeIdentity(?object $notice): ?array
+    {
+        if (! $notice || ! $notice->serial || ! $notice->notice_booking_id
+            || ! in_array($notice->status, \App\Services\Correspondence\NoticeDispatch::STATES, true)) {
+            return null;
+        }
+        $data = json_decode((string) ($notice->notice_data ?? ''), true);
+        $identity = $data['recipient_identity'] ?? null;
+        if (! is_array($identity)) {
+            return null; // Never infer historical identity from today's booking owner.
+        }
+        foreach (['customer_id', 'booking_id', 'plot_id'] as $key) {
+            if (! is_int($identity[$key] ?? null) || $identity[$key] < 1) {
+                return null;
+            }
+        }
+        if ($identity['booking_id'] !== (int) $notice->notice_booking_id
+            || $identity['plot_id'] !== ($data['financial']['plot_id'] ?? null)
+            || $identity['booking_id'] !== ($data['financial']['booking_id'] ?? null)) {
+            return null;
+        }
+        return $identity;
+    }
+
+    /** Source identity and current consent are checked together under the project transaction lock. */
+    public function hasNoticeConsent(int $projectId, object $notice, string $phone): bool
+    {
+        $identity = $this->noticeIdentity($notice);
+        return $identity !== null && $this->hasCurrentNoticeConsent($projectId, $identity['booking_id'],
+            $phone, $identity['customer_id'], $identity['plot_id']);
     }
 
     private function preferredPhone(object $customer): string

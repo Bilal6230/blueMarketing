@@ -2,9 +2,17 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 7/26 verified at milestone scope; Part A CLOSED; W04 implementation delivered, local verification pending.
+Progress: 8/26 verified at milestone scope; Part A CLOSED; W05A backend delivered, W05 partial.
 
-## W04 — FREE assisted WhatsApp mode (implementation delivered; local verification pending)
+## W05A — Notice integration backend (partial W05; local verification pending)
+
+- W04 VERIFIED at 1fa72dfc: owner supplied 68 dispatcher tests / 430 assertions and 8 database tests / 29 assertions (76 / 459 combined), three PHP lints passed, local/remote synchronized and clean. No migration needed.
+- W05A fixes the Issued mismatch using NoticeDispatch::STATES and captures immutable generation-time customer/booking/plot identity in existing notice_data; no retroactive guessing of historical identity. All WhatsApp intent preparation, binding, manual actions and API eligibility check the same source identity; current consent checks compare current booking owner and plot. Existing historical records/intents missing identity fail closed. No financial calculations, posting or correspondence status changes.
+- Internal WhatsAppNoticeBatch prepares one or up to 150 distinct notices, enabled FREE mode, same-project dispatch/print permission, current consent, individual private snapshot integrity, sorted lock order and all-or-nothing rollback. It reuses transport and outbox, preserves schedules, does not open chats or send. No new migration/dependency.
+- W05 is NOT complete: mandatory PROJECT_UI_DESIGN_SYSTEM.md is absent (404); AGENTS.md has actual directory/jQuery/SweetAlert2 rules, but the requested design-system source and browser acceptance are unavailable. No Blade/JS/routes changed, no public dispatch or consent-entry endpoints. W05B must wire authenticated individual/bulk preparation, same-operator open/download/confirmation, explicit consent evidence capture and abandoned-link recovery to the existing register with required design/feedback/browser checks. Existing notice register has toastr-first feedback and no confirmation for some actions; these must be addressed on UI integration. Live sends, QR acceptance and held financial reconciliation remain blocked. Older notices need independently verified historical identity before use; do not backfill from current owners.
+- Seven W05A regression cases added; fixture uses real Generated status and explicit recipient identity. PHP lint/runtime not executed in connector session. Run dispatcher, database foundation and NoticeDispatchTest plus relevant notice variable/audience regression locally. W05 remains PARTIAL until UI and browser acceptance. No next milestone advance.
+
+## W04 — FREE assisted WhatsApp mode (historical checkpoint; verified above)
 
 - W03 VERIFIED at 80282434 by owner: dispatcher 59 passed / 375 assertions, database foundation 8 passed / 29 assertions (67 / 404 combined); three PHP lints passed, fast-forward synchronized and clean working tree. No migration needed.
 - W04 internal WhatsAppManualDispatch opens a single server-derived wa.me link with encoded notice-specific text, returns verified individual private PDF bytes for a future authenticated download adapter, and records explicit same-operator attestation as manual_confirmed with UTC timestamp. manual_opened means link issued, not proof of opening WhatsApp. No provider sent/delivered/read timestamps or correspondence Hand/Courier changes.
@@ -51,8 +59,8 @@ Progress: 7/26 verified at milestone scope; Part A CLOSED; W04 implementation de
 | W01 | WhatsApp configuration | VERIFIED - configuration and focused tests passed |
 | W02 | Central WhatsApp service | VERIFIED — 59 tests / 347 assertions including regression; local migration applied |
 | W03 | WhatsApp outbox | VERIFIED — 67 tests / 404 assertions including regression |
-| W04 | Free assisted mode | IMPLEMENTED — internal service; focused runtime acceptance pending |
-| W05 | Notice integration | Pending |
+| W04 | Free assisted mode | VERIFIED — 76 tests / 459 assertions including regression |
+| W05 | Notice integration | PARTIAL — W05A backend pending local verification; UI/browser W05B pending |
 | W06 | Scheduler and queue | Pending |
 | W07 | Official Cloud API | Pending |
 | W08 | Webhook and delivery tracking | Pending |

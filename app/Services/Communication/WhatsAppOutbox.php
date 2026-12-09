@@ -53,7 +53,8 @@ final class WhatsAppOutbox
                 $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
                     ->where('id', $row->source_id)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
                 $service = app(WhatsAppService::class);
-                if (! $notice || $notice->status !== 'Issued' || ! $notice->serial
+                if ($service->noticeIdentity($notice) === null
+                    || ($meta['recipient_identity'] ?? null) !== $service->noticeIdentity($notice)
                     || ! $service->matchesPhone($projectId, (string) $notice->contact, $row->recipient_phone)
                     || $service->renderTemplate(WhatsAppService::NOTICE_TEMPLATE,
                         WhatsAppService::NOTICE_LANGUAGE, (string) $notice->serial) !== $row->message) {

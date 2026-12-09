@@ -11,6 +11,7 @@ use App\Services\Communication\WhatsAppOutboxTransport;
 use App\Services\Communication\WhatsAppService;
 use App\Services\Communication\WhatsAppOutbox;
 use App\Services\Communication\WhatsAppManualDispatch;
+use App\Services\Communication\WhatsAppNoticeBatch;
 use App\Services\Correspondence\PrintSnapshot;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -154,6 +155,7 @@ class CommunicationDispatcherTest extends TestCase
         });
         Schema::create('bookings', function (Blueprint $table) {
             $table->id(); $table->unsignedBigInteger('project_id'); $table->unsignedBigInteger('customer_id');
+            $table->unsignedBigInteger('plot_id');
             $table->string('status'); $table->string('cancel_status'); $table->string('lifecycle_status')->nullable();
             $table->softDeletes();
         });
@@ -161,19 +163,26 @@ class CommunicationDispatcherTest extends TestCase
         DB::table('leads')->insert(['id' => 20, 'project_id' => 1, 'is_active' => 1,
             'mobile_number' => '03001234567']);
         foreach ([8, 9] as $bookingId) {
-            DB::table('bookings')->insert(['id' => $bookingId, 'project_id' => 1, 'customer_id' => 20,
+            DB::table('bookings')->insert(['id' => $bookingId, 'project_id' => 1, 'customer_id' => 20, 'plot_id' => $bookingId + 100,
                 'status' => 'active', 'cancel_status' => '0']);
         }
         Schema::create('correspondence_letters', function (Blueprint $table) {
             $table->id(); $table->unsignedBigInteger('project_id');
             $table->unsignedBigInteger('notice_booking_id')->nullable();
             $table->string('status'); $table->string('serial')->nullable(); $table->string('contact')->nullable();
-            $table->string('snapshot')->nullable(); $table->text('events')->nullable();
+            $table->string('snapshot')->nullable(); $table->text('events')->nullable(); $table->text('notice_data')->nullable();
         });
         Storage::fake('local');
         (require database_path('migrations/2026_12_09_171000_create_whatsapp_outbox_table.php'))->up();
         DB::table('correspondence_letters')->insert(['id' => 11, 'project_id' => 1,
-            'notice_booking_id' => 8, 'status' => 'Issued', 'serial' => 'N-1', 'contact' => '+923001234567']);
+            'notice_booking_id' => 8, 'status' => 'Generated', 'serial' => 'N-1', 'contact' => '+923001234567',
+            'notice_data' => $this->recipientData(8)]);
+    }
+
+    private function recipientData(int $bookingId): string
+    {
+        return json_encode(['financial' => ['booking_id' => $bookingId, 'plot_id' => $bookingId + 100],
+            'recipient_identity' => ['customer_id' => 20, 'booking_id' => $bookingId, 'plot_id' => $bookingId + 100]], JSON_THROW_ON_ERROR);
     }
 
     private function prepareNotice(int $project = 1, ?int $actor = 7): ?string
@@ -262,7 +271,8 @@ class CommunicationDispatcherTest extends TestCase
         app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'fixture-consent-1', '+923001234567');
         DB::table('whatsapp_outbox')->where('id', $id)->update([
             'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
-            'metadata' => json_encode(['delivery_blocked' => false, 'consent_verified' => true], JSON_THROW_ON_ERROR),
+            'metadata' => json_encode(['delivery_blocked' => false, 'consent_verified' => true,
+                'recipient_identity' => json_decode($this->recipientData(8), true)['recipient_identity']], JSON_THROW_ON_ERROR),
         ]);
         return $id;
     }
@@ -476,12 +486,14 @@ class CommunicationDispatcherTest extends TestCase
         $this->assertTrue($worker->beginRequest(1, $id, $token));
         $this->assertTrue($worker->accepted(1, $id, $token, 'wamid.fixture'));
         DB::table('correspondence_letters')->insert(['id' => 12, 'project_id' => 1,
-            'notice_booking_id' => 9, 'status' => 'Issued', 'serial' => 'N-2', 'contact' => '+923001234567']);
+            'notice_booking_id' => 9, 'status' => 'Generated', 'serial' => 'N-2', 'contact' => '+923001234567',
+            'notice_data' => $this->recipientData(9)]);
         $second = (int) app(CommunicationDispatcher::class)->dispatch(CommunicationEvent::NoticeWhatsAppRequested, 12, 1, 7);
         $this->bindFixtureSnapshot(12, $second);
         DB::table('whatsapp_outbox')->where('id', $second)->update([
             'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
-            'metadata' => '{"delivery_blocked":false,"consent_verified":true}',
+            'metadata' => json_encode(['delivery_blocked' => false, 'consent_verified' => true,
+                'recipient_identity' => json_decode($this->recipientData(9), true)['recipient_identity']], JSON_THROW_ON_ERROR),
         ]);
         $token = $worker->claim(1, $second);
         $this->assertNotNull($token);
@@ -738,9 +750,11 @@ class CommunicationDispatcherTest extends TestCase
         $this->noticeFixture();
         $id = (int) $this->prepareNotice();
         $this->enableFixtureApi();
+        $this->bindFixtureSnapshot(11, $id);
         DB::table('whatsapp_outbox')->where('id', $id)->update([
             'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
-            'metadata' => '{"delivery_blocked":false,"consent_verified":true}',
+            'metadata' => json_encode(['delivery_blocked' => false, 'consent_verified' => true,
+                'recipient_identity' => json_decode($this->recipientData(8), true)['recipient_identity']], JSON_THROW_ON_ERROR),
         ]);
         $this->assertNull($this->reliability()->claim(1, $id));
         $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'attempts' => 0, 'status' => 'queued']);
@@ -993,7 +1007,7 @@ class CommunicationDispatcherTest extends TestCase
             array_column(json_decode($row->metadata, true)['history'], 'action'));
         $manual->confirmSent(1, $id, 7, true);
         $this->assertSame($row->metadata, DB::table('whatsapp_outbox')->where('id', $id)->value('metadata'));
-        $this->assertDatabaseHas('correspondence_letters', ['id' => 11, 'status' => 'Issued']);
+        $this->assertDatabaseHas('correspondence_letters', ['id' => 11, 'status' => 'Generated']);
         $this->assertNull($this->reliability()->claim(1, $id));
     }
 
@@ -1124,6 +1138,88 @@ class CommunicationDispatcherTest extends TestCase
             DB::rollBack();
         }
         $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
+    }
+
+    public function test_w05_legacy_notice_without_historical_identity_is_blocked(): void
+    {
+        $this->noticeFixture();
+        DB::table('correspondence_letters')->where('id', 11)->update(['notice_data' => null]);
+        $this->expectExceptionMessage('WHATSAPP_NOTICE_NOT_ISSUED');
+        $this->prepareNotice();
+    }
+
+    public function test_w05_reassigned_booking_with_same_phone_and_consent_is_blocked(): void
+    {
+        $id = $this->manualFixture();
+        DB::table('leads')->insert(['id' => 21, 'project_id' => 1, 'is_active' => 1, 'mobile_number' => '03001234567']);
+        app(WhatsAppService::class)->recordConsent(1, 21, 7, true, 'other-customer-consent', '03001234567');
+        DB::table('bookings')->where('id', 8)->update(['customer_id' => 21]);
+        $this->expectExceptionMessage('WHATSAPP_MANUAL_NOT_ELIGIBLE');
+        app(WhatsAppManualDispatch::class)->open(1, $id, 7);
+    }
+
+    public function test_w05_changed_notice_identity_cannot_replace_existing_intent(): void
+    {
+        $this->noticeFixture();
+        $this->prepareNotice();
+        $data = json_decode($this->recipientData(8), true);
+        $data['recipient_identity']['customer_id'] = 21;
+        DB::table('correspondence_letters')->where('id', 11)->update(['notice_data' => json_encode($data)]);
+        $this->expectExceptionMessage('WHATSAPP_INTENT_CONFLICT');
+        $this->prepareNotice();
+    }
+
+    public function test_w05_real_notice_lifecycle_is_independent_of_whatsapp_status(): void
+    {
+        $id = $this->manualFixture();
+        DB::table('correspondence_letters')->where('id', 11)->update(['status' => 'Printed']);
+        $manual = app(WhatsAppManualDispatch::class);
+        $this->assertStringStartsWith('https://wa.me/', $manual->open(1, $id, 7));
+        $manual->confirmSent(1, $id, 7, true);
+        $this->assertDatabaseHas('correspondence_letters', ['id' => 11, 'status' => 'Printed']);
+    }
+
+    public function test_w05_batch_prepares_distinct_individual_pdfs_and_replays(): void
+    {
+        $this->noticeFixture();
+        config(['communication.whatsapp.enabled' => true]);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'batch-consent', '03001234567');
+        DB::table('correspondence_letters')->insert(['id' => 12, 'project_id' => 1, 'notice_booking_id' => 9,
+            'status' => 'Generated', 'serial' => 'N-2', 'contact' => '+923001234567', 'notice_data' => $this->recipientData(9)]);
+        $first = $this->fixtureSnapshot(11);
+        $second = $this->fixtureSnapshot(12);
+        $batch = app(WhatsAppNoticeBatch::class);
+        $ids = $batch->prepare(1, [12, 11], 7);
+        $this->assertSame($ids, $batch->prepare(1, [11, 12], 7));
+        $this->assertDatabaseCount('whatsapp_outbox', 2);
+        foreach ([11 => $first, 12 => $second] as $noticeId => $snapshot) {
+            $this->assertDatabaseHas('whatsapp_outbox', ['id' => $ids[$noticeId], 'source_id' => $noticeId,
+                'status' => 'prepared', 'attachment_path' => "correspondence/1/$snapshot/document.pdf"]);
+        }
+    }
+
+    public function test_w05_batch_rolls_back_when_one_notice_has_no_individual_pdf(): void
+    {
+        $this->noticeFixture();
+        config(['communication.whatsapp.enabled' => true]);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'batch-consent', '03001234567');
+        $this->fixtureSnapshot(11);
+        DB::table('correspondence_letters')->insert(['id' => 12, 'project_id' => 1, 'notice_booking_id' => 9,
+            'status' => 'Generated', 'serial' => 'N-2', 'contact' => '+923001234567', 'notice_data' => $this->recipientData(9)]);
+        try {
+            app(WhatsAppNoticeBatch::class)->prepare(1, [11, 12], 7);
+            $this->fail('Expected snapshot denial');
+        } catch (\DomainException $e) {
+            $this->assertSame('WHATSAPP_SNAPSHOT_UNAVAILABLE', $e->getMessage());
+            $this->assertDatabaseCount('whatsapp_outbox', 0);
+        }
+    }
+
+    public function test_w05_batch_rejects_duplicate_selection(): void
+    {
+        $this->noticeFixture();
+        $this->expectExceptionMessage('WHATSAPP_NOTICE_SELECTION_INVALID');
+        app(WhatsAppNoticeBatch::class)->prepare(1, [11, 11], 7);
     }
 
 }
