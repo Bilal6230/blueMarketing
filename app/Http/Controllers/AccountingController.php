@@ -545,12 +545,14 @@ class AccountingController extends Controller
 
     public function subhead_update(Request $request)
     {
+        $existing = SubheadAccounting::query()->whereKey($request->input('id'))->first();
+        $isDefault = $existing && !empty($existing->default_code);
         $rules = [
             'id' => ['required', 'integer', 'exists:subhead_accountings,id'],
             'name' => ['required', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
             'cnic' => ['nullable', 'regex:/^\d{13}$/'],
-            'phone' => ['required', 'string', 'min:1', 'max:30'],
+            'phone' => [$isDefault ? 'nullable' : 'required', 'string', 'min:1', 'max:30'],
             'status_change_reason' => ['nullable', 'string', 'max:500'],
         ];
 
@@ -1138,7 +1140,9 @@ class AccountingController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         } catch (\DomainException $e) {
             DB::rollBack();
-            return response()->json(['status' => 'error', 'message' => 'Account has financial history and cannot be reassigned.'], 409);
+            return response()->json(['status' => 'error', 'message' => $e->getMessage() === 'DEFAULT_ACCOUNT_MAPPING_PROTECTED'
+                ? 'Default account mappings cannot be reassigned. Edit the account name or add a separate mapping instead.'
+                : 'Account has financial history and cannot be reassigned.'], 409);
         } catch (\Throwable $e) {
             DB::rollBack();
             return response()->json([
@@ -1170,7 +1174,9 @@ class AccountingController extends Controller
 
             return response()->json(['status' => 'success', 'message' => 'Record deleted successfully!']);
         } catch (\DomainException $e) {
-            return response()->json(['status' => 'error', 'message' => 'Account has financial history and cannot be deleted.'], 409);
+            return response()->json(['status' => 'error', 'message' => $e->getMessage() === 'DEFAULT_ACCOUNT_MAPPING_PROTECTED'
+                ? 'Default account mappings cannot be deleted.'
+                : 'Account has financial history and cannot be deleted.'], 409);
         } catch (\Exception $e) {
             return response()->json(['status' => 'error', 'message' => 'Something went wrong!']);
         }

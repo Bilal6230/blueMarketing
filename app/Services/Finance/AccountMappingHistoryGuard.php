@@ -23,8 +23,37 @@ final class AccountMappingHistoryGuard
         }
     }
 
+    /** Protect exact configured generic pairs, not arbitrary mappings of default masters. */
+    public function assertNotDefaultMapping(int $id): void
+    {
+        $mapping = DB::table('project_head_subheads as mapping')
+            ->join('head_accountings as head', 'head.id', '=', 'mapping.head_accounting_id')
+            ->join('subhead_accountings as child', 'child.id', '=', 'mapping.subhead_accounting_id')
+            ->where('mapping.id', $id)->whereNull('mapping.plot_id')->whereNull('mapping.customer_id')
+            ->first(['head.default_code as head_code', 'child.default_code as child_code']);
+
+        if (!$mapping) return;
+
+        $pairs = [];
+        foreach (config('default_chart_of_accounts.heads', []) as $row) {
+            foreach ($row['children'] ?? [] as $child) {
+                $pairs[] = [$row['name'], $child];
+            }
+        }
+        foreach (config('default_chart_of_accounts.system_accounts', []) as $row) {
+            $pairs[] = [$row['head'], $row['child']];
+        }
+        foreach ($pairs as [$head, $child]) {
+            if ($mapping->head_code === DefaultChartOfAccountsService::defaultCode('head', $head)
+                && $mapping->child_code === DefaultChartOfAccountsService::defaultCode('child', $child)) {
+                throw new \DomainException('DEFAULT_ACCOUNT_MAPPING_PROTECTED');
+            }
+        }
+    }
+
     public function assertUnused(int $id): void
     {
+        $this->assertNotDefaultMapping($id);
         $this->assertNoFinancialHistory($id);
 
         foreach ([
