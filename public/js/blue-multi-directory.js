@@ -13,7 +13,15 @@ function mount(card,title,options){
  function value(row,i){var $cell=$(row).children('td').eq(i);return $.trim($cell.attr('data-directory-value')??$cell.text()).replace(/\s+/g,' ');}
  function matching(){
  var out=rows.filter(row=>Object.keys(filters).every(i=>$.financeVoucherComponents.matchesFilter(value(row,i),filters[i]))&&Object.keys(dates).every(i=>{var v=value(row,i).slice(0,10),d=dates[i];return (!d.from||v>=d.from)&&(!d.to||v<=d.to);}));
- if(sort>=0)out.sort((a,b)=>(desc?-1:1)*value(a,sort).localeCompare(value(b,sort),undefined,{numeric:true,sensitivity:'base'}));
+ if(sort>=0)out.sort(function(a,b){
+ var av=value(a,sort),bv=value(b,sort),cmp;
+ if($headers.eq(sort).attr('data-sort')==='numeric'){
+  var parse=v=>{var cleaned=v.replace(/^PKR\s*/i,'').replace(/[,\s]/g,'');return cleaned&&Number.isFinite(Number(cleaned))?Number(cleaned):null;};
+  var an=parse(av),bn=parse(bv);if(an===null||bn===null)return an===bn?0:an===null?1:-1;
+  cmp=an-bn;
+ }else cmp=av.localeCompare(bv,undefined,{numeric:true,sensitivity:'base'});
+ return (desc?-1:1)*cmp;
+ });
  return out;
  }
  var exports=options.exports===false?null:$.blueModernDirectoryTools.mount({card:$card,table:$table,title:title,strictReport:true,getRows:()=>matching().map(row=>$(row).children('td').map(function(i){return value(row,i);}).get())});
@@ -26,6 +34,7 @@ function mount(card,title,options){
  else if(shown.length)$body.append($(shown).show());
  if(!shown.length)$body.append($('<tr>',{class:'bm-directory-empty'}).append($('<td>',{colspan:$headers.length,class:'text-center text-muted',text:options.emptyText||'No matching records'})));
  if(options.fixedRows)$body.append($(fixed).show());
+ if(options.markState)$headers.each(function(i){var selected=Object.prototype.hasOwnProperty.call(filters,i)||Object.values(dates[i]||{}).some(Boolean);$(this).children('.bm-account-col').toggleClass('is-filtered',selected);$(this).attr('aria-sort',sort===i?(desc?'descending':'ascending'):'none');});
  if(exports)exports.refresh();$.blueVoucherPagination.render({container:$pages,summary:$summary,total:list.length,length:size,start:start,buttonClass:'dv-page-btn',onPage:n=>{page=Math.floor(n/size)+1;render();}});
  $card.trigger('blue:directory-render',[list]);if(options.onRender)options.onRender(list,filters);
  }

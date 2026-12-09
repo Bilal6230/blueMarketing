@@ -20,6 +20,6 @@ Daily Wage: Rs {{ $report['rate'] }}
     </tr>
 @endforeach
 <tr>
-    <td colspan="6" style="text-align:right;">Total</td>
+    <td colspan="6" style="text-align:right;">Total (loaded report)</td>
     <td class="right">{{ $total_amount ?? '' }}</td>
 </tr>

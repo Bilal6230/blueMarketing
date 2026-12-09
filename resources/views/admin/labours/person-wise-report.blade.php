@@ -38,12 +38,12 @@ Daily Wage: Rs {{ $report['rate'] }}
     </tr>
 @endforeach
 <tr>
-    <td colspan="7" style="text-align:right;">Total</td>
+    <td colspan="7" style="text-align:right;">Total (loaded report)</td>
     <td>{{ $total_amount ?? '' }}</td>
     <td>{{ $total_remaningAmount ?? '' }}</td>
     <td>
         <div class="">
-            Total Amount: <span id="totalVoucherAmount" style="color: #ff0d0d;"></span>
+            Entered payments (all pages): <span id="totalVoucherAmount" style="color: #ff0d0d;"></span>
         </div>
         @if ($personWiseReports->count() > 0)
             <button type="button" class="btn ghost" id="createLabourVoucher">Create Labour Voucher</button>

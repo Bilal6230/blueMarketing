@@ -7,6 +7,7 @@ use App\Models\ProjectHeadSubhead;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use App\Models\Ledger;
 
 class ContractorController extends Controller
@@ -50,13 +51,19 @@ class ContractorController extends Controller
             'address' => ['nullable', 'string', 'max:5000'],
             'project_head_subhead_id' => ['required', 'integer', 'exists:project_head_subheads,id'],
         ]);
-        abort_if(Contractor::where('project_id', $projectId)->where('code', $data['code'])->exists(), 422, 'Contractor code already exists in this project.');
+        if (Contractor::where('project_id', $projectId)->where('code', $data['code'])->exists()) {
+                throw ValidationException::withMessages(['code' => 'Contractor code already exists in this project.']);
+            }
 
         DB::transaction(function () use ($data, $projectId): void {
             DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
-            abort_if(Contractor::where('project_id', $projectId)->where('code', $data['code'])->exists(), 422, 'Contractor code already exists in this project.');
-            abort_unless(ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
-                ->whereKey($data['project_head_subhead_id'])->lockForUpdate()->exists(), 422, 'Select an active account from this project.');
+            if (Contractor::where('project_id', $projectId)->where('code', $data['code'])->exists()) {
+                throw ValidationException::withMessages(['code' => 'Contractor code already exists in this project.']);
+            }
+            if (!ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
+                ->whereKey($data['project_head_subhead_id'])->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['project_head_subhead_id' => 'Select an active account from this project.']);
+            }
             $contractor = Contractor::create($data + ['project_id' => $projectId, 'changed_by' => auth()->id(), 'is_active' => true]);
             $this->audit($contractor, 'created', null, $contractor->only(['code', 'name', 'phone', 'address', 'project_head_subhead_id', 'is_active']));
         });
@@ -74,15 +81,21 @@ class ContractorController extends Controller
             'address' => ['nullable', 'string', 'max:5000'],
             'project_head_subhead_id' => ['required', 'integer', 'exists:project_head_subheads,id'],
         ]);
-        abort_if(Contractor::where('project_id', $projectId)->where('code', $data['code'])->where('id', '<>', $record->id)->exists(), 422, 'Contractor code already exists in this project.');
+        if (Contractor::where('project_id', $projectId)->where('code', $data['code'])->where('id', '<>', $record->id)->exists()) {
+                throw ValidationException::withMessages(['code' => 'Contractor code already exists in this project.']);
+            }
 
         DB::transaction(function () use ($record, $data, $projectId): void {
             DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
             $locked = Contractor::where('project_id', $projectId)->lockForUpdate()->findOrFail($record->id);
-            abort_if(Contractor::where('project_id', $projectId)->where('code', $data['code'])
-                ->where('id', '<>', $locked->id)->exists(), 422, 'Contractor code already exists in this project.');
-            abort_unless(ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
-                ->whereKey($data['project_head_subhead_id'])->lockForUpdate()->exists(), 422, 'Select an active account from this project.');
+            if (Contractor::where('project_id', $projectId)->where('code', $data['code'])
+                ->where('id', '<>', $locked->id)->exists()) {
+                throw ValidationException::withMessages(['code' => 'Contractor code already exists in this project.']);
+            }
+            if (!ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
+                ->whereKey($data['project_head_subhead_id'])->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['project_head_subhead_id' => 'Select an active account from this project.']);
+            }
             $accountChanged = (int) $locked->project_head_subhead_id !== (int) $data['project_head_subhead_id'];
             if ($accountChanged) {
                 $hasTaggedHistory = (Schema::hasTable('journal_vouchers') && Schema::hasColumn('journal_vouchers', 'contractor_id') &&

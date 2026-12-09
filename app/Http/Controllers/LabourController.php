@@ -833,11 +833,23 @@ class LabourController extends Controller
     {
         $request->validate([
             'week' => 'required|date',
+            'report_filter_applied' => 'nullable|boolean',
+            'report_labour_ids' => 'sometimes|array',
+            'report_labour_ids.*' => 'required|integer|min:1|distinct',
         ]);
         $x = $this->buildPersonWiseReport($request);
+        // The browser supplies order/selection only. All displayed values and
+        // totals still come from the existing authorized, project/week report.
+        if ($request->boolean('report_filter_applied')) {
+            $authorizedRows = $x['personWiseReports']->keyBy('id');
+            $x['personWiseReports'] = collect($request->input('report_labour_ids', []))
+                ->map(fn ($id) => $authorizedRows->get((int) $id))->filter()->values();
+            $x['total_amount'] = $x['personWiseReports']->sum('amount_raw');
+            $x['total_remaningAmount'] = $x['personWiseReports']->sum('remaningAmounts');
+        }
         $x['start'] = $request->start_date;
         $x['end'] = $request->end_date;
-        $x['request'] = $request->except(['_token', 'week', 'start_date', 'end_date']);
+        $x['request'] = $request->except(['_token', 'week', 'start_date', 'end_date', 'report_filter_applied', 'report_labour_ids']);
         return view('admin.labours.print-person-wise-report', $x);
     }
 
