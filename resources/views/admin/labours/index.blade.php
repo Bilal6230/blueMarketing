@@ -647,24 +647,6 @@
             color: #999;
         }
 
-        [data-tooltips] {
-            position: relative;
-        }
-
-        [data-tooltips]:hover::after {
-            content: attr(data-tooltips);
-            position: absolute;
-            right: -70%;
-            transform: translateX(-50%);
-            background: #222;
-            color: #fff;
-            padding: 4px 8px;
-            font-size: 12px;
-            white-space: nowrap;
-            border-radius: 4px;
-            z-index: 1000;
-        }
-
         /* #attnLabours,
                             #attnRows {
                                 max-height: 45vh;
@@ -829,6 +811,31 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
 #contractorEditor .ts-wrapper .ts-control>input{border:0!important;background:transparent!important;padding:0!important;box-shadow:none!important;min-height:0!important;height:auto!important}
 #contractorEditor .modal-content{overflow:visible!important}
 #contractorDirectory th{background:#e8f0f8!important;color:#263e5b!important;text-transform:none!important;letter-spacing:normal!important;border-bottom:2px solid #2563eb!important}
+/* Attendance is a seven-day matrix, not a paginated directory. */
+body:has(.labour-content-wrapper #attendance:not(.hid)){overflow:hidden!important}
+body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-content,.labour-content-wrapper){height:auto!important;min-height:0!important;overflow:hidden!important}
+.labour-page #attendance>.card{display:flex;flex-direction:column;height:var(--labour-card-height,calc(100dvh - 240px));min-height:0;max-height:none;margin-bottom:0;border-top:3px solid #2563eb}
+#attendance>.card>.bd{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden;gap:8px}
+#attendance>.card>.bd>form{flex:0 0 auto}
+#attendance #attnBoardWrapper{flex:1 1 0;min-height:0;max-height:none;overflow-x:auto;overflow-y:hidden}
+#attendance #attnBoard{width:100%;min-width:980px;height:100%;margin:0;grid-template-columns:260px minmax(0,1fr);border-radius:5px;box-shadow:none}
+#attnBoard>.left,#attnBoard>.right{display:flex;flex-direction:column;min-width:0;min-height:0;max-height:none;overflow:hidden}
+#attnBoard .days-head{flex:0 0 auto;grid-auto-columns:unset;grid-template-columns:repeat(7,minmax(0,1fr));height:82px;box-sizing:border-box;background:#e8f0f8;border-bottom:2px solid #2563eb}
+#attnBoard>.left>.days-head{grid-template-columns:minmax(0,1fr)}
+#attnBoard .days-head .d{min-width:0;padding:8px 4px;font-size:13px;font-weight:600;color:#263e5b;border-right:1.5px solid #c0cbd8}
+#attnBoard .days-head .today{color:#fff}
+#attnBoard .day-total{font-size:11px;white-space:normal}
+#attnBoard .scroll-container{flex:1 1 0;height:auto;min-height:0;overflow-y:scroll;overflow-x:hidden;scrollbar-gutter:stable}
+#attnBoard .row-days{grid-auto-columns:unset;grid-template-columns:repeat(7,minmax(0,1fr))}
+#attnBoard .days-head{padding-right:var(--attn-scrollbar-width,0px)}
+#attnBoard .cell,#attnBoard .left .lab{height:46px;min-height:46px;box-sizing:border-box;border-bottom:1.5px solid #c0cbd8}
+#attnBoard .cell{border-right:1.5px solid #c0cbd8;gap:3px}
+#attnBoard .left .lab{justify-content:center;overflow:hidden;gap:0}
+#attnBoard .left .lab>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#attnBoard .row-days:nth-child(even),#attnBoard .lab:nth-child(even){background:#edf2f8}
+#attnBoard .cell:hover{background:#deedff}
+#attnBoard .ico{flex-shrink:0}
+#floating-tooltip{max-width:min(320px,calc(100vw - 24px));overflow-wrap:anywhere}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -1799,7 +1806,7 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
             });
 
             function fitLabourDefinition(){
-                const $card=$('.labour-page #addLabour:not(.hid) .card,.labour-page #sites:not(.hid) .card,.labour-page #siteReport:not(.hid) .card,.labour-page #personReport:not(.hid) .card,.labour-page #contractorTab:not(.hid) .card').first();
+                const $card=$('.labour-page #addLabour:not(.hid) .card,.labour-page #sites:not(.hid) .card,.labour-page #siteReport:not(.hid) .card,.labour-page #personReport:not(.hid) .card,.labour-page #contractorTab:not(.hid) .card,.labour-page #attendance:not(.hid) .card').first();
                 if(!$card.length)return;
                 const footer=$('.main-footer').outerHeight()||38, bottom=parseFloat($('.labour-wrap').css('padding-bottom'))||0;
                 const top=$card.offset().top-$(window).scrollTop();
@@ -1820,7 +1827,7 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
                 // Show the target section
                 $('#' + target).removeClass('hid');
                 if(target==='contractorTab'&&contractorDirectory&&!contractorLoaded)loadContractors();
-                fitLabourDefinition();requestAnimationFrame(fitLabourDefinition);
+                fitLabourDefinition();requestAnimationFrame(function(){fitLabourDefinition();if(target==='attendance')initAttendanceScrollSync();});
             });
             // Definition shortcuts open the correct existing Labour page.
             const definitionTab = new URLSearchParams(window.location.search).get('definition');
@@ -2326,6 +2333,8 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
 
                                 // Update main icon
                                 let mainIcon = cell.find('.ico').first();
+                                const siteName=$('#mSite option:selected').text().trim();
+                                if(siteName)mainIcon.attr('data-attendance-tooltip','Site: '+siteName);else mainIcon.removeAttr('data-attendance-tooltip');
                                 mainIcon.text(icon)
                                     .removeClass('tick cross leave none')
                                     .addClass(iconClass);
@@ -2634,10 +2643,8 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
                 success: function(res) {
                     // $('#attnWeek').val(attnWeek).attr('value', attnWeek);
                     $('#attnBoardWrapper').html(res.view);
-                    // ⏱ WAIT FOR DOM PAINT
-                    setTimeout(() => {
-                        initAttendanceScrollSync();
-                    }, 500);
+                    $('#floating-tooltip').hide();
+                    initAttendanceScrollSync();
                 }
             });
         }
@@ -2645,6 +2652,8 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
         function initAttendanceScrollSync() {
 
             let syncing = false;
+            const $rows=$('#attnRows');
+            if($rows.length&&$rows.is(':visible'))$('#attnBoard').css('--attn-scrollbar-width',Math.max(0,$rows[0].offsetWidth-$rows[0].clientWidth)+'px');
 
             $('#attnLabours').off('scroll.attn');
             $('#attnRows').off('scroll.attn');
@@ -2672,7 +2681,9 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
 
             $(document).on({
                 mouseenter: function() {
-                    $tooltip.text($(this).data('tooltip')).fadeIn(100);
+                    const message=$.trim($(this).attr('data-attendance-tooltip')||$(this).attr('data-tooltip')||'');
+                    if(!message){$tooltip.hide();return;}
+                    $tooltip.text(message).show();
                 },
 
                 mousemove: function(e) {
@@ -2699,7 +2710,8 @@ body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-dir
                 mouseleave: function() {
                     $tooltip.hide();
                 }
-            }, '.labour-tooltip');
+            }, '.labour-tooltip,[data-attendance-tooltip]');
+            $(document).on('scroll.attnTooltip','#attnRows,#attnLabours',function(){$tooltip.hide();});
 
 
 

@@ -129,7 +129,7 @@
 
                             <span class="ico {{ $isSiteDisabled ? 'none' : $iconClass }}"
                                   style="{{ $isSiteDisabled ? 'background:#9db4dd;' : '' }}"
-                                  data-tooltips="{{ $attendance?->site->site_name ?? '' }}">
+                                  @if(filled($attendance?->site?->site_name)) data-attendance-tooltip="Site: {{ $attendance->site->site_name }}" @endif>
                                 {{ $isSiteDisabled ? '-' : $icon }}
                             </span>
 

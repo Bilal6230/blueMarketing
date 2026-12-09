@@ -209,3 +209,7 @@ Owner requested Site Voucher and Person Wise heading filters/sorting, pagination
 
 ### Labour UI feedback correction — 2026-12-09
 Owner screenshots: duplicate visual border on contractor account TomSelect, text instead of checkbox Name filters, and underfilled report toolbars. Reused canonical finance modal select chrome, scoped invalid styling to the inner control, switched Person/Contractor Name and Site detail Labour to shared choices, and let week/contractor controls grow across the available row. Also restricted all-site voucher listing to the two existing labour posting description prefixes after screenshot showed unrelated booking JVs; display strips contractor suffix and uses the linked site where available. No posting, permissions or schema changes. Inline JS parse and source assertions only; local PHP/Blade/browser verification pending.
+
+
+### Attendance matrix layout and tooltip correction — 2026-12-09
+Owner screenshot showed fixed 153px day columns leaving unused right-side space, short card, and an empty dark tooltip. Attendance now uses seven equal responsive day tracks, matched row heights, a viewport-sized card and synchronized internal scrolling. The old CSS pseudo-tooltip displayed padding even with an empty site name; only nonempty site names now use the existing floating text tooltip, including after marking attendance. Attendance logic, totals, permissions and other tabs unchanged. Source/JS syntax checks only; browser verification pending.
