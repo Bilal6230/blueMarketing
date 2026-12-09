@@ -1,3 +1,7 @@
+## W05B — WhatsApp modal status failure handling (diagnosis pending)
+
+- Owner screenshot confirms register renders after 0746801, but status AJAX fails and leaves Loading with consent form visible. Exact HTTP response is not supplied. State endpoint now gives explicit selected-project/permission denial and checks both communication tables before querying; no authorization bypass or migration. Frontend hides and guards consent until successful identity response, stops loading on failure, offers retry and shows HTTP status with sanitized server-error fallback. Cache-busted script. No layout change. Root cause of local HTTP failure remains unconfirmed; inspect actual HTTP status and local schema/log if persists. W05 acceptance pending.
+
 ## W05B — Notice Register Blade parse-error fix (browser retest pending)
 
 - Owner reported browser ParseError `unexpected token endif` at notice-register.blade.php line 31 after d5267228, despite 105 tests / 630 assertions passing, PHP/JS checks, six registered routes and successful view:cache. Blade caching generates PHP but does not validate its grammar.

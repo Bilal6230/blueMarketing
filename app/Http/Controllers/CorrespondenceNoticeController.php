@@ -182,7 +182,8 @@ final class CorrespondenceNoticeController extends Controller
         $project = $this->project();
         abort_unless((int) auth()->user()->project_id === $project
             && auth()->user()->can('correspondence notice dispatch')
-            && auth()->user()->can('correspondence notice print'), 403);
+            && auth()->user()->can('correspondence notice print'), 403,
+            'WhatsApp requires an active user assigned to the selected project with dispatch and print permissions.');
         return $project;
     }
 
@@ -210,6 +211,11 @@ final class CorrespondenceNoticeController extends Controller
         $project = $this->whatsappProject();
         $notice = \App\Services\Correspondence\NoticeDispatch::query($project)->where('id', $id)->first();
         abort_unless($notice, 404);
+        if (! \Illuminate\Support\Facades\Schema::hasTable('whatsapp_outbox')
+            || ! \Illuminate\Support\Facades\Schema::hasTable('whatsapp_consent_events')) {
+            return response()->json(['message' => 'WhatsApp database setup is incomplete. Ask an administrator to check the outbox and consent migrations.'], 503)
+                ->header('Cache-Control', 'private, no-store');
+        }
         $row = \Illuminate\Support\Facades\DB::table('whatsapp_outbox')->where('project_id', $project)
             ->where('source_type', 'correspondence_notice')->where('source_id', $id)->first();
         $meta = $row ? \App\Services\Communication\WhatsAppOutbox::metadata($row) : [];
