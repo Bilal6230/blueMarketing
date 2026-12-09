@@ -177,6 +177,131 @@ final class CorrespondenceNoticeController extends Controller
         \App\Services\Correspondence\NoticeDispatch::change($project,$id,$v,(int)auth()->id());
         return response()->json(['ok'=>true]);
     }
+    private function whatsappProject(): int
+    {
+        $project = $this->project();
+        abort_unless((int) auth()->user()->project_id === $project
+            && auth()->user()->can('correspondence notice dispatch')
+            && auth()->user()->can('correspondence notice print'), 403);
+        return $project;
+    }
+
+    private function whatsappResponse(callable $action)
+    {
+        try {
+            return $action();
+        } catch (\DomainException $e) {
+            $messages = [
+                'WHATSAPP_NOTICE_NOT_ISSUED' => 'Notice has no verified historical recipient identity.',
+                'WHATSAPP_MANUAL_NOT_ELIGIBLE' => 'WhatsApp is disabled, consent is missing or the recipient is no longer eligible.',
+                'WHATSAPP_SNAPSHOT_UNAVAILABLE' => 'Create a valid individual private PDF first.',
+                'WHATSAPP_MANUAL_NOT_PREPARED' => 'Notice is already opened or confirmed. Do not resend.',
+                'WHATSAPP_MANUAL_NOT_OPENED' => 'Open the prepared notice first.',
+                'WHATSAPP_CONSENT_EVIDENCE_CONFLICT' => 'This evidence reference was already used for a different decision.',
+                'WHATSAPP_CONSENT_PHONE_MISMATCH' => 'The current customer phone differs from the issued notice.',
+            ];
+            return response()->json(['message' => $messages[$e->getMessage()] ?? 'WhatsApp action is not eligible. Review the notice and consent.'], 409)
+                ->header('Cache-Control', 'private, no-store');
+        }
+    }
+
+    public function whatsappState(int $id)
+    {
+        $project = $this->whatsappProject();
+        $notice = \App\Services\Correspondence\NoticeDispatch::query($project)->where('id', $id)->first();
+        abort_unless($notice, 404);
+        $row = \Illuminate\Support\Facades\DB::table('whatsapp_outbox')->where('project_id', $project)
+            ->where('source_type', 'correspondence_notice')->where('source_id', $id)->first();
+        $meta = $row ? \App\Services\Communication\WhatsAppOutbox::metadata($row) : [];
+        return response()->json([
+            'status' => $row->status ?? null,
+            'own_open' => ($meta['manual_opened_by'] ?? null) === (int) auth()->id(),
+            'has_identity' => app(\App\Services\Communication\WhatsAppService::class)->noticeIdentity($notice) !== null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function whatsappPrepare(Request $request)
+    {
+        $project = $this->whatsappProject();
+        $v = $request->validate(['ids' => 'required|array|min:1|max:150', 'ids.*' => 'required|integer|min:1|distinct']);
+        return $this->whatsappResponse(function () use ($project, $v) {
+            $result = app(\App\Services\Communication\WhatsAppNoticeBatch::class)->prepare($project,
+                array_map('intval', $v['ids']), (int) auth()->id());
+            return response()->json(['count' => count($result)])->header('Cache-Control', 'private, no-store');
+        });
+    }
+
+    private function whatsappIntent(int $project, int $notice): int
+    {
+        $id = \Illuminate\Support\Facades\DB::table('whatsapp_outbox')->where('project_id', $project)
+            ->where('source_type', 'correspondence_notice')->where('source_id', $notice)->value('id');
+        abort_unless($id, 404);
+        return (int) $id;
+    }
+
+    public function whatsappOpen(int $id)
+    {
+        $project = $this->whatsappProject();
+        return $this->whatsappResponse(fn () => response()->json(['url' =>
+            app(\App\Services\Communication\WhatsAppManualDispatch::class)->open($project,
+                $this->whatsappIntent($project, $id), (int) auth()->id())])->header('Cache-Control', 'private, no-store'));
+    }
+
+    public function whatsappPdf(int $id)
+    {
+        $project = $this->whatsappProject();
+        return $this->whatsappResponse(fn () => response(
+            app(\App\Services\Communication\WhatsAppManualDispatch::class)->pdf($project,
+                $this->whatsappIntent($project, $id), (int) auth()->id()), 200,
+            ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="notice.pdf"',
+                'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']));
+    }
+
+    public function whatsappConfirm(Request $request, int $id)
+    {
+        $project = $this->whatsappProject();
+        $request->validate(['attested' => 'required|accepted']);
+        return $this->whatsappResponse(function () use ($project, $id) {
+            app(\App\Services\Communication\WhatsAppManualDispatch::class)->confirmSent($project,
+                $this->whatsappIntent($project, $id), (int) auth()->id(), true);
+            return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+        });
+    }
+
+    public function whatsappConsent(Request $request, int $id)
+    {
+        $project = $this->whatsappProject();
+        abort_unless(auth()->user()->can('update lead'), 403);
+        $v = $request->validate(['decision' => 'required|in:opt_in,opt_out',
+            'evidence' => 'required|string|max:120|regex:/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/D',
+            'attested' => 'required|accepted']);
+        return $this->whatsappResponse(function () use ($project, $id, $v) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($project, $id, $v) {
+                $db = \Illuminate\Support\Facades\DB::class;
+                $active = $db::table('projects')->where('id', $project)->where('is_active', 1)->whereNull('deleted_at')->lockForUpdate()->first();
+                abort_unless($active, 403);
+                $notice = \App\Services\Correspondence\NoticeDispatch::query($project)->where('id', $id)->lockForUpdate()->first();
+                abort_unless($notice, 404);
+                $service = app(\App\Services\Communication\WhatsAppService::class);
+                $identity = $service->noticeIdentity($notice);
+                if ($identity === null) throw new \DomainException('WHATSAPP_NOTICE_NOT_ISSUED');
+                $optIn = $v['decision'] === 'opt_in';
+                if ($optIn) {
+                    $booking = $db::table('bookings')->where('project_id', $project)->where('id', $identity['booking_id'])
+                        ->where('customer_id', $identity['customer_id'])->where('plot_id', $identity['plot_id'])
+                        ->where('status', 'active')->where('cancel_status', '0')->whereNull('deleted_at')
+                        ->where(fn ($q) => $q->whereNull('lifecycle_status')->orWhere('lifecycle_status', 'approved'))
+                        ->lockForUpdate()->first();
+                    if (! $booking) throw new \DomainException('WHATSAPP_MANUAL_NOT_ELIGIBLE');
+                }
+                // Operator attests to independently verified evidence; never infer consent from a phone or notice.
+                $service->recordConsent($project, $identity['customer_id'], (int) auth()->id(), $optIn,
+                    $v['evidence'], $optIn ? (string) $notice->contact : null);
+            }, 3);
+            return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+        });
+    }
+
     public function recordPdf(int $id,string $snapshot)
     {
         $project=$this->project();

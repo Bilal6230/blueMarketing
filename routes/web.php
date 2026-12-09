@@ -95,6 +95,14 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('records/{id}/dispatch', 'updateDispatchStatus')->middleware('permission:correspondence notice dispatch')->whereNumber('id')->name('correspondence.notices.dispatch');
         Route::get('records/{id}/pdf/{snapshot}', 'recordPdf')->middleware('permission:correspondence notice print')->whereNumber('id')->name('correspondence.notices.recordPdf');
         Route::post('print-batch', 'printBatch')->middleware('permission:correspondence notice print')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
+        Route::middleware(['permission:correspondence notice dispatch','permission:correspondence notice print','throttle:30,1'])->group(function(){
+            Route::post('records/whatsapp/prepare', 'whatsappPrepare')->name('correspondence.notices.whatsapp.prepare');
+            Route::get('records/{id}/whatsapp', 'whatsappState')->whereNumber('id')->name('correspondence.notices.whatsapp.state');
+            Route::post('records/{id}/whatsapp/open', 'whatsappOpen')->whereNumber('id')->name('correspondence.notices.whatsapp.open');
+            Route::get('records/{id}/whatsapp/pdf', 'whatsappPdf')->whereNumber('id')->name('correspondence.notices.whatsapp.pdf');
+            Route::post('records/{id}/whatsapp/confirm', 'whatsappConfirm')->whereNumber('id')->name('correspondence.notices.whatsapp.confirm');
+            Route::post('records/{id}/whatsapp/consent', 'whatsappConsent')->whereNumber('id')->middleware('permission:update lead')->name('correspondence.notices.whatsapp.consent');
+        });
     });
     Route::prefix('correspondence/letters')->middleware('permission:correspondence letter view')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
         Route::get('/', 'page')->middleware('permission:correspondence letter view')->name('correspondence.letters.page');

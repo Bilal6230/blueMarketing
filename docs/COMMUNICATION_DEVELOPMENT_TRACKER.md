@@ -2,9 +2,17 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 8/26 verified at milestone scope; Part A CLOSED; W05A backend delivered, W05 partial.
+Progress: 8/26 verified at milestone scope; Part A CLOSED; W05B integration delivered, acceptance pending.
 
-## W05A — Notice integration backend (partial W05; local verification pending)
+## W05B — Notice Register assisted WhatsApp integration (local acceptance pending)
+
+- W05A owner evidence at 854d4b07: 104 tests / 603 assertions across seven focused suites, all nine PHP lints passed, clean synchronized branch. Browser regression not yet supplied.
+- Owner clarified BlueMarketing global rules are AGENTS.md and existing shared directory/feedback components, not the separate BluePOS document. Existing user reference, modern directory CSS/JS, shared SweetAlert2 and validation helpers inspected and reused; no global CSS or new package.
+- Register now has per-notice WhatsApp modal and bounded selection/bulk preparation, same-project authenticated state/prepare/open/private download/confirm/consent routes with dispatch/print permissions and update lead for consent. Server derives source and outbox identities, current historical customer identity, and validates explicit operator evidence attestation. No arbitrary phone/path, no public PDF, no auto send. Existing local/testing restriction retained; no production enablement. Consent evidence reference is operator-attested, not independent automated verification. Existing historical identity absence remains blocked.
+- Shared confirmation/processing/outcome and validation feedback also applied to existing create PDF and dispatch status actions. No existing finance status changes. Manual link is explicitly clicked; no bulk opening. Lost-link recovery remains conservative supervisor reconciliation (no reissue/cancel transition). Browser parity, live consent evidence process, HTTP end-to-end authorization tests and lost-link recovery workflow remain acceptance gaps. Route contract test added; existing service regression covers cross-project/permissions/optout/duplicates/PDF. No runtime or browser executed here.
+- W05B source implementation delivered; W05 not VERIFIED until local tests and browser acceptance. No migration, dependency or build. Keep W06 pending.
+
+## W05A — Notice integration backend (historical checkpoint; automated verification above)
 
 - W04 VERIFIED at 1fa72dfc: owner supplied 68 dispatcher tests / 430 assertions and 8 database tests / 29 assertions (76 / 459 combined), three PHP lints passed, local/remote synchronized and clean. No migration needed.
 - W05A fixes the Issued mismatch using NoticeDispatch::STATES and captures immutable generation-time customer/booking/plot identity in existing notice_data; no retroactive guessing of historical identity. All WhatsApp intent preparation, binding, manual actions and API eligibility check the same source identity; current consent checks compare current booking owner and plot. Existing historical records/intents missing identity fail closed. No financial calculations, posting or correspondence status changes.
@@ -60,7 +68,7 @@ Progress: 8/26 verified at milestone scope; Part A CLOSED; W05A backend delivere
 | W02 | Central WhatsApp service | VERIFIED — 59 tests / 347 assertions including regression; local migration applied |
 | W03 | WhatsApp outbox | VERIFIED — 67 tests / 404 assertions including regression |
 | W04 | Free assisted mode | VERIFIED — 76 tests / 459 assertions including regression |
-| W05 | Notice integration | PARTIAL — W05A backend pending local verification; UI/browser W05B pending |
+| W05 | Notice integration | PARTIAL — W05A runtime verified; W05B source delivered, acceptance pending |
 | W06 | Scheduler and queue | Pending |
 | W07 | Official Cloud API | Pending |
 | W08 | Webhook and delivery tracking | Pending |

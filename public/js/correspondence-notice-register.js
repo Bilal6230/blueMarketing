@@ -4,8 +4,38 @@ const $=window.jQuery;if(!$)return;const root=$('#noticeRegister');if(!root.leng
 $('body').addClass('bm-account-directory-page');
 const base=root.data('url'),rows=$('#nrRows'),keys=root.find('.bm-account-col').map(function(){return $(this).data('key');}).get();
 let records=[],filters={},range={},page=1,sort='id',desc=true,token=0,statusId=null,loading=false;
-async function api(url,method='GET',data){try{return await $.ajax({url,method,dataType:'json',contentType:'application/json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},...(data?{data:JSON.stringify(data)}:{})});}catch(e){const j=e.responseJSON||{};throw Error(Object.values(j.errors||{}).flat()[0]||j.message||'Request failed');}}
-function toast(msg,error=false){if(window.toastr)toastr[error?'error':'success'](msg);else if(window.Swal)Swal.fire({icon:error?'error':'success',text:msg});}
+async function api(url,method='GET',data){try{return await $.ajax({url,method,dataType:'json',contentType:'application/json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},...(data?{data:JSON.stringify(data)}:{})});}catch(e){const j=e.responseJSON||{};throw Object.assign(Error(Object.values(j.errors||{}).flat()[0]||j.message||'Request failed'),{xhr:e});}}
+function toast(msg,error=false){if($.blueUiFeedback)return $.blueUiFeedback.notify(error?'error':'success',msg);$('body').append($('<div>',{class:'alert alert-danger',role:'alert',text:msg}));return Promise.resolve();}
+async function confirmAction(title,text){if(!$.blueUiFeedback){await toast('Confirmation unavailable. Refresh before continuing.',true);return false;}return $.blueUiFeedback.confirm({title,text});}
+const canWa=!!(root.data('can-notice-dispatch')&&root.data('can-notice-print'));
+const selected=new Set();
+function selectionCount(){$('#nrBulkWhatsApp').text('Prepare selected ('+selected.size+')').prop('disabled',!selected.size);}
+let waId=null,waBusy=false;
+const waModal=$('#nrWhatsAppModal'),waActions=$('#nrWaActions'),waForm=$('#nrWaConsent');
+const waUrl=id=>base+'/'+id+'/whatsapp';
+async function prepareWa(ids){if(!await confirmAction('Prepare WhatsApp notices?', 'Each notice must have an individual PDF and verified consent. No messages will be sent.'))return;$.blueUiFeedback.processing('Preparing notices…');await api(base+'/whatsapp/prepare','POST',{ids});await toast('Notices prepared. Open each WhatsApp action individually.');selected.clear();selectionCount();await load();}
+async function showWa(id){waId=id;waActions.empty();$('#nrWaStatus').text('Loading…');if(waForm.length)waForm[0].reset();waModal.modal('show');await refreshWa(id);}
+async function refreshWa(id){const state=await api(waUrl(id));if(waId!==id)return;waActions.empty();$('#nrWaStatus').text('WhatsApp status: '+(state.status||'Not prepared')+(state.has_identity?'':' — historical recipient identity unavailable.'));waForm.toggle(!!state.has_identity);
+ if(!state.has_identity)return;
+ if(!state.status||state.status==='prepared')waActions.append(waButton('Prepare',async()=>{await prepareWa([id]);await refreshWa(id);}));
+ if(state.status==='prepared')waActions.append(waButton('Open WhatsApp',async()=>{
+  if(!await confirmAction('Open WhatsApp?', 'Verify consent and recipient. This issues one chat link only; no automatic send.'))return;
+  $.blueUiFeedback.processing('Preparing chat link…');const result=await api(waUrl(id)+'/open','POST');await refreshWa(id);
+  if(typeof result.url!=='string'||!/^https:\/\/wa\.me\/[1-9][0-9]{7,14}\?text=/.test(result.url))throw Error('Invalid chat link.');
+  waActions.prepend($('<a>',{class:'btn btn-success btn-sm',href:result.url,target:'_blank',rel:'noopener noreferrer',text:'Open prepared chat'}));
+  await toast('Chat link issued. Click Open prepared chat, then attach the individual PDF and send manually.');
+ }));
+ if(state.status==='manual_opened'&&state.own_open){
+  waActions.append($('<a>',{class:'btn btn-outline-primary btn-sm',href:waUrl(id)+'/pdf',target:'_blank',rel:'noopener noreferrer',text:'Download individual PDF'}));
+  waActions.append(waButton('Confirm sent',async()=>{if(!await confirmAction('Confirm actual send?', 'Confirm only if you actually attached this individual PDF and sent it to the verified recipient.'))return;$.blueUiFeedback.processing('Recording confirmation…');await api(waUrl(id)+'/confirm','POST',{attested:true});await refreshWa(id);await toast('Operator confirmation recorded. Delivery is not verified.');await load();}));
+  waActions.append($('<p>',{class:'small text-muted w-100',text:'If the link was lost or abandoned, do not resend blindly. Reconcile with the supervisor before any further dispatch.'}));
+ }
+}
+function waButton(label,fn){return $('<button>',{type:'button',class:'btn btn-sm btn-primary',text:label}).on('click',async function(){if(waBusy)return;waBusy=true;const b=$(this);b.prop('disabled',true);try{await fn();}catch(e){await toast(e.message,true);}finally{waBusy=false;b.prop('disabled',false);}});}
+waForm.on('submit',async function(e){e.preventDefault();if(waBusy||!$.blueUiFeedback?.validate(waForm))return;waBusy=true;const b=waForm.find('[type=submit]').prop('disabled',true),id=waId;try{if(!await confirmAction('Record consent decision?', 'Record only independently verified customer evidence.'))return;$.blueUiFeedback.processing('Recording consent…');await api(waUrl(id)+'/consent','POST',{decision:waForm.find('[name=decision]').val(),evidence:waForm.find('[name=evidence]').val(),attested:waForm.find('[name=attested]').prop('checked')});waForm[0].reset();await toast('Consent decision recorded.');await refreshWa(id);}catch(err){await $.blueUiFeedback.failure(waForm,err.xhr,err.message);}finally{waBusy=false;b.prop('disabled',false);}});
+waModal.on('hide.bs.modal',e=>{if(waBusy)e.preventDefault();}).on('hidden.bs.modal',()=>{waId=null;waActions.empty();});
+$('#nrBulkWhatsApp').on('click',async function(){if(waBusy||loading||!selected.size)return;waBusy=true;$(this).prop('disabled',true);try{await prepareWa([...selected]);}catch(e){await toast(e.message,true);}finally{waBusy=false;selectionCount();}});
+selectionCount();
 const states=['Generated','Printed','Dispatched','Delivered'];
 let total=0,categories=[],summaryCounts={},stopLoading=null,filterTimer=null;
 function scheduleLoad(){clearTimeout(filterTimer);filterTimer=setTimeout(load,250);}
@@ -22,7 +52,8 @@ function render(){
   const td=$('<td>',{class:'blue-actions-cell'}).append(action('View / PDFs','view',()=>detail(r.id)));
   if(root.data('can-notice-dispatch')&&states.indexOf(r.status)>=0&&r.status!=='Delivered')td.append(action('Update status','edit',()=>openStatus(r)));
   if(root.data('can-notice-print')&&r.snapshot)td.append(action('Reprint saved PDF','print',()=>{window.open(base+'/'+r.id+'/pdf/'+encodeURIComponent(r.snapshot),'_blank','noopener');}));
-  if(root.data('can-notice-print'))td.append(action(r.snapshot?'Create new PDF':'Create PDF','print',()=>createPdf(r.id)));rows.append(tr.append(td));
+  if(root.data('can-notice-print'))td.append(action(r.snapshot?'Create new PDF':'Create PDF','print',()=>createPdf(r.id)));
+  if(canWa){td.append(action('WhatsApp','view',()=>showWa(r.id)));td.append(action(selected.has(r.id)?'Remove from WhatsApp selection':'Select for WhatsApp','view',async()=>{if(selected.has(r.id))selected.delete(r.id);else if(selected.size<150)selected.add(r.id);else{await toast('Select at most 150 notices.',true);return;}selectionCount();render();}));}rows.append(tr.append(td));
  }
  if(!all.length)rows.append($('<tr>').append($('<td>',{colspan:keys.length+1,class:'text-center text-muted py-4',text:'No notices found.'})));
  root.find('[data-summary]').each(function(){const s=$(this).data('summary');$(this).find('strong').text(summaryCounts[s]??0);$(this).toggleClass('active',s===(filters.status||'All'));});
@@ -50,11 +81,11 @@ async function detail(id){const r=await api(base+'/'+id),box=$('#nrDetails').emp
  $('#nrFrame').attr('srcdoc','<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><style>body{font:16px/1.6 Arial;padding:12px}</style>'+r.body_html);$('#noticeDetailsModal').modal('show');
 }
 $('#noticeDetailsModal').on('hidden.bs.modal',()=>$('#nrFrame').removeAttr('srcdoc'));
-async function createPdf(id){const r=await api(base+'/'+id);const result=await api(root.data('print'),'POST',{ids:[id],layout:r.layout,preview:false});toast('PDF saved. Open it from notice details.');await load();await detail(id);}
+async function createPdf(id){if(!await confirmAction('Create saved PDF?', 'Create a private PDF snapshot for this notice.'))return;$.blueUiFeedback.processing('Creating PDF…');const r=await api(base+'/'+id);const result=await api(root.data('print'),'POST',{ids:[id],layout:r.layout,preview:false});await toast('PDF saved. Open it from notice details.');await load();await detail(id);}
 const form=$('#nrDispatchForm')[0];
 function methodUI(){const show=form.elements.status.value==='Dispatched',courier=show&&form.elements.method.value==='Courier';$('#nrMethod').prop('hidden',!show);$('#nrCourier').prop('hidden',!courier);form.elements.courier.required=courier;form.elements.tracking.required=courier;}
 function openStatus(r){statusId=r.id;form.reset();const next=states[states.indexOf(r.status)+1];if(!next)return;$(form.elements.status).empty().append($('<option>',{value:next,text:next}));methodUI();$('#noticeDispatchModal').modal('show');}
 $(form.elements.method).on('change',methodUI);
-$(form).on('submit',async function(ev){ev.preventDefault();const btn=$(form).find('[type=submit]');if(btn.prop('disabled'))return;btn.prop('disabled',true);try{await api(base+'/'+statusId+'/dispatch','POST',Object.fromEntries(new FormData(form)));$('#noticeDispatchModal').modal('hide');toast('Notice status updated.');await load();}catch(e){toast(e.message,true);}finally{btn.prop('disabled',false);}});
+$(form).on('submit',async function(ev){ev.preventDefault();const btn=$(form).find('[type=submit]');if(btn.prop('disabled')||!$.blueUiFeedback?.validate($(form)))return;btn.prop('disabled',true);try{if(!await confirmAction('Update notice status?', 'Confirm the Hand/Courier status change.'))return;$.blueUiFeedback.processing('Updating notice…');await api(base+'/'+statusId+'/dispatch','POST',Object.fromEntries(new FormData(form)));$('#noticeDispatchModal').modal('hide');await toast('Notice status updated.');await load();}catch(e){await $.blueUiFeedback.failure($(form),e.xhr,e.message);}finally{btn.prop('disabled',false);}});
 load();
 })();

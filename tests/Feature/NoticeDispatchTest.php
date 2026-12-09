@@ -24,6 +24,15 @@ final class NoticeDispatchTest extends TestCase
   $this->assertNotNull($route);
   $this->assertSame('updateDispatchStatus',$route->getActionMethod());
  }
+ public function test_whatsapp_routes_use_expected_verbs_and_permissions():void{
+  foreach(['prepare'=>'POST','state'=>'GET','open'=>'POST','pdf'=>'GET','confirm'=>'POST','consent'=>'POST'] as $action=>$verb){
+   $route=app('router')->getRoutes()->getByName('correspondence.notices.whatsapp.'.$action);
+   $this->assertNotNull($route);$this->assertContains($verb,$route->methods());
+   $this->assertContains('permission:correspondence notice dispatch',$route->gatherMiddleware());
+   $this->assertContains('permission:correspondence notice print',$route->gatherMiddleware());
+   if($action==='consent')$this->assertContains('permission:update lead',$route->gatherMiddleware());
+  }
+ }
  public function test_dispatch_lifecycle_and_audit():void{
   NoticeDispatch::change(3,1,['status'=>'Printed'],42);
   NoticeDispatch::change(3,1,['status'=>'Dispatched','method'=>'Courier','courier'=>'TCS','tracking'=>'TEST-1'],42);
