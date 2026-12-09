@@ -22,8 +22,8 @@ class UserSeeder extends Seeder
 
             $email = trim((string) config('bootstrap_admin.email'));
             $password = (string) config('bootstrap_admin.password');
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 16 || strlen($password) > 72) {
-                throw new \RuntimeException('Set BLUEPOS_BOOTSTRAP_ADMIN_EMAIL and BLUEPOS_BOOTSTRAP_ADMIN_PASSWORD (16–72 bytes) before initial seeding.');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8 || strlen($password) > 72) {
+                throw new \RuntimeException('Set BLUEPOS_BOOTSTRAP_ADMIN_EMAIL and BLUEPOS_BOOTSTRAP_ADMIN_PASSWORD (8–72 bytes) before initial seeding.');
             }
             $user = User::create([
                 'name' => 'Superadmin',
