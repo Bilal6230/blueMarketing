@@ -61,6 +61,18 @@ final class CorrespondenceRegisterPerformanceTest extends TestCase
   $this->assertSame(60,$d['summary']['All']);
   $this->assertSame(1,$this->read([],false)['total']);
  }
+ public function test_notice_category_filters_keep_project_and_document_scope():void {
+  DB::table('correspondence_letters')->where('id',1)->update(['category'=>'First Notice']);
+  DB::table('correspondence_letters')->where('id',2)->update(['category'=>'Final Warning']);
+  DB::table('correspondence_letters')->whereIn('id',[121,122])->update(['category'=>'First Notice']);
+  foreach (['First Notice'=>1,'Final Warning'=>1,'General Circular'=>58,'Payment Notice'=>60] as $category=>$count) {
+   $page=$this->read(['category'=>$category]);
+   $this->assertSame($count,$page['total']);
+   $this->assertContains($category,$page['categories']);
+   $this->assertCount($count,$this->read(['category'=>$category,'export'=>1])['data']);
+  }
+  $this->assertSame(1,$this->read(['category'=>'First Notice'])['data'][0]->id);
+ }
  public function test_sort_and_page_size_are_whitelisted():void {
   foreach([['sort'=>'body_html'],['per_page'=>1000]] as $p){
    try{$this->read($p);$this->fail('Invalid input accepted');}

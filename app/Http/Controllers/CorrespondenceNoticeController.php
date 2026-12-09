@@ -88,15 +88,16 @@ final class CorrespondenceNoticeController extends Controller
     public function compose(Request $request)
     {
         $project=$this->project();$filters=$this->filters($request);
-        $v=$request->validate(['booking_ids'=>'required|array|min:1|max:150','booking_ids.*'=>'required|integer|min:1|distinct','body_html'=>'required|string|max:250000','subject'=>'required|string|max:250','deadline'=>'nullable|date_format:Y-m-d|after_or_equal:today','request_key'=>'required|uuid','issue'=>'required|boolean']);
+        $v=$request->validate(['booking_ids'=>'required|array|min:1|max:150','booking_ids.*'=>'required|integer|min:1|distinct','body_html'=>'required|string|max:250000','category'=>'sometimes|required|string|max:50','subject'=>'required|string|max:250','deadline'=>'nullable|date_format:Y-m-d|after_or_equal:today','request_key'=>'required|uuid','issue'=>'required|boolean']);
         $mode=$filters['mode']??'all';$today=now()->toDateString();
+        $category=NoticeRequest::category($mode,$v['category']??null);
         try{
             $body=\App\Services\Correspondence\TemplateContent::sanitize($v['body_html']);
             \App\Services\Correspondence\TemplateContent::validateTags($body);
             if(trim(strip_tags($body))==='')throw new \InvalidArgumentException('Empty notice.');
         }catch(\InvalidArgumentException $e){throw \Illuminate\Validation\ValidationException::withMessages(['body_html'=>$e->getMessage()]);}
-        $hash=hash('sha256',json_encode([$project,$mode,array_map('intval',$v['booking_ids']),$body,$v['subject'],$v['deadline']??null],JSON_THROW_ON_ERROR));
-        return \Illuminate\Support\Facades\DB::transaction(function()use($project,$filters,$v,$mode,$today,$body,$hash){
+        $hash=NoticeRequest::payloadHash($project,$mode,$v['booking_ids'],$body,$v['subject'],$v['deadline']??null,$category);
+        return \Illuminate\Support\Facades\DB::transaction(function()use($project,$filters,$v,$mode,$today,$body,$hash,$category){
             $db=\Illuminate\Support\Facades\DB::class;
             if($v['issue'])NoticeRequest::lockSequence();
             $ids=array_map('intval',$v['booking_ids']);
@@ -128,7 +129,7 @@ final class CorrespondenceNoticeController extends Controller
                 $id=$db::table('correspondence_letters')->insertGetId([
                     'project_id'=>$project,'notice_booking_id'=>$row['booking_id'],'notice_request_key'=>$keys[$i],
                     'notice_data'=>json_encode(['request_uuid'=>$v['request_key'],'request_hash'=>$hash,'mode'=>$mode,'variables'=>$values,'financial'=>$row],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
-                    'category'=>$mode==='general'?'General Circular':'Payment Notice','recipient'=>$values['Customer_Name'],'contact'=>$values['Phone_No'],'address'=>$values['Address'],'subject'=>$v['subject'],'issue_date'=>$today,'body_html'=>$d['html'],
+                    'category'=>$category,'recipient'=>$values['Customer_Name'],'contact'=>$values['Phone_No'],'address'=>$values['Address'],'subject'=>$v['subject'],'issue_date'=>$today,'body_html'=>$d['html'],
                     'layout'=>json_encode(['size'=>'a4','top'=>25,'right'=>20,'bottom'=>25,'left'=>20,'font'=>12,'line'=>1.6,'serial'=>true,'date'=>true,'qr'=>false],JSON_THROW_ON_ERROR),
                     'serial'=>$d['serial'],'serial_year'=>$year,'serial_sequence'=>$d['sequence'],'status'=>'Generated',
                     'events'=>json_encode([['action'=>'Generated','user_id'=>auth()->id(),'created_at'=>now()->toDateTimeString()]],JSON_THROW_ON_ERROR),

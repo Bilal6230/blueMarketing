@@ -325,8 +325,8 @@ Baseline branch: `upgrade/laravel-framework`; last code commit before hold: `097
 | Batch | Scope | Status |
 |---|---|---|
 | 01 | Ledger reconciliation, historical PPR compatibility, fine classification | Partial; HOLD at historical compatibility |
-| 02 | Actual plot-to-block association, block filters, Block_Name | Pending |
-| 03 | First Notice / Final Warning / Payment Notice / General Circular classification, selection and register filtering | Pending |
+| 02 | Actual plot-to-block association, block filters, Block_Name | HOLD — client must confirm Sector vs Block |
+| 03 | First Notice / Final Warning / Payment Notice / General Circular classification, selection and register filtering | Implemented — local acceptance pending |
 | 04 | Official QR payload (serial, manual reference, verification link), draft QR placement preview | Pending |
 | 05 | Editor security review, production enablement, PDF renderer and fonts | Pending |
 
@@ -338,3 +338,7 @@ Baseline branch: `upgrade/laravel-framework`; last code commit before hold: `097
 - Next action on resume: inspect existing customer ledger/report and historical receipt semantics; establish a justified compatibility policy for legacy PPR versus modern postings; distinguish pending/rejected/unapproved and genuinely ambiguous records, preserve ownership boundaries, never guess or silently override approval/clearance, never alter actual finance balances just to make notices eligible. Implement compatibility with targeted regression tests, rerun reconciliation, investigate two context and one schedule mismatches, confirm fine charge types with accounts as needed. Do not mark Batch 01 or P01-02 accepted until evidence supports it. No compatibility fix after 09795317 has been pushed.
 - Reproduction: `php tools/correspondence/reconcile_notices.php --all --receipts > notice-reconciliation.txt`; `Get-Content notice-reconciliation.txt -Tail 3`. Full receipt-level output remains on owner's local machine; only aggregate diagnostic summary supplied after 09795317.
 - Separate acceptance gates (not development batches): physical print alignment, actual plot QR scan, parallel MySQL issuance, production hosting/security/font verification, final client acceptance. Reuse prior browser PASS evidence; only test changed workflows.
+
+
+## Correspondence resume — Batch 03 (2026-12-09)
+Owner authorizes Batch 03 while Batch 01 historical reconciliation remains HOLD pending fresh-database decision and Batch 02 remains HOLD pending client confirmation whether sectors are blocks. Added four notice types in existing compose flow: Payment Notice, First Notice, Final Warning for verified financial audiences; General Circular only in existing general audience mode. Server validates mode/category, defaults omitted category for backwards compatibility, preserves legacy default request hashes and binds nondefault category to replay identity. Existing category column, register exact filter, detail and export reused; no existing notice relabeling, schema or finance changes. Category change invalidates preview; generation locks selector. Added focused category/replay and scoped filter/export regression cases. Runtime and browser acceptance pending; 39/45 local accepted unchanged. Production enablement and chart replacement remain HOLD. PROJECT_UI_DESIGN_SYSTEM.md unavailable (404); used repository AGENTS.md and existing shared directory references. No layout redesign. Next Batch 04 after targeted verification.

@@ -5,6 +5,30 @@ use Illuminate\Support\Facades\DB;
 
 final class NoticeRequest
 {
+    public const FINANCIAL_CATEGORIES = ['Payment Notice', 'First Notice', 'Final Warning'];
+
+    public static function category(string $mode, ?string $category): string
+    {
+        $allowed = $mode === 'general' ? ['General Circular'] : self::FINANCIAL_CATEGORIES;
+        $category ??= $allowed[0];
+        if (!in_array($category, $allowed, true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'category' => 'Select a notice type applicable to the selected audience.',
+            ]);
+        }
+        return $category;
+    }
+
+    /** Preserve hashes for historical default-category requests; bind new types to replay identity. */
+    public static function payloadHash(int $project, string $mode, array $ids, string $body, string $subject, ?string $deadline, string $category): string
+    {
+        $payload = [$project, $mode, array_map('intval', $ids), $body, $subject, $deadline];
+        if ($category !== self::category($mode, null)) {
+            $payload[] = $category;
+        }
+        return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
+    }
+
     public static function lockSequence():void
     {
         DB::table('projects')->orderBy('id')->lockForUpdate()->firstOrFail();

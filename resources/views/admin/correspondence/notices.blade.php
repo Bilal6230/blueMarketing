@@ -63,6 +63,7 @@
 <div class="modal-body">
 <div class="notice-compose-grid"><section class="notice-compose-pane"><div class="notice-pane-title">Notice editor</div><div class="notice-editor-fields">
 <div class="row"><div class="col-md-6 form-group"><label for="noticeTemplate">Existing template</label><select id="noticeTemplate" class="form-control"><option value="">Custom notice</option></select></div><div class="col-md-6 form-group"><label for="noticeSubject">Subject</label><input id="noticeSubject" class="form-control" maxlength="250"></div></div>
+<div class="form-group"><label for="noticeCategory">Notice type</label><select id="noticeCategory" class="form-control" required>@foreach(\App\Services\Correspondence\NoticeRequest::FINANCIAL_CATEGORIES as $category)<option value="{{ $category }}">{{ $category }}</option>@endforeach<option value="General Circular">General Circular</option></select></div>
 <div class="form-group"><label for="noticeIssueDeadline">Payment deadline (optional)</label><input id="noticeIssueDeadline" type="date" class="form-control" min="{{ now()->toDateString() }}"></div>
 <div class="form-group"><label>Insert variable</label><select id="noticeTag" class="form-control"><option value="">Choose variable</option>
 @foreach(\App\Services\Correspondence\TemplateContent::TAGS as $tag)
@@ -81,5 +82,5 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-notices.js') }}?v=99"></script>
+<script src="{{ asset('js/correspondence-notices.js') }}?v=100"></script>
 @endpush

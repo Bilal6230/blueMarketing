@@ -61,6 +61,33 @@ final class CorrespondenceIntegrityTest extends TestCase
         $this->assertSame(2,DB::table('correspondence_letters')->count());
     }
 
+    public function test_notice_categories_preserve_financial_mode_and_replay_identity():void
+    {
+        $this->assertSame('Payment Notice', NoticeRequest::category('all', null));
+        $this->assertSame('General Circular', NoticeRequest::category('general', null));
+        foreach (['all','upcoming'] as $mode) {
+            foreach (NoticeRequest::FINANCIAL_CATEGORIES as $category) {
+                $this->assertSame($category, NoticeRequest::category($mode, $category));
+            }
+        }
+        foreach ([['general','First Notice'],['general','Payment Notice'],['general','Final Warning'],['all','General Circular'],['all','Unknown']] as [$mode,$category]) {
+            try { NoticeRequest::category($mode,$category); $this->fail('Invalid category accepted'); }
+            catch (\Illuminate\Validation\ValidationException $e) { $this->assertArrayHasKey('category',$e->errors()); }
+        }
+        $args = [1,'all',[10],'<p>Original</p>','Subject',null];
+        $old = hash('sha256',json_encode($args,JSON_THROW_ON_ERROR));
+        $this->assertSame($old,NoticeRequest::payloadHash(...[...$args,'Payment Notice']));
+        $first = NoticeRequest::payloadHash(...[...$args,'First Notice']);
+        $final = NoticeRequest::payloadHash(...[...$args,'Final Warning']);
+        $this->assertNotSame($first,$final);
+        $this->assertNotSame($old,$first);
+        $this->notice(1,10,'category-batch',1,$first);
+        $this->assertNotNull(NoticeRequest::replay(1,'category-batch',[10],$first));
+        try { NoticeRequest::replay(1,'category-batch',[10],$final); $this->fail('Category replay conflict accepted'); }
+        catch (HttpExceptionInterface $e) { $this->assertSame(409,$e->getStatusCode()); }
+        $this->assertSame(1,DB::table('correspondence_letters')->count());
+    }
+
     public function test_sequence_is_global_and_year_specific():void
     {
         $this->notice(1,10,'a',1);$this->notice(2,20,'b',2);

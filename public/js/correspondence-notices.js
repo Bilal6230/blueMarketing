@@ -166,7 +166,9 @@ $(function(){
   catch(e){notify(e.responseJSON?.message||'Unable to load template.');}
   finally{lockCompose(false);}
  });
- $('#noticeSubject,#noticeIssueDeadline').on('input change',invalidateCompose);
+ function updateComposeCategory(){if(composeContext)$('#noticeComposeCount').text(composeContext.booking_ids.length+' recipients · '+$('#noticeCategory').val());}
+  $('#noticeCategory').on('change',function(){updateComposeCategory();invalidateCompose();});
+  $('#noticeSubject,#noticeIssueDeadline').on('input change',invalidateCompose);
  $('#noticeTag').on('change',function(){if(this.value){body.summernote('insertText','{'+this.value+'}');$(this).val('');invalidateCompose();}});
  $('#noticeRTL,#noticeLTR').on('click',function(){const rtl=this.id==='noticeRTL';const html=body.summernote('code');body.summernote('code','<div dir="'+(rtl?'rtl':'ltr')+'" lang="'+(rtl?'ur':'en')+'" style="text-align:'+(rtl?'right':'left')+';font-family:'+(rtl?'Noto Nastaliq Urdu, Jameel Noori Nastaleeq, serif':'Arial, sans-serif')+'">'+html+'</div>');invalidateCompose();});
  $('#noticeActualPreview').on('click',async()=>{
