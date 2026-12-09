@@ -735,9 +735,25 @@ class LabourController extends Controller
             'site_id' => $request->site_id,
             'attendanceIds' => $x['attendanceIds'], // ✅ perfect output here
             'total_amount' => number_format($x['total_amount'], 2),
-            'reports' => json_encode($x['reports'], JSON_UNESCAPED_UNICODE),
+            'reports' => json_encode(self::siteVoucherDetailPayload($x['reports']), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             'view' => $view
         ]);
+    }
+
+    /**
+     * Keep human-readable grouping in the rendered report, not in the
+     * numeric voucher detail fields consumed by createVoucher().
+     */
+    private static function siteVoucherDetailPayload(iterable $reports): array
+    {
+        $payload = [];
+        foreach ($reports as $report) {
+            foreach (['rate', 'days', 'overtime', 'amount'] as $field) {
+                $report[$field] = str_replace(',', '', (string) $report[$field]);
+            }
+            $payload[] = $report;
+        }
+        return $payload;
     }
 
     public function printSiteReport(Request $request)
