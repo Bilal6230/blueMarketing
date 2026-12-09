@@ -19,7 +19,7 @@
     @foreach ($siteVouchers as $voucher)
         <tr>
             <td>{{ 'JV-' . get_jv_number($voucher->voucher_number) }}</td>
-            <td>{{ \Carbon\Carbon::parse($voucher->date)->format('d M Y') }}</td>
+            <td data-directory-value="{{ \Carbon\Carbon::parse($voucher->date)->format('Y-m-d') }}">{{ \Carbon\Carbon::parse($voucher->date)->format('d M Y') }}</td>
             <td> {{ str_replace('Labour payment for Site: ', '', $voucher->description ?? 'N/A') }}</td>
             <td class="right">{{ number_format((float) $voucher->total_debit, 2) }}</td>
             <td>{{ $voucher->creator?->name ?? 'System' }}</td>

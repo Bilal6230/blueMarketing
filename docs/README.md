@@ -3375,3 +3375,7 @@ Owner accepted Party Ledger, Trial Balance, Customer Report and Plot Inventory; 
 
 ### Labour report visual correction — 2026-12-08
 Owner reported remaining reports working fine except Site Voucher and Person Wise Report visual compliance. Commit f61f02e8 connects both labour report tabs to existing labour directory styling and measured viewport sizing, compacts query/action controls, and preserves existing print, week, contractor, voucher and payment workflows. No new export controls or financial changes. Browser acceptance pending for these two tabs; shared heading filter and pagination coverage for their specialized tables remains unverified. Phase 11 final centralization and regression remain open.
+
+
+### Labour report and Contractors tab — 2026-12-09
+Owner requested Site Voucher and Person Wise heading filters/sorting, pagination/reset, one compact week/action toolbar, removal of top site/name search, existing Print only, and integrated Contractors tab with shared modal CRUD/status feedback. Implemented opt-in shared multi-directory behavior for no exports, fixed summary rows, retained payment inputs, site selection from the heading, scoped refresh skeleton and existing contractor permission/ledger/account safeguards. No accounting calculation, posting service, schema or HOLD workflow changes. Source checks only; PHP, Blade, browser acceptance and shared adapter consumer regression pending. Site selection requires exactly one unambiguous active site; print and voucher generation require that scope. Other accepted pages untouched.

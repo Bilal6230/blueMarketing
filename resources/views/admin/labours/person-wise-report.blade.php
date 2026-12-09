@@ -24,7 +24,7 @@ Daily Wage: Rs {{ $report['rate'] }}
                 <span class="slider round"></span>
             </label>
         </td> --}}
-        <td>
+        <td data-directory-value="{{ $report['ratings'] }}">
             <div class="stars" style="--rating: {{ $report['ratings'] }};"
                 aria-label="Rating of {{ $report['ratings'] }} out of 5"></div>
         </td>

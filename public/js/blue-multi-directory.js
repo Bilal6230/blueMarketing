@@ -2,9 +2,10 @@
 (function($){
 'use strict';
 var serial=0;
-function mount(card,title){
+function mount(card,title,options){
+ options=options||{};
  var $card=$(card),$table=$card.find('table').first(),$body=$table.find('tbody'),$headers=$table.find('thead th');
- var rows=[],filters={},dates={},sort=-1,desc=false,page=1,size=25,active=-1;
+ var rows=[],fixed=[],filters={},dates={},sort=-1,desc=false,page=1,size=25,active=-1;
  var ns='.blueMulti'+(++serial),widget=$.financeVoucherComponents.createFilter({kind:'heading'});
  var $footer=$('<div>',{class:'bm-account-footer'}),$summary=$('<small>'),$pages=$('<div>',{class:'bm-account-pages'}),$size=$('<select>',{'aria-label':'Rows per page'}),$reset=$('<button>',{type:'button',class:'btn btn-outline-secondary btn-sm',text:'Reset filters'});
  [10,25,50,100].forEach(n=>$size.append($('<option>',{value:n,text:n,selected:n===25})));
@@ -15,19 +16,24 @@ function mount(card,title){
  if(sort>=0)out.sort((a,b)=>(desc?-1:1)*value(a,sort).localeCompare(value(b,sort),undefined,{numeric:true,sensitivity:'base'}));
  return out;
  }
- var exports=$.blueModernDirectoryTools.mount({card:$card,table:$table,title:title,strictReport:true,getRows:()=>matching().map(row=>$(row).children('td').map(function(i){return value(row,i);}).get())});
+ var exports=options.exports===false?null:$.blueModernDirectoryTools.mount({card:$card,table:$table,title:title,strictReport:true,getRows:()=>matching().map(row=>$(row).children('td').map(function(i){return value(row,i);}).get())});
  function close(){widget.close();active=-1;}
  function render(){
  var list=matching();page=Math.max(1,Math.min(page,Math.ceil(list.length/size)||1));var start=(page-1)*size;
- $body.children().detach();if(list.length)$body.append(list.slice(start,start+size));else $body.append($('<tr>').append($('<td>',{colspan:$headers.length,class:'text-center text-muted',text:'No matching records'})));
+ $body.children().detach();
+ var shown=list.slice(start,start+size);
+ if(options.retainRows){var visible=new Set(shown);$(rows).hide();$(shown).show();$body.append(shown,rows.filter(row=>!visible.has(row)));}
+ else if(shown.length)$body.append($(shown).show());
+ if(!shown.length)$body.append($('<tr>',{class:'bm-directory-empty'}).append($('<td>',{colspan:$headers.length,class:'text-center text-muted',text:options.emptyText||'No matching records'})));
+ if(options.fixedRows)$body.append($(fixed).show());
  if(exports)exports.refresh();$.blueVoucherPagination.render({container:$pages,summary:$summary,total:list.length,length:size,start:start,buttonClass:'dv-page-btn',onPage:n=>{page=Math.floor(n/size)+1;render();}});
- $card.trigger('blue:directory-render',[list]);
+ $card.trigger('blue:directory-render',[list]);if(options.onRender)options.onRender(list,filters);
  }
- function replace(fresh){rows=$(fresh).find('tbody tr').filter(function(){return $(this).children('td').length===$headers.length&&!$(this).hasClass('bm-cell-skeleton-row');}).detach().toArray();close();render();}
+ function replace(fresh){var $source=$(fresh).find('tbody tr');fixed=options.fixedRows?$source.filter(function(){return $(this).children('td[colspan]').length&&!$(this).hasClass('bm-directory-empty');}).detach().toArray():[];rows=$source.filter(function(){return $(this).children('td').length===$headers.length&&!$(this).is('.bm-cell-skeleton-row,.bm-skeleton-row,.bm-directory-empty');}).detach().toArray();close();render();}
  $headers.each(function(i){var $h=$(this),label=$.trim($h.text()),kind=$.financeVoucherComponents.filterKind(label,$h.attr('data-filter'));if(kind==='none')return;
  var $b=$('<button>',{type:'button',class:'bm-account-col','aria-label':'Filter '+label}).append($('<i>',{class:'fas fa-caret-down'}));$h.append($b);
  $b.on('click',function(e){e.stopPropagation();if(active===i){close();return;}active=i;widget.setTitle(label);
- if(kind==='choices'){var values=$.financeVoucherComponents.choiceValues(rows,r=>value(r,i)),selected=Array.isArray(filters[i])?filters[i]:values;values=$.financeVoucherComponents.choiceValues(values.concat(selected),v=>v);widget.choices(values,selected,next=>{if(next.length===values.length)delete filters[i];else filters[i]=next;page=1;render();});}
+ if(kind==='choices'){var values=$.financeVoucherComponents.choiceValues(rows,r=>value(r,i));if(options.choiceValues)values=$.financeVoucherComponents.choiceValues(values.concat(options.choiceValues(i)||[]),v=>v);var selected=Array.isArray(filters[i])?filters[i]:values;values=$.financeVoucherComponents.choiceValues(values.concat(selected),v=>v);widget.choices(values,selected,next=>{if(next.length===values.length&&!((options.explicitChoices||[]).includes(i)))delete filters[i];else filters[i]=next;page=1;render();});}
  else if(kind==='date')widget.dates(dates[i]||{},(key,v)=>{dates[i]=dates[i]||{};dates[i][key]=v;page=1;render();});
  else widget.search(filters[i]||'',v=>{if(v)filters[i]=v;else delete filters[i];page=1;render();});
  widget.position($b);});
@@ -36,7 +42,7 @@ function mount(card,title){
  widget.$clear.on('click',function(){if(active<0)return;delete filters[active];delete dates[active];if(sort===active)sort=-1;close();page=1;render();});
  $(document).on('click'+ns,function(e){if(!$(e.target).closest(widget.$popup).length)close();}).on('keydown'+ns,e=>{if(e.key==='Escape')close();});
  $size.on('change',function(){size=Number(this.value);page=1;render();});$reset.on('click',()=>{filters={};dates={};sort=-1;page=1;size=25;$size.val('25');close();render();});
- replace($card);return {replace:replace,allRows:()=>rows.slice(),matchingRows:matching};
+ replace($card);return {replace:replace,allRows:()=>rows.slice(),matchingRows:matching,render:render};
 }
 $.blueMultiDirectory={mount:mount};
 })(jQuery);

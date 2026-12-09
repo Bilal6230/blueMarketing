@@ -11,14 +11,31 @@ use App\Models\Ledger;
 
 class ContractorController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $projectId = (int) getSelectedTown();
         abort_unless($projectId > 0, 404);
 
-        return view('admin.contractors.index', [
-            'contractors' => Contractor::where('project_id', $projectId)->with('account')->orderBy('name')->get(),
-            'accounts' => ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)->with(['headAccounting', 'subheadAccounting'])->orderBy('id')->get(),
+        if (!$request->expectsJson()) {
+            return redirect()->route('labours.index', ['definition' => 'contractorTab']);
+        }
+        $contractors = Contractor::where('project_id', $projectId)->with('account.subheadAccounting', 'account.headAccounting')->orderBy('name')->get();
+        $accounts = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)->with(['headAccounting', 'subheadAccounting'])->orderBy('id')->get();
+        return response()->json([
+            'success' => true,
+            'contractors' => $contractors->map(fn ($record) => [
+                'id' => $record->id, 'code' => $record->code, 'name' => $record->name,
+                'phone' => $record->phone, 'address' => $record->address,
+                'account_id' => $record->project_head_subhead_id,
+                'account_label' => ($record->account?->headAccounting?->name ?? '') . ' / ' . ($record->account?->subheadAccounting?->name ?? ''),
+                'is_active' => (bool) $record->is_active,
+                'ledger_url' => route('contractors.ledger', $record->id),
+                'update_url' => route('contractors.update', $record->id),
+                'status_url' => route('contractors.status', $record->id),
+            ]),
+            'accounts' => $accounts->map(fn ($account) => [
+                'id' => $account->id, 'label' => ($account->headAccounting?->name ?? '') . ' / ' . ($account->subheadAccounting?->name ?? ''),
+            ]),
         ]);
     }
 
@@ -43,7 +60,7 @@ class ContractorController extends Controller
             $contractor = Contractor::create($data + ['project_id' => $projectId, 'changed_by' => auth()->id(), 'is_active' => true]);
             $this->audit($contractor, 'created', null, $contractor->only(['code', 'name', 'phone', 'address', 'project_head_subhead_id', 'is_active']));
         });
-        return back()->with('success', 'Contractor saved.');
+        return request()->expectsJson() ? response()->json(['success' => true, 'message' => 'Contractor saved.']) : back()->with('success', 'Contractor saved.');
     }
 
     public function update(Request $request, int $contractor)
@@ -78,7 +95,7 @@ class ContractorController extends Controller
             $locked->fill($data + ['changed_by' => auth()->id()])->save();
             $this->audit($locked, 'updated', $before, $locked->only(array_keys($before)));
         });
-        return back()->with('success', 'Contractor updated.');
+        return request()->expectsJson() ? response()->json(['success' => true, 'message' => 'Contractor updated.']) : back()->with('success', 'Contractor updated.');
     }
 
     public function toggleStatus(int $contractor)
@@ -92,7 +109,7 @@ class ContractorController extends Controller
             $record->save();
             $this->audit($record, 'status_changed', $before, ['is_active' => (bool) $record->is_active]);
         });
-        return back()->with('success', 'Contractor status updated.');
+        return request()->expectsJson() ? response()->json(['success' => true, 'message' => 'Contractor status updated.']) : back()->with('success', 'Contractor status updated.');
     }
 
     public function ledger(int $contractor)

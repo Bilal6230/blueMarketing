@@ -782,9 +782,9 @@ body:has(.labour-content-wrapper #addLabour:not(.hid)) .labour-content-wrapper,b
 .labour-page .table-scroll:has(tbody.labour-initial-pending)::after{content:"";position:absolute;top:48px;left:12px;right:12px;height:252px;pointer-events:none;background:repeating-linear-gradient(to bottom,#e8eff7 0 25px,transparent 25px 42px);border-radius:5px}
 #attnModal .panel{width:min(800px,94vw);max-height:90vh;overflow:auto}#attnModal .panel .bd{padding:16px}#attnModal label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}#attnModal .form-control{width:100%;height:34px;min-width:0}#attnModal .row{margin-bottom:8px}#attnModal .panel .ft{display:flex;justify-content:flex-end}#attnModal .help{margin-top:8px}
 /* Report tabs consume the same measured viewport budget as definition directories. */
-body:has(.labour-content-wrapper :is(#siteReport,#personReport):not(.hid)){overflow:hidden!important}
-body:has(.labour-content-wrapper :is(#siteReport,#personReport):not(.hid)) :is(.main-content.page-content,.labour-content-wrapper){height:auto!important;min-height:0!important;overflow:hidden!important}
-body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:var(--labour-card-height,calc(100dvh - 240px));min-height:0;max-height:none;overflow:hidden;margin-bottom:0;border-top:3px solid #2563eb}
+body:has(.labour-content-wrapper :is(#siteReport,#personReport,#contractorTab):not(.hid)){overflow:hidden!important}
+body:has(.labour-content-wrapper :is(#siteReport,#personReport,#contractorTab):not(.hid)) :is(.main-content.page-content,.labour-content-wrapper){height:auto!important;min-height:0!important;overflow:hidden!important}
+body .labour-page :is(#siteReport,#personReport,#contractorTab) .blue-labour-directory{height:var(--labour-card-height,calc(100dvh - 240px));min-height:0;max-height:none;overflow:hidden;margin-bottom:0;border-top:3px solid #2563eb}
 .labour-report-body{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden;padding:8px!important;gap:8px}
 .labour-report-body>.labour-report-query,.labour-report-body>.site-report-actions,.labour-report-summary{flex:0 0 auto;margin:0!important}
 .labour-report-query{align-items:flex-start;row-gap:6px}
@@ -802,6 +802,20 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
 .labour-report-body table th{background:#e8f0f8!important;color:#263e5b!important;text-transform:none!important;letter-spacing:normal!important;border-bottom:2px solid #2563eb!important}
 .labour-report-body table td{padding:8px 10px!important}
 .labour-report-body table{margin:0!important}
+.labour-report-toolbar{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;flex:0 0 auto}
+.labour-report-toolbar .labour-report-query{display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;margin:0!important}
+.labour-report-toolbar .labour-week{width:205px;max-width:100%}
+.labour-report-toolbar .labour-week label{margin:2px 0 0;font-size:12px}
+.labour-report-toolbar #createVoucherForm{display:flex;align-items:center;gap:6px;margin:0}
+.labour-report-toolbar #createVoucherForm label{margin:0}
+.labour-report-toolbar #createVoucherForm select,.labour-report-toolbar #payroll_contractor_id{width:215px!important;max-width:100%;margin:0!important}
+.labour-report-directory{display:flex;flex-direction:column;min-height:0;overflow:hidden;flex:1 1 0}
+.labour-report-directory>.table-scroll{flex:1 1 0;min-height:0;overflow:auto}
+.labour-report-directory>.bm-account-footer{flex:0 0 auto}
+#contractorEditor .modal-dialog{width:min(760px,95vw);max-width:760px}
+#contractorEditor .panel{width:100%}
+#contractorEditor label{font-weight:600;margin-bottom:4px}
+#contractorEditor .row{row-gap:10px}
 </style>
 
     <div class="content-wrapper labour-content-wrapper">
@@ -818,7 +832,7 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                             <button class="tab" data-tab="siteReport">Site Voucher</button>
                             <button class="tab" data-tab="personReport">Labour Payment</button>
                             @endcan
-                            <a class="tab" href="{{ route('contractors.index') }}">Contractors</a>
+                            <button type="button" class="tab" data-tab="contractorTab" aria-selected="false">Contractors</button>
                         </div>
                     </div>
         @php
@@ -975,42 +989,20 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
             <div class="card blue-labour-directory">
                 <div class="hd"><b>Site Report</b><span class="caps">filter & total cost</span></div>
                 <div class="bd labour-report-body">
-                    <form class="row labour-report-query" action="{{ route('labours.print.site.report') }}" method="POST"
-                        target="_blank">
-                        @csrf
-                        <div class="col-3">
-                            <select id="repSite" class="form-control js-tomselect" name="site_id">
-                                <option value="">All Sites</option>
-                                @foreach ($sites as $site)
-                                    @if ($site->is_active ?? true)
-                                        <option value="{{ $site->id }}">{{ $site->site_name }}</option>
-                                    @endif
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-5">
-                            <input type="week" name="week" id="repFrom" class="form-control" />
-                            <input type="hidden" name="start_date" id="repStartDate" value="">
-                            <input type="hidden" name="end_date" id="repEndDate" value="">
-                            <label id="weekLabel" class="fw-bold text-primary" style="font-size: 14px"></label>
-                        </div>
-                        <div class="col-4 text-end">
-                            <button type="button" id="prevWeek" class="btn btn-sm btn-outline-secondary">←
-                                Prev</button>
-                            <button type="button" id="nextWeek" class="btn btn-sm btn-outline-secondary">Next
-                                →</button>
-                            <button type="submit" class="btn btn-sm btn-outline-primary">
-                                Print Report
-                            </button>
-                        </div>
-                    </form>
-                    <div class="site-report-actions">
-                        <div class="site-report-btns">
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="reportBtnSiteRun">Report</button>
-                        </div>
-                        <div class="site-report-voucher-btns">
-                            <button type="button" class="btn btn-sm btn-primary" id="voucherBtnSiteRun">Run</button>
-                            <form action="" method="post" id="createVoucherForm">
+                    <div class="labour-report-toolbar">
+ <form id="sitePrintForm" class="labour-report-query" action="{{ route('labours.print.site.report') }}" method="POST" target="_blank">
+ @csrf
+ <input type="hidden" id="repSite" name="site_id" value="">
+ <div class="labour-week"><input type="week" name="week" id="repFrom" class="form-control" required>
+ <input type="hidden" name="start_date" id="repStartDate"><input type="hidden" name="end_date" id="repEndDate">
+ <label id="weekLabel" class="fw-bold text-primary"></label></div>
+ <button type="button" id="prevWeek" class="btn btn-sm btn-outline-secondary">← Prev</button>
+ <button type="button" id="nextWeek" class="btn btn-sm btn-outline-secondary">Next →</button>
+ <button type="submit" class="btn btn-sm btn-outline-primary">Print Report</button>
+ </form>
+ <button type="button" class="btn btn-sm btn-outline-primary" id="reportBtnSiteRun">Report</button>
+ <button type="button" class="btn btn-sm btn-primary" id="voucherBtnSiteRun">Run</button>
+ <form action="" method="post" id="createVoucherForm">
                                 @csrf
                                 @include('admin.finance.voucher.typed_posting_fields', ['includePostingDate' => true])
                                 <label for="voucher_contractor_id" class="small fw-bold">Contractor (optional)</label>
@@ -1028,20 +1020,20 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                                 <input type="hidden" name="amount" id="amount" required>
                                 <button class="btn btn-sm btn-success" id="createVoucher">Create Voucher</button>
                             </form>
-                        </div>
-                    </div>
-	                    {{-- <div class="chips">
+ </div>
+ <div id="siteScopeHint" class="small text-muted">Select a single Site from the Site column heading.</div>
+ {{-- <div class="chips">
 	                        <span class="pill">Total Days: <b id="siteDays">0</b></span>
 	                        <span class="pill">Total Overtime Hrs: <b id="siteOt">0</b></span>
 	                        <span class="pill">Total Cost: <b id="siteTotal">0</b></span>
 	                    </div> --}}
-	                    <div class="table-scroll labour-voucher-list">
+	                    <div class="labour-report-directory labour-voucher-list" id="siteVoucherListBodyDirectory"><div class="table-scroll">
 	                        <table id="createdSiteVoucherTable" class="labour-definition-table">
 	                            <thead>
 	                                <tr>
 	                                    <th>Voucher #</th>
 	                                    <th>Date</th>
-	                                    <th>Site</th>
+	                                    <th data-filter="choices">Site</th>
 	                                    <th class="right">Amount</th>
 	                                    <th>Created By</th>
 	                                    <th>Status</th>
@@ -1056,12 +1048,12 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
 	                                ])
 	                            </tbody>
 	                        </table>
-	                    </div>
-	                    <div class="table-scroll labour-report-list">
-	                        <table id="siteReportTable table" class="labour-definition-table">
+	                    </div></div>
+	                    <div class="labour-report-directory labour-report-list" id="siteReportTableBodyDirectory"><div class="table-scroll">
+	                        <table id="siteReportTable" class="labour-definition-table">
 	                            <thead>
 	                                <tr>
-                                    <th>Labour</th>
+                                    <th data-filter="text">Labour</th>
                                     <th>Mobile</th>
                                     <th>Designation</th>
                                     <th class="right">Rate</th>
@@ -1073,7 +1065,7 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                             <tbody id="siteReportTableBody">
                             </tbody>
                         </table>
-                    </div>
+                    </div></div>
                 </div>
             </div>
         </section>
@@ -1083,51 +1075,32 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
             <div class="card blue-labour-directory">
                 <div class="hd"><b>Person Wise Report</b><span class="caps">details & totals</span></div>
                 <div class="bd labour-report-body">
-                    <form class="row labour-report-query" action="{{ route('labours.print.person.report') }}" method="POST"
-                        target="_blank" id="personWiseForm">
-                        @csrf
-                        <div class="col-4">
-                            <input id="personQuery" name="search" class="form-control" placeholder="Search by name or mobile" />
-                            <label class="fw-bold text-primary" style="font-size: 14px"></label>
-                        </div>
-                        <div class="col-4">
-                            <input type="week" name="week" id="pFrom" class="form-control"
-                                value="{{ now()->format('o-\WW') }}" />
-                            <input type="hidden" name="start_date" id="pStartDate" value="">
-                            <input type="hidden" name="end_date" id="pEndDate" value="">
-                            <label class="fw-bold text-primary pForm-weekLabel" style="font-size: 14px"></label>
-                        </div>
-                        <div id="laboursData"></div>
-                        <div class="col-4 text-end">
-                            <button type="button" id="prevWeek_pFrom" class="btn btn-sm btn-outline-secondary">←
-                                Prev</button>
-                            <button type="button" id="nextWeek_pFrom" class="btn btn-sm btn-outline-secondary">Next
-                                →</button>
-                        </div>
-
-                    </form>
-                    <div class="site-report-actions">
-                        <label for="payroll_contractor_id" class="small fw-bold mb-0">Contractor</label>
-                        <select id="payroll_contractor_id" class="form-control form-control-sm" style="max-width:280px">
+                    <div class="labour-report-toolbar">
+ <form class="labour-report-query" action="{{ route('labours.print.person.report') }}" method="POST" target="_blank" id="personWiseForm">
+ @csrf <input type="hidden" id="personQuery" name="search" value="">
+ <div class="labour-week"><input type="week" name="week" id="pFrom" class="form-control" value="{{ now()->format('o-\WW') }}" required>
+ <input type="hidden" name="start_date" id="pStartDate"><input type="hidden" name="end_date" id="pEndDate">
+ <label class="fw-bold text-primary pForm-weekLabel"></label></div><div id="laboursData"></div>
+ <button type="button" id="prevWeek_pFrom" class="btn btn-sm btn-outline-secondary">← Prev</button>
+ <button type="button" id="nextWeek_pFrom" class="btn btn-sm btn-outline-secondary">Next →</button>
+ </form><label for="payroll_contractor_id" class="small fw-bold mb-0">Contractor</label>
+ <select id="payroll_contractor_id" class="form-control form-control-sm" style="max-width:280px">
                             <option value="">Default Labour Party</option>
                             @foreach(($contractors ?? collect()) as $contractor)
                                 <option value="{{ $contractor->id }}">{{ $contractor->code }} — {{ $contractor->name }}</option>
                             @endforeach
-                        </select>
-                        <button type="button" class="btn btn-sm btn-primary" id="btnPersonRun">Run</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnPersonExport">
-                            Print Report
-                        </button>
-                    </div>
-                    <div id="personHeader" class="row labour-report-summary"></div>
+                        </select><button type="button" class="btn btn-sm btn-primary" id="btnPersonRun">Run</button>
+ <button type="button" class="btn btn-sm btn-outline-primary" id="btnPersonExport">Print Report</button>
+ </div>
+ <div id="personHeader" class="row labour-report-summary"></div>
                     {{-- <div style="margin-top:14px" class="help">On first load, all labours are listed below. Use search to
                         pick someone.</div> --}}
-                    <div class="table-scroll labour-report-list">
-                        <table id="personAll table" class="labour-definition-table">
+                    <div class="labour-report-directory labour-report-list" id="personAllBodyDirectory"><div class="table-scroll">
+                        <table id="personAll" class="labour-definition-table">
                             <thead>
                                 <tr>
-                                    <th>Name</th>
-                                    <th>Mobile</th>
+                                    <th data-filter="text">Name</th>
+                                    <th data-filter="text">Mobile</th>
                                     <th>Designation</th>
                                     <th>Rate</th>
                                     <th>Days</th>
@@ -1136,7 +1109,7 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                                     <th>Ratings</th>
                                     <th>Amount</th>
                                     <th>Over All Balance</th>
-                                    <th>Payments</th>
+                                    <th data-filter="none">Payments</th>
                                 </tr>
                             </thead>
                             <tbody id="personAllBody">
@@ -1145,11 +1118,29 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                                 populated from labour table on boot --}}
                             </tbody>
                         </table>
-                    </div>
+                    </div></div>
                 </div>
             </div>
         </section>
 
+        <section id="contractorTab" class="page hid">
+ <div class="card blue-labour-directory" id="contractorDirectory">
+ <div class="hd"><b>Contractors</b>@can('create labour')<button type="button" class="btn btn-sm btn-primary" id="addContractor">Add Contractor</button>@endcan</div>
+ <div class="table-scroll"><table class="labour-definition-table"><thead><tr>
+ <th data-filter="text">Code</th><th data-filter="text">Name</th><th data-filter="text">Contact</th><th data-filter="choices">Ledger account</th><th data-filter="choices">Status</th><th data-filter="none">Action</th>
+ </tr></thead><tbody id="contractorBody"></tbody></table></div></div>
+ </section>
+ <div class="modal fade" id="contractorEditor" tabindex="-1" role="dialog" aria-labelledby="contractorEditorTitle"><div class="modal-dialog modal-lg modal-dialog-centered" role="document"><div class="modal-content panel">
+ <form id="contractorForm" novalidate data-ajax="off">@csrf
+ <div class="modal-header"><h5 class="modal-title" id="contractorEditorTitle">Add Contractor</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+ <div class="modal-body"><div class="row">
+ <div class="col-md-4"><label>Code</label><input name="code" class="form-control" maxlength="40" required></div>
+ <div class="col-md-8"><label>Name</label><input name="name" class="form-control" maxlength="160" required></div>
+ <div class="col-md-4"><label>Phone</label><input name="phone" class="form-control" maxlength="50"></div>
+ <div class="col-md-8"><label>Ledger account</label><select name="project_head_subhead_id" class="form-control" required></select></div>
+ <div class="col-12"><label>Address</label><textarea name="address" class="form-control" maxlength="5000" rows="3"></textarea></div>
+ </div></div><div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-sm btn-primary">Save</button></div>
+ </form></div></div></div>
         <!-- Attendance -->
         @can('read attendance')
         <section id="attendance" class="page hid">
@@ -1499,7 +1490,7 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
 
 @section('js')
 <noscript><style>.labour-definition-table tbody.labour-initial-pending{visibility:visible}</style></noscript>
-<script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
     
     <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
 <script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
@@ -1513,15 +1504,9 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                 changeYear: true,
                 yearRange: "2000:+0"    // adjust if needed
             });
-            let repSiteSelect = new TomSelect('#repSite', {
-                create: false,
-                allowEmptyOption: true,
-                placeholder: 'All Sites',
-                maxOptions: 500,
-                onInitialize() {
-                    this.clear(); // default to "All Sites"
-                }
-            });
+            const siteChoices = @json($sites->filter(fn($site) => $site->is_active ?? true)->map(fn($site) => ['id' => $site->id, 'name' => $site->site_name])->values());
+            let siteReportDirectory,siteDetailDirectory,personDirectory,contractorDirectory;
+            let siteRequest,detailRequest,personRequest,contractorRequest,siteGeneration=0,personGeneration=0;
             let repSiteSelect1 = new TomSelect('#attnSiteFilter', {
                 create: false,
                 allowEmptyOption: true,
@@ -1796,7 +1781,7 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
             });
 
             function fitLabourDefinition(){
-                const card=document.querySelector('.labour-page #addLabour:not(.hid) .card,.labour-page #sites:not(.hid) .card,.labour-page #siteReport:not(.hid) .card,.labour-page #personReport:not(.hid) .card');
+                const card=document.querySelector('.labour-page #addLabour:not(.hid) .card,.labour-page #sites:not(.hid) .card,.labour-page #siteReport:not(.hid) .card,.labour-page #personReport:not(.hid) .card,.labour-page #contractorTab:not(.hid) .card');
                 if(!card)return;
                 const footer=$('.main-footer').outerHeight()||38;
                 const wrap=$('.labour-wrap')[0],bottom=(wrap?parseFloat(getComputedStyle(wrap).paddingBottom)||0:0);
@@ -1816,13 +1801,12 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                 $(this).attr('aria-selected', 'true');
                 // Show the target section
                 $('#' + target).removeClass('hid');
+                if(target==='contractorTab'&&contractorDirectory)loadContractors();
                 fitLabourDefinition();requestAnimationFrame(fitLabourDefinition);
             });
             // Definition shortcuts open the correct existing Labour page.
             const definitionTab = new URLSearchParams(window.location.search).get('definition');
-            if (['sites','addLabour'].includes(definitionTab)) {
-                $('.tab[data-tab="' + definitionTab + '"]').trigger('click');
-            }
+
 
 	            function debounce(func, delay) {
 	                let timer;
@@ -1841,125 +1825,49 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
 	                $('#endDateV').val('');
 	            }
 
-	            function loadSiteVouchers(siteId = $('#repSite').val()) {
-	                let start_date = $('#repStartDate').val();
-	                let end_date = $('#repEndDate').val();
-	                $.ajax({
-	                    url: "{{ route('labours.site.vouchers') }}",
-	                    type: "GET",
-	                    data: {
-	                        site_id: siteId,
-                            start_date: start_date,
-                            end_date: end_date
-	                    },
-	                    success: function(res) {
-	                        if (res.success) {
-	                            $('#siteVoucherListBody').html(res.view);
-	                        }
-	                    },
-	                    error: function(xhr) {
-	                        let message = xhr.responseJSON?.message || 'Unable to load created vouchers.';
-	                        Swal.fire({
-	                            icon: 'error',
-	                            title: 'Error',
-	                            text: message
-	                        });
-	                    }
-	                });
-	            }
-
-	            $(document).on('change', '#repSite, #repFrom', function() {
-	                resetSiteVoucherForm();
-	                $('#siteReportTableBody').html('');
-                    let site_id = $('#repSite').val();
-	                loadSiteVouchers(site_id);
-	            });
-                $(document).on('click', '#prevWeek, #nextWeek', function() {
-                    let site_id = $('#repSite').val();
-	                loadSiteVouchers(site_id);
-                })
-
-	            $(document).on('click', '#createVoucher', function(e) {
-	                e.preventDefault();
-	                let hasError = false;
-
-                // Clear previous errors
-                $('#createVoucherForm .error').text('');
-
-                // Check required fields
-                $('#createVoucherForm [name]').each(function() {
-                    let field = $(this);
-                    let value = field.val()?.trim();
-
-                    if (field.prop('required') && value === '') {
-                        field.siblings('.error').removeClass('d-none').text(
-                            'This field is required');
-                        hasError = true;
-                    }
-                });
-
-                if (hasError) return; // stop submit if validation fails
-
-                // --- Confirm Before Submit ---
-                Swal.fire({
-                    title: "Are you sure?",
-                    text: "Do you want to save this Labour?",
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonText: "Yes, save it!",
-                    cancelButtonText: "Cancel",
-                    reverseButtons: true
-                }).then((result) => {
-                    if (result.isConfirmed) {
-
-                        if (window.syncOriginalPostingForm) window.syncOriginalPostingForm($('#createVoucherForm')[0]);
-                        let formData = $('#createVoucherForm').serialize();
-
-                        $.ajax({
-                            url: "{{ route('labours.create.voucher') }}",
-                            type: "POST",
-                            data: formData,
-
-                            success: function(res) {
-                                if (res.success) {
-                                    // --- Success Alert ---
-                                    Swal.fire({
-                                        title: "Saved!",
-                                        text: "Voucher created successfully.",
-                                        icon: "success",
-                                        timer: 1500,
-                                        showConfirmButton: false
-                                    });
-                                    // ✅ Clear form
-                                    $('#createVoucherForm')[0].reset();
-
-                                    // ✅ Clear validation errors (if any)
-	                                    $('#createVoucherForm .error')
-	                                        .text('')
-	                                        .addClass('d-none');
-
-	                                    // Optional: clear table
-	                                    $('#siteReportTableBody').html('');
-	                                    loadSiteVouchers($('#repSite').val());
-
-	                                }
-	                            },
-
-                            error: function(err) {
-                                Swal.fire({
-                                    title: "Error",
-                                    text: err.responseJSON?.errors
-                                        ?Object.values(err.responseJSON.errors).flat().join(' ')
-                                        :(err.responseJSON?.message||'Unable to save labour.'),
-                                    icon: "error"
-                                });
-                                console.log(err.responseText);
-                            }
-                        });
-
-                    }
-                });
-            })
+	            function freshTable(html){return $('<table>').append($('<tbody>').html(html||''));}
+            function resetSiteContext(){
+                siteGeneration++;if(detailRequest)detailRequest.abort();
+                resetSiteVoucherForm();$('#createVoucher').prop('disabled',true);
+                if(siteDetailDirectory)siteDetailDirectory.replace(freshTable(''));
+            }
+            function syncSiteScope(list,filters){
+                const names=Array.isArray(filters[2])?filters[2]:[];
+                const norm=v=>String(v??'').trim().replace(/\s+/g,' ');
+                const matches=names.length===1?siteChoices.filter(x=>norm(x.name)===names[0]):[];
+                const id=matches.length===1?String(matches[0].id):'';
+                if(String($('#repSite').val()||'')!==id){$('#repSite').val(id);resetSiteContext();}
+                $('#siteScopeHint').text(id?'Selected site: '+matches[0].name:'Select one active Site in the Site column heading to run or print a report.');
+            }
+            function loadSiteVouchers(){
+                if(!siteReportDirectory)return;
+                if(siteRequest)siteRequest.abort();
+                const $body=$('#siteVoucherListBody'),stop=$.blueTableSkeleton.begin($body,{rows:10,directory:true});
+                siteRequest=$.ajax({url:"{{ route('labours.site.vouchers') }}",type:'GET',data:{start_date:$('#repStartDate').val(),end_date:$('#repEndDate').val()}})
+                .done(res=>{if(res.success)siteReportDirectory.replace(freshTable(res.view));else $.blueUiFeedback.notify('error','Unable to load vouchers.');})
+                .fail((xhr,status)=>{if(status!=='abort')$.blueUiFeedback.failure($(),xhr,'Unable to load vouchers.');}).always(stop);
+            }
+            $('#repFrom').on('change',function(){resetSiteContext();loadSiteVouchers();});
+            $('#sitePrintForm').on('submit',function(e){if(!$('#repSite').val()){e.preventDefault();$.blueUiFeedback.notify('warning','Select one active Site in the Site column heading.');}});
+            $('#createVoucherForm').attr({'novalidate':'novalidate','data-ajax':'off'}).on('submit',function(e){
+                e.preventDefault();e.stopImmediatePropagation();
+                const $form=$(this),$button=$('#createVoucher');
+                if($form.data('busy'))return;
+                if(!$('#repSite').val()||String($('#site_id').val())!==String($('#repSite').val())||!$('#attendance_ids').val()||$('#startDateV').val()!==$('#repStartDate').val()||$('#endDateV').val()!==$('#repEndDate').val()){
+                    $.blueUiFeedback.notify('warning','Select a single site and run the voucher report first.');return;
+                }
+                const generation=siteGeneration;
+                if(!$.blueUiFeedback.validate($form))return;
+                $form.data('busy',true);$button.prop('disabled',true);
+                function finish(){$form.removeData('busy');$button.prop('disabled',!$('#attendance_ids').val());}
+                $.blueUiFeedback.confirm({title:'Create voucher',text:'Create voucher for the selected site and week?',confirmText:'Create'}).then(ok=>{
+                    if(!ok||generation!==siteGeneration){finish();return;}
+                    if(window.syncOriginalPostingForm)window.syncOriginalPostingForm($form[0]);
+                    $.ajax({url:"{{ route('labours.create.voucher') }}",type:'POST',data:$form.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+                    .done(res=>{if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to create voucher.');return;}resetSiteContext();loadSiteVouchers();$.blueUiFeedback.notify('success','Voucher created successfully.');})
+                    .fail(xhr=>$.blueUiFeedback.failure($form,xhr,'Unable to create voucher.')).always(finish);
+                },finish);
+            });
             $('#labName, #labMobile, #cnic').on('keyup', debounce(function() {
                 let formData = new FormData();
                 let $this = $(this);
@@ -2139,6 +2047,81 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
             // ============================
             // ADD LABOUR
             // ============================
+            siteReportDirectory=$.blueMultiDirectory.mount($('#siteVoucherListBodyDirectory'),'Site vouchers',{exports:false,choiceValues:i=>i===2?siteChoices.map(x=>String(x.name).trim().replace(/\s+/g,' ')):[],explicitChoices:[2],onRender:syncSiteScope});
+            siteDetailDirectory=$.blueMultiDirectory.mount($('#siteReportTableBodyDirectory'),'Site report',{exports:false,fixedRows:true});
+            personDirectory=$.blueMultiDirectory.mount($('#personAllBodyDirectory'),'Person wise report',{exports:false,fixedRows:true,retainRows:true});
+            contractorDirectory=$.blueMultiDirectory.mount($('#contractorDirectory'),'Contractors',{exports:false});
+            $('#createVoucher').prop('disabled',true);
+            const $contractorForm=$('#contractorForm'),$contractorModal=$('#contractorEditor');
+            let contractorRecords=[],contractorLoaded=false;
+            function loadContractors(){
+                if(contractorRequest)return;
+                const stop=$.blueTableSkeleton.begin($('#contractorBody'),{rows:10,directory:true});
+                contractorRequest=$.ajax({url:"{{ route('contractors.index') }}",dataType:'json',headers:{Accept:'application/json'}})
+                .done(res=>{
+                    if(!res.success){$.blueUiFeedback.notify('error','Unable to load contractors.');return;}
+                    contractorRecords=res.contractors||[];
+                    const $account=$contractorForm.find('[name=project_head_subhead_id]').empty().append($('<option>',{value:'',text:'Select active project account'}));
+                    (res.accounts||[]).forEach(a=>$account.append($('<option>',{value:a.id,text:a.label})));
+                    const $fresh=$('<table>').append($('<tbody>'));
+                    contractorRecords.forEach(r=>{
+                        const $row=$('<tr>'),$actions=$('<td>',{class:'actions text-nowrap'});
+                        [r.code,r.name,r.phone,r.account_label,r.is_active?'Active':'Inactive'].forEach(v=>$row.append($('<td>').text(v??'')));
+                        @can('update labour')
+                        $actions.append($('<button>',{type:'button',class:'btn btn-sm btn-outline-primary contractor-edit',text:'Edit'}).data('record',r),
+                            $('<button>',{type:'button',class:'btn btn-sm btn-outline-secondary contractor-status',text:r.is_active?'Deactivate':'Activate'}).data('record',r));
+                        @endcan
+                        $actions.append($('<a>',{class:'btn btn-sm btn-outline-primary',href:r.ledger_url,text:'Ledger'}));
+                        $fresh.find('tbody').append($row.append($actions));
+                    });
+                    $.blueActionMenu.enhance($fresh.find('td.actions'));
+                    contractorDirectory.replace($fresh);contractorLoaded=true;
+                    $('#voucher_contractor_id,#payroll_contractor_id').each(function(){
+                        const $select=$(this),prior=$select.val(),$default=$select.find('option[value=""]').first().clone();
+                        $select.empty().append($default);
+                        contractorRecords.filter(r=>r.is_active).forEach(r=>$select.append($('<option>',{value:r.id,text:r.code+' — '+r.name})));
+                        $select.val($select.find('option').filter(function(){return String(this.value)===String(prior);}).length?prior:'');
+                    });
+                }).fail(xhr=>$.blueUiFeedback.failure($(),xhr,'Unable to load contractors.')).always(()=>{stop();contractorRequest=null;});
+            }
+            function openContractor(record){
+                if(!contractorLoaded){$.blueUiFeedback.notify('warning','Load the contractor list before editing.');return;}
+                $contractorForm[0].reset();$contractorForm.find(':input').each(function(){$.blueValidationFeedback.clearField($(this));});
+                $contractorForm.data('record',record||null);
+                $('#contractorEditorTitle').text(record?'Edit Contractor':'Add Contractor');
+                if(record){
+                    ['code','name','phone','address'].forEach(k=>$contractorForm.find('[name='+k+']').val(record[k]??''));
+                    $contractorForm.find('[name=project_head_subhead_id]').val(String(record.account_id));
+                }
+                $contractorModal.modal('show');
+            }
+            $('#addContractor').on('click',()=>openContractor(null));
+            $(document).on('click','.contractor-edit',function(){openContractor($(this).data('record'));});
+            $contractorForm.on('submit',function(e){
+                e.preventDefault();e.stopImmediatePropagation();
+                if($contractorForm.data('busy')||!$.blueUiFeedback.validate($contractorForm))return;
+                const record=$contractorForm.data('record'),$button=$contractorForm.find('button[type=submit]');
+                $contractorForm.data('busy',true);$button.prop('disabled',true);
+                function finish(){$contractorForm.removeData('busy');$button.prop('disabled',false);}
+                $.blueUiFeedback.confirm({title:'Confirm save',text:record?'Update contractor?':'Add contractor?',confirmText:'Save'}).then(ok=>{
+                    if(!ok){finish();return;}
+                    $.ajax({url:record?record.update_url:"{{ route('contractors.store') }}",type:record?'PUT':'POST',data:$contractorForm.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+                    .done(res=>{if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to save contractor.');return;}$contractorModal.modal('hide');loadContractors();$.blueUiFeedback.notify('success',res.message||'Contractor saved.');})
+                    .fail(xhr=>$.blueUiFeedback.failure($contractorForm,xhr,'Unable to save contractor.')).always(finish);
+                },finish);
+            });
+            $(document).on('click','.contractor-status',function(){
+                const $button=$(this),record=$button.data('record');if($button.data('busy'))return;
+                $button.data('busy',true).prop('disabled',true);
+                function finish(){$button.removeData('busy').prop('disabled',false);}
+                $.blueUiFeedback.confirm({title:'Change contractor status',text:(record.is_active?'Deactivate ':'Activate ')+record.name+'?',confirmText:'Confirm'}).then(ok=>{
+                    if(!ok){finish();return;}
+                    $.ajax({url:record.status_url,type:'PATCH',dataType:'json',headers:{Accept:'application/json'}})
+                    .done(res=>{if(res.success){loadContractors();$.blueUiFeedback.notify('success',res.message||'Status updated.');}else $.blueUiFeedback.notify('error',res.message||'Unable to update status.');})
+                    .fail(xhr=>$.blueUiFeedback.failure($(),xhr,'Unable to update status.')).always(finish);
+                },finish);
+            });
+            if(['sites','addLabour','contractorTab'].includes(definitionTab))$('.tab[data-tab="'+definitionTab+'"]').trigger('click');
             const definitionDirectories={};
             ['labour','site'].forEach(function(kind){
                 const $body=$('#'+kind+'TableBody'),$card=$body.closest('.card');
@@ -2361,158 +2344,33 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                 });
                 },finish);
             });
-	            $(document).on('click', '#reportBtnSiteRun, #voucherBtnSiteRun', function(e) {
-	                e.preventDefault();
-
-	                resetSiteVoucherForm();
-
-	                let id = $(this).attr('id');
-	                let week = $('#repFrom').val();
-	                let start_date = $('#repStartDate').val();
-	                let end_date = $('#repEndDate').val();
-	                let site = $('#repSite').val();
-	                loadSiteVouchers(site);
-
-	                let data = {
-	                    _token: "{{ csrf_token() }}",
-                    week: week,
-                    start_date: start_date,
-                    end_date: end_date,
-                    site_id: site,
-                    id: id
-                };
-
-                const stopReport=$.blueTableSkeleton.begin($('#siteReportTableBody'),{rows:10,directory:true});
-                $.ajax({
-                    url: "{{ route('labours.report') }}",
-                    type: "POST",
-                    data: data,
-                    success: function(res) {
-                        if (res.success) {
-                            if (res.attendanceIds.length === 0) {
-                                Swal.fire({
-                                    icon: 'warning',
-                                    title: 'No Attendance',
-                                    text: 'No attendance records found for the selected week and site.',
-                                    timer: 2000
-                                });
-                                return;
-                            }
-                            $('#siteReportTableBody').html('');
-                            $('#siteReportTableBody').append(res.view);
-
-                            if (id === 'voucherBtnSiteRun') {
-                                $('#startDateV').val(res.start_date);
-                                $('#endDateV').val(res.end_date);
-                                $('#site_id').val(res.site_id);
-                                $('#attendance_ids').val(res.attendanceIds);
-                                $('#detail').val(res.reports);
-                                $('#amount').val(res.total_amount);
-                            }
-                        }
-                    },
-                    error: function(xhr) {
-
-                        let message = 'Something went wrong.';
-
-                        // Laravel validation error (422)
-                        if (xhr.status === 422 && xhr.responseJSON) {
-                            if (xhr.responseJSON.message) {
-                                message = xhr.responseJSON.message;
-                            }
-
-                            if (xhr.responseJSON.errors) {
-                                message = '';
-                                $.each(xhr.responseJSON.errors, function(key, value) {
-                                    message += value[0] + '<br>';
-                                });
-                            }
-                        }
-
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Validation Error',
-                            html: message,
-                            confirmButtonText: 'OK'
-                        });
-                    }
-                }).always(stopReport);
-            });
-
-            $(document).on('click', '#btnPersonRun', function(e) {
+	            $(document).on('click','#reportBtnSiteRun,#voucherBtnSiteRun',function(e){
                 e.preventDefault();
-
-                let week = $('#pFrom').val();
-                let start_date = $('#pStartDate').val();
-                let end_date = $('#pEndDate').val();
-                let search = $('#personQuery').val();
-
-                let data = {
-                    _token: "{{ csrf_token() }}",
-                    week: week,
-                    start_date: start_date,
-                    end_date: end_date,
-                    search: search,
-                };
-
-                const stopReport=$.blueTableSkeleton.begin($('#personAllBody'),{rows:10,directory:true});
-                $.ajax({
-                    url: "{{ route('labours.person.report') }}",
-                    type: "POST",
-                    data: data,
-
-                    success: function(res) {
-
-                        // ✅ No records case (Total = 0)
-                        // if (res.success && res.view && res.view.includes('<td>0</td>')) {
-                        //     $('#personAllBody').html('');
-
-                        //     Swal.fire({
-                        //         icon: 'info',
-                        //         title: 'No Records Found',
-                        //         text: 'No labour record found for the selected week.',
-                        //         confirmButtonText: 'OK'
-                        //     });
-
-                        //     return;
-                        // }
-
-                        // ✅ Normal success
-                        if (res.success) {
-                            $('#personAllBody').html('');
-                            $('#personAllBody').append(res.view);
-                        }
-                    },
-
-                    error: function(xhr) {
-                        let message = 'Something went wrong.';
-
-                        // ✅ Laravel validation error
-                        if (xhr.status === 422 && xhr.responseJSON) {
-
-                            if (xhr.responseJSON.message) {
-                                message = xhr.responseJSON.message;
-                            }
-
-                            if (xhr.responseJSON.errors) {
-                                message = '';
-                                $.each(xhr.responseJSON.errors, function(key, value) {
-                                    message += value[0] + '\n';
-                                });
-                            }
-                        }
-
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Error',
-                            text: message,
-                            confirmButtonText: 'OK'
-                        });
+                const site=$('#repSite').val();if(!site){$.blueUiFeedback.notify('warning','Select one active Site from the Site heading.');return;}
+                const mode=this.id;
+                resetSiteContext();const generation=siteGeneration;
+                const data={_token:"{{ csrf_token() }}",week:$('#repFrom').val(),start_date:$('#repStartDate').val(),end_date:$('#repEndDate').val(),site_id:site,id:mode};
+                const stop=$.blueTableSkeleton.begin($('#siteReportTableBody'),{rows:10,directory:true});
+                detailRequest=$.ajax({url:"{{ route('labours.report') }}",type:'POST',data,dataType:'json',headers:{Accept:'application/json'}})
+                .done(res=>{
+                    if(generation!==siteGeneration)return;
+                    if(!res.success){$.blueUiFeedback.notify('error',res.message||'Unable to load report.');return;}
+                    siteDetailDirectory.replace(freshTable(res.view));
+                    if(!(res.attendanceIds||[]).length){$.blueUiFeedback.notify('info','No attendance records found for the selected week and site.');return;}
+                    if(mode==='voucherBtnSiteRun'&&String(res.site_id)===String(site)){
+                        $('#startDateV').val(res.start_date);$('#endDateV').val(res.end_date);$('#site_id').val(res.site_id);
+                        $('#attendance_ids').val(res.attendanceIds);$('#detail').val(res.reports);$('#amount').val(res.total_amount);$('#createVoucher').prop('disabled',false);
                     }
-                }).always(stopReport);
+                }).fail((xhr,status)=>{if(status!=='abort'&&generation===siteGeneration)$.blueUiFeedback.failure($('#sitePrintForm'),xhr,'Unable to load report.');}).always(stop);
             });
-
-
+            $('#pFrom').on('change',function(){personGeneration++;if(personRequest)personRequest.abort();if(personDirectory)personDirectory.replace(freshTable(''));});
+            $(document).on('click','#btnPersonRun',function(e){
+                e.preventDefault();const generation=++personGeneration;if(personRequest)personRequest.abort();
+                const stop=$.blueTableSkeleton.begin($('#personAllBody'),{rows:10,directory:true});
+                personRequest=$.ajax({url:"{{ route('labours.person.report') }}",type:'POST',data:{_token:"{{ csrf_token() }}",week:$('#pFrom').val(),start_date:$('#pStartDate').val(),end_date:$('#pEndDate').val(),search:''},dataType:'json',headers:{Accept:'application/json'}})
+                .done(res=>{if(generation!==personGeneration)return;if(res.success)personDirectory.replace(freshTable(res.view));else $.blueUiFeedback.notify('error',res.message||'Unable to load report.');})
+                .fail((xhr,status)=>{if(status!=='abort'&&generation===personGeneration)$.blueUiFeedback.failure($('#personWiseForm'),xhr,'Unable to load report.');}).always(stop);
+            });
 
             // ============================
             // REPORTS
@@ -2772,7 +2630,7 @@ body .labour-page :is(#siteReport,#personReport) .blue-labour-directory{height:v
                                 });
 
                                 if (res.view) {
-                                    $('#personAllBody').html(res.view);
+                                    personDirectory.replace(freshTable(res.view));
                                 } else if (res.data?.posting_batch_id) {
                                     $('#btnPersonRun').trigger('click');
                                 }
