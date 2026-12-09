@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Validator;
 use Nwidart\Modules\Facades\Module;
 use RealRashid\SweetAlert\Facades\Alert;
 use App\Models\Permission;
+use App\Models\Role;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 class PermissionController extends Controller
@@ -20,6 +22,7 @@ class PermissionController extends Controller
 
     public function store(Request $request)
     {
+        abort_unless($request->user()->hasRole('superadmin'), 403, 'Only Super Admin can manage permissions.');
         $validator = Validator::make($request->all(), [
             'name'          => ['required'],
             'guard_name'    => ['required'],
@@ -30,10 +33,14 @@ class PermissionController extends Controller
                 : back()->withErrors($validator)->withInput();
         }
         try {
-            $permission = Permission::create([
-                'name'          => $request->name,
-                'guard_name'    => $request->guard_name,
-            ]);
+            DB::transaction(function () use ($request): void {
+                $role = $this->lockSuperadmin();
+                Permission::create([
+                    'name' => $request->name,
+                    'guard_name' => $request->guard_name,
+                ]);
+                $this->syncSuperadmin($role);
+            });
             if (!$request->expectsJson()) Alert::success('Notification', 'Permission created.')->toToast();
         } catch (\Throwable $th) {
             if ($request->expectsJson()) return response()->json(['message' => 'Unable to create permission.'], 422);
@@ -55,6 +62,7 @@ class PermissionController extends Controller
     }
     public function update(Request $request)
     {
+        abort_unless($request->user()->hasRole('superadmin'), 403, 'Only Super Admin can manage permissions.');
         $validator = Validator::make($request->all(), [
             'name'          => ['required'],
             'guard_name'    => ['required'],
@@ -82,6 +90,7 @@ class PermissionController extends Controller
 
     public function destroy(Request $request)
     {
+        abort_unless($request->user()->hasRole('superadmin'), 403, 'Only Super Admin can manage permissions.');
         try {
             $permission = Permission::find($request->id);
             $permission->delete();
@@ -96,8 +105,13 @@ class PermissionController extends Controller
     }
     public function reloadPermission(Request $request)
     {
+        abort_unless($request->user()->hasRole('superadmin'), 403, 'Only Super Admin can manage permissions.');
         try {
-            $this->initModules();
+            DB::transaction(function (): void {
+                $role = $this->lockSuperadmin();
+                $this->initModules();
+                $this->syncSuperadmin($role);
+            });
             if (!$request->expectsJson()) Alert::success('Notification', 'Permissions refreshed.')->toToast();
         } catch (\Throwable $th) {
             if ($request->expectsJson()) return response()->json(['message' => 'Permission reload failed.'], 422);
@@ -106,6 +120,16 @@ class PermissionController extends Controller
         return $request->expectsJson()
             ? response()->json(['success' => true, 'message' => 'Permissions refreshed.'])
             : back();
+    }
+
+    private function lockSuperadmin(): Role
+    {
+        return Role::where('name', 'superadmin')->where('guard_name', 'web')->lockForUpdate()->firstOrFail();
+    }
+
+    private function syncSuperadmin(Role $role): void
+    {
+        $role->syncPermissions(Permission::where('guard_name', 'web')->get());
     }
 
     private function initModules()

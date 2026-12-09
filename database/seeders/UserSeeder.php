@@ -13,7 +13,7 @@ class UserSeeder extends Seeder
     {
         DB::transaction(function (): void {
             // Never elevate an existing ordinary account or reset credentials on rerun.
-            if (User::role('superadmin')->exists()) {
+            if (User::role('superadmin')->where('status_id', 1)->exists()) {
                 return;
             }
             if (User::withTrashed()->exists()) {
@@ -29,6 +29,7 @@ class UserSeeder extends Seeder
                 'name' => 'Superadmin',
                 'email' => $email,
                 'avatar' => 'avatar/img_avatar.png',
+                'status_id' => 1,
                 'password' => Hash::make($password),
             ]);
             $user->assignRole('superadmin');

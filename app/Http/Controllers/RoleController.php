@@ -89,6 +89,7 @@ class RoleController extends Controller
         ]);
         $name = trim($data['name']);
         $guard = $data['guard_name'];
+        abort_if(in_array(strtolower($name), ['superadmin', 'super-admin'], true), 403, 'Protected system role.');
         if ($role && $role->guard_name !== $guard) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'guard_name'=>'A role guard cannot be changed while editing. Create a new role for the other guard.',
@@ -156,6 +157,7 @@ class RoleController extends Controller
 
     public function store(Request $request)
     {
+        abort_unless($request->user()->hasRole('superadmin'), 403, 'Only Super Admin can manage roles and grants.');
         $data = $this->validatePayload($request);
         $role = DB::transaction(function () use ($data) {
             $role = Role::create(['name'=>$data['name'],'guard_name'=>$data['guard_name']]);
@@ -193,6 +195,7 @@ class RoleController extends Controller
 
     public function update(Request $request)
     {
+        abort_unless($request->user()->hasRole('superadmin'), 403, 'Only Super Admin can manage roles and grants.');
         $id = $request->validate(['id'=>['required','integer','min:1']])['id'];
         $role = Role::with('permissions')->findOrFail($id);
         abort_if(in_array(strtolower($role->name),['superadmin','super-admin'],true),403,'Protected system role.');
@@ -212,6 +215,7 @@ class RoleController extends Controller
 
     public function destroy(Request $request)
     {
+        abort_unless($request->user()->hasRole('superadmin'), 403, 'Only Super Admin can manage roles and grants.');
         $id = $request->validate(['id'=>['required','integer','min:1']])['id'];
         DB::transaction(function () use ($id) {
             $role = Role::whereKey($id)->lockForUpdate()->firstOrFail();

@@ -15,6 +15,41 @@ use Symfony\Component\HttpFoundation\Response;
 
 class UserController extends Controller
 {
+    // Every administrative user mutation acquires the same role row first.
+    // This serializes concurrent attempts to remove the last active administrator.
+    private function lockSuperadminRole(): Role
+    {
+        return Role::where('name', 'superadmin')->where('guard_name', 'web')
+            ->lockForUpdate()->firstOrFail();
+    }
+
+    private function assertSuperadminChange(Role $systemRole, ?User $target, ?string $nextRole, bool $active): void
+    {
+        $currentlySuperadmin = $target && $target->hasRole($systemRole);
+        $willBeSuperadmin = $nextRole === null ? $currentlySuperadmin : $nextRole === $systemRole->name;
+        if ($currentlySuperadmin || $willBeSuperadmin) {
+            abort_unless(auth()->user()->hasRole($systemRole), 403, 'Only Super Admin can manage Super Admin accounts.');
+        }
+        if ($currentlySuperadmin && (int) $target->status_id === 1 && (!$willBeSuperadmin || !$active)) {
+            $another = User::role($systemRole)->where('status_id', 1)
+                ->where('id', '!=', $target->id)->lockForUpdate()->first(['users.id']);
+            abort_unless($another, 409, 'At least one active Super Admin must remain.');
+        }
+    }
+
+    private function selectedRole(string $name): Role
+    {
+        return Role::where('name', $name)->where('guard_name', 'web')->firstOrFail();
+    }
+
+    private function rethrowSecurityFailure(\Throwable $exception): void
+    {
+        if ($exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+            || $exception instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) {
+            throw $exception;
+        }
+    }
+
     public function index()
     {
         $x['title']     = 'User';
@@ -37,9 +72,9 @@ class UserController extends Controller
             'phone_number'  => ['required', 'numeric'],
             'avatar'        => ['required', 'image', 'mimes:jpg,png,jpeg,gif,svg', 'max:2048'],
             'project_id'    => ['required'],
-            'status_id'     => ['required'],
+            'status_id'     => ['required', 'boolean'],
             'gender'        => ['required', 'in:male,female,other'],
-            'role'          => ['required', 'exists:roles,name'],
+            'role'          => ['required', 'string', 'exists:roles,name'],
         ]);
 
         if ($validator->fails()) {
@@ -48,6 +83,9 @@ class UserController extends Controller
 
         DB::beginTransaction();
         try {
+            $systemRole = $this->lockSuperadminRole();
+            $role = $this->selectedRole($request->role);
+            $this->assertSuperadminChange($systemRole, null, $role->name, $request->boolean('status_id'));
             // Save avatar file
             $image_path = $request->file('avatar')->store('avatar', 'public');
 
@@ -67,7 +105,7 @@ class UserController extends Controller
             ]);
 
             // Assign role
-            $user->assignRole($request->role);
+            $user->assignRole($role);
 
             DB::commit();
 
@@ -75,6 +113,7 @@ class UserController extends Controller
             return $request->expectsJson() ? response()->json(['success' => true, 'message' => 'User created successfully.']) : redirect()->route('users.index')->with('success', 'User created successfully!');
         } catch (\Throwable $th) {
             DB::rollback();
+            $this->rethrowSecurityFailure($th);
             //Log::error('User creation failed: ' . $th->getMessage(), ['trace' => $th->getTraceAsString()]);
             return $request->expectsJson() ? response()->json(['message' => 'Unable to create user.'], 422) : back()->with('error', 'Unable to create user.');
         }
@@ -93,9 +132,15 @@ class UserController extends Controller
     }
     public function toggleStatus(Request $request)
     {
-        $user = User::findOrFail($request->id);
-        $user->status_id = $request->status_id;
-        $user->save();
+        $data = $request->validate(['id' => ['required', 'integer'], 'status_id' => ['required', 'boolean']]);
+        $user = DB::transaction(function () use ($data): User {
+            $systemRole = $this->lockSuperadminRole();
+            $user = User::whereKey($data['id'])->lockForUpdate()->firstOrFail();
+            $this->assertSuperadminChange($systemRole, $user, null, (bool) $data['status_id']);
+            $user->status_id = $data['status_id'];
+            $user->save();
+            return $user;
+        });
 
         return response()->json([
             'success' => true,
@@ -108,9 +153,9 @@ class UserController extends Controller
         $rules = [
             'name'      => ['required', 'string', 'max:255'],
             'password'  => ['nullable', 'string'],
-            'role'      => ['required'],
+            'role'      => ['required', 'string'],
             'project_id' => ['required'],
-            'status_id'  => ['required'],
+            'status_id'  => ['required', 'boolean'],
             'avatar'    => ['nullable', 'image', 'mimes:jpg,png,jpeg,gif,svg', 'max:2048'],
         ];
 
@@ -145,7 +190,10 @@ class UserController extends Controller
 
         DB::beginTransaction();
         try {
-            $user = User::findOrFail($request->id);
+            $systemRole = $this->lockSuperadminRole();
+            $user = User::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $role = $this->selectedRole($request->role);
+            $this->assertSuperadminChange($systemRole, $user, $role->name, $request->boolean('status_id'));
 
             // Handle avatar upload
             if ($request->hasFile('avatar')) {
@@ -160,12 +208,13 @@ class UserController extends Controller
             }
 
             $user->update($data);
-            $user->syncRoles($request->role);
+            $user->syncRoles($role);
 
             DB::commit();
             if (!$request->expectsJson()) Alert::success('Notification', 'User updated.')->toToast();
         } catch (\Throwable $th) {
             DB::rollback();
+            $this->rethrowSecurityFailure($th);
             if ($request->expectsJson()) return response()->json(['message' => 'Unable to update user.'], 422);
             Alert::error('Notification', 'Unable to update user.')->toToast();
         }
@@ -177,10 +226,17 @@ class UserController extends Controller
     public function destroy(Request $request)
     {
         try {
-            $user = User::find($request->id);
-            $user->delete();
+            $data = $request->validate(['id' => ['required', 'integer']]);
+            DB::transaction(function () use ($data): void {
+                $systemRole = $this->lockSuperadminRole();
+                $user = User::whereKey($data['id'])->lockForUpdate()->firstOrFail();
+                $this->assertSuperadminChange($systemRole, $user, null, false);
+                $user->delete();
+            });
             if (!$request->expectsJson()) Alert::success('Notification', 'User deleted.')->toToast();
         } catch (\Throwable $th) {
+            $this->rethrowSecurityFailure($th);
+            if ($th instanceof \Illuminate\Validation\ValidationException) throw $th;
             if ($request->expectsJson()) return response()->json(['message' => 'Unable to delete user.'], 422);
             Alert::error('Notification', 'Unable to delete user.')->toToast();
         }
