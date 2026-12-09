@@ -146,13 +146,13 @@ $(function(){
  $('#noticePreviewRecipient').on('change',function(){showRecipient(Number(this.value));});
  function invalidateCompose(){if(generated)return;approvedPayload=null;$('#noticeIssue').prop('disabled',true);setDocuments([],false);resultBox.empty();}
  function composeRequest(payload){return $.ajax({url:root.data('compose'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify(payload)});}
- function payload(){return {...composeContext,body_html:body.summernote('code'),subject:$('#noticeSubject').val(),deadline:$('#noticeIssueDeadline').val()||null,request_key:composeKey};}
- function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state||generated);$('#noticeIssue').prop('disabled',state||generated||!approvedPayload);body.summernote(state||generated?'disable':'enable');}
+ function payload(){return {...composeContext,body_html:body.summernote('code'),subject:$('#noticeSubject').val(),category:$('#noticeCategory').val(),deadline:$('#noticeIssueDeadline').val()||null,request_key:composeKey};}
+ function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeCategory,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state||generated);$('#noticeIssue').prop('disabled',state||generated||!approvedPayload);$('#noticeCategory').prop('disabled',state||generated||composeContext?.mode==='general');body.summernote(state||generated?'disable':'enable');}
  $('#noticeCompose').on('click',async()=>{
   if(busy||validating||!selected.size||selected.size>150)return;
   generated=false;printSettings.prop('hidden',true);$('#noticePdfLink').empty();composeContext={...params(),booking_ids:[...selected]};composeKey=crypto.randomUUID();
   if(!body.data('summernote'))body.summernote({height:240,toolbar:[['style',['style']],['font',['bold','italic','underline','clear']],['fontsize',['fontsize']],['para',['ul','ol','paragraph']],['insert',['table']],['history',['undo','redo']]],callbacks:{onChange:invalidateCompose}});
-  body.summernote('code','');$('#noticeSubject,#noticeIssueDeadline').val('');$('#noticeComposeCount').text(composeContext.booking_ids.length+' recipients · '+(filters.mode==='general'?'General Circular':'Financial Notice'));
+  body.summernote('code','');$('#noticeSubject,#noticeIssueDeadline').val('');configureComposeCategory();
   invalidateCompose();modal.modal({backdrop:'static',keyboard:false});lockCompose(true);
   try{
    const select=$('#noticeTemplate').empty().append($('<option>',{value:'',text:'Custom notice'}));
@@ -166,6 +166,16 @@ $(function(){
   catch(e){notify(e.responseJSON?.message||'Unable to load template.');}
   finally{lockCompose(false);}
  });
+ const categoryOptions=$('#noticeCategory option').clone();
+ function configureComposeCategory(){
+  const general=composeContext.mode==='general';
+  const picker=$('#noticeCategory').empty();
+  categoryOptions.each(function(){
+   if((this.value==='General Circular')===general)picker.append($(this).clone());
+  });
+  picker.val(general?'General Circular':'Payment Notice');
+  updateComposeCategory();
+ }
  function updateComposeCategory(){if(composeContext)$('#noticeComposeCount').text(composeContext.booking_ids.length+' recipients · '+$('#noticeCategory').val());}
   $('#noticeCategory').on('change',function(){updateComposeCategory();invalidateCompose();});
   $('#noticeSubject,#noticeIssueDeadline').on('input change',invalidateCompose);
