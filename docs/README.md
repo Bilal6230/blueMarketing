@@ -1,3 +1,14 @@
+## Central Communication — C03 first dispatcher event (2026-12-09)
+
+- C02 verified by owner: 8 tests / 29 assertions and both migrations applied on existing local MySQL.
+- C03 introduces typed initial/recurring task assignment dispatcher using the existing Laravel notification channel; eight focused cases written, runtime pending. Legacy hooks unchanged, no external sends, no migrations. Remaining event adapters and WhatsApp boundary pending. See tracker.
+
+## Central Communication — C02 source implementation (2026-12-09)
+
+- Owner-approved order: infrastructure, WhatsApp, real-time notifications, final acceptance. See [Communication tracker](COMMUNICATION_DEVELOPMENT_TRACKER.md) and [requirements](COMMUNICATION_REQUIREMENTS.md).
+- C01 local verification supplied; C02 adds standard jobs and project-scoped whatsapp_outbox migrations plus eight focused schema test cases. PHP syntax passed; runtime validation and owner acceptance pending. No queue-driver change or external send. Reuse existing local database; PHPUnit uses its existing in-memory SQLite configuration.
+- Apply only C02 migrations after focused tests and local connection confirmation. Unrelated pending bootstrap-admin migration, production/candidate database, and existing HOLD decisions remain untouched. Next C03 after evidence.
+
 ## Active checkpoint — production database preparation HOLD (owner decision, 2026-12-09)
 
 **HOLD until client consultation and owner approval.** Do not continue CRM import, fresh database provisioning, production export or cutover automatically. Owner is returning to the previous local development database for other work, potentially Notice / Letterhead; correspondence scope is to be selected separately, Chart Replacement remains HOLD. This checkpoint supersedes older database preparation next-step instructions.

@@ -2,13 +2,25 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 0/26 accepted; C01 source portion delivered, runtime verification pending. No runtime implementation yet. Tick only after evidence. Use existing branch, small atomic commits, no new feature branch.
+Progress: 2/26 verified (C01–C02); C03 first dispatcher event implemented, runtime and further channel adapters pending. Tick only after evidence. Use existing branch, small atomic commits, no new feature branch.
+
+## C03 evidence and resume checkpoint
+- Owner supplied C02 evidence: 8 tests passed (29 assertions), both targeted migrations succeeded on the existing local MySQL database, both tables present and git diff --check clean. No new database.
+- C03 adds CommunicationEvent, CommunicationDispatcher and CommunicationDispatcherTest. Initial/recurring task assignment event only; reuses existing EmployeeTaskNotification database channel, authoritative project/task/recipient checks and deterministic UUID. No existing writers changed to prevent double notifications before N08. No new tables or external sends.
+- Eight focused dispatcher cases written; PHP syntax checked only. Run both communication suites locally; remaining event adapters, WhatsApp boundary/consent, source recovery, production concurrency and real RBAC integration remain pending. No claim of C03 acceptance.
+
+## C02 evidence and resume checkpoint
+- Baseline 8989e396; owner verified clean synchronized branch, existing notifications/settings/failed_jobs, missing jobs, sync queue, log broadcast, missing Pusher packages/routes, and configured recurring-task schedule. Actual scheduler execution unverified. Existing local database is owner-designated test/development data; no new persistent database requested.
+- Source confirms MySQL unsigned BIGINT project/user keys, unique global settings key, and PHPUnit SQLite in-memory configuration. CRM lead phone fields exist; durable consent storage is not yet established. No consent assumption or sending permitted before W02.
+- Add only jobs and whatsapp_outbox migrations, plus CommunicationDatabaseFoundationTest (eight cases). PHP syntax passed for all three source files; PHPUnit/MySQL runtime not executed. Queue driver unchanged; no jobs dispatched, no provider calls. Outbox uses project-scoped SHA256 idempotency, provider account/message pair, indexed due/retry/claim queries, restrictive parent foreign keys, attachment integrity hash and separate manual confirmation fields. Service must enforce source/project membership, paired provider identifiers, consent, normalized phones, status transitions, UTC dates, safe error text and lease recovery; schema alone does not enforce these behaviors.
+- No credentials in settings, no new settings or consent tables, no UI changes. Existing pending bootstrap-admin migration is unrelated; use targeted migration paths only. Production/candidate and prior HOLD decisions remain unchanged.
+- Run `php artisan test --filter=CommunicationDatabaseFoundationTest` using existing SQLite in-memory test configuration, then apply only the two named migrations on the confirmed local MySQL connection. Verify both tables and indexes, retain all existing records. Rollback down methods are for empty/unneeded new tables only; do not drop populated outbox or pending jobs. Record actual test counts and migration results before acceptance. Next C03 only after C02 validation.
 
 | ID | Milestone | Status |
 |---|---|---|
-| C01 | Existing infrastructure audit | PARTIAL — source inventory delivered; local read-only checks pending |
-| C02 | Database foundation | Pending |
-| C03 | Central dispatcher | Pending |
+| C01 | Existing infrastructure audit | VERIFIED — owner supplied local infrastructure and migration evidence |
+| C02 | Database foundation | VERIFIED — 8 tests / 29 assertions; both local MySQL migrations applied |
+| C03 | Central dispatcher | PARTIAL — typed dispatcher and initial task assignment; runtime and remaining adapters pending |
 | C04 | Reliability and security | Pending |
 | W01 | WhatsApp configuration | Pending |
 | W02 | Central WhatsApp service | Pending |
