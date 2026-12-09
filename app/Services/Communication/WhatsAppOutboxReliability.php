@@ -12,7 +12,7 @@ final class WhatsAppOutboxReliability
     private const MAX_ATTEMPTS = 3;
     private const LEASE_SECONDS = 120;
 
-    /** A claim is committed before returning. Caller must not send without W02/W07 checks. */
+    /** A claim is committed before returning. W05 source/PDF and W07 provider gates remain mandatory. */
     public function claim(int $projectId, int $id): ?string
     {
         $this->outsideTransaction();
@@ -184,8 +184,8 @@ final class WhatsAppOutboxReliability
 
     private function eligible(object $row, int $projectId, array $metadata): bool
     {
-        // These markers are necessary, not a substitute for live W02 consent verification.
-        // W01 adds configuration gates; W02/W07 must still verify live consent and provider eligibility.
+        // Outbox markers are necessary but not evidence of consent. W02 rechecks durable history
+        // at both the claim and the one-use request boundary; W07 provider eligibility remains separate.
         if (! app(WhatsAppConfiguration::class)->allowsApi($projectId, $row->provider_account_id)
             || ($metadata['delivery_blocked'] ?? null) !== false || ($metadata['consent_verified'] ?? null) !== true
             || $row->source_type !== 'correspondence_notice' || ! $row->provider_account_id
@@ -196,10 +196,22 @@ final class WhatsAppOutboxReliability
             ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
         $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
             ->where('id', $row->source_id)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
-        return $actor && $actor->can(CommunicationEvent::NoticeWhatsAppRequested->permission())
-            && $notice && $notice->status === 'Issued' && $notice->serial
-            && trim((string) $notice->contact) === $row->recipient_phone
-            && CommunicationEvent::NoticeWhatsAppRequested->message((string) $notice->serial) === $row->message;
+        $service = app(WhatsAppService::class);
+        // Do not expand the prior Issued guard to the live notice state machine in W02.
+        // W05 must bind the historical recipient and accepted individual PDF before release.
+        if (! $actor || ! $actor->can(CommunicationEvent::NoticeWhatsAppRequested->permission())
+            || ! $notice || $notice->status !== 'Issued' || ! $notice->serial
+            || ! $service->matchesPhone($projectId, (string) $notice->contact, $row->recipient_phone)) {
+            return false;
+        }
+        try {
+            $message = $service->renderTemplate(WhatsAppService::NOTICE_TEMPLATE,
+                WhatsAppService::NOTICE_LANGUAGE, (string) $notice->serial);
+        } catch (\DomainException) {
+            return false;
+        }
+        return $message === $row->message
+            && $service->hasCurrentNoticeConsent($projectId, (int) $notice->notice_booking_id, $row->recipient_phone);
     }
 
     private function outsideTransaction(): void

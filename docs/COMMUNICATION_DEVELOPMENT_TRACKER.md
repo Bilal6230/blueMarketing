@@ -2,7 +2,17 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 5/26 verified at milestone scope; Part A CLOSED; W02 next.
+Progress: 5/26 verified at milestone scope; Part A CLOSED; W02 implementation delivered, local verification pending.
+
+## W02 — Central WhatsApp service (implementation delivered; local verification pending)
+
+- Baseline W01 commit 4ebff66e. Central WhatsAppService normalizes structurally valid international numbers, 00-prefix input and unambiguous +92 local mobile numbers; other country-local formats require explicit international input. No claim of number ownership/provider reachability. Existing notice text is the only application-allowlisted template (notice_issued/en); actual Meta approval remains W07.
+- Existing CRM Lead model/baseline schema has phone/mobile and project identity, but no durable consent evidence. One additive whatsapp_consent_events migration is justified instead of storing sensitive history in generic settings or overwriting outbox markers. Restrictive project/customer/recorder FKs, server UTC timestamp, latest-event index and unique scoped evidence reference; rollback refuses nonempty history. No backfill or implicit opt-in.
+- Internal consent recording requires an active same-project actor with existing update lead permission and explicit evidence reference, independently verified by the trusted caller. Opt-in binds current preferred contact; opt-out applies to the project/customer even if contact changed. Evidence replay returns the original decision without regranting after withdrawal; conflicting evidence fails. No consent-entry UI/route or evidence acquisition integration yet; no real customer consent recorded.
+- Existing transport now normalizes the persisted notice contact and renders only the allowlisted template; prepared intents remain delivery-blocked. Worker claim and one-use request boundary require live consent history, matching current booking/customer/phone and existing project, actor, provider configuration and outbox marker checks. No queue/provider sends, settings secrets, new dependencies or finance/UI changes.
+- Integration discrepancy deliberately fail-closed: current NoticeDispatch uses Generated/Printed/Dispatched/Delivered, while the earlier transport/worker require Issued. W05 must reconcile real notice status, immutable historical recipient identity and accepted individual PDF before enabling actual notice delivery; no expansion of the old guard here. W07 must still validate provider template/language approval and actual external request boundary. MySQL concurrency, real permission integration and live provider acceptance remain F01/F02/W07/W08. No claims of production readiness.
+- Verification: new service and migration PHP lint passed; 20 standalone policy smoke checks passed with configuration/event stubs (not Laravel runtime). Eleven new W02 feature cases and updated legacy worker fixtures require local execution. Apply only the targeted additive migration on the confirmed previous local MySQL database after tests; leave candidate/production and unrelated bootstrap migration untouched. No full seeding, broad migration or production deployment.
+- Local gate: php artisan test --filter=CommunicationDispatcherTest; php artisan test --filter=CommunicationDatabaseFoundationTest. Confirm both PASS and review php artisan migrate:status before applying database/migrations/2026_12_09_190000_create_whatsapp_consent_events_table.php. Only mark W02 VERIFIED after owner supplies runtime/migration evidence; then W03.
 
 ## C03 evidence and resume checkpoint
 - Owner supplied C02 evidence: 8 tests passed (29 assertions), both targeted migrations succeeded on the existing local MySQL database, both tables present and git diff --check clean. No new database.
@@ -23,7 +33,7 @@ Progress: 5/26 verified at milestone scope; Part A CLOSED; W02 next.
 | C03 | Central dispatcher | VERIFIED - 15 tests / 70 assertions; C02 regression passed |
 | C04 | Reliability and security | VERIFIED - infrastructure and focused tests passed |
 | W01 | WhatsApp configuration | VERIFIED - configuration and focused tests passed |
-| W02 | Central WhatsApp service | Pending |
+| W02 | Central WhatsApp service | IMPLEMENTED — focused runtime and local migration acceptance pending |
 | W03 | WhatsApp outbox | Pending |
 | W04 | Free assisted mode | Pending |
 | W05 | Notice integration | Pending |

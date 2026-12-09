@@ -27,25 +27,27 @@ final class WhatsAppOutboxTransport implements WhatsAppTransport
             if (! $notice || $notice->status !== 'Issued' || ! $notice->serial) {
                 throw new \DomainException('WHATSAPP_NOTICE_NOT_ISSUED');
             }
-            if (($phone !== null && $phone !== trim((string) $notice->contact))
+            $service = app(WhatsAppService::class);
+            $canonical = $service->normalizePhone($projectId, (string) $notice->contact);
+            if (($phone !== null && ! $service->matchesPhone($projectId, $phone, $canonical))
                 || ($serial !== null && $serial !== (string) $notice->serial)) {
                 throw new \DomainException('WHATSAPP_SOURCE_MISMATCH');
             }
-            $phone = trim((string) $notice->contact);
+            $phone = $canonical;
             $serial = (string) $notice->serial;
-            if (! preg_match('/^\+[1-9][0-9]{7,14}$/D', $phone)) {
-                throw new \DomainException('WHATSAPP_PHONE_NOT_NORMALIZED');
-            }
             $key = hash('sha256', $event->value.':'.$projectId.':'.$sourceId);
             $lookup = fn () => DB::table('whatsapp_outbox')->where('project_id', $projectId)->where('idempotency_key', $key);
-            $message = $event->message($serial);
+            $message = $service->renderTemplate(WhatsAppService::NOTICE_TEMPLATE, WhatsAppService::NOTICE_LANGUAGE, $serial);
             $mode = app(WhatsAppConfiguration::class)->preparationMode($projectId);
             try {
                 $id = DB::transaction(fn () => DB::table('whatsapp_outbox')->insertGetId([
                     'project_id' => $projectId, 'source_type' => 'correspondence_notice', 'source_id' => $sourceId,
                     'recipient_phone' => $phone, 'message' => $message, 'mode' => $mode, 'status' => 'prepared',
                     'idempotency_key' => $key, 'created_by' => $actorId,
-                    'metadata' => json_encode(['delivery_blocked' => true, 'consent_verified' => false], JSON_THROW_ON_ERROR),
+                    'metadata' => json_encode([
+                        'delivery_blocked' => true, 'consent_verified' => false,
+                        'template' => WhatsAppService::NOTICE_TEMPLATE, 'language' => WhatsAppService::NOTICE_LANGUAGE,
+                    ], JSON_THROW_ON_ERROR),
                     'created_at' => now('UTC'), 'updated_at' => now('UTC'),
                 ]));
                 return (string) $id;

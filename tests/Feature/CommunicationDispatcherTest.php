@@ -8,6 +8,7 @@ use App\Services\Communication\CommunicationEvent;
 use App\Services\Communication\WhatsAppOutboxReliability;
 use App\Services\Communication\WhatsAppConfiguration;
 use App\Services\Communication\WhatsAppOutboxTransport;
+use App\Services\Communication\WhatsAppService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,7 @@ class CommunicationDispatcherTest extends TestCase
     private function setPermission(bool $allowed): void
     {
         $gate = new \Illuminate\Auth\Access\Gate($this->app, fn () => null);
-        $gate->before(fn (User $user, string $ability) => in_array($ability, ['read employee task', 'correspondence notice dispatch'], true) ? $allowed : null);
+        $gate->before(fn (User $user, string $ability) => in_array($ability, ['read employee task', 'correspondence notice dispatch', 'update lead'], true) ? $allowed : null);
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class, $gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
     }
@@ -143,6 +144,22 @@ class CommunicationDispatcherTest extends TestCase
 
     private function noticeFixture(): void
     {
+        Schema::create('leads', function (Blueprint $table) {
+            $table->id(); $table->unsignedBigInteger('project_id'); $table->boolean('is_active');
+            $table->string('mobile_number')->nullable(); $table->string('phone_number')->nullable(); $table->softDeletes();
+        });
+        Schema::create('bookings', function (Blueprint $table) {
+            $table->id(); $table->unsignedBigInteger('project_id'); $table->unsignedBigInteger('customer_id');
+            $table->string('status'); $table->string('cancel_status'); $table->string('lifecycle_status')->nullable();
+            $table->softDeletes();
+        });
+        (require database_path('migrations/2026_12_09_190000_create_whatsapp_consent_events_table.php'))->up();
+        DB::table('leads')->insert(['id' => 20, 'project_id' => 1, 'is_active' => 1,
+            'mobile_number' => '03001234567']);
+        foreach ([8, 9] as $bookingId) {
+            DB::table('bookings')->insert(['id' => $bookingId, 'project_id' => 1, 'customer_id' => 20,
+                'status' => 'active', 'cancel_status' => '0']);
+        }
         Schema::create('correspondence_letters', function (Blueprint $table) {
             $table->id(); $table->unsignedBigInteger('project_id');
             $table->unsignedBigInteger('notice_booking_id')->nullable();
@@ -233,8 +250,9 @@ class CommunicationDispatcherTest extends TestCase
     {
         $this->noticeFixture();
         $id = (int) $this->prepareNotice();
-        // Simulate a future W01/W02/W07-approved test intent. No real consent or provider call.
+        // Simulate a future approved test intent with durable fixture consent; no provider call.
         $this->enableFixtureApi();
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'fixture-consent-1', '+923001234567');
         DB::table('whatsapp_outbox')->where('id', $id)->update([
             'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
             'metadata' => json_encode(['delivery_blocked' => false, 'consent_verified' => true], JSON_THROW_ON_ERROR),
@@ -587,6 +605,185 @@ class CommunicationDispatcherTest extends TestCase
         config(['communication.whatsapp.project_overrides' => '{"1":{"enabled":false,"mode":"api","allow_api":true}}']);
         $this->assertFalse($worker->beginRequest(1, $id, $token));
         $this->assertTrue($worker->retryBeforeRequest(1, $id, $token));
+    }
+
+    public function test_w02_normalizes_international_and_unambiguous_local_phones(): void
+    {
+        $service = app(WhatsAppService::class);
+        foreach (['03001234567', '(0300) 123-4567', '0092 3001234567', '+92 300-1234567'] as $raw) {
+            $this->assertSame('+923001234567', $service->normalizePhone(1, $raw));
+        }
+        $this->assertSame('+441234567890', $service->normalizePhone(1, '+441234567890'));
+        foreach (['', '+0', '+9203001234567', '03001234567 / 03001234568',
+            '923001234567', '++923001234567', '((0300))1234567', '+923001234567 ext 1'] as $raw) {
+            try {
+                $service->normalizePhone(1, $raw);
+                $this->fail('Expected invalid phone denial');
+            } catch (\DomainException $exception) {
+                $this->assertSame('WHATSAPP_PHONE_NOT_NORMALIZED', $exception->getMessage());
+            }
+        }
+        config(['communication.whatsapp.project_overrides' => '{"1":{"default_country_code":"+44"}}']);
+        $this->expectExceptionMessage('WHATSAPP_PHONE_NOT_NORMALIZED');
+        $service->normalizePhone(1, '03001234567');
+    }
+
+    public function test_w02_template_and_language_are_allowlisted(): void
+    {
+        $service = app(WhatsAppService::class);
+        $this->assertSame(CommunicationEvent::NoticeWhatsAppRequested->message('N-1'),
+            $service->renderTemplate('notice_issued', 'en', 'N-1'));
+        foreach ([['marketing', 'en', 'N-1'], ['notice_issued', 'ur', 'N-1'],
+            ['notice_issued', 'en', "N-1\n"]] as $args) {
+            try {
+                $service->renderTemplate(...$args);
+                $this->fail('Expected unapproved template denial');
+            } catch (\DomainException $exception) {
+                $this->assertContains($exception->getMessage(),
+                    ['WHATSAPP_TEMPLATE_NOT_ALLOWED', 'WHATSAPP_TEMPLATE_VARIABLE_INVALID']);
+            }
+        }
+    }
+
+    public function test_w02_prepared_notice_is_normalized_but_stays_blocked(): void
+    {
+        $this->noticeFixture();
+        DB::table('correspondence_letters')->where('id', 11)->update(['contact' => '0300-1234567']);
+        $id = $this->prepareNotice();
+        DB::table('correspondence_letters')->where('id', 11)->update(['contact' => '+923001234567']);
+        $this->assertSame($id, $this->prepareNotice());
+        $row = DB::table('whatsapp_outbox')->where('id', $id)->first();
+        $this->assertSame('+923001234567', $row->recipient_phone);
+        $this->assertSame('prepared', $row->status);
+        $meta = json_decode($row->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('notice_issued', $meta['template']);
+        $this->assertSame('en', $meta['language']);
+        $this->assertFalse($meta['consent_verified']);
+        $this->assertTrue($meta['delivery_blocked']);
+        $this->assertDatabaseCount('whatsapp_outbox', 1);
+    }
+
+    public function test_w02_consent_requires_project_and_crm_permission(): void
+    {
+        $this->noticeFixture();
+        $service = app(WhatsAppService::class);
+        $this->setPermission(false);
+        try {
+            $service->recordConsent(1, 20, 7, true, 'fixture-evidence', '03001234567');
+            $this->fail('Expected permission denial');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseCount('whatsapp_consent_events', 0);
+        }
+        $this->setPermission(true);
+        DB::table('leads')->where('id', 20)->update(['project_id' => 2]);
+        try {
+            $service->recordConsent(1, 20, 7, true, 'fixture-evidence', '03001234567');
+            $this->fail('Expected cross-project denial');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseCount('whatsapp_consent_events', 0);
+        }
+    }
+
+    public function test_w02_consent_requires_explicit_evidence_and_current_phone(): void
+    {
+        $this->noticeFixture();
+        $service = app(WhatsAppService::class);
+        foreach ([['', '03001234567', 'WHATSAPP_CONSENT_EVIDENCE_INVALID'],
+            ['fixture-evidence', null, 'WHATSAPP_CONSENT_EVIDENCE_INVALID'],
+            ['fixture-evidence', '+923009876543', 'WHATSAPP_CONSENT_PHONE_MISMATCH']] as [$evidence, $phone, $error]) {
+            try {
+                $service->recordConsent(1, 20, 7, true, $evidence, $phone);
+                $this->fail('Expected consent denial');
+            } catch (\DomainException $exception) {
+                $this->assertSame($error, $exception->getMessage());
+            }
+        }
+        $this->assertDatabaseCount('whatsapp_consent_events', 0);
+    }
+
+    public function test_w02_consent_history_is_rollback_safe_and_replay_does_not_regrant(): void
+    {
+        $this->noticeFixture();
+        $service = app(WhatsAppService::class);
+        DB::beginTransaction();
+        try {
+            $service->recordConsent(1, 20, 7, true, 'fixture-rollback', '03001234567');
+            $this->assertDatabaseCount('whatsapp_consent_events', 1);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseCount('whatsapp_consent_events', 0);
+        $grant = $service->recordConsent(1, 20, 7, true, 'fixture-grant', '03001234567');
+        $withdrawal = $service->recordConsent(1, 20, 7, false, 'fixture-withdrawal');
+        $this->assertGreaterThan($grant, $withdrawal);
+        $this->assertSame($grant, $service->recordConsent(1, 20, 7, true, 'fixture-grant', '+923001234567'));
+        $this->assertDatabaseCount('whatsapp_consent_events', 2);
+        $this->assertDatabaseHas('whatsapp_consent_events', ['id' => $withdrawal, 'opted_in' => 0,
+            'recorded_by' => 7, 'customer_id' => 20, 'project_id' => 1, 'phone' => null]);
+        $this->assertNotNull(DB::table('whatsapp_consent_events')->where('id', $grant)->value('recorded_at'));
+        $this->expectExceptionMessage('WHATSAPP_CONSENT_EVIDENCE_CONFLICT');
+        $service->recordConsent(1, 20, 7, false, 'fixture-grant');
+    }
+
+    public function test_w02_outbox_markers_cannot_replace_durable_consent(): void
+    {
+        $this->noticeFixture();
+        $id = (int) $this->prepareNotice();
+        $this->enableFixtureApi();
+        DB::table('whatsapp_outbox')->where('id', $id)->update([
+            'mode' => 'api', 'status' => 'queued', 'provider_account_id' => '123456789',
+            'metadata' => '{"delivery_blocked":false,"consent_verified":true}',
+        ]);
+        $this->assertNull($this->reliability()->claim(1, $id));
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'attempts' => 0, 'status' => 'queued']);
+    }
+
+    public function test_w02_optout_blocks_claim_until_new_evidence(): void
+    {
+        $id = $this->queuedNotice();
+        $service = app(WhatsAppService::class);
+        $service->recordConsent(1, 20, 7, false, 'fixture-withdrawal');
+        $service->recordConsent(1, 20, 7, true, 'fixture-consent-1', '03001234567');
+        $this->assertNull($this->reliability()->claim(1, $id));
+        $service->recordConsent(1, 20, 7, true, 'fixture-new-consent', '03001234567');
+        $this->assertNotNull($this->reliability()->claim(1, $id));
+    }
+
+    public function test_w02_optout_after_claim_blocks_request_boundary(): void
+    {
+        $id = $this->queuedNotice();
+        $token = $this->reliability()->claim(1, $id);
+        $this->assertNotNull($token);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, false, 'fixture-withdrawal');
+        $this->assertFalse($this->reliability()->beginRequest(1, $id, $token));
+        $this->assertTrue($this->reliability()->retryBeforeRequest(1, $id, $token));
+    }
+
+    public function test_w02_current_customer_contact_and_booking_are_rechecked(): void
+    {
+        $id = $this->queuedNotice();
+        $token = $this->reliability()->claim(1, $id);
+        $this->assertNotNull($token);
+        DB::table('leads')->where('id', 20)->update(['mobile_number' => '03009876543']);
+        $this->assertFalse($this->reliability()->beginRequest(1, $id, $token));
+        DB::table('leads')->where('id', 20)->update(['mobile_number' => '03001234567']);
+        DB::table('bookings')->where('id', 8)->update(['cancel_status' => '1']);
+        $this->assertFalse($this->reliability()->beginRequest(1, $id, $token));
+        $this->assertTrue($this->reliability()->retryBeforeRequest(1, $id, $token));
+    }
+
+    public function test_w02_consent_migration_refuses_to_drop_recorded_history(): void
+    {
+        $this->noticeFixture();
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, false, 'fixture-withdrawal');
+        $migration = require database_path('migrations/2026_12_09_190000_create_whatsapp_consent_events_table.php');
+        try {
+            $migration->down();
+            $this->fail('Expected protected rollback');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Cannot roll back recorded WhatsApp consent history.', $exception->getMessage());
+            $this->assertDatabaseCount('whatsapp_consent_events', 1);
+        }
     }
 
 }
