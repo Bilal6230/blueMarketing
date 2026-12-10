@@ -1,3 +1,7 @@
+## Shared Draft and Plot Sale agreement — reference proportions and summary-only print
+
+- Owner requested identical agreement geometry for Draft and Plot Sale, and no separate installment pages for either. Shared v3 layout now restores reference-like section heights, spacing, writing lines and signature room on Legal, with compact styles on smaller sizes. Draft watermark and existing status/receipt safeguards retained. Payment plan summary and additional payment remarks remain; remove full installment continuation from v3 full agreement only. Proposal, legacy snapshots/data-only modes and persisted schedules unchanged. Focused print regression updated; local PHP and Chrome verification pending. Long values may still require more space; no truncation.
+
 ## Agreement print — client reference layout refinement
 
 - Owner reports prior compact draft still spans two pages. Refined shared v3 agreement typography, consistent margins, compact section and row spacing, property column proportions, continuous blank representative/signature lines and grouped witnesses. Responsive paper dimensions retained; print removes minimum sheet height. Proposal, final schedule continuation and stored data unchanged. No clipping or forced truncation. Actual Chrome pagination and physical output remain pending; unusually long content can overflow.

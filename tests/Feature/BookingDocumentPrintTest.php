@@ -182,12 +182,12 @@ final class BookingDocumentPrintTest extends TestCase
             $input=['mode'=>'full','copy'=>'office','expected_version'=>$controller::version($data)];
             $response=$this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk();
             $this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk()->assertJsonPath('url',$response->json('url'));
-            $page=$this->get($response->json('url'))->assertOk()->assertSee('Frozen Buyer')->assertSee('OFFICE COPY')->assertSee('PLOT BOOKING & SALE AGREEMENT')->assertSee('Other Schedule/Remarks')->assertSee('NON');
+            $page=$this->get($response->json('url'))->assertOk()->assertSee('Frozen Buyer')->assertSee('OFFICE COPY')->assertSee('PLOT BOOKING & SALE AGREEMENT')->assertSee('Other Schedule/Remarks')->assertSee('NON')->assertDontSee('— Payment Schedule')->assertSee('Installment Amount:')->assertSee('signature-group');
             if($kind==='draft'){
                 $page->assertSee('DRAFT — NOT AN APPROVED BOOKING OR RECEIPT')->assertDontSee('Buyer signature')->assertDontSee('Unique payment 20');
                 $this->postJson(route('booking.documents.issue',[$kind,$id]),array_replace($input,['mode'=>'data']))->assertOk()->assertJsonPath('url',$response->json('url'));
             }else{
-                $page->assertSee('Buyer signature')->assertSee('Witness Alpha')->assertSee('Unique payment 20');
+                $page->assertSee('Buyer signature')->assertSee('Witness Alpha')->assertDontSee('Unique payment 20');
                 $dataPrint=$this->postJson(route('booking.documents.issue',[$kind,$id]),array_replace($input,['mode'=>'data']))->assertOk();
                 $this->get($dataPrint->json('url'))->assertOk()->assertSee('Show alignment guides');
                 $record=json_decode(DB::table('booking_edit_audits')->where('operation','print_final')->orderByDesc('id')->value('new_values'),true);
