@@ -1,3 +1,7 @@
+## Branded proposal — full-sheet letterhead geometry
+
+- Owner accepted Draft and Plot Sale print layouts. Corrected branded proposal only: proportional header/logo, centered watermark, larger content typography and spacing, bottom-aligned footer with reference contact text and blue waves. Heading-off content and agreement styles unchanged. Selected paper dimensions retained; long content is not clipped. Existing v3 snapshots use corrected presentation. Original digital artwork not available; browser/physical print validation pending.
+
 ## Booking print — compact labels and independent stationery heading settings
 
 - Shorter agreement labels and smaller buyer/father name typography, shared Draft/Final. Remove numbered blue section headings. Project settings independently toggle Proposal branding (default off) and Agreement headings (default on). Proposal on reuses existing logo, watermark and recreated stationery art. Agreement off reserves header and bar space without printing them; Draft watermark and status safeguards remain. Full v3 snapshot captures heading preference; legacy data-only mode unchanged. Existing snapshots without preference use previous default. No migration. Browser and focused PHP tests pending.

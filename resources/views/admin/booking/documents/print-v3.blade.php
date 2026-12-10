@@ -124,10 +124,25 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 .proposal .brand-name small{font-size:5pt}
 .proposal .brand-logo{width:23mm;height:12mm;top:3mm}
 @endif
+/* Branded proposal only: dimensions follow the selected physical sheet.
+   Footer stays at the bottom via normal flex flow; long content can grow without clipping. */
+.branded-proposal{display:flex;flex-direction:column;min-height:calc({{ (float)$payload['paper']['height'] }}mm - .5mm);padding:{{ round((float)$payload['paper']['height']*.21,2) }}mm 16% 0;font-size:{{ round(min(20,max(8,min((float)$payload['paper']['width']*.087,(float)$payload['paper']['height']*.059))),2) }}pt;line-height:1.25}
+.branded-proposal .brand-head{height:{{ round((float)$payload['paper']['height']*.19,2) }}mm;background:transparent}
+.branded-proposal .proposal-wave{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.branded-proposal .brand-logo{left:5%;top:8%;width:25%;height:70%;object-fit:contain}
+.branded-proposal .brand-name{right:8%;top:65%;font-size:{{ round(min(25,(float)$payload['paper']['width']*.105),2) }}pt;letter-spacing:.6pt}
+.branded-proposal .brand-name small{font-size:{{ round(min(8,(float)$payload['paper']['width']*.035),2) }}pt}
+.branded-proposal .watermark{left:50%;top:57%;width:43%;transform:translate(-50%,-50%);opacity:.075}
+.branded-proposal .content{z-index:1}
+.branded-proposal p{margin:0 0 {{ round((float)$payload['paper']['height']*.013,2) }}mm}
+.branded-proposal .validity{font-size:.85em;margin-top:{{ round((float)$payload['paper']['height']*.045,2) }}mm;margin-bottom:{{ round((float)$payload['paper']['height']*.025,2) }}mm}
+.branded-proposal .proposal-footer{position:relative;align-self:center;width:{{ (float)$payload['paper']['width'] }}mm;margin:auto 0 0;padding:{{ round((float)$payload['paper']['height']*.018,2) }}mm 5% {{ round((float)$payload['paper']['height']*.055,2) }}mm;border:0;font-size:{{ round(min(10,(float)$payload['paper']['width']*.045),2) }}pt;line-height:1.45;break-inside:avoid}
+.branded-proposal .proposal-footer .proposal-wave{top:auto;bottom:0;height:{{ round((float)$payload['paper']['height']*.09,2) }}mm}
+.branded-proposal .proposal-contact{position:relative;z-index:1}
 </style></head><body>
 <div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a href="{{ $previewUrl }}">Back to print configuration</a>{{ $payload['paper']['name'] }} · {{ $payload['paper']['width'] }} × {{ $payload['paper']['height'] }} mm · 100% scale · Headers/footers off</div>
 @if($proposal)
-<section class="sheet proposal">@if($heading)<div class="brand-head"><div class="wave"></div><div class="wave light"></div><img class="brand-logo" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="Blue Marketing"><div class="brand-name">BLUE MARKETING<small>Business Development &amp; Real Estate Marketing Company</small></div></div>
+<section class="sheet proposal{{ $heading ? ' branded-proposal' : '' }}">@if($heading)<div class="brand-head"><svg class="proposal-wave" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#09254f" d="M0 0H1000V85C760 75 540 15 360 38S90 185 0 145Z"/><path fill="#008dcc" d="M0 145C120 175 235 65 390 40S700 105 1000 15V135C730 115 580 45 410 65S110 220 0 160Z"/></svg><img class="brand-logo" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="Blue Marketing"><div class="brand-name">BLUE MARKETING<small>Business Development &amp; Real Estate Marketing Company</small></div></div>
 <img class="watermark" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="">
 @endif<div class="content">
 <p>Proposal: {{ $non($d['number']) }}</p>
@@ -144,7 +159,7 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 <p>{{ $plan===null?'NON':count($regular) }} Installments {{ $frequency }}: {{ $regularText }}</p>
 <p>Additional Payments: {{ $non($additionalText) }}</p>
 <p class="validity">Note: This Proposal is valid until {{ $non($d['valid_until']??null) }} if plot available.</p>
-</div>@if($heading)<div class="proposal-footer">Blue Marketing · {{ $non($payload['project_address']??null) }}</div>@endif</section>
+</div>@if($heading)<footer class="proposal-footer"><div class="proposal-contact"><div>0300-3821088</div><div>Shop no 215, A Block Phase-1 Etihad Garden, Rahim Yar Khan</div><div>facebook.com/BlueMarketingPK &nbsp; · &nbsp; www.bluemarketing.com.pk</div></div><svg class="proposal-wave" viewBox="0 0 1000 140" preserveAspectRatio="none" aria-hidden="true"><path fill="#008dcc" d="M0 140H1000V0C865 85 840 15 740 55S430 140 0 140Z"/><path fill="#09254f" d="M0 140H1000V25C860 130 800 130 680 103S420 140 0 140Z"/></svg></footer>@endif</section>
 @else
 <section class="sheet agreement{{ $draft ? ' draft-agreement' : '' }}{{ $heading ? '' : ' preprinted-agreement' }}">@if($draft)<div class="draft-watermark" aria-hidden="true">DRAFT</div>@endif<div class="agreement-content">
 <div class="agreement-heading{{ $heading ? '' : ' preprinted-heading' }}"><h1>{{ strtoupper($payload['project']) }}</h1><div class="address">{{ strtoupper($non($payload['project_address']??null)) }}</div><h2>PLOT BOOKING &amp; SALE AGREEMENT</h2></div>
