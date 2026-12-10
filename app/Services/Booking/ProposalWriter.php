@@ -47,20 +47,16 @@ final class ProposalWriter
             $plot=Plot::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['plot_id']);
             if($plot->sold || $plot->holdPlots()->exists())throw ValidationException::withMessages(['plot_id'=>'Select an available plot. Sold or held plots cannot be used for a proposal.']);
             $buyer=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['customer_id']);
-            $rate=ProjectBookingRates::resolve($town->booking_sale_rates,(int)$plot->type,(string)$plot->unit);
-            if($rate!==null){
-                $submitted=Validator::make($input,['plot_rate'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99'])->validate();
-                if(bccomp($rate,(string)$submitted['plot_rate'],2)!==0)
-                    throw ValidationException::withMessages(['plot_rate'=>'Configured rate changed. Review current pricing.']);
-            }
+            $rate=InventoryBookingPricing::defaultRate($plot,$town->booking_sale_rates);
             $rates=ProjectPropertyChargeRates::resolve($project,now()->toDateString());
-            $terms=ProposalTerms::calculate($input,(string)$plot->size,$actor,$rates);
+            $inventory=InventoryBookingPricing::resolve($plot,$input,$rate,$rates,$actor);
+            $terms=ProposalTerms::calculate(array_replace($input,$inventory),(string)$plot->size,$actor);
             $snapshot=$terms+[
                 'buyer'=>['name'=>trim($buyer->first_name.' '.$buyer->last_name)]+BookingAgreementFields::snapshot($buyer),
                 'plot'=>['name'=>$plot->name,'type'=>$plot->type,'size'=>(string)$plot->size,'unit'=>$plot->unit,'is_corner'=>$plot->is_corner,'facing_id'=>$plot->facing_id,'road_id'=>$plot->road_id],
                 'charge_rates'=>$rates,
                 'availability_at_creation'=>!$plot->sold && !$plot->holdPlots()->exists(),
-                'rate_source'=>$rate!==null?'project_current':'manual',
+                'rate_source'=>$inventory['rate_source'],
             ];
             $values=['project_id'=>$project,'customer_id'=>$buyer->id,'plot_id'=>$plot->id,
                 'valid_until'=>$data['valid_until'],'total_price'=>$terms['pricing']['total_price'],

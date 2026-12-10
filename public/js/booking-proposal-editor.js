@@ -32,7 +32,7 @@ $(function(){
          var self=this;
          $select.find('option[value!=""]').each(function(){
            var $o=$(this),key=$o.val();
-           if(self.options[key])$.extend(self.options[key],{size:$o.attr('data-size'),unit:$o.attr('data-unit'),rate:$o.attr('data-rate'),unavailable:$o.attr('data-unavailable')});
+           if(self.options[key])$.extend(self.options[key],{size:$o.attr('data-size'),unit:$o.attr('data-unit'),rate:$o.attr('data-rate'),corner:$o.attr('data-corner'),park:$o.attr('data-park'),unavailable:$o.attr('data-unavailable')});
          });
        };
      }
@@ -46,18 +46,27 @@ $(function(){
    var data=control&&control.options[control.getValue()];
    if(data && data.size!==undefined)return data;
    var $opt=$select.find('option:selected');
-   return {size:$opt.attr('data-size'),unit:$opt.attr('data-unit'),rate:$opt.attr('data-rate'),unavailable:$opt.attr('data-unavailable')};
+   return {size:$opt.attr('data-size'),unit:$opt.attr('data-unit'),rate:$opt.attr('data-rate'),corner:$opt.attr('data-corner'),park:$opt.attr('data-park'),unavailable:$opt.attr('data-unavailable')};
  }
  function total($f){
    var size=Number(selectedPlot($f).size)||0;
    var base=Math.round(size*cents(val($f,'plot_rate')));
+   var authorized=$f.attr('data-can-change-price')==='1';
    function charge(flag,name,percent){
-     var $amount=$f.find('[name="'+name+'"]'),enabled=$f.find('[name="'+flag+'"]').is(':checked');
-     if(percent!==undefined && percent!=='')$amount.val((enabled?Math.round(base*Number(percent)/100)/100:0).toFixed(2));
+     var $amount=$f.find('[name="'+name+'"]'),enabled=val($f,flag)==='1';
+     if(!enabled)$amount.val('0');
+     else if(!$amount.data('manual-charge'))$amount.val((Math.round(base*(Number(percent)||0)/100)/100).toFixed(2));
      return enabled?cents($amount.val()):0;
    }
    var gross=base+charge('is_park','park_facing',$f.attr('data-facing-percent'))+charge('is_corner','carner_price',$f.attr('data-corner-percent'))+cents(val($f,'other_charges'));
-   return gross-(val($f,'discount_type')==='percentage'?Math.round(gross*(Number(val($f,'discount_percentage'))||0)/100):cents(val($f,'discount_value')));
+   var percentage=val($f,'discount_type')==='percentage',
+       $amount=$f.find('[name=discount_value]'),$percent=$f.find('[name=discount_percentage]');
+   $amount.prop('readonly',percentage||!authorized);
+   $percent.prop('disabled',!percentage||!authorized);
+   var discount=percentage?Math.round(gross*(Number($percent.val())||0)/100):cents($amount.val());
+   if(percentage)$amount.val((discount/100).toFixed(2));
+   else $percent.val(gross>0?(discount/gross*100).toFixed(4):'0.0000');
+   return gross-discount;
  }
  function renumber($f){
    var counts={regular:0,additional:0};
@@ -74,11 +83,23 @@ $(function(){
    $f.find('.proposal-difference').text(((value-sum)/100).toFixed(2));
  }
  function plot($f,changed){
-   var option=selectedPlot($f),rate=option.rate;
-   $f.find('.proposal-size').val((option.size||'')+' / '+(option.unit||''));
-   $f.find('[name=plot_rate]').prop('readonly',!!rate);
-   if(rate)$f.find('[name=plot_rate]').val(rate);
-   else if(changed)$f.find('[name=plot_rate]').val('');
+   var option=selectedPlot($f),rate=option.rate||'',selected=!!val($f,'plot_id'),
+       authorized=$f.attr('data-can-change-price')==='1',editing=$f.attr('data-editing')==='1';
+   $f.find('.proposal-size').val(selected?(option.size||'')+' / '+(option.unit||''):'');
+   var $rate=$f.find('[name=plot_rate]');
+   $rate.prop('readonly',!selected||(!authorized&&!!rate));
+   if(changed||!editing||!$rate.val())$rate.val(rate);
+   function enabled(value){return value===true||String(value)==='1';}
+   function charge(flag,name,key,eligible){
+     var $flag=$f.find('[name="'+flag+'"]'),$amount=$f.find('[name="'+name+'"]');
+     var preserve=!changed&&editing&&$flag.val()==='1'&&authorized;
+     $flag.val(eligible?'1':'0');
+     $f.find('[data-inventory-charge="'+key+'"]').toggle(eligible);
+     $amount.prop('readonly',!eligible||!authorized).data('manual-charge',eligible&&preserve);
+     if(!eligible)$amount.val('0');
+   }
+   charge('is_corner','carner_price','corner',selected&&enabled(option.corner));
+   charge('is_park','park_facing','park',selected&&enabled(option.park));
    $f.find('.proposal-availability').text(option.unavailable==='1'?'Plot currently unavailable. Proposal does not reserve it.':'Proposal does not guarantee plot availability.');
    preview($f);
  }
@@ -108,7 +129,11 @@ $(function(){
  $modal.on('shown.bs.tab',function(){initPickers($body.find('form'));});
  $modal.on('hide.bs.tab',function(){$body.find('select.proposal-search').each(function(){if(this.tomselect)this.tomselect.close();});});
  $modal.on('change','[name=plot_id]',function(){plot($(this).closest('form'),true);});
- $modal.on('input change','[name=plot_rate],[name=is_park],[name=is_corner],[name=park_facing],[name=carner_price],[name=other_charges],[name=discount_type],[name=discount_value],[name=discount_percentage],[name="payment_schedule[advance]"],[data-field=amount]',function(){preview($(this).closest('form'));});
+ $modal.on('input change','[name=park_facing],[name=carner_price]',function(){
+   $(this).data('manual-charge',true);
+   preview($(this).closest('form'));
+ });
+ $modal.on('input change','[name=plot_rate],[name=other_charges],[name=discount_type],[name=discount_value],[name=discount_percentage],[name="payment_schedule[advance]"],[data-field=amount]',function(){preview($(this).closest('form'));});
  $modal.on('click','.proposal-remove',function(){var $f=$(this).closest('form');$(this).closest('tr').remove();renumber($f);preview($f);});
  $modal.on('click','.proposal-add-regular,.proposal-add-extra',function(){var $f=$(this).closest('form');add($f,$(this).hasClass('proposal-add-extra')?'additional':'regular',val($f,'payment_schedule[start_date]'),'');});
  $modal.on('click','.proposal-generate',function(){

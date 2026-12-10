@@ -61,8 +61,10 @@ final class BookingProposalConversionTest extends TestCase
         ]);
         Schema::create('plots',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->string('name');$t->integer('type');$t->decimal('size',10,4);
-            $t->integer('unit');$t->integer('facing_id')->nullable();$t->integer('road_id')->nullable();$t->boolean('is_corner');$t->boolean('sold');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
+            $t->integer('unit');$t->decimal('amount',14,2)->default(0);$t->integer('facing_id')->nullable();$t->integer('road_id')->nullable();$t->boolean('is_corner');$t->boolean('sold');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
         });
+        Schema::create('facings',function(Blueprint $t){$t->id();$t->string('name');});
+        DB::table('facings')->insert(['id'=>91,'name'=>'Park Facing']);
         Schema::create('leads',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
             foreach(['first_name','last_name','father_name','nic_number','mobile_number','phone_number','home_address','office_address','email','whatsapp'] as $c)$t->string($c)->nullable();
@@ -165,8 +167,9 @@ final class BookingProposalConversionTest extends TestCase
             $t->decimal('corner_charge_percent',8,2);$t->decimal('facing_charge_percent',8,2);
         });
         DB::table('project_charge_revisions')->insert(['project_id'=>10,'effective_from'=>now()->subDay()->toDateString(),'corner_charge_percent'=>10,'facing_charge_percent'=>5]);
+        DB::table('plots')->where('id',1)->update(['amount'=>100,'is_corner'=>1,'facing_id'=>91]);
         $data=['customer_id'=>1,'plot_id'=>1,'valid_until'=>now()->addDays(7)->toDateString(),'plot_rate'=>'100.00',
-            'is_park'=>1,'is_corner'=>1,'park_facing'=>'1.00','carner_price'=>'1.00',
+            'is_park'=>0,'is_corner'=>0,'park_facing'=>'10.00','carner_price'=>'20.00',
             'payment_schedule'=>['advance'=>'30.00','start_date'=>now()->toDateString(),'frequency'=>1,
                 'regular'=>[['date'=>now()->addMonth()->toDateString(),'amount'=>'200.00']]]];
         $this->postJson(route('booking.proposals.store'),$data)->assertCreated();

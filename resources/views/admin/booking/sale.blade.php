@@ -163,10 +163,10 @@
 <div class="row">
 <div class="col-md-4 form-group"><label>Rate per Unit</label><input class="form-control" id="plot_rate" name="plot_rate" readonly></div>
 <div class="col-md-4 form-group"><label>Base Plot Value</label><input class="form-control" id="sub_total_price" name="sub_total_price" readonly></div>
-<div class="col-md-4 form-group"><label>Corner Plot</label><select class="form-control" id="is_corner" name="is_corner"><option value="0">No</option><option value="1">Yes</option></select></div>
-<div class="col-md-4 form-group"><label>Corner Charges</label><input class="form-control" id="carner_price" name="carner_price" readonly></div>
-<div class="col-md-4 form-group"><label>Park Facing</label><select class="form-control" id="is_park" name="is_park"><option value="0">No</option><option value="1">Yes</option></select></div>
-<div class="col-md-4 form-group"><label>Park Facing Charges</label><input class="form-control" id="park_facing" name="park_facing" readonly></div>
+<input type="hidden" id="is_corner" name="is_corner" value="0">
+<input type="hidden" id="is_park" name="is_park" value="0">
+<div class="col-md-4 form-group" data-inventory-charge="corner" style="display:none"><label>Corner Charges</label><input class="form-control" id="carner_price" name="carner_price" value="0" readonly></div>
+<div class="col-md-4 form-group" data-inventory-charge="park" style="display:none"><label>Park Facing Charges</label><input class="form-control" id="park_facing" name="park_facing" value="0" readonly></div>
 <div class="col-md-4 form-group"><label>Other Property Charges</label><input type="number" min="0" step=".01" class="form-control" id="bm-other-charges" name="other_charges" value="0" @readonly(!auth()->user()->can('update booking price'))></div>
 <div class="col-md-4 form-group"><label>Other Charges Description</label><input class="form-control" id="bm-other-charges-reason" name="other_charges_reason" maxlength="1000" @disabled(!auth()->user()->can('update booking price'))></div>
 <div class="col-md-4 form-group"><label>Total Before Discount</label><input class="form-control" id="bm-price-gross" readonly></div>
@@ -214,6 +214,7 @@
             if(previousBuyer)$.ajax({url:buyerUrl,data:{id:previousBuyer},dataType:'json'}).done(function(r){if(r.items.length){buyerControl.addOption(r.items[0]);buyerControl.setValue(String(previousBuyer));}});
             $(window).on('focus.bookingBuyer',function(){buyerControl.clearOptions();buyerControl.loadedSearches={};});
             let plotRequest=null;
+            const canChangePrice=@json(auth()->user()->can('update booking price'));
             let dealerIndex=0;
             $('.bm-add-booking-dealer').on('click',function(){
                 if($('.bm-dealer-row').length>=20)return;
@@ -250,6 +251,7 @@
                                 'data-size': plot.size,
                                 'data-unit': plot.unit || '',
                                 'data-corner': plot.is_corner ? '1':'0',
+                                'data-park': plot.is_park ? '1':'0',
                                 'data-rate': plot.suggested_rate ?? '',
                                 'data-corner-percent': plot.corner_charge_percent ?? '',
                                 'data-facing-percent': plot.facing_charge_percent ?? ''
@@ -270,7 +272,8 @@
                 } else {
 
                     $('#plot_id').empty();
-                    $('#plot_id').append('<option value="">Select Plot</option>');
+                    if(plotRequest)plotRequest.abort();
+                    $('#plot_id').append('<option value="">Select Plot</option>').trigger('change');
                 }
             });
 
@@ -279,66 +282,17 @@
                 if (plotType) fetch_plot_list(plotType);
             });
 
-            $('#plot_id').change(function (e) {
-                e.preventDefault();
-                // on change plot id get plot size from selected plot data-size and append it to plot size field
-                var selectedPlotSize = $(this).find(':selected').data('size'); // Get the data-size attribute of the selected plot
-                $('#plot_size').val(selectedPlotSize || '');
-                const unit=$(this).find(':selected').attr('data-unit')||'';
+            $('#plot_id').change(function () {
+                const option=$(this).find(':selected'),selected=!!$(this).val();
+                $('#plot_size').val(option.attr('data-size')||'');
+                const unit=option.attr('data-unit')||'';
                 $('#booking-plot-unit').text(({1:'Square Feet',2:'Marla',3:'Kanal'})[unit]||unit);
-                $('#is_corner').val($(this).find(':selected').attr('data-corner') || '0').trigger('change'); // Set the value of the plot size input field to the selected plot's size
-                var suggestedRate = $(this).find(':selected').data('rate');
-                $('#plot_rate').val(suggestedRate === undefined ? '' : suggestedRate);
-                $('#sub_total_price').val('0');
-                if (selectedPlotSize && suggestedRate) $('#sub_total_price').val((Number(selectedPlotSize)*Number(suggestedRate)).toFixed(2));
-                if (selectedPlotSize > 0) {
-                    $('#plot_rate').prop('readonly', suggestedRate !== undefined && suggestedRate !== ''); // Configured rate cannot be overridden
-                } else {
-                    $('#plot_rate').prop('readonly', true); // Make plot_rate input field readonly
-                }
-                updateConfiguredCharges();
-
-
-            });
-
-            // Event listener for plot size change
-            $('#plot_size').change(function () {
-
-                // Remove any non-numeric characters from the input value
-                var sanitizedValue = $(this).val().replace(/[^0-9.]/g, '');
-                // Update the input value with the sanitized value
-                $(this).val(sanitizedValue);
-
-                // Check if plot size is empty
-                if ($(this).val() === '') {
-                    // If plot size is empty, disable plot rate and total price fields
-                    $('#plot_rate').prop('readonly', true);
-                } else {
-                    // If plot size is not empty, enable plot rate and total price fields
-                    if(!$('#plot_id').val())$('#plot_rate').val('');
-                    $('#plot_rate').prop('readonly', !$('#plot_id').val() || !!$('#plot_id').find(':selected').attr('data-rate'));
-                }
-            });
-
-            // Event listener for #is_park change
-            $('#is_park').change(function () {
-                if ($(this).val() == 1) {
-                    $('#park_facing').prop('readonly', false);
-                } else {
-                    $('#park_facing').val('');
-                    $('#park_facing').prop('readonly', true);
-                }
-                updateConfiguredCharges();
-            });
-
-            $('#is_corner').change(function () {
-                if ($(this).val() == 1) {
-                    $('#carner_price').prop('readonly', false);
-                } else {
-                    $('#carner_price').val('');
-                    $('#carner_price').prop('readonly', true);
-                }
-                updateConfiguredCharges();
+                $('#is_corner').val(selected&&option.attr('data-corner')==='1'?'1':'0');
+                $('#is_park').val(selected&&option.attr('data-park')==='1'?'1':'0');
+                const rate=option.attr('data-rate')||'';
+                $('#plot_rate').val(rate).prop('readonly',!selected||(!canChangePrice&&!!rate));
+                $('#park_facing,#carner_price').val('0').data('manual-charge',false);
+                updateBasePrice();
             });
 
             function updateBasePrice(){
@@ -349,20 +303,19 @@
             }
             $('#plot_size, #plot_rate').on('input change',updateBasePrice);
             function updateConfiguredCharges() {
-                const option = $('#plot_id').find(':selected');
-                const subtotal = parseFloat($('#sub_total_price').val().replace(/,/g, '')) || 0;
-                const facingPercent = option.attr('data-facing-percent');
-                const cornerPercent = option.attr('data-corner-percent');
-                if ($('#is_park').val() == 1 && facingPercent !== undefined && facingPercent !== '') {
-                    $('#park_facing').val((Math.round((subtotal * parseFloat(facingPercent) / 100 + Number.EPSILON) * 100) / 100).toFixed(2)).prop('readonly', true);
-                } else if ($('#is_park').val() == 0) {
-                    $('#park_facing').val('0').prop('readonly', true);
+                const option=$('#plot_id').find(':selected');
+                const subtotal=Number(String($('#sub_total_price').val()||'0').replace(/,/g,''))||0;
+                function charge(flag,field,key,percent){
+                    const enabled=$(flag).val()==='1',amount=$(field);
+                    $('[data-inventory-charge="'+key+'"]').toggle(enabled);
+                    amount.prop('readonly',!enabled||!canChangePrice);
+                    if(!enabled)amount.val('0').data('manual-charge',false);
+                    else if(!amount.data('manual-charge')){
+                        amount.val((Math.round((subtotal*(Number(percent)||0)/100+Number.EPSILON)*100)/100).toFixed(2));
+                    }
                 }
-                if ($('#is_corner').val() == 1 && cornerPercent !== undefined && cornerPercent !== '') {
-                    $('#carner_price').val((Math.round((subtotal * parseFloat(cornerPercent) / 100 + Number.EPSILON) * 100) / 100).toFixed(2)).prop('readonly', true);
-                } else if ($('#is_corner').val() == 0) {
-                    $('#carner_price').val('0').prop('readonly', true);
-                }
+                charge('#is_park','#park_facing','park',option.attr('data-facing-percent'));
+                charge('#is_corner','#carner_price','corner',option.attr('data-corner-percent'));
                 updateGrandTotal();
             }
             function updateGrandTotal() {
@@ -379,6 +332,7 @@
                 $('#bm-discount-percent').prop('disabled',!percentage||!authorized);
                 $('#discount_value').prop('readonly',percentage||!authorized);
                 if(percentage){discount_value=Math.round((gross*(Number($('#bm-discount-percent').val())||0)/100+Number.EPSILON)*100)/100;$('#discount_value').val(discount_value.toFixed(2));}
+                else $('#bm-discount-percent').val(gross>0?(discount_value/gross*100).toFixed(4):'0.0000');
                 $('#bm-price-gross').val(gross.toFixed(2));
                 $('#bm-discount-reason').prop('required',discount_value>0&&authorized);
                 var grandTotal = gross - discount_value;
@@ -398,8 +352,7 @@
                 var rate=parseFloat(String($('#plot_rate').val()||'').replace(/,/g,''))||0;
                 var size=parseFloat(String($('#plot_size').val()||'').replace(/,/g,''))||0;
                 if(rate>0&&size>0){
-                    $('#sub_total_price').val((rate*size).toLocaleString('en-US'));
-                    updateConfiguredCharges();
+                    updateBasePrice();
                 }
                 updateGrandTotal();
                 var total=parseFloat(String($('#total_price').val()||'').replace(/,/g,''))||0;
@@ -412,7 +365,11 @@
                 $form.data('confirming',true);
                 $.blueUiFeedback.confirm({title:'Save booking?',confirmText:'Yes, Save'}).then(function(ok){if(ok)$form[0].submit();}).finally(function(){$form.removeData('confirming');});
             });
-            $('#park_facing,#carner_price,#discount_value').on('input change',updateGrandTotal);
+            $('#park_facing,#carner_price').on('input change',function(){
+                $(this).data('manual-charge',true);
+                updateGrandTotal();
+            });
+            $('#discount_value').on('input change',updateGrandTotal);
             $('#bm-discount-type,#bm-discount-percent,#bm-other-charges').on('input change',updateGrandTotal);
 
         });

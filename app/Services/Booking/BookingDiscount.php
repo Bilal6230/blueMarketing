@@ -21,6 +21,11 @@ final class BookingDiscount
             ?$calc->roundMoneyHalfUp(bcdiv(bcmul($gross,$percent,6),'100',6))
             :bcadd((string)($data['discount_value']??'0'),'0',2);
         if(bccomp($amount,$gross,2)>=0)throw ValidationException::withMessages(['discount_value'=>'Discount must be less than gross sale value.']);
+        if($type==='fixed'){
+            // Display/persist the equivalent percentage, never use it to
+            // recalculate the authoritative fixed monetary discount.
+            $percent=bcadd(bcadd(bcdiv(bcmul($amount,'100',4),$gross,5),'0.00005',5),'0',4);
+        }
         $reason=trim($data['discount_reason']??'');
         if(bccomp($amount,'0',2)>0){
             abort_unless($actor && $actor->can('update booking price'),403);

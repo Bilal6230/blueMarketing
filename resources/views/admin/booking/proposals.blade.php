@@ -114,5 +114,5 @@ $(function(){
 });
 </script>
 <script src="{{ asset('js/modern-account-directory.js') }}"></script>
-<script src="{{ asset('js/booking-proposal-editor.js') }}?v=5"></script>
+<script src="{{ asset('js/booking-proposal-editor.js') }}?v=6"></script>
 @endsection

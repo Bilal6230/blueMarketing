@@ -2,7 +2,7 @@
 @php($p=$s['pricing']??[])
 @php($d=$s['discount']??[])
 @php($plan=$s['payment_schedule']??[])
-<form novalidate class="bm-proposal-form" data-facing-percent="{{ $chargeRates['facing']??'' }}" data-corner-percent="{{ $chargeRates['corner']??'' }}" action="{{ $proposal?route('booking.proposals.update',$proposal->id):route('booking.proposals.store') }}" method="POST">
+<form novalidate class="bm-proposal-form" data-editing="{{ $proposal ? '1' : '0' }}" data-can-change-price="{{ auth()->user()->can('update booking price') ? '1' : '0' }}" data-facing-percent="{{ $chargeRates['facing']??'' }}" data-corner-percent="{{ $chargeRates['corner']??'' }}" action="{{ $proposal?route('booking.proposals.update',$proposal->id):route('booking.proposals.store') }}" method="POST">
 @csrf
 @if($proposal)
 @method('PUT')
@@ -21,7 +21,7 @@
 <div class="tab-pane active" id="proposal-buyer">
 <div class="row">
 <div class="col-md-4 form-group"><label>Customer</label><select name="customer_id" data-lookup="customer" data-url="{{ route('booking.proposals.options') }}" class="form-control proposal-search" required><option value="">Select customer</option>@foreach($buyers as $buyer)<option value="{{ $buyer->id }}" @selected($proposal?->customer_id==$buyer->id)>{{ $buyer->first_name }} {{ $buyer->last_name }} — {{ $buyer->mobile_number ?? $buyer->phone_number }}</option>@endforeach</select></div>
-<div class="col-md-4 form-group"><label>Plot</label><select name="plot_id" data-lookup="plot" data-url="{{ route('booking.proposals.options') }}" class="form-control proposal-search" required><option value="">Select plot</option>@foreach($plots as $plot)<option value="{{ $plot->id }}" data-size="{{ $plot->size }}" data-unit="{{ $plot->unit }}" data-rate="{{ \App\Services\Booking\ProjectBookingRates::resolve($town->booking_sale_rates,(int)$plot->type,(string)$plot->unit) }}" data-unavailable="{{ ($plot->sold||$plot->hold_plots_exists)?1:0 }}" @selected($proposal?->plot_id==$plot->id)>{{ $plot->name }} — {{ (int)$plot->type===1?'Residential':'Commercial' }} ({{ $plot->size }})</option>@endforeach</select></div>
+<div class="col-md-4 form-group"><label>Plot</label><select name="plot_id" data-lookup="plot" data-url="{{ route('booking.proposals.options') }}" class="form-control proposal-search" required><option value="">Select plot</option>@foreach($plots as $plot)<option value="{{ $plot->id }}" data-size="{{ $plot->size }}" data-unit="{{ $plot->unit }}" data-rate="{{ \App\Services\Booking\InventoryBookingPricing::defaultRate($plot,$town->booking_sale_rates) }}" data-corner="{{ $plot->is_corner ? '1' : '0' }}" data-park="{{ \App\Services\Booking\InventoryBookingPricing::isPark($plot,$parkIds) ? '1' : '0' }}" data-unavailable="{{ ($plot->sold||$plot->hold_plots_exists)?1:0 }}" @selected($proposal?->plot_id==$plot->id)>{{ $plot->name }} — {{ (int)$plot->type===1?'Residential':'Commercial' }} ({{ $plot->size }})</option>@endforeach</select></div>
 <div class="col-md-4 form-group"><label>Valid until</label><input type="date" name="valid_until" class="form-control" min="{{ now()->toDateString() }}" value="{{ $proposal?->valid_until?->toDateString()??now()->addDays(7)->toDateString() }}" required></div>
 </div>@if($proposal && $plots->isEmpty())
 <p class="text-warning">The original plot is no longer available. Select an available plot and review the pricing and payment schedule before saving.</p>
@@ -31,13 +31,15 @@
 <div class="tab-pane" id="proposal-pricing"><div class="row">
 <div class="col-md-3 form-group"><label>Plot size</label><input class="form-control proposal-size" readonly></div>
 <div class="col-md-3 form-group"><label>Rate per inventory unit</label><input name="plot_rate" type="number" min="0.01" step="0.01" class="form-control" value="{{ $p['plot_rate']??'' }}" required></div>
-<div class="col-md-3 form-group"><label><input type="checkbox" name="is_park" value="1" @checked($s['charge_flags']['is_park']??false)> Park-facing charge</label><input name="park_facing" type="number" min="0" step="0.01" class="form-control" value="{{ $p['park_charge']??0 }}" @readonly($chargeRates!==null)></div>
-<div class="col-md-3 form-group"><label><input type="checkbox" name="is_corner" value="1" @checked($s['charge_flags']['is_corner']??false)> Corner charge</label><input name="carner_price" type="number" min="0" step="0.01" class="form-control" value="{{ $p['corner_charge']??0 }}" @readonly($chargeRates!==null)></div>
+<input type="hidden" name="is_park" value="{{ !empty($s['charge_flags']['is_park']) ? '1' : '0' }}">
+<input type="hidden" name="is_corner" value="{{ !empty($s['charge_flags']['is_corner']) ? '1' : '0' }}">
+<div class="col-md-3 form-group" data-inventory-charge="park" style="display:none"><label>Park Facing Charges</label><input name="park_facing" type="number" min="0" step="0.01" class="form-control" value="{{ $p['park_charge']??0 }}" readonly></div>
+<div class="col-md-3 form-group" data-inventory-charge="corner" style="display:none"><label>Corner Charges</label><input name="carner_price" type="number" min="0" step="0.01" class="form-control" value="{{ $p['corner_charge']??0 }}" readonly></div>
 <div class="col-md-3 form-group"><label>Other charges</label><input name="other_charges" type="number" min="0" step="0.01" class="form-control" value="{{ $s['other_charges']??0 }}"></div>
 <div class="col-md-3 form-group"><label>Charges reason</label><input name="other_charges_reason" class="form-control" value="{{ $s['other_charges_reason']??'' }}"></div>
 <div class="col-md-3 form-group"><label>Discount type</label><select name="discount_type" class="form-control proposal-search"><option value="fixed">Fixed</option><option value="percentage" @selected(($d['type']??'')==='percentage')>Percentage</option></select></div>
-<div class="col-md-3 form-group"><label>Fixed discount</label><input name="discount_value" type="number" min="0" step="0.01" class="form-control" value="{{ $d['amount']??0 }}"></div>
-<div class="col-md-3 form-group"><label>Discount %</label><input name="discount_percentage" type="number" min="0" max="100" step="0.0001" class="form-control" value="{{ $d['percentage']??0 }}"></div>
+<div class="col-md-3 form-group"><label>Discount Amount</label><input name="discount_value" type="number" min="0" step="0.01" class="form-control" value="{{ $d['amount']??0 }}"></div>
+<div class="col-md-3 form-group"><label>Discount Percentage</label><input name="discount_percentage" type="number" min="0" max="100" step="0.0001" class="form-control" value="{{ $d['percentage']??0 }}"></div>
 <div class="col-md-3 form-group"><label>Discount reason</label><input name="discount_reason" class="form-control" value="{{ $d['reason']??'' }}"></div>
 </div><div class="alert alert-light">Estimated total: <strong class="proposal-total">0.00</strong></div></div>
 <div class="tab-pane" id="proposal-schedule"><div class="row">

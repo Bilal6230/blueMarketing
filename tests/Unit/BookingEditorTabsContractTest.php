@@ -18,7 +18,9 @@ final class BookingEditorTabsContractTest extends TestCase
     {
         $sale=file_get_contents(__DIR__.'/../../resources/views/admin/booking/sale.blade.php');
         self::assertStringContainsString("$('#plot_size, #plot_rate').on('input change',updateBasePrice)",$sale);
-        self::assertStringContainsString("$('#park_facing,#carner_price,#discount_value').on('input change',updateGrandTotal)",$sale);
+        self::assertStringContainsString("$('#park_facing,#carner_price').on('input change',function()",$sale);
+        self::assertStringContainsString("$('#discount_value').on('input change',updateGrandTotal)",$sale);
+        self::assertStringContainsString("discount_value/gross*100",$sale);
         self::assertStringContainsString('updateDealerAmounts();',$sale);
         self::assertStringContainsString("'.bm-dealer-row input,.bm-dealer-row select',updateDealerAmounts",$sale);
     }

@@ -12,6 +12,14 @@ final class BookingDiscountTest extends TestCase
         self::assertSame('231000.00',$r['amount']);
         self::assertSame(7,$r['approved_by']);
     }
+    public function test_fixed_discount_derives_percentage_without_trusting_client(): void
+    {
+        $actor=new class {public int $id=7;public function can($p){return true;}};
+        $r=BookingDiscount::resolve(['discount_type'=>'fixed','discount_value'=>'100.00','discount_percentage'=>'99','discount_reason'=>'Approved'],'300.00',$actor);
+        self::assertSame('100.00',$r['amount']);
+        self::assertSame('33.3333',$r['percentage']);
+        self::assertSame('0.0000',BookingDiscount::resolve([],'100.00',null)['percentage']);
+    }
     public function test_reason_required_for_nonzero_discount(): void
     {
         $actor=new class {public int $id=7;public function can($p){return true;}};

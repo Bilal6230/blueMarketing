@@ -25,10 +25,12 @@ final class BookingAvailablePlotsTest extends TestCase
             $t->boolean('sold')->default(false);$t->boolean('is_active')->default(true);$t->softDeletes();
         });
         Schema::create('hold_plots',function(Blueprint $t){$t->id();$t->unsignedBigInteger('plot_id');$t->softDeletes();});
+        Schema::create('facings',function(Blueprint $t){$t->id();$t->string('name');});
+        DB::table('facings')->insert([['id'=>91,'name'=>' Park Facing '],['id'=>92,'name'=>'Mosque Facing']]);
         foreach([1,2,3,4,5,6,7] as $id){
             DB::table('plots')->insert(['id'=>$id,'project_id'=>$id===5?6:5,
                 'name'=>'P'.$id,'type'=>$id===6?2:1,'size'=>5.25,'unit'=>'Marla',
-                'amount'=>100000,'is_corner'=>$id===1,'sold'=>$id===2,'is_active'=>$id!==3,
+                'amount'=>100000,'is_corner'=>$id===1,'facing_id'=>$id===1?91:92,'sold'=>$id===2,'is_active'=>$id!==3,
                 'deleted_at'=>$id===7?now():null]);
         }
         DB::table('hold_plots')->insert(['plot_id'=>4]);
@@ -40,7 +42,8 @@ final class BookingAvailablePlotsTest extends TestCase
             self::assertSame('Marla',$rows[0]['unit']);
             self::assertEquals(5.25,$rows[0]['size']);
             self::assertSame($id===1,$rows[0]['is_corner']);
-            self::assertNull($rows[0]['suggested_rate']);
+            self::assertSame('100000.00',$rows[0]['suggested_rate']);
+            self::assertSame($id===1,$rows[0]['is_park']);
         }
     }
 }

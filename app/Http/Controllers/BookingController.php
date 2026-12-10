@@ -503,35 +503,27 @@ class BookingController extends Controller
                 ->where('project_id', $projectId)->where('is_active',1)->lockForUpdate()->firstOrFail();
             $bookingDate = Carbon::parse($request->input('booking_date'))->toDateString();
             $configuredRate = $this->effectivePlotRate($projectId, $plot, $bookingDate);
-            $effectivePlotRate = $configuredRate ?? str_replace(',', '', (string) $request->input('plot_rate'));
-            if($configuredRate!==null && bccomp($configuredRate,(string)$request->input('plot_rate'),2)!==0)throw ValidationException::withMessages(['plot_rate'=>'Configured sale rate changed. Reopen the plot and review pricing.']);
-
-            $pricing = $this->calculateNewBookingPrice(
-                $projectId,
-                $bookingDate,
-                (string) $plot->size,
-                $effectivePlotRate,
-                (bool) $request->input('is_park'),
-                (bool) $request->input('is_corner'),
-                (string) ($request->input('park_facing') ?? '0'),
-                (string) ($request->input('carner_price') ?? '0'),
-                '0'
+            $inventory = \App\Services\Booking\InventoryBookingPricing::resolve(
+                $plot, $request->all(), $configuredRate,
+                $this->effectiveProjectChargeRates($projectId, $bookingDate), $request->user()
             );
+            $effectivePlotRate = $inventory['plot_rate'];
             $extra=$request->validate(['other_charges'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99','other_charges_reason'=>'nullable|string|max:1000']);
             $other=bcadd((string)($extra['other_charges']??'0'),'0',2);
             if(bccomp($other,'0',2)>0){
                 abort_unless($request->user()->can('update booking price'),403);
                 if(trim($extra['other_charges_reason']??'')==='')throw ValidationException::withMessages(['other_charges_reason'=>'Specify the additional property charges.']);
             }
-            $pricing['total_price']=bcadd($pricing['total_price'],$other,2);
-            $discount=\App\Services\Booking\BookingDiscount::resolve($request->all(),$pricing['total_price'],$request->user());
             try {
-                $exact=app(\App\Services\Booking\BookingPriceCalculator::class)->calculate((string)$plot->size,$effectivePlotRate,(bool)$request->input('is_park'),$pricing['park_facing'],(bool)$request->input('is_corner'),$pricing['carner_price'],$discount['amount'],$other);
+                $calculator=app(\App\Services\Booking\BookingPriceCalculator::class);
+                $gross=$calculator->calculate((string)$plot->size,$effectivePlotRate,$inventory['is_park'],$inventory['park_facing'],$inventory['is_corner'],$inventory['carner_price'],'0',$other);
+                $discount=\App\Services\Booking\BookingDiscount::resolve($request->all(),$gross->grossAmount,$request->user());
+                $exact=$calculator->calculate((string)$plot->size,$effectivePlotRate,$inventory['is_park'],$inventory['park_facing'],$inventory['is_corner'],$inventory['carner_price'],$discount['amount'],$other);
             } catch (\InvalidArgumentException $e) {
                 throw ValidationException::withMessages(['plot_rate'=>$e->getMessage()]);
             }
-            $pricing['discount_value']=$discount['amount'];
-            $pricing['total_price']=bcsub($pricing['total_price'],$discount['amount'],2);
+            $pricing=['park_facing'=>$exact->parkCharge,'carner_price'=>$exact->cornerCharge,
+                'discount_value'=>$exact->discount,'total_price'=>$exact->totalPrice];
 
             // This route is create-only. Posted bookings are amended through
             // the dedicated guarded workflow, never overwritten here.
@@ -544,8 +536,8 @@ class BookingController extends Controller
                     // Persist the same effective, date-scoped rate used for
                     // the total so later reports and amendments agree.
                     'plot_rate' => $effectivePlotRate,
-                    'is_corner' => $request->input('is_corner') ?? 0,
-                    'is_park' => $request->input('is_park') ?? 0,
+                    'is_corner' => (int) $inventory['is_corner'],
+                    'is_park' => (int) $inventory['is_park'],
                     'park_facing' => $pricing['park_facing'],
                     'carner_price' => $pricing['carner_price'],
                     'dicount_value' => $pricing['discount_value'],
@@ -566,7 +558,7 @@ class BookingController extends Controller
             $metadata=$booking->agreement_details??[];
             $metadata['other_charges']=['amount'=>$other,'reason'=>$extra['other_charges_reason']??null];
             $metadata['pricing_discount']=$discount;
-            $metadata['sale_rate_source']=$configuredRate!==null?'project_current':'manual';
+            $metadata['sale_rate_source']=$inventory['rate_source'];
             $metadata['sale_rate_unit']=(string)$plot->unit;
             $metadata['pricing_discount']['gross']=bcadd((string)$booking->total_price,(string)$booking->dicount_value,2);
             $metadata['pricing_discount']['effective_rate']=bcdiv(bcadd(bcdiv((string)$booking->total_price,(string)$plot->size,4),'0.005',4),'1',2);
@@ -1476,68 +1468,8 @@ class BookingController extends Controller
 
     private function effectivePlotRate(int $projectId, Plot $plot, string $date): ?string
     {
-        if(!Schema::hasColumn('projects','booking_sale_rates'))return null;
-        $project=Project::find($projectId);
-        return \App\Services\Booking\ProjectBookingRates::resolve($project?->booking_sale_rates,(int)$plot->type,(string)$plot->unit);
-    }
-
-    private function roundMoney(string $amount): string
-    {
-        $rounded = bcadd($amount, '0.005', 4);
-        if (!preg_match('/^-?\d+(?:\.\d{2})?/', $rounded, $match)) {
-            throw ValidationException::withMessages(['total_price' => 'The calculated booking amount is invalid.']);
-        }
-        $value = $match[0];
-        return str_contains($value, '.') ? $value : $value.'.00';
-    }
-
-    private function percentOf(string $amount, string $percent): string
-    {
-        $unrounded = bcdiv(bcmul($amount, $percent, 6), '100', 4);
-        return $this->roundMoney($unrounded);
-    }
-
-    private function calculateNewBookingPrice(
-        int $projectId,
-        string $bookingDate,
-        string $plotSize,
-        string $plotRate,
-        bool $isFacing,
-        bool $isCorner,
-        string $manualFacing,
-        string $manualCorner,
-        string $discount
-    ): array {
-        if (!function_exists('bcmul') || !function_exists('bcadd') || !function_exists('bcsub') || !function_exists('bccomp')) {
-            throw new \RuntimeException('The BCMath PHP extension is required for precise booking totals.');
-        }
-        foreach (['plotSize' => $plotSize, 'plotRate' => $plotRate, 'manualFacing' => $manualFacing,
-            'manualCorner' => $manualCorner, 'discount' => $discount] as $field => $value) {
-            if (!is_numeric($value) || (float) $value < 0) {
-                throw ValidationException::withMessages([$field === 'plotSize' ? 'plot_size' : $field => 'Enter a valid non-negative amount.']);
-            }
-        }
-        if ((float) $plotSize <= 0) {
-            throw ValidationException::withMessages(['plot_size' => 'The selected plot must have a valid positive size.']);
-        }
-        $rates = $this->effectiveProjectChargeRates($projectId, $bookingDate);
-        $base = $this->roundMoney(bcmul($plotSize, $plotRate, 4));
-        $facing = $isFacing
-            ? ($rates !== null ? $this->percentOf($base, $rates['facing']) : $this->roundMoney($manualFacing))
-            : '0.00';
-        $corner = $isCorner
-            ? ($rates !== null ? $this->percentOf($base, $rates['corner']) : $this->roundMoney($manualCorner))
-            : '0.00';
-        $discount = $this->roundMoney($discount);
-        $gross = bcadd(bcadd($base, $facing, 2), $corner, 2);
-        if (bccomp($discount, $gross, 2) === 1) {
-            throw ValidationException::withMessages(['discount_value' => 'Discount cannot exceed the plot price and configured charges.']);
-        }
-
-        return [
-            'park_facing' => $facing, 'carner_price' => $corner,
-            'discount_value' => $discount, 'total_price' => bcsub($gross, $discount, 2),
-        ];
+        $project=Schema::hasColumn('projects','booking_sale_rates')?Project::find($projectId):null;
+        return \App\Services\Booking\InventoryBookingPricing::defaultRate($plot,$project?->booking_sale_rates);
     }
 
     private function createSalesVoucher(array $payload): JournalVoucher
@@ -2628,9 +2560,11 @@ class BookingController extends Controller
             ->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1)
             ->orderBy('name')->get();
 
+        $parkIds = \App\Services\Booking\InventoryBookingPricing::parkFacingIds($plots);
         return response()->json($plots->map(fn (Plot $plot) => [
             'id' => $plot->id, 'name' => $plot->name, 'size' => $plot->size, 'unit' => $plot->unit,
             'is_corner' => (bool)$plot->is_corner, 'road_id' => $plot->road_id, 'facing_id' => $plot->facing_id,
+            'is_park' => \App\Services\Booking\InventoryBookingPricing::isPark($plot,$parkIds),
             'suggested_rate' => $this->effectivePlotRate($projectId,$plot,$effectiveDate),
             'corner_charge_percent' => $chargeRates['corner'] ?? null,
             'facing_charge_percent' => $chargeRates['facing'] ?? null,
