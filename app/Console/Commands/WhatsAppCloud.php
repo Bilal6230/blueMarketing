@@ -33,6 +33,9 @@ final class WhatsAppCloud extends Command
                 $this->info('Sandbox intent released; no message sent by this command.');
                 return self::SUCCESS;
             }
+            // Refuse ambiguous CLI arguments rather than accidentally enqueueing all due work.
+            if ($this->option('confirm') || $this->option('project') !== null
+                || $this->option('outbox') !== null || $this->option('actor') !== null) return self::FAILURE;
             $now = now('UTC')->toDateTimeString();
             $rows = DB::table('whatsapp_outbox')->where('mode', 'api')->where('status', 'queued')
                 ->where('attempts', '<', 3)->whereNull('provider_message_id')->whereNull('claim_token')

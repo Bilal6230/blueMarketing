@@ -1392,6 +1392,12 @@ class CommunicationDispatcherTest extends TestCase
     {
         $key = $this->scheduleFixture();
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 05:01:00', 'UTC'));
+        $this->createQueueTables();
+        return $key;
+    }
+
+    private function createQueueTables(): void
+    {
         $this->assertSame('testing', app()->environment());
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
@@ -1409,7 +1415,6 @@ class CommunicationDispatcherTest extends TestCase
             $table->longText('exception');
             $table->timestamp('failed_at')->useCurrent();
         });
-        return $key;
     }
 
     private function runPreparationWorker(): void
@@ -1597,6 +1602,142 @@ class CommunicationDispatcherTest extends TestCase
         config(['communication.whatsapp.api_delivery_enabled' => false]);
         $this->expectExceptionMessage('WHATSAPP_API_DISABLED');
         app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+    }
+
+    private function cloudQueueFixture(): int
+    {
+        $id = $this->cloudFixture();
+        $this->createQueueTables();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        return $id;
+    }
+
+    private function runCloudWorker(): void
+    {
+        $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'whatsapp-delivery',
+            '--once' => true, '--sleep' => 0, '--timeout' => 60])->assertExitCode(0);
+    }
+
+    public function test_w07b_real_queue_release_dispatch_worker_and_replay(): void
+    {
+        $id = $this->cloudQueueFixture();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => \Illuminate\Support\Facades\Http::response(['id' => '12345']),
+            'https://graph.facebook.com/v99.0/987654321/messages' => \Illuminate\Support\Facades\Http::response(['messages' => [['id' => 'wamid.queue']]]),
+        ]);
+        $options = ['--release' => true, '--project' => 1, '--outbox' => $id, '--actor' => 7, '--confirm' => true];
+        $this->artisan('whatsapp:cloud', $options)->assertExitCode(0);
+        $this->artisan('whatsapp:cloud', $options)->assertExitCode(1);
+        $this->artisan('whatsapp:cloud', ['--dry-run' => true])->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->artisan('whatsapp:cloud')->assertExitCode(0);
+        $this->artisan('whatsapp:cloud')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 1);
+        $job = DB::table('jobs')->first();
+        $this->assertSame('whatsapp-delivery', $job->queue);
+        $this->assertStringNotContainsString('fixture-token', $job->payload);
+        $this->assertStringNotContainsString('923001234567', $job->payload);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->runCloudWorker();
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'accepted',
+            'provider_message_id' => 'wamid.queue', 'sent_at' => null]);
+        \App\Jobs\DeliverWhatsAppCloud::dispatch(1, $id);
+        $this->runCloudWorker();
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+    }
+
+    public function test_w07b_cli_rejects_unconfirmed_wrong_actor_and_ambiguous_options(): void
+    {
+        $id = $this->cloudQueueFixture();
+        $options = ['--release' => true, '--project' => 1, '--outbox' => $id, '--actor' => 7];
+        $this->artisan('whatsapp:cloud', $options)->assertExitCode(1);
+        $this->artisan('whatsapp:cloud', array_replace($options, ['--confirm' => true, '--actor' => 999]))->assertExitCode(1);
+        $this->artisan('whatsapp:cloud', ['--actor' => 7])->assertExitCode(1);
+        $this->setPermission(false);
+        $this->artisan('whatsapp:cloud', $options + ['--confirm' => true])->assertExitCode(1);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'prepared']);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
+    public function test_w07b_consent_revoked_during_upload_blocks_message_request(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => function () {
+                app(WhatsAppService::class)->recordConsent(1, 20, 7, false, 'during-upload');
+                return \Illuminate\Support\Facades\Http::response(['id' => '12345']);
+            },
+        ]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        app(\App\Services\Communication\WhatsAppCloudDelivery::class)->deliver(1, $id);
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'queued', 'attempts' => 1, 'provider_message_id' => null]);
+    }
+
+    public function test_w07b_sender_configuration_change_during_upload_blocks_message(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => function () {
+                config(['communication.whatsapp.api.phone_number_id' => '111111']);
+                return \Illuminate\Support\Facades\Http::response(['id' => '12345']);
+            },
+        ]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        app(\App\Services\Communication\WhatsAppCloudDelivery::class)->deliver(1, $id);
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'queued', 'provider_message_id' => null]);
+    }
+
+    public function test_w07b_message_timeout_is_uncertain(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => \Illuminate\Support\Facades\Http::response(['id' => '12345']),
+            'https://graph.facebook.com/v99.0/987654321/messages' => function () {
+                throw new \Illuminate\Http\Client\ConnectionException('fixture timeout');
+            },
+        ]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        $delivery = app(\App\Services\Communication\WhatsAppCloudDelivery::class);
+        $delivery->deliver(1, $id);
+        $this->travel(2)->seconds();
+        $delivery->deliver(1, $id);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'uncertain', 'attempts' => 1]);
+        $this->assertNull($this->reliability()->claim(1, $id));
+    }
+
+    public function test_w07b_malformed_success_response_is_uncertain(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => \Illuminate\Support\Facades\Http::response(['id' => '12345']),
+            'https://graph.facebook.com/v99.0/987654321/messages' => \Illuminate\Support\Facades\Http::response(['messages' => []]),
+        ]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        app(\App\Services\Communication\WhatsAppCloudDelivery::class)->deliver(1, $id);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'uncertain', 'provider_message_id' => null]);
+    }
+
+    public function test_w07b_cloud_cron_recovers_expired_claim_without_resend(): void
+    {
+        $id = $this->cloudQueueFixture();
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        $this->assertNotNull($this->reliability()->claim(1, $id));
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['claimed_until' => now('UTC')->subMinute()]);
+        \Illuminate\Support\Facades\Http::fake();
+        $this->artisan('whatsapp:cloud', ['--dry-run' => true])->assertExitCode(0);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'sending']);
+        $this->artisan('whatsapp:cloud')->assertExitCode(0);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'uncertain']);
+        $this->assertDatabaseCount('jobs', 0);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
     }
 
 }

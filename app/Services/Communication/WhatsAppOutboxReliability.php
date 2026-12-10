@@ -55,18 +55,19 @@ final class WhatsAppOutboxReliability
     }
 
     /** Persist a one-use request boundary before external I/O. No network call here. */
-    public function beginRequest(int $projectId, int $id, string $token): bool
+    public function beginRequest(int $projectId, int $id, string $token, bool $requireCloudRelease = false): bool
     {
         $this->outsideTransaction();
         if (! app(WhatsAppConfiguration::class)->status($projectId)['api_ready']) {
             return false;
         }
-        return DB::transaction(function () use ($projectId, $id, $token) {
+        return DB::transaction(function () use ($projectId, $id, $token, $requireCloudRelease) {
             $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
                 ->whereNull('deleted_at')->lockForUpdate()->first();
             $row = $this->row($projectId, $id);
             $now = now('UTC');
-            if (! $project || ! $this->validClaim($row, $token, $now)) {
+            if (! $project || ! $this->validClaim($row, $token, $now)
+                || ($requireCloudRelease && ! app(WhatsAppApiRelease::class)->released($row))) {
                 return false;
             }
             $metadata = $this->metadata($row);
@@ -193,7 +194,8 @@ final class WhatsAppOutboxReliability
             || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', $row->recipient_phone)) {
             return false;
         }
-        $actor = WhatsAppAccess::lockedActor((int) $row->created_by, $projectId, CommunicationEvent::NoticeWhatsAppRequested->permission());
+        $actor = WhatsAppAccess::lockedActor((int) $row->created_by, $projectId,
+            CommunicationEvent::NoticeWhatsAppRequested->permission(), 'correspondence notice print');
         $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
             ->where('id', $row->source_id)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
         $service = app(WhatsAppService::class);

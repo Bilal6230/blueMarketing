@@ -20,6 +20,9 @@ final class WhatsAppCloudDelivery
         $lock = Cache::lock('whatsapp-cloud:'.hash('sha256', (string) config('communication.whatsapp.api.phone_number_id')), 120);
         if (! $lock->get()) return;
         try {
+            // Shared-cache sandbox pacing: one pipeline start per sender per second.
+            // Provider-wide quota management remains a deployment acceptance gate.
+            if (! Cache::add('whatsapp-cloud-pace:'.hash('sha256', (string) config('communication.whatsapp.api.phone_number_id')), true, 1)) return;
             $this->send($projectId, $id);
         } finally {
             $lock->release();
@@ -63,7 +66,8 @@ final class WhatsAppCloudDelivery
                 $reliability->retryBeforeRequest($projectId, $id, $token);
                 return;
             }
-            if (! $release->released($row) || ! $reliability->beginRequest($projectId, $id, $token)) {
+            if (config('communication.whatsapp.api') !== $api || ! $release->released($row)
+                || ! $reliability->beginRequest($projectId, $id, $token, true)) {
                 $reliability->retryBeforeRequest($projectId, $id, $token);
                 return;
             }

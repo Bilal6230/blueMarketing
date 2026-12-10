@@ -1,3 +1,10 @@
+## W07B — API queue integration and request-boundary hardening (runtime pending)
+
+- Owner verified e3bdf3d6: 6 W07 tests / 23 assertions; combined 112 unique tests / 707 assertions; eight PHP lints, all scheduler registrations, disabled dry-runs and synchronized branch passed. W07A mocked runtime verified.
+- Cloud delivery now checks full API configuration snapshot after media upload and rechecks explicit release inside the existing locked request boundary. Print permission is rechecked alongside dispatch permission in existing eligibility. Shared-cache one-second sender pipeline pacing complements finite lock; not a guarantee of provider-wide rate limits. CLI rejects stray release arguments instead of enqueueing all work. Existing conservative 429/timeout/ambiguous message outcomes remain uncertain; media-only failures may retry within the existing cap.
+- Seven added W07B integration/security tests: real database queue dispatch/worker with mocked HTTP, duplicate release/job replay, CLI confirmation/actor/permission checks, consent change during upload, sender configuration change, timeout, malformed success and expired claim recovery. Shared isolated SQLite queue fixture retained. No live HTTP or migration, no UI change. Full provider quota management, live template/account/sandbox acceptance and multiprocess deployment gates remain pending. W08 not started. W05 outstanding browser bulk/controlled-send acceptance remains open.
+- Local gate: php artisan test --filter=w07b then focused dispatcher, database foundation, notice dispatch suites. No runtime available in connector session. Optional FREE mode browser smoke on isolated test notice only, no real send; no mandatory new browser steps because no UI changed.
+
 ## W07A — Official Meta Cloud API sandbox implementation (runtime pending)
 
 - W06B owner evidence c0b12fc1: 4/4 real database queue tests, 77 assertions; combined 106 unique tests / 684 assertions; PHP lint, scheduler registration, default-disabled dry-run and synchronized branch verified. W06 development-scope accepted; production cron and multi-process MySQL concurrency remain final gates.
