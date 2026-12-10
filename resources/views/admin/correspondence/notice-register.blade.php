@@ -21,7 +21,7 @@
 </style>
 @endpush
 @section('content')
-<div id="noticeRegister" data-can-consent="{{ auth()->user()->can('update lead') ? 1 : 0 }}" data-can-notice-print="{{ auth()->user()->can('correspondence notice print') ? 1 : 0 }}" data-can-notice-dispatch="{{ auth()->user()->can('correspondence notice dispatch') ? 1 : 0 }}" data-can-notice-view="{{ auth()->user()->can('correspondence notice view') ? 1 : 0 }}" data-can-notice-generate="{{ auth()->user()->can('correspondence notice generate') ? 1 : 0 }}" class="content-wrapper bm-modern-accounts bm-user-directory" data-plot="{{ $historyPlot ?? '' }}" data-url="{{ route('correspondence.notices.records') }}" data-print="{{ route('correspondence.notices.printBatch') }}" data-csrf="{{ csrf_token() }}">
+<div id="noticeRegister" data-can-whatsapp="{{ \App\Services\Communication\WhatsAppAccess::allows(auth()->user(), (int) getSelectedTown(), 'correspondence notice dispatch', 'correspondence notice print') ? 1 : 0 }}" data-can-consent="{{ auth()->user()->can('update lead') ? 1 : 0 }}" data-can-notice-print="{{ auth()->user()->can('correspondence notice print') ? 1 : 0 }}" data-can-notice-dispatch="{{ auth()->user()->can('correspondence notice dispatch') ? 1 : 0 }}" data-can-notice-view="{{ auth()->user()->can('correspondence notice view') ? 1 : 0 }}" data-can-notice-generate="{{ auth()->user()->can('correspondence notice generate') ? 1 : 0 }}" class="content-wrapper bm-modern-accounts bm-user-directory" data-plot="{{ $historyPlot ?? '' }}" data-url="{{ route('correspondence.notices.records') }}" data-print="{{ route('correspondence.notices.printBatch') }}" data-csrf="{{ csrf_token() }}">
 <div class="content-header"><div class="container-fluid notice-history-heading"><h1>{{ isset($historyPlot) ? 'Notice History — Plot '.$historyPlotName : 'Notice Register' }}</h1>
 @isset($historyPlot)<div class="notice-history-links"><a href="{{ route('project.plot.history',$historyPlot) }}" class="btn btn-sm btn-outline-primary">Plot Booking History</a>
 @can('correspondence notice view')<a href="{{ route('correspondence.notices.register') }}" class="btn btn-sm btn-outline-primary">All Notices</a>@endcan
@@ -34,7 +34,8 @@
 </div><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder"><div class="notice-register-actions bm-user-toolbar-actions">
 @if(auth()->user()->can('correspondence notice generate') && auth()->user()->can('correspondence notice view'))<a class="btn btn-sm btn-success" href="{{ route('correspondence.notices.page') }}">Generate notices</a>@endif
-@if(auth()->user()->can('correspondence notice dispatch') && auth()->user()->can('correspondence notice print'))<button type="button" id="nrBulkWhatsApp" class="btn btn-sm btn-outline-success">Prepare selected (0)</button>@endif
+@if(\App\Services\Communication\WhatsAppAccess::allows(auth()->user(), (int) getSelectedTown(), 'correspondence notice dispatch', 'correspondence notice print'))
+<button type="button" id="nrBulkWhatsApp" class="btn btn-sm btn-outline-success">Prepare selected (0)</button>@endif
 <button id="nrRefresh" class="btn btn-sm btn-outline-primary">Refresh</button></div></div>
 <div class="card-body table-responsive bm-account-table-wrap"><table id="nrTable" class="table table-bordered bm-account-table"><thead><tr>
 @foreach(['serial'=>'Notice No','issue_date'=>'Date','plot_no'=>'Plot','recipient'=>'Customer','category'=>'Type','subject'=>'Subject','Total_Amount'=>'Total Amount','Paid_Amount'=>'Paid Amount','Short_Amount'=>'Short Amount','Total_Fine'=>'Fine','Due_Date'=>'Due Date','status'=>'Status','courier'=>'Courier','tracking'=>'Tracking No'] as $key=>$label)
@@ -56,5 +57,5 @@
 </div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div></div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/correspondence-notice-register.js') }}?v=102"></script>
+<script src="{{ asset('js/correspondence-notice-register.js') }}?v=103"></script>
 @endpush

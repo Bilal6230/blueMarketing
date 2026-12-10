@@ -2,7 +2,6 @@
 
 namespace App\Services\Communication;
 
-use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -80,10 +79,8 @@ final class WhatsAppManualDispatch
             return DB::transaction(function () use ($projectId, $id, $actorId, $action) {
                 $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
                     ->whereNull('deleted_at')->lockForUpdate()->first();
-                $actor = User::query()->whereKey($actorId)->where('project_id', $projectId)
-                    ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
-                if (! $project || ! $actor || ! $actor->can(CommunicationEvent::NoticeWhatsAppRequested->permission())
-                    || ! $actor->can('correspondence notice print')) {
+                $actor = WhatsAppAccess::lockedActor((int) $actorId, $projectId, CommunicationEvent::NoticeWhatsAppRequested->permission(), 'correspondence notice print');
+                if (! $project || ! $actor) {
                     throw new AuthorizationException();
                 }
                 $query = DB::table('whatsapp_outbox')->where('project_id', $projectId)->where('id', $id);

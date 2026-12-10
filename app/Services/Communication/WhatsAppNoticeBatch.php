@@ -2,7 +2,6 @@
 
 namespace App\Services\Communication;
 
-use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -27,10 +26,8 @@ final class WhatsAppNoticeBatch
             return DB::transaction(function () use ($projectId, $noticeIds, $actorId) {
                 $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
                     ->whereNull('deleted_at')->lockForUpdate()->first();
-                $actor = User::query()->whereKey($actorId)->where('project_id', $projectId)
-                    ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
-                if (! $project || ! $actor || ! $actor->can('correspondence notice dispatch')
-                    || ! $actor->can('correspondence notice print')) {
+                $actor = WhatsAppAccess::lockedActor((int) $actorId, $projectId, 'correspondence notice dispatch', 'correspondence notice print');
+                if (! $project || ! $actor) {
                     throw new AuthorizationException();
                 }
                 $config = app(WhatsAppConfiguration::class)->status($projectId);

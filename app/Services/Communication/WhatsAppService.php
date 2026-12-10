@@ -2,7 +2,6 @@
 
 namespace App\Services\Communication;
 
-use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -73,9 +72,8 @@ final class WhatsAppService
             return DB::transaction(function () use ($projectId, $customerId, $actorId, $optedIn, $evidenceReference, $phone) {
                 $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
                     ->whereNull('deleted_at')->lockForUpdate()->first();
-                $actor = User::query()->whereKey($actorId)->where('project_id', $projectId)
-                    ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
-                if (! $project || ! $actor || ! $actor->can('update lead')) {
+                $actor = WhatsAppAccess::lockedActor((int) $actorId, $projectId, 'update lead');
+                if (! $project || ! $actor) {
                     throw new AuthorizationException();
                 }
                 $customer = DB::table('leads')->where('project_id', $projectId)->where('id', $customerId)

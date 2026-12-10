@@ -39,6 +39,12 @@ class CommunicationDispatcherTest extends TestCase
             $table->id(); $table->unsignedBigInteger('project_id');
             $table->integer('status_id'); $table->softDeletes();
         });
+        Schema::create('roles', function (Blueprint $table) {
+            $table->id(); $table->string('name'); $table->string('guard_name'); $table->timestamps();
+        });
+        Schema::create('model_has_roles', function (Blueprint $table) {
+            $table->unsignedBigInteger('role_id'); $table->string('model_type'); $table->unsignedBigInteger('model_id');
+        });
         Schema::create('employee_tasks', function (Blueprint $table) {
             $table->id(); $table->unsignedBigInteger('project_id');
             $table->unsignedBigInteger('assigned_to')->nullable();
@@ -1220,6 +1226,66 @@ class CommunicationDispatcherTest extends TestCase
         $this->noticeFixture();
         $this->expectExceptionMessage('WHATSAPP_NOTICE_SELECTION_INVALID');
         app(WhatsAppNoticeBatch::class)->prepare(1, [11, 11], 7);
+    }
+
+    private function grantFixtureSuperadmin(): void
+    {
+        DB::table('roles')->insert(['id' => 1, 'name' => 'superadmin', 'guard_name' => 'web']);
+        DB::table('model_has_roles')->insert(['role_id' => 1, 'model_type' => (new User)->getMorphClass(), 'model_id' => 7]);
+        DB::table('projects')->insert(['id' => 2, 'is_active' => 1]);
+        DB::table('users')->where('id', 7)->update(['project_id' => 2]);
+    }
+
+    public function test_w05_superadmin_can_prepare_and_confirm_selected_project_notice(): void
+    {
+        $this->noticeFixture();
+        $this->grantFixtureSuperadmin();
+        config(['communication.whatsapp.enabled' => true]);
+        $this->fixtureSnapshot(11);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'superadmin-consent', '03001234567');
+        $ids = app(WhatsAppNoticeBatch::class)->prepare(1, [11], 7);
+        $id = (int) $ids[11];
+        $manual = app(WhatsAppManualDispatch::class);
+        $this->assertStringStartsWith('https://wa.me/', $manual->open(1, $id, 7));
+        $this->assertSame("%PDF-1.7\nfixture 11", $manual->pdf(1, $id, 7));
+        $manual->confirmSent(1, $id, 7, true);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'project_id' => 1, 'manual_confirmed_by' => 7, 'status' => 'manual_confirmed']);
+        $this->assertDatabaseHas('whatsapp_consent_events', ['project_id' => 1, 'customer_id' => 20, 'recorded_by' => 7]);
+    }
+
+    public function test_w05_normal_cross_project_user_cannot_prepare_even_with_permission(): void
+    {
+        $this->noticeFixture();
+        DB::table('users')->where('id', 7)->update(['project_id' => 2]);
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        $this->prepareNotice();
+    }
+
+    public function test_w05_superadmin_role_revocation_blocks_manual_open(): void
+    {
+        $id = $this->manualFixture();
+        $this->grantFixtureSuperadmin();
+        DB::table('model_has_roles')->where('model_id', 7)->delete();
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        app(WhatsAppManualDispatch::class)->open(1, $id, 7);
+    }
+
+    public function test_w05_inactive_superadmin_cannot_prepare(): void
+    {
+        $this->noticeFixture();
+        $this->grantFixtureSuperadmin();
+        DB::table('users')->where('id', 7)->update(['status_id' => 0]);
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        $this->prepareNotice();
+    }
+
+    public function test_w05_superadmin_cannot_use_foreign_source_in_selected_project(): void
+    {
+        $this->noticeFixture();
+        $this->grantFixtureSuperadmin();
+        DB::table('correspondence_letters')->where('id', 11)->update(['project_id' => 2]);
+        $this->expectExceptionMessage('WHATSAPP_NOTICE_NOT_ISSUED');
+        $this->prepareNotice();
     }
 
 }

@@ -2,7 +2,6 @@
 
 namespace App\Services\Communication;
 
-use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -17,9 +16,8 @@ final class WhatsAppOutboxTransport implements WhatsAppTransport
             $event = CommunicationEvent::NoticeWhatsAppRequested;
             $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
                 ->whereNull('deleted_at')->lockForUpdate()->first();
-            $actor = User::query()->whereKey($actorId)->where('project_id', $projectId)
-                ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
-            if (! $project || ! $actor || ! $actor->can($event->permission())) {
+            $actor = WhatsAppAccess::lockedActor((int) $actorId, $projectId, $event->permission());
+            if (! $project || ! $actor) {
                 throw new AuthorizationException();
             }
             $notice = DB::table('correspondence_letters')->where('project_id', $projectId)

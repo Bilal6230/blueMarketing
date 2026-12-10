@@ -2,7 +2,6 @@
 
 namespace App\Services\Communication;
 
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -194,12 +193,11 @@ final class WhatsAppOutboxReliability
             || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', $row->recipient_phone)) {
             return false;
         }
-        $actor = User::query()->whereKey($row->created_by)->where('project_id', $projectId)
-            ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
+        $actor = WhatsAppAccess::lockedActor((int) $row->created_by, $projectId, CommunicationEvent::NoticeWhatsAppRequested->permission());
         $notice = DB::table('correspondence_letters')->where('project_id', $projectId)
             ->where('id', $row->source_id)->whereNotNull('notice_booking_id')->lockForUpdate()->first();
         $service = app(WhatsAppService::class);
-        if (! $actor || ! $actor->can(CommunicationEvent::NoticeWhatsAppRequested->permission())
+        if (! $actor
             || $service->noticeIdentity($notice) === null
             || ($metadata['recipient_identity'] ?? null) !== $service->noticeIdentity($notice)
             || ! $service->matchesPhone($projectId, (string) $notice->contact, $row->recipient_phone)) {

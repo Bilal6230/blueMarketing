@@ -180,10 +180,9 @@ final class CorrespondenceNoticeController extends Controller
     private function whatsappProject(): int
     {
         $project = $this->project();
-        abort_unless((int) auth()->user()->project_id === $project
-            && auth()->user()->can('correspondence notice dispatch')
-            && auth()->user()->can('correspondence notice print'), 403,
-            'WhatsApp requires an active user assigned to the selected project with dispatch and print permissions.');
+        abort_unless(\App\Services\Communication\WhatsAppAccess::allows(auth()->user(), $project,
+            'correspondence notice dispatch', 'correspondence notice print'), 403,
+            'WhatsApp requires active project access and dispatch and print permissions.');
         return $project;
     }
 

@@ -7,7 +7,7 @@ let records=[],filters={},range={},page=1,sort='id',desc=true,token=0,statusId=n
 async function api(url,method='GET',data){try{return await $.ajax({url,method,dataType:'json',contentType:'application/json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},...(data?{data:JSON.stringify(data)}:{})});}catch(e){const j=e.responseJSON||{},status=e.status||0;const fallback={401:'Session expired. Sign in again.',403:'Access denied. Check selected project and permissions.',404:'Notice or route not found.',419:'Session expired. Refresh the page.',429:'Too many requests. Retry shortly.',503:'Service unavailable. Check WhatsApp setup.'};const message=status>=500&&status!==503?'Server error. Ask the administrator to check the Laravel log.':Object.values(j.errors||{}).flat()[0]||j.message||fallback[status]||(status===200?'Unexpected non-JSON response. Check session and route.':'Request failed.');throw Object.assign(Error(message+' (HTTP '+status+')'),{xhr:e});}}
 function toast(msg,error=false){if($.blueUiFeedback)return $.blueUiFeedback.notify(error?'error':'success',msg);$('body').append($('<div>',{class:'alert alert-danger',role:'alert',text:msg}));return Promise.resolve();}
 async function confirmAction(title,text){if(!$.blueUiFeedback){await toast('Confirmation unavailable. Refresh before continuing.',true);return false;}return $.blueUiFeedback.confirm({title,text});}
-const canWa=!!(root.data('can-notice-dispatch')&&root.data('can-notice-print'));
+const canWa=!!root.data('can-whatsapp');
 const selected=new Set();
 function selectionCount(){$('#nrBulkWhatsApp').text('Prepare selected ('+selected.size+')').prop('disabled',!selected.size);}
 let waId=null,waBusy=false,waReady=false;

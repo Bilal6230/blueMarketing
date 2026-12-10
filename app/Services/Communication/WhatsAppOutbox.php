@@ -2,7 +2,6 @@
 
 namespace App\Services\Communication;
 
-use App\Models\User;
 use App\Services\Correspondence\PrintSnapshot;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -33,9 +32,8 @@ final class WhatsAppOutbox
             DB::transaction(function () use ($projectId, $id, $actorId, $schedule) {
                 $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
                     ->whereNull('deleted_at')->lockForUpdate()->first();
-                $actor = User::query()->whereKey($actorId)->where('project_id', $projectId)
-                    ->where('status_id', 1)->whereNull('deleted_at')->lockForUpdate()->first();
-                if (! $project || ! $actor || ! $actor->can(CommunicationEvent::NoticeWhatsAppRequested->permission())) {
+                $actor = WhatsAppAccess::lockedActor((int) $actorId, $projectId, CommunicationEvent::NoticeWhatsAppRequested->permission());
+                if (! $project || ! $actor) {
                     throw new AuthorizationException();
                 }
                 $query = DB::table('whatsapp_outbox')->where('project_id', $projectId)->where('id', $id);
