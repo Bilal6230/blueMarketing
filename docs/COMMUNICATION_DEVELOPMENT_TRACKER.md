@@ -4,6 +4,13 @@ Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
 Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 verified; W07A mocked runtime verified, W07B integration acceptance pending.
 
+## Development hold — 2026-12-10 (owner requested)
+
+- Communication development paused at W07B implementation commit `4f2e9a3`; urgent Plot Management work takes priority. W08 Meta Webhooks has not started.
+- Progress at pause: 11/26 reached (42.3%), including 9 development-scope verified and 2 partial acceptance; 15 pending. Do not treat reached milestones as verified.
+- Resume with W07B local runtime acceptance: `php artisan test --filter=w07b` (7 expected), then `CommunicationDispatcherTest` (104 expected), `CommunicationDatabaseFoundationTest` (8 expected), and `NoticeDispatchTest` (7 expected), 119 unique expected tests. W07A owner evidence: 112 unique passed / 707 assertions. Check PHP lint, `php artisan schedule:list`, `php artisan whatsapp:schedule --dry-run`, `php artisan whatsapp:cloud --dry-run`, and clean synchronized Git state. Use isolated testing fixtures only.
+- No mandatory new browser test for W07B; optional isolated FREE-mode smoke without real sends. W05 outstanding browser acceptance, live Meta sandbox/template/account verification, provider-wide quota and production concurrency gates remain open. Keep live sending disabled; no new communication implementation until owner resumes.
+
 ## W07B — API queue integration and request-boundary hardening (runtime pending)
 
 - Owner verified e3bdf3d6: 6 W07 tests / 23 assertions; combined 112 unique tests / 707 assertions; eight PHP lints, all scheduler registrations, disabled dry-runs and synchronized branch passed. W07A mocked runtime verified.
