@@ -1,4 +1,5 @@
 @extends('admin.layouts.master')
+@section('title', 'Draft Booking & Approval Queue')
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">

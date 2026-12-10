@@ -1,6 +1,10 @@
-## Print correction — content-only proposal, selectable paper and draft watermark (local acceptance pending)
+## Draft Booking — browser tab title correction
 
-Proposal v3 prints only summary content on preprinted stationery. A4/A5/Legal/Folio and named project custom dimensions are selectable; dimensions are frozen into issued snapshots. Draft v3 omits installment continuation sheets, retains summary, restores diagonal DRAFT and leaves missing representative/witness values blank. Existing v1/v2 snapshots and final data-only mode retained. No migration. Browser calibration and PHP tests pending.
+- Set the Draft Booking & Approval Queue Blade title explicitly to avoid the master layout Dashboard fallback. No business logic or layout changes. Owner reports remaining print tests passed; title browser retest pending.
+
+## Print correction — content-only proposal, selectable paper and draft watermark (owner reports tests passed)
+
+Proposal v3 prints only summary content on preprinted stationery. A4/A5/Legal/Folio and named project custom dimensions are selectable; dimensions are frozen into issued snapshots. Draft v3 omits installment continuation sheets, retains summary, restores diagonal DRAFT and leaves missing representative/witness values blank. Existing v1/v2 snapshots and final data-only mode retained. No migration. Owner reports all other tests passed; detailed counts and physical printer calibration were not supplied.
 
 ## Plot Management — print template v2 (2026-12-10; local/browser verification pending)
 
