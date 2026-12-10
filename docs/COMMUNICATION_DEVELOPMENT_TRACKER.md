@@ -2,9 +2,15 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 8/26 fully verified; W05 core browser flow passed with remaining acceptance; W06A scheduler preparation delivered, acceptance pending.
+Progress: 8/26 fully verified; W05 core browser flow passed; W06A automated runtime verified, W06B integration tests delivered, acceptance pending.
 
-## W06A — Scheduler and queue preparation (implementation checkpoint; acceptance pending)
+## W06B — Database queue integration acceptance tests (runtime pending)
+
+- Owner verified f77860da: 87 dispatcher / 518 assertions, 8 database foundation / 29 assertions, 7 notice dispatch / 60 assertions (102 / 607 combined); six PHP lints passed, synchronized branch, schedule:list includes whatsapp:schedule every minute, disabled dry-run exits safely. W06A automated runtime passed.
+- Four additional W06B tests exercise real Laravel database queue dispatch and queue:work --once in the existing guarded SQLite :memory: testing connection, not Queue::fake. Existing jobs and failed_jobs migrations applied only to isolated fixtures. Tests cover dry-run without writes, duplicate scheduler invocations, opaque payload, actual worker consumption, durable idempotent replay, config removal/disable and consent revocation after enqueue, exhausted reservations recorded in failed_jobs and rediscovery after uniqueness TTL. Exhaustion is simulated by setting fixture attempts, not by killing a real worker. No generic retry-all, no provider calls, no live data. No production source behavior changed.
+- Local acceptance gate: php artisan test --filter=w06b then the three focused communication/notice suites. Connector session cannot execute Laravel runtime; W06B acceptance remains pending owner output. Separate-process MySQL concurrency, production cron/cache and worker deployment remain F02/F03 gates; W07 actual API release/consumer pending. W05 outstanding acceptance unchanged.
+
+## W06A — Scheduler and queue preparation (historical checkpoint; automated runtime verified above)
 
 - W05 owner evidence at 5c77b1dc: 95 focused tests / 563 assertions, nine PHP lints, JS and compiled Blade syntax passed, synchronized branch. Browser verified 403 resolved, consent recording, missing individual PDF rejection, preparation, chat link issuance and manual_confirmed while correspondence status remained Generated. Local FREE enabled and API disabled. Actual WhatsApp send/delivery, multiple-notice bulk browser, HTTP authorization acceptance and lost-link recovery remain open; do not mark W05 fully verified.
 - New opt-in WHATSAPP_SCHEDULER_ENABLED (default false) and WHATSAPP_SCHEDULES (default []) define at most 100 explicit one-time already-issued notice reminders, each with project_id, notice_id, actor_id, timezone (IANA), at (ISO local datetime with offset). Invalid/duplicate source schedules fail closed. UTC conversion checks timezone/offset, job re-resolves config, active project/actor permissions, historical identity, current consent and individual private PDF. No financial notice auto-issuance. Existing immutable intent/idempotency reused; no overwrite of another actor's schedule or changed mode/time; no repeat after manual opening/confirmation.
@@ -92,7 +98,7 @@ Progress: 8/26 fully verified; W05 core browser flow passed with remaining accep
 | W03 | WhatsApp outbox | VERIFIED — 67 tests / 404 assertions including regression |
 | W04 | Free assisted mode | VERIFIED — 76 tests / 459 assertions including regression |
 | W05 | Notice integration | CORE VERIFIED — 95 tests / 563 assertions and manual browser flow; remaining acceptance pending |
-| W06 | Scheduler and queue | PARTIAL — W06A opt-in scheduling and preparation queue implemented; runtime and API release pending |
+| W06 | Scheduler and queue | PARTIAL — W06A 102 tests / 607 assertions; W06B database queue acceptance tests pending runtime |
 | W07 | Official Cloud API | Pending |
 | W08 | Webhook and delivery tracking | Pending |
 | W09 | WhatsApp acceptance | Pending |

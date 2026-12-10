@@ -1388,4 +1388,116 @@ class CommunicationDispatcherTest extends TestCase
         $this->assertDatabaseCount('whatsapp_outbox', 0);
     }
 
+    private function databaseQueueFixture(): string
+    {
+        $key = $this->scheduleFixture();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 05:01:00', 'UTC'));
+        $this->assertSame('testing', app()->environment());
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        config(['cache.default' => 'array', 'queue.connections.database.connection' => 'sqlite',
+            'queue.failed.driver' => 'database-uuids', 'queue.failed.database' => 'sqlite']);
+        (require database_path('migrations/2026_12_09_170000_create_jobs_table.php'))->up();
+        (require database_path('migrations/2019_08_19_000000_create_failed_jobs_table.php'))->up();
+        return $key;
+    }
+
+    private function runPreparationWorker(): void
+    {
+        // Real DatabaseQueue + Laravel Worker, in the same isolated memory DB process.
+        $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'whatsapp-preparation',
+            '--once' => true, '--sleep' => 0, '--timeout' => 60])->assertExitCode(0);
+    }
+
+    public function test_w06b_database_queue_dispatch_unique_worker_and_replay(): void
+    {
+        $key = $this->databaseQueueFixture();
+        $this->artisan('whatsapp:schedule', ['--dry-run' => true])->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 1);
+        $row = DB::table('jobs')->first();
+        $this->assertSame('whatsapp-preparation', $row->queue);
+        $this->assertStringContainsString($key, $row->payload);
+        $this->assertStringNotContainsString('923001234567', $row->payload);
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+        $this->runPreparationWorker();
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseCount('whatsapp_outbox', 1);
+        $intent = DB::table('whatsapp_outbox')->first();
+        $this->assertSame('prepared', $intent->status);
+        $this->assertTrue(WhatsAppOutbox::metadata($intent)['delivery_blocked']);
+        $this->assertNull($intent->provider_message_id);
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 0);
+        // Simulate a duplicate job after the uniqueness lock was released.
+        \App\Jobs\PrepareScheduledWhatsApp::dispatch($key);
+        $this->runPreparationWorker();
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('whatsapp_outbox', 1);
+        $this->assertSame($intent->metadata, DB::table('whatsapp_outbox')->value('metadata'));
+    }
+
+    public function test_w06b_worker_rechecks_removed_schedule_and_disabled_switch(): void
+    {
+        $key = $this->databaseQueueFixture();
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 1);
+        $settings = config('communication.whatsapp.schedules');
+        config(['communication.whatsapp.schedules' => '[]']);
+        $this->runPreparationWorker();
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+        config(['communication.whatsapp.schedules' => $settings]);
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 1);
+        config(['communication.whatsapp.scheduler_enabled' => false]);
+        $this->runPreparationWorker();
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+    }
+
+    public function test_w06b_worker_rechecks_consent_after_enqueue(): void
+    {
+        $this->databaseQueueFixture();
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 1);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, false, 'queued-optout');
+        $this->runPreparationWorker();
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+    }
+
+    public function test_w06b_exhausted_job_is_recorded_and_due_schedule_can_recover(): void
+    {
+        $key = $this->databaseQueueFixture();
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 1);
+        // Simulate three exhausted reservations without a successful execution.
+        DB::table('jobs')->where('queue', 'whatsapp-preparation')->update(['attempts' => 3]);
+        $this->runPreparationWorker();
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 1);
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+        $failed = DB::table('failed_jobs')->first();
+        $this->assertSame('whatsapp-preparation', $failed->queue);
+        $this->assertStringContainsString($key, $failed->payload);
+        $this->assertStringNotContainsString('923001234567', $failed->payload);
+        // Allow the finite uniqueness TTL to expire even if a dead worker held its lock.
+        $this->travel(301)->seconds();
+        $this->artisan('whatsapp:schedule')->assertExitCode(0);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->runPreparationWorker();
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 1);
+        $this->assertDatabaseCount('whatsapp_outbox', 1);
+        $this->assertDatabaseHas('whatsapp_outbox', ['status' => 'prepared', 'provider_message_id' => null]);
+    }
+
 }
