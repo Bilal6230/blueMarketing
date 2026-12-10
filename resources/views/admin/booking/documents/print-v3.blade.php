@@ -126,7 +126,7 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 @endif
 /* Physical sheet-relative dimensions, not viewport-relative percentage padding.
    Screen and print use the same content width and vertical geometry. */
-.branded-proposal{display:flex;flex-direction:column;align-items:stretch;min-height:calc({{ (float)$payload['paper']['height'] }}mm - .5mm);padding:{{ round((float)$payload['paper']['height']*.215,2) }}mm {{ round((float)$payload['paper']['width']*.17,2) }}mm 0;font-size:{{ round(min(20,max(8,min((float)$payload['paper']['width']*.087,(float)$payload['paper']['height']*.058))),2) }}pt;line-height:1.23}
+.branded-proposal{display:flex;flex-direction:column;align-items:stretch;min-height:calc({{ (float)$payload['paper']['height'] }}mm - 1mm);padding:{{ round((float)$payload['paper']['height']*.215,2) }}mm {{ round((float)$payload['paper']['width']*.17,2) }}mm 0;font-size:{{ round(min(20,max(8,min((float)$payload['paper']['width']*.087,(float)$payload['paper']['height']*.058))),2) }}pt;line-height:1.23}
 .branded-proposal .brand-head{height:{{ round((float)$payload['paper']['height']*.185,2) }}mm;background:transparent;overflow:visible}
 .branded-proposal .proposal-wave{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 .branded-proposal .brand-logo{left:5%;top:12%;width:26%;height:65%;object-fit:contain}
@@ -134,8 +134,8 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 .branded-proposal .brand-name small{font-size:{{ round(min(9,(float)$payload['paper']['width']*.045),2) }}pt}
 .branded-proposal .watermark{left:50%;top:56%;width:44%;transform:translate(-50%,-50%);opacity:.075}
 .branded-proposal .content{z-index:1;width:100%;min-width:0;flex:none;overflow-wrap:break-word;word-break:normal}
-.branded-proposal p{margin:0 0 {{ round((float)$payload['paper']['height']*.022,2) }}mm}
-.branded-proposal .validity{font-size:.85em;margin-top:{{ round((float)$payload['paper']['height']*.045,2) }}mm;margin-bottom:{{ round((float)$payload['paper']['height']*.018,2) }}mm}
+.branded-proposal p{margin:0 0 {{ round((float)$payload['paper']['height']*.012,2) }}mm}
+.branded-proposal .validity{font-size:.85em;margin-top:{{ round((float)$payload['paper']['height']*.027,2) }}mm;margin-bottom:{{ round((float)$payload['paper']['height']*.012,2) }}mm}
 .branded-proposal .proposal-footer{position:relative;align-self:center;flex:none;width:{{ (float)$payload['paper']['width'] }}mm;margin:auto 0 0;padding:{{ round((float)$payload['paper']['height']*.012,2) }}mm {{ round((float)$payload['paper']['width']*.045,2) }}mm {{ round((float)$payload['paper']['height']*.055,2) }}mm;border:0;font-size:{{ round(min(10,(float)$payload['paper']['width']*.05),2) }}pt;line-height:1.4;break-inside:avoid}
 .branded-proposal .proposal-footer .proposal-wave{top:auto;bottom:0;height:{{ round((float)$payload['paper']['height']*.10,2) }}mm}
 .branded-proposal .proposal-contact{position:relative;z-index:1}

@@ -1,3 +1,7 @@
+## Branded proposal — footer pagination correction
+
+- Owner reported A5 footer moving to page two after spacing increase. Reduced branded-only row and validity gaps and allowed 1mm page rounding tolerance, retaining normal-flow bottom footer and all content. Isolated Chromium HTML/CSS fixture using representative 13 rows and validity/contact text produced one PDF page with footer on A5, A4, Legal and 160×240mm; Laravel/browser acceptance still pending. Long content is not clipped. Draft/Final and heading-off unchanged.
+
 ## Proposal letterhead — screen/print width correction
 
 - Fixed viewport-relative horizontal padding on the fixed-mm branded proposal sheet (caused one-character-wide screen preview). Use physical paper-relative mm padding, explicit content width, normal word wrapping, larger reference-proportion heading, adjusted waves and row spacing. Draft/Final and heading-off styles unchanged. Browser acceptance pending; original artwork still recreated.
