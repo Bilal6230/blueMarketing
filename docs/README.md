@@ -1,3 +1,7 @@
+## Draft agreement — compact print pagination correction
+
+- Compact v3 Draft-only spacing, header/section gaps, signature rows and print minimum height to prevent witness overflow on normal selected paper sizes. Smaller paper receives compact typography. All data, watermark and signature lines retained; no clipping or hidden overflow. Existing v3 snapshots receive the presentation correction without changing stored payloads. Exceptionally long content or printer constraints can still require another page; browser print acceptance pending. Proposal and final sale styles unchanged.
+
 ## Draft Booking — browser tab title correction
 
 - Set the Draft Booking & Approval Queue Blade title explicitly to avoid the master layout Dashboard fallback. No business logic or layout changes. Owner reports remaining print tests passed; title browser retest pending.

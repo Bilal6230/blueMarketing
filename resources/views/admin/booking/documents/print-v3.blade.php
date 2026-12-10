@@ -37,6 +37,27 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 @if($payload['paper']['width']<180)
 .agreement{font-size:8pt;padding:7mm}.agreement h1{font-size:13pt}.agreement h2{font-size:10pt}.bar{font-size:9pt;margin:2mm 0;padding:1mm}.line>div{padding:1mm}.proposal{font-size:10pt;padding-top:26mm}.proposal p{margin-bottom:2mm}
 @endif
+/* Compact draft agreement: leave room for both witnesses without clipping content. */
+.draft-agreement{padding-top:8mm;padding-bottom:6mm;line-height:1.18;min-height:calc({{ (float)$payload['paper']['height'] }}mm - 1mm)}
+.draft-agreement h2{margin:1mm 0 3mm}
+.draft-agreement .meta{margin-top:1mm}
+.draft-agreement .bar{margin:2mm 0;padding:1.3mm 2mm}
+.draft-agreement .line>div{padding:1mm 1.5mm}
+.draft-agreement p{margin:2mm 0}
+.draft-agreement .declaration{line-height:1.2}
+.draft-agreement .sign{padding-top:2mm}
+.draft-agreement .rule[style]{height:2mm!important}
+@if($payload['paper']['height']<=220)
+.draft-agreement{font-size:7.5pt;padding:5mm;line-height:1.12}
+.draft-agreement h1{font-size:12pt}
+.draft-agreement h2{font-size:9pt;margin:1mm 0}
+.draft-agreement .bar{font-size:8pt;margin:1mm 0;padding:.8mm 1mm}
+.draft-agreement .line>div{padding:.6mm 1mm}
+.draft-agreement .note,.draft-agreement .notice-title,.draft-agreement .meta,.draft-agreement .address{font-size:7pt}
+.draft-agreement .sign{padding-top:1mm}
+.draft-agreement p{margin:1mm 0}
+@endif
+@@media print{.draft-agreement{min-height:0;margin:0}}
 </style></head><body>
 <div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a href="{{ $previewUrl }}">Back to print configuration</a>{{ $payload['paper']['name'] }} · {{ $payload['paper']['width'] }} × {{ $payload['paper']['height'] }} mm · 100% scale · Headers/footers off</div>
 @if($proposal)
@@ -57,7 +78,7 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 <p class="validity">Note: This Proposal is valid until {{ $non($d['valid_until']??null) }} if plot available.</p>
 </div></section>
 @else
-<section class="sheet agreement">@if($draft)<div class="draft-watermark" aria-hidden="true">DRAFT</div>@endif<div class="agreement-content">
+<section class="sheet agreement{{ $draft ? ' draft-agreement' : '' }}">@if($draft)<div class="draft-watermark" aria-hidden="true">DRAFT</div>@endif<div class="agreement-content">
 <h1>{{ strtoupper($payload['project']) }}</h1><div class="address">{{ strtoupper($non($payload['project_address']??null)) }}</div><h2>PLOT BOOKING &amp; SALE AGREEMENT</h2>
 <div class="meta">{{ $notice }} · {{ strtoupper($payload['copy']) }} COPY · Version {{ $revision }}</div>
 <div class="line"><div>Agreement/File no. <b>{{ $non($d['number']) }}</b></div><div style="text-align:right">Date: <b>{{ $non($d['date']??null) }}</b></div></div>
