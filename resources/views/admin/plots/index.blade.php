@@ -19,12 +19,6 @@
 .plot-editor .modal-body textarea.form-control{height:auto;min-height:87px}
 .plot-editor .plot-section-heading{font-size:13px;font-weight:750;color:#215a98;margin:5px 0 12px}
 .plot-editor .modal-body .row>.col-sm-4,.plot-editor .modal-body .row>.col-sm-5{margin-bottom:13px}
-.plot-editor .modal-body .plot-classification-label{min-width:0;gap:5px;margin-bottom:6px}
-.plot-editor .modal-body .plot-classification-label .fbox{width:auto;flex:1;margin-bottom:0}
-.plot-editor .bm-manage-plot-blocks{font-size:12px;font-weight:650;white-space:nowrap;padding:1px 6px}
-.plot-editor .plot-classification-select+.select2-container{width:100%!important}
-.plot-editor .plot-classification-select+.select2-container .select2-selection--single{height:40px;border:1px solid #b6c9dd;border-radius:6px;font-size:14px}
-.plot-editor .plot-classification-select+.select2-container .select2-selection__rendered{line-height:38px;padding-left:10px}
 #bm-plot-block-manager .modal-content{border:1.5px solid #aabed4;border-radius:11px;overflow:hidden}
 #bm-plot-block-manager .modal-header{background:#f0f6ff;border-bottom:1.5px solid #b4c9df}
 #bm-plot-block-manager .bm-plot-block-list{max-height:42vh;overflow:auto}
@@ -93,6 +87,13 @@
                                 <a href="{{ route('project.plot.map') }}" class="btn btn-sm btn-outline-primary">
                                     <i class="fas fa-map-marked-alt mr-1"></i> Interactive Plot Map
                                 </a>
+                                @if($plotFlags['block'])
+                                    @canany(['create plot', 'update plot', 'delete plot'])
+                                        <button type="button" class="btn btn-sm btn-outline-primary bm-manage-plot-blocks">
+                                            <i class="fas fa-tags mr-1" aria-hidden="true"></i>Manage Blocks
+                                        </button>
+                                    @endcanany
+                                @endif
                                 @can('create plot')
                                 <a href="#" class="btn btn-sm btn-success btn-add-plot" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static" data-keyboard="false"><i class="fas fa-plus"></i> Add</a>
                                 @endcan
@@ -197,7 +198,7 @@
 
 @section('js')
     <script src="{{ asset('js/modern-account-directory.js') }}?v=plots1"></script>
-    <script src="{{ asset('js/plot-classification.js') }}?v=1"></script>
+    <script src="{{ asset('js/plot-classification.js') }}?v=2"></script>
 
     @if ($errors->any())
         <script>

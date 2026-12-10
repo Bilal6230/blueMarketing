@@ -1,3 +1,8 @@
+## Plot classification — browser correction (2026-12-10; retest pending)
+
+- Owner verified f7bed0dd: 21 focused tests / 206 assertions, nine PHP lints and JS syntax passed. Browser confirms both enabled fields render and Block management opens; owner reports five existing sectors and one newly created block but both dropdowns show no results. Exact local option DOM/database state not independently inspected.
+- Move Manage Blocks to the main Plot toolbar immediately after Interactive Plot Map and before Add; preserve setting and permission visibility. Remove modal-to-modal switching. Preserve native server-rendered dropdown options on initialization, use the same native select presentation as Corner/Road, and explicitly rebuild values/text only on edit or block refresh; avoid Select2 option caching. Existing server eligibility, FK and settings unchanged. No new migration. Browser retest required, including active sector list, newly created block refresh, edit selection and OFF visibility.
+
 ## Plot Management — optional Sector and Block assignments (2026-12-10; runtime/browser pending)
 
 - Owner requested urgent Plot Management work while Communication remains on hold at W07B. Add/Edit Plot now supports two optional independent classifications: `plots.sector_id` references the existing global `zones` (Projects > Sectors) master; `plots.block_id` references a new project-scoped `blocks` master. Do not create a parallel Sector master or require the existing project_zones pivot to populate the dropdown. New project settings default OFF; existing plots and assignments are never automatically rewritten or cleared.

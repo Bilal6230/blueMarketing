@@ -15,27 +15,27 @@ $(function(){
         if(original&&!options.some(function(item){return item.id===original;})){
             options.push({id:original,label:'Current assignment (refresh for name)',active:false});
         }
-        $select.empty().append($('<option>',{value:'',text:'None — Optional'}));
+        $select.empty().append($('<option></option>').val('').text('None — Optional'));
         $.each(options,function(_,item){
             if(item.active||item.id===original){
-                $select.append($('<option>',{value:item.id,text:item.label}));
+                $select.append($('<option></option>').val(item.id).text(item.label));
             }
         });
         $select.val(selected);
         if($select.val()===null)$select.val('');
-        $select.trigger('change.select2');
+        $select.trigger('change');
     }
 
     $selects.each(function(){
-        var $select=$(this),selected=$select.val();
-        var options=$select.find('option').filter(function(){return !!$(this).val();}).map(function(){
-            return {id:asId($(this).val()),label:$.trim($(this).text()),active:active($(this).attr('data-active'))};
-        }).get();
+        var $select=$(this),options=[];
+        // Read the server-rendered values directly, including disabled legacy options.
+        // Keep native selects consistent with Road/Corner and avoid plugin option caches.
+        $select.find('option').each(function(){
+            var $option=$(this),id=asId($option.attr('value'));
+            if(id)options.push({id:id,label:$.trim($option.text()),active:active($option.attr('data-active'))});
+        });
         $select.data('classification-options',options).data('classification-original','');
-        renderOptions($select,selected,'');
-        if($.fn.select2){
-            $select.select2({theme:'bootstrap4',width:'100%',dropdownParent:$select.closest('.modal'),minimumResultsForSearch:0});
-        }
+        // Do not rebuild server-rendered options at initialization.
     });
 
     $(document).on('bm:plot-classification-edit',function(event,data){
@@ -47,7 +47,7 @@ $(function(){
     });
     $('#modal-tambah form').on('reset.plotClassification',function(){
         var $form=$(this);
-        setTimeout(function(){$form.find('select[data-plot-classification]').trigger('change.select2');},0);
+        setTimeout(function(){$form.find('select[data-plot-classification]').trigger('change');},0);
     });
 
     function hasFeedback(){
@@ -94,7 +94,7 @@ $(function(){
     if(!$modal.length)return;
     var canCreate=$modal.attr('data-can-create')==='1',canUpdate=$modal.attr('data-can-update')==='1',
         canDelete=$modal.attr('data-can-delete')==='1',busy=false,loading=false,listReady=false,
-        $parent=$(),$launcher=$(),pendingRefresh=null;
+        $launcher=$(),pendingRefresh=null;
     var headers={Accept:'application/json','X-CSRF-TOKEN':$modal.attr('data-csrf'),'X-Requested-With':'XMLHttpRequest'};
 
     function message(text){
@@ -192,24 +192,15 @@ $(function(){
 
     $(document).on('click','.bm-manage-plot-blocks',function(){
         if(busy||$modal.hasClass('show'))return;
-        $launcher=$(this);$parent=$launcher.closest('.modal');
-        if(!$parent.hasClass('show'))return;
-        // Bootstrap supports a single open modal. Keep the original editor in
-        // the DOM and restore it, including all unsaved plot input, on Close.
-        $parent.one('hidden.bs.modal.plotBlocks',function(){
-            resetEditor();
-            $modal.modal({backdrop:'static',keyboard:false,show:true});
-            refresh();
-        }).modal('hide');
+        $launcher=$(this);
+        resetEditor();
+        $modal.modal({backdrop:'static',keyboard:false,show:true});
+        refresh();
     });
     $modal.on('hide.bs.modal',function(event){if(busy)event.preventDefault();});
     $modal.on('hidden.bs.modal',function(){
-        if($parent.length){
-            var $return=$parent,$focus=$launcher;
-            $parent=$();$launcher=$();
-            $return.one('shown.bs.modal.plotBlocks',function(){$focus.trigger('focus');})
-                .modal({backdrop:'static',keyboard:false,show:true});
-        }
+        $launcher.trigger('focus');
+        $launcher=$();
     });
     $modal.on('click','[data-reload-blocks]',function(){if(!busy&&!loading)refresh();});
     $modal.on('click','[data-cancel-block-edit]',resetEditor);

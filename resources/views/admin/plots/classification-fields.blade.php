@@ -24,14 +24,7 @@
 @if($plotFlags['block'])
     <div class="col-sm-5">
         <div class="input-group">
-            <div class="plot-classification-label d-flex align-items-center justify-content-between">
-                <label class="fbox" for="{{ $classificationEditor }}-plot-block">Block Name (Optional)</label>
-                @canany(['create plot', 'update plot', 'delete plot'])
-                    <button type="button" class="btn btn-sm btn-outline-primary bm-manage-plot-blocks">
-                        <i class="fas fa-tags mr-1" aria-hidden="true"></i>Manage Blocks
-                    </button>
-                @endcanany
-            </div>
+            <label class="fbox" for="{{ $classificationEditor }}-plot-block">Block Name (Optional)</label>
             <select id="{{ $classificationEditor }}-plot-block" class="form-control plot-classification-select"
                     name="block_id" data-plot-classification="block">
                 <option value="">None — Optional</option>
