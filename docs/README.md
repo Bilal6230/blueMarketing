@@ -1,3 +1,7 @@
+## Booking print — compact labels and independent stationery heading settings
+
+- Shorter agreement labels and smaller buyer/father name typography, shared Draft/Final. Remove numbered blue section headings. Project settings independently toggle Proposal branding (default off) and Agreement headings (default on). Proposal on reuses existing logo, watermark and recreated stationery art. Agreement off reserves header and bar space without printing them; Draft watermark and status safeguards remain. Full v3 snapshot captures heading preference; legacy data-only mode unchanged. Existing snapshots without preference use previous default. No migration. Browser and focused PHP tests pending.
+
 ## Shared Draft and Plot Sale agreement — reference proportions and summary-only print
 
 - Owner requested identical agreement geometry for Draft and Plot Sale, and no separate installment pages for either. Shared v3 layout now restores reference-like section heights, spacing, writing lines and signature room on Legal, with compact styles on smaller sizes. Draft watermark and existing status/receipt safeguards retained. Payment plan summary and additional payment remarks remain; remove full installment continuation from v3 full agreement only. Proposal, legacy snapshots/data-only modes and persisted schedules unchanged. Focused print regression updated; local PHP and Chrome verification pending. Long values may still require more space; no truncation.

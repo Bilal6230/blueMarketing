@@ -2,6 +2,7 @@
 $d=$payload['data'];
 $proposal=$payload['kind']==='proposal';
 $draft=$payload['kind']==='draft';
+$heading=$payload['heading']??!$proposal;
 $buyer=$d['buyer']??[];
 $plot=$d['plot']??[];
 $p=$d['pricing']??[];
@@ -98,10 +99,37 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 .agreement{min-height:0;height:auto;margin:0}
 .agreement-content{break-inside:auto}
 }
+.brand-head{position:absolute;top:0;left:0;width:100%;height:36mm;overflow:hidden;background:#fff}
+.wave{position:absolute;width:115%;height:23mm;left:-5%;top:-8mm;background:#00356b;border-radius:0 0 55% 38%;transform:rotate(-4deg)}
+.wave.light{background:#0099d5;top:-12mm;transform:rotate(5deg)}
+.brand-logo{position:absolute;top:7mm;left:12mm;width:40mm;height:22mm;object-fit:contain}
+.brand-name{position:absolute;right:10mm;top:18mm;color:#173b64;font-size:21pt;letter-spacing:1px;text-align:right}
+.brand-name small{display:block;font-size:8pt;letter-spacing:0}
+.proposal .watermark{position:absolute;left:27%;top:43%;width:46%;opacity:.075;pointer-events:none}
+.proposal-footer{margin-top:12mm;border-bottom:8mm solid #006bad;color:#173b64;font-size:9pt;padding-bottom:3mm}
+/* Preserve reserved stationery geometry when headings are not printed. */
+.preprinted-heading,.preprinted-agreement .bar{visibility:hidden}
+.agreement .line>div{font-size:.90em}
+.agreement .fill-field>span:first-child{font-size:.94em}
+.agreement .buyer-row .fill-value{font-size:.88em;line-height:1.2}
+.agreement .fill-value{min-width:0;overflow-wrap:anywhere}
+.proposal .brand-head{height:32mm}
+.proposal .brand-name{font-size:15pt;right:6mm;top:19mm}
+.proposal .brand-name small{font-size:6pt}
+.proposal .brand-logo{width:28mm;left:6mm;top:5mm;height:17mm}
+.proposal-footer{margin-top:4mm;border-bottom-width:4mm;position:relative}
+@if($payload['paper']['width']<180)
+.proposal .brand-head{height:24mm}
+.proposal .brand-name{font-size:10pt;top:14mm}
+.proposal .brand-name small{font-size:5pt}
+.proposal .brand-logo{width:23mm;height:12mm;top:3mm}
+@endif
 </style></head><body>
 <div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a href="{{ $previewUrl }}">Back to print configuration</a>{{ $payload['paper']['name'] }} · {{ $payload['paper']['width'] }} × {{ $payload['paper']['height'] }} mm · 100% scale · Headers/footers off</div>
 @if($proposal)
-<section class="sheet proposal"><div class="content">
+<section class="sheet proposal">@if($heading)<div class="brand-head"><div class="wave"></div><div class="wave light"></div><img class="brand-logo" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="Blue Marketing"><div class="brand-name">BLUE MARKETING<small>Business Development &amp; Real Estate Marketing Company</small></div></div>
+<img class="watermark" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="">
+@endif<div class="content">
 <p>Proposal: {{ $non($d['number']) }}</p>
 <p>Proposal For: {{ $non($buyer['buyer_name']??$buyer['name']??null) }}</p>
 <p>PLOT: NO {{ $non($plot['name']??null) }}@if(!empty($plot['block'])), {{ $plot['block'] }}@endif, {{ $sizeText }} {{ $unit }}</p>
@@ -116,38 +144,38 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 <p>{{ $plan===null?'NON':count($regular) }} Installments {{ $frequency }}: {{ $regularText }}</p>
 <p>Additional Payments: {{ $non($additionalText) }}</p>
 <p class="validity">Note: This Proposal is valid until {{ $non($d['valid_until']??null) }} if plot available.</p>
-</div></section>
+</div>@if($heading)<div class="proposal-footer">Blue Marketing · {{ $non($payload['project_address']??null) }}</div>@endif</section>
 @else
-<section class="sheet agreement{{ $draft ? ' draft-agreement' : '' }}">@if($draft)<div class="draft-watermark" aria-hidden="true">DRAFT</div>@endif<div class="agreement-content">
-<h1>{{ strtoupper($payload['project']) }}</h1><div class="address">{{ strtoupper($non($payload['project_address']??null)) }}</div><h2>PLOT BOOKING &amp; SALE AGREEMENT</h2>
+<section class="sheet agreement{{ $draft ? ' draft-agreement' : '' }}{{ $heading ? '' : ' preprinted-agreement' }}">@if($draft)<div class="draft-watermark" aria-hidden="true">DRAFT</div>@endif<div class="agreement-content">
+<div class="agreement-heading{{ $heading ? '' : ' preprinted-heading' }}"><h1>{{ strtoupper($payload['project']) }}</h1><div class="address">{{ strtoupper($non($payload['project_address']??null)) }}</div><h2>PLOT BOOKING &amp; SALE AGREEMENT</h2></div>
 <div class="meta">{{ $notice }} · {{ strtoupper($payload['copy']) }} COPY · Version {{ $revision }}</div>
 <div class="line"><div>Agreement/File no. <b>{{ $non($d['number']) }}</b></div><div style="text-align:right">Date: <b>{{ $non($d['date']??null) }}</b></div></div>
-<div class="bar first">1.BUYER/ APPLICANT INFORMATION</div>
-<div class="line buyer-row"><div><div class="fill-field"><span>Buyer / Applicant Name:</span><span class="fill-value">{{ $non($buyer['buyer_name']??$buyer['name']??null) }}</span></div></div><div><div class="fill-field"><span>Father/ Husband Name:</span><span class="fill-value">{{ $non($buyer['father_name']??null) }}</span></div></div></div>
-<div class="line"><div><div class="fill-field"><span>CNIC NO:</span><span class="fill-value">{{ $non($buyer['cnic']??null) }}</span></div></div><div><div class="fill-field"><span>Mobile / Telephone No:</span><span class="fill-value">{{ $non($buyer['mobile']??$buyer['phone']??null) }}</span></div></div></div>
-<div class="line"><div><div class="fill-field"><span>Residential / Office Address:</span><span class="fill-value">{{ $non($buyer['address']??null) }}</span></div></div></div>
-<div class="bar">2.PLOT/PROPERTY DETAILS</div>
-<div class="line property-row"><div><div class="fill-field"><span>Plot No:</span><span class="fill-value">{{ $non($plot['name']??null) }}</span></div></div><div><div class="fill-field"><span>Plot Type:</span><span class="fill-value">{{ match((string)($plot['type']??'')){'1'=>'Residential','2'=>'Commercial',default=>'NON'} }}</span></div></div><div><div class="fill-field"><span>Plot size &amp; Unit:</span><span class="fill-value">{{ $sizeText }} {{ $unit }}</span></div></div><div><div class="fill-field"><span>Plot Location &amp; Block:</span><span class="fill-value">{{ $non($location) }}</span></div></div></div>
-<div class="bar">3.PRICE &amp; PAYMENT PLAN</div>
-<div class="line rule pricing-start"><div>Price Per Unit: <b>{{ $money($p['plot_rate']??null) }}</b></div><div>Corner &amp; Front-Facing Charges: <b>{{ $extra?implode(', ',$extra):'NON' }}</b></div><div>Total Value: <b>{{ $money($gross) }}</b></div></div>
-<div class="line rule"><div>Discount: <b>{{ $money($discount) }} ({{ $percent }}%)</b></div><div>Price Per {{ $unit }} After Discount: <b>{{ $money($perUnit($d['total'])) }}</b></div><div>Total Price After Discount: <b>{{ $money($d['total']) }}</b></div></div>
-<div class="line rule"><div>Advance: <b>{{ $money($plan['advance']??null) }}</b></div><div>Payment Frequency: <b>{{ $frequency }}</b></div><div>Installment Period: <b>{{ $regular&&isset($plan['frequency'])?count($regular)*(int)$plan['frequency'].' months':'NON' }}</b></div></div>
-<div class="line rule"><div>No. of Installment: <b>{{ $plan===null?'NON':count($regular) }}</b></div><div>Installment Amount: <b>{{ $regularText }}</b></div><div>First Installment Due Date: <b>{{ $non($regular[0]['date']??null) }}</b></div></div>
-<div class="line"><div>Booking/Token Date: <b>{{ $non($a['token_date']??$d['date']??null) }}</b></div><div>Dealer / Reference: <b>{{ $non(implode(', ',array_filter(array_merge($d['dealer_names']??[],[$a['reference']??null])))) }}</b></div><div>Received By: <b>{{ $non($d['received_by']??null) }}</b></div></div>
+<div class="bar first">BUYER/ APPLICANT INFORMATION</div>
+<div class="line buyer-row"><div><div class="fill-field"><span>Buyer Name:</span><span class="fill-value">{{ $non($buyer['buyer_name']??$buyer['name']??null) }}</span></div></div><div><div class="fill-field"><span>Father / Husband:</span><span class="fill-value">{{ $non($buyer['father_name']??null) }}</span></div></div></div>
+<div class="line"><div><div class="fill-field"><span>CNIC NO:</span><span class="fill-value">{{ $non($buyer['cnic']??null) }}</span></div></div><div><div class="fill-field"><span>Mobile No:</span><span class="fill-value">{{ $non($buyer['mobile']??$buyer['phone']??null) }}</span></div></div></div>
+<div class="line"><div><div class="fill-field"><span>Address:</span><span class="fill-value">{{ $non($buyer['address']??null) }}</span></div></div></div>
+<div class="bar">PLOT/PROPERTY DETAILS</div>
+<div class="line property-row"><div><div class="fill-field"><span>Plot No:</span><span class="fill-value">{{ $non($plot['name']??null) }}</span></div></div><div><div class="fill-field"><span>Plot Type:</span><span class="fill-value">{{ match((string)($plot['type']??'')){'1'=>'Residential','2'=>'Commercial',default=>'NON'} }}</span></div></div><div><div class="fill-field"><span>Size &amp; Unit:</span><span class="fill-value">{{ $sizeText }} {{ $unit }}</span></div></div><div><div class="fill-field"><span>Location / Block:</span><span class="fill-value">{{ $non($location) }}</span></div></div></div>
+<div class="bar">PRICE &amp; PAYMENT PLAN</div>
+<div class="line rule pricing-start"><div>Price Per Unit: <b>{{ $money($p['plot_rate']??null) }}</b></div><div>Extra Charges: <b>{{ $extra?implode('; ',array_map(fn($charge)=>str_replace(' Charges:',':',$charge),$extra)):'NON' }}</b></div><div>Total Value: <b>{{ $money($gross) }}</b></div></div>
+<div class="line rule"><div>Discount: <b>{{ $money($discount) }} ({{ $percent }}%)</b></div><div>Net Rate / {{ $unit }}: <b>{{ $money($perUnit($d['total'])) }}</b></div><div>Net Total: <b>{{ $money($d['total']) }}</b></div></div>
+<div class="line rule"><div>Advance: <b>{{ $money($plan['advance']??null) }}</b></div><div>Frequency: <b>{{ $frequency }}</b></div><div>Plan Period: <b>{{ $regular&&isset($plan['frequency'])?count($regular)*(int)$plan['frequency'].' months':'NON' }}</b></div></div>
+<div class="line rule"><div>Installments: <b>{{ $plan===null?'NON':count($regular) }}</b></div><div>Installment Amount: <b>{{ $regularText }}</b></div><div>First Due Date: <b>{{ $non($regular[0]['date']??null) }}</b></div></div>
+<div class="line"><div>Booking Date: <b>{{ $non($a['token_date']??$d['date']??null) }}</b></div><div>Dealer / Reference: <b>{{ $non(implode(', ',array_filter(array_merge($d['dealer_names']??[],[$a['reference']??null])))) }}</b></div><div>Received By: <b>{{ $non($d['received_by']??null) }}</b></div></div>
 <p class="remarks">Other Schedule/Remarks: <b>{{ $non($remarks) }}</b></p>
 <div class="notice-title">IMPORTANT PAYMENT EVIDENCE NOTICE:</div><div class="note">All booking advances, token money and subsequent official Payment Slip issued by {{ $payload['project'] }}. A separate official Payment Slip must be issued for every payment. The buyer must retain each slip as proof of payment. No payment shall be treated as acknowledged by the Center without an official Payment Slip.</div>
-<div class="bar">4.BUYER DECLARATION &amp; AUTHORIZATION ( MUKHTARNAMA)</div>
+<div class="bar">BUYER DECLARATION &amp; AUTHORIZATION ( MUKHTARNAMA)</div>
 <p class="declaration">I confirm that I have read and understood the details stated above and that they are correct. The attached payment schedule, if any, shall form part of this agreement.</p>
 <div class="rule" style="height:4mm"></div>
-<div class="line"><div><div class="fill-field"><span>Authorized Representative Name (if any):</span><span class="fill-value">{{ $blank($a['representative_name']??null) }}</span></div></div><div><div class="fill-field"><span>Father / Husband Name:</span><span class="fill-value">{{ $blank($a['representative_father']??null) }}</span></div></div></div>
-<div class="line"><div><div class="fill-field"><span>Representative CNIC No.:</span><span class="fill-value">{{ $blank($a['representative_cnic']??null) }}</span></div></div><div><div class="fill-field"><span>Representative Mobile No.:</span><span class="fill-value">{{ $blank($a['representative_mobile']??null) }}</span></div></div></div>
-<div class="line"><div><div class="fill-field"><span>Representative Address:</span><span class="fill-value">{{ $blank($a['representative_address']??null) }}</span></div></div></div>
+<div class="line"><div><div class="fill-field"><span>Representative:</span><span class="fill-value">{{ $blank($a['representative_name']??null) }}</span></div></div><div><div class="fill-field"><span>Father / Husband:</span><span class="fill-value">{{ $blank($a['representative_father']??null) }}</span></div></div></div>
+<div class="line"><div><div class="fill-field"><span>Rep. CNIC:</span><span class="fill-value">{{ $blank($a['representative_cnic']??null) }}</span></div></div><div><div class="fill-field"><span>Rep. Mobile:</span><span class="fill-value">{{ $blank($a['representative_mobile']??null) }}</span></div></div></div>
+<div class="line"><div><div class="fill-field"><span>Rep. Address:</span><span class="fill-value">{{ $blank($a['representative_address']??null) }}</span></div></div></div>
 <p class="declaration authorization-end">I, the undersigned buyer, hereby authorize the above-named representative, if filled in, to act on my behalf only in matters relating to the plot described in this.</p>
-<div class="signature-group"><div class="bar first">5.SIGNATURE &amp; WITNESSES</div>
+<div class="signature-group"><div class="bar first">SIGNATURE &amp; WITNESSES</div>
 @if($draft)
-<div class="line sign"><div><div class="fill-field signature-label"><span>BUYER / APPLICANT SIGNATURE:</span><span class="fill-value"></span></div></div><div><div class="fill-field signature-label"><span>PROJECT REPRESENTATIVE:</span><span class="fill-value"></span></div></div></div>
+<div class="line sign"><div><div class="fill-field signature-label"><span>BUYER SIGNATURE:</span><span class="fill-value"></span></div></div><div><div class="fill-field signature-label"><span>PROJECT REP.:</span><span class="fill-value"></span></div></div></div>
 @elseif(!in_array($d['status'],['cancelled','inactive'],true))
-<div class="line sign"><div><div class="fill-field signature-label" aria-label="Buyer signature"><span>BUYER / APPLICANT SIGNATURE:</span><span class="fill-value"></span></div></div><div><div class="fill-field signature-label"><span>PROJECT REPRESENTATIVE:</span><span class="fill-value"></span></div></div></div>
+<div class="line sign"><div><div class="fill-field signature-label" aria-label="Buyer signature"><span>BUYER SIGNATURE:</span><span class="fill-value"></span></div></div><div><div class="fill-field signature-label"><span>PROJECT REP.:</span><span class="fill-value"></span></div></div></div>
 @endif
 @foreach([1,2] as $n)
 <div class="line sign witness-row"><div><div class="fill-field"><span>Witness {{ $n }} Name:</span><span class="fill-value">{{ $blank($a['witness'.$n.'_name']??null) }}</span></div></div><div><div class="fill-field"><span>CNIC:</span><span class="fill-value">{{ $blank($a['witness'.$n.'_cnic']??null) }}</span></div></div><div><div class="fill-field"><span>Signature:</span><span class="fill-value"></span></div></div></div>

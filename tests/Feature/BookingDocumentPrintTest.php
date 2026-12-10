@@ -147,6 +147,25 @@ final class BookingDocumentPrintTest extends TestCase
         self::assertNull(DB::table('projects')->where('id',20)->value('booking_print_settings'));
     }
 
+    public function test_heading_preferences_are_project_scoped_and_frozen_on_issue():void
+    {
+        $this->actor(true,['print booking proposal','manage booking print settings']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $settings=['mode'=>'full','offset_x'=>0,'offset_y'=>0,'proposal_heading'=>1,'agreement_heading'=>0];
+        $this->putJson(route('booking.documents.settings.update'),$settings)->assertOk();
+        $controller=app(\App\Http\Controllers\BookingDocumentController::class);
+        $source=(new \ReflectionMethod($controller,'source'))->invoke($controller,10,'proposal',10);
+        $input=['mode'=>'full','copy'=>'customer','expected_version'=>$controller::version($source)];
+        $url=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk()->json('url');
+        $this->get($url)->assertOk()->assertSee('blue-marketing-logo.png');
+        $this->putJson(route('booking.documents.settings.update'),array_replace($settings,['proposal_heading'=>0]))->assertOk();
+        $next=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk()->json('url');
+        self::assertNotSame($url,$next);
+        $this->get($next)->assertOk()->assertDontSee('blue-marketing-logo.png');
+        $this->get($url)->assertOk()->assertSee('blue-marketing-logo.png');
+        self::assertNull(DB::table('projects')->where('id',20)->value('booking_print_settings'));
+    }
+
     public function test_document_version_ignores_json_object_key_order():void
     {
         $c=\App\Http\Controllers\BookingDocumentController::class;

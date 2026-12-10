@@ -30,7 +30,7 @@ final class BookingDocumentController extends Controller
     private function settings(int $project):array
     {
         $row=json_decode((string)DB::table('projects')->where('id',$project)->value('booking_print_settings'),true)??[];
-        return ['mode'=>$row['mode']??'full','offset_x'=>(float)($row['offset_x']??0),'offset_y'=>(float)($row['offset_y']??0),'papers'=>$row['papers']??[]];
+        return ['mode'=>$row['mode']??'full','offset_x'=>(float)($row['offset_x']??0),'offset_y'=>(float)($row['offset_y']??0),'papers'=>$row['papers']??[],'proposal_heading'=>(bool)($row['proposal_heading']??false),'agreement_heading'=>(bool)($row['agreement_heading']??true)];
     }
 
     private function papers(array $settings):array
@@ -54,17 +54,18 @@ final class BookingDocumentController extends Controller
         $project=$this->project($request);
         abort_unless($request->user()->can('manage booking print settings'),403);
         $data=$request->validate(['mode'=>'required|in:full,data','offset_x'=>'required|numeric|between:-15,15|decimal:0,2','offset_y'=>'required|numeric|between:-15,15|decimal:0,2',
-            'paper_name'=>'nullable|string|max:60','paper_width'=>'required_with:paper_name|nullable|numeric|between:100,400|decimal:0,2','paper_height'=>'required_with:paper_name|nullable|numeric|between:140,600|decimal:0,2']);
+            'proposal_heading'=>'sometimes|boolean','agreement_heading'=>'sometimes|boolean','paper_name'=>'nullable|string|max:60','paper_width'=>'required_with:paper_name|nullable|numeric|between:100,400|decimal:0,2','paper_height'=>'required_with:paper_name|nullable|numeric|between:140,600|decimal:0,2']);
         DB::transaction(function()use($project,$data,$request){
             Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
-            $papers=$this->settings($project->id)['papers'];
+            $current=$this->settings($project->id);
+            $papers=$current['papers'];
             if(!empty($data['paper_name'])){
                 $name=trim($data['paper_name']);
                 $key='custom-'.hash('sha256',strtolower($name));
                 abort_if(!isset($papers[$key])&&count($papers)>=30,422,'Maximum 30 custom paper sizes.');
                 $papers[$key]=['name'=>$name,'width'=>(float)$data['paper_width'],'height'=>(float)$data['paper_height']];
             }
-            $values=array_intersect_key($data,array_flip(['mode','offset_x','offset_y']))+['papers'=>$papers];
+            $values=array_intersect_key($data,array_flip(['mode','offset_x','offset_y']))+['papers'=>$papers,'proposal_heading'=>(bool)($data['proposal_heading']??$current['proposal_heading']),'agreement_heading'=>(bool)($data['agreement_heading']??$current['agreement_heading'])];
             DB::table('projects')->where('id',$project->id)->update(['booking_print_settings'=>json_encode($values+['updated_by'=>$request->user()->id,'updated_at'=>now()->toDateTimeString()],JSON_THROW_ON_ERROR)]);
         });
         return response()->json(['message'=>'Print settings saved.']);
@@ -155,7 +156,7 @@ final class BookingDocumentController extends Controller
             $papers=$this->papers($settings);
             $paper=$papers[$data['paper']??($mode==='data'?'folio':($kind==='proposal'?'a5':'legal'))]??null;
             abort_unless($paper,422,'Select an available paper size.');
-            $payload=['template'=>3,'paper'=>$paper,'project_address'=>$project->address,'kind'=>$kind,'project'=>$project->project,'mode'=>$mode,'copy'=>$data['copy'],
+            $payload=['template'=>3,'heading'=>$kind==='proposal'?$settings['proposal_heading']:$settings['agreement_heading'],'paper'=>$paper,'project_address'=>$project->address,'kind'=>$kind,'project'=>$project->project,'mode'=>$mode,'copy'=>$data['copy'],
                 'offset_x'=>$mode==='data'||$kind==='proposal'?$settings['offset_x']:0,'offset_y'=>$mode==='data'||$kind==='proposal'?$settings['offset_y']:0,'data'=>$source];
             $fingerprint=self::version($payload);
             $revision=0;
