@@ -3685,3 +3685,7 @@ New authorized scope: [requirements](COMMUNICATION_REQUIREMENTS.md) and [develop
 - Existing notification hooks preserved.
 - No new migrations or external provider sends.
 - C04 reliability and security is the next milestone.
+
+
+### CRM validation — server-paginated directory checkbox restoration (2026-12-10)
+Restored Name, Project and Assign To header checkbox popovers using the shared filter component with on-demand authorized distinct-label pages. Include/exclude selections apply before pagination and export; selection lists are bounded to avoid oversized requests. Select all applies to the complete column, not just loaded options. No database changes. Runtime tests and browser acceptance pending.

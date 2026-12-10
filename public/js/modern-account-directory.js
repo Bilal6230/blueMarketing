@@ -154,7 +154,16 @@ $(function(){
    var label=$.trim($btn.closest('th').text());
    widget.setTitle(label);
    var filterKind=$.financeVoucherComponents.filterKind(label,$btn.closest('th').attr('data-filter'));
-   if(filterKind==='choices'){
+   if(serverLead&&[1,4,5].includes(col)){
+     widget.remoteChoices(filters[col]||{exclude:true,values:[]},function(search,page){
+       return $.ajax({url:window.location.pathname,data:{filter:$('#filter').val()||'all',
+         lead_choices:col,lead_choice_search:search,lead_choice_page:page},
+         dataType:'json',headers:{Accept:'application/json'}});
+     },function(next){
+       if(next.exclude&&!next.values.length)delete filters[col];else filters[col]=next;
+       currentPage=1;render();
+     });
+   }else if(filterKind==='choices'){
      var values=serverLead&&col===3?['Invalide Number','Interested','Schedule Later','Not Interested','Sale Done','New Lead','Town Visit','Outside Metting','Unknown']:$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
      // Keep previously selected values across AJAX refreshes even if temporarily absent.
      var selected=Array.isArray(filters[col])?filters[col]:values;

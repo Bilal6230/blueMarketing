@@ -36,6 +36,9 @@ class LeadController extends Controller
         $input = $request->validate([
             'filter' => 'nullable|in:all,schedule,today',
             'lead_rows' => 'nullable|boolean',
+            'lead_choices' => 'nullable|integer|in:1,4,5',
+            'lead_choice_search' => 'nullable|string|max:120',
+            'lead_choice_page' => 'nullable|integer|min:1|max:100000',
             'lead_export' => 'nullable|boolean',
             'lead_page' => 'nullable|integer|min:1|max:2147483647',
             'lead_length' => 'nullable|integer|in:10,25,50,100,500',
@@ -50,12 +53,21 @@ class LeadController extends Controller
         $validated = Validator::make(['filters' => $filters, 'dates' => $dates], [
             'filters' => 'array',
             'filters.0' => 'nullable|string|max:120',
-            'filters.1' => 'nullable|string|max:120',
+            'filters.1' => 'array:exclude,values',
+            'filters.1.exclude' => 'required_with:filters.1|boolean',
+            'filters.1.values' => 'present_with:filters.1|array|max:60',
+            'filters.1.values.*' => 'string|max:200',
             'filters.2' => 'nullable|string|max:120',
             'filters.3' => 'array|max:9',
             'filters.3.*' => 'string|in:Invalide Number,Interested,Schedule Later,Not Interested,Sale Done,New Lead,Town Visit,Outside Metting,Unknown',
-            'filters.4' => 'nullable|string|max:120',
-            'filters.5' => 'nullable|string|max:120',
+            'filters.4' => 'array:exclude,values',
+            'filters.4.exclude' => 'required_with:filters.4|boolean',
+            'filters.4.values' => 'present_with:filters.4|array|max:60',
+            'filters.4.values.*' => 'string|max:200',
+            'filters.5' => 'array:exclude,values',
+            'filters.5.exclude' => 'required_with:filters.5|boolean',
+            'filters.5.values' => 'present_with:filters.5|array|max:60',
+            'filters.5.values.*' => 'string|max:200',
             'filters.6' => 'nullable|string|max:120',
             'dates' => 'array',
             'dates.7' => 'array',
@@ -76,8 +88,45 @@ class LeadController extends Controller
         $statusExpression = "CASE leads.follow_status WHEN 1 THEN 'Invalide Number' WHEN 2 THEN 'Interested' WHEN 3 THEN 'Schedule Later' WHEN 4 THEN 'Not Interested' WHEN 5 THEN 'Sale Done' WHEN 6 THEN 'New Lead' WHEN 7 THEN 'Town Visit' WHEN 8 THEN 'Outside Metting' ELSE 'Unknown' END";
         $pattern = static fn ($value) => '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($value)) . '%';
 
-        foreach ([0 => 'CAST(leads.id AS CHAR)', 1 => $nameExpression,
-            2 => 'leads.phone_number', 6 => 'leads.business'] as $column => $expression) {
+        // Checkbox option queries use the same authorized base scope as listing and export.
+        // Fetch only distinct labels, never full lead rows or unrelated user data.
+        $choiceColumn = $input['lead_choices'] ?? null;
+        if ($choiceColumn !== null) {
+            $choiceColumn = (int) $choiceColumn;
+            $search = trim($input['lead_choice_search'] ?? '');
+            $choicePage = (int) ($input['lead_choice_page'] ?? 1);
+            $choiceLimit = 100;
+            if ($choiceColumn === 1) {
+                $options = (clone $query)->selectRaw($nameExpression . ' AS label')->distinct();
+                if ($search !== '') {
+                    $options->whereRaw($nameExpression . " LIKE ? ESCAPE '!'", [$pattern($search)]);
+                }
+                $labels = $options->orderBy('label')->offset(($choicePage - 1) * $choiceLimit)
+                    ->limit($choiceLimit + 1)->pluck('label');
+            } elseif ($choiceColumn === 4) {
+                $labels = \App\Models\Project::query()->whereKey($projectId)
+                    ->when($search !== '', fn ($q) => $q->whereRaw("project LIKE ? ESCAPE '!'", [$pattern($search)]))
+                    ->pluck('project');
+            } else {
+                $options = User::query()->whereHas('Leads', fn ($q) => $q->whereIn('leads.id', (clone $query)->select('leads.id')))
+                    ->select('name')->distinct();
+                if ($search !== '') {
+                    $options->whereRaw("users.name LIKE ? ESCAPE '!'", [$pattern($search)]);
+                }
+                $labels = $options->orderBy('name')->offset(($choicePage - 1) * $choiceLimit)
+                    ->limit($choiceLimit + 1)->pluck('name');
+            }
+            $more = $labels->count() > $choiceLimit;
+            $labels = $labels->take($choiceLimit)->map(fn ($label) => (string) $label)->values();
+            if ($choiceColumn === 5 && $choicePage === 1 && ($search === '' || stripos('Unassigned', $search) !== false)
+                && (clone $query)->whereDoesntHave('users')->exists()) {
+                $labels->prepend('Unassigned');
+            }
+            return response()->json(['values' => $labels, 'more' => $more])
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        foreach ([0 => 'CAST(leads.id AS CHAR)', 2 => 'leads.phone_number', 6 => 'leads.business'] as $column => $expression) {
             if (isset($filters[$column]) && trim($filters[$column]) !== '') {
                 $query->whereRaw($expression . " LIKE ? ESCAPE '!'", [$pattern($filters[$column])]);
             }
@@ -93,17 +142,26 @@ class LeadController extends Controller
                 }
             });
         }
-        if (isset($filters[4]) && trim($filters[4]) !== '') {
-            $query->whereHas('project', fn ($q) => $q->whereRaw("projects.project LIKE ? ESCAPE '!'", [$pattern($filters[4])]));
-        }
-        if (isset($filters[5]) && trim($filters[5]) !== '') {
-            $search = trim($filters[5]);
-            $query->where(function ($q) use ($search, $pattern) {
-                $q->whereHas('users', fn ($u) => $u->whereRaw("users.name LIKE ? ESCAPE '!'", [$pattern($search)]));
-                if (stripos('Unassigned', $search) !== false) {
-                    $q->orWhereDoesntHave('users');
-                }
-            });
+        foreach ([1, 4, 5] as $column) {
+            if (!isset($filters[$column])) continue;
+            $selection = $filters[$column];
+            $values = $selection['values'] ?? [];
+            $exclude = (bool) ($selection['exclude'] ?? false);
+            if (!$values) {
+                if (!$exclude) $query->whereRaw('1 = 0');
+                continue;
+            }
+            if ($column === 1) {
+                $query->{$exclude ? 'whereNotIn' : 'whereIn'}(DB::raw($nameExpression), $values);
+            } elseif ($column === 4) {
+                $query->{$exclude ? 'whereDoesntHave' : 'whereHas'}('project', fn ($q) => $q->whereIn('projects.project', $values));
+            } else {
+                $match = function ($q) use ($values) {
+                    $q->whereHas('users', fn ($u) => $u->whereIn('users.name', $values));
+                    if (in_array('Unassigned', $values, true)) $q->orWhereDoesntHave('users');
+                };
+                $query->{$exclude ? 'whereNot' : 'where'}($match);
+            }
         }
         if (!empty($dates['from'])) {
             $query->where('leads.follow_up', '>=', $dates['from'] . ' 00:00:00');

@@ -107,7 +107,7 @@ class CrmLeadDirectoryPaginationTest extends TestCase
         $request->setUserResolver(fn () => $actor);
         $this->app->instance('request', $request);
         $response = (new LeadController())->index($request)->getData(true);
-        $response['ids'] = json_decode($response['html'], true);
+        if (isset($response['html'])) $response['ids'] = json_decode($response['html'], true);
         return $response;
     }
 
@@ -151,7 +151,7 @@ class CrmLeadDirectoryPaginationTest extends TestCase
 
     public function test_filters_cover_records_beyond_current_page_and_apply_to_exports(): void
     {
-        $params = ['lead_filters' => json_encode([1 => 'Unique', 3 => ['Interested']])];
+        $params = ['lead_filters' => json_encode([1 => ['exclude' => false, 'values' => ['Unique Record']], 3 => ['Interested']])];
         $result = $this->page(true, 1, $params);
         $this->assertSame([30], $result['ids']);
         $this->assertSame(1, $result['total']);
@@ -171,5 +171,29 @@ class CrmLeadDirectoryPaginationTest extends TestCase
         $export = $this->page(true, 1, ['lead_export' => 1, 'lead_length' => 500]);
         $this->assertSame(500, $export['length']);
         $this->assertSame(range(1, 32), $export['ids']);
+    }
+    public function test_checkbox_exclusion_applies_to_all_pages(): void
+    {
+        $result = $this->page(true, 1, [
+            'lead_filters' => json_encode([1 => ['exclude' => true, 'values' => ['Lead Record']]]),
+        ]);
+        $this->assertSame([30], $result['ids']);
+    }
+
+    public function test_unassigned_checkbox_excludes_assigned_leads(): void
+    {
+        $result = $this->page(true, 1, [
+            'lead_filters' => json_encode([5 => ['exclude' => false, 'values' => ['Unassigned']]]),
+        ]);
+        $this->assertSame(30, $result['total']);
+        $this->assertNotContains(2, $result['ids']);
+        $this->assertNotContains(3, $result['ids']);
+    }
+    public function test_name_choices_search_beyond_first_page_and_respect_assignment_scope(): void
+    {
+        $admin = $this->page(true, 1, ['lead_choices' => 1, 'lead_choice_search' => 'Unique']);
+        $this->assertSame(['Unique Record'], $admin['values']);
+        $employee = $this->page(false, 1, ['lead_choices' => 1, 'lead_choice_search' => 'Unique']);
+        $this->assertSame([], $employee['values']);
     }
 }

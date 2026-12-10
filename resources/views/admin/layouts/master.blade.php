@@ -737,7 +737,7 @@
     <script src="{{ asset('js/blue-voucher-register-actions.js') }}?v=1"></script>
     <script src="{{ asset('js/blue-voucher-pagination.js') }}?v=1"></script>
     <script src="{{ asset('js/blue-voucher-column-filter.js') }}?v=2"></script>
-    <script src="{{ asset('js/finance-voucher-components.js') }}?v=12"></script>
+    <script src="{{ asset('js/finance-voucher-components.js') }}?v=13"></script>
     @stack('script')
 {{-- Canonical design system loads after every page-specific style and script. --}}
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-system.css') }}?v=3">

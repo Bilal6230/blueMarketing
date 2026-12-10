@@ -46,7 +46,8 @@ function createFilter(options){
  $actions.append($clear);
  $popup.append($title,$sort,$control,$actions).css('--fvd-pop-accent',options.accent||'#087cfa');
  $('body').append($popup);
- function close(){$popup.hide().removeClass('fvc-open');}
+ var remoteCleanup=null;
+ function close(){if(remoteCleanup){remoteCleanup();remoteCleanup=null;}$popup.hide().removeClass('fvc-open');}
  function position($anchor){
   var offset=$anchor.offset(),h=$popup.outerHeight()||250,w=$popup.outerWidth()||288;
   // CR anchors its Excel menu at the column's LEFT edge, not at the
@@ -107,7 +108,56 @@ function createFilter(options){
   });
   $control.append($search,$list);render();
  }
- return {$popup,$control,$title,$sort,$clear,close,position,dates,search,choices,
+ // Optional server-backed mode: same checkbox classes and popup layout, bounded option pages.
+ function remoteChoices(selection,fetchPage,onChange){
+  if(remoteCleanup)remoteCleanup();
+  var exclude=!!selection.exclude,draft=new Set(selection.values||[]),items=[],page=1,more=false,request=null,timer=null,serial=0;
+  $control.empty();
+  var $search=$('<input>',{type:'search','class':'form-control form-control-sm fvc-choices-search',placeholder:'Search values...'});
+  var $list=$('<div>',{'class':'fvc-choices-list'}),$message=$('<small>',{'class':'text-muted'}),$next=$('<button>',{type:'button','class':'btn btn-sm btn-light',text:'More results'}).hide();
+  var $all=$('<label>',{'class':'fvc-choice'}).append($('<input>',{type:'checkbox','class':'fvc-check-all'}),$('<span>',{text:'(Select / unselect all values)'}));
+  function checked(value){return exclude?!draft.has(value):draft.has(value);}
+  function draw(){
+   $list.empty();
+   $all.find('input').prop('checked',exclude&&!draft.size).prop('indeterminate',draft.size>0);
+   $list.append($all);
+   items.forEach(function(value){
+    $list.append($('<label>',{'class':'fvc-choice'}).append($('<input>',{type:'checkbox','class':'fvc-check-item',value:value,checked:checked(value)}),$('<span>',{text:value||'(Blank)'})));
+   });
+   $next.toggle(more);$message.text(draft.size?(exclude?'Excluded: ':'Selected: ')+draft.size:'');
+  }
+  function load(reset){
+   var id=++serial;if(request)request.abort();
+   if(reset){items=[];page=1;more=false;draw();}
+   $message.text('Loading values...');
+   request=fetchPage(String($search.val()||''),page);
+   request.done(function(result){
+    if(id!==serial)return;
+    if(!Array.isArray(result.values)){$message.text('Unable to load values.');return;}
+    items=Array.from(new Set(items.concat(result.values.map(String))));more=!!result.more;draw();
+   }).fail(function(xhr,status){if(id===serial&&status!=='abort')$message.text('Unable to load values. Try again.');});
+  }
+  function emit(){
+   // Compact include/exclude lists avoid oversized GET requests for thousands of names.
+   var next={exclude:exclude,values:Array.from(draft)};
+   if(next.values.length>60||encodeURIComponent(JSON.stringify(next)).length>2200){
+    $message.text('Too many individual selections. Clear or narrow your selection.');return false;
+   }
+   onChange(next);return true;
+  }
+  $list.on('click',function(e){e.stopPropagation();});
+  $list.on('change','.fvc-check-all',function(){exclude=$(this).is(':checked');draft.clear();draw();emit();});
+  $list.on('change','.fvc-check-item',function(){
+   var value=$(this).val(),previous=new Set(draft);
+   if($(this).is(':checked')===exclude)draft.delete(value);else draft.add(value);
+   if(!emit()){draft=previous;$(this).prop('checked',checked(value));return;}draw();
+  });
+  $search.on('input',function(){clearTimeout(timer);timer=setTimeout(function(){load(true);},250);});
+  $next.on('click',function(){if(!more)return;page++;load(false);});
+  $control.append($search,$list,$next,$message);draw();load(true);
+  remoteCleanup=function(){serial++;clearTimeout(timer);if(request)request.abort();};
+ }
+ return {$popup,$control,$title,$sort,$clear,close,position,dates,search,choices,remoteChoices,
   setTitle:function(title){$title.text(title);}};
 }
 function attachDataTablePager(selector){
