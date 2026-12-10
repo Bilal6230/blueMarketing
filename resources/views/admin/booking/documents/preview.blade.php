@@ -4,21 +4,22 @@
 </head><body class="doc-preview-page"><main class="doc-shell">
 <header class="doc-top"><div><div class="eyebrow">Booking management / Print centre</div><h1>{{ ucfirst($kind) }} document</h1><p class="muted">{{ $project->project }} · {{ $data['number'] }}</p></div><span class="status-pill">{{ ucfirst($data['status']) }}</span></header>
 <div class="doc-grid"><section class="doc-card doc-config"><h2>Print configuration</h2>
-<div class="doc-summary"><div><small>Customer</small><strong>{{ $data['buyer']['buyer_name']??$data['buyer']['name']??'—' }}</strong></div><div><small>Plot</small><strong>{{ $data['plot']['name']??'—' }}</strong></div><div><small>Total amount</small><strong>Rs. {{ number_format((float)$data['total'],2) }}</strong></div><div><small>Paper size</small><strong>8.5 × 14 in (Full)</strong></div></div>
+<div class="doc-summary"><div><small>Customer</small><strong>{{ $data['buyer']['buyer_name']??$data['buyer']['name']??'—' }}</strong></div><div><small>Plot</small><strong>{{ $data['plot']['name']??'—' }}</strong></div><div><small>Total amount</small><strong>Rs. {{ number_format((float)$data['total'],2) }}</strong></div><div><small>Paper size</small><strong>Selectable below</strong></div></div>
 @if($kind!=='final')
-<p class="note warning">Full document mode is mandatory for proposals and drafts. This is not a payment receipt.</p>
+<p class="note warning">{{ $kind==='proposal'?'Content only — use your preprinted letterhead.':'Draft — not an approved booking or receipt.' }}</p>
 @endif
 <form id="print-issue" action="{{ route('booking.documents.issue',[$kind,$id]) }}" method="POST">
 @csrf
 <input type="hidden" name="expected_version" value="{{ \App\Http\Controllers\BookingDocumentController::version($data) }}">
 <div class="offset-grid"><label class="field">Print mode <select name="mode">
-<option value="full">Full document</option>
+<option value="full">{{ $kind==='proposal'?'Content only':'Full document' }}</option>
 @if($kind==='final' && !in_array($data['status'],['cancelled','inactive'],true))
 <option value="data">Preprinted stationery — data only</option>
 @endif
 </select></label>
 <label class="field">Copy <select name="copy"><option value="customer">Customer copy</option><option value="office">Office copy</option></select></label></div>
-<p class="note">Full document: 8.5 × 14 inches (Legal). Data-only stationery: 8.5 × 13 inches. Print at 100% scale. Disable browser headers and footers. Data-only mode requires physical calibration.</p>
+<label class="field">Paper size <select name="paper">@foreach($papers as $key=>$paper)<option value="{{ $key }}" @selected($key===($kind==='proposal'?'a5':'legal'))>{{ $paper['name'] }} — {{ $paper['width'] }} × {{ $paper['height'] }} mm</option>@endforeach</select></label>
+<p class="note">Print at 100% scale. Select the matching paper size in the printer dialog. Disable browser headers and footers.</p>
 <div id="print-error" role="alert"></div><div class="doc-actions"><button class="btn" type="submit">Generate print document</button></div>
 </form>
 <p class="muted" id="mode-note">Full document includes headings, labels and tables.</p>
@@ -30,7 +31,8 @@
 <input type="hidden" name="mode" value="full">
 <div class="offset-grid"><label class="field">Horizontal offset (mm)<input type="number" name="offset_x" min="-15" max="15" step="0.01" value="{{ $settings['offset_x'] }}" required></label>
 <label class="field">Vertical offset (mm)<input type="number" name="offset_y" min="-15" max="15" step="0.01" value="{{ $settings['offset_y'] }}" required></label></div>
-<p class="muted">Offsets apply only to preprinted stationery. Full document is the standard print mode.</p>
+<p class="muted">Offsets apply to proposal content and data-only stationery. Save a named custom size below; reload the page to select it.</p>
+<label class="field">Custom paper name<input name="paper_name" maxlength="60" placeholder="e.g. Company letterhead"></label><div class="offset-grid"><label class="field">Width (mm)<input type="number" name="paper_width" min="100" max="400" step="0.01"></label><label class="field">Height (mm)<input type="number" name="paper_height" min="140" max="600" step="0.01"></label></div>
 <div id="settings-feedback" role="status"></div>
 <div class="doc-actions"><button class="btn secondary" type="submit">Save settings</button></div>
 </form></div>
@@ -46,5 +48,5 @@
 
 </section></div></main>
 <script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script>
-<script src="{{ asset('js/booking-document-print.js') }}?v=3"></script>
+<script src="{{ asset('js/booking-document-print.js') }}?v=4"></script>
 </body></html>

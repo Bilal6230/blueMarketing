@@ -10,9 +10,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $d['number'] }} — document {{ $revision }}</title>
 <style>
-@@page{size:8.5in 13in;margin:0}
+@@page{size:{{ (float)($payload['paper']['width']??215.9) }}mm {{ (float)($payload['paper']['height']??330.2) }}mm;margin:0}
 *{box-sizing:border-box}body{margin:0;background:#e6edf5;font:10pt Arial,sans-serif;color:#172b43}
-.sheet{position:relative;width:8.5in;min-height:13in;padding:15mm 16mm;margin:18px auto;background:white;overflow-wrap:anywhere;box-shadow:0 3px 15px #173a7525}
+.sheet{position:relative;width:{{ (float)($payload['paper']['width']??215.9) }}mm;min-height:{{ (float)($payload['paper']['height']??330.2) }}mm;padding:15mm 16mm;margin:18px auto;background:white;overflow-wrap:anywhere;box-shadow:0 3px 15px #173a7525}
 .content{position:relative;left:{{ $payload['offset_x'] }}mm;top:{{ $payload['offset_y'] }}mm}
 h1{font-size:22pt;line-height:1.15;margin:0 0 2mm;color:#173b64}h2{font-size:12pt;margin:4mm 0 2mm;color:#173b64}.doc-heading{border-bottom:2px solid #173b64;padding-bottom:3mm;margin-bottom:3mm}.notice{border:1px solid #526b87;padding:2mm;font-weight:bold;text-align:center;margin:3mm 0;font-size:9pt}.watermark{position:absolute;top:45%;left:8%;width:84%;text-align:center;transform:rotate(-30deg);font-size:60pt;font-weight:bold;color:#ddd;pointer-events:none}
 table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:1.6mm 2mm;vertical-align:top;text-align:left;border:1px solid #91a6bc}th{font-weight:bold;background:#edf2f7;color:#173b64}.money{text-align:right;font-variant-numeric:tabular-nums}.fields td:nth-child(odd){font-size:9pt;font-weight:bold;color:#476079;background:#f4f7fa;width:20%}.fields td:nth-child(even){width:30%}.price-total td{font-weight:bold;border-top:2px solid #173b64}.signatures{display:flex;gap:12mm;margin-top:10mm;break-inside:avoid}.signature{flex:1;border-top:1px solid #000;padding-top:2mm;font-size:9pt}.meta{font-size:9pt;margin:2mm 0 3mm;color:#476079}.toolbar{position:sticky;top:0;background:#fff;padding:12px 20px;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;z-index:2;border-bottom:1px solid #c9d6e5}.toolbar button{background:#225fc5;color:white;border:0;border-radius:6px;padding:10px 16px;font:600 14px Arial;cursor:pointer}.toolbar small{color:#526b87}.toolbar label{font:13px Arial}
@@ -22,7 +22,7 @@ tr,.signatures{break-inside:avoid}.sheet{break-after:page}.sheet:last-of-type{br
 @@media screen{.data.hide-guides .stationery-label{visibility:hidden}.data:not(.hide-guides) .fields td,.data:not(.hide-guides) td{border:1px dashed #91a6bc}.data:not(.hide-guides) .stationery-label{color:#8094aa}}
 @@media print{body{background:white;color:#000}.toolbar{display:none}.sheet{margin:0;box-shadow:none}.watermark{color:#ddd;print-color-adjust:exact}h1,h2,th,.fields td:nth-child(odd),.meta{color:#000}th,.fields td:nth-child(odd){background:transparent}.data .stationery-label{visibility:hidden}}
 </style></head><body>
-<div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a class="back-config" href="{{ $previewUrl }}">Back to print configuration</a><strong class="mode-label">{{ $full ? 'Full document' : 'Preprinted stationery — data only' }}</strong><small>8.5 × 13 in · 100% scale · Headers/footers off</small>
+<div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a class="back-config" href="{{ $previewUrl }}">Back to print configuration</a><strong class="mode-label">{{ $full ? 'Full document' : 'Preprinted stationery — data only' }}</strong><small>{{ $payload['paper']['name']??'8.5 × 13 in' }} · 100% scale · Headers/footers off</small>
 @if(!$full)
 <label><input id="stationery-guides" type="checkbox" checked> Show alignment guides (screen only)</label><small>For preprinted stationery only. For a complete bordered document, go back and select Full document.</small>
 @endif

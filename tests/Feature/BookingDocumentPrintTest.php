@@ -117,7 +117,7 @@ final class BookingDocumentPrintTest extends TestCase
         self::assertSame('full',$payload['mode']);
         DB::table('booking_proposals')->where('id',10)->update(['total_price'=>999]);
         $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertConflict();
-        $this->get($response->json('url'))->assertOk()->assertSee('NONBINDING PROPOSAL')->assertSee('Accepted Buyer')->assertSee('200.00')->assertSee('Proposal For:')->assertSee('Initial Advance:')->assertSee('180.00')->assertSee('202');
+        $this->get($response->json('url'))->assertOk()->assertDontSee('NONBINDING PROPOSAL')->assertSee('Accepted Buyer')->assertSee('200.00')->assertSee('Proposal For:')->assertSee('Initial Advance:')->assertSee('180.00')->assertSee('202');
         $this->withCookie('selected_action','20')->get($response->json('url'))->assertForbidden();
     }
     public function test_print_permission_and_settings_are_independent():void
@@ -130,6 +130,23 @@ final class BookingDocumentPrintTest extends TestCase
         self::assertFalse(Schema::hasTable('booking_document_snapshots'));
         self::assertFalse(Schema::hasTable('booking_print_settings'));
     }
+    public function test_saved_custom_paper_is_project_scoped_and_frozen_on_issue():void
+    {
+        $this->actor(true,['print booking proposal','manage booking print settings']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $this->putJson(route('booking.documents.settings.update'),['mode'=>'full','offset_x'=>0,'offset_y'=>0,'paper_name'=>'Letterhead','paper_width'=>160,'paper_height'=>240])->assertOk();
+        $key='custom-'.hash('sha256','letterhead');
+        $controller=app(\App\Http\Controllers\BookingDocumentController::class);
+        $source=(new \ReflectionMethod($controller,'source'))->invoke($controller,10,'proposal',10);
+        $input=['mode'=>'full','copy'=>'customer','expected_version'=>$controller::version($source),'paper'=>$key];
+        $url=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk()->json('url');
+        $this->get($url)->assertOk()->assertSee('160mm 240mm')->assertDontSee('blue-marketing-logo.png');
+        $this->putJson(route('booking.documents.settings.update'),['mode'=>'full','offset_x'=>0,'offset_y'=>0,'paper_name'=>'Letterhead','paper_width'=>170,'paper_height'=>250])->assertOk();
+        $this->get($url)->assertOk()->assertSee('160mm 240mm');
+        $this->postJson(route('booking.documents.issue',['proposal',10]),array_replace($input,['paper'=>'unknown']))->assertUnprocessable();
+        self::assertNull(DB::table('projects')->where('id',20)->value('booking_print_settings'));
+    }
+
     public function test_document_version_ignores_json_object_key_order():void
     {
         $c=\App\Http\Controllers\BookingDocumentController::class;
@@ -137,7 +154,7 @@ final class BookingDocumentPrintTest extends TestCase
     }
     public function test_document_templates_compile_to_valid_php():void
     {
-        foreach(['preview','print','print-v2','settings','schedule-table','signatures'] as $name){
+        foreach(['preview','print','print-v2','print-v3','settings','schedule-table','signatures'] as $name){
             $compiled=\Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/admin/booking/documents/'.$name.'.blade.php')));
             self::assertNotEmpty(token_get_all($compiled,TOKEN_PARSE));
         }
@@ -165,12 +182,12 @@ final class BookingDocumentPrintTest extends TestCase
             $input=['mode'=>'full','copy'=>'office','expected_version'=>$controller::version($data)];
             $response=$this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk();
             $this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk()->assertJsonPath('url',$response->json('url'));
-            $page=$this->get($response->json('url'))->assertOk()->assertSee('Frozen Buyer')->assertSee('OFFICE COPY')->assertSee('Unique payment 20')->assertSee('PLOT BOOKING & SALE AGREEMENT')->assertSee('Other Schedule/Remarks')->assertSee('NON');
+            $page=$this->get($response->json('url'))->assertOk()->assertSee('Frozen Buyer')->assertSee('OFFICE COPY')->assertSee('PLOT BOOKING & SALE AGREEMENT')->assertSee('Other Schedule/Remarks')->assertSee('NON');
             if($kind==='draft'){
-                $page->assertSee('DRAFT — NOT AN APPROVED BOOKING OR RECEIPT')->assertDontSee('Buyer signature');
+                $page->assertSee('DRAFT — NOT AN APPROVED BOOKING OR RECEIPT')->assertDontSee('Buyer signature')->assertDontSee('Unique payment 20');
                 $this->postJson(route('booking.documents.issue',[$kind,$id]),array_replace($input,['mode'=>'data']))->assertOk()->assertJsonPath('url',$response->json('url'));
             }else{
-                $page->assertSee('Buyer signature')->assertSee('Witness Alpha');
+                $page->assertSee('Buyer signature')->assertSee('Witness Alpha')->assertSee('Unique payment 20');
                 $dataPrint=$this->postJson(route('booking.documents.issue',[$kind,$id]),array_replace($input,['mode'=>'data']))->assertOk();
                 $this->get($dataPrint->json('url'))->assertOk()->assertSee('Show alignment guides');
                 $record=json_decode(DB::table('booking_edit_audits')->where('operation','print_final')->orderByDesc('id')->value('new_values'),true);

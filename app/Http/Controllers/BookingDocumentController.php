@@ -30,7 +30,15 @@ final class BookingDocumentController extends Controller
     private function settings(int $project):array
     {
         $row=json_decode((string)DB::table('projects')->where('id',$project)->value('booking_print_settings'),true)??[];
-        return ['mode'=>$row['mode']??'full','offset_x'=>(float)($row['offset_x']??0),'offset_y'=>(float)($row['offset_y']??0)];
+        return ['mode'=>$row['mode']??'full','offset_x'=>(float)($row['offset_x']??0),'offset_y'=>(float)($row['offset_y']??0),'papers'=>$row['papers']??[]];
+    }
+
+    private function papers(array $settings):array
+    {
+        return ['a4'=>['name'=>'A4','width'=>210,'height'=>297],
+            'a5'=>['name'=>'A5','width'=>148,'height'=>210],
+            'legal'=>['name'=>'Legal','width'=>215.9,'height'=>355.6],
+            'folio'=>['name'=>'Folio (8.5 × 13 in)','width'=>215.9,'height'=>330.2]]+($settings['papers']??[]);
     }
 
     public function settingsForm(Request $request)
@@ -45,10 +53,19 @@ final class BookingDocumentController extends Controller
     {
         $project=$this->project($request);
         abort_unless($request->user()->can('manage booking print settings'),403);
-        $data=$request->validate(['mode'=>'required|in:full,data','offset_x'=>'required|numeric|between:-15,15|decimal:0,2','offset_y'=>'required|numeric|between:-15,15|decimal:0,2']);
+        $data=$request->validate(['mode'=>'required|in:full,data','offset_x'=>'required|numeric|between:-15,15|decimal:0,2','offset_y'=>'required|numeric|between:-15,15|decimal:0,2',
+            'paper_name'=>'nullable|string|max:60','paper_width'=>'required_with:paper_name|nullable|numeric|between:100,400|decimal:0,2','paper_height'=>'required_with:paper_name|nullable|numeric|between:140,600|decimal:0,2']);
         DB::transaction(function()use($project,$data,$request){
             Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
-            DB::table('projects')->where('id',$project->id)->update(['booking_print_settings'=>json_encode($data+['updated_by'=>$request->user()->id,'updated_at'=>now()->toDateTimeString()],JSON_THROW_ON_ERROR)]);
+            $papers=$this->settings($project->id)['papers'];
+            if(!empty($data['paper_name'])){
+                $name=trim($data['paper_name']);
+                $key='custom-'.hash('sha256',strtolower($name));
+                abort_if(!isset($papers[$key])&&count($papers)>=30,422,'Maximum 30 custom paper sizes.');
+                $papers[$key]=['name'=>$name,'width'=>(float)$data['paper_width'],'height'=>(float)$data['paper_height']];
+            }
+            $values=array_intersect_key($data,array_flip(['mode','offset_x','offset_y']))+['papers'=>$papers];
+            DB::table('projects')->where('id',$project->id)->update(['booking_print_settings'=>json_encode($values+['updated_by'=>$request->user()->id,'updated_at'=>now()->toDateTimeString()],JSON_THROW_ON_ERROR)]);
         });
         return response()->json(['message'=>'Print settings saved.']);
     }
@@ -121,22 +138,25 @@ final class BookingDocumentController extends Controller
             $record=$this->recordPayload($row,$kind);
             return (object)['id'=>$row->id,'revision'=>$record['revision'],'created_at'=>$row->created_at,'mode'=>$record['payload']['mode'],'copy'=>$record['payload']['copy']];
         });
-        return response()->view('admin.booking.documents.preview',['project'=>$project,'kind'=>$kind,'id'=>$id,'data'=>$data,'history'=>$history,'settings'=>$this->settings($project->id)])
+        return response()->view('admin.booking.documents.preview',['project'=>$project,'kind'=>$kind,'id'=>$id,'data'=>$data,'history'=>$history,'settings'=>$this->settings($project->id),'papers'=>$this->papers($this->settings($project->id))])
             ->header('Cache-Control','private, no-store');
     }
 
     public function issue(Request $request,string $kind,int $id)
     {
         $this->authorizeKind($request,$kind);$project=$this->project($request);
-        $data=$request->validate(['mode'=>'required|in:full,data','copy'=>'required|in:customer,office','expected_version'=>'required|string|size:64']);
+        $data=$request->validate(['mode'=>'required|in:full,data','copy'=>'required|in:customer,office','expected_version'=>'required|string|size:64','paper'=>'nullable|string|max:80']);
         $snapshot=DB::transaction(function()use($project,$kind,$id,$data,$request){
             $project=Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
             $source=$this->source($project->id,$kind,$id);
             abort_unless(hash_equals(self::version($source),$data['expected_version']),409,'Document changed. Reopen the preview.');
             $settings=$this->settings($project->id);
             $mode=$kind==='final' && !in_array($source['status'],['cancelled','inactive'],true)?$data['mode']:'full';
-            $payload=['template'=>$mode==='full'?2:1,'project_address'=>$project->address,'kind'=>$kind,'project'=>$project->project,'mode'=>$mode,'copy'=>$data['copy'],
-                'offset_x'=>$mode==='data'?$settings['offset_x']:0,'offset_y'=>$mode==='data'?$settings['offset_y']:0,'data'=>$source];
+            $papers=$this->papers($settings);
+            $paper=$papers[$data['paper']??($mode==='data'?'folio':($kind==='proposal'?'a5':'legal'))]??null;
+            abort_unless($paper,422,'Select an available paper size.');
+            $payload=['template'=>3,'paper'=>$paper,'project_address'=>$project->address,'kind'=>$kind,'project'=>$project->project,'mode'=>$mode,'copy'=>$data['copy'],
+                'offset_x'=>$mode==='data'||$kind==='proposal'?$settings['offset_x']:0,'offset_y'=>$mode==='data'||$kind==='proposal'?$settings['offset_y']:0,'data'=>$source];
             $fingerprint=self::version($payload);
             $revision=0;
             foreach($this->printRecords($project->id,$kind,$id)->orderBy('id')->cursor() as $row){
@@ -176,7 +196,7 @@ final class BookingDocumentController extends Controller
         abort_unless($row,404);
         $record=$this->recordPayload($row,$kind);$payload=$record['payload'];
         abort_unless($payload['kind']===$kind && hash_equals($record['fingerprint'],self::version($payload)),409,'Document integrity check failed.');
-        return response()->view(($payload['template']??1)===2?'admin.booking.documents.print-v2':'admin.booking.documents.print',['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at,'previewUrl'=>route('booking.documents.preview',[$kind,$kind==='proposal'?$row->proposal_id:$row->booking_id])])
+        return response()->view(match($payload['template']??1){3=>$payload['mode']==='data'?'admin.booking.documents.print':'admin.booking.documents.print-v3',2=>'admin.booking.documents.print-v2',default=>'admin.booking.documents.print'},['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at,'previewUrl'=>route('booking.documents.preview',[$kind,$kind==='proposal'?$row->proposal_id:$row->booking_id])])
             ->header('Cache-Control','private, no-store');
     }
 }
