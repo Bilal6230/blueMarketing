@@ -57,6 +57,7 @@ final class ProposalWriter
                 'charge_rates'=>$rates,
                 'availability_at_creation'=>!$plot->sold && !$plot->holdPlots()->exists(),
                 'rate_source'=>$inventory['rate_source'],
+                'facing_charge_name'=>$inventory['facing_name'],
             ];
             $values=['project_id'=>$project,'customer_id'=>$buyer->id,'plot_id'=>$plot->id,
                 'valid_until'=>$data['valid_until'],'total_price'=>$terms['pricing']['total_price'],

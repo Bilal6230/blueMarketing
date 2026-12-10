@@ -84,6 +84,9 @@ final class ProposalConversion
                     'effective_rate'=>bcdiv(bcadd(bcdiv($calc->totalPrice,(string)$plot->size,4),'0.005',4),'1',2)]),
                 'sale_rate_source'=>'accepted_proposal','sale_rate_unit'=>(string)$plot->unit,
             ];
+            if(array_key_exists('facing_charge_name',$snapshot)){
+                $booking->agreement_details=array_replace($booking->agreement_details,['facing_charge_name'=>$snapshot['facing_charge_name']]);
+            }
             $booking->save();
             app(IntegratedPaymentSchedule::class)->create($booking,$plan);
             app(DraftLifecycle::class)->reserve($booking,$plot,(int)$actor->id);

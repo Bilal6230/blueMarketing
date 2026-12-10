@@ -28,7 +28,7 @@ final class InventoryBookingPricing
             ?? ProjectBookingRates::resolve($projectRates, (int) $plot->type, (string) $plot->unit);
     }
 
-    public static function parkFacingIds(iterable $plots, bool $lock = false): array
+    public static function facingNames(iterable $plots, bool $lock = false): array
     {
         $ids = [];
         foreach ($plots as $plot) {
@@ -47,13 +47,13 @@ final class InventoryBookingPricing
             $query->lockForUpdate();
         }
         return $query->get(['id', 'name'])
-            ->filter(fn ($facing) => strtolower(trim($facing->name)) === 'park facing')
-            ->map(fn ($facing) => (int) $facing->id)->values()->all();
+            ->mapWithKeys(fn ($facing) => [(int) $facing->id => trim($facing->name)])->all();
     }
 
-    public static function isPark(Plot $plot, ?array $parkIds = null): bool
+    public static function facingChargeName(Plot $plot, ?array $names = null): ?string
     {
-        return in_array((int) $plot->facing_id, $parkIds ?? self::parkFacingIds([$plot]), true);
+        $name = ($names ?? self::facingNames([$plot]))[(int) $plot->facing_id] ?? '';
+        return $name === '' || strtolower($name) === 'nothing' ? null : $name;
     }
 
     public static function resolve(Plot $plot, array $input, ?string $defaultRate, ?array $chargeRates, $actor): array
@@ -72,7 +72,9 @@ final class InventoryBookingPricing
 
         // The caller already holds the selected inventory row lock.
         // Client charge flags are intentionally never authoritative.
-        $park = self::isPark($plot, self::parkFacingIds([$plot], true));
+        // Legacy is_park and park_facing represent the single front-facing charge.
+        $facingName = self::facingChargeName($plot, self::facingNames([$plot], true));
+        $park = $facingName !== null;
         $corner = (bool) $plot->is_corner;
         $calculator = new BookingPriceCalculator();
         try {
@@ -105,6 +107,7 @@ final class InventoryBookingPricing
         return [
             'plot_rate' => $rate,
             'is_park' => $park,
+            'facing_name' => $facingName,
             'is_corner' => $corner,
             'park_facing' => $charge($park, 'park_facing', 'facing'),
             'carner_price' => $charge($corner, 'carner_price', 'corner'),

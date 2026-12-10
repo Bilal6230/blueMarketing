@@ -32,7 +32,7 @@ $(function(){
          var self=this;
          $select.find('option[value!=""]').each(function(){
            var $o=$(this),key=$o.val();
-           if(self.options[key])$.extend(self.options[key],{size:$o.attr('data-size'),unit:$o.attr('data-unit'),rate:$o.attr('data-rate'),corner:$o.attr('data-corner'),park:$o.attr('data-park'),unavailable:$o.attr('data-unavailable')});
+           if(self.options[key])$.extend(self.options[key],{size:$o.attr('data-size'),unit:$o.attr('data-unit'),rate:$o.attr('data-rate'),corner:$o.attr('data-corner'),park:$o.attr('data-park'),facing_name:$o.attr('data-facing-name'),unavailable:$o.attr('data-unavailable')});
          });
        };
      }
@@ -46,7 +46,7 @@ $(function(){
    var data=control&&control.options[control.getValue()];
    if(data && data.size!==undefined)return data;
    var $opt=$select.find('option:selected');
-   return {size:$opt.attr('data-size'),unit:$opt.attr('data-unit'),rate:$opt.attr('data-rate'),corner:$opt.attr('data-corner'),park:$opt.attr('data-park'),unavailable:$opt.attr('data-unavailable')};
+   return {size:$opt.attr('data-size'),unit:$opt.attr('data-unit'),rate:$opt.attr('data-rate'),corner:$opt.attr('data-corner'),park:$opt.attr('data-park'),facing_name:$opt.attr('data-facing-name'),unavailable:$opt.attr('data-unavailable')};
  }
  function total($f){
    var size=Number(selectedPlot($f).size)||0;
@@ -100,6 +100,7 @@ $(function(){
    }
    charge('is_corner','carner_price','corner',selected&&enabled(option.corner));
    charge('is_park','park_facing','park',selected&&enabled(option.park));
+   $f.find('[data-inventory-charge="park"] label').text((option.facing_name||'Front Facing')+' Charges');
    $f.find('.proposal-availability').text(option.unavailable==='1'?'Plot currently unavailable. Proposal does not reserve it.':'Proposal does not guarantee plot availability.');
    preview($f);
  }

@@ -43,7 +43,8 @@ final class BookingAvailablePlotsTest extends TestCase
             self::assertEquals(5.25,$rows[0]['size']);
             self::assertSame($id===1,$rows[0]['is_corner']);
             self::assertSame('100000.00',$rows[0]['suggested_rate']);
-            self::assertSame($id===1,$rows[0]['is_park']);
+            self::assertTrue($rows[0]['is_park']);
+            self::assertSame($id===1?'Park Facing':'Mosque Facing',$rows[0]['facing_name']);
         }
     }
 }

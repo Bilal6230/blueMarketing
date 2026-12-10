@@ -53,8 +53,8 @@ final class BookingProposalController extends Controller
         $buyers=\App\Models\Lead::where('project_id',$project)->where('is_active',1)->whereKey($proposal?->customer_id??0)->get(['id','first_name','last_name','phone_number','mobile_number']);
         $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->where('sold',0)->whereDoesntHave('holdPlots')->whereKey($proposal?->plot_id??0)->withExists('holdPlots')->get();
         $chargeRates=\App\Services\Booking\ProjectPropertyChargeRates::resolve($project,now()->toDateString());
-        $parkIds=\App\Services\Booking\InventoryBookingPricing::parkFacingIds($plots);
-        return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots','chargeRates','parkIds'))->header('Cache-Control','private, no-store');
+        $facingNames=\App\Services\Booking\InventoryBookingPricing::facingNames($plots);
+        return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots','chargeRates','facingNames'))->header('Cache-Control','private, no-store');
     }
 
     public function options(Request $request)
@@ -73,11 +73,12 @@ final class BookingProposalController extends Controller
         $rows=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->where('sold',0)->whereDoesntHave('holdPlots')
             ->when($q!=='',fn($b)=>$b->where('name','like','%'.$q.'%'))
             ->orderBy('name')->limit(40)->get();
-        $parkIds=\App\Services\Booking\InventoryBookingPricing::parkFacingIds($rows);
+        $facingNames=\App\Services\Booking\InventoryBookingPricing::facingNames($rows);
         return response()->json($rows->map(fn($p)=>[
             'value'=>(string)$p->id,'text'=>$p->name.' — '.((int)$p->type===1?'Residential':'Commercial') .' ('.$p->size.')',
             'size'=>(string)$p->size,'unit'=>(string)$p->unit,'rate'=>\App\Services\Booking\InventoryBookingPricing::defaultRate($p,$town->booking_sale_rates),
-            'corner'=>(bool)$p->is_corner,'park'=>\App\Services\Booking\InventoryBookingPricing::isPark($p,$parkIds),
+            'corner'=>(bool)$p->is_corner,'park'=>\App\Services\Booking\InventoryBookingPricing::facingChargeName($p,$facingNames)!==null,
+            'facing_name'=>\App\Services\Booking\InventoryBookingPricing::facingChargeName($p,$facingNames),
             'unavailable'=>'0',
         ]))->header('Cache-Control','private, no-store');
     }

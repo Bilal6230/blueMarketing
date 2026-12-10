@@ -166,7 +166,7 @@
 <input type="hidden" id="is_corner" name="is_corner" value="0">
 <input type="hidden" id="is_park" name="is_park" value="0">
 <div class="col-md-4 form-group" data-inventory-charge="corner" style="display:none"><label>Corner Charges</label><input class="form-control" id="carner_price" name="carner_price" value="0" readonly></div>
-<div class="col-md-4 form-group" data-inventory-charge="park" style="display:none"><label>Park Facing Charges</label><input class="form-control" id="park_facing" name="park_facing" value="0" readonly></div>
+<div class="col-md-4 form-group" data-inventory-charge="park" style="display:none"><label for="park_facing">Front Facing Charges</label><input class="form-control" id="park_facing" name="park_facing" value="0" readonly></div>
 <div class="col-md-4 form-group"><label>Other Property Charges</label><input type="number" min="0" step=".01" class="form-control" id="bm-other-charges" name="other_charges" value="0" @readonly(!auth()->user()->can('update booking price'))></div>
 <div class="col-md-4 form-group"><label>Other Charges Description</label><input class="form-control" id="bm-other-charges-reason" name="other_charges_reason" maxlength="1000" @disabled(!auth()->user()->can('update booking price'))></div>
 <div class="col-md-4 form-group"><label>Total Before Discount</label><input class="form-control" id="bm-price-gross" readonly></div>
@@ -252,6 +252,7 @@
                                 'data-unit': plot.unit || '',
                                 'data-corner': plot.is_corner ? '1':'0',
                                 'data-park': plot.is_park ? '1':'0',
+                                'data-facing-name': plot.facing_name || '',
                                 'data-rate': plot.suggested_rate ?? '',
                                 'data-corner-percent': plot.corner_charge_percent ?? '',
                                 'data-facing-percent': plot.facing_charge_percent ?? ''
@@ -289,6 +290,7 @@
                 $('#booking-plot-unit').text(({1:'Square Feet',2:'Marla',3:'Kanal'})[unit]||unit);
                 $('#is_corner').val(selected&&option.attr('data-corner')==='1'?'1':'0');
                 $('#is_park').val(selected&&option.attr('data-park')==='1'?'1':'0');
+                $('[data-inventory-charge="park"] label').text((option.attr('data-facing-name')||'Front Facing')+' Charges');
                 const rate=option.attr('data-rate')||'';
                 $('#plot_rate').val(rate).prop('readonly',!selected||(!canChangePrice&&!!rate));
                 $('#park_facing,#carner_price').val('0').data('manual-charge',false);

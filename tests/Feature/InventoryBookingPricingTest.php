@@ -26,6 +26,8 @@ final class InventoryBookingPricingTest extends TestCase
             ['id'=>91,'name'=>' Park Facing '],
             ['id'=>2,'name'=>'Mosque Facing'],
             ['id'=>3,'name'=>'School'],
+            ['id'=>4,'name'=>' Nothing '],
+            ['id'=>5,'name'=>'Doubal Road'],
         ]);
     }
 
@@ -66,11 +68,29 @@ final class InventoryBookingPricingTest extends TestCase
         self::assertSame('52.50',$r['carner_price']);
         self::assertSame('26.25',$r['park_facing']);
         self::assertSame('plot_current',$r['rate_source']);
-        $r=$this->resolve($this->plot(['is_corner'=>0,'facing_id'=>2]),['plot_rate'=>'100','is_corner'=>1,'is_park'=>1]);
+        $r=$this->resolve($this->plot(['is_corner'=>0,'facing_id'=>4]),['plot_rate'=>'100','is_corner'=>1,'is_park'=>1]);
         self::assertFalse($r['is_corner']);
         self::assertFalse($r['is_park']);
         self::assertSame('0.00',$r['carner_price']);
         self::assertSame('0.00',$r['park_facing']);
+    }
+
+    public function test_all_named_facings_except_nothing_use_existing_charge_slot(): void
+    {
+        foreach([91=>'Park Facing',2=>'Mosque Facing',3=>'School',5=>'Doubal Road'] as $id=>$name){
+            $r=$this->resolve($this->plot(['facing_id'=>$id]),['plot_rate'=>'100','park_facing'=>'12.34'],true);
+            self::assertTrue($r['is_park']);
+            self::assertSame($name,$r['facing_name']);
+            self::assertSame('12.34',$r['park_facing']);
+        }
+        foreach([4,999,null] as $id){
+            $r=$this->resolve($this->plot(['facing_id'=>$id]),['plot_rate'=>'100']);
+            self::assertFalse($r['is_park']);
+            self::assertNull($r['facing_name']);
+            self::assertSame('0.00',$r['park_facing']);
+        }
+        $this->expectException(ValidationException::class);
+        $this->resolve($this->plot(['facing_id'=>4]),['plot_rate'=>'100','park_facing'=>'1'],true);
     }
 
     public function test_authorized_overrides_are_used_and_inapplicable_charge_rejected(): void

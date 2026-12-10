@@ -559,6 +559,7 @@ class BookingController extends Controller
             $metadata['other_charges']=['amount'=>$other,'reason'=>$extra['other_charges_reason']??null];
             $metadata['pricing_discount']=$discount;
             $metadata['sale_rate_source']=$inventory['rate_source'];
+            $metadata['facing_charge_name']=$inventory['facing_name'];
             $metadata['sale_rate_unit']=(string)$plot->unit;
             $metadata['pricing_discount']['gross']=bcadd((string)$booking->total_price,(string)$booking->dicount_value,2);
             $metadata['pricing_discount']['effective_rate']=bcdiv(bcadd(bcdiv((string)$booking->total_price,(string)$plot->size,4),'0.005',4),'1',2);
@@ -2560,11 +2561,12 @@ class BookingController extends Controller
             ->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1)
             ->orderBy('name')->get();
 
-        $parkIds = \App\Services\Booking\InventoryBookingPricing::parkFacingIds($plots);
+        $facingNames = \App\Services\Booking\InventoryBookingPricing::facingNames($plots);
         return response()->json($plots->map(fn (Plot $plot) => [
             'id' => $plot->id, 'name' => $plot->name, 'size' => $plot->size, 'unit' => $plot->unit,
             'is_corner' => (bool)$plot->is_corner, 'road_id' => $plot->road_id, 'facing_id' => $plot->facing_id,
-            'is_park' => \App\Services\Booking\InventoryBookingPricing::isPark($plot,$parkIds),
+            'is_park' => \App\Services\Booking\InventoryBookingPricing::facingChargeName($plot,$facingNames)!==null,
+            'facing_name' => \App\Services\Booking\InventoryBookingPricing::facingChargeName($plot,$facingNames),
             'suggested_rate' => $this->effectivePlotRate($projectId,$plot,$effectiveDate),
             'corner_charge_percent' => $chargeRates['corner'] ?? null,
             'facing_charge_percent' => $chargeRates['facing'] ?? null,
