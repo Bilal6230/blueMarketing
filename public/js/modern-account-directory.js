@@ -67,7 +67,14 @@ $(function(){
  // Purely decorative wrapping: preserve original delegated click handlers,
  // modal flow and financial route targets. No action authorization is inferred.
 
- function cellValue(row,col){return $.trim($(row).children('td').eq(col).text()).replace(/\s+/g,' ');}
+ var leadCellCache=new WeakMap(),preparedLeadRows=new WeakSet();
+ function cellValue(row,col){
+   if(kind!=='lead')return $.trim($(row).children('td').eq(col).text()).replace(/\s+/g,' ');
+   var cached=leadCellCache.get(row);
+   if(!cached){cached=[];leadCellCache.set(row,cached);}
+   if(cached[col]===undefined)cached[col]=(row.cells[col]?.textContent||'').trim().replace(/\s+/g,' ');
+   return cached[col];
+ }
  function visibleRows(){
    var list=rows.filter(function(row){
      return Object.keys(filters).every(function(key){
@@ -81,7 +88,7 @@ $(function(){
      var x=cellValue(a,sortColumn),y=cellValue(b,sortColumn);
      var nx=Number((isReport||kind==='dealer-eligibility')?x.replace(/,/g,''):x),ny=Number((isReport||kind==='dealer-eligibility')?y.replace(/,/g,''):y);
      var cmp=x!==''&&y!==''&&!isNaN(nx)&&!isNaN(ny)?nx-ny:x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'});
-     if(cmp===0)cmp=Number($(a).find('td').first().text())-Number($(b).find('td').first().text());
+     if(cmp===0)cmp=kind==='lead'?Number(cellValue(a,0))-Number(cellValue(b,0)):Number($(a).find('td').first().text())-Number($(b).find('td').first().text());
      return sortDescending?-cmp:cmp;
    });
    return list;
@@ -113,7 +120,10 @@ $(function(){
    if($.blueActionMenu)$.blueActionMenu.close();
    $body.empty();
    if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':['dealer','dealer-report'].includes(kind)?'No matching dealers found':kind==='payment-outstanding-report'?'No matching dealers found':kind==='commission-voucher-report'?'No matching vouchers found':kind==='revision-amendment-report'?'No matching revisions found':kind==='plot-sale-report'?'No matching plots found':kind==='cheque-report'?'No matching payments found':kind==='cheque-history'?'No matching cheque history found':kind==='customer-report'?'No matching customers found':kind==='booking-draft'?'No matching drafts found':kind==='booking-proposal'?'No matching proposals found':kind==='dealer-eligibility'?'No matching commission agreements found':kind==='dealer-revision'?'No matching dealer agreements found':kind==='dealer-policy'?'No matching policy revisions found':'No matching accounts found'})));
-   else $.each(shown,function(_,row){$body.append(row);});
+   else {
+     if(kind==='lead')prepareRows(shown);
+     $.each(shown,function(_,row){$body.append(row);});
+   }
    if(exportControls)exportControls.refresh();
    if($.blueActionMenu)$.blueActionMenu.enhance($body.find('td.blue-actions-cell'));
    $summary.text('Showing '+(total?start+1:0)+'–'+Math.min(total,start+pageSize)+' of '+total+' records');
@@ -183,8 +193,13 @@ $(function(){
  $reset.on('click',function(){
    filters={};dateRanges={};sortColumn=0;sortDescending=kind==='dealer-policy';currentPage=1;$size.val('25');closeFilter();render();
  });
- function prepareRows(){
-   $(rows).each(function(){
+ function prepareRows(subset){
+   if(kind==='lead'&&!subset)return;
+   $(subset||rows).each(function(){
+     if(kind==='lead'){
+       if(preparedLeadRows.has(this))return;
+       preparedLeadRows.add(this);
+     }
      var $cell=$(this).children('td').last();
      // The global speed-dial keeps each original approval button and its
      // delegated AJAX handler; only the display changes to a compact +.
