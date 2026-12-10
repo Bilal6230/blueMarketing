@@ -1398,7 +1398,17 @@ class CommunicationDispatcherTest extends TestCase
         config(['cache.default' => 'array', 'queue.connections.database.connection' => 'sqlite',
             'queue.failed.driver' => 'database-uuids', 'queue.failed.database' => 'sqlite']);
         (require database_path('migrations/2026_12_09_170000_create_jobs_table.php'))->up();
-        (require database_path('migrations/2019_08_19_000000_create_failed_jobs_table.php'))->up();
+        // Baseline migration uses raw MySQL DDL. Mirror its columns and constraints
+        // with portable Schema Builder only in the guarded SQLite test database.
+        Schema::create('failed_jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('uuid')->unique();
+            $table->text('connection');
+            $table->text('queue');
+            $table->longText('payload');
+            $table->longText('exception');
+            $table->timestamp('failed_at')->useCurrent();
+        });
         return $key;
     }
 

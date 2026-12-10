@@ -1,3 +1,8 @@
+## W06B — SQLite failed-job fixture compatibility fix (retest pending)
+
+- Owner output at 7b29c8d3: PHP lint passed, all four W06B tests failed during setup (20 assertions) with SQLite `near CHARACTER` because the existing failed_jobs baseline migration contains raw MySQL CHARACTER SET, InnoDB and ALTER statements. Worker execution was not reached; remaining suites were stopped by the PowerShell guard.
+- Replace only the guarded in-memory test fixture's failed_jobs migration invocation with portable Schema Builder matching baseline columns, primary key, unique UUID and failed_at default. Keep actual database queue/worker tests and assertions unchanged. No production migration or application changes. Runtime retest pending; no W07 advance.
+
 ## W06B — Database queue integration acceptance tests (runtime pending)
 
 - Owner verified f77860da: 87 dispatcher / 518 assertions, 8 database foundation / 29 assertions, 7 notice dispatch / 60 assertions (102 / 607 combined); six PHP lints passed, synchronized branch, schedule:list includes whatsapp:schedule every minute, disabled dry-run exits safely. W06A automated runtime passed.
