@@ -1510,4 +1510,93 @@ class CommunicationDispatcherTest extends TestCase
         $this->assertDatabaseHas('whatsapp_outbox', ['status' => 'prepared', 'provider_message_id' => null]);
     }
 
+    private function cloudFixture(): int
+    {
+        $this->noticeFixture();
+        $this->enableFixtureApi();
+        config(['communication.whatsapp.api_delivery_enabled' => true,
+            'communication.whatsapp.api_document_template_approved' => true,
+            'communication.whatsapp.sandbox_recipients' => '["+923001234567"]']);
+        $id = (int) $this->prepareNotice();
+        $this->bindFixtureSnapshot(11, $id);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'cloud-fixture', '03001234567');
+        return $id;
+    }
+
+    public function test_w07_cloud_release_and_document_template_acceptance(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => \Illuminate\Support\Facades\Http::response(['id' => '12345']),
+            'https://graph.facebook.com/v99.0/987654321/messages' => \Illuminate\Support\Facades\Http::response(['messages' => [['id' => 'wamid.fixture']]]),
+        ]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        $delivery = app(\App\Services\Communication\WhatsAppCloudDelivery::class);
+        $delivery->deliver(1, $id);
+        $delivery->deliver(1, $id);
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => str_ends_with($request->url(), '/messages')
+            && $request['type'] === 'template' && $request['template']['components'][0]['parameters'][0]['document']['id'] === '12345'
+            && $request['template']['components'][1]['parameters'][0]['text'] === 'N-1');
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'accepted',
+            'provider_message_id' => 'wamid.fixture', 'sent_at' => null, 'delivered_at' => null]);
+    }
+
+    public function test_w07_cloud_message_failure_is_uncertain_and_not_retried(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => \Illuminate\Support\Facades\Http::response(['id' => '12345']),
+            'https://graph.facebook.com/v99.0/987654321/messages' => \Illuminate\Support\Facades\Http::response(['error' => ['message' => 'private fixture']], 429),
+        ]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        $delivery = app(\App\Services\Communication\WhatsAppCloudDelivery::class);
+        $delivery->deliver(1, $id);
+        $delivery->deliver(1, $id);
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'uncertain', 'last_error' => 'PROVIDER_OUTCOME_UNKNOWN']);
+    }
+
+    public function test_w07_media_failure_retries_before_message_boundary(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake(['https://graph.facebook.com/v99.0/987654321/media' => \Illuminate\Support\Facades\Http::response([], 503)]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        $delivery = app(\App\Services\Communication\WhatsAppCloudDelivery::class);
+        $delivery->deliver(1, $id);
+        $delivery->deliver(1, $id);
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'queued', 'attempts' => 1, 'last_error' => 'PRE_REQUEST_FAILURE']);
+    }
+
+    public function test_w07_non_allowlisted_recipient_cannot_be_released(): void
+    {
+        $id = $this->cloudFixture();
+        config(['communication.whatsapp.sandbox_recipients' => '[]']);
+        $this->expectExceptionMessage('WHATSAPP_API_NOT_ELIGIBLE');
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+    }
+
+    public function test_w07_revoked_consent_prevents_any_provider_request(): void
+    {
+        $id = $this->cloudFixture();
+        \Illuminate\Support\Facades\Http::fake();
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, false, 'cloud-optout');
+        app(\App\Services\Communication\WhatsAppCloudDelivery::class)->deliver(1, $id);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'queued', 'attempts' => 0]);
+    }
+
+    public function test_w07_disabled_delivery_does_not_release(): void
+    {
+        $id = $this->cloudFixture();
+        config(['communication.whatsapp.api_delivery_enabled' => false]);
+        $this->expectExceptionMessage('WHATSAPP_API_DISABLED');
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release(1, $id, 7);
+    }
+
 }

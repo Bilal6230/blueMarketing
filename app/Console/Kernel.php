@@ -21,6 +21,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('whatsapp:schedule')->everyMinute()->withoutOverlapping(5)
             ->when(fn () => app()->environment('local', 'testing')
                 && config('communication.whatsapp.scheduler_enabled') === true);
+        $schedule->command('whatsapp:cloud')->everyMinute()->withoutOverlapping(5)
+            ->when(fn () => app(\App\Services\Communication\WhatsAppApiRelease::class)->enabled());
     }
 
     /**

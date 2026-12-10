@@ -2,9 +2,17 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 8/26 fully verified; W05 core browser flow passed; W06A automated runtime verified, W06B integration tests delivered, acceptance pending.
+Progress: 9/26 development-scope verified; W05 core browser flow passed with remaining acceptance; W06 verified; W07A sandbox implementation pending runtime.
 
-## W06B — SQLite failed-job fixture compatibility fix (retest pending)
+## W07A — Official Meta Cloud API sandbox implementation (runtime pending)
+
+- W06B owner evidence c0b12fc1: 4/4 real database queue tests, 77 assertions; combined 106 unique tests / 684 assertions; PHP lint, scheduler registration, default-disabled dry-run and synchronized branch verified. W06 development-scope accepted; production cron and multi-process MySQL concurrency remain final gates.
+- Added local/testing-only, default-disabled Cloud delivery, explicit trusted CLI release of one already prepared API intent with same creator, active project, dispatch/print permissions, durable consent and immutable private PDF. Requires project API opt-in, configured account, approved document template attestation and explicit sandbox phone allowlist (max 10). CLI actor ID is trusted operator input, not authenticated HTTP; no public endpoint. Never use real customer records or credentials for fixtures. No automatic financial issuance or change to FREE mode.
+- Official fixed graph.facebook.com endpoints: multipart /media PDF upload then /messages template notice_issued/en, document header media ID, one positional body serial parameter. Template must be approved in Meta Manager with exact matching body and header; local attestation is not live verification. No arbitrary URLs, raw response logging or auto HTTP retry. Existing lease, durable request boundary, provider acceptance and uncertain state reused. Upload failure before message request uses bounded existing retry; all non-success/ambiguous message outcomes including 429 are uncertain, not blindly resent. Per-phone-number cache lock serializes active pipelines; bounded cron scan (100) and dedicated whatsapp-delivery database queue. This is not provider-wide quota enforcement; verify Meta limits and pricing before live use. Ineligible queued rows may need operator reconciliation; no automatic cancellation.
+- WHATSAPP_API_DELIVERY_ENABLED=false, WHATSAPP_API_DOCUMENT_TEMPLATE_APPROVED=false, WHATSAPP_SANDBOX_RECIPIENTS='[]' defaults. Commands: whatsapp:cloud --dry-run; trusted local sandbox only: whatsapp:cloud --release --project=ID --outbox=ID --actor=ID --confirm, whatsapp:cloud, queue:work database --queue=whatsapp-delivery --stop-when-empty --timeout=60. Keep switches disabled until authorized sandbox and template approval. Meta documentation: https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/ and https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates .
+- Six HTTP fake/policy tests added; runtime, database delivery queue integration, live Meta sandbox, template/account verification, rate-limit acceptance and production authorization remain pending. W07 not fully accepted. W08 webhook pending. No migration, no real sends.
+
+## W06B — SQLite failed-job fixture compatibility fix (historical checkpoint)
 
 - Owner output at 7b29c8d3: PHP lint passed, all four W06B tests failed during setup (20 assertions) with SQLite `near CHARACTER` because the existing failed_jobs baseline migration contains raw MySQL CHARACTER SET, InnoDB and ALTER statements. Worker execution was not reached; remaining suites were stopped by the PowerShell guard.
 - Replace only the guarded in-memory test fixture's failed_jobs migration invocation with portable Schema Builder matching baseline columns, primary key, unique UUID and failed_at default. Keep actual database queue/worker tests and assertions unchanged. No production migration or application changes. Runtime retest pending; no W07 advance.
@@ -103,8 +111,8 @@ Progress: 8/26 fully verified; W05 core browser flow passed; W06A automated runt
 | W03 | WhatsApp outbox | VERIFIED — 67 tests / 404 assertions including regression |
 | W04 | Free assisted mode | VERIFIED — 76 tests / 459 assertions including regression |
 | W05 | Notice integration | CORE VERIFIED — 95 tests / 563 assertions and manual browser flow; remaining acceptance pending |
-| W06 | Scheduler and queue | PARTIAL — W06A 102 tests / 607 assertions; W06B database queue acceptance tests pending runtime |
-| W07 | Official Cloud API | Pending |
+| W06 | Scheduler and queue | VERIFIED — 106 tests / 684 assertions; real database queue acceptance |
+| W07 | Official Cloud API | PARTIAL — W07A sandbox transport and release implemented; acceptance pending |
 | W08 | Webhook and delivery tracking | Pending |
 | W09 | WhatsApp acceptance | Pending |
 | N01 | Laravel notification core | Pending |

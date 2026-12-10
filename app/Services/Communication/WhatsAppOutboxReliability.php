@@ -183,7 +183,7 @@ final class WhatsAppOutboxReliability
             && $row->claimed_until > $now->toDateTimeString();
     }
 
-    private function eligible(object $row, int $projectId, array $metadata): bool
+    public function eligible(object $row, int $projectId, array $metadata): bool
     {
         // Outbox markers are necessary but not evidence of consent. W02 rechecks durable history
         // at both the claim and the one-use request boundary; W07 provider eligibility remains separate.
