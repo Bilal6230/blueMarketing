@@ -8,6 +8,9 @@ return [
         'default_country_code' => env('WHATSAPP_DEFAULT_COUNTRY_CODE', '+92'),
         // Only non-secret, allowlisted options may appear in these project overrides.
         'project_overrides' => env('WHATSAPP_PROJECT_OVERRIDES', '{}'),
+        // Explicit one-time schedules for already issued notices. No automatic financial issuance.
+        'scheduler_enabled' => env('WHATSAPP_SCHEDULER_ENABLED', false),
+        'schedules' => env('WHATSAPP_SCHEDULES', '[]'),
         'api' => [
             'business_account_id' => env('WHATSAPP_BUSINESS_ACCOUNT_ID'),
             'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),

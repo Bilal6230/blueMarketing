@@ -1288,4 +1288,104 @@ class CommunicationDispatcherTest extends TestCase
         $this->prepareNotice();
     }
 
+    private function scheduleFixture(bool $api = false): string
+    {
+        $this->noticeFixture();
+        $this->fixtureSnapshot(11);
+        if ($api) $this->enableFixtureApi();
+        else config(['communication.whatsapp.enabled' => true]);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, true, 'schedule-consent', '03001234567');
+        config(['communication.whatsapp.scheduler_enabled' => true,
+            'communication.whatsapp.schedules' => json_encode([['project_id' => 1, 'notice_id' => 11,
+                'actor_id' => 7, 'timezone' => 'Asia/Karachi', 'at' => '2026-12-10T10:00:00+05:00']])]);
+        return array_key_first(app(\App\Services\Communication\WhatsAppScheduler::class)->entries());
+    }
+
+    public function test_w06_due_schedule_stages_blocked_free_intent_once(): void
+    {
+        $key = $this->scheduleFixture();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 05:01:00', 'UTC'));
+        $scheduler = app(\App\Services\Communication\WhatsAppScheduler::class);
+        $this->assertSame([$key], $scheduler->dueKeys());
+        $this->assertTrue($scheduler->prepare($key));
+        $this->assertFalse($scheduler->prepare($key));
+        $this->assertSame([], $scheduler->dueKeys());
+        $this->assertDatabaseCount('whatsapp_outbox', 1);
+        $row = DB::table('whatsapp_outbox')->first();
+        $this->assertSame('2026-12-10 05:00:00', $row->scheduled_at);
+        $this->assertSame('prepared', $row->status);
+        $this->assertTrue(WhatsAppOutbox::metadata($row)['delivery_blocked']);
+        $this->assertNull($row->provider_message_id);
+    }
+
+    public function test_w06_future_and_removed_schedule_do_not_prepare(): void
+    {
+        $key = $this->scheduleFixture();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 04:59:00', 'UTC'));
+        $scheduler = app(\App\Services\Communication\WhatsAppScheduler::class);
+        $this->assertSame([], $scheduler->dueKeys());
+        $this->assertFalse($scheduler->prepare($key));
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 05:01:00', 'UTC'));
+        config(['communication.whatsapp.schedules' => '[]']);
+        $this->assertFalse($scheduler->prepare($key));
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+    }
+
+    public function test_w06_api_schedule_stages_without_release_or_claim(): void
+    {
+        $key = $this->scheduleFixture(true);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 05:01:00', 'UTC'));
+        (new \App\Jobs\PrepareScheduledWhatsApp($key))->handle(app(\App\Services\Communication\WhatsAppScheduler::class));
+        $row = DB::table('whatsapp_outbox')->first();
+        $this->assertSame('api', $row->mode);
+        $this->assertSame('prepared', $row->status);
+        $this->assertTrue(WhatsAppOutbox::metadata($row)['delivery_blocked']);
+        $this->assertNull($this->reliability()->claim(1, (int) $row->id));
+    }
+
+    public function test_w06_optout_and_permission_revocation_prevent_preparation(): void
+    {
+        $key = $this->scheduleFixture();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 05:01:00', 'UTC'));
+        $scheduler = app(\App\Services\Communication\WhatsAppScheduler::class);
+        $this->setPermission(false);
+        $this->assertFalse($scheduler->prepare($key));
+        $this->setPermission(true);
+        app(WhatsAppService::class)->recordConsent(1, 20, 7, false, 'schedule-optout');
+        $this->assertFalse($scheduler->prepare($key));
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+    }
+
+    public function test_w06_invalid_timezone_offset_is_rejected(): void
+    {
+        $this->scheduleFixture();
+        config(['communication.whatsapp.schedules' => str_replace('+05:00', '+04:00', config('communication.whatsapp.schedules'))]);
+        $this->expectExceptionMessage('WHATSAPP_SCHEDULE_CONFIG_INVALID');
+        app(\App\Services\Communication\WhatsAppScheduler::class)->entries();
+    }
+
+    public function test_w06_expired_worker_recovery_does_not_resend(): void
+    {
+        $id = $this->queuedNotice();
+        $this->assertNotNull($this->reliability()->claim(1, $id));
+        DB::table('whatsapp_outbox')->where('id', $id)->update(['claimed_until' => now('UTC')->subMinute()]);
+        config(['communication.whatsapp.scheduler_enabled' => true]);
+        $scheduler = app(\App\Services\Communication\WhatsAppScheduler::class);
+        $this->assertSame(1, $scheduler->recoverExpired());
+        $this->assertSame(0, $scheduler->recoverExpired());
+        $this->assertDatabaseHas('whatsapp_outbox', ['id' => $id, 'status' => 'uncertain', 'last_error' => 'WORKER_LEASE_EXPIRED']);
+        $this->assertNull($this->reliability()->claim(1, $id));
+    }
+
+    public function test_w06_disabled_scheduler_has_no_work(): void
+    {
+        $key = $this->scheduleFixture();
+        config(['communication.whatsapp.scheduler_enabled' => false]);
+        $scheduler = app(\App\Services\Communication\WhatsAppScheduler::class);
+        $this->assertSame([], $scheduler->dueKeys());
+        $this->assertFalse($scheduler->prepare($key));
+        $this->assertSame(0, $scheduler->recoverExpired());
+        $this->assertDatabaseCount('whatsapp_outbox', 0);
+    }
+
 }

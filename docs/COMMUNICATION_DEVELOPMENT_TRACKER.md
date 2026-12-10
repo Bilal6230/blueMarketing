@@ -2,9 +2,17 @@
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
 Baseline source commit: 35f7d9492e294725c1bb29e3adfc512c4aad9f69. Requirements: [COMMUNICATION_REQUIREMENTS.md](COMMUNICATION_REQUIREMENTS.md).
-Progress: 8/26 verified at milestone scope; Part A CLOSED; W05B integration delivered, acceptance pending.
+Progress: 8/26 fully verified; W05 core browser flow passed with remaining acceptance; W06A scheduler preparation delivered, acceptance pending.
 
-## W05B — Selected-project WhatsApp authorization alignment (acceptance pending)
+## W06A — Scheduler and queue preparation (implementation checkpoint; acceptance pending)
+
+- W05 owner evidence at 5c77b1dc: 95 focused tests / 563 assertions, nine PHP lints, JS and compiled Blade syntax passed, synchronized branch. Browser verified 403 resolved, consent recording, missing individual PDF rejection, preparation, chat link issuance and manual_confirmed while correspondence status remained Generated. Local FREE enabled and API disabled. Actual WhatsApp send/delivery, multiple-notice bulk browser, HTTP authorization acceptance and lost-link recovery remain open; do not mark W05 fully verified.
+- New opt-in WHATSAPP_SCHEDULER_ENABLED (default false) and WHATSAPP_SCHEDULES (default []) define at most 100 explicit one-time already-issued notice reminders, each with project_id, notice_id, actor_id, timezone (IANA), at (ISO local datetime with offset). Invalid/duplicate source schedules fail closed. UTC conversion checks timezone/offset, job re-resolves config, active project/actor permissions, historical identity, current consent and individual private PDF. No financial notice auto-issuance. Existing immutable intent/idempotency reused; no overwrite of another actor's schedule or changed mode/time; no repeat after manual opening/confirmation.
+- Artisan whatsapp:schedule --dry-run counts due candidates without mutations; enabled local/testing scheduler runs every minute withoutOverlapping(5), dispatches unique jobs to database connection and dedicated whatsapp-preparation queue, after commit. Job payload opaque schedule hash only, bounded 3 attempts/30,60 second backoff, sanitized failures. Database locks and durable intent marker protect repeat preparation; cache uniqueness alone is not relied upon. Expired API sending leases recovered in bounded batches as uncertain, never blind requeue. Free/API reminders remain prepared with delivery_blocked=true, no provider requests. W07 must implement approved API release and actual provider queue consumer; this is not API delivery. Noneligible configured candidates may be revisited on each cron; operator must remove/repair stale schedules. Production cron/worker/concurrency and recurring financial reminder policy remain pending. No public schedule editor or new table.
+- Safe local example (replace IDs with authorized isolated test fixtures; do not reuse already-confirmed notice): WHATSAPP_SCHEDULER_ENABLED=true; WHATSAPP_SCHEDULES='[{"project_id":1,"notice_id":11,"actor_id":7,"timezone":"Asia/Karachi","at":"2026-12-10T10:00:00+05:00"}]'. First run whatsapp:schedule --dry-run; then explicitly run whatsapp:schedule and queue:work database --queue=whatsapp-preparation --stop-when-empty --timeout=60 only in authorized isolated local test data. Do not run generic queue:retry all or schedule:run (also executes unrelated tasks). Existing jobs/failed_jobs migrations reused. No live credentials or external sends.
+- Seven focused tests added, runtime not executed in connector session. W06A implementation only; actual database queue execution and scheduler overlap acceptance pending. W06 not fully verified; W07 remains pending.
+
+## W05B — Selected-project WhatsApp authorization alignment (historical checkpoint)
 
 - Owner verified e2336500: 7 NoticeDispatch tests / 60 assertions, PHP/JS syntax, clean synchronized branch, both WhatsApp migrations already ran. Browser showed explicit HTTP 403 from whatsappProject; existing Notice Register permits superadmin selected-project access and AuthServiceProvider grants superadmin Gate permissions. Actual browser actor assignment/role not independently queried.
 - Shared WhatsAppAccess now matches existing selected-project policy: active, nonarchived actor, same project or actual superadmin role, required Gate permissions. Locked actor recheck in transport, snapshot binding, consent, batch, manual and worker paths; controller and UI visibility use same policy. Active project and all source/outbox/customer/booking filters remain unchanged. No broad notification recipient policy change, no auto delivery or migration. Existing global Gate behavior unchanged.
@@ -83,8 +91,8 @@ Progress: 8/26 verified at milestone scope; Part A CLOSED; W05B integration deli
 | W02 | Central WhatsApp service | VERIFIED — 59 tests / 347 assertions including regression; local migration applied |
 | W03 | WhatsApp outbox | VERIFIED — 67 tests / 404 assertions including regression |
 | W04 | Free assisted mode | VERIFIED — 76 tests / 459 assertions including regression |
-| W05 | Notice integration | PARTIAL — W05A runtime verified; W05B source delivered, acceptance pending |
-| W06 | Scheduler and queue | Pending |
+| W05 | Notice integration | CORE VERIFIED — 95 tests / 563 assertions and manual browser flow; remaining acceptance pending |
+| W06 | Scheduler and queue | PARTIAL — W06A opt-in scheduling and preparation queue implemented; runtime and API release pending |
 | W07 | Official Cloud API | Pending |
 | W08 | Webhook and delivery tracking | Pending |
 | W09 | WhatsApp acceptance | Pending |
