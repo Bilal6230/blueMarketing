@@ -19,6 +19,8 @@ class Plot extends Model
         'description',
         'is_corner',
         'project_id',
+        'sector_id',
+        'block_id',
         'road_id',
         'facing_id',
         'is_active',
@@ -33,6 +35,16 @@ class Plot extends Model
         'amount' => 'decimal:2',
         'map_polygon' => 'array',
     ];
+
+    public function sector()
+    {
+        return $this->belongsTo(Zone::class, 'sector_id');
+    }
+
+    public function block()
+    {
+        return $this->belongsTo(Block::class);
+    }
 
     public function holdPlots()
     {

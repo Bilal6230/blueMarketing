@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\HoldPlot;
 use App\Models\Plot;
+use App\Support\PlotClassification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -26,7 +27,13 @@ class PlotController extends Controller
     public function index()
     {
         $x['title']     = 'Plots List';
-        $x['data']      = Plot::where('project_id', getSelectedTown())->get();
+        $projectId = PlotClassification::selectedProject(request());
+        $x['data'] = Plot::where('project_id', $projectId)->get();
+        $x['plotFlags'] = PlotClassification::flags($projectId);
+        $x['plotSectors'] = $x['plotFlags']['sector'] ? PlotClassification::sectors($projectId) : collect();
+        $x['plotBlocks'] = $x['plotFlags']['block']
+            ? PlotClassification::blocks($projectId)->orderBy('name')->get(['id', 'name', 'is_active'])
+            : collect();
         $x['role']      = Role::get();
         // dd($x['data']);
         return view('admin.plots.index', $x);
@@ -58,7 +65,7 @@ class PlotController extends Controller
      */
     public function store(Request $request)
     {
-        $selectedProjectId = (int) getSelectedTown();
+        $selectedProjectId = PlotClassification::selectedProject($request);
         $amount = str_replace(',', '', (string) $request->amount);
         $request->merge(['amount' => $amount]);
 
@@ -90,20 +97,23 @@ class PlotController extends Controller
         }
 
         try {
-            $data = Plot::create([
-                'name'          => $request->name,
-                'type'         => $request->type,
-                'size'         => $request->size,
-                'unit'         => $request->unit,
-                'amount'       => $amount,
-                'is_corner'         => $request->is_corner,
-                'project_id'         => $selectedProjectId,
-                'road_id'         => $request->road_id,
-                'facing_id'         => $request->facing_id,
-                'description'         => $request->description,
-                'is_active'     => $request->is_active,
-                'create_by'     => Auth::user()->id,
-            ]);
+            $data = DB::transaction(function () use ($request, $selectedProjectId, $amount) {
+                $flags = PlotClassification::flags($selectedProjectId, true);
+                return Plot::create(array_merge([
+                    'name'          => $request->name,
+                    'type'         => $request->type,
+                    'size'         => $request->size,
+                    'unit'         => $request->unit,
+                    'amount'       => $amount,
+                    'is_corner'         => $request->is_corner,
+                    'project_id'         => $selectedProjectId,
+                    'road_id'         => $request->road_id,
+                    'facing_id'         => $request->facing_id,
+                    'description'         => $request->description,
+                    'is_active'     => $request->is_active,
+                    'create_by'     => Auth::user()->id,
+                ], PlotClassification::assignments($request, $selectedProjectId, $flags)));
+            });
             if ($request->expectsJson()) {
                 return response()->json(['success' => true, 'message' => 'Plot saved successfully.',
                     'plot_id' => $data->id, 'tag_on_map' => $request->boolean('tag_on_map') && Auth::user()->can('update plot')], 201);
@@ -112,6 +122,8 @@ class PlotController extends Controller
             if ($request->boolean('tag_on_map') && Auth::user()->can('update plot')) {
                 return redirect()->route('project.plot.index', ['tag_plot' => $data->id]);
             }
+        } catch (ValidationException | \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $th) {
+            throw $th;
         } catch (\Throwable $th) {
             report($th);
             if ($request->expectsJson()) {
@@ -142,7 +154,7 @@ class PlotController extends Controller
     public function show(Request $request)
     {
         $data_list = Plot::query()->whereKey($request->id)
-            ->where('project_id', (int) getSelectedTown())->firstOrFail();
+            ->where('project_id', PlotClassification::selectedProject($request))->firstOrFail();
 
         return response()->json([
             'status'    => Response::HTTP_OK,
@@ -171,13 +183,13 @@ class PlotController extends Controller
      */
     public function update(Request $request, Plot $plot)
     {
-        $selectedProjectId = (int) getSelectedTown();
+        $selectedProjectId = PlotClassification::selectedProject($request);
         $amount = str_replace(',', '', (string) $request->amount);
         $request->merge(['amount' => $amount]);
 
         // Validate the incoming request data
         $validator = Validator::make($request->all(), [
-            'name'      => ['required', 'string', 'max:255', Rule::unique('plots')->where(fn ($query) => $query->where('project_id', $selectedProjectId))->ignore($request->id)],
+            'name'      => ['required', 'string', 'max:255', Rule::unique('plots')->where(fn ($query) => $query->where('project_id', $selectedProjectId))->ignore($request->integer('id'))],
             'type'      => ['required', 'string', Rule::in(['1','2','3'])],
             'size'      => ['required', 'numeric', 'gt:0', 'max:255'],
             'unit'      => ['required', 'string'],
@@ -211,27 +223,30 @@ class PlotController extends Controller
 
         try {
             DB::transaction(function () use ($plot, $request, $amount, $selectedProjectId) {
+                $flags = PlotClassification::flags($selectedProjectId, true);
                 $lockedPlot = Plot::query()->whereKey($plot->getKey())
                     ->where('project_id', $selectedProjectId)->lockForUpdate()->firstOrFail();
-                $lockedPlot->update([
+                $lockedPlot->update(array_merge([
                     'name'          => $request->name,
                     'type'          => $request->type,
                     'size'          => $request->size,
                     'unit'          => $request->unit,
                     'amount'        => $amount,
                     'is_corner'     => (bool) $request->is_corner,
-                    'project_id'    => $request->project_id,
+                    'project_id'    => $selectedProjectId,
                     'road_id'       => $request->road_id,
                     'facing_id'     => $request->facing_id,
                     'description'   => $request->description,
                     'is_active'     => (bool) $request->is_active,
-                ]);
+                ], PlotClassification::assignments($request, $selectedProjectId, $flags, $lockedPlot)));
             });
 
             if ($request->expectsJson()) {
                 return response()->json(['success' => true, 'message' => 'Plot updated successfully.']);
             }
             Alert::success('Notification', 'Plot updated successfully.')->toToast()->toHtml();
+        } catch (ValidationException | \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $th) {
+            throw $th;
         } catch (\Throwable $th) {
             report($th);
             if ($request->expectsJson()) {

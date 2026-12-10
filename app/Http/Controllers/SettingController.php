@@ -40,6 +40,13 @@ class SettingController extends Controller
         if (!auth()->user()->hasRole('superadmin') && $projectId > 0) {
             abort_unless((int) auth()->user()->project_id === $projectId, 403);
         }
+        $x['plotSettingsTabActive'] = $requestedTab === 'plot-settings';
+        $x['plotSettingsReady'] = \App\Support\PlotClassification::ready();
+        $x['plotSettingsProjectSelected'] = $projectId > 0 && DB::table('projects')->where('id', $projectId)->exists();
+        $x['plotSettingsFlags'] = $x['plotSettingsReady'] && $x['plotSettingsProjectSelected']
+            ? \App\Support\PlotClassification::flags($projectId) : ['sector' => false, 'block' => false];
+        $x['canManagePlotSettings'] = $x['plotSettingsReady'] && $x['plotSettingsProjectSelected']
+            && $isAttendanceAdmin && auth()->user()->can('update setting');
         $x['attendanceTablesAvailable'] = Schema::hasTable('attendance_devices') && Schema::hasTable('attendance_device_user_mappings');
         $x['attendanceDevices'] = $isAttendanceAdmin && $x['attendanceTablesAvailable'] && $projectId > 0
             ? AttendanceDevice::where('project_id', $projectId)->orderBy('name')->get()

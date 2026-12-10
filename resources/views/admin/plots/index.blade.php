@@ -18,6 +18,21 @@
 .plot-editor .modal-body .form-control{width:100%;min-width:0;height:40px;border:1px solid #b6c9dd;border-radius:6px;font-size:14px;padding:7px 11px}
 .plot-editor .modal-body textarea.form-control{height:auto;min-height:87px}
 .plot-editor .plot-section-heading{font-size:13px;font-weight:750;color:#215a98;margin:5px 0 12px}
+.plot-editor .modal-body .row>.col-sm-4,.plot-editor .modal-body .row>.col-sm-5{margin-bottom:13px}
+.plot-editor .modal-body .plot-classification-label{min-width:0;gap:5px;margin-bottom:6px}
+.plot-editor .modal-body .plot-classification-label .fbox{width:auto;flex:1;margin-bottom:0}
+.plot-editor .bm-manage-plot-blocks{font-size:12px;font-weight:650;white-space:nowrap;padding:1px 6px}
+.plot-editor .plot-classification-select+.select2-container{width:100%!important}
+.plot-editor .plot-classification-select+.select2-container .select2-selection--single{height:40px;border:1px solid #b6c9dd;border-radius:6px;font-size:14px}
+.plot-editor .plot-classification-select+.select2-container .select2-selection__rendered{line-height:38px;padding-left:10px}
+#bm-plot-block-manager .modal-content{border:1.5px solid #aabed4;border-radius:11px;overflow:hidden}
+#bm-plot-block-manager .modal-header{background:#f0f6ff;border-bottom:1.5px solid #b4c9df}
+#bm-plot-block-manager .bm-plot-block-list{max-height:42vh;overflow:auto}
+#bm-plot-block-manager .bm-plot-block-list th,#bm-plot-block-manager .bm-plot-block-list td{border-color:#b9cbdc;padding:10px;vertical-align:middle;font-size:14px}
+#bm-plot-block-manager .bm-plot-block-list th{position:sticky;top:0;background:#eaf2f9;z-index:1}
+#bm-plot-block-manager .bm-plot-block-list tbody tr:nth-child(even){background:#edf4fa}
+#bm-plot-block-manager .bm-block-actions{white-space:nowrap}
+#bm-plot-block-manager .bm-block-actions .btn{margin-left:4px}
 .plot-editor select.tomselected,.plot-editor select.ts-hidden-accessible{display:none!important}
 .plot-editor .ts-wrapper{width:100%;border:0!important;background:transparent!important;padding:0!important;box-shadow:none!important}
 .plot-editor .ts-control{min-height:40px;border-color:#b6c9dd!important;border-radius:6px;font-size:14px}
@@ -182,6 +197,7 @@
 
 @section('js')
     <script src="{{ asset('js/modern-account-directory.js') }}?v=plots1"></script>
+    <script src="{{ asset('js/plot-classification.js') }}?v=1"></script>
 
     @if ($errors->any())
         <script>
@@ -222,6 +238,7 @@
                         $("#road_id").val(data.road_id);
                         $("#facing_id").val(data.facing_id);
                         $("#modal-edit [name=description]").val(data.description || "");
+                        $(document).trigger('bm:plot-classification-edit', [data]);
                         
 
                         $("#id").val(data.id);
@@ -327,6 +344,7 @@ $(function(){
 @endpush
 
 @section('modal')
+    @include('admin.plots.block-manager')
     {{-- Modal Add --}}
     @can('update plot')
     <div class="modal fade" id="bm-plot-tag-modal" tabindex="-1" role="dialog" aria-labelledby="bm-plot-tag-title" aria-hidden="true">
@@ -468,6 +486,7 @@ $(function(){
                                     </div>
                                 </div>
                             </div>
+                            @include('admin.plots.classification-fields', ['classificationEditor' => 'add'])
                         </div>
 
                         <div class="row">
@@ -677,6 +696,7 @@ $(function(){
                                     </div>
                                 </div>
                             </div>
+                            @include('admin.plots.classification-fields', ['classificationEditor' => 'edit'])
                         </div>
 
                         <div class="row">

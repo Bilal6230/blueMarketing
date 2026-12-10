@@ -316,6 +316,16 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::delete('plot-map/plots/{plot}', [\App\Http\Controllers\ProjectPlotMapController::class,'clearPolygon'])
         ->whereNumber('plot')->middleware('permission:update plot')->name('project.plot.map.clear');
 
+    Route::post('setting/plot-classification', [\App\Http\Controllers\PlotClassificationController::class, 'saveSettings'])
+        ->middleware('permission:update setting')->name('setting.plot-classification.save');
+
+    Route::controller(\App\Http\Controllers\PlotClassificationController::class)->group(function () {
+        Route::get('plot/blocks', 'index')->middleware('permission:read plot')->name('project.plot.blocks.index');
+        Route::post('plot/blocks', 'store')->middleware('permission:create plot')->name('project.plot.blocks.store');
+        Route::put('plot/blocks/{block}', 'update')->whereNumber('block')->middleware('permission:update plot')->name('project.plot.blocks.update');
+        Route::delete('plot/blocks/{block}', 'destroy')->whereNumber('block')->middleware('permission:delete plot')->name('project.plot.blocks.destroy');
+    });
+
     Route::controller(App\Http\Controllers\PlotController::class)->group(function () {
         Route::get('plot', 'index')->middleware(['permission:read plot'])->name('project.plot.index');
         Route::post('plot', 'store')->middleware(['permission:create plot'])->name('project.plot.store');

@@ -113,6 +113,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     <li class="nav-item"><a class="nav-link {{ $attendanceTabActive ? 'active' : '' }}" href="#attendance-machine" data-toggle="tab">Attendance Machine</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $financeSettingsTabActive ? 'active' : '' }}" href="#bank-accounts" data-toggle="tab">Bank Accounts</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $voucherSettingsTabActive ? 'active' : '' }}" href="#voucher-settings" data-toggle="tab">Voucher Display</a></li>
+                                    <li class="nav-item"><a class="nav-link {{ $plotSettingsTabActive ? 'active' : '' }}" href="#plot-settings" data-toggle="tab">Plot Settings</a></li>
                                 </ul>
                             </div>
                             <div class="card-body">
@@ -170,6 +171,44 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     </div>
                                     @include('admin.attendance.settings-tab')
                                     @include('admin.finance.settings-accounts')
+                                    <div class="tab-pane {{ $plotSettingsTabActive ? 'active' : '' }}" id="plot-settings" data-settings-direct="1">
+                                        <h4 class="settings-section-title">Plot Classification Settings</h4>
+                                        <p class="text-muted">These options apply only to the currently selected project. Turning a field off hides it on Add and Edit Plot without removing existing assignments.</p>
+                                        @if(!$plotSettingsReady)
+                                            <div class="alert alert-warning">Run the plot classification migration before configuring these settings.</div>
+                                        @elseif(!$plotSettingsProjectSelected)
+                                            <div class="alert alert-info">Select a project first.</div>
+                                        @else
+                                            <form id="bm-plot-settings-form" action="{{ route('setting.plot-classification.save') }}"
+                                                  method="POST" data-ajax="off" novalidate>
+                                                @csrf
+                                                <div class="alert alert-danger d-none" role="alert" data-plot-settings-message></div>
+                                                <div class="row">
+                                                    <div class="col-md-6 form-group">
+                                                        <label for="bm-enable-plot-sector">Sector</label>
+                                                        <select id="bm-enable-plot-sector" name="plot_sector_enabled" class="form-control" required
+                                                            @disabled(!$canManagePlotSettings)>
+                                                            <option value="0" @selected(!$plotSettingsFlags['sector'])>Off</option>
+                                                            <option value="1" @selected($plotSettingsFlags['sector'])>On</option>
+                                                        </select>
+                                                        <small class="form-text text-muted">Show the optional Sector dropdown in Add and Edit Plot.</small>
+                                                    </div>
+                                                    <div class="col-md-6 form-group">
+                                                        <label for="bm-enable-plot-block">Block Name</label>
+                                                        <select id="bm-enable-plot-block" name="plot_block_enabled" class="form-control" required
+                                                            @disabled(!$canManagePlotSettings)>
+                                                            <option value="0" @selected(!$plotSettingsFlags['block'])>Off</option>
+                                                            <option value="1" @selected($plotSettingsFlags['block'])>On</option>
+                                                        </select>
+                                                        <small class="form-text text-muted">Show the optional Block dropdown and Manage Blocks action.</small>
+                                                    </div>
+                                                </div>
+                                                @if($canManagePlotSettings)
+                                                    <div class="settings-s1-savebar"><button type="submit" class="btn btn-primary" disabled>Save Plot Settings</button></div>
+                                                @endif
+                                            </form>
+                                        @endif
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -199,6 +238,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
     </div>
 @endsection
 @section('js')
+    <script src="{{ asset('js/plot-classification.js') }}?v=1"></script>
     <script>
         (() => {
             let nextModal = 0;
