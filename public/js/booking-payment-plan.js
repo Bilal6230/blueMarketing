@@ -1,7 +1,15 @@
+// Integer cents: equal regular installments, with the remainder in the last row.
+function bookingRegularDistribution(balance,count){
+    if(!Number.isSafeInteger(balance)||!Number.isInteger(count)||count<1||count>240||balance<count)return null;
+    const each=Math.floor(balance/count);
+    return Array.from({length:count},(_,i)=>i===count-1?balance-each*(count-1):each);
+}
 $(function(){
     const $pane=$('#bm-booking-schedule');
     if(!$pane.length)return;
     let index=0;
+    const live=!$('#bm-schedule-amendment').length;
+    let generated=false;
     function cents(value){
         const s=String(value||'0').replace(/,/g,'').trim();
         if(!/^\d+(\.\d{1,2})?$/.test(s))return 0;
@@ -11,6 +19,14 @@ $(function(){
     function fmt(n){return (n/100).toFixed(2);}
     function sum(kind){let n=0;$('#bm-plan-'+kind+' [data-amount]').each(function(){n+=cents($(this).val());});return n;}
     function sale(){return cents($('#total_price,#grand_total').first().val());}
+    function remaining(){return sale()-cents($('#bm-plan-advance').val())-sum('additional');}
+    function preview(){
+        const count=Number($('#bm-plan-count').val()),freq=Number($('#bm-plan-frequency').val());
+        const amounts=bookingRegularDistribution(remaining(),count);
+        $('#bm-plan-amount').val(amounts?fmt(amounts[0]):'');
+        $('#bm-plan-period').val(Number.isInteger(count)&&count>=1&&count<=240&&[1,3,6,12].includes(freq)?count*freq+' months':'');
+        return amounts;
+    }
     function refresh(){
         const total=cents($('#bm-plan-advance').val())+sum('regular')+sum('additional'),difference=sale()-total;
         $('#bm-plan-sale').text(fmt(sale()));$('#bm-plan-total').text(fmt(total));
@@ -33,25 +49,76 @@ $(function(){
         const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
         d.setUTCDate(Math.min(p[2],last));return d.toISOString().slice(0,10);
     }
+    function syncLive(){
+        if(live){
+            preview();const $rows=$('#bm-plan-regular [data-amount]');
+            if(generated&&$rows.length){
+                // Preserve dates and row identity when only monetary inputs change.
+                const count=Number($('#bm-plan-count').val()),freq=Number($('#bm-plan-frequency').val()),first=$('#bm-plan-first').val();
+                const distribution=validPlan(count,freq,first)&&count===$rows.length?bookingRegularDistribution(remaining(),count):null;
+                $rows.each(function(i){$(this).val(distribution?fmt(distribution[i]):'');});
+            }
+        }
+        refresh();
+    }
+    function validPlan(count,freq,first){
+        return Number.isInteger(count)&&count>=1&&count<=240&&[1,3,6,12].includes(freq)
+            && !!first&&!!$('#bm-plan-start').val()&&first>=$('#bm-plan-start').val();
+    }
+    function buildRows(count,freq,first,amounts){
+        $('#bm-plan-regular').empty();
+        for(let i=0;i<count;i++)row('regular',dueDate(first,i*freq),amounts?fmt(amounts[i]):'');
+        if(live)$('#bm-plan-regular [data-amount]').prop('readonly',true);
+    }
     $('#bm-plan-generate').on('click',function(){
         const count=Number($('#bm-plan-count').val()),freq=Number($('#bm-plan-frequency').val()),first=$('#bm-plan-first').val();
-        const balance=sale()-cents($('#bm-plan-advance').val())-sum('additional');
-        if(!Number.isInteger(count)||count<1||count>240||!first||first<$('#bm-plan-start').val()||balance<count){
+        const balance=remaining(),amounts=bookingRegularDistribution(balance,count);
+        if(!validPlan(count,freq,first)||!amounts){
             if(window.Swal)Swal.fire('Enter a valid installment count, first due date and positive remaining amount.');return;
         }
         const generate=function(){
-            $('#bm-plan-regular').empty();const each=Math.floor(balance/count);
-            for(let i=0;i<count;i++)row('regular',dueDate(first,i*freq),fmt(i===count-1?balance-each*(count-1):each));
-            $('#bm-plan-amount').val(fmt(each));$('#bm-plan-period').val(count*freq+' months');refresh();
+            buildRows(count,freq,first,amounts);
+            generated=true;
+            $('#bm-plan-amount').val(fmt(amounts[0]));$('#bm-plan-period').val(count*freq+' months');refresh();
         };
         if($('#bm-plan-regular tr').length&&window.Swal)Swal.fire({title:'Replace regular installment rows?',showCancelButton:true}).then(r=>{if(r.isConfirmed)generate();});
         else generate();
     });
-    $pane.on('click','.bm-plan-add',function(){const kind=$(this).data('kind');if($('#bm-plan-'+kind+' tr').length<240)row(kind,$('#bm-plan-start').val(),'');refresh();});
-    $pane.on('click','.bm-plan-remove',function(){$(this).closest('tr').remove();refresh();});
-    $pane.on('input change','input,select',refresh);
-    $(document).on('bm:booking-price-updated',refresh);
-    $('#bm-tab-schedule').on('shown.bs.tab',refresh);
+    $pane.on('click','.bm-plan-add',function(){
+        const kind=$(this).data('kind');
+        if(live&&kind==='regular')return;
+        if($('#bm-plan-'+kind+' tr').length<240)row(kind,$('#bm-plan-start').val(),'');
+        syncLive();
+    });
+    $pane.on('click','.bm-plan-remove',function(){
+        const $row=$(this).closest('tr'),regular=$row.parent().attr('id')==='bm-plan-regular';
+        $row.remove();
+        if(live&&regular){
+            const count=$('#bm-plan-regular tr').length;
+            generated=count>0;
+            if(count)$('#bm-plan-count').val(count);
+        }
+        syncLive();
+    });
+    $pane.on('input change','input,select',function(){
+        if(live&&generated&&$(this).is('#bm-plan-count,#bm-plan-frequency,#bm-plan-first')){
+            const count=Number($('#bm-plan-count').val()),freq=Number($('#bm-plan-frequency').val()),first=$('#bm-plan-first').val();
+            if(validPlan(count,freq,first)){
+                const $rows=$('#bm-plan-regular tr');
+                if($(this).is('#bm-plan-count')){
+                    // Preserve existing due dates on count changes; append only new dates.
+                    if($rows.length>count)$rows.slice(count).remove();
+                    for(let i=$rows.length;i<count;i++)row('regular',dueDate(first,i*freq),'');
+                    $('#bm-plan-regular [data-amount]').prop('readonly',true);
+                }else{
+                    $('#bm-plan-regular input[type=date]').each(function(i){$(this).val(dueDate(first,i*freq));});
+                }
+            }
+        }
+        syncLive();
+    });
+    $(document).on('bm:booking-price-updated',syncLive);
+    $('#bm-tab-schedule').on('shown.bs.tab',syncLive);
     const $amend=$('#bm-schedule-amendment');
     if($amend.length){
         const plan=JSON.parse($amend.attr('data-plan')||'{}');
@@ -66,5 +133,5 @@ $(function(){
         const sync=function(){const enabled=$('#bm-replace-schedule').is(':checked');$amend.prop('hidden',!enabled).find(':input').prop('disabled',!enabled);refresh();};
         $('#bm-replace-schedule').on('change',sync);sync();
     }
-    refresh();
+    syncLive();
 });

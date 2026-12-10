@@ -150,7 +150,7 @@
 
 @section('js')
 <script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
-<script src="{{ asset('js/booking-payment-plan.js') }}?v=3"></script>
+<script src="{{ asset('js/booking-payment-plan.js') }}?v=4"></script>
 <script>$(function(){$('.bm-buyer-edit').on('change',function(){const enabled=$(this).is(':checked');$('.bm-buyer-field').prop('readonly',!enabled);$('.bm-crm-sync').prop('disabled',!enabled);if(!enabled)$('.bm-crm-sync').prop('checked',false);});});</script>
     <script src="{{ asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js') }}"></script>
     @if ($pricingEnabled)

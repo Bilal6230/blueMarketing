@@ -192,7 +192,7 @@
 @endsection
 
 @section('js')
-<script src="{{ asset('js/booking-payment-plan.js') }}?v=1"></script>
+<script src="{{ asset('js/booking-payment-plan.js') }}?v=4"></script>
 <script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
     <script>
         $(document).ready(function () {
