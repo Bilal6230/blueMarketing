@@ -19,9 +19,19 @@ class LeadRepository {
 
         //Lead::where('user_id', $user_id);
          $leads =  Lead::where('is_active', 1);
-         if(!is_null($user_id)){
-            $profile =  $leads->whereRelation('users', 'user_id', $user_id )->whereIn('follow_status',[2,6,3,7,5,8]);
-        }
+         $actor = Auth::user();
+         $canViewProjectLeads = $actor !== null
+             && $actor->hasRole('superadmin')
+             && $user_id !== null
+             && (int) $actor->id === (int) $user_id
+             && $filter === 'all';
+
+         if ($canViewProjectLeads) {
+            $leads->where('project_id', (int) getSelectedTown());
+         } elseif (!is_null($user_id)) {
+            $leads->whereRelation('users', 'user_id', $user_id)
+                ->whereIn('follow_status', [2, 6, 3, 7, 5, 8]);
+         }
 
         if(!is_null($filter)){
             if($filter == "schedule")
