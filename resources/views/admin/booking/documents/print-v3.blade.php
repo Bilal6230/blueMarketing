@@ -124,25 +124,25 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 .proposal .brand-name small{font-size:5pt}
 .proposal .brand-logo{width:23mm;height:12mm;top:3mm}
 @endif
-/* Branded proposal only: dimensions follow the selected physical sheet.
-   Footer stays at the bottom via normal flex flow; long content can grow without clipping. */
-.branded-proposal{display:flex;flex-direction:column;min-height:calc({{ (float)$payload['paper']['height'] }}mm - .5mm);padding:{{ round((float)$payload['paper']['height']*.21,2) }}mm 16% 0;font-size:{{ round(min(20,max(8,min((float)$payload['paper']['width']*.087,(float)$payload['paper']['height']*.059))),2) }}pt;line-height:1.25}
-.branded-proposal .brand-head{height:{{ round((float)$payload['paper']['height']*.19,2) }}mm;background:transparent}
+/* Physical sheet-relative dimensions, not viewport-relative percentage padding.
+   Screen and print use the same content width and vertical geometry. */
+.branded-proposal{display:flex;flex-direction:column;align-items:stretch;min-height:calc({{ (float)$payload['paper']['height'] }}mm - .5mm);padding:{{ round((float)$payload['paper']['height']*.215,2) }}mm {{ round((float)$payload['paper']['width']*.17,2) }}mm 0;font-size:{{ round(min(20,max(8,min((float)$payload['paper']['width']*.087,(float)$payload['paper']['height']*.058))),2) }}pt;line-height:1.23}
+.branded-proposal .brand-head{height:{{ round((float)$payload['paper']['height']*.185,2) }}mm;background:transparent;overflow:visible}
 .branded-proposal .proposal-wave{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-.branded-proposal .brand-logo{left:5%;top:8%;width:25%;height:70%;object-fit:contain}
-.branded-proposal .brand-name{right:8%;top:65%;font-size:{{ round(min(25,(float)$payload['paper']['width']*.105),2) }}pt;letter-spacing:.6pt}
-.branded-proposal .brand-name small{font-size:{{ round(min(8,(float)$payload['paper']['width']*.035),2) }}pt}
-.branded-proposal .watermark{left:50%;top:57%;width:43%;transform:translate(-50%,-50%);opacity:.075}
-.branded-proposal .content{z-index:1}
-.branded-proposal p{margin:0 0 {{ round((float)$payload['paper']['height']*.013,2) }}mm}
-.branded-proposal .validity{font-size:.85em;margin-top:{{ round((float)$payload['paper']['height']*.045,2) }}mm;margin-bottom:{{ round((float)$payload['paper']['height']*.025,2) }}mm}
-.branded-proposal .proposal-footer{position:relative;align-self:center;width:{{ (float)$payload['paper']['width'] }}mm;margin:auto 0 0;padding:{{ round((float)$payload['paper']['height']*.018,2) }}mm 5% {{ round((float)$payload['paper']['height']*.055,2) }}mm;border:0;font-size:{{ round(min(10,(float)$payload['paper']['width']*.045),2) }}pt;line-height:1.45;break-inside:avoid}
-.branded-proposal .proposal-footer .proposal-wave{top:auto;bottom:0;height:{{ round((float)$payload['paper']['height']*.09,2) }}mm}
+.branded-proposal .brand-logo{left:5%;top:12%;width:26%;height:65%;object-fit:contain}
+.branded-proposal .brand-name{right:10%;top:65%;font-size:{{ round(min(26,(float)$payload['paper']['width']*.135),2) }}pt;letter-spacing:.7pt}
+.branded-proposal .brand-name small{font-size:{{ round(min(9,(float)$payload['paper']['width']*.045),2) }}pt}
+.branded-proposal .watermark{left:50%;top:56%;width:44%;transform:translate(-50%,-50%);opacity:.075}
+.branded-proposal .content{z-index:1;width:100%;min-width:0;flex:none;overflow-wrap:break-word;word-break:normal}
+.branded-proposal p{margin:0 0 {{ round((float)$payload['paper']['height']*.022,2) }}mm}
+.branded-proposal .validity{font-size:.85em;margin-top:{{ round((float)$payload['paper']['height']*.045,2) }}mm;margin-bottom:{{ round((float)$payload['paper']['height']*.018,2) }}mm}
+.branded-proposal .proposal-footer{position:relative;align-self:center;flex:none;width:{{ (float)$payload['paper']['width'] }}mm;margin:auto 0 0;padding:{{ round((float)$payload['paper']['height']*.012,2) }}mm {{ round((float)$payload['paper']['width']*.045,2) }}mm {{ round((float)$payload['paper']['height']*.055,2) }}mm;border:0;font-size:{{ round(min(10,(float)$payload['paper']['width']*.05),2) }}pt;line-height:1.4;break-inside:avoid}
+.branded-proposal .proposal-footer .proposal-wave{top:auto;bottom:0;height:{{ round((float)$payload['paper']['height']*.10,2) }}mm}
 .branded-proposal .proposal-contact{position:relative;z-index:1}
 </style></head><body>
 <div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a href="{{ $previewUrl }}">Back to print configuration</a>{{ $payload['paper']['name'] }} · {{ $payload['paper']['width'] }} × {{ $payload['paper']['height'] }} mm · 100% scale · Headers/footers off</div>
 @if($proposal)
-<section class="sheet proposal{{ $heading ? ' branded-proposal' : '' }}">@if($heading)<div class="brand-head"><svg class="proposal-wave" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#09254f" d="M0 0H1000V85C760 75 540 15 360 38S90 185 0 145Z"/><path fill="#008dcc" d="M0 145C120 175 235 65 390 40S700 105 1000 15V135C730 115 580 45 410 65S110 220 0 160Z"/></svg><img class="brand-logo" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="Blue Marketing"><div class="brand-name">BLUE MARKETING<small>Business Development &amp; Real Estate Marketing Company</small></div></div>
+<section class="sheet proposal{{ $heading ? ' branded-proposal' : '' }}">@if($heading)<div class="brand-head"><svg class="proposal-wave" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#09254f" d="M0 0H1000V100C780 70 610 24 440 25S120 125 0 155Z"/><path fill="#008dcc" d="M0 145C180 65 290 6 440 25S730 95 1000 135V10C800 14 630 45 440 65S100 210 0 145Z"/></svg><img class="brand-logo" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="Blue Marketing"><div class="brand-name">BLUE MARKETING<small>Business Development &amp; Real Estate Marketing Company</small></div></div>
 <img class="watermark" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="">
 @endif<div class="content">
 <p>Proposal: {{ $non($d['number']) }}</p>

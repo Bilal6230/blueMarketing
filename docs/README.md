@@ -1,3 +1,7 @@
+## Proposal letterhead — screen/print width correction
+
+- Fixed viewport-relative horizontal padding on the fixed-mm branded proposal sheet (caused one-character-wide screen preview). Use physical paper-relative mm padding, explicit content width, normal word wrapping, larger reference-proportion heading, adjusted waves and row spacing. Draft/Final and heading-off styles unchanged. Browser acceptance pending; original artwork still recreated.
+
 ## Branded proposal — full-sheet letterhead geometry
 
 - Owner accepted Draft and Plot Sale print layouts. Corrected branded proposal only: proportional header/logo, centered watermark, larger content typography and spacing, bottom-aligned footer with reference contact text and blue waves. Heading-off content and agreement styles unchanged. Selected paper dimensions retained; long content is not clipped. Existing v3 snapshots use corrected presentation. Original digital artwork not available; browser/physical print validation pending.
