@@ -10,7 +10,7 @@ $plan=$d['plan']??null;
 $regular=$plan['regular']??[];
 $additional=$plan['additional']??[];
 $non=static fn($v)=>$v===null||trim((string)$v)===''?'NON':$v;
-$blank=static fn($v)=>$v===null||trim((string)$v)===''?'________________':$v;
+$blank=static fn($v)=>$v===null||trim((string)$v)===''?'':$v;
 $money=static fn($v)=>$v===null||$v===''?'NON':number_format((float)$v,2);
 $unit=match((string)($plot['unit']??'')){'1'=>'Square Feet','2'=>'Marla','3'=>'Kanal',default=>$non($plot['unit']??null)};
 $size=$plot['size']??null;
@@ -37,27 +37,59 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 @if($payload['paper']['width']<180)
 .agreement{font-size:8pt;padding:7mm}.agreement h1{font-size:13pt}.agreement h2{font-size:10pt}.bar{font-size:9pt;margin:2mm 0;padding:1mm}.line>div{padding:1mm}.proposal{font-size:10pt;padding-top:26mm}.proposal p{margin-bottom:2mm}
 @endif
-/* Compact draft agreement: leave room for both witnesses without clipping content. */
-.draft-agreement{padding-top:8mm;padding-bottom:6mm;line-height:1.18;min-height:calc({{ (float)$payload['paper']['height'] }}mm - 1mm)}
-.draft-agreement h2{margin:1mm 0 3mm}
-.draft-agreement .meta{margin-top:1mm}
-.draft-agreement .bar{margin:2mm 0;padding:1.3mm 2mm}
-.draft-agreement .line>div{padding:1mm 1.5mm}
-.draft-agreement p{margin:2mm 0}
-.draft-agreement .declaration{line-height:1.2}
-.draft-agreement .sign{padding-top:2mm}
-.draft-agreement .rule[style]{height:2mm!important}
-@if($payload['paper']['height']<=220)
-.draft-agreement{font-size:7.5pt;padding:5mm;line-height:1.12}
-.draft-agreement h1{font-size:12pt}
-.draft-agreement h2{font-size:9pt;margin:1mm 0}
-.draft-agreement .bar{font-size:8pt;margin:1mm 0;padding:.8mm 1mm}
-.draft-agreement .line>div{padding:.6mm 1mm}
-.draft-agreement .note,.draft-agreement .notice-title,.draft-agreement .meta,.draft-agreement .address{font-size:7pt}
-.draft-agreement .sign{padding-top:1mm}
-.draft-agreement p{margin:1mm 0}
+/* Agreement proportions follow the supplied client form. Keep all content in normal flow. */
+.agreement{padding:12mm 12mm 10mm;font:9pt/1.18 Arial,sans-serif;min-height:{{ (float)$payload['paper']['height'] }}mm}
+.agreement h1{font-size:17pt;letter-spacing:.15pt}
+.agreement .address{font-size:8pt}
+.agreement h2{font-size:11pt;margin:1mm 0 3mm}
+.agreement .meta{font-size:7pt;margin:0 0 2mm}
+.agreement .bar{font-size:10pt;margin:1.8mm 0 1.5mm;padding:1.5mm 2.5mm;line-height:1.15}
+.agreement .line>div{padding:1.3mm 1.5mm;vertical-align:middle}
+.agreement .rule{border-bottom:.6pt solid #333}
+.agreement p{margin:2mm 0}
+.agreement .declaration{font-size:9pt;line-height:1.2}
+.agreement .note{font-size:7.5pt;line-height:1.15;padding:1mm}
+.agreement .notice-title{font-size:7.5pt;padding:.7mm 1mm}
+.agreement .sign{padding-top:0}
+.agreement .sign>div{padding:2mm 1.5mm}
+.agreement .rule[style]{height:2mm!important}
+.agreement .fill-field{display:flex;align-items:baseline;gap:1.5mm}
+.agreement .fill-field>span:first-child{flex:0 1 auto}
+.agreement .fill-value{flex:1;min-width:8mm;border-bottom:.6pt solid #444;min-height:1em;overflow-wrap:anywhere;font-weight:normal}
+.agreement .signature-label{color:#315b9b;font-size:8pt}
+.agreement .signature-group{break-inside:avoid}
+.agreement .buyer-row>div:first-child{width:48%}
+.agreement .property-row>div:nth-child(1){width:17%}
+.agreement .property-row>div:nth-child(2){width:25%}
+.agreement .property-row>div:nth-child(3){width:26%}
+.agreement .property-row>div:nth-child(4){width:32%}
+.agreement .witness-row>div:first-child{width:39%}
+.agreement .witness-row>div:nth-child(2){width:30%}
+.agreement .witness-row>div:nth-child(3){width:31%}
+.draft-watermark{top:43%;font-size:90pt;color:#e0e0e0}
+@if($payload['paper']['height']<=300 || $payload['paper']['width']<200)
+.agreement{padding:8mm 9mm;font-size:8pt;line-height:1.14}
+.agreement h1{font-size:14pt}
+.agreement h2{font-size:10pt;margin:1mm 0 2mm}
+.agreement .bar{font-size:9pt;padding:1mm 2mm;margin:1.2mm 0}
+.agreement .line>div{padding:.8mm 1mm}
+.agreement p{margin:1.3mm 0}
+.agreement .declaration{font-size:8pt}
+.agreement .sign>div{padding:1.3mm 1mm}
 @endif
-@@media print{.draft-agreement{min-height:0;margin:0}}
+@if($payload['paper']['height']<=220 || $payload['paper']['width']<160)
+.agreement{padding:5mm;font-size:7pt}
+.agreement h1{font-size:11pt}
+.agreement h2,.agreement .bar{font-size:8pt}
+.agreement .line>div{padding:.5mm .8mm}
+.agreement .note,.agreement .notice-title,.agreement .meta,.agreement .address,.agreement .declaration,.agreement .signature-label{font-size:7pt}
+.agreement .sign>div{padding:.8mm}
+.draft-watermark{font-size:65pt}
+@endif
+@@media print{
+.agreement{min-height:0;height:auto;margin:0}
+.agreement-content{break-inside:auto}
+}
 </style></head><body>
 <div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a href="{{ $previewUrl }}">Back to print configuration</a>{{ $payload['paper']['name'] }} · {{ $payload['paper']['width'] }} × {{ $payload['paper']['height'] }} mm · 100% scale · Headers/footers off</div>
 @if($proposal)
@@ -83,11 +115,11 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 <div class="meta">{{ $notice }} · {{ strtoupper($payload['copy']) }} COPY · Version {{ $revision }}</div>
 <div class="line"><div>Agreement/File no. <b>{{ $non($d['number']) }}</b></div><div style="text-align:right">Date: <b>{{ $non($d['date']??null) }}</b></div></div>
 <div class="bar first">1.BUYER/ APPLICANT INFORMATION</div>
-<div class="line"><div>Buyer / Applicant Name: <b>{{ $non($buyer['buyer_name']??$buyer['name']??null) }}</b></div><div>Father/ Husband Name: <b>{{ $non($buyer['father_name']??null) }}</b></div></div>
+<div class="line buyer-row"><div>Buyer / Applicant Name: <b>{{ $non($buyer['buyer_name']??$buyer['name']??null) }}</b></div><div>Father/ Husband Name: <b>{{ $non($buyer['father_name']??null) }}</b></div></div>
 <div class="line"><div>CNIC NO: <b>{{ $non($buyer['cnic']??null) }}</b></div><div>Mobile / Telephone No: <b>{{ $non($buyer['mobile']??$buyer['phone']??null) }}</b></div></div>
 <div class="line"><div>Residential / Office Address: <b>{{ $non($buyer['address']??null) }}</b></div></div>
 <div class="bar">2.PLOT/PROPERTY DETAILS</div>
-<div class="line"><div>Plot No: <b>{{ $non($plot['name']??null) }}</b></div><div>Plot Type: <b>{{ match((string)($plot['type']??'')){'1'=>'Residential','2'=>'Commercial',default=>'NON'} }}</b></div><div>Plot size &amp; Unit: <b>{{ $sizeText }} {{ $unit }}</b></div><div>Plot Location &amp; Block: <b>{{ $non($location) }}</b></div></div>
+<div class="line property-row"><div>Plot No: <b>{{ $non($plot['name']??null) }}</b></div><div>Plot Type: <b>{{ match((string)($plot['type']??'')){'1'=>'Residential','2'=>'Commercial',default=>'NON'} }}</b></div><div>Plot size &amp; Unit: <b>{{ $sizeText }} {{ $unit }}</b></div><div>Plot Location &amp; Block: <b>{{ $non($location) }}</b></div></div>
 <div class="bar">3.PRICE &amp; PAYMENT PLAN</div>
 <div class="line rule"><div>Price Per Unit: <b>{{ $money($p['plot_rate']??null) }}</b></div><div>Corner &amp; Front-Facing Charges: <b>{{ $extra?implode(', ',$extra):'NON' }}</b></div><div>Total Value: <b>{{ $money($gross) }}</b></div></div>
 <div class="line rule"><div>Discount: <b>{{ $money($discount) }} ({{ $percent }}%)</b></div><div>Price Per {{ $unit }} After Discount: <b>{{ $money($perUnit($d['total'])) }}</b></div><div>Total Price After Discount: <b>{{ $money($d['total']) }}</b></div></div>
@@ -99,19 +131,20 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 <div class="bar">4.BUYER DECLARATION &amp; AUTHORIZATION ( MUKHTARNAMA)</div>
 <p class="declaration">I confirm that I have read and understood the details stated above and that they are correct. The attached payment schedule, if any, shall form part of this agreement.</p>
 <div class="rule" style="height:4mm"></div>
-<div class="line"><div>Authorized Representative Name (if any): <b>{{ $blank($a['representative_name']??null) }}</b></div><div>Father / Husband Name: <b>{{ $blank($a['representative_father']??null) }}</b></div></div>
-<div class="line"><div>Representative CNIC No.: <b>{{ $blank($a['representative_cnic']??null) }}</b></div><div>Representative Mobile No.: <b>{{ $blank($a['representative_mobile']??null) }}</b></div></div>
-<div class="line"><div>Representative Address: <b>{{ $blank($a['representative_address']??null) }}</b></div></div>
+<div class="line"><div><div class="fill-field"><span>Authorized Representative Name (if any):</span><span class="fill-value">{{ $blank($a['representative_name']??null) }}</span></div></div><div><div class="fill-field"><span>Father / Husband Name:</span><span class="fill-value">{{ $blank($a['representative_father']??null) }}</span></div></div></div>
+<div class="line"><div><div class="fill-field"><span>Representative CNIC No.:</span><span class="fill-value">{{ $blank($a['representative_cnic']??null) }}</span></div></div><div><div class="fill-field"><span>Representative Mobile No.:</span><span class="fill-value">{{ $blank($a['representative_mobile']??null) }}</span></div></div></div>
+<div class="line"><div><div class="fill-field"><span>Representative Address:</span><span class="fill-value">{{ $blank($a['representative_address']??null) }}</span></div></div></div>
 <p class="declaration">I, the undersigned buyer, hereby authorize the above-named representative, if filled in, to act on my behalf only in matters relating to the plot described in this.</p>
-<div class="bar first">5.SIGNATURE &amp; WITNESSES</div>
+<div class="signature-group"><div class="bar first">5.SIGNATURE &amp; WITNESSES</div>
 @if($draft)
-<div class="line sign"><div>BUYER / APPLICANT SIGNATURE: __________</div><div>PROJECT REPRESENTATIVE: __________</div></div>
+<div class="line sign"><div><div class="fill-field signature-label"><span>BUYER / APPLICANT SIGNATURE:</span><span class="fill-value"></span></div></div><div><div class="fill-field signature-label"><span>PROJECT REPRESENTATIVE:</span><span class="fill-value"></span></div></div></div>
 @elseif(!in_array($d['status'],['cancelled','inactive'],true))
-<div class="line sign"><div><span aria-label="Buyer signature">BUYER / APPLICANT SIGNATURE: __________</span></div><div>PROJECT REPRESENTATIVE: __________</div></div>
+<div class="line sign"><div><div class="fill-field signature-label" aria-label="Buyer signature"><span>BUYER / APPLICANT SIGNATURE:</span><span class="fill-value"></span></div></div><div><div class="fill-field signature-label"><span>PROJECT REPRESENTATIVE:</span><span class="fill-value"></span></div></div></div>
 @endif
 @foreach([1,2] as $n)
-<div class="line sign"><div>Witness {{ $n }} Name: <b>{{ $blank($a['witness'.$n.'_name']??null) }}</b></div><div>CNIC: <b>{{ $blank($a['witness'.$n.'_cnic']??null) }}</b></div><div>Signature: __________</div></div>
+<div class="line sign witness-row"><div><div class="fill-field"><span>Witness {{ $n }} Name:</span><span class="fill-value">{{ $blank($a['witness'.$n.'_name']??null) }}</span></div></div><div><div class="fill-field"><span>CNIC:</span><span class="fill-value">{{ $blank($a['witness'.$n.'_cnic']??null) }}</span></div></div><div><div class="fill-field"><span>Signature:</span><span class="fill-value"></span></div></div></div>
 @endforeach
+</div>
 @if(!empty($d['legacy_buyer_missing']))<p>Historical buyer snapshot unavailable. Verify original signed record.</p>@endif
 </div></section>
 @endif

@@ -1,3 +1,7 @@
+## Agreement print — client reference layout refinement
+
+- Owner reports prior compact draft still spans two pages. Refined shared v3 agreement typography, consistent margins, compact section and row spacing, property column proportions, continuous blank representative/signature lines and grouped witnesses. Responsive paper dimensions retained; print removes minimum sheet height. Proposal, final schedule continuation and stored data unchanged. No clipping or forced truncation. Actual Chrome pagination and physical output remain pending; unusually long content can overflow.
+
 ## Draft agreement — compact print pagination correction
 
 - Compact v3 Draft-only spacing, header/section gaps, signature rows and print minimum height to prevent witness overflow on normal selected paper sizes. Smaller paper receives compact typography. All data, watermark and signature lines retained; no clipping or hidden overflow. Existing v3 snapshots receive the presentation correction without changing stored payloads. Exceptionally long content or printer constraints can still require another page; browser print acceptance pending. Proposal and final sale styles unchanged.
