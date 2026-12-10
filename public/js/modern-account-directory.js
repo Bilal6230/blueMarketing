@@ -15,7 +15,9 @@ $(function(){
  var columns=$table.find('thead th').length,rows=$body.children('tr').not('.bm-cell-skeleton-row').detach().toArray();
  var reportKinds=['crm-leads-report','project-recovery-report','cheque-report','cheque-history','dealer-report','customer-report','plot-sale-report','revision-amendment-report','commission-voucher-report','payment-outstanding-report'];
  var isReport=reportKinds.includes(kind);
+ var serverLead=kind==='lead'&&$table.is('[data-lead-total]'),leadTotal=Number($table.attr('data-lead-total'))||0,leadRequest=null,leadSequence=0;
  var currentPage=1,pageSize=25,sortColumn=0,sortDescending=kind==='dealer-policy',filters={},dateRanges={};
+ if(serverLead){currentPage=Number($table.attr('data-lead-page'))||1;pageSize=Number($table.attr('data-lead-length'))||25;}
  var $newButton=$('<button>',{'class':'btn btn-primary btn-sm bm-account-new',type:'button'})
     .append($('<i>',{'class':'fas fa-plus mr-1'})).append($('<span>',{text:' New '+(kind==='head'?'Main Account':kind==='subhead'?'Party Account':'Joint Account')}));
  var $footer=$('<div>',{'class':'bm-account-footer'}),
@@ -23,7 +25,7 @@ $(function(){
      $size=$('<select>',{'aria-label':'Rows per page'}),
      $reset=$('<button>',{'class':'btn btn-outline-secondary btn-sm',type:'button',text:'Reset filters'}),
      $pages=$('<div>',{'class':'bm-account-pages'});
- $.each([10,25,50,100],function(_,v){$size.append($('<option>',{value:v,text:v,selected:v===25}));});
+ $.each([10,25,50,100],function(_,v){$size.append($('<option>',{value:v,text:v,selected:v===pageSize}));});
  $footer.append($('<div>',{'class':'bm-account-footer-left'}).append($summary,$size,$reset),$pages);
  $card.find('.bm-account-footer-placeholder').remove();
  $card.append($footer);
@@ -108,15 +110,16 @@ $(function(){
        .attr('aria-sort',sortColumn===n?(sortDescending?'descending':'ascending'):'none');
    });
  }
- function render(){
-   var matches=visibleRows(),total=matches.length;
+ function render(ready){
+   if(serverLead&&ready!==true)return loadLeadPage();
+   var matches=serverLead?rows:visibleRows(),total=serverLead?leadTotal:matches.length;
    if(kind==='cheque-report'){
      var cents=matches.reduce(function(sum,row){return sum+Math.round(Number(cellValue(row,8).replace(/,/g,''))*100);},0);
      $('#cheque-filter-total').text('Rs.'+(cents/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}));
    }
    pageSize=Math.max(1,Number($size.val())||25);
    currentPage=Math.max(1,Math.min(currentPage,Math.max(1,Math.ceil(total/pageSize))));
-   var start=(currentPage-1)*pageSize,shown=matches.slice(start,start+pageSize);
+   var start=(currentPage-1)*pageSize,shown=serverLead?matches:matches.slice(start,start+pageSize);
    if($.blueActionMenu)$.blueActionMenu.close();
    $body.empty();
    if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':['dealer','dealer-report'].includes(kind)?'No matching dealers found':kind==='payment-outstanding-report'?'No matching dealers found':kind==='commission-voucher-report'?'No matching vouchers found':kind==='revision-amendment-report'?'No matching revisions found':kind==='plot-sale-report'?'No matching plots found':kind==='cheque-report'?'No matching payments found':kind==='cheque-history'?'No matching cheque history found':kind==='customer-report'?'No matching customers found':kind==='booking-draft'?'No matching drafts found':kind==='booking-proposal'?'No matching proposals found':kind==='dealer-eligibility'?'No matching commission agreements found':kind==='dealer-revision'?'No matching dealer agreements found':kind==='dealer-policy'?'No matching policy revisions found':'No matching accounts found'})));
@@ -152,7 +155,7 @@ $(function(){
    widget.setTitle(label);
    var filterKind=$.financeVoucherComponents.filterKind(label,$btn.closest('th').attr('data-filter'));
    if(filterKind==='choices'){
-     var values=$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
+     var values=serverLead&&col===3?['Invalide Number','Interested','Schedule Later','Not Interested','Sale Done','New Lead','Town Visit','Outside Metting','Unknown']:$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
      // Keep previously selected values across AJAX refreshes even if temporarily absent.
      var selected=Array.isArray(filters[col])?filters[col]:values;
      var options=$.financeVoucherComponents.choiceValues(values.concat(selected),function(value){return value;});
@@ -225,7 +228,43 @@ $(function(){
  function notify(message,isError){
    $.blueUiFeedback.notify(isError?'error':'success',message);
  }
+ function leadParams(page,length,exporting){
+   return {filter:$('#filter').val()||'all',lead_rows:1,lead_export:exporting?1:0,
+     lead_page:page,lead_length:length,lead_sort:sortColumn,lead_dir:sortDescending?'desc':'asc',
+     lead_filters:JSON.stringify(filters),lead_dates:JSON.stringify(dateRanges)};
+ }
+ function parseLeadRows(html){
+   return $('<table>').append($('<tbody>').append($.parseHTML(html,document,false))).find('tbody > tr').toArray();
+ }
+ function loadLeadPage(){
+   var seq=++leadSequence;
+   if(leadRequest)leadRequest.abort();
+   var stop=$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
+   var params=leadParams(currentPage,Number($size.val())||25,false);
+   var xhr=$.ajax({url:window.location.pathname,data:params,dataType:'json',
+     headers:{Accept:'application/json'}});
+   leadRequest=xhr;
+   return xhr.then(function(result){
+     if(seq!==leadSequence)return;
+     if(typeof result.html!=='string'||!Number.isSafeInteger(result.total)||result.total<0||
+        !Number.isSafeInteger(result.page)||result.page<1)
+       throw new Error('Invalid lead directory response.');
+     rows=parseLeadRows(result.html);leadTotal=result.total;currentPage=result.page;
+     stop();render(true);
+   }).catch(function(error){
+     if(seq!==leadSequence||xhr.statusText==='abort')return;
+     notify('Unable to refresh leads. Please try again.',true);
+     throw error;
+   }).always(function(){
+     stop();
+     if(seq===leadSequence)leadRequest=null;
+   });
+ }
  function reloadRows(preservePage,url){
+   if(serverLead){
+     if(preservePage!==true)currentPage=1;
+     return loadLeadPage();
+   }
    var stopSkeleton=$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
    return $.ajax({url:url||window.location.pathname+window.location.search,type:'GET',dataType:'html',
      headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}}).done(function(html){
@@ -334,8 +373,25 @@ $(function(){
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
-   card:$card,table:$table,strictReport:isReport,title:kind==='crm-leads-report'?'CRM Leads Report':kind==='project-recovery-report'?'Project Recovery':kind==='cheque-report'?'Bankers Check Report':kind==='cheque-history'?'Cheque History Report':kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead'?'Lead Setup':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='payment-outstanding-report'?'Payment & Outstanding Report':kind==='commission-voucher-report'?'Commission Voucher Report':kind==='revision-amendment-report'?'Revision & Amendment Report':kind==='plot-sale-report'?'Plot & Sale Report':kind==='customer-report'?'Customer-wise Report':kind==='dealer-report'?'Dealer-wise Report':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
-   getRows:function(){
+   card:$card,table:$table,strictReport:isReport||serverLead,title:kind==='crm-leads-report'?'CRM Leads Report':kind==='project-recovery-report'?'Project Recovery':kind==='cheque-report'?'Bankers Check Report':kind==='cheque-history'?'Cheque History Report':kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead'?'Lead Setup':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='payment-outstanding-report'?'Payment & Outstanding Report':kind==='commission-voucher-report'?'Commission Voucher Report':kind==='revision-amendment-report'?'Revision & Amendment Report':kind==='plot-sale-report'?'Plot & Sale Report':kind==='customer-report'?'Customer-wise Report':kind==='dealer-report'?'Dealer-wise Report':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
+   getRows:async function(){
+     if(serverLead){
+       var params=leadParams(1,500,true),out=[],total=null,page=1;
+       do{
+         var response=await $.ajax({url:window.location.pathname,data:$.extend({},params,{lead_page:page}),
+           dataType:'json',headers:{Accept:'application/json'}});
+         if(typeof response.html!=='string'||!Number.isSafeInteger(response.total)||response.total<0)
+           throw new Error('Invalid export response.');
+         if(total===null)total=response.total;
+         var batch=parseLeadRows(response.html);
+         if(response.total!==total||response.page!==page||(!batch.length&&out.length<total))
+           throw new Error('Lead records changed during export. Please try again.');
+         batch.forEach(function(row){out.push(Array.from(row.cells).map(function(cell){return cell.textContent.trim().replace(/\s+/g,' ');}));});
+         page++;
+       }while(out.length<total);
+       if(out.length!==total)throw new Error('Lead export count mismatch.');
+       return out;
+     }
      return visibleRows().map(function(row){
        return $(row).children('td').map(function(){return $.trim($(this).text()).replace(/\s+/g,' ');}).get();
      });
@@ -364,6 +420,6 @@ $(function(){
  $body.children('.bm-cell-skeleton-row').remove();
  $root.find('.bm-account-loading').remove();
  $table.removeClass('bm-pending-directory').css('visibility','visible');
- render();
+ render(true);
 });
 })(jQuery);

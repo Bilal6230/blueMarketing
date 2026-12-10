@@ -22,77 +22,16 @@
 </div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
-<div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory"><thead><tr>@foreach(['#','Name','1st Mobile Number','Status','Project','Assign To','Business','Schedule Date'] as $label)<th>{{ $label }}</th>@endforeach @canany(['update lead','delete lead'])<th>Action</th>@endcanany</tr></thead>
+<div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-lead-total="{{ $total }}" data-lead-page="{{ $page }}" data-lead-length="{{ $length }}" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory"><thead><tr>@foreach(['#','Name','1st Mobile Number','Status','Project','Assign To','Business','Schedule Date'] as $label)<th @if(in_array($label,['Name','Project','Assign To'],true)) data-filter="text" @endif>{{ $label }}</th>@endforeach @canany(['update lead','delete lead'])<th>Action</th>@endcanany</tr></thead>
 <tbody>
-                                        @foreach ($data as $i)
-                                            <tr>
-                                                <td>{{ $loop->iteration }}</td>
-                                                <td>
-                                                    <a href="{{ route('lead.work', ['id' => $i->id, 'status' => true]) }}">
-                                                        {{ $i->first_name }} {{ $i->last_name }}
-                                                    </a>
-                                                </td>
-                                                <td><i class="fa fa-phone"></i><a href="tel:{{ $i->phone_number }}">
-                                                        {{ $i->phone_number }}</a> </td>
-                                                <td><span
-                                                        class="badge {{ Setting::getColorClass($i->follow_status) }}">{{ Setting::getCallStatus($i->follow_status) }}</span>
-                                                </td>
-                                                <td>
-                                                    @php
-                                                        $projectId = is_array($i->project_id) ? null : $i->project_id;
-
-                                                        $projectClass = Setting::getProjectColorClass($projectId);
-                                                        $projectClass = is_array($projectClass)
-                                                            ? implode(' ', array_filter($projectClass))
-                                                            : (string) ($projectClass ?? '');
-
-                                                        $projectName = $i->project_name ?? optional($i->project)->project ?? 'No Project';
-                                                        $projectName = is_array($projectName)
-                                                            ? implode(', ', array_filter($projectName))
-                                                            : (string) ($projectName ?? 'No Project');
-
-                                                        if (trim($projectName) === '') {
-                                                            $projectName = 'No Project';
-                                                        }
-                                                    @endphp
-                                                    <span class="btn btn-sm {{ $projectClass }}">
-                                                        {{ $projectName }}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    @foreach ($i->users as $u)
-                                                        <button
-                                                            class="btn btn-sm btn-primary ">{{ $u->name }}</button>
-                                                    @endforeach
-                                                </td>
-                                                <td>{{ $i->business }}</td>
-                                                <td>{{ Setting::getformatedDate($i->follow_up) }}</td>
-                                                @canany(['update lead', 'delete lead'])
-                                                    <td class="blue-actions-cell">
-                                                        <div class="btn-group">
-                                                            @can('update lead')
-                                                                <button class="btn btn-sm btn-primary btn-edit"
-                                                                    data-id="{{ $i->id }}"><i
-                                                                        class="fas fa-pencil-alt"></i></button>
-                                                            @endcan
-                                                            @can('delete lead')
-                                                                <button class="btn btn-sm btn-danger btn-delete"
-                                                                    data-id="{{ $i->id }}"
-                                                                    data-name="{{ $i->first_name }} {{ $i->last_name }}"><i
-                                                                        class="fas fa-trash"></i></button>
-                                                            @endcan
-                                                        </div>
-                                                    </td>
-                                                @endcanany
-                                            </tr>
-                                        @endforeach
+                                        @include('admin.crm.lead_rows')
                                     </tbody>
 </table></div><div class="bm-account-footer bm-account-footer-placeholder"><div class="bm-account-footer-left"><small>Loading records...</small></div></div>
 </div></div></div></div></section></div>
 @endsection
 
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=lead1"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=lead2"></script>
     <script>
         $(document).ready(function() {
             const createForm = $('#lead-create-form');

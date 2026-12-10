@@ -27,17 +27,129 @@ class LeadController extends Controller
      */
     public function index(Request $request)
     {
+        $actor = $request->user();
+        $projectId = (int) getSelectedTown();
+        abort_unless($actor && $projectId > 0 && $actor->can('read lead'), 403);
+        abort_unless($actor->hasRole('superadmin') || (int) $actor->project_id === $projectId, 403);
+        abort_unless(\App\Models\Project::query()->whereKey($projectId)->where('is_active', 1)->exists(), 403);
 
-        $power = Auth::user()->roles[0]->name;
+        $input = $request->validate([
+            'filter' => 'nullable|in:all,schedule,today',
+            'lead_rows' => 'nullable|boolean',
+            'lead_export' => 'nullable|boolean',
+            'lead_page' => 'nullable|integer|min:1|max:2147483647',
+            'lead_length' => 'nullable|integer|in:10,25,50,100,500',
+            'lead_sort' => 'nullable|integer|min:0|max:7',
+            'lead_dir' => 'nullable|in:asc,desc',
+            'lead_filters' => 'nullable|json|max:4000',
+            'lead_dates' => 'nullable|json|max:500',
+        ]);
+        $scope = $input['filter'] ?? 'all';
+        $filters = json_decode($input['lead_filters'] ?? '{}', true);
+        $dates = json_decode($input['lead_dates'] ?? '{}', true);
+        $validated = Validator::make(['filters' => $filters, 'dates' => $dates], [
+            'filters' => 'array',
+            'filters.0' => 'nullable|string|max:120',
+            'filters.1' => 'nullable|string|max:120',
+            'filters.2' => 'nullable|string|max:120',
+            'filters.3' => 'array|max:9',
+            'filters.3.*' => 'string|in:Invalide Number,Interested,Schedule Later,Not Interested,Sale Done,New Lead,Town Visit,Outside Metting,Unknown',
+            'filters.4' => 'nullable|string|max:120',
+            'filters.5' => 'nullable|string|max:120',
+            'filters.6' => 'nullable|string|max:120',
+            'dates' => 'array',
+            'dates.7' => 'array',
+            'dates.7.from' => 'nullable|date_format:Y-m-d',
+            'dates.7.to' => 'nullable|date_format:Y-m-d',
+        ])->validate();
+        $filters = $validated['filters'] ?? [];
+        $dates = $validated['dates'][7] ?? [];
 
-        $x['title'] = 'Lead SetUp';
-        $x['data'] = lead_repo::getLeadsList(Auth::user()->id, $request->filter)->where('project_id',(int)getSelectedTown())->values();
-        $x['data']->load('users');
-        $x['role'] = Role::get();
-        $x['users'] = User::get();
-        $x['power'] = $power;
-        return view('admin.crm.lead', $x);
+        $query = lead_repo::getLeadsListQuery($actor->id, $scope)
+            ->where('leads.project_id', $projectId);
+        $statuses = [1 => 'Invalide Number', 2 => 'Interested', 3 => 'Schedule Later',
+            4 => 'Not Interested', 5 => 'Sale Done', 6 => 'New Lead',
+            7 => 'Town Visit', 8 => 'Outside Metting'];
+        $nameExpression = DB::connection()->getDriverName() === 'sqlite'
+            ? "TRIM(COALESCE(leads.first_name, '') || ' ' || COALESCE(leads.last_name, ''))"
+            : "TRIM(CONCAT(COALESCE(leads.first_name, ''), ' ', COALESCE(leads.last_name, '')))";
+        $statusExpression = "CASE leads.follow_status WHEN 1 THEN 'Invalide Number' WHEN 2 THEN 'Interested' WHEN 3 THEN 'Schedule Later' WHEN 4 THEN 'Not Interested' WHEN 5 THEN 'Sale Done' WHEN 6 THEN 'New Lead' WHEN 7 THEN 'Town Visit' WHEN 8 THEN 'Outside Metting' ELSE 'Unknown' END";
+        $pattern = static fn ($value) => '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($value)) . '%';
+
+        foreach ([0 => 'CAST(leads.id AS CHAR)', 1 => $nameExpression,
+            2 => 'leads.phone_number', 6 => 'leads.business'] as $column => $expression) {
+            if (isset($filters[$column]) && trim($filters[$column]) !== '') {
+                $query->whereRaw($expression . " LIKE ? ESCAPE '!'", [$pattern($filters[$column])]);
+            }
+        }
+        if (array_key_exists(3, $filters)) {
+            $selected = $filters[3];
+            $ids = array_keys(array_intersect($statuses, $selected));
+            $query->where(function ($q) use ($ids, $selected, $statuses) {
+                $q->whereIn('leads.follow_status', $ids);
+                if (in_array('Unknown', $selected, true)) {
+                    $q->orWhereNull('leads.follow_status')
+                        ->orWhereNotIn('leads.follow_status', array_keys($statuses));
+                }
+            });
+        }
+        if (isset($filters[4]) && trim($filters[4]) !== '') {
+            $query->whereHas('project', fn ($q) => $q->whereRaw("projects.project LIKE ? ESCAPE '!'", [$pattern($filters[4])]));
+        }
+        if (isset($filters[5]) && trim($filters[5]) !== '') {
+            $search = trim($filters[5]);
+            $query->where(function ($q) use ($search, $pattern) {
+                $q->whereHas('users', fn ($u) => $u->whereRaw("users.name LIKE ? ESCAPE '!'", [$pattern($search)]));
+                if (stripos('Unassigned', $search) !== false) {
+                    $q->orWhereDoesntHave('users');
+                }
+            });
+        }
+        if (!empty($dates['from'])) {
+            $query->where('leads.follow_up', '>=', $dates['from'] . ' 00:00:00');
+        }
+        if (!empty($dates['to'])) {
+            $query->where('leads.follow_up', '<=', $dates['to'] . ' 23:59:59');
+        }
+
+        $total = (clone $query)->count();
+        $export = $request->boolean('lead_export') && $request->boolean('lead_rows');
+        $length = (int) ($input['lead_length'] ?? 25);
+        if (!$export && $length > 100) {
+            $length = 100;
+        }
+        $page = max(1, min((int) ($input['lead_page'] ?? 1), (int) max(1, ceil($total / $length))));
+        $direction = $input['lead_dir'] ?? 'asc';
+        $sort = (int) ($input['lead_sort'] ?? 0);
+        if ($sort === 1) {
+            $query->orderByRaw($nameExpression . ' ' . $direction);
+        } elseif ($sort === 3) {
+            $query->orderByRaw($statusExpression . ' ' . $direction);
+        } elseif ($sort === 5) {
+            $query->withMin('users', 'name')->orderBy('users_min_name', $direction);
+        } elseif (in_array($sort, [2, 6, 7], true)) {
+            $query->orderBy([2 => 'leads.phone_number', 6 => 'leads.business', 7 => 'leads.follow_up'][$sort], $direction);
+        }
+        // The selected project is constant; ID is also the deterministic tie breaker.
+        $data = $query->orderBy('leads.id', $direction)
+            ->with(['project:id,project', 'users:id,name'])
+            ->forPage($page, $length)->get();
+
+        if ($request->boolean('lead_rows')) {
+            return response()->json([
+                'html' => view('admin.crm.lead_rows', compact('data'))->render(),
+                'total' => $total, 'page' => $page, 'length' => $length,
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
+        return view('admin.crm.lead', [
+            'title' => 'Lead SetUp', 'data' => $data, 'total' => $total,
+            'page' => $page, 'length' => $length,
+            'role' => Role::get(), 'users' => User::get(),
+            'power' => $actor->roles[0]->name,
+        ]);
     }
+
     public function requestEditBtn(Request $request)
     {
         $request->validate([

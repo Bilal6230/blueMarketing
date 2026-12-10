@@ -15,7 +15,8 @@ use Carbon\Carbon;
 
 class LeadRepository {
 
-    public static function getLeadsList($user_id = null, $filter = null, $status = null){
+    public static function getLeadsListQuery($user_id = null, $filter = null)
+    {
 
         //Lead::where('user_id', $user_id);
          $leads =  Lead::where('is_active', 1);
@@ -44,8 +45,12 @@ class LeadRepository {
             }
         }
 
-        // Eager load the project relationship to get the project name
-        $leads = $leads->with('project:id,project') // Eager load only the 'id' and 'project' columns from the Project model
+        return $leads;
+    }
+
+    public static function getLeadsList($user_id = null, $filter = null, $status = null){
+        // Keep existing collection callers compatible.
+        $leads = self::getLeadsListQuery($user_id, $filter)->with('project:id,project') // Eager load only the 'id' and 'project' columns from the Project model
             ->get();
 
         // Modify the collection to include project name
