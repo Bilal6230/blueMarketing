@@ -561,6 +561,10 @@ class BookingController extends Controller
             $metadata['sale_rate_source']=$inventory['rate_source'];
             $metadata['facing_charge_name']=$inventory['facing_name'];
             $metadata['sale_rate_unit']=(string)$plot->unit;
+            $metadata['print_plot_location']=[
+                'block'=>$plot->block_id && Schema::hasTable('blocks')?DB::table('blocks')->where('project_id',$projectId)->where('id',$plot->block_id)->value('name'):null,
+                'sector'=>$plot->sector_id && Schema::hasTable('zones')?DB::table('zones')->where('id',$plot->sector_id)->value('zone_name'):null,
+            ];
             $metadata['pricing_discount']['gross']=bcadd((string)$booking->total_price,(string)$booking->dicount_value,2);
             $metadata['pricing_discount']['effective_rate']=bcdiv(bcadd(bcdiv((string)$booking->total_price,(string)$plot->size,4),'0.005',4),'1',2);
             $booking->agreement_details=$metadata;

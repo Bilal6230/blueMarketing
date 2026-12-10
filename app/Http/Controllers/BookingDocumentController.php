@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Services\Booking\ProposalLifecycle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class BookingDocumentController extends Controller
 {
@@ -52,6 +53,14 @@ final class BookingDocumentController extends Controller
         return response()->json(['message'=>'Print settings saved.']);
     }
 
+    private function plotLocation($plot,int $project):array
+    {
+        if(!$plot)return [];
+        $block=$plot->block_id && Schema::hasTable('blocks')?DB::table('blocks')->where('project_id',$project)->where('id',$plot->block_id)->value('name'):null;
+        $sector=$plot->sector_id && Schema::hasTable('zones')?DB::table('zones')->where('id',$plot->sector_id)->value('zone_name'):null;
+        return ['block'=>$block,'sector'=>$sector];
+    }
+
     private function source(int $project,string $kind,int $id):array
     {
         if($kind==='proposal'){
@@ -61,9 +70,10 @@ final class BookingDocumentController extends Controller
             foreach($plan['regular']??[] as $i=>$r)$rows[]=['name'=>'Installment '.($i+1),'date'=>$r['date'],'amount'=>$r['amount']];
             foreach($plan['additional']??[] as $r)$rows[]=['name'=>$r['name'],'date'=>$r['date'],'amount'=>$r['amount'],'details'=>$r['details']??null];
             return ['number'=>$p->number(),'status'=>ProposalLifecycle::status($p),'date'=>$p->created_at?->toDateString(),
-                'valid_until'=>$p->valid_until?->toDateString(),'buyer'=>$s['buyer']??[],'plot'=>$s['plot']??[],
+                'valid_until'=>$p->valid_until?->toDateString(),'buyer'=>$s['buyer']??[],'plot'=>($s['plot']??[])+$this->plotLocation(\App\Models\Plot::where('project_id',$project)->find($p->plot_id),$project),
                 'pricing'=>array_intersect_key($s['pricing']??[],array_flip(['plot_rate','base_amount','park_charge','corner_charge','discount','total_price'])),
-                'other_charges'=>$s['other_charges']??0,'total'=>$p->total_price,'rows'=>$rows,'agreement'=>[]];
+                'other_charges'=>$s['other_charges']??0,'total'=>$p->total_price,'rows'=>$rows,'agreement'=>[],
+                'plan'=>$plan,'facing_charge_name'=>$s['facing_charge_name']??null];
         }
         $b=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($id);
         $draft=!in_array($b->lifecycle_status,[null,'approved'],true);
@@ -76,10 +86,13 @@ final class BookingDocumentController extends Controller
         return ['number'=>$draft?$b->draft_number:($b->final_booking_number??('Legacy #'.$b->id)),
             'status'=>(string)$b->cancel_status==='1'?'cancelled':($b->status==='inactive'?'inactive':($b->lifecycle_status??$b->status)),
             'date'=>substr((string)$b->booking_date,0,10),'buyer'=>$buyer,
-            'plot'=>['name'=>$plot?->name,'size'=>$b->plot_size,'type'=>$b->plot_type,'unit'=>$plot?->unit],
+            'plot'=>['name'=>$plot?->name,'size'=>$b->plot_size,'type'=>$b->plot_type,'unit'=>$details['sale_rate_unit']??$plot?->unit]+($details['print_plot_location']??$this->plotLocation($plot,$project)),
             'pricing'=>['plot_rate'=>$b->plot_rate,'park_charge'=>$b->park_facing,'corner_charge'=>$b->carner_price,'discount'=>$b->dicount_value],
             'other_charges'=>$details['other_charges']['amount']??0,'total'=>$b->total_price,'rows'=>$rows,
             'agreement'=>array_intersect_key($details,array_flip(['reference','token_date','remarks','declaration','representative_name','representative_father','representative_cnic','representative_mobile','representative_address','witness1_name','witness1_cnic','witness2_name','witness2_cnic'])),
+            'plan'=>$details['payment_plan']??null,'facing_charge_name'=>$details['facing_charge_name']??null,
+            'received_by'=>!empty($details['received_by'])?DB::table('users')->where('project_id',$project)->where('id',$details['received_by'])->value('name'):null,
+            'dealer_names'=>Schema::hasTable('booking_dealer_agreements')?DB::table('booking_dealer_agreements')->where('booking_id',$b->id)->pluck('dealer_name')->all():[],
             'legacy_buyer_missing'=>!$buyer];
     }
 
@@ -122,7 +135,7 @@ final class BookingDocumentController extends Controller
             abort_unless(hash_equals(self::version($source),$data['expected_version']),409,'Document changed. Reopen the preview.');
             $settings=$this->settings($project->id);
             $mode=$kind==='final' && !in_array($source['status'],['cancelled','inactive'],true)?$data['mode']:'full';
-            $payload=['template'=>1,'kind'=>$kind,'project'=>$project->project,'mode'=>$mode,'copy'=>$data['copy'],
+            $payload=['template'=>$mode==='full'?2:1,'project_address'=>$project->address,'kind'=>$kind,'project'=>$project->project,'mode'=>$mode,'copy'=>$data['copy'],
                 'offset_x'=>$mode==='data'?$settings['offset_x']:0,'offset_y'=>$mode==='data'?$settings['offset_y']:0,'data'=>$source];
             $fingerprint=self::version($payload);
             $revision=0;
@@ -163,7 +176,7 @@ final class BookingDocumentController extends Controller
         abort_unless($row,404);
         $record=$this->recordPayload($row,$kind);$payload=$record['payload'];
         abort_unless($payload['kind']===$kind && hash_equals($record['fingerprint'],self::version($payload)),409,'Document integrity check failed.');
-        return response()->view('admin.booking.documents.print',['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at,'previewUrl'=>route('booking.documents.preview',[$kind,$kind==='proposal'?$row->proposal_id:$row->booking_id])])
+        return response()->view(($payload['template']??1)===2?'admin.booking.documents.print-v2':'admin.booking.documents.print',['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at,'previewUrl'=>route('booking.documents.preview',[$kind,$kind==='proposal'?$row->proposal_id:$row->booking_id])])
             ->header('Cache-Control','private, no-store');
     }
 }

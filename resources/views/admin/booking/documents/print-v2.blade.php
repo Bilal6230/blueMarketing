@@ -1,0 +1,98 @@
+@php
+$d=$payload['data'];
+$proposal=$payload['kind']==='proposal';
+$draft=$payload['kind']==='draft';
+$buyer=$d['buyer']??[];
+$plot=$d['plot']??[];
+$p=$d['pricing']??[];
+$a=$d['agreement']??[];
+$plan=$d['plan']??null;
+$regular=$plan['regular']??[];
+$additional=$plan['additional']??[];
+$non=static fn($v)=>$v===null||trim((string)$v)===''?'NON':$v;
+$money=static fn($v)=>$v===null||$v===''?'NON':number_format((float)$v,2);
+$unit=match((string)($plot['unit']??'')){'1'=>'Square Feet','2'=>'Marla','3'=>'Kanal',default=>$non($plot['unit']??null)};
+$size=$plot['size']??null;
+$sizeText=$size===null?'NON':rtrim(rtrim(number_format((float)$size,4,'.',''),'0'),'.');
+$discount=(string)($p['discount']??0);
+$gross=bcadd((string)$d['total'],$discount,2);
+$perUnit=static fn($v)=>$size!==null && (float)$size>0?bcdiv(bcadd(bcdiv((string)$v,(string)$size,5),'0.005',5),'1',2):null;
+$percent=bccomp($gross,'0',2)>0?bcdiv(bcmul($discount,'100',6),$gross,4):'0';
+$extra=[];
+foreach(['corner_charge'=>'Corner Charges','park_charge'=>($d['facing_charge_name']??'Park Facing').' Charges'] as $key=>$label)if(bccomp((string)($p[$key]??0),'0',2)>0)$extra[]=$label.': '.$money($p[$key]);
+if(bccomp((string)($d['other_charges']??0),'0',2)>0)$extra[]='Other Charges: '.$money($d['other_charges']);
+$frequency=[1=>'Monthly',3=>'Three-Monthly',6=>'Six-Monthly',12=>'Annual'][(int)($plan['frequency']??0)]??'NON';
+$regularAmounts=array_values(array_unique(array_map(fn($r)=>$money($r['amount']),$regular)));
+$regularText=$regularAmounts?implode(' / ',$regularAmounts):'NON';
+$additionalText=implode(', ',array_map(fn($r)=>$r['name'].' '.$r['date'].' ('.$money($r['amount']).')',$additional));
+$location=implode(', ',array_filter([$plot['sector']??null,$plot['block']??null]));
+$notice=$proposal?'NONBINDING PROPOSAL — NOT A BOOKING OR RECEIPT':($draft?'DRAFT — NOT AN APPROVED BOOKING OR RECEIPT':(in_array($d['status'],['cancelled','inactive'],true)?strtoupper($d['status']).' BOOKING — HISTORICAL RECORD':'BOOKING — NOT A PAYMENT RECEIPT'));
+$remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
+@endphp
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{{ $d['number'] }}</title>
+<style>
+@@page{size:legal;margin:0}*{box-sizing:border-box}body{margin:0;background:#e6edf5;color:#111;font:10pt Arial,sans-serif}.toolbar{position:sticky;top:0;background:white;padding:12px;text-align:center;z-index:4}.toolbar button{padding:9px 18px;background:#0669aa;color:white;border:0;border-radius:4px;cursor:pointer}.toolbar a{margin:0 15px}.sheet{width:8.5in;min-height:14in;margin:16px auto;background:white;padding:12mm 12mm 10mm;position:relative;overflow-wrap:anywhere}.agreement h1{text-align:center;color:#006bad;font-size:18pt;margin:0;font-weight:900}.address{text-align:center;color:#854300;font-size:9pt;font-weight:bold}.agreement h2{text-align:center;color:#c00000;font-size:12pt;margin:2mm 0 6mm}.bar{background:#416db6;color:white;font:11pt Georgia,serif;padding:2mm 3mm;margin:3mm 0}.bar.first{background:#0071b9}.line{display:table;width:100%;table-layout:fixed}.line>div{display:table-cell;padding:2mm 2mm;vertical-align:top}.rule{border-bottom:1px solid #333}.field{font-weight:normal}.value{font-weight:600}.note{font-size:8pt;background:#e1edf7;padding:1mm}.notice-title{border-top:2px solid #b00000;color:#b00000;font-weight:bold;font-size:8pt;padding:1mm}.declaration{font-weight:bold;line-height:1.3}.sign{padding-top:5mm}.meta{font-size:8pt;color:#555;text-align:center;margin-top:3mm}.proposal{padding:38mm 27mm 24mm;font-size:15pt;line-height:1.35}.brand-head{position:absolute;top:0;left:0;width:100%;height:36mm;overflow:hidden;background:#fff}.wave{position:absolute;width:115%;height:23mm;left:-5%;top:-8mm;background:#00356b;border-radius:0 0 55% 38%;transform:rotate(-4deg)}.wave.light{background:#0099d5;top:-12mm;transform:rotate(5deg)}.brand-logo{position:absolute;top:7mm;left:12mm;width:40mm;height:22mm;object-fit:contain}.brand-name{position:absolute;right:10mm;top:18mm;color:#173b64;font-size:21pt;letter-spacing:1px;text-align:right}.brand-name small{display:block;font-size:8pt;letter-spacing:0}.proposal .watermark{position:absolute;left:27%;top:43%;width:46%;opacity:.075;pointer-events:none}.proposal .content{position:relative}.proposal p{margin:0 0 4mm}.proposal .validity{margin-top:9mm;font-size:12pt}.proposal-footer{margin-top:12mm;border-bottom:8mm solid #006bad;color:#173b64;font-size:9pt;padding-bottom:3mm}.schedule-table{width:100%;border-collapse:collapse}.schedule-table th,.schedule-table td{border:1px solid #999;padding:2mm;text-align:left}.schedule-table th{background:#e1edf7}.money{text-align:right!important}tr,.line,.bar,.sign{break-inside:avoid}.continuation{break-before:page}.sheet{break-after:auto}@@media print{body{background:white}.toolbar{display:none}.sheet{margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style></head><body>
+<div class="toolbar"><button id="print-document" type="button">Print / Save as PDF</button><a href="{{ $previewUrl }}">Back to print configuration</a>Legal · 100% scale · Headers/footers off</div>
+@if($proposal)
+<section class="sheet proposal"><div class="brand-head"><div class="wave"></div><div class="wave light"></div><img class="brand-logo" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="Blue Marketing"><div class="brand-name">BLUE MARKETING<small>Business Development &amp; Real Estate Marketing Company</small></div></div>
+<img class="watermark" src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="">
+<div class="content">
+<p>Proposal: {{ $non($d['number']) }}</p>
+<p>Proposal For: {{ $non($buyer['buyer_name']??$buyer['name']??null) }}</p>
+<p>PLOT: NO {{ $non($plot['name']??null) }}@if(!empty($plot['block'])), {{ $plot['block'] }}@endif, {{ $sizeText }} {{ $unit }}</p>
+<p>Price Per {{ $unit }}: {{ $money($p['plot_rate']??null) }}</p>
+<p>Extra Charges: {{ $extra?implode(', ',$extra):'NON' }}</p>
+<p>Total Amount: {{ $money($gross) }}</p>
+<p>Discount/{{ $unit }}: {{ $money($perUnit($discount)) }} ({{ $percent }}%)</p>
+<p>Total Discount: {{ $money($discount) }}</p>
+<p>Final Price/{{ $unit }}: {{ $money($perUnit($d['total'])) }}</p>
+<p>Final Total Value: {{ $money($d['total']) }}</p>
+<p>Initial Advance: {{ $money($plan['advance']??null) }}</p>
+<p>{{ $plan===null?'NON':count($regular) }} Installments {{ $frequency }}: {{ $regularText }}</p>
+<p>Additional Payments: {{ $non($additionalText) }}</p>
+<p class="validity">Note: This Proposal is valid until {{ $non($d['valid_until']??null) }} if plot available.</p>
+<div class="meta">{{ $notice }} · {{ strtoupper($payload['copy']) }} COPY · Version {{ $revision }}</div>
+</div><div class="proposal-footer">Blue Marketing · {{ $non($payload['project_address']??null) }}</div></section>
+@else
+<section class="sheet agreement">
+<h1>{{ strtoupper($payload['project']) }}</h1><div class="address">{{ strtoupper($non($payload['project_address']??null)) }}</div><h2>PLOT BOOKING &amp; SALE AGREEMENT</h2>
+<div class="meta">{{ $notice }} · {{ strtoupper($payload['copy']) }} COPY · Version {{ $revision }}</div>
+<div class="line"><div>Agreement/File no. <b>{{ $non($d['number']) }}</b></div><div style="text-align:right">Date: <b>{{ $non($d['date']??null) }}</b></div></div>
+<div class="bar first">1.BUYER/ APPLICANT INFORMATION</div>
+<div class="line"><div>Buyer / Applicant Name: <b>{{ $non($buyer['buyer_name']??$buyer['name']??null) }}</b></div><div>Father/ Husband Name: <b>{{ $non($buyer['father_name']??null) }}</b></div></div>
+<div class="line"><div>CNIC NO: <b>{{ $non($buyer['cnic']??null) }}</b></div><div>Mobile / Telephone No: <b>{{ $non($buyer['mobile']??$buyer['phone']??null) }}</b></div></div>
+<div class="line"><div>Residential / Office Address: <b>{{ $non($buyer['address']??null) }}</b></div></div>
+<div class="bar">2.PLOT/PROPERTY DETAILS</div>
+<div class="line"><div>Plot No: <b>{{ $non($plot['name']??null) }}</b></div><div>Plot Type: <b>{{ match((string)($plot['type']??'')){'1'=>'Residential','2'=>'Commercial',default=>'NON'} }}</b></div><div>Plot size &amp; Unit: <b>{{ $sizeText }} {{ $unit }}</b></div><div>Plot Location &amp; Block: <b>{{ $non($location) }}</b></div></div>
+<div class="bar">3.PRICE &amp; PAYMENT PLAN</div>
+<div class="line rule"><div>Price Per Unit: <b>{{ $money($p['plot_rate']??null) }}</b></div><div>Corner &amp; Front-Facing Charges: <b>{{ $extra?implode(', ',$extra):'NON' }}</b></div><div>Total Value: <b>{{ $money($gross) }}</b></div></div>
+<div class="line rule"><div>Discount: <b>{{ $money($discount) }} ({{ $percent }}%)</b></div><div>Price Per {{ $unit }} After Discount: <b>{{ $money($perUnit($d['total'])) }}</b></div><div>Total Price After Discount: <b>{{ $money($d['total']) }}</b></div></div>
+<div class="line rule"><div>Advance: <b>{{ $money($plan['advance']??null) }}</b></div><div>Payment Frequency: <b>{{ $frequency }}</b></div><div>Installment Period: <b>{{ $regular&&isset($plan['frequency'])?count($regular)*(int)$plan['frequency'].' months':'NON' }}</b></div></div>
+<div class="line rule"><div>No. of Installment: <b>{{ $plan===null?'NON':count($regular) }}</b></div><div>Installment Amount: <b>{{ $regularText }}</b></div><div>First Installment Due Date: <b>{{ $non($regular[0]['date']??null) }}</b></div></div>
+<div class="line"><div>Booking/Token Date: <b>{{ $non($a['token_date']??$d['date']??null) }}</b></div><div>Dealer / Reference: <b>{{ $non(implode(', ',array_filter(array_merge($d['dealer_names']??[],[$a['reference']??null])))) }}</b></div><div>Received By: <b>{{ $non($d['received_by']??null) }}</b></div></div>
+<p style="color:#006bad">Other Schedule/Remarks: <b>{{ $non($remarks) }}</b></p>
+<div class="notice-title">IMPORTANT PAYMENT EVIDENCE NOTICE:</div><div class="note">All booking advances, token money and subsequent official Payment Slip issued by {{ $payload['project'] }}. A separate official Payment Slip must be issued for every payment. The buyer must retain each slip as proof of payment. No payment shall be treated as acknowledged by the Center without an official Payment Slip.</div>
+<div class="bar">4.BUYER DECLARATION &amp; AUTHORIZATION ( MUKHTARNAMA)</div>
+<p class="declaration">I confirm that I have read and understood the details stated above and that they are correct. The attached payment schedule, if any, shall form part of this agreement.</p>
+<div class="rule" style="height:4mm"></div>
+<div class="line"><div>Authorized Representative Name (if any): <b>{{ $non($a['representative_name']??null) }}</b></div><div>Father / Husband Name: <b>{{ $non($a['representative_father']??null) }}</b></div></div>
+<div class="line"><div>Representative CNIC No.: <b>{{ $non($a['representative_cnic']??null) }}</b></div><div>Representative Mobile No.: <b>{{ $non($a['representative_mobile']??null) }}</b></div></div>
+<div class="line"><div>Representative Address: <b>{{ $non($a['representative_address']??null) }}</b></div></div>
+<p class="declaration">I, the undersigned buyer, hereby authorize the above-named representative, if filled in, to act on my behalf only in matters relating to the plot described in this.</p>
+<div class="bar first">5.SIGNATURE &amp; WITNESSES</div>
+@if(!$draft&&!in_array($d['status'],['cancelled','inactive'],true))
+<div class="line sign"><div><span aria-label="Buyer signature">BUYER / APPLICANT SIGNATURE: __________</span></div><div>PROJECT REPRESENTATIVE: __________</div></div>
+@endif
+@foreach([1,2] as $n)
+<div class="line sign"><div>Witness {{ $n }} Name: <b>{{ $non($a['witness'.$n.'_name']??null) }}</b></div><div>CNIC: <b>{{ $non($a['witness'.$n.'_cnic']??null) }}</b></div>@if(!$draft&&!in_array($d['status'],['cancelled','inactive'],true))<div>Signature: __________</div>@endif</div>
+@endforeach
+@if(!empty($d['legacy_buyer_missing']))<p>Historical buyer snapshot unavailable. Verify original signed record.</p>@endif
+</section>
+@endif
+@if(!$proposal || count($regularAmounts)>1)
+@foreach(array_chunk($d['rows']??[],22) as $chunk)
+<section class="sheet continuation"><h2>{{ $payload['project'] }} — Payment Schedule</h2><p>{{ $d['number'] }} · {{ $notice }}</p>@include('admin.booking.documents.schedule-table',['chunk'=>$chunk,'start'=>($loop->iteration-1)*22])<p>Planned payments do not establish receipt or clearance.</p></section>
+@endforeach
+@endif
+<script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script><script src="{{ asset('js/booking-document-print.js') }}?v=3"></script></body></html>

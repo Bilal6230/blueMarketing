@@ -82,6 +82,7 @@ final class ProposalConversion
                 'other_charges'=>['amount'=>$other,'reason'=>$snapshot['other_charges_reason']??null],
                 'pricing_discount'=>array_replace($snapshot['discount']??[],['amount'=>$calc->discount,'gross'=>$calc->grossAmount,
                     'effective_rate'=>bcdiv(bcadd(bcdiv($calc->totalPrice,(string)$plot->size,4),'0.005',4),'1',2)]),
+                'print_plot_location'=>array_intersect_key($inventory,array_flip(['block','sector'])),
                 'sale_rate_source'=>'accepted_proposal','sale_rate_unit'=>(string)$plot->unit,
             ];
             if(array_key_exists('facing_charge_name',$snapshot)){

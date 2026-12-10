@@ -117,7 +117,7 @@ final class BookingDocumentPrintTest extends TestCase
         self::assertSame('full',$payload['mode']);
         DB::table('booking_proposals')->where('id',10)->update(['total_price'=>999]);
         $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertConflict();
-        $this->get($response->json('url'))->assertOk()->assertSee('NONBINDING PROPOSAL')->assertSee('Accepted Buyer')->assertSee('200.00');
+        $this->get($response->json('url'))->assertOk()->assertSee('NONBINDING PROPOSAL')->assertSee('Accepted Buyer')->assertSee('200.00')->assertSee('Proposal For:')->assertSee('Initial Advance:')->assertSee('180.00')->assertSee('202');
         $this->withCookie('selected_action','20')->get($response->json('url'))->assertForbidden();
     }
     public function test_print_permission_and_settings_are_independent():void
@@ -137,7 +137,7 @@ final class BookingDocumentPrintTest extends TestCase
     }
     public function test_document_templates_compile_to_valid_php():void
     {
-        foreach(['preview','print','settings','schedule-table','signatures'] as $name){
+        foreach(['preview','print','print-v2','settings','schedule-table','signatures'] as $name){
             $compiled=\Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/admin/booking/documents/'.$name.'.blade.php')));
             self::assertNotEmpty(token_get_all($compiled,TOKEN_PARSE));
         }
@@ -165,7 +165,7 @@ final class BookingDocumentPrintTest extends TestCase
             $input=['mode'=>'full','copy'=>'office','expected_version'=>$controller::version($data)];
             $response=$this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk();
             $this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk()->assertJsonPath('url',$response->json('url'));
-            $page=$this->get($response->json('url'))->assertOk()->assertSee('Frozen Buyer')->assertSee('OFFICE COPY')->assertSee('Unique payment 20');
+            $page=$this->get($response->json('url'))->assertOk()->assertSee('Frozen Buyer')->assertSee('OFFICE COPY')->assertSee('Unique payment 20')->assertSee('PLOT BOOKING & SALE AGREEMENT')->assertSee('Other Schedule/Remarks')->assertSee('NON');
             if($kind==='draft'){
                 $page->assertSee('DRAFT — NOT AN APPROVED BOOKING OR RECEIPT')->assertDontSee('Buyer signature');
                 $this->postJson(route('booking.documents.issue',[$kind,$id]),array_replace($input,['mode'=>'data']))->assertOk()->assertJsonPath('url',$response->json('url'));

@@ -53,7 +53,9 @@ final class ProposalWriter
             $terms=ProposalTerms::calculate(array_replace($input,$inventory),(string)$plot->size,$actor);
             $snapshot=$terms+[
                 'buyer'=>['name'=>trim($buyer->first_name.' '.$buyer->last_name)]+BookingAgreementFields::snapshot($buyer),
-                'plot'=>['name'=>$plot->name,'type'=>$plot->type,'size'=>(string)$plot->size,'unit'=>$plot->unit,'is_corner'=>$plot->is_corner,'facing_id'=>$plot->facing_id,'road_id'=>$plot->road_id],
+                'plot'=>['name'=>$plot->name,'type'=>$plot->type,'size'=>(string)$plot->size,'unit'=>$plot->unit,'is_corner'=>$plot->is_corner,'facing_id'=>$plot->facing_id,'road_id'=>$plot->road_id,
+                    'block'=>$plot->block_id && \Illuminate\Support\Facades\Schema::hasTable('blocks')?DB::table('blocks')->where('project_id',$project)->where('id',$plot->block_id)->value('name'):null,
+                    'sector'=>$plot->sector_id && \Illuminate\Support\Facades\Schema::hasTable('zones')?DB::table('zones')->where('id',$plot->sector_id)->value('zone_name'):null],
                 'charge_rates'=>$rates,
                 'availability_at_creation'=>!$plot->sold && !$plot->holdPlots()->exists(),
                 'rate_source'=>$inventory['rate_source'],

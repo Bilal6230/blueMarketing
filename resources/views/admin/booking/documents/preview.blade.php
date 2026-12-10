@@ -4,7 +4,7 @@
 </head><body class="doc-preview-page"><main class="doc-shell">
 <header class="doc-top"><div><div class="eyebrow">Booking management / Print centre</div><h1>{{ ucfirst($kind) }} document</h1><p class="muted">{{ $project->project }} · {{ $data['number'] }}</p></div><span class="status-pill">{{ ucfirst($data['status']) }}</span></header>
 <div class="doc-grid"><section class="doc-card doc-config"><h2>Print configuration</h2>
-<div class="doc-summary"><div><small>Customer</small><strong>{{ $data['buyer']['buyer_name']??$data['buyer']['name']??'—' }}</strong></div><div><small>Plot</small><strong>{{ $data['plot']['name']??'—' }}</strong></div><div><small>Total amount</small><strong>Rs. {{ number_format((float)$data['total'],2) }}</strong></div><div><small>Paper size</small><strong>8.5 × 13 in</strong></div></div>
+<div class="doc-summary"><div><small>Customer</small><strong>{{ $data['buyer']['buyer_name']??$data['buyer']['name']??'—' }}</strong></div><div><small>Plot</small><strong>{{ $data['plot']['name']??'—' }}</strong></div><div><small>Total amount</small><strong>Rs. {{ number_format((float)$data['total'],2) }}</strong></div><div><small>Paper size</small><strong>8.5 × 14 in (Full)</strong></div></div>
 @if($kind!=='final')
 <p class="note warning">Full document mode is mandatory for proposals and drafts. This is not a payment receipt.</p>
 @endif
@@ -18,7 +18,7 @@
 @endif
 </select></label>
 <label class="field">Copy <select name="copy"><option value="customer">Customer copy</option><option value="office">Office copy</option></select></label></div>
-<p class="note">Paper: 8.5 × 13 inches. Print at 100% scale. Disable browser headers and footers. Data-only mode requires physical calibration.</p>
+<p class="note">Full document: 8.5 × 14 inches (Legal). Data-only stationery: 8.5 × 13 inches. Print at 100% scale. Disable browser headers and footers. Data-only mode requires physical calibration.</p>
 <div id="print-error" role="alert"></div><div class="doc-actions"><button class="btn" type="submit">Generate print document</button></div>
 </form>
 <p class="muted" id="mode-note">Full document includes headings, labels and tables.</p>
