@@ -63,6 +63,9 @@ $(function(){
   'voucher.rejected':{wave:'triangle',notes:[[698,0,.3],[554,.34,.3],[370,.68,.55]]},
   'attendance.in':{wave:'sine',notes:[[392,0,.15],[494,.16,.15],[587,.32,.25],[784,.6,.45]]},
   'attendance.out':{wave:'sine',notes:[[784,0,.25],[587,.27,.2],[494,.5,.2],[392,.75,.45]]},
+  'erp.request':{wave:'triangle',notes:[[349,0,.18],[523,.22,.25],[698,.52,.4]]},
+  'erp.approved':{wave:'sine',notes:[[392,0,.15],[523,.18,.2],[659,.42,.45]]},
+  'erp.rejected':{wave:'triangle',notes:[[587,0,.25],[440,.3,.25],[294,.6,.45]]},
   'lead.request':{wave:'triangle',notes:[[330,0,.18],[440,.22,.18],[660,.45,.25],[550,.76,.4]]},
   'lead.approved':{wave:'sine',notes:[[440,0,.15],[554,.17,.15],[659,.34,.2],[880,.56,.4]]},
   'lead.rejected':{wave:'triangle',notes:[[622,0,.2],[466,.25,.2],[311,.5,.5]]},
@@ -81,7 +84,7 @@ $(function(){
    o.connect(g);g.connect(audio.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration+.01);
   });audioUntil=base+Math.max(...motif.notes.map(n=>n[1]+n[2]))+.08;}catch(_){}
  }
- const eventStyles={'voucher.request':'voucher-request','voucher.approved':'voucher-approved','voucher.rejected':'voucher-rejected','attendance.in':'attendance-in','attendance.out':'attendance-out','lead.request':'lead-request','lead.approved':'lead-approved','lead.rejected':'lead-rejected','task.completed':'task-completed','task.rework':'task-rework'};
+ const eventStyles={'erp.request':'voucher-request','erp.approved':'voucher-approved','erp.rejected':'voucher-rejected','voucher.request':'voucher-request','voucher.approved':'voucher-approved','voucher.rejected':'voucher-rejected','attendance.in':'attendance-in','attendance.out':'attendance-out','lead.request':'lead-request','lead.approved':'lead-approved','lead.rejected':'lead-rejected','task.completed':'task-completed','task.rework':'task-rework'};
  function eventKey(n){return Object.prototype.hasOwnProperty.call(eventStyles,n.event)?n.event:priority(n.priority);}
  function toast(n){
   if(!alertStack)alertStack=$('<div>',{class:'bm-inbox-alert-stack',role:'status','aria-live':'polite'}).appendTo('body');
