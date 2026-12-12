@@ -89,6 +89,24 @@ final class NotificationInbox
                 $module='attendance';
                 $priority='low';
                 $url=route('attendance.index',[],false).'?'.http_build_query(['from'=>substr($punch->punch_in,0,10),'to'=>substr($punch->punch_in,0,10)]);
+            } elseif ($item->type === 'App\\Notifications\\LeadApprovalRecorded'
+                && is_int($data['pending_id'] ?? null)
+                && in_array($data['event'] ?? null,['lead.request','lead.approved','lead.rejected'],true)) {
+                $pending=DB::table('pending_updates')->where('id',$data['pending_id'])->where('table_name','leads')->first();
+                if (!$pending || !DB::table('leads')->where('id',$pending->record_id)->where('project_id',$project)->where('is_active',1)->exists()) continue;
+                $event=$data['event'];
+                if ($event==='lead.request') {
+                    if (!LeadApprovalNotifications::mayApprove($user,$project)) continue;
+                    $url=route('approvals.leads.index',[],false);
+                } else {
+                    if ((int)$pending->submitted_by!==(int)$user->id || !$user->can('lead search')
+                        || !LeadApprovalNotifications::projectAccess($user,$project)
+                        || $pending->status!==substr($event,5)) continue;
+                    $url=$event==='lead.approved' && $user->can('read lead')
+                        ? route('crm.lead.index',[],false) : route('notifications.center',[],false);
+                }
+                $module='crm';
+                $priority=$event==='lead.rejected'?'high':'medium';
             }
             if ($module === null) continue;
             yield [$item, [
