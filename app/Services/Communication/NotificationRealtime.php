@@ -80,6 +80,33 @@ final class NotificationRealtime
         else $publish();
     }
 
+    /** Same private transport for attendance readers, independent of inbox inserts. */
+    public function attendanceChanged(int $project, ?int $owner): void
+    {
+        if ($this->configuration() === null || $project <= 0) return;
+        $publish = function () use ($project,$owner): void {
+            try {
+                $c = $this->configuration();
+                if (!$c) return;
+                $channels = [];
+                foreach (User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user) {
+                    if (!AttendanceNotifications::mayRead($user,$project,$owner)) continue;
+                    $channels[] = $this->channel($user,$c);
+                    if (count($channels) === 100) {
+                        $this->publishModule($c,$channels);
+                        $channels = [];
+                    }
+                }
+                if ($channels) $this->publishModule($c,$channels);
+            } catch (\Throwable) {
+                Log::warning('Attendance realtime invalidation unavailable.');
+            }
+        };
+        $connection = (new User)->getConnection();
+        if ($connection->transactionLevel() > 0) $connection->afterCommit($publish);
+        else $publish();
+    }
+
     private function publishModule(array $c, array $channels): void
     {
         $path = '/apps/'.$c['app_id'].'/events';
