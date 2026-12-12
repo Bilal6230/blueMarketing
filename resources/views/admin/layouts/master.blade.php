@@ -211,7 +211,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="{{ asset('css/bm-notification-inbox.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/bm-notification-inbox.css') }}?v=4">
 </head>
 
 <body class="sidebar-collapse layout-fixed layout-navbar-fixed bm-capsule-shell">
@@ -747,7 +747,7 @@
 <script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=19"></script>
 <script src="{{ asset('js/finance-voucher-heading-columns.js') }}?v=4"></script>
 <script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=11"></script>
-    <script src="{{ asset('js/bm-notification-inbox.js') }}?v=2"></script>
+    <script src="{{ asset('js/bm-notification-inbox.js') }}?v=3"></script>
 </body>
 
 </html>

@@ -34,6 +34,7 @@ final class NotificationInbox
             if (! is_array($data) || ! is_int($data['project_id'] ?? null) || $data['project_id'] !== $project) continue;
             $module = null;
             $priority = 'medium';
+            $event = null;
             $url = null;
             if ($item->type === EmployeeTaskNotification::class && $readTask && is_int($data['task_id'] ?? null)) {
                 $task = DB::table('employee_tasks')->where('id', $data['task_id'])->where('project_id', $project)
@@ -47,6 +48,11 @@ final class NotificationInbox
                 if (! $manageTask && ! $assigned) continue;
                 $priority = $data['priority'] ?? ($task->priority ?? 'medium');
                 if (!in_array($priority, ['low','medium','high','urgent'], true)) $priority = 'medium';
+                $event = match ($data['type'] ?? null) {
+                    'task.completed' => 'task.completed',
+                    'task.rework' => 'task.rework',
+                    default => 'task.assigned',
+                };
                 $module = 'tasks';
                 $url = route('employee-tasks.index', [], false);
             } elseif ($item->type === 'App\\Notifications\\DailyVoucherApprovalRequested'
@@ -55,12 +61,13 @@ final class NotificationInbox
                     ->where('project_id', $project)->first();
                 if (! $approval || ! VoucherApproverAccess::mayDecide($user, $project,
                     (int) $approval->assigned_approver_id, (int) $approval->submitted_by)) continue;
+                $event = 'voucher.request';
                 $module = 'finance';
                 $url = route('finance.daily-vouchers.approvals.index', [], false);
             }
             if ($module === null) continue;
             yield [$item, [
-                'id' => $item->id, 'module' => $module, 'priority' => $priority,
+                'id' => $item->id, 'module' => $module, 'priority' => $priority, 'event' => $event,
                 'title' => is_string($data['title'] ?? null) ? mb_substr($data['title'], 0, 255) : 'Notification',
                 'message' => is_string($data['message'] ?? null) ? mb_substr($data['message'], 0, 1000) : '',
                 'url' => $url, 'read_at' => $item->read_at?->toISOString(),

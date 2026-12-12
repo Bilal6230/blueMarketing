@@ -240,4 +240,16 @@ class NotificationInboxTest extends TestCase
         $this->assertSame('medium',$result['data'][0]['priority']);
         $this->assertSame('medium',$result['highest_unread_priority']);
     }
+
+    public function test_notification_event_and_chronological_order_are_authoritative(): void
+    {
+        $old=$this->item(1,['priority'=>'urgent','type'=>'task.completed']);
+        DB::table('notifications')->where('id',$old)->update(['created_at'=>now()->subMinute()]);
+        $new=$this->item(2,['priority'=>'low','type'=>'unregistered']);
+        $rows=app(NotificationInbox::class)->listing($this->actor,1,1,10,'all')['data'];
+        $this->assertSame($new,$rows[0]['id']);
+        $this->assertSame('task.assigned',$rows[0]['event']);
+        $this->assertSame($old,$rows[1]['id']);
+        $this->assertSame('task.completed',$rows[1]['event']);
+    }
 }

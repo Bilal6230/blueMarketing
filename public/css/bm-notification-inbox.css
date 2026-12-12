@@ -43,3 +43,14 @@ body:has(.modal.show) #bm-inbox-float,body:has(.modal.show) #bm-inbox-panel{visi
 #bm-inbox-panel .bm-inbox-row[data-priority=medium] .bm-inbox-priority{color:#a86708}
 #bm-inbox-panel .bm-inbox-row[data-priority=high] .bm-inbox-priority{color:#dc3545}
 #bm-inbox-panel .bm-inbox-row[data-priority=urgent] .bm-inbox-priority{color:#7c3aed}
+
+.bm-inbox-toast-link{display:block;width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:0;white-space:normal;cursor:pointer}
+.bm-inbox-toast-link small{display:block;text-decoration:underline;margin-top:5px}
+.bm-inbox-toast-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.bm-inbox-toast[data-event-style=voucher-request]{background:#fff0d9;color:#92400e}
+.bm-inbox-toast[data-event-style=voucher-approved],.bm-inbox-toast[data-event-style=lead-approved],.bm-inbox-toast[data-event-style=task-completed]{background:#dcfce7;color:#166534}
+.bm-inbox-toast[data-event-style=voucher-rejected],.bm-inbox-toast[data-event-style=lead-rejected]{background:#ffe4e6;color:#9f1239}
+.bm-inbox-toast[data-event-style=attendance-in]{background:#ccfbf1;color:#115e59}
+.bm-inbox-toast[data-event-style=attendance-out]{background:#dbeafe;color:#1e40af}
+.bm-inbox-toast[data-event-style=lead-request]{background:#cffafe;color:#155e75}
+.bm-inbox-toast[data-event-style=task-rework]{background:#ffedd5;color:#9a3412}

@@ -1,3 +1,7 @@
+## Notification expansion — batch A (2026-12-12)
+
+- Owner requests genuinely distinct event melodies and colors, clickable toast, newest-first history, dedicated full center, all applicable ERP modules. Batch A adds independent original motifs with distinct rhythms/durations/timbres, event palette, safe clickable toast using existing authorized mark-read mutation before module navigation, allowlisted task completion/legacy voucher request event mapping and chronological regression. Same-second legacy timestamps use deterministic UUID tie-break, not guaranteed insertion chronology. No new producer hooks; reserved event motifs/colors do not imply delivery implemented. Floating color remains highest unread priority, not event-specific. N04 full center, N06 vouchers, N07 attendance, N08 task lifecycle, CRM lead approvals (new N08B candidate; inspect source and recipient rules) and N09 final acceptance remain pending. No new DB or finance writes. Actual UI document absent; existing AGENTS/shared bell retained. Runtime and browser acceptance pending; WhatsApp HOLD.
+
 ## N05 — priority notification feedback (2026-12-12)
 
 - Owner reported Employee–User browser tests passed, and two-session task assignment notification received; screenshot shows recipient inbox and both badges with one unread. Pusher Debug Console evidence, remaining N03 action/reconnect checks and StaffLoginLinkTest terminal evidence not supplied; do not claim full acceptance.

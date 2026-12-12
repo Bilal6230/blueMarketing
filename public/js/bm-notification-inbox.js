@@ -18,18 +18,42 @@ $(function(){
  $(document).on('pointerdown.bmInboxAudio keydown.bmInboxAudio',unlock);
  $(window).on('storage.bmInboxAudio',e=>{const event=e.originalEvent;if(event&&event.key===muteKey){muted=event.newValue==='1';soundLabel();}});
  soundButton.on('click',()=>{muted=!muted;try{localStorage.setItem(muteKey,muted?'1':'0');}catch(_){}soundLabel();unlock();});
- function tone(p){
+ // Independent original motifs: [frequency, onset seconds, duration seconds].
+ const melodies={
+  low:{wave:'sine',notes:[[523,0,.22],[659,.23,.22],[784,.46,.42],[1047,.88,.35]]},
+  medium:{wave:'triangle',notes:[[440,0,.19],[587,.20,.19],[494,.43,.27],[659,.82,.17],[587,1.02,.38]]},
+  high:{wave:'triangle',notes:[[784,0,.12],[392,.15,.18],[784,.38,.12],[932,.53,.12],[659,.77,.42]]},
+  urgent:{wave:'sawtooth',notes:[[440,0,.11],[880,.12,.11],[440,.24,.11],[880,.36,.11],[1047,.65,.22],[523,.91,.36]]},
+  'voucher.request':{wave:'triangle',notes:[[392,0,.2],[587,.23,.35],[740,.64,.18],[587,.89,.4]]},
+  'voucher.approved':{wave:'sine',notes:[[523,0,.18],[659,.18,.18],[784,.36,.18],[1047,.54,.55]]},
+  'voucher.rejected':{wave:'triangle',notes:[[698,0,.3],[554,.34,.3],[370,.68,.55]]},
+  'attendance.in':{wave:'sine',notes:[[392,0,.15],[494,.16,.15],[587,.32,.25],[784,.6,.45]]},
+  'attendance.out':{wave:'sine',notes:[[784,0,.25],[587,.27,.2],[494,.5,.2],[392,.75,.45]]},
+  'lead.request':{wave:'triangle',notes:[[330,0,.18],[440,.22,.18],[660,.45,.25],[550,.76,.4]]},
+  'lead.approved':{wave:'sine',notes:[[440,0,.15],[554,.17,.15],[659,.34,.2],[880,.56,.4]]},
+  'lead.rejected':{wave:'triangle',notes:[[622,0,.2],[466,.25,.2],[311,.5,.5]]},
+  'task.completed':{wave:'sine',notes:[[587,0,.18],[740,.18,.18],[880,.38,.2],[1175,.62,.4]]},
+  'task.rework':{wave:'triangle',notes:[[659,0,.2],[440,.23,.2],[587,.5,.2],[494,.76,.42]]}
+ };
+ let audioUntil=0;
+ function tone(key){
   if(muted||!audio||audio.state!=='running')return;
-  const notes={low:[523],medium:[523,659],high:[660,520,660],urgent:[880,660,880,1047]}[p];
-  try{notes.forEach((hz,i)=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.17;
-   o.type='sine';o.frequency.value=hz;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.10,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+.14);
-   o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.15);});}catch(_){}
+  const motif=melodies[key]||melodies.medium,base=Math.max(audio.currentTime+.02,audioUntil);
+  try{motif.notes.forEach(([hz,offset,duration])=>{
+   const o=audio.createOscillator(),g=audio.createGain(),t=base+offset;
+   o.type=motif.wave;o.frequency.value=hz;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(motif.wave==='sawtooth'?.035:.075,t+.025);
+   g.gain.exponentialRampToValueAtTime(.001,t+duration);
+   o.connect(g);g.connect(audio.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration+.01);
+  });audioUntil=base+Math.max(...motif.notes.map(n=>n[1]+n[2]))+.08;}catch(_){}
  }
+ const eventStyles={'voucher.request':'voucher-request','voucher.approved':'voucher-approved','voucher.rejected':'voucher-rejected','attendance.in':'attendance-in','attendance.out':'attendance-out','lead.request':'lead-request','lead.approved':'lead-approved','lead.rejected':'lead-rejected','task.completed':'task-completed','task.rework':'task-rework'};
+ function eventKey(n){return Object.prototype.hasOwnProperty.call(eventStyles,n.event)?n.event:priority(n.priority);}
  function toast(n){
   if(!alertStack)alertStack=$('<div>',{class:'bm-inbox-alert-stack',role:'status','aria-live':'polite'}).appendTo('body');
-  const p=priority(n.priority), box=$('<div>',{class:'bm-inbox-toast bm-priority-'+p});
+  const p=priority(n.priority),key=eventKey(n), box=$('<div>',{class:'bm-inbox-toast bm-priority-'+p}).attr('data-event-style',eventStyles[key]||'');
   const close=$('<button>',{type:'button',class:'bm-inbox-toast-close','aria-label':'Dismiss notification',text:'×'}).on('click',()=>box.remove());
-  box.append(close,$('<strong>',{text:p.toUpperCase()+' — '+n.title}),$('<div>',{text:n.message}));
+  const link=$('<button>',{type:'button',class:'bm-inbox-toast-link'}).append($('<strong>',{text:p.toUpperCase()+' — '+n.title}),$('<span>',{text:n.message}),$('<small>',{text:'Open notification'}));
+  link.on('click',()=>mutate(n,true,true));box.append(close,link);
   alertStack.append(box);while(alertStack.children().length>4)alertStack.children().first().remove();
   setTimeout(()=>box.remove(),8000);
  }
@@ -45,13 +69,13 @@ $(function(){
   recent.forEach(n=>seen.add(n.id));
   if(seen.size>1000)seen=new Set([...seen].slice(-500));
   if(!fresh.length)return;
-  let highest='low',any=false;
+  let highest=null,any=false;
   for(const n of fresh.slice(0,100)){
    if(stopped||!await claim(n)||stopped)continue;
-   any=true;const p=priority(n.priority);if(rank(p)>rank(highest))highest=p;
+   any=true;const p=priority(n.priority);if(!highest||rank(p)>rank(priority(highest.priority)))highest=n;
    if(alertStack===null||alertStack.children().length<4)toast(n);
   }
-  if(any&&!stopped){triggers.addClass('bm-inbox-shaking');clearTimeout(shakeTimer);shakeTimer=setTimeout(()=>triggers.removeClass('bm-inbox-shaking'),1100);tone(highest);}
+  if(any&&!stopped){triggers.addClass('bm-inbox-shaking');clearTimeout(shakeTimer);shakeTimer=setTimeout(()=>triggers.removeClass('bm-inbox-shaking'),1100);tone(eventKey(highest));}
  }
  let status='all',busy=false,loading=false,dirty=false,stopped=false,connected=false,pusher=null,timer=null,filterVersion=0;
  const api=(url,method='GET',data)=>$.ajax({url,method,dataType:'json',timeout:10000,
@@ -115,7 +139,7 @@ $(function(){
   busy=true;panel.find('button').prop('disabled',true);
   try{
    if(!navigate&&!await $.blueUiFeedback.confirm({title:read?'Mark as read?':'Mark as unread?'}))return;
-   if(!navigate||!n.read_at)await api(root.data('list')+'/'+encodeURIComponent(n.id),'PATCH',{read:read});
+   await api(root.data('list')+'/'+encodeURIComponent(n.id),'PATCH',{read:read});
    if(navigate){const url=safeLink(n.url);if(url){location.assign(url);return;}}
    else $.blueUiFeedback.notify('success',read?'Marked as read.':'Marked as unread.');
   }catch(xhr){if([401,403,419].includes(xhr.status))failure(xhr);$.blueUiFeedback.notify('error','Unable to update notification.');}
