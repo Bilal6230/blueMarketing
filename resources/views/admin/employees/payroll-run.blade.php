@@ -5,7 +5,7 @@
 .payroll-slip{border:1px solid #cbd5e1;border-radius:8px;margin-bottom:18px;background:#fff;overflow:hidden}.payroll-slip__head{background:#13243a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.payroll-slip__body{padding:16px}.payroll-slip__totals{font-size:1.1rem;font-weight:700;background:#eef4fa}.payroll-slip table{margin-bottom:0}@media print{.main-sidebar,.main-header,.main-footer,.payroll-actions,.payroll-filter,.content-header{display:none!important}.content-wrapper{margin:0!important;padding:0!important;min-height:0!important}.payroll-slip{break-inside:avoid;page-break-inside:avoid;box-shadow:none!important}.payroll-slip:not(:last-child){page-break-after:always}}
 @media screen and (min-width:768px){.bm-employee-workspace{height:calc(100dvh - 100px);min-height:0!important;display:flex;flex-direction:column;overflow:hidden}.bm-employee-workspace>.content{flex:1;min-height:0;overflow:hidden}.bm-employee-workspace [data-ajax-panel="payroll-run-panel"]{height:100%;display:flex;flex-direction:column;min-height:0;overflow:auto}.bm-employee-workspace .content-header{padding:8px 12px}.bm-employee-workspace .content-header h1{font-size:18px;font-weight:700}.bm-employee-workspace .card{margin-bottom:8px;border-radius:8px}.bm-employee-workspace .card-body{padding:8px 12px}.bm-employee-workspace .form-group{margin-bottom:4px}.bm-employee-workspace .small-box{margin-bottom:6px;min-height:0!important}.bm-employee-workspace .small-box .inner{padding:8px 12px}.bm-employee-workspace .small-box h4{font-size:18px;margin:0}.bm-employee-workspace .small-box p{margin:0;font-size:12px}.bm-employee-workspace .alert{padding:6px 10px;margin-bottom:8px;font-size:12px}.bm-employee-workspace .bm-employee-list{flex:1 0 180px;min-height:0;display:flex;flex-direction:column;overflow:hidden}.bm-employee-workspace .bm-employee-list>.card-body{flex:1;min-height:0;max-height:none;overflow:auto;padding:0}.bm-employee-workspace .bm-table thead th{position:sticky;top:0;z-index:2;background:#e8f0fa}.bm-employee-workspace .bm-table{margin-bottom:0}.bm-employee-workspace .bm-table td,.bm-employee-workspace .bm-table th{font-size:13px;border:1.5px solid var(--fvd-table-border,#c4d2e0)}.bm-employee-workspace .bm-table tbody tr:nth-child(even){background:#f4f7fa}.bm-employee-workspace .bm-employee-footer{padding:6px 10px;border-top:1px solid #d9e4ef}.bm-employee-workspace .bm-employee-footer nav{margin:0}.bm-employee-workspace .payroll-slip__body{padding:10px}.bm-employee-workspace .payroll-slip{margin-bottom:10px;flex-shrink:0}}
 </style>
-<div class="content-wrapper bm-employee-workspace"><section class="content-header"><div class="container-fluid d-flex justify-content-between align-items-center flex-wrap"><div><h1>Payroll Run #{{ $run->run_number }}</h1><div class="text-muted">Project {{ $projectId }} · {{ $run->payroll_month }} · {{ ucfirst(str_replace('_', ' ', $run->status)) }}</div></div><div class="payroll-actions"><a class="btn btn-outline-primary" href="{{ route('employee-payroll.preview', ['month' => $run->payroll_month]) }}">Back to payroll</a> <button class="btn btn-secondary" onclick="window.print()">Print slips</button></div></div></section>
+<div class="content-wrapper bm-employee-workspace"><section class="content-header"><div class="container-fluid d-flex justify-content-between align-items-center flex-wrap"><div><h1>Payroll Run #{{ $run->run_number }}</h1><div class="text-muted" data-payroll-run-status>Project {{ $projectId }} · {{ $run->payroll_month }} · {{ ucfirst(str_replace('_', ' ', $run->status)) }}</div></div><div class="payroll-actions"><a class="btn btn-outline-primary" href="{{ route('employee-payroll.preview', ['month' => $run->payroll_month]) }}">Back to payroll</a> <button class="btn btn-secondary" onclick="window.print()">Print slips</button></div></div></section>
 <section class="content"><div class="container-fluid" data-ajax-panel="payroll-run-panel">
     @if(session('success'))<div class="alert alert-success payroll-actions">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger payroll-actions">{{ $errors->first() }}</div>@endif
@@ -15,6 +15,7 @@
         <div class="form-group col-md-3"><label>Designation</label><select class="form-control" name="designation"><option value="">All designations</option>@foreach($designations as $designation)<option value="{{ $designation }}" @selected(($filters['designation'] ?? '') === $designation)>{{ $designation }}</option>@endforeach</select></div>
         <div class="form-group col-md-2"><button class="btn btn-primary btn-block">Filter slips</button></div>
     </form></div></div>
+    <div data-payroll-live-slips>
     @forelse($items as $item) @php($s = $item->data)
         <article class="payroll-slip"><header class="payroll-slip__head"><div><strong>{{ $s['employee'] }}</strong> · {{ $s['code'] }}<br><small>{{ $s['department'] }} / {{ $s['designation'] }}</small></div><div>{{ $run->payroll_month }} · Run #{{ $run->run_number }}</div></header><div class="payroll-slip__body">
             <div class="table-responsive"><table class="table bm-table table-bordered table-sm"><tbody>
@@ -39,5 +40,26 @@
             </div>
         </div></article>
     @empty<div class="alert alert-info">No payroll slips match these filters.</div>@endforelse
+    </div>
 </div></section></div>
 @endsection
+@push('script')
+<script>
+$(function(){
+    function ready(){return !$('.modal:visible,.swal2-container:visible').length
+        && !$('[data-payroll-live-slips] :input:focus').length
+        && !$('[data-payroll-live-slips] :input').toArray().some(el=>el.value!==el.defaultValue && (el.tagName==='INPUT'||el.tagName==='TEXTAREA'))
+        && !$('[data-payroll-live-slips] button:disabled').length;}
+    if($.blueModuleSync)$.blueModuleSync.register('payroll-slip-detail',function(){
+        return $.ajax({url:location.href,dataType:'html',cache:false}).done(function(html){
+            if(!ready())return;
+            var doc=new DOMParser().parseFromString(html,'text/html'),fresh=doc.querySelector('[data-payroll-live-slips]'),status=doc.querySelector('[data-payroll-run-status]');
+            if(!fresh||!status)return;
+            var $panel=$('[data-ajax-panel="payroll-run-panel"]'),top=$panel.scrollTop();
+            $('[data-payroll-live-slips]').replaceWith(fresh);$('[data-payroll-run-status]').text(status.textContent);
+            $panel.scrollTop(top);
+        });
+    },ready);
+});
+</script>
+@endpush
