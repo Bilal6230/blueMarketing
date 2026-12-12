@@ -1,3 +1,9 @@
+## Notification acceptance deferred — owner decision (2026-12-12)
+
+- N11B owner terminal/browser PASS at e1b7d53b: 23 tests / 143 assertions; PHP syntax, Blade cache, clean synchronized Git.
+- N09 recovery and combined regressions committed at cb209a45; focused 25-test result unconfirmed. Full ERP suite reported 1899 passed, 415 failed, 1 warning, 1 skipped, 15742 assertions. Final acceptance/testing deferred by owner, not waived.
+- Complete delivered scope and repeatable browser checklist: [Notification acceptance handoff](NOTIFICATION_ACCEPTANCE_HANDOFF.md). Resume remaining regression and release gates later. WhatsApp and Correspondence/Notice/Letterhead remain HOLD. No new business module authorized by this record.
+
 ## N11B — Remaining ERP integrations (2026-12-12)
 
 - Owner confirms N11A terminal/browser PASS at a086d59d: 22 tests / 132 assertions, PHP/JS syntax, Blade cache, clean synchronized Git.
