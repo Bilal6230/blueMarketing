@@ -1740,4 +1740,66 @@ class CommunicationDispatcherTest extends TestCase
         \Illuminate\Support\Facades\Http::assertNothingSent();
     }
 
+
+    public function test_w09_queue_to_signed_webhook_end_to_end_without_real_send(): void
+    {
+        $id = $this->cloudQueueFixture();
+        config(['communication.whatsapp.webhook_enabled' => true]);
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v99.0/987654321/media' => \Illuminate\Support\Facades\Http::response(['id' => '12345']),
+            'https://graph.facebook.com/v99.0/987654321/messages' => \Illuminate\Support\Facades\Http::response(['messages' => [['id' => 'wamid.w09']]]),
+        ]);
+        $this->artisan('whatsapp:cloud', ['--release'=>true, '--project'=>1, '--outbox'=>$id, '--actor'=>7, '--confirm'=>true])->assertExitCode(0);
+        $this->artisan('whatsapp:cloud')->assertExitCode(0);
+        $this->runCloudWorker();
+        $this->assertDatabaseHas('whatsapp_outbox', ['id'=>$id, 'status'=>'accepted', 'provider_message_id'=>'wamid.w09']);
+        foreach (['sent','delivered','read','sent'] as $status) {
+            $body = json_encode(['object'=>'whatsapp_business_account','entry'=>[['id'=>'123456789','changes'=>[['field'=>'messages','value'=>[
+                'messaging_product'=>'whatsapp','metadata'=>['phone_number_id'=>'987654321'],
+                'statuses'=>[['id'=>'wamid.w09','status'=>$status,'recipient_id'=>'923001234567','timestamp'=>(string) now('UTC')->timestamp]],
+            ]]]]]], JSON_THROW_ON_ERROR);
+            $this->call('POST','/api/v1/whatsapp/webhook',[],[],[],['CONTENT_TYPE'=>'application/json',
+                'HTTP_X_HUB_SIGNATURE_256'=>'sha256='.hash_hmac('sha256',$body,'fixture-secret')],$body)->assertOk();
+        }
+        $row = DB::table('whatsapp_outbox')->where('id',$id)->first();
+        $this->assertSame('read',$row->status);
+        $this->assertNotNull($row->sent_at);
+        $this->assertNotNull($row->delivered_at);
+        $this->assertNotNull($row->read_at);
+        $this->assertDatabaseHas('correspondence_letters',['id'=>11,'status'=>'Generated']);
+        \App\Jobs\DeliverWhatsAppCloud::dispatch(1,$id);
+        $this->runCloudWorker();
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+        $this->assertDatabaseCount('failed_jobs',0);
+    }
+
+    public function test_w09_free_bulk_preparation_to_individual_confirmation_never_sends_api(): void
+    {
+        $this->noticeFixture();
+        config(['communication.whatsapp.enabled'=>true]);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake();
+        app(WhatsAppService::class)->recordConsent(1,20,7,true,'w09-fixture','03001234567');
+        DB::table('correspondence_letters')->insert(['id'=>12,'project_id'=>1,'notice_booking_id'=>9,
+            'status'=>'Generated','serial'=>'N-2','contact'=>'+923001234567','notice_data'=>$this->recipientData(9)]);
+        $this->fixtureSnapshot(11);
+        $this->fixtureSnapshot(12);
+        $batch = app(WhatsAppNoticeBatch::class);
+        $ids = $batch->prepare(1,[11,12],7);
+        $this->assertSame($ids,$batch->prepare(1,[12,11],7));
+        $manual = app(WhatsAppManualDispatch::class);
+        foreach ([11,12] as $notice) {
+            $id = (int) $ids[$notice];
+            $this->assertStringStartsWith('https://wa.me/',$manual->open(1,$id,7));
+            $this->assertSame("%PDF-1.7\nfixture ".$notice,$manual->pdf(1,$id,7));
+            $manual->confirmSent(1,$id,7,true);
+            $manual->confirmSent(1,$id,7,true);
+            $this->assertDatabaseHas('whatsapp_outbox',['id'=>$id,'status'=>'manual_confirmed','provider_message_id'=>null,'delivered_at'=>null]);
+            $this->assertDatabaseHas('correspondence_letters',['id'=>$notice,'status'=>'Generated']);
+            $this->assertNull($this->reliability()->claim(1,$id));
+        }
+        $this->assertDatabaseCount('whatsapp_outbox',2);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
+
 }

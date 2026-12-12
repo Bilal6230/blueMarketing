@@ -1,3 +1,9 @@
+## W09 — combined acceptance preparation (2026-12-12)
+
+- Owner terminal evidence at 798eb34d: W08 8/67, dispatcher 104/678, database 8/29, notice 7/60; total 127 tests / 834 assertions PASS, six PHP lints, two webhook routes, clean synchronized branch and disabled scheduler/cloud dry-runs. W07B included in that evidence. Owner reports application deployed and local CRM/finance checks complete; client acceptance remains separate. No independent live-server verification.
+- W09 adds two isolated integration tests spanning real database queue + mocked Meta media/message calls + signed HTTP status callbacks + replay, and FREE bulk preparation + private individual PDF + explicit manual confirmation. Existing application behavior unchanged. New tests pending local execution. Expected combined count 129 (not yet PASS).
+- Acceptance checklist: on isolated noncustomer fixtures only, verify FREE single and bulk preparation, individual PDFs, operator confirmation, revoked consent, duplicate click, foreign-project denial, no correspondence status mutation. Do not open fixture phone chats or send messages. For a separately authorized Meta sandbox, verify approved notice_issued/en document template and matching sender/account, HTTPS callback verification, exact signed callbacks, one explicit allowlisted test recipient and one release, compare accepted/sent/delivered/read with actual provider evidence. Record missing statuses as pending, not inferred. Do not publish credentials or recipient identifiers. Existing delivery release remains local/testing-only; production sending is not enabled. No automatic retry of uncertain outcomes; supervisor reconciliation for lost manual link or missing provider ID. Keep switches false on production; no generic queue retry, no schedule:run. F02 multiprocess MySQL/concurrency and provider-wide quota, F03 hosting/worker/HTTPS and QR/print/financial gates remain separate. Live sandbox and FREE browser bulk acceptance remain pending; W09 not closed. N01 can be considered separately only after owner accepts remaining gate plan.
+
 ## W08 — Meta webhook implementation (local acceptance pending)
 
 - Added default-disabled inbound webhook at `/api/v1/whatsapp/webhook`, GET verify-token challenge and POST raw-body HMAC-SHA256. Existing API throttle applies. Bounded payload/list processing; account, sender, known unique message ID and recipient phone matching, row locks, monotonic delivery evidence and bounded sanitized audit. No migration, no outbound release, no correspondence/finance changes. Exact duplicate and lower-state callbacks do not mutate rows; no inferred timestamps. Failed callbacks never requeue. Early callback before message ID persistence returns 503 if a matching sending row exists; ambiguous/unknown IDs never auto-bind. Phone-shaped recipient IDs only; future opaque recipient identifiers and live provider acceptance require verification. Keep inbound and outbound disabled until authorized sandbox. Eight focused HTTP/SQLite tests added; runtime unexecuted. Owner reported W07B 119 tests / 767 assertions in previous checkpoint; original tracker evidence not independently rechecked. W09 and N01 remain pending.
@@ -130,9 +136,9 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | W04 | Free assisted mode | VERIFIED — 76 tests / 459 assertions including regression |
 | W05 | Notice integration | CORE VERIFIED — 95 tests / 563 assertions and manual browser flow; remaining acceptance pending |
 | W06 | Scheduler and queue | VERIFIED — 106 tests / 684 assertions; real database queue acceptance |
-| W07 | Official Cloud API | PARTIAL — W07A 112 tests / 707 assertions; W07B integration runtime pending |
-| W08 | Webhook and delivery tracking | IMPLEMENTED — local HTTP/SQLite tests and live sandbox acceptance pending |
-| W09 | WhatsApp acceptance | Pending |
+| W07 | Official Cloud API | LOCAL VERIFIED — W07B included in 127/834 W08 regression; live sandbox pending |
+| W08 | Webhook and delivery tracking | VERIFIED locally — 8 tests / 67 assertions; live sandbox pending |
+| W09 | WhatsApp acceptance | IN PROGRESS — combined integration tests added; runtime and live acceptance pending |
 | N01 | Laravel notification core | Pending |
 | N02 | Pusher private realtime | Pending |
 | N03 | Navbar and floating button | Pending |
