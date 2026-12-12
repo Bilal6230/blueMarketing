@@ -6,7 +6,7 @@ $(function(){
  const csrf=$('meta[name="csrf-token"]').attr('content');
  const api=(url,method='GET',data)=>$.ajax({url,method,dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf},...(method==='GET'?{data}:data?{contentType:'application/json',data:JSON.stringify(data)}:{})});
  const widget=$.financeVoucherComponents.createFilter({kind:'heading'});
- const options={modules:['tasks','finance','attendance','crm'],priorities:['low','medium','high','urgent'],statuses:['read','unread']};
+ const options={modules:['tasks','finance','attendance','crm','booking','payroll'],priorities:['low','medium','high','urgent'],statuses:['read','unread']};
  let filters={},page=1,size=25,request=null,serial=0,busy=false,active=null,timer=null,lastSignature=null;
  const empty=msg=>body.empty().append($('<tr>').append($('<td>',{colspan:6,class:'text-center text-muted p-4',text:msg})));
  function load(skeleton=true){
