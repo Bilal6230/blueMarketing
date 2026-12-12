@@ -64,8 +64,10 @@ final class ProposalWriter
             $values=['project_id'=>$project,'customer_id'=>$buyer->id,'plot_id'=>$plot->id,
                 'valid_until'=>$data['valid_until'],'total_price'=>$terms['pricing']['total_price'],
                 'snapshot'=>$snapshot];
-            if($existing){$existing->fill($values)->save();return $existing;}
-            return BookingProposal::create($values+['created_by'=>$actor->id]);
+            if($existing){$existing->fill($values)->save();$proposal=$existing;}
+            else $proposal=BookingProposal::create($values+['created_by'=>$actor->id]);
+            if(!$existing || $proposal->wasChanged()) app(\App\Services\Communication\NotificationRealtime::class)->erpChanged($project,'read booking proposal');
+            return $proposal;
         },3);
     }
 }
