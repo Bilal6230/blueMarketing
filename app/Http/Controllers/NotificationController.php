@@ -32,7 +32,7 @@ final class NotificationController extends Controller
     {
         $input = $request->validate(['page'=>'nullable|integer|min:1|max:1000',
             'per_page'=>'nullable|integer|in:10,25,50,100','status'=>'nullable|in:all,read,unread',
-            'modules'=>'sometimes|array|max:5','modules.*'=>'in:tasks,finance,attendance,crm',
+            'modules'=>'sometimes|array|max:6','modules.*'=>'in:tasks,finance,attendance,crm,booking,payroll',
             'priorities'=>'sometimes|array|max:4','priorities.*'=>'in:low,medium,high,urgent',
             'statuses'=>'sometimes|array|max:2','statuses.*'=>'in:read,unread',
             'search'=>'nullable|string|max:150','from'=>'nullable|date_format:Y-m-d',
