@@ -12,8 +12,18 @@ final class ErpApprovalNotifications
 {
     public const TYPE='App\\Notifications\\ErpApprovalRecorded';
 
-    public static function source(string $kind,int $project,int $id): ?array
+    public static function source(string $kind,int $project,int $id,?string $event=null): ?array
     {
+        if ($kind==='legacy-finance') {
+            $pending=DB::table('pending_updates')->where('id',$id)->first();
+            if (!$pending || !in_array($event,['pending','approved','rejected'],true)) return null;
+            if ($event!=='pending' && $pending->status!==$event) return null;
+            $module=LegacyFinanceApprovalAccess::source($pending,$project);
+            if (!$module) return null;
+            return ['label'=>'Finance change','status'=>$event==='pending'?'submitted':$event,
+                'owner'=>(int)$pending->submitted_by,'read'=>'finance directory approve','review'=>'finance directory approve',
+                'request'=>$event==='pending','route'=>'approvals.finance.index','module'=>'finance','legacy_module'=>$module];
+        }
         if ($kind==='draft' || $kind==='dealer') {
             $audit=\App\Models\BookingEditAudit::query()->where('project_id',$project)->find($id);
             if (!$audit || !DB::table('bookings')->where('project_id',$project)->where('id',$audit->booking_id)->whereNull('deleted_at')->exists()) return null;
@@ -50,7 +60,7 @@ final class ErpApprovalNotifications
         }
         if ($kind==='proposal') {
             $event=DB::table('booking_proposal_events')->where('project_id',$project)->where('id',$id)->first();
-            if (!$event || !in_array($event->action,['issue','accept','reject','cancel','revise'],true)) return null;
+            if (!$event || !in_array($event->action,['issue','accept','reject','cancel','revise','convert'],true)) return null;
             $proposal=DB::table('booking_proposals')->where('project_id',$project)->where('id',$event->proposal_id)->first();
             if (!$proposal) return null;
             return ['label'=>'Booking proposal','status'=>$event->new_status,'owner'=>(int)$proposal->created_by,'read'=>'read booking proposal',
@@ -75,15 +85,18 @@ final class ErpApprovalNotifications
 
     public static function recipient(User $user,int $project,array $source): bool
     {
+        if (isset($source['legacy_module'])) return $source['request']
+            ? LegacyFinanceApprovalAccess::reviewer($user,$project,$source['legacy_module'])
+            : LegacyFinanceApprovalAccess::resultReader($user,$project,$source['legacy_module'],$source['owner']);
         return self::canRead($user,$project,$source) && ($source['request']
             ? $user->can($source['review']) : (int)$user->id===$source['owner']);
     }
 
-    public function recorded(string $kind,int $project,int $id): void
+    public function recorded(string $kind,int $project,int $id,?string $event=null): void
     {
-        $deliver=function() use ($kind,$project,$id): void {
+        $deliver=function() use ($kind,$project,$id,$event): void {
             try {
-                $source=self::source($kind,$project,$id);
+                $source=self::source($kind,$project,$id,$event);
                 if (!$source) return;
                 app(NotificationRealtime::class)->erpChanged($project,$source['read']);
                 if (!Schema::hasTable('notifications')) return;
@@ -91,10 +104,10 @@ final class ErpApprovalNotifications
                 foreach (User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user) {
                     if (!self::recipient($user,$project,$source)) continue;
                     $uuid=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,
-                        'erp-approval:'.$kind.':'.$project.':'.$id.':'.$user->id);
+                        'erp-approval:'.$kind.':'.$project.':'.$id.':'.($event===null?'':$event.':').$user->id);
                     $inserted=DB::table('notifications')->insertOrIgnore([
                         'id'=>$uuid,'type'=>self::TYPE,'notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,
-                        'data'=>json_encode(['project_id'=>$project,'kind'=>$kind,'source_id'=>$id,'title'=>$title,
+                        'data'=>json_encode(['project_id'=>$project,'kind'=>$kind,'source_id'=>$id,'source_event'=>$event,'title'=>$title,
                             'message'=>$title.'.'],JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now(),
                     ]);
                     if ($inserted) app(NotificationRealtime::class)->changed($user);
