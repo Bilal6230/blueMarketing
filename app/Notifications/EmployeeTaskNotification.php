@@ -22,7 +22,7 @@ class EmployeeTaskNotification extends Notification
     {
         return ['task_id'=>$this->task->id, 'project_id'=>$this->task->project_id,
             'title'=>$this->task->title, 'message'=>$this->message,
-            'type'=>$this->event, 'channel'=>'tasks',
+            'type'=>$this->event, 'channel'=>'tasks', 'priority'=>$this->task->priority,
             'url'=>route('employee-tasks.index')];
     }
 }

@@ -1,3 +1,9 @@
+## N05 — priority notification feedback (2026-12-12)
+
+- Owner reported Employee–User browser tests passed, and two-session task assignment notification received; screenshot shows recipient inbox and both badges with one unread. Pusher Debug Console evidence, remaining N03 action/reconnect checks and StaffLoginLinkTest terminal evidence not supplied; do not claim full acceptance.
+- Owner requested N05 before N04: task notification priority snapshot, legacy task source fallback, medium default for existing finance notifications, highest authorized unread priority across all pages. Both bells shake on newly observed unread notifications; low green, medium amber, high red, urgent purple toast and floating bell; navy when zero unread. Four original Web Audio tones; highest priority tone per refresh burst, sound toggle scoped to user/project, silent first load, reduced-motion support, text-safe toast, browser-local bounded ID dedupe with Web Locks where supported. Browser gesture required for audio; tab storage/lock restrictions may allow duplicate alerts. Recent alert window capped at 100; larger bursts may skip individual toasts but remain in inbox. Polling now reads authorized listing rather than count only; production scan/load review remains pending. No Pusher payload changes, schema, finance, dependency or unrelated UI changes. Two focused backend tests added; runtime/browser pending. N04 remains pending; WhatsApp/Correspondence HOLD.
+- Actual PROJECT_UI_DESIGN_SYSTEM.md absent; existing AGENTS and scoped notification styles preserved. Local gate: node --check public/js/bm-notification-inbox.js; PHP lint changed PHP files; php artisan view:cache; php artisan test --filter=NotificationInboxTest; two-session priority, mute, reload, read/unread, multi-tab and reconnect checks.
+
 ## Employee login linkage — N03 prerequisite (2026-12-12)
 
 - Owner changed the manual staff registration rule: select an active unlinked ERP user in the selected project, derive name server-side, persist existing user_id; existing unlinked staff may link through Edit or remain standalone. Existing links cannot be changed here. Existing project/user row locks and duplicate check protect manual concurrent links; DB FK/unique index not independently verified, no schema changes. No bulk backfill of historical tasks, no machine import, salary, attendance or login permission changes. AJAX modal refresh includes current eligible users. Five focused resolver tests added, runtime/browser pending. N03 bell contrast owner accepted; actual two-session delivery pending. WhatsApp/Correspondence HOLD. Actual root UI design document absent; existing staff modal/AGENTS retained.
@@ -164,9 +170,9 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | W09 | WhatsApp acceptance | HOLD — 129/870 automated PASS; partial browser acceptance; client review |
 | N01 | Laravel notification core | VERIFIED — 6/32 and browser APIs passed |
 | N02 | Pusher private realtime | LOCAL BACKEND VERIFIED — 11/58; live subscription pending |
-| N03 | Navbar and floating button | IMPLEMENTED — browser acceptance pending |
+| N03 | Navbar and floating button | OWNER TASK DELIVERY VERIFIED — remaining acceptance pending |
 | N04 | Notification Center | Pending |
-| N05 | Sound, shake, toast and mute | Pending |
+| N05 | Sound, shake, toast and mute | IMPLEMENTED — runtime/browser acceptance pending |
 | N06 | Voucher notifications | Pending |
 | N07 | Attendance notifications | Pending |
 | N08 | Task notifications | Pending |

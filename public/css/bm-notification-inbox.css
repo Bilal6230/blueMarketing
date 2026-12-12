@@ -23,3 +23,23 @@ body.dark-mode #bm-inbox-panel{background:#273549;color:#f1f5f9;border-color:#53
 body.dark-mode #bm-inbox-panel .bm-inbox-heading,body.dark-mode #bm-inbox-panel .is-unread{background:#34485f}
 body.dark-mode #bm-inbox-panel .bm-inbox-state,body.dark-mode #bm-inbox-panel .bm-inbox-footer,body.dark-mode #bm-inbox-panel small{color:#cbd5e1}
 body:has(.modal.show) #bm-inbox-float,body:has(.modal.show) #bm-inbox-panel{visibility:hidden}
+
+#bm-notification-inbox #bm-inbox-float[data-priority=low]{background:#168348;border-color:#168348}
+#bm-notification-inbox #bm-inbox-float[data-priority=medium]{background:#a86708;border-color:#a86708}
+#bm-notification-inbox #bm-inbox-float[data-priority=high]{background:#c82b3d;border-color:#c82b3d}
+#bm-notification-inbox #bm-inbox-float[data-priority=urgent]{background:#7138c3;border-color:#7138c3}
+#bm-notification-inbox .bm-inbox-shaking i{display:inline-block;animation:bm-inbox-ring .35s ease-in-out 3;transform-origin:50% 15%}
+@keyframes bm-inbox-ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-18deg)}75%{transform:rotate(18deg)}}
+@media(prefers-reduced-motion:reduce){#bm-notification-inbox .bm-inbox-shaking i{animation:none}}
+.bm-inbox-alert-stack{position:fixed;right:16px;top:76px;z-index:1065;width:340px;max-width:calc(100vw - 32px);pointer-events:none}
+.bm-inbox-toast{position:relative;margin-bottom:8px;padding:12px 32px 12px 14px;border-radius:8px;box-shadow:0 4px 16px #10243a33;border-left:4px solid currentColor;overflow-wrap:anywhere;pointer-events:auto;font-size:14px}
+.bm-inbox-toast strong{display:block;margin-bottom:4px}
+.bm-inbox-toast-close{position:absolute;right:7px;top:4px;border:0;background:transparent;color:inherit;font-size:20px}
+.bm-inbox-toast.bm-priority-low{background:#e8f5e9;color:#14673a}
+.bm-inbox-toast.bm-priority-medium{background:#fff4d6;color:#855300}
+.bm-inbox-toast.bm-priority-high{background:#fde8e8;color:#a51e30}
+.bm-inbox-toast.bm-priority-urgent{background:#f3e8ff;color:#6526a9}
+#bm-inbox-panel .bm-inbox-row[data-priority=low] .bm-inbox-priority{color:#168348}
+#bm-inbox-panel .bm-inbox-row[data-priority=medium] .bm-inbox-priority{color:#a86708}
+#bm-inbox-panel .bm-inbox-row[data-priority=high] .bm-inbox-priority{color:#dc3545}
+#bm-inbox-panel .bm-inbox-row[data-priority=urgent] .bm-inbox-priority{color:#7c3aed}

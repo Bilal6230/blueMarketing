@@ -33,6 +33,7 @@ final class NotificationInbox
             $data = $item->data;
             if (! is_array($data) || ! is_int($data['project_id'] ?? null) || $data['project_id'] !== $project) continue;
             $module = null;
+            $priority = 'medium';
             $url = null;
             if ($item->type === EmployeeTaskNotification::class && $readTask && is_int($data['task_id'] ?? null)) {
                 $task = DB::table('employee_tasks')->where('id', $data['task_id'])->where('project_id', $project)
@@ -44,6 +45,8 @@ final class NotificationInbox
                         ->where('project_id', $project)->where('user_id', $user->id)->exists();
                 }
                 if (! $manageTask && ! $assigned) continue;
+                $priority = $data['priority'] ?? ($task->priority ?? 'medium');
+                if (!in_array($priority, ['low','medium','high','urgent'], true)) $priority = 'medium';
                 $module = 'tasks';
                 $url = route('employee-tasks.index', [], false);
             } elseif ($item->type === 'App\\Notifications\\DailyVoucherApprovalRequested'
@@ -57,7 +60,7 @@ final class NotificationInbox
             }
             if ($module === null) continue;
             yield [$item, [
-                'id' => $item->id, 'module' => $module,
+                'id' => $item->id, 'module' => $module, 'priority' => $priority,
                 'title' => is_string($data['title'] ?? null) ? mb_substr($data['title'], 0, 255) : 'Notification',
                 'message' => is_string($data['message'] ?? null) ? mb_substr($data['message'], 0, 1000) : '',
                 'url' => $url, 'read_at' => $item->read_at?->toISOString(),
@@ -70,12 +73,19 @@ final class NotificationInbox
     {
         $this->authorize($user, $project);
         $unread = 0;
+        $highest = null;
+        $recent = [];
         $total = 0;
         $rows = [];
         // Retain only the requested prefix; stable order by timestamp then UUID.
         $limit = $page * $size;
         foreach ($this->visible($user, $project) as [$item, $row]) {
-            if ($item->read_at === null) $unread++;
+            if ($item->read_at === null) {
+                $unread++;
+                $highest = $this->higher($highest, $row['priority']);
+            }
+            $recent[] = $row;
+            if (count($recent) >= 300) $recent = $this->top($recent, 100);
             if (($status === 'read' && $item->read_at === null) || ($status === 'unread' && $item->read_at !== null)) continue;
             $total++;
             $rows[] = $row;
@@ -83,7 +93,14 @@ final class NotificationInbox
         }
         $rows = $this->top($rows, $limit);
         return ['data' => array_slice($rows, ($page - 1) * $size, $size),
-            'total' => $total, 'unread_count' => $unread, 'page' => $page, 'per_page' => $size];
+            'total' => $total, 'unread_count' => $unread, 'page' => $page, 'per_page' => $size,
+            'highest_unread_priority' => $highest, 'recent_alerts' => $this->top($recent, 100)];
+    }
+
+    private function higher(?string $a, string $b): string
+    {
+        $rank = ['low'=>1,'medium'=>2,'high'=>3,'urgent'=>4];
+        return ($rank[$a ?? ''] ?? 0) >= $rank[$b] ? $a : $b;
     }
 
     private function top(array $rows, int $limit): array

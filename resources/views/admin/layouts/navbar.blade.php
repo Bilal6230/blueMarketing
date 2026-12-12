@@ -66,6 +66,7 @@
         </li>
 
         <li class="nav-item" id="bm-notification-inbox"
+            data-alert-scope="{{ hash_hmac('sha256', Auth::id().':'.(int)getSelectedTown(), config('app.key')) }}"
             data-list="{{ route('notifications.index', [], false) }}"
             data-count="{{ route('notifications.count', [], false) }}"
             data-realtime="{{ route('notifications.realtime', [], false) }}"

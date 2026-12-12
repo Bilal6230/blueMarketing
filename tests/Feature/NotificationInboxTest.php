@@ -215,4 +215,29 @@ class NotificationInboxTest extends TestCase
         $this->assertDatabaseCount('notifications',1);
         \Illuminate\Support\Facades\Http::assertSentCount(1);
     }
+
+    public function test_n05_priority_summary_is_authorized_and_independent_of_page(): void
+    {
+        $urgent=$this->item(1,['priority'=>'urgent']);
+        DB::table('notifications')->where('id',$urgent)->update(['created_at'=>now()->subDay()]);
+        for ($i=2;$i<=15;$i++) $this->item($i,['priority'=>'low']);
+        $this->item(16,['priority'=>'urgent'],8);
+        $inbox=app(NotificationInbox::class);
+        $result=$inbox->listing($this->actor,1,1,10,'all');
+        $this->assertSame('urgent',$result['highest_unread_priority']);
+        $this->assertCount(15,$result['recent_alerts']);
+        $this->assertSame('low',$result['data'][0]['priority']);
+        $inbox->update($this->actor,1,$urgent,true);
+        $this->assertSame('low',$inbox->listing($this->actor,1,1,10,'unread')['highest_unread_priority']);
+        $inbox->readAll($this->actor,1);
+        $this->assertNull($inbox->listing($this->actor,1,1,10,'all')['highest_unread_priority']);
+    }
+
+    public function test_n05_unknown_priority_defaults_to_medium(): void
+    {
+        $this->item(1,['priority'=>'invalid']);
+        $result=app(NotificationInbox::class)->listing($this->actor,1,1,10,'all');
+        $this->assertSame('medium',$result['data'][0]['priority']);
+        $this->assertSame('medium',$result['highest_unread_priority']);
+    }
 }
