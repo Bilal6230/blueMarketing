@@ -246,6 +246,7 @@ final class EmployeePayrollPreviewController extends Controller
             $projectId, $runId, (int) $data['payroll_run_item_id'],
             (int) $data['customer_ledger_id'], $data['amount'], $request->user()->id
         );
+        app(\App\Services\Communication\NotificationRealtime::class)->erpChanged($projectId,'read payroll');
         return redirect()->route('employee-payroll.run', ['runId' => $runId])
             ->with('success', 'Posted CP payment linked to the approved payroll item.');
     }
