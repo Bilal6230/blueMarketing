@@ -17,41 +17,34 @@ class RoadSeeder extends Seeder
     public function run()
     {
         $actor = User::role('superadmin')->where('status_id', 1)->orderBy('id')->firstOrFail();
-        Road::create([
-            'name'       => '60ft Road',
+        Road::withoutGlobalScopes()->firstOrCreate(['name' => '60ft Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
 
         ]);
-        Road::create([
-            'name'       => '80ft Road',
+        Road::withoutGlobalScopes()->firstOrCreate(['name' => '80ft Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
 
         ]);
-        Road::create([
-            'name'       => '55ft Road',
+        Road::withoutGlobalScopes()->firstOrCreate(['name' => '55ft Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
 
         ]);
-        Road::create([
-            'name'       => '40ft Road',
+        Road::withoutGlobalScopes()->firstOrCreate(['name' => '40ft Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);
-        Road::create([
-            'name'       => '35ft Road',
+        Road::withoutGlobalScopes()->firstOrCreate(['name' => '35ft Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);
-        Road::create([
-            'name'       => '30ft Road',
+        Road::withoutGlobalScopes()->firstOrCreate(['name' => '30ft Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);
-        Road::create([
-            'name'       => '20ft Road',
+        Road::withoutGlobalScopes()->firstOrCreate(['name' => '20ft Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);

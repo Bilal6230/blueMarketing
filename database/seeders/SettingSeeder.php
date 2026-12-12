@@ -15,30 +15,26 @@ class SettingSeeder extends Seeder
      */
     public function run()
     {
-        Setting::create([
-            'key'       => 'app_name',
+        Setting::withoutGlobalScopes()->firstOrCreate(['key' => 'app_name'], [
             'value'     => 'ERP System',
             'name'      => 'Application Short Name',
             'type'      => 'text',
             'category'  => 'information'
         ]);
-        Setting::create([
-            'key'       => 'app_short_name',
+        Setting::withoutGlobalScopes()->firstOrCreate(['key' => 'app_short_name'], [
             'value'     => 'ERP',
             'name'      => 'Application Name',
             'type'      => 'text',
             'category'  => 'information'
         ]);
-        Setting::create([
-            'key'       => 'app_logo',
+        Setting::withoutGlobalScopes()->firstOrCreate(['key' => 'app_logo'], [
             'value'     => 'storage/logo.png',
             'name'      => 'Application Logo',
             'type'      => 'file',
             'ext'       => 'png',
             'category'  => 'information'
         ]);
-        Setting::create([
-            'key'       => 'app_favicon',
+        Setting::withoutGlobalScopes()->firstOrCreate(['key' => 'app_favicon'], [
             'value'     => 'storage/favicon.png',
             'name'      => 'Application Favicon',
             'type'      => 'file',
@@ -52,8 +48,7 @@ class SettingSeeder extends Seeder
         //     'ext'       => 'gif',
         //     'category'  => 'information'
         // ]);
-        Setting::create([
-            'key'       => 'app_map_loaction',
+        Setting::withoutGlobalScopes()->firstOrCreate(['key' => 'app_map_loaction'], [
             'value'     => 'https://www.google.com/maps/place/Kajen,+Kec.+Kajen,+Kabupaten+Pekalongan,+Jawa+Tengah/@-7.0319606,109.5291791,13z/data=!3m1!4b1!4m5!3m4!1s0x2e6fe01fab873f61:0xc109484cee38731e!8m2!3d-7.0269252!4d109.5811772',
             'name'      => 'Application Map Location',
             'type'      => 'textarea',

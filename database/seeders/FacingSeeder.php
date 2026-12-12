@@ -17,25 +17,21 @@ class FacingSeeder extends Seeder
     public function run()
     {
         $actor = User::role('superadmin')->where('status_id', 1)->orderBy('id')->firstOrFail();
-        Facing::create([
-            'name'       => 'Nothing',
+        Facing::withoutGlobalScopes()->firstOrCreate(['name' => 'Nothing'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
 
         ]);
-        Facing::create([
-            'name'       => 'Park Facing',
+        Facing::withoutGlobalScopes()->firstOrCreate(['name' => 'Park Facing'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
 
         ]);
-        Facing::create([
-            'name'       => 'Mosque Facing',
+        Facing::withoutGlobalScopes()->firstOrCreate(['name' => 'Mosque Facing'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);
-        Facing::create([
-            'name'       => 'Doubal Road',
+        Facing::withoutGlobalScopes()->firstOrCreate(['name' => 'Doubal Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);

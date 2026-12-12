@@ -1,3 +1,7 @@
+## Production CRM validation — repeat-safe master seeders (2026-12-12)
+
+- Owner verified 6 account types, 32 heads, 16 children, 32 project head types and 16 project mappings after running the existing DefaultChartOfAccountsService for Default Project. Preserve this chart; no replacement or ledger posting. Setting, Road and Facing seeders now reuse existing keys/names, including archived rows, without overwriting values or reactivating records. Sequential rerun safety only; no new unique constraints. Local regression execution pending. Do not run full seeding against production merely to verify this fix.
+
 ## Branded proposal — footer pagination correction
 
 - Owner reported A5 footer moving to page two after spacing increase. Reduced branded-only row and validity gaps and allowed 1mm page rounding tolerance, retaining normal-flow bottom footer and all content. Isolated Chromium HTML/CSS fixture using representative 13 rows and validity/contact text produced one PDF page with footer on A5, A4, Legal and 160×240mm; Laravel/browser acceptance still pending. Long content is not clipped. Draft/Final and heading-off unchanged.
