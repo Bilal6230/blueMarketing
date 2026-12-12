@@ -72,6 +72,7 @@ final class DealerAgreementRevision
             $audit=BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>self::REQUEST,'reason'=>trim($data['reason']),
                 'old_values'=>(array)$agreement,'new_values'=>['agreement_id'=>$agreementId,'terms'=>$next,'version'=>$data['expected_version'],'attachment'=>$attachment]]);
             app(\App\Services\Booking\DealerCrmActivity::class)->record($project,(int)$agreement->dealer_id,'agreement-revision:'.$audit->id,'Booking #'.$booking->id.' agreement #'.$agreementId.' revision requested.',$actor);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('dealer',$project,(int)$audit->id);
             return $audit;
         },3);
     }
@@ -94,6 +95,7 @@ final class DealerAgreementRevision
             }
             $audit=BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>$action==='approve'?self::APPROVE:self::REJECT,'reason'=>trim($reason),'old_values'=>(array)$agreement,'new_values'=>['agreement_id'=>$agreementId,'request_id'=>$requestId,'terms'=>$data['terms']]]);
             app(\App\Services\Booking\DealerCrmActivity::class)->record($project,(int)$agreement->dealer_id,'agreement-revision:'.$audit->id,'Booking #'.$booking->id.' agreement #'.$agreementId.' revision '.$action.'; proposed commission PKR '.$data['terms']['agreed_amount'].'.',$actor);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('dealer',$project,(int)$audit->id);
         },3);
     }
 }
