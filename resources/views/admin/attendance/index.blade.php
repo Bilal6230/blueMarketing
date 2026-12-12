@@ -318,26 +318,28 @@ $(function(){
         p.set('per_page',$page.find('#at-per-page').val()||'25');
         return p;
     }
-    function fetchAttendance(url,changeHistory,keepPopup){
+    function fetchAttendance(url,changeHistory,keepPopup,silent=false){
         if(!keepPopup)closeFilters();
         if(activeRequest&&activeRequest.readyState!==4)activeRequest.abort();
         isBusy=true;
         $page.find('.at-load-error').remove();
-        skeleton();
-        activeRequest=$.ajax({
+        if(!silent)skeleton();
+        return activeRequest=$.ajax({
             url:url,type:'GET',dataType:'html',cache:false,
             headers:{'X-Requested-With':'XMLHttpRequest'},timeout:30000
         }).done(function(markup){
             var parsed=new DOMParser().parseFromString(markup,'text/html');
             var updated=parsed.querySelector('.attendance-page .at-panel');
-            if(!updated){notifyError();return;}
+            if(!updated){if(!silent)notifyError();return;}
             // Only exchange table card markup. Existing header/filter event
             // handlers are delegated and survive every AJAX refresh.
             // Keep machine controls and chosen dates/device during AJAX filters.
             var machineToolbar=$page.find('#at-machine-sync').detach();
             if(machineToolbar.length)$(updated).find('#at-machine-sync').replaceWith(machineToolbar);
             restoreRows=null;
+            var scrollTop=$page.find('.at-table-wrap').scrollTop(),scrollLeft=$page.find('.at-table-wrap').scrollLeft();
             $page.find('.at-panel').replaceWith(updated);
+            if(silent)$page.find('.at-table-wrap').scrollTop(scrollTop).scrollLeft(scrollLeft);
             // Keep the original popup nodes so their delegated handlers remain
             // bound after every table refresh. Sync only field values/options.
             var newDate=parsed.querySelector('#at-filter-date-popup');
@@ -354,7 +356,7 @@ $(function(){
             if(changeHistory)window.history.pushState({attendance:true},'',url);
             fitAttendanceCard();
         }).fail(function(xhr,status){
-            if(status!=='abort')notifyError();
+            if(status!=='abort'&&!silent)notifyError();
         }).always(function(){endLoading();});
     }
     function applyFilters(keepPopup){
@@ -406,6 +408,10 @@ $(function(){
     $(window).on('popstate.atAttendanceFilters',function(){
         syncSelection(window.location.href);fetchAttendance(window.location.href,false);
     });
+    if($.blueModuleSync)$.blueModuleSync.register('attendance',()=>fetchAttendance(window.location.href,false,true,true),
+        ()=>!isBusy&&!dateWidget.$popup.hasClass('fvc-open')&&!employeeWidget.$popup.hasClass('fvc-open')
+            &&!$('.modal.show,.modal:visible,.swal2-container:visible').length
+            &&!$page.find('input:focus,select:focus,textarea:focus').length);
     fitAttendanceCard();
 });
 </script>
