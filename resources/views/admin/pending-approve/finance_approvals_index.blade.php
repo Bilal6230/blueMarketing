@@ -136,6 +136,24 @@
             }
             $table.on('draw.dt.financeChange',enhanceRows);enhanceRows();
 
+            function liveReady(){
+                return !$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length
+                    && !$table.find('input:focus,select:focus,textarea:focus').length
+                    && !approvalTable.rows().nodes().toArray().some(row=>$(row).find('.approve-btn,.reject-btn').toArray().some(b=>$(b).data('busy')));
+            }
+            if($.blueModuleSync)$.blueModuleSync.register('legacy-finance-approvals',function(){
+                return $.ajax({url:location.href,dataType:'html',cache:false}).done(function(html){
+                    if(!liveReady())return;
+                    var fresh=new DOMParser().parseFromString(html,'text/html').querySelector('#financeApprovalTable');
+                    if(!fresh)return;
+                    var $scroll=$table.closest('.fvd-datatable-scroll'),top=$scroll.scrollTop(),left=$scroll.scrollLeft();
+                    var page=approvalTable.page();
+                    $.blueActionMenu.close();
+                    approvalTable.clear().rows.add(Array.from(fresh.querySelectorAll('tbody tr:not(.bm-cell-skeleton-row)'))).draw(false);
+                    approvalTable.page(Math.min(page,Math.max(0,approvalTable.page.info().pages-1))).draw('page');
+                    $scroll.scrollTop(top).scrollLeft(left);
+                });
+            },liveReady);
             const csrfToken = '{{ csrf_token() }}';
 
             function parsePayloadScript(scriptId, fallbackValue) {
