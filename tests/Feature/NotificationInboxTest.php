@@ -242,6 +242,37 @@ class NotificationInboxTest extends TestCase
         $this->assertDatabaseCount('notifications',0);
     }
 
+    public function test_n10_lead_decision_history_is_scoped_to_requester_and_project(): void
+    {
+        Schema::create('leads',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->boolean('is_active');});
+        Schema::create('pending_updates',function(Blueprint $t){
+            $t->id();$t->string('table_name');$t->unsignedBigInteger('record_id');
+            $t->unsignedBigInteger('submitted_by');$t->string('status');
+        });
+        DB::table('leads')->insert([['id'=>30,'project_id'=>1,'is_active'=>1],['id'=>31,'project_id'=>2,'is_active'=>1]]);
+        DB::table('pending_updates')->insert([
+            ['id'=>40,'table_name'=>'leads','record_id'=>30,'submitted_by'=>7,'status'=>'rejected'],
+            ['id'=>41,'table_name'=>'leads','record_id'=>31,'submitted_by'=>7,'status'=>'approved'],
+        ]);
+        $allowed=true;
+        $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=> $this->actor);
+        $gate->before(function($user,$ability) use (&$allowed){return $ability==='lead search' && $allowed;});
+        $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
+        Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        $type='App\\Notifications\\LeadApprovalRecorded';
+        $this->item(1,['pending_id'=>40,'event'=>'lead.rejected'],7,$type);
+        $this->item(2,['pending_id'=>41,'event'=>'lead.approved'],7,$type);
+        $this->item(3,['pending_id'=>40,'event'=>'lead.rejected'],8,$type);
+        $this->item(4,['pending_id'=>40,'event'=>'lead.approved'],7,$type);
+        $inbox=app(NotificationInbox::class);
+        $result=$inbox->listing($this->actor,1,1,10,'all',['modules'=>['crm']]);
+        $this->assertSame(1,$result['total']);
+        $this->assertSame('lead.rejected',$result['data'][0]['event']);
+        $this->assertSame(0,$inbox->unreadCount(User::findOrFail(8),1));
+        $allowed=false;
+        $this->assertSame(0,$inbox->unreadCount($this->actor,1));
+    }
+
     public function test_n02_disabled_configuration_never_publishes(): void
     {
         $realtime=$this->realtimeFixture();
