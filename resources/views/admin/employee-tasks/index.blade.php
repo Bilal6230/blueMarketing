@@ -25,8 +25,9 @@
         <td data-task-col="id">{{ $task->id }}</td>
         <td data-task-col="task" data-directory-value="{{ $task->title }} {{ $task->description }}">
           <strong>{{ $task->title }}</strong>
-          <span class="bm-task-muted">{{ \Illuminate\Support\Str::limit($task->description,105) }}</span>
-          @if($task->completion_note)<span class="bm-task-muted text-danger">{{ \Illuminate\Support\Str::limit($task->completion_note,100) }}</span>@endif
+          <span class="bm-task-muted bm-task-preview">{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $task->description), 105) }}</span>
+          @if($task->completion_note)<span class="bm-task-muted bm-task-preview text-danger">{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $task->completion_note), 100) }}</span>@endif
+          <span class="d-none" data-view-field="completion_note">{{ $task->completion_note }}</span>
           <span class="d-none" data-field="title">{{ $task->title }}</span>
           <span class="d-none" data-field="description">{{ $task->description }}</span>
           <span class="d-none" data-field="employee_profile_id">{{ $task->employee_profile_id }}</span>
@@ -41,8 +42,8 @@
         <td data-task-col="due" data-directory-value="{{ $task->due_date?->format('Y-m-d') }}" class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
         <td data-task-col="created">{{ $task->creator?->name ?? '—' }}</td>
         <td data-task-col="actions">
-          @if($canUpdate || (($task->assigned_to===auth()->id() || $task->staffAssignee?->user_id===auth()->id())) || $canDelete)
           <div class="bm-task-action-source">
+              <button type="button" class="dropdown-item" data-task-view><i class="fas fa-eye mr-2"></i> View task</button>
               @if($canUpdate)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
               @if($canUpdate || ($task->assigned_to===auth()->id() || $task->staffAssignee?->user_id===auth()->id()))<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
               @if($canDelete)
@@ -50,7 +51,6 @@
                 <button type="button" class="dropdown-item text-danger" data-task-archive><i class="fas fa-trash-alt mr-2"></i> Archive task</button>
               </form>@endif
             </div>
-@endif
         </td>
       </tr>
       @empty<tr><td colspan="9" class="text-center text-muted p-4">No tasks found for the selected filters.</td></tr>@endforelse
@@ -106,9 +106,25 @@
       <button class="btn btn-primary bm-task-submit" type="submit"><i class="fas fa-save mr-1"></i> Save Task</button></div>
   </form>
 </div></div></div>
+<div class="modal fade bm-task-editor" id="bm-task-view" tabindex="-1" role="dialog" aria-labelledby="bm-task-view-title" aria-hidden="true">
+ <div class="modal-dialog modal-dialog-centered modal-lg" role="document"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title" id="bm-task-view-title"><i class="fas fa-eye mr-2"></i>View Employee Task</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+  <div class="modal-body">
+   <div class="mb-3"><label>Task Title</label><div class="font-weight-bold bm-task-view-text" data-detail="title"></div></div>
+   <div class="row">
+    @foreach(['id'=>'Task #','employee'=>'Employee','priority'=>'Priority','status'=>'Status','start'=>'Start Date','due'=>'Due Date','created'=>'Created By'] as $key=>$label)
+     <div class="col-md-4 col-6 mb-3"><label>{{ $label }}</label><div class="bm-task-view-text" data-detail="{{ $key }}"></div></div>
+    @endforeach
+   </div>
+   <div class="mb-3"><label>Full Description</label><div class="border rounded p-3 bm-task-view-text" data-detail="description"></div></div>
+   <div><label>Completion / Rework Note</label><div class="border rounded p-3 bm-task-view-text" data-detail="completion_note"></div></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
+ </div></div>
+</div>
 @endsection
-@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=7">@endpush
+@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=8">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=4"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=5"></script>
 @endpush

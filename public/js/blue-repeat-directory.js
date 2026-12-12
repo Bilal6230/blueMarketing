@@ -4,6 +4,20 @@ $(function(){
  var $root=$('.bm-repeat-page,.bm-standard-task-page');if(!$root.length)return;
  var $shell=$root.find('.bm-task-shell'),$modal=$('#bm-task-editor').appendTo('body'),$form=$modal.find('form'),busy=false;
  var repeat=$root.hasClass('bm-repeat-page');
+ var $viewer=$('#bm-task-view').appendTo('body');
+ function viewTask($row){
+  if(repeat||!$viewer.length||!$row.length)return;
+  ['id','employee','priority','status','start','due','created'].forEach(function(key){
+   $viewer.find('[data-detail="'+key+'"]').text($.trim($row.children('[data-task-col="'+key+'"]').text())||'—');
+  });
+  ['title','description'].forEach(function(key){
+   $viewer.find('[data-detail="'+key+'"]').text($row.find('[data-field="'+key+'"]').text()||'—');
+  });
+  $viewer.find('[data-detail="completion_note"]').text($row.find('[data-view-field="completion_note"]').text()||'—');
+  $viewer.modal('show');
+ }
+ $root.on('click','[data-task-view]',function(){viewTask($(this).closest('tr'));});
+ $viewer.on('hidden.bs.modal',function(){$viewer.find('[data-detail]').empty();});
  function actions($scope){
   $scope.find('td[data-task-col=actions]').each(function(){
    var $cell=$(this),$source=$cell.children('.bm-task-action-source');

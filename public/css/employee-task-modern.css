@@ -179,3 +179,8 @@ body.bm-task-viewport .bm-task-page .bm-task-foot{
 .bm-task-shell:not(.bm-task-initializing) tbody[data-task-initial-skeleton]{display:none}
 .bm-task-table .bm-skeleton-row td{height:40px;padding:8px 10px;vertical-align:middle}
 .bm-task-table .bm-skeleton-bar{height:12px;max-width:100%}
+
+/* Standard task preview and read-only detail modal only. */
+.bm-standard-task-page .bm-task-preview{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#bm-task-view .bm-task-view-text{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+#bm-task-view [data-detail=description],#bm-task-view [data-detail=completion_note]{min-height:48px}

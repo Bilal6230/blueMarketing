@@ -1,3 +1,7 @@
+## Employee Task — read-only task details (2026-12-12)
+
+- Owner reports N05 priority feedback working; detailed automated/multi-tab evidence not supplied. Employee task directory now has View task for every already authorized row using existing shared speed dial; existing status/edit/archive permissions unchanged. Read-only modal shows full title, description, completion/rework note, assignee, priority, status, dates, creator and task number. Uses escaped existing scoped row data and jQuery text rendering, no extra endpoint or query; previews compact, original description retained for search/export. Existing repeat settings behavior preserved. No DB or business logic changes. Local JS syntax, Blade compilation and employee/manager browser acceptance pending. Root PROJECT_UI_DESIGN_SYSTEM.md absent; existing AGENTS and shared task/user directory patterns used. N04 remains pending.
+
 ## N05 — priority notification feedback (2026-12-12)
 
 - Owner reported Employee–User browser tests passed, and two-session task assignment notification received; screenshot shows recipient inbox and both badges with one unread. Pusher Debug Console evidence, remaining N03 action/reconnect checks and StaffLoginLinkTest terminal evidence not supplied; do not claim full acceptance.
