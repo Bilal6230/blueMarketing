@@ -66,11 +66,12 @@ final class ProposalLifecycle
                     'snapshot'=>$proposal->snapshot,'created_by'=>$actor->id,
                 ]);
             }
-            DB::table('booking_proposal_events')->insert([
+            $eventId=DB::table('booking_proposal_events')->insertGetId([
                 'project_id'=>$project,'proposal_id'=>$proposal->id,'actor_id'=>$actor->id,
                 'action'=>$action,'old_status'=>$old,'new_status'=>$next,'reason'=>trim($data['reason']),
                 'related_proposal_id'=>$action==='revise'?$result->id:null,'created_at'=>now(),
             ]);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('proposal',$project,(int)$eventId);
             return $result;
         },3);
     }
