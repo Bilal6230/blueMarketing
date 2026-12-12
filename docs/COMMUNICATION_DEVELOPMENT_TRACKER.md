@@ -1,3 +1,10 @@
+## N11 — ERP approval notifications and live synchronization (2026-12-12)
+
+- Owner confirms N10 terminal/browser PASS at 5d2acac1: 21 tests / 125 assertions, PHP/JS syntax, Blade cache and clean synchronized Git.
+- Source-backed notification hooks for booking draft submission/decision, proposal lifecycle, dealer agreement revision request/decision and payroll snapshot creation/approval. Reuse immutable audit IDs for deterministic event-recipient UUIDs, current project/read/review permissions, after-commit transport and source rechecks at inbox read time. Booking and payroll module filters added. Existing financial posting and review rules unchanged.
+- Silent shared directory adapters for booking drafts/proposals/dealer revisions and scoped payroll history refresh; open modal protection and existing fallback. ERP request/positive/negative melodies and existing event colors reused.
+- Focused payroll inbox rollback, dedupe, isolation and revocation regression added. Local runtime, domain regression and browser acceptance pending. Legacy finance pending changes lack verified project ownership resolution across all source types; intentionally not wired in this batch rather than exposing cross-project records. Proposal creation/edit/conversion and other non-transition writes, payroll slip detail refresh and durable delivery retry remain outside this batch. N11 therefore partial until remaining legacy paths are resolved. No migration/dependency changes. WhatsApp/Correspondence HOLD.
+
 ## N10 — CRM lead approval notifications and live synchronization (2026-12-12)
 
 - Owner confirms N08 terminal/browser PASS at 6ed0f4a9: 20 tests / 119 assertions, PHP/JS syntax, Blade cache and clean synchronized Git.
@@ -223,7 +230,8 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | N06B | Voucher live synchronization | VERIFIED — owner browser PASS |
 | N07 | Attendance notifications | VERIFIED — owner terminal/browser PASS |
 | N08 | Task notifications and live sync | VERIFIED — owner terminal/browser PASS |
-| N10 | CRM approval notifications and live sync | IMPLEMENTED — local/browser acceptance pending |
+| N10 | CRM approval notifications and live sync | VERIFIED — owner terminal/browser PASS |
+| N11 | ERP approval notifications and live sync | PARTIAL — four workflows committed; legacy finance pending |
 | N09 | Notification acceptance | Pending |
 | F01 | Combined security regression | Pending |
 | F02 | Performance and concurrency | Pending |
