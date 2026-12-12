@@ -107,6 +107,14 @@ final class NotificationInbox
                 }
                 $module='crm';
                 $priority=$event==='lead.rejected'?'high':'medium';
+            } elseif ($item->type === ErpApprovalNotifications::TYPE
+                && is_string($data['kind']??null) && is_int($data['source_id']??null)) {
+                $source=ErpApprovalNotifications::source($data['kind'],$project,$data['source_id']);
+                if (!$source || !ErpApprovalNotifications::recipient($user,$project,$source)) continue;
+                $module=$source['module'];
+                $event='erp.'.($source['request']?'request':(in_array($source['status'],['rejected','returned','cancelled'],true)?'rejected':'approved'));
+                $priority=$event==='erp.rejected'?'high':'medium';
+                $url=route($source['route'],[],false);
             }
             if ($module === null) continue;
             yield [$item, [
