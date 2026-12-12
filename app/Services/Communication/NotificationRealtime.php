@@ -138,6 +138,35 @@ final class NotificationRealtime
         else $publish();
     }
 
+    public function leadChanged(int $project, array $owners): void
+    {
+        if ($this->configuration() === null || $project <= 0) return;
+        $publish=function() use ($project,$owners): void {
+            try {
+                $c=$this->configuration();
+                if (!$c) return;
+                $channels=[];
+                foreach (User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user) {
+                    if (!LeadApprovalNotifications::projectAccess($user,$project)) continue;
+                    if (!LeadApprovalNotifications::mayApprove($user,$project)
+                        && !($user->can('read lead') && ($user->hasRole('superadmin') || in_array((int)$user->id,$owners,true)))
+                        && !($user->can('lead search') && in_array((int)$user->id,$owners,true))) continue;
+                    $channels[]=$this->channel($user,$c);
+                    if (count($channels)===100) {
+                        $this->publishModule($c,$channels);
+                        $channels=[];
+                    }
+                }
+                if ($channels) $this->publishModule($c,$channels);
+            } catch (\Throwable) {
+                Log::warning('Lead realtime invalidation unavailable.');
+            }
+        };
+        $connection=(new User)->getConnection();
+        if ($connection->transactionLevel()>0) $connection->afterCommit($publish);
+        else $publish();
+    }
+
     private function publishModule(array $c, array $channels): void
     {
         $path = '/apps/'.$c['app_id'].'/events';
