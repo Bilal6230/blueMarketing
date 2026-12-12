@@ -101,6 +101,8 @@ class MobileAttendanceController extends BaseMobileController
             'post_by' => $user->id,
         ]);
 
+        app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'in');
+
         return $this->successResponse('Check-in recorded successfully.', [
             'date' => now()->toDateString(),
             'status' => 'checked_in',
@@ -145,6 +147,8 @@ class MobileAttendanceController extends BaseMobileController
             'punch_out' => now(),
             'post_by' => $user->id,
         ]);
+
+        app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'out');
 
         return $this->successResponse('Check-out recorded successfully.', [
             'date' => $today,
