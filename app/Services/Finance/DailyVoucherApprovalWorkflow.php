@@ -283,6 +283,7 @@ final class DailyVoucherApprovalWorkflow
         if (!in_array($event,['request','approved','rejected'],true)) return;
         $project=(int)$approval->project_id;
         $id=(int)$approval->id;
+        app(\App\Services\Communication\NotificationRealtime::class)->voucherChanged($project);
         // Capture the latest decision event identity, including same-source edit decisions.
         $eventId=DB::table('daily_voucher_approval_events')->where('approval_id',$id)->max('id');
         $deliver=function () use ($project,$id,$event,$eventId): void {
