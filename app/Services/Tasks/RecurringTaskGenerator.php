@@ -95,13 +95,20 @@ final class RecurringTaskGenerator
                     $stats['generated']++;
                     $task=EmployeeTask::query()->where('recurrence_id',$rule->id)
                         ->where('scheduled_for',$time->format('Y-m-d H:i:s'))->first();
-                    if ($assignee && $task) $notification=[$assignee,$task];
+                    if ($task) $notification=[$assignee,$task];
                 }
             },3);
             if($notification) {
-                try { $notification[0]->notify(new EmployeeTaskNotification(
-                    $notification[1],'A new task was assigned to you.','task.assigned'
-                )); } catch (\Throwable $e) { report($e); }
+                try {
+                    [$recipient,$task]=$notification;
+                    app(\App\Services\Communication\NotificationRealtime::class)->taskChanged((int)$task->project_id,
+                        $recipient ? [(int)$recipient->id] : []);
+                    if ($recipient && $recipient->deleted_at===null && $recipient->can('read employee task')) {
+                        $recipient->notify(new EmployeeTaskNotification($task,'A new task was assigned to you.','task.assigned'));
+                    }
+                } catch (\Throwable) {
+                    \Illuminate\Support\Facades\Log::warning('Recurring task notification unavailable.');
+                }
             }
         }
         return $stats;
