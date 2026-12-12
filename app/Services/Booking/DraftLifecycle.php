@@ -88,5 +88,7 @@ final class DraftLifecycle
             'old_total' => $booking->total_price, 'new_total' => $booking->total_price, 'delta' => '0.00',
         ]);
         app(\App\Services\Booking\DealerCrmActivity::class)->booking((int)$booking->project_id,(int)$booking->id,(int)$audit->id,$next,$actor);
+        if ($next==='draft') app(\App\Services\Communication\NotificationRealtime::class)->erpChanged((int)$booking->project_id,'read booking');
+        else app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('draft',(int)$booking->project_id,(int)$audit->id);
     }
 }
