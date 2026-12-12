@@ -273,6 +273,47 @@ class NotificationInboxTest extends TestCase
         $this->assertSame(0,$inbox->unreadCount($this->actor,1));
     }
 
+    public function test_n11_payroll_history_is_source_scoped_and_permission_checked(): void
+    {
+        Schema::create('employee_payroll_runs',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('created_by');
+        });
+        Schema::create('employee_payroll_run_audits',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('payroll_run_id');$t->string('action');
+        });
+        DB::table('employee_payroll_runs')->insert([
+            ['id'=>50,'project_id'=>1,'created_by'=>7],['id'=>51,'project_id'=>2,'created_by'=>7],
+        ]);
+        DB::table('employee_payroll_run_audits')->insert([
+            ['id'=>60,'project_id'=>1,'payroll_run_id'=>50,'action'=>'approved'],
+            ['id'=>61,'project_id'=>2,'payroll_run_id'=>51,'action'=>'approved'],
+            ['id'=>62,'project_id'=>1,'payroll_run_id'=>50,'action'=>'snapshot_created'],
+        ]);
+        $allowed=true;
+        $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=> $this->actor);
+        $gate->before(function($user,$ability) use (&$allowed){
+            return $allowed && ($ability==='read payroll' || ($ability==='approve payroll' && (int)$user->id===8));
+        });
+        $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
+        Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        config(['broadcasting.default'=>'null']);
+        $service=app(\App\Services\Communication\ErpApprovalNotifications::class);
+        DB::beginTransaction();
+        $service->recorded('payroll',1,60);
+        DB::rollBack();
+        $this->assertDatabaseCount('notifications',0);
+        $service->recorded('payroll',1,60);
+        $service->recorded('payroll',1,60);
+        $service->recorded('payroll',1,61);
+        $service->recorded('payroll',1,62);
+        $this->assertDatabaseCount('notifications',2);
+        $inbox=app(NotificationInbox::class);
+        $this->assertSame(1,$inbox->unreadCount($this->actor,1));
+        $this->assertSame(1,$inbox->unreadCount(User::findOrFail(8),1));
+        $allowed=false;
+        $this->assertSame(0,$inbox->unreadCount($this->actor,1));
+    }
+
     public function test_n02_disabled_configuration_never_publishes(): void
     {
         $realtime=$this->realtimeFixture();
