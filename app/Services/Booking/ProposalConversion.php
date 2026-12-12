@@ -94,11 +94,12 @@ final class ProposalConversion
             $proposal->status='converted';
             $proposal->converted_booking_id=$booking->id;
             $proposal->save();
-            DB::table('booking_proposal_events')->insert([
+            $eventId=DB::table('booking_proposal_events')->insertGetId([
                 'project_id'=>$project,'proposal_id'=>$proposal->id,'actor_id'=>$actor->id,
                 'action'=>'convert','old_status'=>'accepted','new_status'=>'converted',
                 'reason'=>trim($data['reason']),'created_at'=>now(),
             ]);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('proposal',$project,(int)$eventId);
             return $booking;
         },3);
     }
