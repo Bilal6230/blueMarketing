@@ -6,11 +6,11 @@
 'use strict';
 const modules=new Map();
 function request(entry){
- if(document.hidden||entry.running||!entry.ready()) {entry.dirty=true;return;}
+ if(document.hidden||navigator.onLine===false||entry.running||!entry.ready()) {entry.dirty=true;return;}
  entry.dirty=false;entry.running=true;
  let result;
  try{result=entry.refresh();}catch(_){entry.running=false;entry.dirty=true;return;}
- $.when(result).always(()=>{entry.running=false;if(entry.dirty)queue(entry);});
+ $.when(result).fail(()=>{entry.failed=true;}).always(()=>{entry.running=false;if(entry.failed){entry.failed=false;entry.dirty=true;return;}if(entry.dirty)queue(entry);});
 }
 function queue(entry){
  clearTimeout(entry.timer);
@@ -27,7 +27,7 @@ $.blueModuleSync={
 };
 $(document).on('bm:module-invalidated.blueModuleSync',signal)
  .on('visibilitychange.blueModuleSync',()=>{if(!document.hidden)signal();})
- .on('hidden.bs.modal.blueModuleSync',()=>{modules.forEach(entry=>{if(entry.dirty)queue(entry);});});
+ .on('hidden.bs.modal.blueModuleSync focusout.blueModuleSync',()=>{modules.forEach(entry=>{if(entry.dirty)queue(entry);});});
 $(window).on('focus.blueModuleSync online.blueModuleSync',signal);
 setInterval(()=>{if(!document.hidden)signal();},30000);
 })(jQuery);
@@ -50,8 +50,8 @@ $(function(){
  let pendingTone=null;
  async function unlock(){if(muted)return false;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;if(!audio||audio.state==='closed'){audio=new C();audioUntil=0;}if(audio.state!=='running')await audio.resume();if(audio.state==='running'){if(pendingTone){const key=pendingTone;pendingTone=null;tone(key);}return true;}}catch(_){}return false;}
  $(document).on('pointerdown.bmInboxAudio keydown.bmInboxAudio',unlock);
- $(window).on('storage.bmInboxAudio',e=>{const event=e.originalEvent;if(event&&event.key===muteKey){muted=event.newValue==='1';soundLabel();}});
- soundButton.on('click',()=>{muted=!muted;try{localStorage.setItem(muteKey,muted?'1':'0');}catch(_){}soundLabel();unlock();});
+ $(window).on('storage.bmInboxAudio',e=>{const event=e.originalEvent;if(event&&event.key===muteKey){muted=event.newValue==='1';if(muted)pendingTone=null;soundLabel();}});
+ soundButton.on('click',()=>{muted=!muted;if(muted)pendingTone=null;try{localStorage.setItem(muteKey,muted?'1':'0');}catch(_){}soundLabel();unlock();});
  // Independent original motifs: [frequency, onset seconds, duration seconds].
  const melodies={
   low:{wave:'sine',notes:[[523,0,.22],[659,.23,.22],[784,.46,.42],[1047,.88,.35]]},
@@ -98,7 +98,7 @@ $(function(){
  const alertKey=n=>n.id+':'+(n.revision||'initial');
  function claim(n){
   // Web Locks serialize same-origin tab claims; storage contains only opaque IDs.
-  const work=()=>{try{const ids=JSON.parse(localStorage.getItem(seenKey)||'[]');if(ids.includes(alertKey(n)))return false;localStorage.setItem(seenKey,JSON.stringify([...ids,alertKey(n)].slice(-500)));}catch(_){}return true;};
+  const work=()=>{try{const stored=JSON.parse(localStorage.getItem(seenKey)||'[]'),ids=Array.isArray(stored)?stored:[];if(ids.includes(alertKey(n)))return false;localStorage.setItem(seenKey,JSON.stringify([...ids,alertKey(n)].slice(-500)));}catch(_){}return true;};
   return navigator.locks?navigator.locks.request(seenKey,work).catch(()=>work()):Promise.resolve(work());
  }
  async function alerts(data){
@@ -147,6 +147,7 @@ $(function(){
  function schedule(){clearTimeout(timer);if(!stopped)timer=setTimeout(()=>{refresh();},document.hidden?120000:connected?60000:30000);}
  function refresh(force=false){
   if(stopped)return;
+  if(navigator.onLine===false){schedule();return;}
   if(loading||busy){dirty=true;return;}
   loading=true;dirty=false;
   const version=filterVersion,full=force||!panel.prop('hidden');
@@ -201,7 +202,7 @@ $(function(){
    channel.bind('pusher:subscription_error',()=>{connected=false;refresh();});
    channel.bind(c.event,()=>{refresh();$(document).trigger('bm:module-invalidated');});
    channel.bind('module.changed',()=>$(document).trigger('bm:module-invalidated'));
-   pusher.connection.bind('state_change',change=>{if(change.current!=='connected')connected=false;});
+   pusher.connection.bind('state_change',change=>{if(change.current!=='connected'){connected=false;schedule();}});
   }catch(_){connected=false;}
  }
  refresh();
@@ -211,6 +212,7 @@ $(function(){
   if(window.Pusher){connect(c);return;}
   $.ajax({url:'https://js.pusher.com/8.4.0/pusher.min.js',dataType:'script',cache:true,timeout:10000}).done(()=>connect(c));
  });
- $(window).on('pagehide.bmInbox',()=>{clearTimeout(timer);if(pusher)pusher.disconnect();});
+ $(window).on('pagehide.bmInbox',()=>{clearTimeout(timer);if(pusher)pusher.disconnect();})
+  .on('pageshow.bmInbox',e=>{if(e.originalEvent&&e.originalEvent.persisted&&!stopped){if(pusher)pusher.connect();refresh(true);$(document).trigger('bm:module-invalidated');}});
 });
 })(jQuery);
