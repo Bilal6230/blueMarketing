@@ -1,3 +1,10 @@
+## N10 — CRM lead approval notifications and live synchronization (2026-12-12)
+
+- Owner confirms N08 terminal/browser PASS at 6ed0f4a9: 20 tests / 119 assertions, PHP/JS syntax, Blade cache and clean synchronized Git.
+- CRM approval request creation, queue, approve and reject now use selected active project and existing approval permissions. Request creation serializes on the lead row to avoid duplicate pending requests. Approval verifies requester active project access. Existing lead assignment remains additive, not ownership replacement.
+- N10 sends after-commit deterministic request notifications to authorized approvers and decision notifications to the original requester with current lead-search access. Source/project and permissions rechecked in inbox; existing lead event colors/melodies reused. Independent private module invalidation targets authorized approvers, assigned readers and requester; shared CRM lead directory and approval queue adapters silently refresh current filters/page/scroll, defer active modal and decision operations, and use existing fallback reconciliation.
+- Focused inbox regression added for cross-project and wrong-recipient decision history, status and revoked permission. Local syntax, existing CRM workflow regression, concurrent request and browser acceptance pending. Other CRM pages (search result and work detail) are not wired for live refresh; approval queue and lead directory are the N10 live targets. No schema/dependencies changed. Root UI design file absent; existing components preserved. WhatsApp/Correspondence HOLD.
+
 ## N08 — Task lifecycle, recurring assignments and live synchronization (2026-12-12)
 
 - Owner confirms N07 browser and terminal PASS at 57cf52fe: 19 tests / 111 assertions, six PHP lints, JS syntax, Blade compilation and clean synchronized Git.
@@ -215,7 +222,8 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | N06A | Central real-time module sync | VERIFIED — owner terminal/browser PASS |
 | N06B | Voucher live synchronization | VERIFIED — owner browser PASS |
 | N07 | Attendance notifications | VERIFIED — owner terminal/browser PASS |
-| N08 | Task notifications and live sync | IMPLEMENTED — local/browser acceptance pending |
+| N08 | Task notifications and live sync | VERIFIED — owner terminal/browser PASS |
+| N10 | CRM approval notifications and live sync | IMPLEMENTED — local/browser acceptance pending |
 | N09 | Notification acceptance | Pending |
 | F01 | Combined security regression | Pending |
 | F02 | Performance and concurrency | Pending |
