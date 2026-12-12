@@ -223,7 +223,7 @@ final class HikvisionCloudEventImporter
         if (!$mapping) return ['imported' => 0, 'reason' => 'unmapped'];
         $normal['employee_profile_id'] = (int) $mapping->employee_profile_id;
         $normal['user_id'] = $mapping->user_id ? (int) $mapping->user_id : null;
-        return $this->writeEvents($device, [$normal]);
+        return $this->writeEvents($device, [$normal], true);
     }
 
     private function mappings(AttendanceDevice $device)
@@ -237,20 +237,20 @@ final class HikvisionCloudEventImporter
             ->keyBy('device_user_id');
     }
 
-    private function writeEvents(AttendanceDevice $device, array $events): array
+    private function writeEvents(AttendanceDevice $device, array $events, bool $live = false): array
     {
         if (!$events) return ['imported' => 0, 'created_punches' => 0, 'updated_punches' => 0, 'manual_skipped' => 0];
         if (!Schema::hasTable('attendance_device_events')) {
             throw new \RuntimeException('Missing attendance_device_events migration.');
         }
         $stats = ['imported' => 0, 'created_punches' => 0, 'updated_punches' => 0, 'manual_skipped' => 0];
-        DB::transaction(function () use ($device, $events, &$stats) {
+        DB::transaction(function () use ($device, $events, &$stats, $live) {
             // Serializes imports for this project, including concurrent cloud callbacks.
             DB::table('projects')->where('id', $device->project_id)->lockForUpdate()->first();
             $days = [];
             $now = now();
             foreach ($events as $event) {
-                $stats['imported'] += DB::table('attendance_device_events')->insertOrIgnore([
+                $inserted = DB::table('attendance_device_events')->insertOrIgnore([
                     'project_id' => $device->project_id,
                     'attendance_device_id' => $device->id,
                     'user_id' => $event['user_id'],
@@ -264,6 +264,8 @@ final class HikvisionCloudEventImporter
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
+                $stats['imported'] += $inserted;
+                if ($live && !$inserted) continue;
                 $days[$event['employee_profile_id'].'|'.substr($event['event_at'], 0, 10)] =
                     [$event['employee_profile_id'], $event['user_id'], substr($event['event_at'], 0, 10)];
             }
@@ -298,12 +300,22 @@ final class HikvisionCloudEventImporter
                         'post_by' => null,
                     ]);
                 }
+                $previousOut = $punch->punch_out;
                 $punch->punch_in = $records->first()->event_at;
                 $last = $records->last()->event_at;
                 $punch->punch_out = $last === $punch->punch_in ? null : $last;
                 $fresh = !$punch->exists;
                 $punch->save();
                 $stats[$fresh ? 'created_punches' : 'updated_punches']++;
+                // Live notifications follow the existing daily first/last punch model.
+                // Suppress old receipts and repeat scans after the first recorded out.
+                if ($live && $day === now()->toDateString()) {
+                    if ($fresh) app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'in');
+                    if (!$previousOut && $punch->punch_out) app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'out');
+                    elseif (!$fresh && $punch->wasChanged(['punch_in','punch_out'])) {
+                        app(\App\Services\Communication\NotificationRealtime::class)->attendanceChanged((int)$device->project_id,$userId);
+                    }
+                }
                 DB::table('attendance_device_events')->whereIn('id', $records->pluck('id')->all())
                     ->update(['punch_id' => $punch->id, 'updated_at' => $now]);
             }
