@@ -1,3 +1,10 @@
+## N02 — Pusher private notification transport (2026-12-12)
+
+- N01 owner evidence at 9fafdadf: 6 tests / 32 assertions, five PHP lints, five routes, clean synchronized Git and all three browser API checks passed.
+- N02 uses existing Laravel HTTP client and documented Pusher Channels signed REST protocol, no new SDK/lock dependency. Enabled only by BROADCAST_DRIVER=pusher with validated existing PUSHER_APP_ID/KEY/SECRET/CLUSTER. Authenticated selected-project bootstrap and POST channel-auth routes, opaque per-user private channel HMAC, strict socket validation, no secret or source data in payload, after-commit invalidation on Laravel database NotificationSent and central read-state actions. Raw finance SQL insert is not a Laravel notification event; its realtime hook belongs to N06. Legacy read route and missed signals rely on future authorized refresh. Provider failure is nonfatal; synchronous bounded two-second timeout per signal, production load review pending.
+- Five new isolated service/transport tests (11 inbox tests total expected); no actual provider call, no UI, no migration. Browser bootstrap disabled check now; Pusher JS subscription, reconnect/backfill and polling fallback are N03 application integration, live two-session acceptance pending. No claim of full realtime acceptance. Keep default null until sandbox credentials supplied privately; never disclose secret. WhatsApp/Correspondence remain HOLD.
+- Protocol references: https://pusher.com/docs/channels/library_auth_reference/rest-api/ and https://pusher.com/docs/channels/library_auth_reference/auth-signatures/ .
+
 ## N01 — notification inbox foundation; WhatsApp/Correspondence HOLD (2026-12-12)
 
 - Owner explicitly paused WhatsApp/Notice/Letterhead pending client discussion: intended workflow save template/page settings, select one or multiple recipients, select saved settings and send; retain existing implementation, no deletion or live delivery. W09 owner verified 129 unique tests / 870 assertions at ad589438 (106 dispatcher/714, 8 foundation/29, 8 webhook/67, 7 notice/60). Browser screenshots show consent recording, individual/bulk preparation, prepared/manual_opened and unchanged correspondence status. Actual send/PDF content/opt-out/live Meta acceptance not established. No further WhatsApp work authorized.
@@ -144,8 +151,8 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | W07 | Official Cloud API | LOCAL VERIFIED — W07B included in 127/834 W08 regression; live sandbox pending |
 | W08 | Webhook and delivery tracking | VERIFIED locally — 8 tests / 67 assertions; live sandbox pending |
 | W09 | WhatsApp acceptance | HOLD — 129/870 automated PASS; partial browser acceptance; client review |
-| N01 | Laravel notification core | IMPLEMENTED — local verification pending |
-| N02 | Pusher private realtime | Pending |
+| N01 | Laravel notification core | VERIFIED — 6/32 and browser APIs passed |
+| N02 | Pusher private realtime | SERVER IMPLEMENTED — local tests and N03 client/live acceptance pending |
 | N03 | Navbar and floating button | Pending |
 | N04 | Notification Center | Pending |
 | N05 | Sound, shake, toast and mute | Pending |

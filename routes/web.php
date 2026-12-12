@@ -153,6 +153,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         ->controller(\App\Http\Controllers\NotificationController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/unread-count', 'count')->name('count');
+            Route::get('/realtime', 'realtime')->name('realtime');
+            Route::post('/channel-auth', 'channelAuth')->name('channel-auth');
             Route::patch('/read-all', 'readAll')->name('read-all');
             Route::patch('/{notification}', 'update')->whereUuid('notification')->name('update');
         });

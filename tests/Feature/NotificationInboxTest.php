@@ -129,4 +129,90 @@ class NotificationInboxTest extends TestCase
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
         app(NotificationInbox::class)->unreadCount($this->actor,1);
     }
+
+    private function realtimeFixture(): \App\Services\Communication\NotificationRealtime
+    {
+        config(['broadcasting.default'=>'pusher','broadcasting.connections.pusher'=>[
+            'key'=>'fixture-key','secret'=>'fixture-secret','app_id'=>'123','options'=>['cluster'=>'ap2']]]);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake(['https://api-ap2.pusher.com/*'=>\Illuminate\Support\Facades\Http::response([])]);
+        return app(\App\Services\Communication\NotificationRealtime::class);
+    }
+
+    public function test_n02_disabled_configuration_never_publishes(): void
+    {
+        $realtime=$this->realtimeFixture();
+        config(['broadcasting.default'=>'null']);
+        $this->assertSame(['enabled'=>false],$realtime->bootstrap($this->actor,1));
+        $realtime->changed($this->actor);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
+
+    public function test_n02_private_channel_signature_and_no_secret_disclosure(): void
+    {
+        $realtime=$this->realtimeFixture();
+        $data=$realtime->bootstrap($this->actor,1);
+        $this->assertTrue($data['enabled']);
+        $this->assertStringNotContainsString('fixture-secret',json_encode($data));
+        $this->assertStringStartsWith('private-inbox-',$data['channel']);
+        $this->assertSame(['auth'=>'fixture-key:'.hash_hmac('sha256','123.456:'.$data['channel'],'fixture-secret')],
+            $realtime->authorizeChannel($this->actor,1,'123.456',$data['channel']));
+        $other=User::query()->findOrFail(8);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $realtime->authorizeChannel($other,1,'123.456',$data['channel']);
+    }
+
+    public function test_n02_malformed_socket_and_inactive_actor_denied(): void
+    {
+        $realtime=$this->realtimeFixture();
+        $channel=$realtime->bootstrap($this->actor,1)['channel'];
+        try {
+            $realtime->authorizeChannel($this->actor,1,'123.456:other',$channel);
+            $this->fail('Expected denial');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $this->actor->status_id=0;
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $realtime->authorizeChannel($this->actor,1,'123.456',$channel);
+    }
+
+    public function test_n02_publish_after_commit_and_rollback_suppression(): void
+    {
+        $realtime=$this->realtimeFixture();
+        DB::beginTransaction();
+        $realtime->changed($this->actor);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::rollBack();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::transaction(function () use ($realtime) {
+            $realtime->changed($this->actor);
+            \Illuminate\Support\Facades\Http::assertNothingSent();
+        });
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        $channel=$realtime->bootstrap($this->actor,1)['channel'];
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($channel) {
+            $body=$request->body();
+            $data=json_decode($body,true);
+            parse_str(parse_url($request->url(),PHP_URL_QUERY),$params);
+            $signature=$params['auth_signature'] ?? '';
+            unset($params['auth_signature']);
+            ksort($params);
+            return $data===['name'=>'inbox.changed','channels'=>[$channel],'data'=>'{}']
+                && ($params['body_md5']??null)===md5($body)
+                && hash_equals(hash_hmac('sha256',"POST\n/apps/123/events\n".http_build_query($params,'','&',PHP_QUERY_RFC3986),'fixture-secret'),$signature);
+        });
+    }
+
+    public function test_n02_provider_failure_preserves_committed_notification(): void
+    {
+        $realtime=$this->realtimeFixture();
+        \Illuminate\Support\Facades\Http::fake(['https://api-ap2.pusher.com/*'=>\Illuminate\Support\Facades\Http::response([],503)]);
+        DB::transaction(function () use ($realtime) {
+            $this->item(1);
+            $realtime->changed($this->actor);
+        });
+        $this->assertDatabaseCount('notifications',1);
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+    }
 }

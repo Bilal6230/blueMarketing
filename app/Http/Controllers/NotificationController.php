@@ -3,10 +3,24 @@
 namespace App\Http\Controllers;
 
 use App\Services\Communication\NotificationInbox;
+use App\Services\Communication\NotificationRealtime;
 use Illuminate\Http\Request;
 
 final class NotificationController extends Controller
 {
+    public function realtime(Request $request, NotificationRealtime $realtime)
+    {
+        return response()->json($realtime->bootstrap($request->user(), (int)getSelectedTown()))
+            ->header('Cache-Control','private, no-store');
+    }
+
+    public function channelAuth(Request $request, NotificationRealtime $realtime)
+    {
+        $input = $request->validate(['socket_id'=>'required|string|max:65','channel_name'=>'required|string|max:100']);
+        return response()->json($realtime->authorizeChannel($request->user(), (int)getSelectedTown(),
+            $input['socket_id'],$input['channel_name']))->header('Cache-Control','private, no-store');
+    }
+
     public function index(Request $request, NotificationInbox $inbox)
     {
         $input = $request->validate(['page'=>'nullable|integer|min:1|max:1000',
@@ -26,12 +40,15 @@ final class NotificationController extends Controller
     {
         $request->validate(['read'=>'required|boolean']);
         $inbox->update($request->user(), (int) getSelectedTown(), $notification, $request->boolean('read'));
+        app(NotificationRealtime::class)->changed($request->user());
         return response()->json(['success'=>true])->header('Cache-Control','private, no-store');
     }
 
     public function readAll(Request $request, NotificationInbox $inbox)
     {
-        return response()->json(['updated'=>$inbox->readAll($request->user(), (int) getSelectedTown())])
+        $updated = $inbox->readAll($request->user(), (int) getSelectedTown());
+        if ($updated > 0) app(NotificationRealtime::class)->changed($request->user());
+        return response()->json(['updated'=>$updated])
             ->header('Cache-Control','private, no-store');
     }
 }

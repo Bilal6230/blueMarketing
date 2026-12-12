@@ -27,7 +27,11 @@ class EventServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        //
+        Event::listen(\Illuminate\Notifications\Events\NotificationSent::class, function ($event): void {
+            if ($event->channel === 'database' && $event->notifiable instanceof \App\Models\User) {
+                app(\App\Services\Communication\NotificationRealtime::class)->changed($event->notifiable);
+            }
+        });
     }
 
     /**
