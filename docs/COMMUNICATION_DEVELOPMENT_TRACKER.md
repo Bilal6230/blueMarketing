@@ -1,3 +1,10 @@
+## N07 — Attendance notifications and live synchronization (2026-12-12)
+
+- Owner confirms N06A/N06B browser acceptance and terminal PASS at dbbe0512: 18 tests / 103 assertions, JS syntax, three PHP lints, Blade cache and clean synchronized Git.
+- Permanent notification rollout flow: accepted business transition -> after-commit scoped notification plus independent opaque module invalidation -> existing private Pusher channel -> shared $.blueModuleSync registered page adapter -> authorized silent AJAX refresh preserving filters, pagination, scroll and open forms; reconnect/focus/online and 30-second visible fallback. Reuse for N08 tasks, CRM and other ERP modules; no parallel realtime stack.
+- N07 adds mobile check-in/out and opted-in live Hikvision cloud punch transitions, source-scoped inbox visibility matching AttendanceController (read attendance plus admin/superadmin or own record; cross-project only existing superadmin role). Deterministic UUID per punch/direction/recipient; existing sounds and event colors; live attendance records page registered with shared sync. Historical explicit imports do not alert. Existing device first/last daily aggregation means first recorded out alerts once; later last-time changes synchronize without further sound. No final departure inferred. No finance, payroll snapshot, schema or dependency changes.
+- Added isolated inbox regression for rollback, dedupe and read permission revocation; local PHP/Blade/runtime, actual device and browser tests pending. Existing mobile check-in race and historical device reconciliation are unchanged; live duplicate receipts do not create notifications. Other attendance write paths and payroll snapshot refresh not certified. After-commit delivery remains best effort without durable replay. Root UI design file absent; existing page patterns preserved. WhatsApp/Correspondence HOLD. N08 next after acceptance.
+
 ## N06A / N06B — Voucher live module synchronization (2026-12-12)
 
 - Owner confirms N06 terminal/browser acceptance after global Super Admin recipient correction at 0230a1e1 (exact test counts not supplied).
@@ -198,9 +205,9 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | N04 | Notification Center | OWNER SCROLL VERIFIED — footer spacing recheck pending |
 | N05 | Sound, shake, toast and mute | OWNER BROWSER VERIFIED — automated evidence pending |
 | N06 | Voucher notifications | IMPLEMENTED — workflow and browser acceptance pending |
-| N06A | Central real-time module sync | IMPLEMENTED — runtime pending |
-| N06B | Voucher live synchronization | IMPLEMENTED — browser acceptance pending |
-| N07 | Attendance notifications | Pending |
+| N06A | Central real-time module sync | VERIFIED — owner terminal/browser PASS |
+| N06B | Voucher live synchronization | VERIFIED — owner browser PASS |
+| N07 | Attendance notifications | IMPLEMENTED — local and browser acceptance pending |
 | N08 | Task notifications | Pending |
 | N09 | Notification acceptance | Pending |
 | F01 | Combined security regression | Pending |
