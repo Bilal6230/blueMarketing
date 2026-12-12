@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Work;
 use Illuminate\Http\Request;
 use App\Models\PendingUpdate;
+use App\Services\Communication\LeadApprovalNotifications;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -214,38 +215,27 @@ class LeadController extends Controller
             'record_id' => 'required|integer',
         ]);
 
-        $tableName = 'leads';
-        $lead = Lead::query()
-            ->whereKey($request->record_id)
-            ->where('is_active', 1)
-            ->firstOrFail();
+        $project=(int)getSelectedTown();
+        abort_unless(LeadApprovalNotifications::projectAccess($request->user(),$project)
+            && $request->user()->can('lead search'),403);
 
-        $existing = PendingUpdate::where('table_name', $tableName)
-            ->where('record_id', $request->record_id)
-            ->where('status','=', 'pending')
-            ->latest()
-            ->first();
-        if ($existing) {
-            return response()->json([
-                'status' => 'exists',
-                'message' => 'An edit request is already pending for this record.',
+        return DB::transaction(function() use ($request,$project) {
+            $lead=Lead::query()->whereKey($request->record_id)->where('project_id',$project)
+                ->where('is_active',1)->lockForUpdate()->firstOrFail();
+            $existing=PendingUpdate::where('table_name','leads')->where('record_id',$lead->id)
+                ->where('status','pending')->first();
+            if ($existing) return response()->json([
+                'status'=>'exists','message'=>'An edit request is already pending for this record.',
             ]);
-        }
-
-        $pending = new PendingUpdate();
-        $pending->table_name = $tableName;
-        $pending->record_id = $lead->id;
-        $pending->submitted_by = auth()->id(); // optional: track who requested
-        $pending->status = 'pending';
-        $pending->old_values = json_encode([]); // ✅ Fix the SQL error
-        $pending->new_values = json_encode([]); // ✅ Fix the SQL error
-        $pending->save();
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Edit request submitted successfully!',
-            'data' => $pending,
-        ]);
+            $pending=PendingUpdate::create([
+                'table_name'=>'leads','record_id'=>$lead->id,'submitted_by'=>$request->user()->id,
+                'status'=>'pending','old_values'=>[],'new_values'=>[],
+            ]);
+            app(LeadApprovalNotifications::class)->recorded($pending,$project,'request');
+            return response()->json([
+                'status'=>'success','message'=>'Edit request submitted successfully!','data'=>$pending,
+            ]);
+        });
     }
 
     public function approvalIndex()
@@ -255,6 +245,7 @@ class LeadController extends Controller
 
         $pendingUpdates = PendingUpdate::with('submittedBy')
             ->where('table_name', 'leads')
+            ->whereIn('record_id',Lead::query()->where('project_id',(int)getSelectedTown())->where('is_active',1)->select('id'))
             ->where('status', 'pending')
             ->orderByDesc('created_at')
             ->get();
@@ -271,6 +262,7 @@ class LeadController extends Controller
             ])
             ->select('id', 'first_name', 'last_name', 'is_active')
             ->whereIn('id', $leadIds)
+            ->where('project_id',(int)getSelectedTown())
             ->get()
             ->keyBy('id');
 
@@ -313,7 +305,8 @@ class LeadController extends Controller
 
         $pending = $this->resolveLeadPendingUpdate((int) $pendingId);
 
-        DB::transaction(function () use ($pending, $user) {
+        $project=(int)getSelectedTown();
+        DB::transaction(function () use ($pending, $user, $project) {
             $lockedPending = PendingUpdate::query()
                 ->whereKey($pending->id)
                 ->lockForUpdate()
@@ -329,6 +322,7 @@ class LeadController extends Controller
 
             $lead = Lead::query()
                 ->whereKey($lockedPending->record_id)
+                ->where('project_id',$project)
                 ->where('is_active', 1)
                 ->lockForUpdate()
                 ->first();
@@ -340,7 +334,7 @@ class LeadController extends Controller
             $requestedUserId = (int) $lockedPending->submitted_by;
             $requestedUser = User::query()->whereKey($requestedUserId)->first();
 
-            if (!$requestedUser) {
+            if (!$requestedUser || !LeadApprovalNotifications::projectAccess($requestedUser,$project)) {
                 abort(404);
             }
 
@@ -350,6 +344,7 @@ class LeadController extends Controller
                 'status' => 'approved',
                 'approved_by' => $user->id,
             ]);
+            app(LeadApprovalNotifications::class)->recorded($lockedPending,$project,'approved');
         });
 
         return $request->expectsJson()
@@ -364,7 +359,8 @@ class LeadController extends Controller
 
         $pending = $this->resolveLeadPendingUpdate((int) $pendingId);
 
-        DB::transaction(function () use ($pending, $user) {
+        $project=(int)getSelectedTown();
+        DB::transaction(function () use ($pending, $user, $project) {
             $lockedPending = PendingUpdate::query()
                 ->whereKey($pending->id)
                 ->lockForUpdate()
@@ -378,10 +374,13 @@ class LeadController extends Controller
                 abort(409, 'This request has already been processed.');
             }
 
+            Lead::query()->whereKey($lockedPending->record_id)->where('project_id',$project)
+                ->where('is_active',1)->lockForUpdate()->firstOrFail();
             $lockedPending->update([
                 'status' => 'rejected',
                 'approved_by' => $user->id,
             ]);
+            app(LeadApprovalNotifications::class)->recorded($lockedPending,$project,'rejected');
         });
 
         return $request->expectsJson()
@@ -778,7 +777,9 @@ class LeadController extends Controller
 
     protected function resolveLeadPendingUpdate(int $pendingId): PendingUpdate
     {
-        $pending = PendingUpdate::with('submittedBy')->findOrFail($pendingId);
+        $pending = PendingUpdate::with('submittedBy')->where('table_name','leads')
+            ->whereIn('record_id',Lead::query()->where('project_id',(int)getSelectedTown())->where('is_active',1)->select('id'))
+            ->findOrFail($pendingId);
 
         if ($pending->table_name !== 'leads') {
             abort(404);
@@ -789,14 +790,7 @@ class LeadController extends Controller
 
     protected function authorizeLeadApprovalAccess(User $user): void
     {
-        if (Permission::where('name', 'assign lead')->exists()) {
-            abort_unless($user->can('assign lead'), 403);
-
-            return;
-        }
-
-        $isPrivilegedRole = $user->hasAnyRole(['admin', 'superadmin', 'super-admin']);
-        abort_unless($user->can('update lead') && $isPrivilegedRole, 403);
+        abort_unless(LeadApprovalNotifications::mayApprove($user,(int)getSelectedTown()),403);
     }
 
     protected function formatLeadName(Lead $lead): string
