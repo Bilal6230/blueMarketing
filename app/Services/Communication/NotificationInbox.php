@@ -79,6 +79,16 @@ final class NotificationInbox
                 $url=$user->can('finance directory view')
                     ? route('finance.voucher.index',[],false)
                     : route('notifications.center',[],false);
+            } elseif ($item->type === 'App\\Notifications\\AttendancePunchRecorded'
+                && is_int($data['punch_id'] ?? null)
+                && in_array($data['event'] ?? null,['attendance.in','attendance.out'],true)) {
+                $punch=DB::table('punches')->where('id',$data['punch_id'])->where('project_id',$project)->first();
+                if (!$punch || !AttendanceNotifications::mayRead($user,$project,$punch->user_id ? (int)$punch->user_id : null)) continue;
+                if ($data['event']==='attendance.out' && !$punch->punch_out) continue;
+                $event=$data['event'];
+                $module='attendance';
+                $priority='low';
+                $url=route('attendance.index',[],false).'?'.http_build_query(['from'=>substr($punch->punch_in,0,10),'to'=>substr($punch->punch_in,0,10)]);
             }
             if ($module === null) continue;
             yield [$item, [
