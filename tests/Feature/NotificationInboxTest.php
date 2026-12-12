@@ -346,6 +346,62 @@ class NotificationInboxTest extends TestCase
         $this->assertNull($source('users',7,1));
     }
 
+    public function test_n09_erp_module_invalidation_batches_and_excludes_revoked_users(): void
+    {
+        $realtime=$this->realtimeFixture();
+        $users=[];
+        for($id=100;$id<205;$id++) $users[]=['id'=>$id,'project_id'=>1,'status_id'=>1];
+        $users[]=['id'=>205,'project_id'=>2,'status_id'=>1];
+        $users[]=['id'=>206,'project_id'=>1,'status_id'=>0];
+        DB::table('users')->insert($users);
+        DB::table('users')->where('id',204)->update(['deleted_at'=>now()]);
+        $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=> $this->actor);
+        $gate->before(fn($user,$ability)=>$ability==='read payroll' && (int)$user->id!==103);
+        $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
+        Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        DB::beginTransaction();
+        $realtime->erpChanged(1,'read payroll');
+        DB::rollBack();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::transaction(function()use($realtime){
+            $realtime->erpChanged(1,'read payroll');
+            \Illuminate\Support\Facades\Http::assertNothingSent();
+        });
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+        $channels=[];
+        foreach(\Illuminate\Support\Facades\Http::recorded() as [$request,$response]){
+            $body=json_decode($request->body(),true);
+            $this->assertSame('module.changed',$body['name']);
+            $this->assertSame('{}',$body['data']);
+            $this->assertLessThanOrEqual(100,count($body['channels']));
+            $channels=array_merge($channels,$body['channels']);
+        }
+        $expected=User::query()->where('project_id',1)->where('status_id',1)->whereNull('deleted_at')
+            ->where('id','!=',103)->get()->map(fn($user)=>$realtime->bootstrap($user,1)['channel'])->all();
+        $this->assertCount(count($expected),array_unique($channels));
+        $this->assertEqualsCanonicalizing($expected,$channels);
+        $this->assertDatabaseCount('notifications',0);
+    }
+
+    public function test_n09_mixed_inbox_recovers_after_provider_unavailable_without_cross_project_leak(): void
+    {
+        $this->realtimeFixture();
+        \Illuminate\Support\Facades\Http::fake(['https://api-ap2.pusher.com/*'=>\Illuminate\Support\Facades\Http::response([],503)]);
+        $this->item(1);
+        $this->item(2,['project_id'=>2]);
+        $this->item(3,[],8);
+        $this->item(4,['approval_id'=>20],7,'App\\Notifications\\DailyVoucherApprovalRequested');
+        app(\App\Services\Communication\NotificationRealtime::class)->changed($this->actor);
+        $inbox=app(NotificationInbox::class);
+        $result=$inbox->listing($this->actor,1,1,10,'all');
+        $this->assertSame(2,$result['unread_count']);
+        $this->assertEqualsCanonicalizing(['tasks','finance'],array_column($result['data'],'module'));
+        $this->assertSame(2,$inbox->readAll($this->actor,1));
+        $this->assertSame(0,$inbox->unreadCount($this->actor,1));
+        $this->assertDatabaseCount('notifications',4);
+        $this->assertNull(DB::table('notifications')->where('notifiable_id',8)->value('read_at'));
+    }
+
     public function test_n02_disabled_configuration_never_publishes(): void
     {
         $realtime=$this->realtimeFixture();
