@@ -205,6 +205,43 @@ class NotificationInboxTest extends TestCase
         $this->assertSame(0,$inbox->unreadCount($this->actor,1));
     }
 
+    public function test_n08_task_sync_targets_owners_and_reviewers_after_commit(): void
+    {
+        $realtime=$this->realtimeFixture();
+        DB::table('users')->insert([
+            ['id'=>9,'project_id'=>1,'status_id'=>1],
+            ['id'=>10,'project_id'=>2,'status_id'=>1],
+            ['id'=>11,'project_id'=>1,'status_id'=>0],
+            ['id'=>12,'project_id'=>1,'status_id'=>1],
+        ]);
+        $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=> $this->actor);
+        $gate->before(fn($user,$ability)=>match($ability) {
+            'read employee task'=>(int)$user->id!==12,
+            'update employee task'=>in_array((int)$user->id,[8,10],true),
+            default=>false,
+        });
+        $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
+        Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        $expected=[$realtime->bootstrap($this->actor,1)['channel'],
+            $realtime->bootstrap(User::findOrFail(8),1)['channel']];
+        DB::beginTransaction();
+        $realtime->taskChanged(1,[7,11,12]);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::rollBack();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::transaction(function() use ($realtime) {
+            $realtime->taskChanged(1,[7,11,12]);
+            \Illuminate\Support\Facades\Http::assertNothingSent();
+        });
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        \Illuminate\Support\Facades\Http::assertSent(function($request) use ($expected) {
+            $body=json_decode($request->body(),true);
+            return $body['name']==='module.changed' && $body['data']==='{}'
+                && count($body['channels'])===2 && !array_diff($expected,$body['channels']);
+        });
+        $this->assertDatabaseCount('notifications',0);
+    }
+
     public function test_n02_disabled_configuration_never_publishes(): void
     {
         $realtime=$this->realtimeFixture();
