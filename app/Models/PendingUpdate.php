@@ -24,6 +24,30 @@ class PendingUpdate extends Model
         'new_values' => 'array',
     ];
     
+    protected static function booted(): void
+    {
+        static::created(function (self $pending): void {
+            if ($pending->status!=='pending' || !in_array($pending->table_name,['ledgers','draft_ledgers','customer_ledger'],true)) return;
+            // Resolve from persisted record, not the selected session or requested changes.
+            $project=0;
+            try {
+                if ($pending->table_name==='ledgers') {
+                    $project=(int)\Illuminate\Support\Facades\DB::table('ledgers as l')
+                        ->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
+                        ->where('l.id',$pending->record_id)->value('a.project_id');
+                } else {
+                    $project=(int)\Illuminate\Support\Facades\DB::table($pending->table_name)
+                        ->where('id',$pending->record_id)->value('project_id');
+                }
+            } catch (\Throwable) {
+                \Illuminate\Support\Facades\Log::warning('Legacy finance notification source unavailable.');
+                return;
+            }
+            if ($project>0) app(\App\Services\Communication\ErpApprovalNotifications::class)
+                ->recorded('legacy-finance',$project,(int)$pending->id,'pending');
+        });
+    }
+
     public function submittedBy()
     {
         return $this->belongsTo(User::class, 'submitted_by')->withTrashed();
