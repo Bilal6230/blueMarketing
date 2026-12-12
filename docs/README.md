@@ -1,3 +1,7 @@
+## N04 — Notification Center scroll correction (2026-12-12)
+
+- Owner confirms remaining N04 browser tests passed, except screenshot shows clipped table and missing pagination footer. Scope flex shrink/height constraints to Notification Center ancestors, card and scroll wrapper; keep sticky headings and nonshrinking pagination footer. No notification behavior, shared CSS, database or permissions changes. Visual scroll/footer recheck pending. Next N06 voucher approval notifications; WhatsApp remains HOLD.
+
 ## N04 — Notification Center (2026-12-12)
 
 - Owner confirms nine browser checks for task revision, sound and highlighting passed; remove Test Sound button only, retain mute and audio recovery. N04 adds authenticated complete history page linked from both bells, server-side pagination and heading filters (activity date UTC, message search, module, priority, status), newest activity first, read/unread/open and mark-all using existing scoped endpoints. Shared heading filter, pagination, action menu and directory CSS reused. No new export feature introduced on this new private inbox. No new tables, dependencies or business hooks. N04 automated filter regression added; runtime/visual acceptance pending; production scan performance and max page 1000 remain existing limits. N06 voucher hooks next; N07 attendance, N08 recurring tasks and CRM remain pending. Root design file absent, AGENTS reference used. WhatsApp HOLD.
