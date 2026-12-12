@@ -37,6 +37,12 @@ Route::post('/v1/attendance/push/{device}/{token}', [\App\Http\Controllers\Api\A
     ->middleware('throttle:60,1')
     ->name('api.attendance.push');
 
+// Meta callback: independent inbound switch; no session or outbound delivery grant.
+Route::get('/v1/whatsapp/webhook', [\App\Http\Controllers\Api\WhatsAppWebhookController::class, 'verify'])
+    ->name('api.whatsapp.webhook.verify');
+Route::post('/v1/whatsapp/webhook', [\App\Http\Controllers\Api\WhatsAppWebhookController::class, 'receive'])
+    ->name('api.whatsapp.webhook.receive');
+
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout']);
 Route::post('/project/booking/detail', [ProjectController::class, 'bookingByid'])->middleware(['form.token.auth','throttle:60,1']);

@@ -16,8 +16,8 @@ final class WhatsAppOutbox
 {
     private const HISTORY_LIMIT = 32;
     private const ACTIONS = ['prepared', 'configured', 'claimed', 'request_started',
-        'queued', 'failed', 'accepted', 'uncertain', 'manual_opened', 'manual_confirmed'];
-    private const ERRORS = ['PRE_REQUEST_FAILURE', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_LEASE_EXPIRED'];
+        'queued', 'failed', 'accepted', 'uncertain', 'manual_opened', 'manual_confirmed', 'sent', 'delivered', 'read'];
+    private const ERRORS = ['PRE_REQUEST_FAILURE', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_LEASE_EXPIRED', 'PROVIDER_DELIVERY_FAILED'];
 
     /**
      * Bind the source's first individual private snapshot and optional UTC schedule.

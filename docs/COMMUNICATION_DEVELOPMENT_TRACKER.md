@@ -1,3 +1,7 @@
+## W08 — Meta webhook implementation (local acceptance pending)
+
+- Added default-disabled inbound webhook at `/api/v1/whatsapp/webhook`, GET verify-token challenge and POST raw-body HMAC-SHA256. Existing API throttle applies. Bounded payload/list processing; account, sender, known unique message ID and recipient phone matching, row locks, monotonic delivery evidence and bounded sanitized audit. No migration, no outbound release, no correspondence/finance changes. Exact duplicate and lower-state callbacks do not mutate rows; no inferred timestamps. Failed callbacks never requeue. Early callback before message ID persistence returns 503 if a matching sending row exists; ambiguous/unknown IDs never auto-bind. Phone-shaped recipient IDs only; future opaque recipient identifiers and live provider acceptance require verification. Keep inbound and outbound disabled until authorized sandbox. Eight focused HTTP/SQLite tests added; runtime unexecuted. Owner reported W07B 119 tests / 767 assertions in previous checkpoint; original tracker evidence not independently rechecked. W09 and N01 remain pending.
+
 # Central Communication — Development Tracker
 
 Owner-authorized sequence 2026-12-09: A infrastructure → B WhatsApp → C real-time notifications → D acceptance.
@@ -127,7 +131,7 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | W05 | Notice integration | CORE VERIFIED — 95 tests / 563 assertions and manual browser flow; remaining acceptance pending |
 | W06 | Scheduler and queue | VERIFIED — 106 tests / 684 assertions; real database queue acceptance |
 | W07 | Official Cloud API | PARTIAL — W07A 112 tests / 707 assertions; W07B integration runtime pending |
-| W08 | Webhook and delivery tracking | Pending |
+| W08 | Webhook and delivery tracking | IMPLEMENTED — local HTTP/SQLite tests and live sandbox acceptance pending |
 | W09 | WhatsApp acceptance | Pending |
 | N01 | Laravel notification core | Pending |
 | N02 | Pusher private realtime | Pending |
