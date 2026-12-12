@@ -264,4 +264,18 @@ class NotificationInboxTest extends TestCase
         $this->assertSame('task.updated',$rows[0]['event']);
         $this->assertStringContainsString('highlight_task=10',$rows[0]['url']);
     }
+
+    public function test_n04_filters_preserve_global_unread_count_and_authorization(): void
+    {
+        $this->item(1,['priority'=>'urgent','title'=>'Urgent review']);
+        $this->item(2,['priority'=>'low','title'=>'Other task']);
+        $this->item(3,['priority'=>'urgent','title'=>'Urgent foreign'],8);
+        $inbox=app(NotificationInbox::class);
+        $result=$inbox->listing($this->actor,1,1,10,'all',['modules'=>['tasks'],'priorities'=>['urgent'],'search'=>'review','statuses'=>['unread']]);
+        $this->assertSame(1,$result['total']);
+        $this->assertSame(2,$result['unread_count']);
+        $this->assertSame('Urgent review',$result['data'][0]['title']);
+        $this->assertSame(0,$inbox->listing($this->actor,1,1,10,'all',['modules'=>['finance']])['total']);
+        $this->assertSame(0,$inbox->listing($this->actor,1,1,10,'all',['from'=>now()->addDays(2)->format('Y-m-d')])['total']);
+    }
 }

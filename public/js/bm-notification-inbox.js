@@ -16,8 +16,6 @@ $(function(){
  soundLabel();
  let pendingTone=null;
  async function unlock(){if(muted)return false;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;if(!audio||audio.state==='closed'){audio=new C();audioUntil=0;}if(audio.state!=='running')await audio.resume();if(audio.state==='running'){if(pendingTone){const key=pendingTone;pendingTone=null;tone(key);}return true;}}catch(_){}return false;}
- const testSound=$('<button>',{type:'button',class:'btn btn-link btn-sm',text:'Test sound'}).insertBefore(panel.find('.bm-inbox-close'));
- testSound.on('click',async()=>{if(muted){muted=false;try{localStorage.setItem(muteKey,'0');}catch(_){}soundLabel();}pendingTone=null;const ok=await unlock();if(ok)tone('medium');else $.blueUiFeedback.notify('warning','Audio blocked. Check browser sound permissions and system volume.');});
  $(document).on('pointerdown.bmInboxAudio keydown.bmInboxAudio',unlock);
  $(window).on('storage.bmInboxAudio',e=>{const event=e.originalEvent;if(event&&event.key===muteKey){muted=event.newValue==='1';soundLabel();}});
  soundButton.on('click',()=>{muted=!muted;try{localStorage.setItem(muteKey,muted?'1':'0');}catch(_){}soundLabel();unlock();});
@@ -117,7 +115,7 @@ $(function(){
   loading=true;dirty=false;
   const version=filterVersion,full=force||!panel.prop('hidden');
   const url=root.data('list')+'?per_page=10&status='+encodeURIComponent(status);
-  api(url).done(data=>{if(version!==filterVersion){dirty=true;return;}if(full)render(data);else count(data.unread_count,data.highest_unread_priority);alerts(data).catch(()=>{});})
+  api(url).done(data=>{if(version!==filterVersion){dirty=true;return;}if(full)render(data);else count(data.unread_count,data.highest_unread_priority);alerts(data).catch(()=>{});$(document).trigger('bm:inbox-refreshed',[data]);})
    .fail(failure).always(()=>{loading=false;if(dirty&&!stopped&&!busy){dirty=false;refresh();}else schedule();});
  }
  function position(){

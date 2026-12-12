@@ -79,7 +79,7 @@ final class NotificationInbox
         }
     }
 
-    public function listing(User $user, int $project, int $page, int $size, string $status): array
+    public function listing(User $user, int $project, int $page, int $size, string $status, array $filters = []): array
     {
         $this->authorize($user, $project);
         $unread = 0;
@@ -97,6 +97,13 @@ final class NotificationInbox
             $recent[] = $row;
             if (count($recent) >= 300) $recent = $this->top($recent, 100);
             if (($status === 'read' && $item->read_at === null) || ($status === 'unread' && $item->read_at !== null)) continue;
+            if (isset($filters['modules']) && !in_array($row['module'], $filters['modules'], true)) continue;
+            if (isset($filters['priorities']) && !in_array($row['priority'], $filters['priorities'], true)) continue;
+            if (isset($filters['statuses']) && !in_array($item->read_at === null ? 'unread' : 'read', $filters['statuses'], true)) continue;
+            if (!empty($filters['search']) && !str_contains(mb_strtolower($row['title'].' '.$row['message']), mb_strtolower($filters['search']))) continue;
+            $date = substr($row['activity_at'] ?? '', 0, 10);
+            if (!empty($filters['from']) && $date < $filters['from']) continue;
+            if (!empty($filters['to']) && $date > $filters['to']) continue;
             $total++;
             $rows[] = $row;
             if (count($rows) >= $limit + 200) $rows = $this->top($rows, $limit);

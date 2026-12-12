@@ -89,7 +89,7 @@
                 </div>
                 <div class="bm-inbox-state small" role="status" aria-live="polite">Loading notifications…</div>
                 <div class="bm-inbox-items"></div>
-                <div class="bm-inbox-footer small">Recent 10 notifications</div>
+                <div class="bm-inbox-footer small d-flex justify-content-between align-items-center"><span>Recent 10 notifications</span><a href="{{ route('notifications.center') }}">View all notifications</a></div>
             </section>
         </li>
 

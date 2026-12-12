@@ -1,3 +1,7 @@
+## N04 — Notification Center (2026-12-12)
+
+- Owner confirms nine browser checks for task revision, sound and highlighting passed; remove Test Sound button only, retain mute and audio recovery. N04 adds authenticated complete history page linked from both bells, server-side pagination and heading filters (activity date UTC, message search, module, priority, status), newest activity first, read/unread/open and mark-all using existing scoped endpoints. Shared heading filter, pagination, action menu and directory CSS reused. No new export feature introduced on this new private inbox. No new tables, dependencies or business hooks. N04 automated filter regression added; runtime/visual acceptance pending; production scan performance and max page 1000 remain existing limits. N06 voucher hooks next; N07 attendance, N08 recurring tasks and CRM remain pending. Root design file absent, AGENTS reference used. WhatsApp HOLD.
+
 ## Notification expansion — batch A (2026-12-12)
 
 - Owner requests genuinely distinct event melodies and colors, clickable toast, newest-first history, dedicated full center, all applicable ERP modules. Batch A adds independent original motifs with distinct rhythms/durations/timbres, event palette, safe clickable toast using existing authorized mark-read mutation before module navigation, allowlisted task completion/legacy voucher request event mapping and chronological regression. Same-second legacy timestamps use deterministic UUID tie-break, not guaranteed insertion chronology. No new producer hooks; reserved event motifs/colors do not imply delivery implemented. Floating color remains highest unread priority, not event-specific. N04 full center, N06 vouchers, N07 attendance, N08 task lifecycle, CRM lead approvals (new N08B candidate; inspect source and recipient rules) and N09 final acceptance remain pending. No new DB or finance writes. Actual UI document absent; existing AGENTS/shared bell retained. Runtime and browser acceptance pending; WhatsApp HOLD.
@@ -175,8 +179,8 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | N01 | Laravel notification core | VERIFIED — 6/32 and browser APIs passed |
 | N02 | Pusher private realtime | LOCAL BACKEND VERIFIED — 11/58; live subscription pending |
 | N03 | Navbar and floating button | OWNER TASK DELIVERY VERIFIED — remaining acceptance pending |
-| N04 | Notification Center | Pending |
-| N05 | Sound, shake, toast and mute | IMPLEMENTED — runtime/browser acceptance pending |
+| N04 | Notification Center | IMPLEMENTED — local/browser acceptance pending |
+| N05 | Sound, shake, toast and mute | OWNER BROWSER VERIFIED — automated evidence pending |
 | N06 | Voucher notifications | Pending |
 | N07 | Attendance notifications | Pending |
 | N08 | Task notifications | Pending |

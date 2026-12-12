@@ -152,6 +152,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::prefix('notifications')->name('notifications.')->middleware('throttle:60,1')
         ->controller(\App\Http\Controllers\NotificationController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/center', 'center')->name('center');
             Route::get('/unread-count', 'count')->name('count');
             Route::get('/realtime', 'realtime')->name('realtime');
             Route::post('/channel-auth', 'channelAuth')->name('channel-auth');

@@ -21,12 +21,24 @@ final class NotificationController extends Controller
             $input['socket_id'],$input['channel_name']))->header('Cache-Control','private, no-store');
     }
 
+    public function center(Request $request, NotificationInbox $inbox)
+    {
+        $inbox->authorize($request->user(), (int)getSelectedTown());
+        return response()->view('admin.notifications.center', ['title'=>'Notification Center'])
+            ->header('Cache-Control','private, no-store');
+    }
+
     public function index(Request $request, NotificationInbox $inbox)
     {
         $input = $request->validate(['page'=>'nullable|integer|min:1|max:1000',
-            'per_page'=>'nullable|integer|in:10,25,50,100','status'=>'nullable|in:all,read,unread']);
+            'per_page'=>'nullable|integer|in:10,25,50,100','status'=>'nullable|in:all,read,unread',
+            'modules'=>'sometimes|array|max:5','modules.*'=>'in:tasks,finance,attendance,crm',
+            'priorities'=>'sometimes|array|max:4','priorities.*'=>'in:low,medium,high,urgent',
+            'statuses'=>'sometimes|array|max:2','statuses.*'=>'in:read,unread',
+            'search'=>'nullable|string|max:150','from'=>'nullable|date_format:Y-m-d',
+            'to'=>'nullable|date_format:Y-m-d']);
         return response()->json($inbox->listing($request->user(), (int) getSelectedTown(),
-            (int) ($input['page'] ?? 1), (int) ($input['per_page'] ?? 25), $input['status'] ?? 'all'))
+            (int) ($input['page'] ?? 1), (int) ($input['per_page'] ?? 25), $input['status'] ?? 'all', $input))
             ->header('Cache-Control','private, no-store');
     }
 
