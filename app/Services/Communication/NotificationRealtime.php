@@ -47,6 +47,54 @@ final class NotificationRealtime
         return ['auth'=>$c['key'].':'.hash_hmac('sha256',$socket.':'.$channel,$c['secret'])];
     }
 
+    /** Module invalidation is independent of inbox delivery. No business payload
+     * or project identifier is published. Existing authorized reads remain mandatory.
+     * Bound each provider request to its documented 100-channel limit.
+     */
+    public function voucherChanged(int $project): void
+    {
+        if ($this->configuration() === null || $project <= 0) return;
+        $publish = function () use ($project): void {
+            try {
+                $c = $this->configuration();
+                if ($c === null) return;
+                $channels = [];
+                foreach (User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user) {
+                    $super = \App\Services\Finance\VoucherApproverAccess::isSuperAdmin($user);
+                    if (!$super && (int)$user->project_id !== $project) continue;
+                    if (!$super && !$user->can('finance directory view')
+                        && !\App\Services\Finance\VoucherApproverAccess::mayApprove($user)) continue;
+                    $channels[] = $this->channel($user,$c);
+                    if (count($channels) === 100) {
+                        $this->publishModule($c,$channels);
+                        $channels = [];
+                    }
+                }
+                if ($channels) $this->publishModule($c,$channels);
+            } catch (\Throwable) {
+                Log::warning('Voucher realtime invalidation unavailable.');
+            }
+        };
+        $connection = (new User)->getConnection();
+        if ($connection->transactionLevel() > 0) $connection->afterCommit($publish);
+        else $publish();
+    }
+
+    private function publishModule(array $c, array $channels): void
+    {
+        $path = '/apps/'.$c['app_id'].'/events';
+        $body = json_encode(['name'=>'module.changed','channels'=>$channels,'data'=>'{}'],JSON_THROW_ON_ERROR);
+        $params = ['auth_key'=>$c['key'],'auth_timestamp'=>(string)now()->timestamp,
+            'auth_version'=>'1.0','body_md5'=>md5($body)];
+        ksort($params);
+        $query = http_build_query($params,'','&',PHP_QUERY_RFC3986);
+        $signature = hash_hmac('sha256',"POST\n".$path."\n".$query,$c['secret']);
+        $response = Http::connectTimeout(1)->timeout(2)->withOptions(['allow_redirects'=>false])
+            ->withBody($body,'application/json')
+            ->post('https://api-'.$c['options']['cluster'].'.pusher.com'.$path.'?'.$query.'&auth_signature='.$signature);
+        if (!$response->successful()) Log::warning('Voucher realtime invalidation unavailable.');
+    }
+
     /** Schedule only after successful outer transaction; rollback emits nothing. */
     public function changed(User $user): void
     {
