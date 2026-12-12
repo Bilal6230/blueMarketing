@@ -147,6 +147,8 @@ class VoucherController extends Controller
     {
         $user = Auth::user();
         $this->authorizeFinanceApproval($user);
+        $project=(int)getSelectedTown();
+        abort_unless(\App\Services\Communication\LeadApprovalNotifications::projectAccess($user,$project),403);
 
         return view('admin.pending-approve.finance_approvals_index', [
             'title' => 'Finance Change Approvals',
@@ -155,7 +157,10 @@ class VoucherController extends Controller
                 ->whereIn('table_name', $this->financePendingUpdateTables)
                 ->where('status', 'pending')
                 ->orderByDesc('created_at')
-                ->get(),
+                ->get()->filter(function($pending) use ($user,$project) {
+                    $module=\App\Services\Communication\LegacyFinanceApprovalAccess::source($pending,$project);
+                    return $module!==null && \App\Services\Communication\LegacyFinanceApprovalAccess::reviewer($user,$project,$module);
+                })->values(),
         ]);
     }
 
@@ -213,7 +218,9 @@ class VoucherController extends Controller
         $user = Auth::user();
         $this->authorizeFinanceApproval($user);
 
-        DB::transaction(function () use ($id, $user) {
+        $project=(int)getSelectedTown();
+        abort_unless(\App\Services\Communication\LeadApprovalNotifications::projectAccess($user,$project),403);
+        DB::transaction(function () use ($id, $user, $project) {
             $pending = PendingUpdate::query()
                 ->whereKey((int) $id)
                 ->lockForUpdate()
@@ -221,6 +228,9 @@ class VoucherController extends Controller
 
             $model = $this->resolveFinancePendingModel($pending->table_name);
             abort_unless($model !== null, 404);
+            $module=\App\Services\Communication\LegacyFinanceApprovalAccess::source($pending,$project,true);
+            abort_unless($module!==null,404);
+            abort_unless($user->can(\App\Support\Finance\FinanceActionPermission::name($module,'approve')),403);
 
             if ($pending->status === 'approved') {
                 return;
@@ -263,6 +273,7 @@ class VoucherController extends Controller
                 'status' => 'approved',
                 'approved_by' => $user->id,
             ]);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('legacy-finance',$project,(int)$pending->id,'approved');
         });
 
         $message = 'Record approved successfully.';
@@ -276,13 +287,18 @@ class VoucherController extends Controller
         $user = Auth::user();
         $this->authorizeFinanceApproval($user);
 
-        DB::transaction(function () use ($id, $user) {
+        $project=(int)getSelectedTown();
+        abort_unless(\App\Services\Communication\LeadApprovalNotifications::projectAccess($user,$project),403);
+        DB::transaction(function () use ($id, $user, $project) {
             $pending = PendingUpdate::query()
                 ->whereKey((int) $id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             abort_unless($this->resolveFinancePendingModel($pending->table_name) !== null, 404);
+            $module=\App\Services\Communication\LegacyFinanceApprovalAccess::source($pending,$project,true);
+            abort_unless($module!==null,404);
+            abort_unless($user->can(\App\Support\Finance\FinanceActionPermission::name($module,'reject')),403);
 
             if ($pending->status === 'rejected') {
                 return;
@@ -296,6 +312,7 @@ class VoucherController extends Controller
                 'status' => 'rejected',
                 'approved_by' => $user->id,
             ]);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('legacy-finance',$project,(int)$pending->id,'rejected');
         });
 
         $message = 'Voucher rejected.';
