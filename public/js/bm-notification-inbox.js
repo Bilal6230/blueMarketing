@@ -197,6 +197,7 @@ $(function(){
    channel.bind('pusher:subscription_succeeded',()=>{connected=true;refresh();$(document).trigger('bm:module-invalidated');});
    channel.bind('pusher:subscription_error',()=>{connected=false;refresh();});
    channel.bind(c.event,()=>{refresh();$(document).trigger('bm:module-invalidated');});
+   channel.bind('module.changed',()=>$(document).trigger('bm:module-invalidated'));
    pusher.connection.bind('state_change',change=>{if(change.current!=='connected')connected=false;});
   }catch(_){connected=false;}
  }
