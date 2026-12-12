@@ -40,8 +40,8 @@ class CrmLeadHistoryAccessTest extends TestCase
         ]);
         DB::table('lead_user')->insert(['lead_id'=>2,'user_id'=>20]);
         $controller = new class extends LeadController {
-            public function scoped(User $actor, array $input) {
-                return $this->leadDetailsQuery($actor, 1, $input, true);
+            public function scoped(User $actor, array $input, bool $allStatuses = true) {
+                return $this->leadDetailsQuery($actor, 1, $input, $allStatuses);
             }
         };
         $admin = Mockery::mock(User::class)->makePartial();
@@ -53,7 +53,17 @@ class CrmLeadHistoryAccessTest extends TestCase
         $this->assertSame(1, $controller->scoped($admin,['id'=>1])->firstOrFail()->id);
         $this->assertNull($controller->scoped($admin,['id'=>3])->first());
         $this->assertNull($controller->scoped($admin,['id'=>4])->first());
-        $this->assertNull($controller->scoped($admin,[])->first());
+        $this->assertSame([1], $controller->scoped($admin,[])->pluck('id')->all());
+        $this->assertNull($controller->scoped($admin,[],false)->first());
+        DB::table('leads')->where('id',1)->update(['follow_up'=>'2000-01-01 00:00:00']);
+        DB::table('leads')->where('id',2)->update(['follow_up'=>'2000-01-01 00:00:00']);
+        DB::table('leads')->where('id',3)->update(['follow_up'=>'2000-01-01 00:00:00']);
+        DB::table('leads')->where('id',4)->update(['follow_up'=>'2000-01-01 00:00:00']);
+        $this->assertSame([1], $controller->scoped($admin,[],false)->pluck('id')->all());
+        $this->assertSame([2], $controller->scoped($admin,['user'=>20],false)->pluck('id')->all());
+        $this->assertSame([2], $controller->scoped($employee,[],false)->pluck('id')->all());
+        DB::table('leads')->where('id',1)->update(['follow_up'=>'2999-01-01 00:00:00']);
+        $this->assertNull($controller->scoped($admin,[],false)->first());
         $this->assertNull($controller->scoped($employee,['id'=>1])->first());
         $this->assertSame(2, $controller->scoped($employee,['id'=>2])->firstOrFail()->id);
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);

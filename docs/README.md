@@ -1,3 +1,7 @@
+## Production CRM validation — Start Work queue (2026-12-12)
+
+- Owner confirmed direct lead history opens; bare Start Work still returned No More Leads because the superadmin queue required a personal assignment. Include unassigned active leads due in the selected project for the superadmin's default queue, retaining explicit employee filters and normal employee assignment restrictions. No automatic claim, no call-log write permission change, no database changes. Focused queue scope tests extended; local execution and browser acceptance pending.
+
 ## Production CRM validation — direct lead history access (2026-12-12)
 
 - Direct lead details now resolve active leads inside the selected active project. Superadmin can inspect unassigned history; employees retain their own assignment restriction and cannot impersonate a user through the query string. Queue requests retain assignment scope; call-log writer untouched. No database changes. Focused SQLite scope test and browser acceptance pending.

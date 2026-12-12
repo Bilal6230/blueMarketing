@@ -701,8 +701,15 @@ class LeadController extends Controller
         if (!$isSuperAdmin) {
             abort_unless($requestedUser === null || (int) $requestedUser === (int) $user->id, 403);
             $query->whereRelation('users', 'user_id', $user->id);
-        } elseif (empty($input['id']) || $requestedUser !== null) {
-            $query->whereRelation('users', 'user_id', $requestedUser ?? $user->id);
+        } elseif ($requestedUser !== null) {
+            $query->whereRelation('users', 'user_id', $requestedUser);
+        } elseif (empty($input['id'])) {
+            // Start Work can inspect unassigned due leads without claiming them.
+            // Preserve the administrator's own assignments and exclude other employees' leads.
+            $query->where(function ($scope) use ($user) {
+                $scope->whereRelation('users', 'user_id', $user->id)
+                    ->orWhereDoesntHave('users');
+            });
         }
         if (!empty($input['id'])) $query->whereKey($input['id']);
         if (!$allStatuses && empty($input['id'])) $query->where('follow_up', '<', now()->toDateTimeString());
