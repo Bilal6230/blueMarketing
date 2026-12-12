@@ -33,7 +33,11 @@ class RepeatSafeMasterSeedersTest extends TestCase
         $before = DB::table('settings')->orderBy('id')->get()->toArray();
         (new SettingSeeder())->run();
         $this->assertEquals($before, DB::table('settings')->orderBy('id')->get()->toArray());
-        $this->assertCount(5, $before);
+        $this->assertCount(14, $before);
+        $this->assertSame('0', DB::table('settings')->where('key', 'print_status')->value('value'));
+        $this->assertSame('storage/loading.gif', DB::table('settings')->where('key', 'app_loading_gif')->value('value'));
+        $this->assertSame('1', DB::table('settings')->where('key', 'CR_Receipt_Header')->value('value'));
+        $this->assertSame('0', DB::table('settings')->where('key', 'SV_Receipt_Header')->value('value'));
     }
 
     public function test_road_and_facing_seeders_use_names_as_lookup_keys(): void

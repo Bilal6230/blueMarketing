@@ -1,3 +1,7 @@
+## Production CRM validation — missing application defaults (2026-12-12)
+
+- Seed missing loading image, print status and seven receipt-header toggles using firstOrCreate; existing values and branding remain untouched. Defaults for six receipt headers are enabled; SV disabled, matching reference configuration. Default Project imported outside project creation has a null code; initialize only that record using the existing PRJ-%06d rule after checking uniqueness in the validation database. No financial posting, migrations or CRM mutations. Local tests and print acceptance pending.
+
 ## Production CRM validation — repeat-safe master seeders (2026-12-12)
 
 - Owner verified 6 account types, 32 heads, 16 children, 32 project head types and 16 project mappings after running the existing DefaultChartOfAccountsService for Default Project. Preserve this chart; no replacement or ledger posting. Setting, Road and Facing seeders now reuse existing keys/names, including archived rows, without overwriting values or reactivating records. Sequential rerun safety only; no new unique constraints. Local regression execution pending. Do not run full seeding against production merely to verify this fix.
