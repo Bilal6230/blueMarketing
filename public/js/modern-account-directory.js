@@ -285,7 +285,7 @@ $(function(){
    return directoryRequest=$.ajax({url:url||window.location.pathname+window.location.search,type:'GET',dataType:'html',
      headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}}).done(function(html){
      if(seq!==directorySequence||(silent&&!crmReady()))return;
-     var $html=$('<div>').append($.parseHTML(html,document,kind==='lead-approvals'));
+     var $html=$('<div>').append($.parseHTML(html,document,['lead-approvals','booking-draft'].includes(kind)));
      var $fresh=$html.find('#bmAccountDirectory tbody tr').not('.bm-cell-skeleton-row');
      if(!$fresh.length && $html.find('#bmAccountDirectory').length===0){
        if(!silent)notify('Unable to refresh the table. Please try again.',true);return;
@@ -388,7 +388,7 @@ $(function(){
  }
  $(document).on('bm:account-refresh',function(event,preservePage){reloadRows(preservePage===true);});
  if(kind==='lead')$root.data('leadRefresh',reloadRows);
- if((kind==='lead'||kind==='lead-approvals')&&$.blueModuleSync)$.blueModuleSync.register('crm-'+kind,
+ if(['lead','lead-approvals','booking-draft','booking-proposal','dealer-revision'].includes(kind)&&$.blueModuleSync)$.blueModuleSync.register('directory-'+kind,
    ()=>reloadRows(true,undefined,true),()=>!leadRequest&&!directoryRequest&&crmReady());
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
