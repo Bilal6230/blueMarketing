@@ -166,6 +166,45 @@ class NotificationInboxTest extends TestCase
         $this->assertDatabaseCount('notifications',0);
     }
 
+    public function test_n07_attendance_notification_deduplicates_and_rechecks_source_access(): void
+    {
+        config(['broadcasting.default'=>'null']);
+        Schema::table('users', function (Blueprint $t) { $t->string('name')->nullable(); });
+        Schema::create('punches', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('employee_profile_id')->nullable();
+            $t->timestamp('punch_in'); $t->timestamp('punch_out')->nullable(); $t->timestamps();
+        });
+        $gate=app(\Illuminate\Contracts\Auth\Access\Gate::class);
+        $allowed=true;
+        $gate->before(function ($user,$ability) use (&$allowed) {
+            return $ability==='read attendance' ? $allowed : null;
+        });
+        // Existing fixture gate denies unspecified abilities; install a focused gate.
+        $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=> $this->actor);
+        $gate->before(function ($user,$ability) use (&$allowed) { return $ability==='read attendance' && $allowed; });
+        $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
+        Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        $punch=\App\Models\Punch::create(['project_id'=>1,'user_id'=>7,'punch_in'=>now()]);
+        $service=app(\App\Services\Communication\AttendanceNotifications::class);
+        DB::beginTransaction();
+        $service->recorded($punch,'in');
+        DB::rollBack();
+        $this->assertDatabaseCount('notifications',0);
+        $service->recorded($punch,'in');
+        $service->recorded($punch,'in');
+        $this->assertDatabaseCount('notifications',1);
+        $punch->update(['punch_out'=>now()]);
+        $service->recorded($punch,'out');
+        $service->recorded($punch,'out');
+        $this->assertDatabaseCount('notifications',2);
+        $inbox=app(NotificationInbox::class);
+        $this->assertSame(2,$inbox->unreadCount($this->actor,1));
+        $this->assertSame(0,$inbox->unreadCount(User::findOrFail(8),1));
+        $allowed=false;
+        $this->assertSame(0,$inbox->unreadCount($this->actor,1));
+    }
+
     public function test_n02_disabled_configuration_never_publishes(): void
     {
         $realtime=$this->realtimeFixture();
