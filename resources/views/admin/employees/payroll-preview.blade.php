@@ -44,6 +44,7 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
                 <form method="POST" action="{{ route('employee-payroll.snapshot') }}" novalidate data-shared-confirm="Create immutable payroll snapshot?">@csrf<input type="hidden" name="month" value="{{ $month }}"><button class="btn btn-primary" @disabled($totals['review'] > 0)>Create immutable snapshot</button></form>
             </div></div>
         @endif
+        <div data-payroll-live-history>
         @if ($runs->isNotEmpty())
             <div class="card"><div class="card-header"><strong>Payroll run history · {{ $month }}</strong></div><div class="card-body table-responsive">
                 <table class="table bm-table table-bordered table-sm mb-0"><thead><tr><th>Run</th><th>Status</th><th>Employees</th><th>Gross</th><th>Net</th><th>Created</th><th>Action</th></tr></thead><tbody>
@@ -58,6 +59,7 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
                 </tbody></table>
             </div></div>
         @endif
+        </div>
         <div class="card bm-card bm-employee-list"><div class="card-header"><strong>Employee-wise preview</strong></div><div class="card-body table-responsive">
             <table id="employeePayrollPreviewTable" class="table bm-table table-bordered table-striped table-sm"><thead><tr><th>Employee</th><th>Department / Designation</th><th>Attendance</th><th>Basic</th><th>Allowances / additions</th><th>Attendance deductions</th><th>Late fine</th><th>Early departure</th><th>Overtime</th><th>Other deductions</th><th>Gross</th><th>Net preview</th><th>Readiness</th></tr></thead><tbody>
             @forelse ($rows as $row)
@@ -85,7 +87,7 @@ body:has([data-ajax-panel="payroll-preview-panel"]) .content-wrapper .card,body:
 </div>
 @push('script')
 <script>
-$(function(){function mountPayrollPreview(){var $table=$('#employeePayrollPreviewTable');if(!$table.length||!$.fn.DataTable||$.fn.DataTable.isDataTable($table)||$table.find('tbody td[colspan]').length)return;$table.DataTable({dom:'t',paging:false,ordering:true,autoWidth:false});$.financeVoucherComponents.attachDataTableHeadingFilters($table,{kinds:['choices','choices','text','text','text','text','text','text','text','text','text','text','text']});}mountPayrollPreview();$(document).on('ajaxComplete.bmPayrollPreview',mountPayrollPreview);});
+$(function(){function mountPayrollPreview(){var $table=$('#employeePayrollPreviewTable');if(!$table.length||!$.fn.DataTable||$.fn.DataTable.isDataTable($table)||$table.find('tbody td[colspan]').length)return;$table.DataTable({dom:'t',paging:false,ordering:true,autoWidth:false});$.financeVoucherComponents.attachDataTableHeadingFilters($table,{kinds:['choices','choices','text','text','text','text','text','text','text','text','text','text','text']});}mountPayrollPreview();$(document).on('ajaxComplete.bmPayrollPreview',mountPayrollPreview);if($.blueModuleSync)$.blueModuleSync.register('payroll-history',function(){return $.ajax({url:location.href,dataType:'html',cache:false}).done(function(html){if($('.modal:visible,.swal2-container:visible').length||$('[data-payroll-live-history] :focus').length)return;var fresh=new DOMParser().parseFromString(html,'text/html').querySelector('[data-payroll-live-history]');if(fresh)$('[data-payroll-live-history]').replaceWith(fresh);});},function(){return !$('.modal:visible,.swal2-container:visible').length&&!$('[data-payroll-live-history] :focus').length;});});
 </script>
 @endpush
 @endsection
