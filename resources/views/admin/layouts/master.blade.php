@@ -211,7 +211,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="{{ asset('css/bm-notification-inbox.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('css/bm-notification-inbox.css') }}?v=2">
 </head>
 
 <body class="sidebar-collapse layout-fixed layout-navbar-fixed bm-capsule-shell">

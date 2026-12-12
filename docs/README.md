@@ -1,3 +1,7 @@
+## N03 — navbar bell contrast correction (2026-12-12)
+
+- Owner screenshot confirms floating bell visible, navbar bell dark against navy header. Scope explicit light foreground and hover/focus to the existing navbar button; bump stylesheet cache version. No geometry, behavior or database changes. Browser visual recheck pending.
+
 ## N03 — shared navbar and floating notification bell (2026-12-12)
 
 - N02 owner verified 5/26 focused, 11/58 combined tests, five PHP lints, seven routes, clean synchronized branch and browser API checks. Owner also configured local Pusher keys and verified bootstrap; actual subscription/delivery not yet proven.
