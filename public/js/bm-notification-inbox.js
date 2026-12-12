@@ -1,4 +1,37 @@
 /* One shared inbox for navbar and floating bell. Pusher sends invalidations only. */
+/* Shared module refresh: opaque invalidations, authorized page-owned reads.
+ * A page registers only its own refresh callback; no server data is trusted from Pusher.
+ * Keep polling independent of inbox read/mute state and provider availability. */
+(function($){
+'use strict';
+const modules=new Map();
+function request(entry){
+ if(document.hidden||entry.running||!entry.ready()) {entry.dirty=true;return;}
+ entry.dirty=false;entry.running=true;
+ let result;
+ try{result=entry.refresh();}catch(_){entry.running=false;entry.dirty=true;return;}
+ $.when(result).always(()=>{entry.running=false;if(entry.dirty)queue(entry);});
+}
+function queue(entry){
+ clearTimeout(entry.timer);
+ entry.timer=setTimeout(()=>request(entry),350);
+}
+function signal(){modules.forEach(entry=>{entry.dirty=true;queue(entry);});}
+$.blueModuleSync={
+ register(name,refresh,ready){
+  if(modules.has(name))return;
+  const entry={refresh,ready:ready||(()=>true),running:false,dirty:false,timer:null};
+  modules.set(name,entry);
+ },
+ invalidate:signal
+};
+$(document).on('bm:module-invalidated.blueModuleSync',signal)
+ .on('visibilitychange.blueModuleSync',()=>{if(!document.hidden)signal();})
+ .on('hidden.bs.modal.blueModuleSync',()=>{modules.forEach(entry=>{if(entry.dirty)queue(entry);});});
+$(window).on('focus.blueModuleSync online.blueModuleSync',signal);
+setInterval(()=>{if(!document.hidden)signal();},30000);
+})(jQuery);
+
 (function($){
 'use strict';
 $(function(){
@@ -161,9 +194,9 @@ $(function(){
    pusher=new window.Pusher(c.key,{cluster:c.cluster,forceTLS:true,disableStats:true,
     channelAuthorization:{endpoint:root.data('auth'),transport:'ajax',headers:{'X-CSRF-TOKEN':csrf,Accept:'application/json'}}});
    const channel=pusher.subscribe(c.channel);
-   channel.bind('pusher:subscription_succeeded',()=>{connected=true;refresh();});
+   channel.bind('pusher:subscription_succeeded',()=>{connected=true;refresh();$(document).trigger('bm:module-invalidated');});
    channel.bind('pusher:subscription_error',()=>{connected=false;refresh();});
-   channel.bind(c.event,()=>refresh());
+   channel.bind(c.event,()=>{refresh();$(document).trigger('bm:module-invalidated');});
    pusher.connection.bind('state_change',change=>{if(change.current!=='connected')connected=false;});
   }catch(_){connected=false;}
  }
