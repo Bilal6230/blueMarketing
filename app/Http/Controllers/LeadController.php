@@ -655,43 +655,26 @@ class LeadController extends Controller
 
     public function details(Request $request)
     {
-        $user = Auth::user();
-        $power = $user->roles[0]->name;
+        $user = $request->user();
+        $project = (int) getSelectedTown();
+        abort_unless($user && $user->can('read lead') && $project > 0, 403);
+        $isSuperAdmin = $user->hasRole('superadmin');
+        abort_unless($isSuperAdmin || (int) $user->project_id === $project, 403);
+        abort_unless(\App\Models\Project::query()->whereKey($project)->where('is_active', 1)->exists(), 403);
+        $input = $request->validate([
+            'id' => 'nullable|integer|min:1',
+            'user' => 'nullable|integer|min:1',
+        ]);
 
-
-        if (isset($request->user)) {
-            $user_id = $request->user;
-        } else {
-            $user_id = $user->id;
+        $lead = $this->leadDetailsQuery($user, $project, $input, $request->has('status'))->first();
+        if (!$lead) {
+            if (!empty($input['id'])) abort(404);
+            return response('No More Leads');
         }
-
-        if (isset($request->id)) {
-            $leadID = $request->id;
-        } else {
-            $leadID = null;
-        }
-
-        if (isset($request->status)) {
-            $status = null;
-        } else {
-            $status = true;
-        }
-        //dd($user);
-
-
-        $data = lead_repo::getActiveList($user_id, $status, $leadID, $power);
-        if (count($data) == 0) {
-            echo "No More Leads";
-            exit;
-        }
-
-
 
         $x['title'] = 'Start Work';
-        $x['data'] = $data[0];
-        $project=(int)getSelectedTown();
-        abort_unless((int)$x['data']->project_id===$project,403);
-        $x['data']->load(['comments.user','project']);
+        $x['data'] = $lead;
+        $lead->load(['comments.user', 'project', 'users']);
         // Existing verified financial events are displayed separately from
         // employee call logs; never infer or backdate missing CRM writes.
         $x['dealerEvents']=collect();
@@ -705,8 +688,26 @@ class LeadController extends Controller
         }
         $x['user'] = $user;
         $x['role'] = Role::get();
-        $x['register_date'] = $data[0]->created_at;
+        $x['register_date'] = $lead->created_at;
         return view('admin.crm.details', $x);
+    }
+
+    protected function leadDetailsQuery(User $user, int $project, array $input, bool $allStatuses)
+    {
+        $query = Lead::query()->where('is_active', 1)->where('project_id', $project);
+        $isSuperAdmin = $user->hasRole('superadmin');
+        $requestedUser = $input['user'] ?? null;
+        // A direct lead link is a read operation, not an assignment or queue claim.
+        if (!$isSuperAdmin) {
+            abort_unless($requestedUser === null || (int) $requestedUser === (int) $user->id, 403);
+            $query->whereRelation('users', 'user_id', $user->id);
+        } elseif (empty($input['id']) || $requestedUser !== null) {
+            $query->whereRelation('users', 'user_id', $requestedUser ?? $user->id);
+        }
+        if (!empty($input['id'])) $query->whereKey($input['id']);
+        if (!$allStatuses && empty($input['id'])) $query->where('follow_up', '<', now()->toDateTimeString());
+
+        return $query->orderBy('leads.id');
     }
 
     public function logUpdate(Request $request)

@@ -1,3 +1,7 @@
+## Production CRM validation — direct lead history access (2026-12-12)
+
+- Direct lead details now resolve active leads inside the selected active project. Superadmin can inspect unassigned history; employees retain their own assignment restriction and cannot impersonate a user through the query string. Queue requests retain assignment scope; call-log writer untouched. No database changes. Focused SQLite scope test and browser acceptance pending.
+
 ## Production CRM validation — missing application defaults (2026-12-12)
 
 - Seed missing loading image, print status and seven receipt-header toggles using firstOrCreate; existing values and branding remain untouched. Defaults for six receipt headers are enabled; SV disabled, matching reference configuration. Default Project imported outside project creation has a null code; initialize only that record using the existing PRJ-%06d rule after checking uniqueness in the validation database. No financial posting, migrations or CRM mutations. Local tests and print acceptance pending.
