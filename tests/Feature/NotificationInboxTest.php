@@ -314,6 +314,38 @@ class NotificationInboxTest extends TestCase
         $this->assertSame(0,$inbox->unreadCount($this->actor,1));
     }
 
+    public function test_n11b_legacy_finance_ownership_uses_source_not_payload(): void
+    {
+        Schema::create('project_head_subheads',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');});
+        Schema::create('ledgers',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_head_subheads_id');
+            $t->unsignedBigInteger('customer_ledger_id')->nullable();$t->string('type');
+        });
+        Schema::create('customer_ledger',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_id');$t->string('transaction_type');
+        });
+        Schema::create('draft_ledgers',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');});
+        DB::table('project_head_subheads')->insert([['id'=>1,'project_id'=>1],['id'=>2,'project_id'=>2]]);
+        DB::table('customer_ledger')->insert([['id'=>1,'project_id'=>1,'transaction_type'=>'CP'],['id'=>2,'project_id'=>2,'transaction_type'=>'CR']]);
+        DB::table('ledgers')->insert([
+            ['id'=>1,'project_head_subheads_id'=>1,'customer_ledger_id'=>1,'type'=>'CP'],
+            ['id'=>2,'project_head_subheads_id'=>1,'customer_ledger_id'=>2,'type'=>'CP'],
+            ['id'=>3,'project_head_subheads_id'=>2,'customer_ledger_id'=>null,'type'=>'JV'],
+        ]);
+        DB::table('draft_ledgers')->insert(['id'=>1,'project_id'=>2]);
+        $source=fn($table,$id,$project)=>\App\Services\Communication\LegacyFinanceApprovalAccess::source(
+            (object)['table_name'=>$table,'record_id'=>$id,'new_values'=>['project_id'=>$project]],$project);
+        $this->assertSame('dr',$source('ledgers',1,1));
+        $this->assertNull($source('ledgers',1,2));
+        $this->assertNull($source('ledgers',2,1));
+        $this->assertNull($source('ledgers',3,1));
+        $this->assertSame('jv',$source('ledgers',3,2));
+        $this->assertNull($source('customer_ledger',2,1));
+        $this->assertNull($source('draft_ledgers',1,1));
+        $this->assertSame('draft',$source('draft_ledgers',1,2));
+        $this->assertNull($source('users',7,1));
+    }
+
     public function test_n02_disabled_configuration_never_publishes(): void
     {
         $realtime=$this->realtimeFixture();
