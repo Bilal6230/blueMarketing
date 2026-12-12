@@ -149,6 +149,14 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::post('employee-task-recurrences', [\App\Http\Controllers\TaskRecurrenceController::class, 'store'])->middleware('permission:create employee task')->name('employee-task-recurrences.store');
     Route::put('employee-task-recurrences/{recurrence}', [\App\Http\Controllers\TaskRecurrenceController::class, 'update'])->whereNumber('recurrence')->middleware('permission:update employee task')->name('employee-task-recurrences.update');
     Route::patch('employee-task-recurrences/{recurrence}/status', [\App\Http\Controllers\TaskRecurrenceController::class, 'toggle'])->whereNumber('recurrence')->middleware('permission:update employee task')->name('employee-task-recurrences.toggle');
+    Route::prefix('notifications')->name('notifications.')->middleware('throttle:60,1')
+        ->controller(\App\Http\Controllers\NotificationController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/unread-count', 'count')->name('count');
+            Route::patch('/read-all', 'readAll')->name('read-all');
+            Route::patch('/{notification}', 'update')->whereUuid('notification')->name('update');
+        });
+
     Route::get('employee-tasks', [EmployeeTaskController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.index');
     Route::post('employee-tasks', [EmployeeTaskController::class, 'store'])->middleware('permission:create employee task')->name('employee-tasks.store');
     Route::put('employee-tasks/{employeeTask}', [EmployeeTaskController::class, 'update'])->middleware('permission:update employee task')->name('employee-tasks.update');

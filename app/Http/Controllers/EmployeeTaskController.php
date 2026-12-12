@@ -162,9 +162,10 @@ class EmployeeTaskController extends Controller
     }
     public function readNotification(string $notification)
     {
-        $item=auth()->user()->notifications()->whereKey($notification)->firstOrFail();
-        abort_unless((int)($item->data['project_id']??0)===(int)getSelectedTown(),403);
-        $item->markAsRead();
+        $item=auth()->user()->notifications()->whereKey($notification)
+            ->where('type', EmployeeTaskNotification::class)->firstOrFail();
+        app(\App\Services\Communication\NotificationInbox::class)->update(
+            auth()->user(), (int) getSelectedTown(), $item->id, true);
         return redirect()->route('employee-tasks.index');
     }
     private function validated(Request $request): array

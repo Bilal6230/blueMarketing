@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Services\Communication;
+
+use App\Models\User;
+use App\Notifications\EmployeeTaskNotification;
+use App\Services\Finance\VoucherApproverAccess;
+use Illuminate\Support\Facades\DB;
+
+/** Read model over the existing Laravel inbox. No new delivery or business writes. */
+final class NotificationInbox
+{
+    public function authorize(User $user, int $project): void
+    {
+        abort_unless((int) $user->status_id === 1 && $user->deleted_at === null
+            && $project > 0 && ((int) $user->project_id === $project || VoucherApproverAccess::isSuperAdmin($user))
+            && DB::table('projects')->where('id', $project)->where('is_active', 1)->whereNull('deleted_at')->exists(), 403);
+    }
+
+    /**
+     * Legacy data is TEXT, not a guaranteed valid JSON column. Decode safely,
+     * and exclude unknown or revoked source access.
+     */
+    private function visible(User $user, int $project, ?string $id = null, bool $unreadOnly = false): \Generator
+    {
+        $query = $user->notifications()->reorder()->orderBy('id');
+        if ($id !== null) $query->whereKey($id);
+        if ($unreadOnly) $query->whereNull('read_at');
+        $readTask = $user->can('read employee task');
+        $manageTask = VoucherApproverAccess::isSuperAdmin($user) || $user->can('create employee task')
+            || $user->can('update employee task') || $user->can('delete employee task');
+        foreach ($query->lazyById(200, 'id') as $item) {
+            $data = $item->data;
+            if (! is_array($data) || ! is_int($data['project_id'] ?? null) || $data['project_id'] !== $project) continue;
+            $module = null;
+            $url = null;
+            if ($item->type === EmployeeTaskNotification::class && $readTask && is_int($data['task_id'] ?? null)) {
+                $task = DB::table('employee_tasks')->where('id', $data['task_id'])->where('project_id', $project)
+                    ->whereNull('deleted_at')->first();
+                if (! $task) continue;
+                $assigned = (int) $task->assigned_to === (int) $user->id;
+                if (! $assigned && $task->employee_profile_id) {
+                    $assigned = DB::table('employee_profiles')->where('id', $task->employee_profile_id)
+                        ->where('project_id', $project)->where('user_id', $user->id)->exists();
+                }
+                if (! $manageTask && ! $assigned) continue;
+                $module = 'tasks';
+                $url = route('employee-tasks.index', [], false);
+            } elseif ($item->type === 'App\\Notifications\\DailyVoucherApprovalRequested'
+                && is_int($data['approval_id'] ?? null) && VoucherApproverAccess::mayApprove($user)) {
+                $approval = DB::table('daily_voucher_approvals')->where('id', $data['approval_id'])
+                    ->where('project_id', $project)->first();
+                if (! $approval || ! VoucherApproverAccess::mayDecide($user, $project,
+                    (int) $approval->assigned_approver_id, (int) $approval->submitted_by)) continue;
+                $module = 'finance';
+                $url = route('finance.daily-vouchers.approvals.index', [], false);
+            }
+            if ($module === null) continue;
+            yield [$item, [
+                'id' => $item->id, 'module' => $module,
+                'title' => is_string($data['title'] ?? null) ? mb_substr($data['title'], 0, 255) : 'Notification',
+                'message' => is_string($data['message'] ?? null) ? mb_substr($data['message'], 0, 1000) : '',
+                'url' => $url, 'read_at' => $item->read_at?->toISOString(),
+                'created_at' => $item->created_at?->toISOString(),
+            ]];
+        }
+    }
+
+    public function listing(User $user, int $project, int $page, int $size, string $status): array
+    {
+        $this->authorize($user, $project);
+        $unread = 0;
+        $total = 0;
+        $rows = [];
+        // Retain only the requested prefix; stable order by timestamp then UUID.
+        $limit = $page * $size;
+        foreach ($this->visible($user, $project) as [$item, $row]) {
+            if ($item->read_at === null) $unread++;
+            if (($status === 'read' && $item->read_at === null) || ($status === 'unread' && $item->read_at !== null)) continue;
+            $total++;
+            $rows[] = $row;
+            if (count($rows) >= $limit + 200) $rows = $this->top($rows, $limit);
+        }
+        $rows = $this->top($rows, $limit);
+        return ['data' => array_slice($rows, ($page - 1) * $size, $size),
+            'total' => $total, 'unread_count' => $unread, 'page' => $page, 'per_page' => $size];
+    }
+
+    private function top(array $rows, int $limit): array
+    {
+        usort($rows, fn ($a, $b) => strcmp($b['created_at'] ?? '', $a['created_at'] ?? '') ?: strcmp($b['id'], $a['id']));
+        return array_slice($rows, 0, $limit);
+    }
+
+    public function unreadCount(User $user, int $project): int
+    {
+        $this->authorize($user, $project);
+        $count = 0;
+        foreach ($this->visible($user, $project, null, true) as [$item]) $count++;
+        return $count;
+    }
+
+    public function update(User $user, int $project, string $id, bool $read): void
+    {
+        $this->authorize($user, $project);
+        foreach ($this->visible($user, $project, $id) as [$item]) {
+            if ($read) {
+                $user->notifications()->whereKey($item->id)->whereNull('read_at')->update(['read_at'=>now()]);
+            } else {
+                $user->notifications()->whereKey($item->id)->whereNotNull('read_at')->update(['read_at'=>null]);
+            }
+            return;
+        }
+        abort(404);
+    }
+
+    public function readAll(User $user, int $project): int
+    {
+        $this->authorize($user, $project);
+        $count = 0;
+        foreach ($this->visible($user, $project, null, true) as [$item]) {
+            if ($item->read_at === null) $count += $user->notifications()->whereKey($item->id)
+                ->whereNull('read_at')->update(['read_at'=>now()]);
+        }
+        return $count;
+    }
+}

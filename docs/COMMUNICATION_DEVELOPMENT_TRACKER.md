@@ -1,3 +1,8 @@
+## N01 — notification inbox foundation; WhatsApp/Correspondence HOLD (2026-12-12)
+
+- Owner explicitly paused WhatsApp/Notice/Letterhead pending client discussion: intended workflow save template/page settings, select one or multiple recipients, select saved settings and send; retain existing implementation, no deletion or live delivery. W09 owner verified 129 unique tests / 870 assertions at ad589438 (106 dispatcher/714, 8 foundation/29, 8 webhook/67, 7 notice/60). Browser screenshots show consent recording, individual/bulk preparation, prepared/manual_opened and unchanged correspondence status. Actual send/PDF content/opt-out/live Meta acceptance not established. No further WhatsApp work authorized.
+- N01 reuses notifications table and current task/approval source authorization. Adds selected-project owner-scoped JSON history, true authorized unread count, read/unread and mark-all; ignores unknown notification types and unavailable source records, preserves historical rows; generates allowlisted local module URLs, never trusts stored URLs. Existing task read route now uses same authorization. No navbar, Pusher, producer hooks, migrations or dependencies. Legacy TEXT payload scan with per-source lookups prioritizes correctness; production scale and query optimization require F02 review before polling rollout. N01 focused tests pending local runtime; N02 next after acceptance. Chart replacement and Start Work redesign remain held.
+
 ## W09 — combined acceptance preparation (2026-12-12)
 
 - Owner terminal evidence at 798eb34d: W08 8/67, dispatcher 104/678, database 8/29, notice 7/60; total 127 tests / 834 assertions PASS, six PHP lints, two webhook routes, clean synchronized branch and disabled scheduler/cloud dry-runs. W07B included in that evidence. Owner reports application deployed and local CRM/finance checks complete; client acceptance remains separate. No independent live-server verification.
@@ -138,8 +143,8 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | W06 | Scheduler and queue | VERIFIED — 106 tests / 684 assertions; real database queue acceptance |
 | W07 | Official Cloud API | LOCAL VERIFIED — W07B included in 127/834 W08 regression; live sandbox pending |
 | W08 | Webhook and delivery tracking | VERIFIED locally — 8 tests / 67 assertions; live sandbox pending |
-| W09 | WhatsApp acceptance | IN PROGRESS — combined integration tests added; runtime and live acceptance pending |
-| N01 | Laravel notification core | Pending |
+| W09 | WhatsApp acceptance | HOLD — 129/870 automated PASS; partial browser acceptance; client review |
+| N01 | Laravel notification core | IMPLEMENTED — local verification pending |
 | N02 | Pusher private realtime | Pending |
 | N03 | Navbar and floating button | Pending |
 | N04 | Notification Center | Pending |
