@@ -51,10 +51,11 @@ final class NotificationInbox
                 $event = match ($data['type'] ?? null) {
                     'task.completed' => 'task.completed',
                     'task.rework' => 'task.rework',
+                    'task.updated' => 'task.updated',
                     default => 'task.assigned',
                 };
                 $module = 'tasks';
-                $url = route('employee-tasks.index', [], false);
+                $url = route('employee-tasks.index', [], false).'?highlight_task='.(int)$task->id;
             } elseif ($item->type === 'App\\Notifications\\DailyVoucherApprovalRequested'
                 && is_int($data['approval_id'] ?? null) && VoucherApproverAccess::mayApprove($user)) {
                 $approval = DB::table('daily_voucher_approvals')->where('id', $data['approval_id'])
@@ -72,6 +73,8 @@ final class NotificationInbox
                 'message' => is_string($data['message'] ?? null) ? mb_substr($data['message'], 0, 1000) : '',
                 'url' => $url, 'read_at' => $item->read_at?->toISOString(),
                 'created_at' => $item->created_at?->toISOString(),
+                'activity_at' => is_string($data['activity_at'] ?? null) ? $data['activity_at'] : $item->created_at?->toISOString(),
+                'revision' => is_string($data['revision'] ?? null) ? $data['revision'] : 'initial',
             ]];
         }
     }
@@ -112,7 +115,7 @@ final class NotificationInbox
 
     private function top(array $rows, int $limit): array
     {
-        usort($rows, fn ($a, $b) => strcmp($b['created_at'] ?? '', $a['created_at'] ?? '') ?: strcmp($b['id'], $a['id']));
+        usort($rows, fn ($a, $b) => strcmp($b['activity_at'] ?? '', $a['activity_at'] ?? '') ?: strcmp($b['id'], $a['id']));
         return array_slice($rows, 0, $limit);
     }
 

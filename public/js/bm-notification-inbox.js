@@ -14,7 +14,10 @@ $(function(){
  const soundButton=$('<button>',{type:'button',class:'btn btn-link btn-sm bm-inbox-sound'}).insertBefore(panel.find('.bm-inbox-close'));
  function soundLabel(){soundButton.text(muted?'Sound off':'Sound on').attr('aria-pressed',String(!muted));}
  soundLabel();
- function unlock(){if(muted)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!audio)audio=new C();if(audio.state==='suspended')audio.resume().catch(()=>{});}catch(_){}}
+ let pendingTone=null;
+ async function unlock(){if(muted)return false;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;if(!audio||audio.state==='closed'){audio=new C();audioUntil=0;}if(audio.state!=='running')await audio.resume();if(audio.state==='running'){if(pendingTone){const key=pendingTone;pendingTone=null;tone(key);}return true;}}catch(_){}return false;}
+ const testSound=$('<button>',{type:'button',class:'btn btn-link btn-sm',text:'Test sound'}).insertBefore(panel.find('.bm-inbox-close'));
+ testSound.on('click',async()=>{if(muted){muted=false;try{localStorage.setItem(muteKey,'0');}catch(_){}soundLabel();}pendingTone=null;const ok=await unlock();if(ok)tone('medium');else $.blueUiFeedback.notify('warning','Audio blocked. Check browser sound permissions and system volume.');});
  $(document).on('pointerdown.bmInboxAudio keydown.bmInboxAudio',unlock);
  $(window).on('storage.bmInboxAudio',e=>{const event=e.originalEvent;if(event&&event.key===muteKey){muted=event.newValue==='1';soundLabel();}});
  soundButton.on('click',()=>{muted=!muted;try{localStorage.setItem(muteKey,muted?'1':'0');}catch(_){}soundLabel();unlock();});
@@ -37,11 +40,12 @@ $(function(){
  };
  let audioUntil=0;
  function tone(key){
-  if(muted||!audio||audio.state!=='running')return;
+  if(muted)return;
+  if(!audio||audio.state!=='running'){pendingTone=key;unlock();return;}
   const motif=melodies[key]||melodies.medium,base=Math.max(audio.currentTime+.02,audioUntil);
   try{motif.notes.forEach(([hz,offset,duration])=>{
    const o=audio.createOscillator(),g=audio.createGain(),t=base+offset;
-   o.type=motif.wave;o.frequency.value=hz;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(motif.wave==='sawtooth'?.035:.075,t+.025);
+   o.type=motif.wave;o.frequency.value=hz;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(motif.wave==='sawtooth' ? .09 : .18,t+.025);
    g.gain.exponentialRampToValueAtTime(.001,t+duration);
    o.connect(g);g.connect(audio.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration+.01);
   });audioUntil=base+Math.max(...motif.notes.map(n=>n[1]+n[2]))+.08;}catch(_){}
@@ -57,16 +61,17 @@ $(function(){
   alertStack.append(box);while(alertStack.children().length>4)alertStack.children().first().remove();
   setTimeout(()=>box.remove(),8000);
  }
+ const alertKey=n=>n.id+':'+(n.revision||'initial');
  function claim(n){
   // Web Locks serialize same-origin tab claims; storage contains only opaque IDs.
-  const work=()=>{try{const ids=JSON.parse(localStorage.getItem(seenKey)||'[]');if(ids.includes(n.id))return false;localStorage.setItem(seenKey,JSON.stringify([...ids,n.id].slice(-500)));}catch(_){}return true;};
+  const work=()=>{try{const ids=JSON.parse(localStorage.getItem(seenKey)||'[]');if(ids.includes(alertKey(n)))return false;localStorage.setItem(seenKey,JSON.stringify([...ids,alertKey(n)].slice(-500)));}catch(_){}return true;};
   return navigator.locks?navigator.locks.request(seenKey,work).catch(()=>work()):Promise.resolve(work());
  }
  async function alerts(data){
   const recent=Array.isArray(data.recent_alerts)?data.recent_alerts:[];
-  if(!baseline){recent.forEach(n=>seen.add(n.id));baseline=true;return;}
-  const fresh=recent.filter(n=>!seen.has(n.id)&&!n.read_at).sort((a,b)=>rank(priority(b.priority))-rank(priority(a.priority)));
-  recent.forEach(n=>seen.add(n.id));
+  if(!baseline){recent.forEach(n=>seen.add(alertKey(n)));baseline=true;return;}
+  const fresh=recent.filter(n=>!seen.has(alertKey(n))&&!n.read_at).sort((a,b)=>rank(priority(b.priority))-rank(priority(a.priority)));
+  recent.forEach(n=>seen.add(alertKey(n)));
   if(seen.size>1000)seen=new Set([...seen].slice(-500));
   if(!fresh.length)return;
   let highest=null,any=false;
@@ -99,7 +104,7 @@ $(function(){
    const row=$('<div>',{class:'bm-inbox-row'}).toggleClass('is-unread',!n.read_at).attr('data-priority',priority(n.priority));
    const open=$('<button>',{type:'button',class:'bm-inbox-open'}).append($('<strong>',{text:n.title}),$('<span>',{text:n.message}));
    open.append($('<small>',{class:'bm-inbox-priority',text:priority(n.priority).toUpperCase()}));
-   if(n.created_at){const d=new Date(n.created_at);if(!Number.isNaN(d.getTime()))open.append($('<small>',{text:d.toLocaleString()}));}
+   if(n.activity_at||n.created_at){const d=new Date(n.activity_at||n.created_at);if(!Number.isNaN(d.getTime()))open.append($('<small>',{text:d.toLocaleString()}));}
    open.on('click',()=>mutate(n,true,true));
    const toggle=$('<button>',{type:'button',class:'btn btn-outline-secondary btn-sm bm-inbox-toggle',text:n.read_at?'Unread':'Read'});
    toggle.on('click',()=>mutate(n,!n.read_at,false));row.append(open,toggle);items.append(row);

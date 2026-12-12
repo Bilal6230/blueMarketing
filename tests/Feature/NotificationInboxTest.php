@@ -252,4 +252,16 @@ class NotificationInboxTest extends TestCase
         $this->assertSame($old,$rows[1]['id']);
         $this->assertSame('task.completed',$rows[1]['event']);
     }
+
+    public function test_task_revision_activity_moves_old_notification_to_top(): void
+    {
+        $old=$this->item(1,['type'=>'task.updated','revision'=>'revision-2','activity_at'=>now()->addMinute()->utc()->format('Y-m-d\TH:i:s.u\Z')]);
+        DB::table('notifications')->where('id',$old)->update(['created_at'=>now()->subDay()]);
+        $this->item(2);
+        $rows=app(NotificationInbox::class)->listing($this->actor,1,1,10,'all')['data'];
+        $this->assertSame($old,$rows[0]['id']);
+        $this->assertSame('revision-2',$rows[0]['revision']);
+        $this->assertSame('task.updated',$rows[0]['event']);
+        $this->assertStringContainsString('highlight_task=10',$rows[0]['url']);
+    }
 }

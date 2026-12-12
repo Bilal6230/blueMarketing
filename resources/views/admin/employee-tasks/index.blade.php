@@ -19,7 +19,7 @@
       </tbody>
       <tbody data-task-rows>
       @forelse($tasks as $task)
-      <tr data-edit-url="{{ route('employee-tasks.update',$task) }}"
+      <tr @if((string)request()->query('highlight_task') === (string)$task->id) style="background:#fff3cd;box-shadow:inset 4px 0 #d97706" @endif data-edit-url="{{ route('employee-tasks.update',$task) }}"
           data-status-url="{{ route('employee-tasks.status',$task) }}"
           data-status="{{ $task->status }}">
         <td data-task-col="id">{{ $task->id }}</td>

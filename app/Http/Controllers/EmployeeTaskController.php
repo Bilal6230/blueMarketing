@@ -54,6 +54,10 @@ class EmployeeTaskController extends Controller
         }
         if (!empty($data['from_date'])) $q->whereDate('start_date','>=',$data['from_date']);
         if (!empty($data['to_date'])) $q->whereDate('due_date','<=',$data['to_date']);
+        $highlight=$request->query('highlight_task');
+        if (is_string($highlight) && ctype_digit($highlight)) {
+            $q->orderByRaw('CASE WHEN employee_tasks.id = ? THEN 0 ELSE 1 END', [(int)$highlight]);
+        }
         $sort=$data['sort']??'id';
         $direction=$data['direction']??'desc';
         return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->orderBy($sort,$direction)->get(),
@@ -112,7 +116,7 @@ class EmployeeTaskController extends Controller
             ->where('is_active',true)->findOrFail($data['employee_profile_id']);
         $data['assigned_to']=$staff->user_id;
         $employeeTask->update($data);
-        $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
+        if ($employeeTask->wasChanged(array_keys($data))) $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
         return $request->expectsJson()
             ? response()->json(['success'=>true,'message'=>'Task updated successfully.'])
             : back()->with('success','Task updated successfully.');
@@ -127,6 +131,9 @@ class EmployeeTaskController extends Controller
         $data['completed_at']=$data['status']==='completed'
             ? ($employeeTask->completed_at ?? now()) : null;
         $employeeTask->update($data);
+        if (!$employeeTask->wasChanged(array_keys($data))) {
+            return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task unchanged.']):back()->with('success','Task unchanged.');
+        }
         $statusText=str_replace('_',' ',$data['status']);
         if ($data['status']==='completed' && $previousStatus!=='completed') {
             // The task's creator/administrator needs a completion alert even
@@ -145,7 +152,7 @@ class EmployeeTaskController extends Controller
         } elseif ($data['status']==='completed') {
             // No duplicate completion alert when a completed task is saved again.
         } elseif ($this->canTask('update')) {
-            $this->notify($employeeTask->assignee,$employeeTask,'Task status changed to '.$statusText.'.');
+            $this->notify($employeeTask->assignee,$employeeTask,'Task status changed to '.$statusText.'.',$data['status']==='rework'?'task.rework':'task.updated');
         } else {
             $this->notify($employeeTask->creator,$employeeTask,
                 auth()->user()->name.' changed task status to '.$statusText.'.');
@@ -177,6 +184,31 @@ class EmployeeTaskController extends Controller
     }
     private function notify(?User $user, EmployeeTask $task, string $message, string $type = 'task.updated'): void
     {
-        if ($user && $user->id!==auth()->id()) $user->notify(new EmployeeTaskNotification($task,$message,$type));
+        if (!$user || $user->id===auth()->id() || (int)$user->project_id!==(int)$task->project_id
+            || (int)$user->status_id!==1 || $user->deleted_at!==null || !$user->can('read employee task')) return;
+        $changed=DB::transaction(function () use ($user,$task,$message,$type) {
+            // Serialize the per-task inbox update; preserve legacy notification rows.
+            $current=EmployeeTask::query()->whereKey($task->id)->where('project_id',$task->project_id)->lockForUpdate()->first();
+            if (!$current) return false;
+            $assigned=(int)$current->assigned_to===(int)$user->id
+                || $current->staffAssignee?->user_id===$user->id;
+            $manager=$user->hasAnyRole(['superadmin','super-admin']) || $user->can('create employee task')
+                || $user->can('update employee task') || $user->can('delete employee task');
+            if (!$assigned && !$manager) return false;
+            $payload=(new EmployeeTaskNotification($current,$message,$type))->toArray($user);
+            $existing=$user->notifications()->where('type',EmployeeTaskNotification::class)
+                ->where('data->task_id',(int)$current->id)->where('data->project_id',(int)$current->project_id)
+                ->orderByDesc('created_at')->orderByDesc('id')->lockForUpdate()->first();
+            $payload['revision']=(string)\Illuminate\Support\Str::uuid();
+            $payload['activity_at']=now()->utc()->format('Y-m-d\TH:i:s.u\Z');
+            if ($existing) {
+                $existing->forceFill(['data'=>$payload,'read_at'=>null])->save();
+            } else {
+                $user->notifications()->create(['id'=>(string)\Illuminate\Support\Str::uuid(),
+                    'type'=>EmployeeTaskNotification::class,'data'=>$payload,'read_at'=>null]);
+            }
+            return true;
+        });
+        if ($changed) app(\App\Services\Communication\NotificationRealtime::class)->changed($user);
     }
 }
