@@ -139,6 +139,33 @@ class NotificationInboxTest extends TestCase
         return app(\App\Services\Communication\NotificationRealtime::class);
     }
 
+    public function test_n06a_voucher_sync_is_opaque_scoped_and_after_commit(): void
+    {
+        $realtime=$this->realtimeFixture();
+        DB::table('users')->insert(['id'=>9,'project_id'=>2,'status_id'=>1]);
+        $other=User::query()->findOrFail(8);
+        $foreign=User::query()->findOrFail(9);
+        $expected=[$realtime->bootstrap($this->actor,1)['channel'],$realtime->bootstrap($other,1)['channel']];
+        $foreignChannel=$realtime->bootstrap($foreign,2)['channel'];
+        DB::beginTransaction();
+        $realtime->voucherChanged(1);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::rollBack();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::transaction(function () use ($realtime) {
+            $realtime->voucherChanged(1);
+            \Illuminate\Support\Facades\Http::assertNothingSent();
+        });
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($expected,$foreignChannel) {
+            $body=json_decode($request->body(),true);
+            return $body['name']==='module.changed' && $body['data']==='{}'
+                && count($body['channels'])===2 && !array_diff($expected,$body['channels'])
+                && !in_array($foreignChannel,$body['channels'],true);
+        });
+        $this->assertDatabaseCount('notifications',0);
+    }
+
     public function test_n02_disabled_configuration_never_publishes(): void
     {
         $realtime=$this->realtimeFixture();
