@@ -167,6 +167,31 @@ final class NotificationRealtime
         else $publish();
     }
 
+    public function erpChanged(int $project,string $permission): void
+    {
+        if ($this->configuration()===null || !in_array($permission,['read booking','read booking proposal','read dealer agreement revision','read payroll','finance directory approve'],true)) return;
+        $publish=function() use ($project,$permission): void {
+            try {
+                $c=$this->configuration();
+                if (!$c) return;
+                $channels=[];
+                foreach (User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user) {
+                    if (!LeadApprovalNotifications::projectAccess($user,$project) || !$user->can($permission)) continue;
+                    $channels[]=$this->channel($user,$c);
+                    if (count($channels)===100) {
+                        $this->publishModule($c,$channels);
+                        $channels=[];
+                    }
+                }
+                if ($channels) $this->publishModule($c,$channels);
+            } catch (\Throwable) {
+                Log::warning('ERP realtime invalidation unavailable.');
+            }
+        };
+        if (\Illuminate\Support\Facades\DB::transactionLevel()>0) \Illuminate\Support\Facades\DB::afterCommit($publish);
+        else $publish();
+    }
+
     private function publishModule(array $c, array $channels): void
     {
         $path = '/apps/'.$c['app_id'].'/events';
