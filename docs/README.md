@@ -1,3 +1,10 @@
+## N06A / N06B — Voucher live module synchronization (2026-12-12)
+
+- Owner confirms N06 terminal/browser acceptance after global Super Admin recipient correction at 0230a1e1 (exact test counts not supplied).
+- Shared jQuery module refresh registry debounces opaque private Pusher invalidations, reconciles on reconnect/focus/online and every 30 seconds while visible. Independent module.changed event delivered after commit to active authorized voucher viewers and global Super Admins, using existing private user channels, bounded batches of 100, no record data in payload. Existing inbox and notification sounds unchanged. No new subscription or dependency.
+- Approval dashboard uses existing authorized HTML AJAX fragment refresh for counters, pending queues and history; directory uses existing authorized JSON query with current filters, sort and pagination. Silent updates preserve scroll where possible, defer while modals/confirmation are open or a request is active. No financial rules, database schema or layout changes. Root PROJECT_UI_DESIGN_SYSTEM.md absent; existing AGENTS and existing page components used.
+- N06A transport regression added for rollback, project isolation and opaque payload without inbox rows. Local PHP/Blade/JS validation, actual provider and two-session browser acceptance pending. Other voucher writers outside approval workflow rely on visible-page reconciliation; global sync does not yet cover task/attendance/CRM. Broad opaque signals may refresh a registered voucher view even if its records are unaffected; production load and revocation behavior need review. WhatsApp/Correspondence HOLD. N07 next after acceptance.
+
 ## N06 — Voucher notification integration and N04 footer spacing (2026-12-12)
 
 - Owner confirms N04 internal scrolling fixed; expand scoped center viewport height to reduce excessive lower gap, no global footer change. Visual recheck pending.
