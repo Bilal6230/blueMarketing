@@ -1,3 +1,10 @@
+## N03 — shared navbar and floating notification bell (2026-12-12)
+
+- N02 owner verified 5/26 focused, 11/58 combined tests, five PHP lints, seven routes, clean synchronized branch and browser API checks. Owner also configured local Pusher keys and verified bootstrap; actual subscription/delivery not yet proven.
+- Replace old unscoped five-row task bell with one shared authorized inbox panel, exact count, red badges, all/unread, read/unread and mark-all AJAX, safe local record navigation, same floating trigger, scoped styles and existing shared action feedback. Pinned Pusher JS 8.4.0 from official CDN loads only for enabled configuration; private CSRF subscription, invalidation refresh, subscription reconnect backfill, visible fallback 30s / connected reconciliation 60s / hidden 120s, no payload trust. No changes to producer/business rules, dependencies, DB or finance. N04 full center and N05 sound/toast deferred. CDN availability, local two-session browser acceptance, scale and multi-tab/project-switch edge cases pending.
+- PROJECT_UI_DESIGN_SYSTEM.md absent in actual repository; followed AGENTS.md, existing navbar/master and blue-design-system.css; exact visual compliance not certified. WhatsApp/Correspondence remain HOLD.
+- Local acceptance: node --check public/js/bm-notification-inbox.js, NotificationInboxTest, browser dashboard bell/floating count, all/unread and mark-all confirm/cancel, two same-project test users with linked staff profile and read employee task permission, assign from admin while recipient stays on dashboard; verify Pusher subscription and update without reload, test offline/reconnect and disabled polling. No production data writes.
+
 ## N02 — Pusher private notification transport (2026-12-12)
 
 - N01 owner evidence at 9fafdadf: 6 tests / 32 assertions, five PHP lints, five routes, clean synchronized Git and all three browser API checks passed.

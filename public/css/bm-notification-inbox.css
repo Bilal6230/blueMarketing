@@ -1,0 +1,22 @@
+#bm-notification-inbox .bm-inbox-trigger{position:relative;color:inherit}
+#bm-notification-inbox .bm-inbox-trigger:focus-visible,#bm-inbox-panel button:focus-visible{outline:2px solid #1769e0;outline-offset:2px}
+#bm-notification-inbox .bm-inbox-count[hidden],#bm-inbox-panel[hidden]{display:none!important}
+#bm-notification-inbox .bm-inbox-float{position:fixed;right:18px;bottom:58px;z-index:1029;width:44px;height:44px;border-radius:50%;color:#fff;background:#15365c;border-color:#15365c;box-shadow:0 3px 12px #10243a33}
+#bm-notification-inbox .bm-inbox-float .bm-inbox-count{position:absolute;right:-5px;top:-5px}
+#bm-inbox-panel{position:fixed;inset:auto;right:12px;top:54px;z-index:1040;width:370px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 100px);padding:0;margin:0;overflow:hidden;display:flex;flex-direction:column;color:#263848;background:#fff;border:1px solid #c6d7eb;border-top:3px solid #1769e0;border-radius:9px;box-shadow:0 5px 20px #10243a33;font-size:13px}
+#bm-inbox-panel .bm-inbox-heading,#bm-inbox-panel .bm-inbox-tools{display:flex;align-items:center;gap:5px;padding:8px 10px;border-bottom:1px solid #dce6f2}
+#bm-inbox-panel .bm-inbox-heading{background:#edf4fc;justify-content:space-between}
+#bm-inbox-panel .bm-inbox-all{margin-left:auto}
+#bm-inbox-panel .bm-inbox-state,#bm-inbox-panel .bm-inbox-footer{padding:7px 10px;color:#637587}
+#bm-inbox-panel .bm-inbox-items{overflow:auto;min-height:0}
+#bm-inbox-panel .bm-inbox-row{display:flex;align-items:flex-start;border-top:1px solid #dce6f2;padding:8px 10px;gap:6px}
+#bm-inbox-panel .bm-inbox-row.is-unread{background:#edf4fc}
+#bm-inbox-panel .bm-inbox-open{flex:1;min-width:0;text-align:left;color:inherit;padding:0;border:0;background:transparent;overflow-wrap:anywhere;white-space:normal}
+#bm-inbox-panel .bm-inbox-open span,#bm-inbox-panel .bm-inbox-open small{display:block}
+#bm-inbox-panel .bm-inbox-open small{color:#637587}
+#bm-inbox-panel .bm-inbox-toggle{flex-shrink:0;font-size:11px}
+#bm-inbox-panel .bm-inbox-footer{border-top:1px solid #dce6f2}
+body.dark-mode #bm-inbox-panel{background:#273549;color:#f1f5f9;border-color:#536579}
+body.dark-mode #bm-inbox-panel .bm-inbox-heading,body.dark-mode #bm-inbox-panel .is-unread{background:#34485f}
+body.dark-mode #bm-inbox-panel .bm-inbox-state,body.dark-mode #bm-inbox-panel .bm-inbox-footer,body.dark-mode #bm-inbox-panel small{color:#cbd5e1}
+body:has(.modal.show) #bm-inbox-float,body:has(.modal.show) #bm-inbox-panel{visibility:hidden}

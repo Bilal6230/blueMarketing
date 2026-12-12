@@ -65,17 +65,31 @@
             </a>
         </li>
 
-        @php($taskNotifications = \Illuminate\Support\Facades\Schema::hasTable('notifications') ? Auth::user()->unreadNotifications()->latest()->limit(5)->get() : collect())
-        <li class="nav-item dropdown">
-            <a class="nav-link" data-toggle="dropdown" href="#" aria-expanded="false">
-                <i class="far fa-bell"></i>
-                @if($taskNotifications->isNotEmpty())<span class="badge badge-warning navbar-badge">{{ $taskNotifications->count() }}</span>@endif
-            </a>
-            <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right" style="left: inherit; right: 0px;">
-                <span class="dropdown-item dropdown-header">{{ $taskNotifications->count() }} Notifications</span>
-                @forelse($taskNotifications as $notification)<div class="dropdown-divider"></div><form method="POST" action="{{ route('employee-tasks.notifications.read',$notification->id) }}">@csrf @method('PATCH')<button class="dropdown-item text-left"><i class="fas fa-tasks mr-2"></i>{{ \Illuminate\Support\Str::limit($notification->data['message'] ?? 'Task updated',35) }}<span class="float-right text-muted text-sm">{{ $notification->created_at->diffForHumans() }}</span></button></form>@empty<div class="dropdown-divider"></div><span class="dropdown-item text-muted">No new notifications</span>@endforelse
-                <div class="dropdown-divider"></div><a href="{{ route('employee-tasks.index') }}" class="dropdown-item dropdown-footer">See Employee Tasks</a>
-            </div>
+        <li class="nav-item" id="bm-notification-inbox"
+            data-list="{{ route('notifications.index', [], false) }}"
+            data-count="{{ route('notifications.count', [], false) }}"
+            data-realtime="{{ route('notifications.realtime', [], false) }}"
+            data-auth="{{ route('notifications.channel-auth', [], false) }}"
+            data-all="{{ route('notifications.read-all', [], false) }}">
+            <button type="button" class="nav-link btn btn-link bm-inbox-trigger" id="bm-inbox-nav"
+                aria-label="Notifications" aria-expanded="false" aria-controls="bm-inbox-panel">
+                <i class="far fa-bell" aria-hidden="true"></i><span class="badge badge-danger navbar-badge bm-inbox-count" hidden></span>
+            </button>
+            <button type="button" class="btn btn-primary bm-inbox-float bm-inbox-trigger" id="bm-inbox-float"
+                aria-label="Open notifications" aria-expanded="false" aria-controls="bm-inbox-panel">
+                <i class="far fa-bell" aria-hidden="true"></i><span class="badge badge-danger bm-inbox-count" hidden></span>
+            </button>
+            <section id="bm-inbox-panel" class="dropdown-menu dropdown-menu-right bm-inbox-panel" aria-label="Notifications" hidden>
+                <div class="bm-inbox-heading"><strong>Notifications</strong><button type="button" class="btn btn-link btn-sm bm-inbox-close" aria-label="Close notifications">&times;</button></div>
+                <div class="bm-inbox-tools">
+                    <button type="button" class="btn btn-outline-primary btn-sm bm-inbox-filter active" data-status="all" aria-pressed="true">All</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm bm-inbox-filter" data-status="unread" aria-pressed="false">Unread</button>
+                    <button type="button" class="btn btn-link btn-sm bm-inbox-all">Mark all read</button>
+                </div>
+                <div class="bm-inbox-state small" role="status" aria-live="polite">Loading notifications…</div>
+                <div class="bm-inbox-items"></div>
+                <div class="bm-inbox-footer small">Recent 10 notifications</div>
+            </section>
         </li>
 
         <li class="nav-item dropdown user-menu">
