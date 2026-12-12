@@ -123,11 +123,12 @@ final class EmployeePayrollPreviewController extends Controller
                     'snapshot_data' => $itemJson, 'source_hash' => hash('sha256', $itemJson), 'created_at' => $snapshotAt,
                 ]);
             }
-            DB::table('employee_payroll_run_audits')->insert([
+            $auditId=DB::table('employee_payroll_run_audits')->insertGetId([
                 'project_id' => $projectId, 'payroll_run_id' => $runId, 'action' => 'snapshot_created',
                 'details' => json_encode(['month' => $month, 'run_number' => $next, 'snapshot_hash' => hash('sha256', $canonical)], JSON_THROW_ON_ERROR),
                 'actor_id' => auth()->id(), 'created_at' => $snapshotAt,
             ]);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('payroll',$projectId,(int)$auditId);
             return $runId;
         }, 3);
 
@@ -170,11 +171,12 @@ final class EmployeePayrollPreviewController extends Controller
             DB::table('employee_payroll_runs')->where('id', $runId)->where('project_id', $projectId)->update([
                 'status' => 'approved', 'approved_by' => auth()->id(), 'approved_at' => $now, 'updated_at' => $now,
             ]);
-            DB::table('employee_payroll_run_audits')->insert([
+            $auditId=DB::table('employee_payroll_run_audits')->insertGetId([
                 'project_id' => $projectId, 'payroll_run_id' => $runId, 'action' => 'approved',
                 'details' => json_encode(['snapshot_hash' => $run->snapshot_hash, 'employee_count' => $run->employee_count], JSON_THROW_ON_ERROR),
                 'actor_id' => auth()->id(), 'created_at' => $now,
             ]);
+            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('payroll',$projectId,(int)$auditId);
         }, 3);
 
         return back()->with('success', 'Payroll snapshot approved and locked. No voucher or payment was posted.');
