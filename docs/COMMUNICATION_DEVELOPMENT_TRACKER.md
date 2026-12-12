@@ -1,3 +1,10 @@
+## N08 — Task lifecycle, recurring assignments and live synchronization (2026-12-12)
+
+- Owner confirms N07 browser and terminal PASS at 57cf52fe: 19 tests / 111 assertions, six PHP lints, JS syntax, Blade compilation and clean synchronized Git.
+- N08 reuses private Pusher module.changed and shared $.blueModuleSync for task creation, changed edits, reassignment (including former owners), status transitions, completion, rework, archive and generated recurring occurrences. Existing task permissions, recurrence schedule and dedupe unchanged. Completion recipients include active global Super Admins and same-project update-authorized users, subject to existing read/source checks and self-notification suppression. No invented verified status. Standalone staff trigger manager synchronization but cannot receive login notifications.
+- Existing task/repeat directory adapter uses silent authorized HTML AJAX refresh, current URL, shared directory row replacement retaining filters/sort/page where valid, scroll restoration and deferral for modals, filters and busy saves. Recurring generation triggers module sync independently of notification availability. Direct repeat schedule management changes reconcile via the existing 30-second fallback; immediate independent signals for schedule edits are not certified.
+- Added transport regression for recipient scope, inactive/revoked users, rollback and opaque payload. Local tests, recurring runtime and browser acceptance pending. Existing post-commit delivery failure gap and concurrent status-write behavior remain; no schema or dependency changes. Root UI design file absent; existing page layout preserved. WhatsApp/Correspondence HOLD. N10 next after N08 acceptance.
+
 ## N07 — Attendance notifications and live synchronization (2026-12-12)
 
 - Owner confirms N06A/N06B browser acceptance and terminal PASS at dbbe0512: 18 tests / 103 assertions, JS syntax, three PHP lints, Blade cache and clean synchronized Git.
@@ -207,8 +214,8 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | N06 | Voucher notifications | IMPLEMENTED — workflow and browser acceptance pending |
 | N06A | Central real-time module sync | VERIFIED — owner terminal/browser PASS |
 | N06B | Voucher live synchronization | VERIFIED — owner browser PASS |
-| N07 | Attendance notifications | IMPLEMENTED — local and browser acceptance pending |
-| N08 | Task notifications | Pending |
+| N07 | Attendance notifications | VERIFIED — owner terminal/browser PASS |
+| N08 | Task notifications and live sync | IMPLEMENTED — local/browser acceptance pending |
 | N09 | Notification acceptance | Pending |
 | F01 | Combined security regression | Pending |
 | F02 | Performance and concurrency | Pending |
