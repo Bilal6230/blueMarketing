@@ -245,10 +245,10 @@ $(function(){
  function parseLeadRows(html){
    return $('<table>').append($('<tbody>').append($.parseHTML(html,document,false))).find('tbody > tr').toArray();
  }
- function loadLeadPage(){
+ function loadLeadPage(silent=false){
    var seq=++leadSequence;
    if(leadRequest)leadRequest.abort();
-   var stop=$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
+   var stop=silent?()=>{}:$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
    var params=leadParams(currentPage,Number($size.val())||25,false);
    var xhr=$.ajax({url:window.location.pathname,data:params,dataType:'json',
      headers:{Accept:'application/json'}});
@@ -258,29 +258,37 @@ $(function(){
      if(typeof result.html!=='string'||!Number.isSafeInteger(result.total)||result.total<0||
         !Number.isSafeInteger(result.page)||result.page<1)
        throw new Error('Invalid lead directory response.');
+     if(silent&&!crmReady())return;
+     var $wrap=$table.closest('.bm-account-table-wrap'),top=$wrap.scrollTop(),left=$wrap.scrollLeft();
      rows=parseLeadRows(result.html);leadTotal=result.total;currentPage=result.page;
-     stop();render(true);
+     stop();render(true);if(silent)$wrap.scrollTop(top).scrollLeft(left);
    }).catch(function(error){
      if(seq!==leadSequence||xhr.statusText==='abort')return;
-     notify('Unable to refresh leads. Please try again.',true);
+     if(!silent)notify('Unable to refresh leads. Please try again.',true);
      throw error;
    }).always(function(){
      stop();
      if(seq===leadSequence)leadRequest=null;
    });
  }
- function reloadRows(preservePage,url){
+ var directoryRequest=null,directorySequence=0;
+ function crmReady(){return !$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length
+   &&!$root.find('input:focus,select:focus,textarea:focus').length
+   &&!$body.find('tr').toArray().some(row=>$(row).data('decision-busy'));}
+ function reloadRows(preservePage,url,silent=false){
    if(serverLead){
      if(preservePage!==true)currentPage=1;
-     return loadLeadPage();
+     return loadLeadPage(silent);
    }
-   var stopSkeleton=$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
-   return $.ajax({url:url||window.location.pathname+window.location.search,type:'GET',dataType:'html',
+   var seq=++directorySequence;
+   var stopSkeleton=silent?()=>{}:$.blueModernDirectoryTools.skeleton($table.closest('.bm-account-table-wrap'));
+   return directoryRequest=$.ajax({url:url||window.location.pathname+window.location.search,type:'GET',dataType:'html',
      headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}}).done(function(html){
+     if(seq!==directorySequence||(silent&&!crmReady()))return;
      var $html=$('<div>').append($.parseHTML(html,document,kind==='lead-approvals'));
      var $fresh=$html.find('#bmAccountDirectory tbody tr').not('.bm-cell-skeleton-row');
      if(!$fresh.length && $html.find('#bmAccountDirectory').length===0){
-       notify('Unable to refresh the table. Please try again.',true);return;
+       if(!silent)notify('Unable to refresh the table. Please try again.',true);return;
      }
      if(kind==='dealer'){
        var $modals=$html.find('#dealer-modals');
@@ -290,10 +298,11 @@ $(function(){
        var $draftModals=$html.find('#draft-queue-modals');
        if($draftModals.length)$root.find('#draft-queue-modals').replaceWith($draftModals);
      }
+     var $wrap=$table.closest('.bm-account-table-wrap'),top=$wrap.scrollTop(),left=$wrap.scrollLeft();
      rows=$fresh.detach().toArray();
-     prepareRows();if(preservePage!==true)currentPage=1;render();
-   }).fail(function(){notify('Table refresh failed. Please try again.',true);})
-   .always(function(){stopSkeleton();});
+     prepareRows();if(preservePage!==true)currentPage=1;render();if(silent)$wrap.scrollTop(top).scrollLeft(left);
+   }).fail(function(){if(!silent)notify('Table refresh failed. Please try again.',true);})
+   .always(function(){stopSkeleton();if(seq===directorySequence)directoryRequest=null;});
  }
  // This adapter owns these forms only. Never intercept other modules' submit flows.
  function submitAjax($form,onSuccess,preservePage,multipart){
@@ -379,6 +388,8 @@ $(function(){
  }
  $(document).on('bm:account-refresh',function(event,preservePage){reloadRows(preservePage===true);});
  if(kind==='lead')$root.data('leadRefresh',reloadRows);
+ if((kind==='lead'||kind==='lead-approvals')&&$.blueModuleSync)$.blueModuleSync.register('crm-'+kind,
+   ()=>reloadRows(true,undefined,true),()=>!leadRequest&&!directoryRequest&&crmReady());
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
