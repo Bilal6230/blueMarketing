@@ -1,3 +1,7 @@
+## Employee login linkage — N03 prerequisite (2026-12-12)
+
+- Owner changed the manual staff registration rule: select an active unlinked ERP user in the selected project, derive name server-side, persist existing user_id; existing unlinked staff may link through Edit or remain standalone. Existing links cannot be changed here. Existing project/user row locks and duplicate check protect manual concurrent links; DB FK/unique index not independently verified, no schema changes. No bulk backfill of historical tasks, no machine import, salary, attendance or login permission changes. AJAX modal refresh includes current eligible users. Five focused resolver tests added, runtime/browser pending. N03 bell contrast owner accepted; actual two-session delivery pending. WhatsApp/Correspondence HOLD. Actual root UI design document absent; existing staff modal/AGENTS retained.
+
 ## N03 — shared navbar and floating notification bell (2026-12-12)
 
 - N02 owner verified 5/26 focused, 11/58 combined tests, five PHP lints, seven routes, clean synchronized branch and browser API checks. Owner also configured local Pusher keys and verified bootstrap; actual subscription/delivery not yet proven.

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\EmployeeDefinition;
 use App\Models\EmployeeEmploymentRevision;
 use App\Models\EmployeeProfile;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,15 @@ final class StaffDirectoryController extends Controller
             abort_unless((int) auth()->user()->project_id === $project, 403);
         }
         return $project;
+    }
+
+    private function availableUsers(int $projectId)
+    {
+        if (!auth()->user()->can('create employee') && !auth()->user()->can('update employee')) return collect();
+        return User::query()->where('project_id',$projectId)->where('status_id',1)
+            ->whereNull('deleted_at')->whereNotIn('id',DB::table('employee_profiles')
+                ->whereNotNull('user_id')->select('user_id'))
+            ->orderBy('name')->get(['id','name']);
     }
 
     public function index()
@@ -46,6 +56,8 @@ final class StaffDirectoryController extends Controller
             'designation' => $person->designation?->name,
             'is_active' => (bool) $person->is_active,
             'is_erp_user' => $person->user_id !== null,
+            'user_id' => $person->user_id,
+            'login_name' => $person->user?->name,
             'latest_salary' => $person->revisions->first()?->basic_salary,
             'latest_revision' => $person->revisions->first()?->only([
                 'effective_from','basic_salary','payment_method','salary_status','salary_proration_method',
@@ -56,10 +68,11 @@ final class StaffDirectoryController extends Controller
             ]),
         ])->values();
         if (request()->expectsJson() && request()->boolean('directory_rows')) {
-            return response()->json(['rows' => $rows]);
+            return response()->json(['rows' => $rows, 'availableUsers' => $this->availableUsers($projectId)]);
         }
         return view('admin.employees.staff-directory', [
             'title' => 'Staff & Employees', 'rows' => $rows, 'definitions' => $definitions,
+            'availableUsers' => $this->availableUsers($projectId),
             'canWrite' => auth()->user()->can('create employee') || auth()->user()->can('update employee'),
         ]);
     }
@@ -71,8 +84,7 @@ final class StaffDirectoryController extends Controller
         $existing = $id ? EmployeeProfile::where('project_id',$projectId)->findOrFail($id) : null;
         if ($existing) abort_unless($request->user()->can('update employee'), 403);
         else abort_unless($request->user()->can('create employee'), 403);
-        // Standalone staff records must never attach to an ERP login account.
-        abort_if($request->filled('user_id'), 422, 'ERP login accounts are managed separately.');
+        // New manual employees require a login; existing imported staff can be edited or linked later.
         // A stale open editor may still submit the old employee_code field.
         // Never trust it: immutable codes are allocated only by the server.
         $request->request->remove('employee_code');
@@ -95,7 +107,8 @@ final class StaffDirectoryController extends Controller
         if ($existing) $cnicUnique->ignore($existing->id);
         $data = $request->validate([
             'employee_code' => ['prohibited'],
-            'name' => ['required','string','max:160'],
+            'user_id' => [$existing ? 'nullable' : 'required','integer','min:1'],
+            'name' => ['nullable','string','max:160'],
             'phone' => ['nullable','string','max:40'],
             'email' => ['nullable','email','max:190'],
             'cnic' => ['nullable','regex:/^[0-9]{5}-?[0-9]{7}-?[0-9]$/',$cnicUnique],
@@ -137,14 +150,10 @@ final class StaffDirectoryController extends Controller
 
             'reason' => ['nullable','string','max:500'],
         ]);
-        $data['name'] = trim($data['name']);
-        if ($existing && $existing->user_id && $data['name'] !== $existing->displayName()) {
-            throw ValidationException::withMessages(['name' =>
-                'This record belongs to an ERP login user. Change its name in User Management.']);
-        }
+        $data['name'] = trim((string)($data['name'] ?? ''));
 
         $profileFields = [
-            'name','phone','email','cnic','address','emergency_contact',
+            'user_id','name','phone','email','cnic','address','emergency_contact',
             'joining_date','department_definition_id','designation_definition_id',
             'employee_category_definition_id','is_active',
         ];
@@ -164,13 +173,14 @@ final class StaffDirectoryController extends Controller
                 $person->employee_code = \App\Support\Employees\ProjectEmployeeCode::nextStaff($projectId);
             }
             $old = $person->exists ? $person->only($profileFields) : null;
+            $data = $this->resolveLogin($person, $projectId, $data);
             $person->fill(collect($data)->only($profileFields)->all());
             $person->save();
             DB::table('employee_profile_audits')->insert([
                 'project_id'=>$projectId, 'employee_profile_id'=>$person->id,
                 'old_values'=>$old ? json_encode($old, JSON_THROW_ON_ERROR) : null,
                 'new_values'=>json_encode($person->only(array_merge($profileFields,['employee_code'])),JSON_THROW_ON_ERROR),
-                'reason'=>trim((string)($data['reason'] ?? '')) ?: ($existing ? 'Employee details updated' : 'Standalone staff registered'),
+                'reason'=>trim((string)($data['reason'] ?? '')) ?: ($existing ? 'Employee details updated' : 'Login-linked employee registered'),
                 'actor_id'=>$request->user()->id, 'created_at'=>now(),
             ]);
             if (!empty($data['save_employment_terms'])) {
@@ -218,6 +228,35 @@ final class StaffDirectoryController extends Controller
                 ]);
             }
         });
-        return response()->json(['success'=>true,'message'=>$existing?'Employee updated.':'Staff employee created without ERP login.']);
+        return response()->json(['success'=>true,'message'=>$existing?'Employee updated.':'Employee created and linked to login.']);
     }
+
+    /** Called under the existing project lock; never reassign an established identity. */
+    private function resolveLogin(EmployeeProfile $person, int $projectId, array $data): array
+    {
+        $requested = isset($data['user_id']) ? (int)$data['user_id'] : null;
+        if ($person->user_id !== null) {
+            if ($requested !== null && $requested !== (int)$person->user_id) {
+                throw ValidationException::withMessages(['user_id'=>'An existing login link cannot be changed.']);
+            }
+            $data['user_id'] = $person->user_id;
+            $data['name'] = $person->name ?: $person->displayName();
+            return $data;
+        }
+        if ($requested === null) {
+            if (!$person->exists) throw ValidationException::withMessages(['user_id'=>'Select a login user.']);
+            if ($data['name'] === '') throw ValidationException::withMessages(['name'=>'Enter the employee name.']);
+            return $data;
+        }
+        $user = User::query()->whereKey($requested)->where('project_id',$projectId)
+            ->where('status_id',1)->whereNull('deleted_at')->lockForUpdate()->first();
+        if (!$user || trim((string)$user->name) === '' || mb_strlen($user->name) > 160
+            || EmployeeProfile::query()->where('user_id',$requested)->exists()) {
+            throw ValidationException::withMessages(['user_id'=>'Select an active, unlinked login user from this project.']);
+        }
+        $data['user_id'] = $user->id;
+        $data['name'] = $user->name;
+        return $data;
+    }
+
 }

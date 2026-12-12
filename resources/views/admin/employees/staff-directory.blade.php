@@ -29,7 +29,7 @@ body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{mi
 </style>
 <div class="content-wrapper bm-staff-content">
  <section class="content-header"><div class="container-fluid d-flex flex-wrap justify-content-between align-items-center">
-  <div><h1>Staff &amp; Employees</h1><div class="text-muted">Single employee master · personal information, salary, duty schedule and attendance mapping · ERP login optional</div></div>
+  <div><h1>Staff &amp; Employees</h1><div class="text-muted">Single employee master · personal information, salary, duty schedule and attendance mapping · Login required for new manual employees</div></div>
   <div><a class="btn btn-outline-primary btn-sm" href="{{ route('employee-definitions.index') }}">Departments &amp; Roles</a>
    <a class="btn btn-outline-secondary btn-sm" href="{{ route('setting.index', ['tab'=>'attendance-machine']) }}">Attendance Machine</a></div>
  </div></section>
@@ -50,11 +50,12 @@ body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{mi
   <div class="modal-header" style="background:#f3f8fd"><h5 class="modal-title font-weight-bold" id="staffModalTitle">Add Employee</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
   <form id="staff-form" novalidate action="{{ route('staff.save') }}" method="POST" data-ajax="off">@csrf
    <div class="modal-body">
-    <div class="alert alert-info">This creates a staff record for payroll and attendance. It does not create a software login or change any attendance punches.</div>
+    <div class="alert alert-info">Select an existing login user for a new employee. Existing imported staff may be linked without changing attendance or payroll history.</div>
     <input type="hidden" name="employee_id">
     <h6 class="font-weight-bold border-bottom pb-2">Personal information</h6>
     <div class="form-row">
      <div class="form-group col-md-3"><label>Employee Code</label><input class="form-control" id="staff-code" readonly value="Generated on Save" aria-label="Generated employee code"><small class="text-muted">Assigned automatically. Cannot be changed.</small></div>
+     <div class="form-group col-md-5"><label for="staff-login-user">Login User</label><select id="staff-login-user" class="form-control" name="user_id"><option value="">Select login user</option></select><small class="text-muted">Create the login in User Management first.</small></div>
      <div class="form-group col-md-5"><label>Full Name *</label><input class="form-control" name="name" required maxlength="160"></div>
      <div class="form-group col-md-4"><label>Phone</label><input class="form-control" name="phone" maxlength="40"></div>
      <div class="form-group col-md-4"><label>Email</label><input class="form-control" type="email" name="email" maxlength="190"></div>
@@ -120,7 +121,7 @@ body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{mi
 <script>
 $(function(){
  'use strict';
- var staff=@json($rows),page=0,pageSize=25,
+ var staff=@json($rows),availableUsers=@json($availableUsers),page=0,pageSize=25,
   $modal=$('#staffFormModal').appendTo('body'),$form=$('#staff-form'),
   canUpdate=@json(auth()->user()->can('update employee'));
  var directory;
@@ -140,9 +141,15 @@ $(function(){
    else {$('#staff-rows').append($body.children());directory=$.blueMultiDirectory.mount($('.staff-directory-card'),'Staff & Employees');}
  }
  function openForm(item){
-    $.blueValidationFeedback.clear($form);$form[0].reset();$form.find('[name=name]').prop('readonly',!!(item&&item.is_erp_user));$('#staff-save-errors').addClass('d-none').empty();
+    $.blueValidationFeedback.clear($form);$form[0].reset();$form.find('[name=name]').prop('readonly',!item||!!item.is_erp_user);$('#staff-save-errors').addClass('d-none').empty();
     $form.find('[name=employee_id]').val(item?item.id:'');
     if(item)$.each(['name','phone','email','cnic','address','emergency_contact','joining_date','department_definition_id','designation_definition_id','employee_category_definition_id'],function(_,k){$form.find('[name='+k+']').val(item[k]||'');});
+    var $login=$('#staff-login-user').empty().append($('<option>',{value:'',text:'Select login user'}));
+    availableUsers.forEach(function(user){$login.append($('<option>',{value:user.id,text:user.name}));});
+    if(item&&item.is_erp_user){
+      $login.append($('<option>',{value:item.user_id,text:item.login_name||item.name})).val(String(item.user_id));
+    }else $login.val('');
+    $login.prop('disabled',!!(item&&item.is_erp_user)).prop('required',!item);
     $('#staff-code').val(item?item.employee_code:'Generated on Save');
     $form.find('[name=is_active]').val(!item||item.is_active?'1':'0');
     $('#staff-terms-toggle').prop('checked',!item);
@@ -171,6 +178,11 @@ $(function(){
     $('#staffModalTitle').text(item?'Edit Employee':'Add Employee');
     $modal.modal('show');
  }
+ $('#staff-login-user').on('change',function(){
+   var selected=$(this).val(),user=availableUsers.find(u=>String(u.id)===selected);
+   var existing=staff.find(x=>String(x.id)===$form.find('[name=employee_id]').val());
+   $form.find('[name=name]').val(user?user.name:(existing?existing.name:'')).prop('readonly',!!user||!existing||!!existing.is_erp_user);
+ });
  $('#staff-terms-toggle').on('change',function(){
    var active=this.checked;
    $('#staff-terms-fields').toggleClass('d-none',!active);
@@ -205,7 +217,7 @@ $(function(){
     .done(function(result){
       $modal.modal('hide');
       var stop=$.blueTableSkeleton.begin($('#staff-rows'),{directory:true});
-      $.getJSON("{{ route('staff.index') }}",{directory_rows:1}).done(function(data){staff=data.rows;render();$.blueUiFeedback.notify('success',result.message||'Employee saved');})
+      $.getJSON("{{ route('staff.index') }}",{directory_rows:1}).done(function(data){staff=data.rows;availableUsers=data.availableUsers||[];render();$.blueUiFeedback.notify('success',result.message||'Employee saved');})
        .fail(function(){$.blueUiFeedback.notify('warning','Employee saved. Refresh to see the updated directory.');})
        .always(function(){stop();$('#staff-submit').prop('disabled',false);});
     }).fail(function(xhr){
