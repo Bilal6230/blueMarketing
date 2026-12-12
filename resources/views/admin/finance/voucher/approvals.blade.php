@@ -267,7 +267,7 @@
 <script>
 $(function(){
  'use strict';
- var selected=null,busy=false,refreshSequence=0,initialLoad=true;
+ var selected=null,busy=false,refreshSequence=0,initialLoad=true,refreshing=false;
  // The shared bank-correction script inserts its permission-gated button on ready.
  $(function(){var $bank=$('#bank-correction-approval-open');if($bank.length)$bank.prependTo('.vap-heading-actions');});
 
@@ -275,27 +275,30 @@ $(function(){
   if($.blueUiFeedback)$.blueUiFeedback.notify(failed?'error':'success',msg,failed?'Action failed':undefined);
   else $('#vap-alert').removeClass('alert-success alert-danger').addClass(failed?'alert-danger':'alert-success').text(msg).show();
  }
- function refreshApprovalPage(url){
+ function refreshApprovalPage(url,silent=false){
+  refreshing=true;
   var $bank=$('#bank-correction-approval-open');if($bank.length)$bank.prependTo('.vap-heading-actions');
   var sequence=++refreshSequence,target=url||window.location.href;
   var stops=[];
-  $('#vap-dashboard-data .vap-table > tbody').each(function(){
+  if(!silent)$('#vap-dashboard-data .vap-table > tbody').each(function(){
    stops.push($.blueTableSkeleton.begin($(this),{rows:Math.min(5,Math.max(1,$(this).children().length)),directory:true}));
   });
-  function finish(){stops.forEach(function(stop){stop();});}
+  function finish(){stops.forEach(function(stop){stop();});if(sequence===refreshSequence)refreshing=false;}
   return $.ajax({url:target,method:'GET',dataType:'html',cache:false,headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}})
    .done(function(html){
     if(sequence!==refreshSequence)return;
     var $page=$('<div>').append($.parseHTML(html,document,false)), $incoming=$page.find('#vap-dashboard-data');
-    if(!$incoming.length){toast('Unable to refresh voucher approvals.',true);return;}
+    if(!$incoming.length){if(!silent)toast('Unable to refresh voucher approvals.',true);return;}
     var $summary=$page.find('.vap-heading .vap-summary');
-    if(!$summary.length){toast('Unable to refresh approval counters.',true);return;}
+    if(!$summary.length){if(!silent)toast('Unable to refresh approval counters.',true);return;}
     $('.vap-heading .vap-summary').replaceWith($summary);
+    var scrolls=$('#vap-dashboard-data .vap-table-wrap').map(function(){return [[$(this).scrollTop(),$(this).scrollLeft()]];}).get();
     $('#vap-dashboard-data').replaceWith($incoming);
+    $('#vap-dashboard-data .vap-table-wrap').each(function(i){if(scrolls[i])$(this).scrollTop(scrolls[i][0]).scrollLeft(scrolls[i][1]);});
     if(target!==window.location.href)window.history.replaceState({},'',target);
     initialLoad=false;
    }).fail(function(){
-    if(sequence!==refreshSequence)return;
+    if(sequence!==refreshSequence||silent)return;
     if(initialLoad)$('#vap-dashboard-data .vap-table > tbody').each(function(){
       $(this).empty().append($('<tr>').append($('<td>',{colspan:$(this).closest('table').find('thead th').length,class:'text-center text-danger',text:'Unable to load. Use Refresh to retry.'})));
     });
@@ -370,6 +373,8 @@ $(function(){
  $('.vap-page').on('click','.vap-refresh,.vap-card-footer a',function(event){
   event.preventDefault();refreshApprovalPage($(this).attr('href')||window.location.href);
  });
+ if($.blueModuleSync)$.blueModuleSync.register('voucher-approvals',()=>refreshApprovalPage(window.location.href,true),
+  ()=>!busy&&!refreshing&&!$('.modal.show,.modal:visible,.swal2-container:visible').length);
  refreshApprovalPage(window.location.href);
 });
 </script>
