@@ -1,3 +1,8 @@
+## N06 — Voucher notification integration and N04 footer spacing (2026-12-12)
+
+- Owner confirms N04 internal scrolling fixed; expand scoped center viewport height to reduce excessive lower gap, no global footer change. Visual recheck pending.
+- N06 hooks existing DailyVoucherApprovalWorkflow submission and both decision branches, including same-source edit resubmission. After-commit database notification insert with deterministic UUID per approval event/recipient, active same-project assigned approver and eligible Super Admin request recipients, active submitter decision recipient; existing Pusher opaque invalidation and event melodies/colors reused. Decision history verifies original submitter and project, does not require approver permission; authorized finance directory link or notification center fallback. No financial posting/approval rules, schema or dependencies changed. Failure is logged generically, no rollback of committed financial transaction; no durable retry/outbox for failed post-commit delivery. Legacy approval paths outside inspected workflow not certified. Focused inbox test added; actual workflow, rollback, finance regression, provider and browser tests pending. WhatsApp HOLD. N07 next after N06 acceptance.
+
 ## N04 — Notification Center scroll correction (2026-12-12)
 
 - Owner confirms remaining N04 browser tests passed, except screenshot shows clipped table and missing pagination footer. Scope flex shrink/height constraints to Notification Center ancestors, card and scroll wrapper; keep sticky headings and nonshrinking pagination footer. No notification behavior, shared CSS, database or permissions changes. Visual scroll/footer recheck pending. Next N06 voucher approval notifications; WhatsApp remains HOLD.

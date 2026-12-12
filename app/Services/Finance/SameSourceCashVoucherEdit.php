@@ -250,6 +250,7 @@ final class SameSourceCashVoucherEdit
                         'revision_reason'=>$reason,
                     ],JSON_THROW_ON_ERROR),'created_at'=>now(),
                 ]);
+                if ($approvals) $workflow->notifyApproval($approval,'request');
                 return ['pending'=>true,'source_id'=>$sourceId,
                     'voucher_number'=>$bankSeries
                         ? (string)$identity->display_number
@@ -313,6 +314,7 @@ final class SameSourceCashVoucherEdit
         $workflow=app(DailyVoucherApprovalWorkflow::class);
         $policy=$workflow->policy($project,$before['series']);
         $previous=$approval?->status??'posted';$previousDecidedBy=$approval?->decided_by;
+        $existingApproval=(bool)$approval;
         if($policy){
             $approver=\App\Models\User::find($policy->approver_user_id);
             $user=\App\Models\User::find($actor);
@@ -342,6 +344,7 @@ final class SameSourceCashVoucherEdit
                 'previous_status'=>$previous,'previous_decided_by'=>$previousDecidedBy,'revision_reason'=>$reason],JSON_THROW_ON_ERROR),
             'created_at'=>now(),
         ]);
+        if ($policy && $existingApproval && $approval) $workflow->notifyApproval($approval,'request');
         return ['pending'=>(bool)$policy,'source_id'=>$source,
             'voucher_number'=>app(ProjectVoucherDisplayIdentity::class)->lookup($project,'customer_ledger',$source)
                 ?: $before['series'].'-'.$before['type_id']];

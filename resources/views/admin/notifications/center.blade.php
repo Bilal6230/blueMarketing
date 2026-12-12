@@ -3,7 +3,8 @@
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
 <style>
 /* Bound each flex ancestor so only the table wrapper scrolls. */
-#bm-notification-center{box-sizing:border-box!important;min-height:0!important}
+#bm-notification-center{box-sizing:border-box!important;min-height:0!important;height:calc(100dvh - 110px)!important;max-height:calc(100dvh - 110px)!important}
+@media(max-width:767px){#bm-notification-center{height:calc(100dvh - 100px)!important;max-height:calc(100dvh - 100px)!important}}
 #bm-notification-center > .content,#bm-notification-center > .content > .container-fluid,#bm-notification-center > .content > .container-fluid > .row,#bm-notification-center > .content > .container-fluid > .row > .col-12{display:flex!important;flex:1 1 0%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important}
 #bm-notification-center > .content > .container-fluid > .row > .col-12{flex-direction:column!important}
 #bm-notification-center .bm-account-card{flex:1 1 0%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important}

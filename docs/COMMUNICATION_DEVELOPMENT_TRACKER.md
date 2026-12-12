@@ -1,3 +1,8 @@
+## N06 — Voucher notification integration and N04 footer spacing (2026-12-12)
+
+- Owner confirms N04 internal scrolling fixed; expand scoped center viewport height to reduce excessive lower gap, no global footer change. Visual recheck pending.
+- N06 hooks existing DailyVoucherApprovalWorkflow submission and both decision branches, including same-source edit resubmission. After-commit database notification insert with deterministic UUID per approval event/recipient, active same-project assigned approver and eligible Super Admin request recipients, active submitter decision recipient; existing Pusher opaque invalidation and event melodies/colors reused. Decision history verifies original submitter and project, does not require approver permission; authorized finance directory link or notification center fallback. No financial posting/approval rules, schema or dependencies changed. Failure is logged generically, no rollback of committed financial transaction; no durable retry/outbox for failed post-commit delivery. Legacy approval paths outside inspected workflow not certified. Focused inbox test added; actual workflow, rollback, finance regression, provider and browser tests pending. WhatsApp HOLD. N07 next after N06 acceptance.
+
 ## N04 — Notification Center scroll correction (2026-12-12)
 
 - Owner confirms remaining N04 browser tests passed, except screenshot shows clipped table and missing pagination footer. Scope flex shrink/height constraints to Notification Center ancestors, card and scroll wrapper; keep sticky headings and nonshrinking pagination footer. No notification behavior, shared CSS, database or permissions changes. Visual scroll/footer recheck pending. Next N06 voucher approval notifications; WhatsApp remains HOLD.
@@ -183,9 +188,9 @@ Progress: 9/26 development-scope verified; W05 core browser flow passed; W06 ver
 | N01 | Laravel notification core | VERIFIED — 6/32 and browser APIs passed |
 | N02 | Pusher private realtime | LOCAL BACKEND VERIFIED — 11/58; live subscription pending |
 | N03 | Navbar and floating button | OWNER TASK DELIVERY VERIFIED — remaining acceptance pending |
-| N04 | Notification Center | OWNER FUNCTIONAL TESTS PASSED — scroll correction visual recheck pending |
+| N04 | Notification Center | OWNER SCROLL VERIFIED — footer spacing recheck pending |
 | N05 | Sound, shake, toast and mute | OWNER BROWSER VERIFIED — automated evidence pending |
-| N06 | Voucher notifications | Pending |
+| N06 | Voucher notifications | IMPLEMENTED — workflow and browser acceptance pending |
 | N07 | Attendance notifications | Pending |
 | N08 | Task notifications | Pending |
 | N09 | Notification acceptance | Pending |

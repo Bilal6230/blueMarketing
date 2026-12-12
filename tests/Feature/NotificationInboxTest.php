@@ -278,4 +278,21 @@ class NotificationInboxTest extends TestCase
         $this->assertSame(0,$inbox->listing($this->actor,1,1,10,'all',['modules'=>['finance']])['total']);
         $this->assertSame(0,$inbox->listing($this->actor,1,1,10,'all',['from'=>now()->addDays(2)->format('Y-m-d')])['total']);
     }
+
+    public function test_n06_decision_visible_only_to_original_submitter_without_approver_permission(): void
+    {
+        $this->approvalPermission=false;
+        DB::table('daily_voucher_approvals')->where('id',20)->update(['submitted_by'=>7]);
+        $type='App\\Notifications\\DailyVoucherApprovalDecided';
+        $this->item(1,['approval_id'=>20,'event'=>'voucher.rejected'],7,$type);
+        $this->item(2,['approval_id'=>20,'event'=>'voucher.approved'],8,$type);
+        $this->item(3,['approval_id'=>20,'event'=>'unknown'],7,$type);
+        $inbox=app(NotificationInbox::class);
+        $rows=$inbox->listing($this->actor,1,1,10,'all')['data'];
+        $this->assertCount(1,$rows);
+        $this->assertSame('voucher.rejected',$rows[0]['event']);
+        $this->assertSame('high',$rows[0]['priority']);
+        $this->assertSame(route('notifications.center',[],false),$rows[0]['url']);
+        $this->assertSame(0,$inbox->unreadCount(User::findOrFail(8),1));
+    }
 }

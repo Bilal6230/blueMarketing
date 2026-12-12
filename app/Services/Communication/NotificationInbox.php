@@ -65,6 +65,20 @@ final class NotificationInbox
                 $event = 'voucher.request';
                 $module = 'finance';
                 $url = route('finance.daily-vouchers.approvals.index', [], false);
+            } elseif ($item->type === 'App\\Notifications\\DailyVoucherApprovalDecided'
+                && is_int($data['approval_id'] ?? null)
+                && in_array($data['event'] ?? null,['voucher.approved','voucher.rejected'],true)) {
+                $approval=DB::table('daily_voucher_approvals')->where('id',$data['approval_id'])
+                    ->where('project_id',$project)->where('submitted_by',$user->id)->first();
+                if (!$approval) continue;
+                $event=$data['event'];
+                $module='finance';
+                $priority=$event==='voucher.rejected'?'high':'medium';
+                // A submitter need not hold approver or voucher-directory access.
+                // Only link to an allowed directory; otherwise keep history accessible.
+                $url=$user->can('finance directory view')
+                    ? route('finance.voucher.index',[],false)
+                    : route('notifications.center',[],false);
             }
             if ($module === null) continue;
             yield [$item, [

@@ -50,21 +50,7 @@ final class DailyVoucherApprovalWorkflow
             'approval_id' => $approval->id, 'event' => 'submitted',
             'actor_id' => $userId, 'created_at' => now(),
         ]);
-        if (Schema::hasTable('notifications')) {
-            DB::table('notifications')->insert([
-                'id' => (string) \Illuminate\Support\Str::uuid(),
-                'type' => 'App\\Notifications\\DailyVoucherApprovalRequested',
-                'notifiable_type' => \App\Models\User::class,
-                'notifiable_id' => $policy->approver_user_id,
-                'data' => json_encode([
-                    'title' => 'Voucher approval requested',
-                    'message' => $type.' voucher #'.$sourceId.' is awaiting your approval.',
-                    'project_id' => $projectId, 'approval_id' => $approval->id,
-                    'url' => route('finance.daily-vouchers.approvals.index'),
-                ], JSON_THROW_ON_ERROR),
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
-        }
+        $this->notifyApproval($approval, 'request');
 
         return true;
     }
@@ -103,6 +89,7 @@ final class DailyVoucherApprovalWorkflow
                 ]);
                 $this->setPostingState($locked,$decision==='approved',$actorId);
                 if($decision==='rejected')app(\App\Services\Booking\DealerCrmActivity::class)->commission((int)$locked->project_id,(int)$locked->source_id,'rejected',$actorId);
+                $this->notifyApproval($locked, $decision);
                 return;
             }
 
@@ -286,7 +273,51 @@ final class DailyVoucherApprovalWorkflow
             ]);
             if(!$sameSourceEdit&&$locked->source_table==='customer_ledger'&&in_array($locked->voucher_type,['DR','BOP'],true))
                 app(\App\Services\Booking\DealerCrmActivity::class)->payment((int)$locked->project_id,(int)$locked->source_id,$decision,$actorId);
+            $this->notifyApproval($locked, $decision);
         },3);
+    }
+
+    /** Notification failures must not alter an authorized financial decision. */
+    public function notifyApproval(DailyVoucherApproval $approval, string $event): void
+    {
+        if (!in_array($event,['request','approved','rejected'],true)) return;
+        $project=(int)$approval->project_id;
+        $id=(int)$approval->id;
+        // Capture the latest decision event identity, including same-source edit decisions.
+        $eventId=DB::table('daily_voucher_approval_events')->where('approval_id',$id)->max('id');
+        $deliver=function () use ($project,$id,$event,$eventId): void {
+            try {
+                if (!Schema::hasTable('notifications')) return;
+                $current=DailyVoucherApproval::query()->whereKey($id)->where('project_id',$project)->first();
+                if (!$current || ($event==='request' && $current->status!=='pending')) return;
+                $latest=DB::table('daily_voucher_approval_events')->where('approval_id',$id)->max('id');
+                if ((string)$latest!==(string)$eventId && $event!=='request') return;
+                $users=\App\Models\User::query()->where('project_id',$project)->where('status_id',1)->whereNull('deleted_at');
+                if ($event==='request') {
+                    $recipients=$users->get()->filter(fn($u)=>VoucherApproverAccess::mayDecide($u,$project,
+                        (int)$current->assigned_approver_id,(int)$current->submitted_by));
+                } else {
+                    $recipients=$users->whereKey($current->submitted_by)->get();
+                }
+                foreach ($recipients as $user) {
+                    $key='voucher-inbox:'.$project.':'.$id.':'.$event.':'.$eventId.':'.$user->id;
+                    $uuid=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,$key);
+                    $title=match($event){'request'=>'Voucher approval requested','approved'=>'Voucher approved',default=>'Voucher rejected'};
+                    $message=$current->voucher_type.' voucher '.($event==='request'?'is awaiting approval.':($event==='approved'?'was approved.':'was rejected.'));
+                    $inserted=DB::table('notifications')->insertOrIgnore([
+                        'id'=>$uuid,'type'=>$event==='request'?'App\\Notifications\\DailyVoucherApprovalRequested':'App\\Notifications\\DailyVoucherApprovalDecided',
+                        'notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,
+                        'data'=>json_encode(['project_id'=>$project,'approval_id'=>$id,'title'=>$title,'message'=>$message,
+                            'event'=>'voucher.'.$event,'priority'=>$event==='rejected'?'high':'medium'],JSON_THROW_ON_ERROR),
+                        'created_at'=>now(),'updated_at'=>now(),
+                    ]);
+                    if ($inserted) app(\App\Services\Communication\NotificationRealtime::class)->changed($user);
+                }
+            } catch (\Throwable) {
+                \Illuminate\Support\Facades\Log::warning('Voucher notification delivery unavailable.');
+            }
+        };
+        if (DB::transactionLevel()>0) DB::afterCommit($deliver); else $deliver();
     }
 
     private function setPostingState(DailyVoucherApproval $approval, bool $active, int $actorId): void
