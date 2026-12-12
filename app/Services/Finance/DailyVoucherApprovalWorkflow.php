@@ -294,7 +294,7 @@ final class DailyVoucherApprovalWorkflow
                 if ((string)$latest!==(string)$eventId && $event!=='request') return;
                 $users=\App\Models\User::query()->where('project_id',$project)->where('status_id',1)->whereNull('deleted_at');
                 if ($event==='request') {
-                    $recipients=$users->get()->filter(fn($u)=>VoucherApproverAccess::mayDecide($u,$project,
+                    $recipients=\App\Models\User::query()->where('status_id',1)->whereNull('deleted_at')->get()->filter(fn($u)=>VoucherApproverAccess::mayDecide($u,$project,
                         (int)$current->assigned_approver_id,(int)$current->submitted_by));
                 } else {
                     $recipients=$users->whereKey($current->submitted_by)->get();
