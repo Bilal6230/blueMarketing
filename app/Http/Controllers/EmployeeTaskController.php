@@ -103,6 +103,7 @@ class EmployeeTaskController extends Controller
             }
             return $task;
         });
+        $this->syncTask($task);
         $this->notify($task->assignee,$task,'A new task was assigned to you.','task.assigned');
         $message=$repeat?'Task created and repeat schedule enabled.':'Task created successfully.';
         return $request->expectsJson()?response()->json(['success'=>true,'message'=>$message]):back()->with('success',$message);
@@ -111,11 +112,13 @@ class EmployeeTaskController extends Controller
     {
         abort_unless($this->canTask('update') && $employeeTask->project_id==(int)getSelectedTown(),403);
         $oldAssignee=$employeeTask->assigned_to;
+        $oldStaffUser=$employeeTask->staffAssignee?->user_id;
         $data=$this->validated($request);
         $staff=EmployeeProfile::query()->where('project_id',(int)getSelectedTown())
             ->where('is_active',true)->findOrFail($data['employee_profile_id']);
         $data['assigned_to']=$staff->user_id;
         $employeeTask->update($data);
+        if ($employeeTask->wasChanged(array_keys($data))) $this->syncTask($employeeTask,[$oldAssignee,$oldStaffUser]);
         if ($employeeTask->wasChanged(array_keys($data))) $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
         return $request->expectsJson()
             ? response()->json(['success'=>true,'message'=>'Task updated successfully.'])
@@ -134,15 +137,15 @@ class EmployeeTaskController extends Controller
         if (!$employeeTask->wasChanged(array_keys($data))) {
             return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task unchanged.']):back()->with('success','Task unchanged.');
         }
+        $this->syncTask($employeeTask);
         $statusText=str_replace('_',' ',$data['status']);
         if ($data['status']==='completed' && $previousStatus!=='completed') {
             // The task's creator/administrator needs a completion alert even
             // when the operator who marks it complete can manage tasks.
             $message=auth()->user()->name.' completed the assigned task.';
-            $recipients=User::query()->where('project_id',$employeeTask->project_id)
-                ->where('status_id',1)->get()->filter(fn($user)=>
-                    $user->hasAnyRole(['admin','superadmin','super-admin'])
-                    || $user->can('update employee task'));
+            $recipients=User::query()->where('status_id',1)->whereNull('deleted_at')->get()->filter(fn($user)=>
+                    $user->hasAnyRole(['superadmin','super-admin']) || ((int)$user->project_id===(int)$employeeTask->project_id
+                    && $user->can('update employee task')));
             if ($employeeTask->creator) $recipients->push($employeeTask->creator);
             $recipients->unique('id')->each(fn($user)=>
                 $this->notify($user,$employeeTask,$message,'task.completed'));
@@ -165,6 +168,7 @@ class EmployeeTaskController extends Controller
     {
         abort_unless($this->canTask('delete') && $employeeTask->project_id==(int)getSelectedTown(),403);
         $employeeTask->delete();
+        $this->syncTask($employeeTask);
         return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task archived.']):back()->with('success','Task archived.');
     }
     public function readNotification(string $notification)
@@ -182,9 +186,15 @@ class EmployeeTaskController extends Controller
             'status'=>['required','in:new,pending,in_progress,completed,rework,cancelled'],'start_date'=>['nullable','date'],
             'due_date'=>['nullable','date','after_or_equal:start_date']]);
     }
+    private function syncTask(EmployeeTask $task, array $previous=[]): void
+    {
+        $owners=array_merge($previous,[$task->assigned_to,$task->staffAssignee()->value('user_id')]);
+        app(\App\Services\Communication\NotificationRealtime::class)->taskChanged((int)$task->project_id,
+            array_values(array_unique(array_map('intval',array_filter($owners)))));
+    }
     private function notify(?User $user, EmployeeTask $task, string $message, string $type = 'task.updated'): void
     {
-        if (!$user || $user->id===auth()->id() || (int)$user->project_id!==(int)$task->project_id
+        if (!$user || $user->id===auth()->id() || ((int)$user->project_id!==(int)$task->project_id && !$user->hasAnyRole(['superadmin','super-admin']))
             || (int)$user->status_id!==1 || $user->deleted_at!==null || !$user->can('read employee task')) return;
         $changed=DB::transaction(function () use ($user,$task,$message,$type) {
             // Serialize the per-task inbox update; preserve legacy notification rows.
