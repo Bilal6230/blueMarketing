@@ -1,3 +1,11 @@
+## N11B — Remaining ERP integrations (2026-12-12)
+
+- Owner confirms N11A terminal/browser PASS at a086d59d: 22 tests / 132 assertions, PHP/JS syntax, Blade cache, clean synchronized Git.
+- Legacy finance source ownership resolved from persisted customer/draft ledger project or ledger account mapping and linked customer ledger, with conflicting/missing ownership denied. Queue and both decision paths check selected active project and current finance action permissions. Existing financial pending-change guard and posting logic retained.
+- Eloquent pending finance creation hooks, explicit committed decisions, deterministic event-specific UUIDs, source-authorized history and shared private module refresh. Requests go to eligible queue reviewers; decisions to original requester with current voucher view access. Raw SQL pending writers are not covered by the model hook. Result navigation uses Notification Center, not an unauthorized approval page.
+- Proposal creation/edit send silent module invalidation, conversion uses persisted event ID and existing draft reserve sync. Payroll detail status/slips refresh on approval and payment linkage, deferring open modal and edited inputs. Legacy finance queue refresh preserves DataTables state.
+- Focused source ownership test added (including conflicting account/source ownership and spoofed pending payload). Local syntax, isolated test suite, legacy finance workflow regression, browser and production-scale verification pending. No migrations or dependencies. Root UI design file absent; existing layout retained. Durable delivery recovery and broad legacy write-path inventory remain final acceptance risks. WhatsApp/Correspondence HOLD.
+
 ## N11 — ERP approval notifications and live synchronization (2026-12-12)
 
 - Owner confirms N10 terminal/browser PASS at 5d2acac1: 21 tests / 125 assertions, PHP/JS syntax, Blade cache and clean synchronized Git.
