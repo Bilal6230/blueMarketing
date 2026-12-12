@@ -49,15 +49,24 @@ $(function(){
   $modal.find('[data-editor-title]').text(status?'Update Task Status':row?$root.attr('data-edit-label'):$root.attr('data-create-label'));$modal.modal('show');
  }
  $root.on('click','[data-task-add]',()=>open(null)).on('click','[data-task-edit]',function(){open($(this).closest('tr')[0]);}).on('click','[data-task-status]',function(){open($(this).closest('tr')[0],true);});
- function refresh(message,finish){
-  var stop=$.blueTableSkeleton.begin($shell.find('tbody'),{directory:true,rows:10,widths:repeat?[45,85,70,65,78,65,52,45,40]:[45,90,70,48,45,68,68,75,40]});
-  $.ajax({url:location.pathname,dataType:'html',headers:{Accept:'text/html'}}).done(function(html){
-   var $fresh=$('<div>').append($.parseHTML(html)).find('.bm-task-page .bm-task-shell');
-   if(!$fresh.length){$.blueUiFeedback.notify('warning','Saved. Refresh the page to see changes.');return;}
+ var refreshing=false,refreshSequence=0;
+ function refresh(message,finish,silent=false){
+  refreshing=true;
+  var sequence=++refreshSequence;
+  var stop=silent?()=>{}:$.blueTableSkeleton.begin($shell.find('tbody'),{directory:true,rows:10,widths:repeat?[45,85,70,65,78,65,52,45,40]:[45,90,70,48,45,68,68,75,40]});
+  return $.ajax({url:location.href,dataType:'html',cache:false,headers:{Accept:'text/html'}}).done(function(html){
+   if(sequence!==refreshSequence||(silent&&(busy||$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length)))return;
+   var $fresh=$('<div>').append($.parseHTML(html,document,false)).find('.bm-task-page .bm-task-shell');
+   if(!$fresh.length){if(!silent)$.blueUiFeedback.notify('warning','Saved. Refresh the page to see changes.');return;}
    $fresh.find('[data-task-initial-skeleton]').remove();
-   actions($fresh);directory.replace($fresh);$.blueUiFeedback.notify('success',message);
-  }).fail(function(){$.blueUiFeedback.notify('warning','Saved, but refresh failed. Reload the page.');}).always(function(){stop();finish();});
+   var $wrap=$shell.find('.bm-task-table-scroll'),top=$wrap.scrollTop(),left=$wrap.scrollLeft();
+   actions($fresh);directory.replace($fresh);$wrap.scrollTop(top).scrollLeft(left);
+   if(!silent)$.blueUiFeedback.notify('success',message);
+  }).fail(function(){if(!silent)$.blueUiFeedback.notify('warning','Saved, but refresh failed. Reload the page.');}).always(function(){if(sequence===refreshSequence)refreshing=false;stop();if(finish)finish();});
  }
+ if($.blueModuleSync)$.blueModuleSync.register(repeat?'task-recurrences':'employee-tasks',()=>refresh(null,null,true),
+   ()=>!busy&&!refreshing&&!$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length
+     &&!$root.find('input:focus,select:focus,textarea:focus').length);
  function save($source,$button,editing,payload){
   if(busy)return;
   if(editing){
