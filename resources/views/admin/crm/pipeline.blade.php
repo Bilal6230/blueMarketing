@@ -20,7 +20,7 @@
 <section class="content"><div class="container-fluid"><div class="card bm-account-card">
 <div class="card-header d-flex align-items-center"><input id="pipeline-search" class="form-control form-control-sm" style="max-width:240px" placeholder="Search lead name"><button id="pipeline-refresh" class="btn btn-outline-primary btn-sm ml-2">Refresh</button></div>
 <div id="pipeline-status" role="status" class="px-3 py-1 text-muted small">Loading opportunities…</div>
-<div id="pipeline-board" class="crm-pipeline-board" aria-live="polite" data-url="{{ route('crm.pipeline',[],false) }}" data-list-url="{{ route('crm.pipeline.data',[],false) }}" data-csrf="{{ csrf_token() }}">
+<div id="pipeline-board" class="crm-pipeline-board" aria-live="polite" data-url="{{ route('crm.pipeline',[],false) }}" data-list-url="{{ route('crm.pipeline.data',[],false) }}" data-csrf="{{ csrf_token() }}" data-initial="{{ json_encode($initial, JSON_THROW_ON_ERROR) }}">
 @foreach([''=>['label'=>'Unclassified']]+$initial['stages'] as $code=>$stage)
 <section class="crm-pipeline-lane"><h6>{{ $stage['label'] }}</h6>
 @foreach($initial['rows'] as $row)
@@ -44,5 +44,5 @@
 </div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/crm-sales-pipeline.js') }}?v=1"></script>
+<script src="{{ asset('js/crm-sales-pipeline.js') }}?v=2"></script>
 @endpush

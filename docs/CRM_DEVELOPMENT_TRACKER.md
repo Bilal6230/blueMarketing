@@ -117,3 +117,6 @@ CRM-008 Tom Select targeted retest PASS by owner on ac9f7f81; previous 76 tests/
 
 
 CRM-009 owner terminal PASS at 575cd779: 77 tests / 349 assertions, migration and lint/Blade PASS. Owner screenshot showed empty board with no lanes. Exact browser console/network error not provided. Corrected blank-shell failure mode: initial authorized data server-rendered, dedicated same-origin JSON data route, external JS loaded after shared assets, visible loading/error/empty status, explicit JSON parsing. JS syntax checked via parser; local browser/runtime retest pending. No schema or scope changes. CRM-009 remains in progress.
+
+
+CRM-009 owner screenshot on 09347076 confirms initial authorized cards appear, then disappear during JS replacement. Replaced destructive incremental render with escaped complete markup assembled before DOM replacement; initial JSON hydrates from the same server snapshot without redundant initial request, delegated card actions, visible caught render errors and preserved last good board on failure. JS parser check PASS; actual browser exception not supplied and browser retest remains pending. No DB/schema/authorization changes.

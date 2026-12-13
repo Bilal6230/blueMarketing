@@ -5,26 +5,49 @@ $(function(){
  function load(){
    const n=++seq;$board.attr('aria-busy','true');$('#pipeline-status').text('Loading opportunities…');
    $.ajax({url:$board.attr('data-list-url'),data:{q:$('#pipeline-search').val(),page},headers,dataType:'json',cache:false}).done(r=>{
-     if(n!==seq)return;if(!r||!Array.isArray(r.rows)||!r.stages){$('#pipeline-status').text('Unexpected pipeline response. Refresh or check your session.');return;}$('#pipeline-status').text(r.total?'':'No authorized active leads match this search.');rows=r.rows;stages=r.stages;page=r.page;last=r.last_page;$board.empty();
-     const lanes={'':{label:'Unclassified'},...stages};
-     rows.forEach(row=>{if(row.stage&&!lanes[row.stage])lanes[row.stage]={label:row.stage+' (existing)'};});
-     $.each(lanes,(code,stage)=>{
-       const items=rows.filter(row=>(row.stage||'')===code);
-       if(stage.active===false&&!items.length)return;
-       const $lane=$('<section>',{class:'crm-pipeline-lane'}).data('stage',code).append($('<h6>').text(stage.label+' ('+items.length+')'));
-       if(code&&stage.active!==false&&r.can_update)$lane.on('dragover',e=>{e.preventDefault();$lane.addClass('drag-over');}).on('dragleave',()=> $lane.removeClass('drag-over')).on('drop',e=>{e.preventDefault();$lane.removeClass('drag-over');const id=e.originalEvent.dataTransfer.getData('text/plain');const row=rows.find(x=>String(x.id)===id);if(row&&!row.pending&&!['closed_won','closed_lost'].includes(row.stage))open(row,code);});
-       items.forEach(row=>{
-         const editable=r.can_update&&!row.pending&&!['closed_won','closed_lost'].includes(row.stage);
-         const $item=$('<article>',{class:'crm-pipeline-item',draggable:editable?'true':'false'}).append($('<strong>').text(row.name),$('<div>',{class:'text-muted small'}).text('#'+row.id+' · Value '+(row.value??'—')),$('<div>').text('Probability '+(row.probability??'—')+'% · '+(row.closing_date??'—')));
-         if(editable)$item.on('dragstart',e=>e.originalEvent.dataTransfer.setData('text/plain',String(row.id))).append($('<button>',{type:'button',class:'btn btn-outline-primary btn-sm mt-2',title:'Edit opportunity','aria-label':'Edit opportunity'}).append($('<i>',{class:'fas fa-edit'})).on('click',()=>open(row,row.stage)));
-         if(row.pending)$item.append($('<div>',{class:'text-muted'}).text('Approval pending'));
-         if(row.may_decide)['approve','reject'].forEach(d=>$item.append($('<button>',{type:'button',class:'btn btn-outline-primary btn-sm mr-1 mt-2',text:d}).on('click',()=>decide(row,d))));
-         $lane.append($item);
-       });$board.append($lane);
-     });
-     $('#pipeline-count').text(r.total+' leads · Page '+page+' / '+last);$('#pipeline-prev').prop('disabled',page<=1);$('#pipeline-next').prop('disabled',page>=last);
+     if(n!==seq)return;
+     try { render(r); }
+     catch(error) {
+       console.error('CRM pipeline render failed:',error);
+       $('#pipeline-status').text('Unable to render updated opportunities. Previous cards retained. '+error.message);
+     }
    }).fail(x=>{if(n===seq){$('#pipeline-status').text('Pipeline could not load (HTTP '+x.status+'). '+(x.responseJSON?.message||'Check session and server logs, then Refresh.'));if($.blueUiFeedback)$.blueUiFeedback.failure($board,x,'Pipeline could not be loaded.');}}).always(()=>{if(n===seq)$board.attr('aria-busy','false');});
  }
+ function render(r){
+   if(!r||!Array.isArray(r.rows)||!r.stages||typeof r.stages!=='object')throw new Error('Unexpected pipeline response.');
+   const escape=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+   const lanes=new Map([['',{label:'Unclassified'}],...Object.entries(r.stages)]);
+   r.rows.forEach(row=>{if(row.stage&&!lanes.has(row.stage))lanes.set(row.stage,{label:row.stage+' (existing)',active:false});});
+   let html='';
+   lanes.forEach((stage,code)=>{
+     const items=r.rows.filter(row=>(row.stage||'')===code);
+     if(stage.active===false&&!items.length)return;
+     html+='<section class="crm-pipeline-lane" data-stage="'+escape(code)+'" data-drop="'+(code&&stage.active!==false&&r.can_update?'1':'0')+'"><h6>'+escape(stage.label)+' ('+items.length+')</h6>';
+     items.forEach(row=>{
+       const editable=r.can_update&&!row.pending&&!['closed_won','closed_lost'].includes(row.stage);
+       html+='<article class="crm-pipeline-item" data-id="'+escape(row.id)+'" draggable="'+(editable?'true':'false')+'"><strong>'+escape(row.name)+'</strong><div class="text-muted small">#'+escape(row.id)+' · Value '+escape(row.value)+'</div><div>Probability '+escape(row.probability)+'% · '+escape(row.closing_date)+'</div>';
+       if(editable)html+='<button type="button" class="btn btn-outline-primary btn-sm mt-2 pipeline-edit" title="Edit opportunity" aria-label="Edit opportunity"><i class="fas fa-edit"></i></button>';
+       if(row.pending)html+='<div class="text-muted">Approval pending</div>';
+       if(row.may_decide)html+='<button type="button" class="btn btn-outline-primary btn-sm mr-1 mt-2 pipeline-decision" data-decision="approve">approve</button><button type="button" class="btn btn-outline-primary btn-sm mt-2 pipeline-decision" data-decision="reject">reject</button>';
+       html+='</article>';
+     });
+     html+='</section>';
+   });
+   // Build the entire replacement before touching the visible board.
+   if(!html)throw new Error('No pipeline lanes generated.');
+   $board.html(html);
+   rows=r.rows;stages=r.stages;page=r.page;last=r.last_page;
+   $('#pipeline-status').text(r.total?'':'No authorized active leads match this search.');
+   $('#pipeline-count').text(r.total+' leads · Page '+page+' / '+last);
+   $('#pipeline-prev').prop('disabled',page<=1);$('#pipeline-next').prop('disabled',page>=last);
+ }
+ function cardRow(element){const id=$(element).closest('[data-id]').attr('data-id');return rows.find(row=>String(row.id)===id);}
+ $board.on('click','.pipeline-edit',function(){const row=cardRow(this);if(row)open(row,row.stage);});
+ $board.on('click','.pipeline-decision',function(){const row=cardRow(this);if(row)decide(row,$(this).attr('data-decision'));});
+ $board.on('dragstart','.crm-pipeline-item[draggable=true]',function(e){e.originalEvent.dataTransfer.setData('text/plain',$(this).attr('data-id'));});
+ $board.on('dragover','.crm-pipeline-lane[data-drop="1"]',function(e){e.preventDefault();$(this).addClass('drag-over');});
+ $board.on('dragleave','.crm-pipeline-lane',function(){$(this).removeClass('drag-over');});
+ $board.on('drop','.crm-pipeline-lane[data-drop="1"]',function(e){e.preventDefault();$(this).removeClass('drag-over');const id=e.originalEvent.dataTransfer.getData('text/plain');const row=rows.find(x=>String(x.id)===id);if(row&&!row.pending&&!['closed_won','closed_lost'].includes(row.stage))open(row,$(this).attr('data-stage'));});
  function open(row,stage){
    selected=row;key=window.crypto.randomUUID ? window.crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(Number(c)^window.crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));$form[0].reset();const $select=$form.find('[name=stage]');
    if($select[0].tomselect)$select[0].tomselect.destroy();
@@ -44,5 +67,6 @@ $(function(){
  });
  function decide(row,decision){if(busy)return;busy=true;$.blueUiFeedback.confirm({title:decision+' opportunity?',confirmText:decision}).then(ok=>{if(ok)return $.ajax({url:url+'/'+row.id+'/decision/'+row.pending,method:'POST',data:{decision},headers}).done(()=>{load();$.blueUiFeedback.notify('success','Decision saved.');}).fail(x=>$.blueUiFeedback.failure($board,x,'Decision failed.'));}).finally(()=>busy=false);}
  $('#pipeline-search').on('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{page=1;load();},250);});
- $('#pipeline-refresh').on('click',load);$('#pipeline-prev').on('click',()=>{if(page>1){page--;load();}});$('#pipeline-next').on('click',()=>{if(page<last){page++;load();}});load();
+ $('#pipeline-refresh').on('click',load);$('#pipeline-prev').on('click',()=>{if(page>1){page--;load();}});$('#pipeline-next').on('click',()=>{if(page<last){page++;load();}});
+ try { render(JSON.parse($board.attr('data-initial'))); } catch(error) { console.error('Initial pipeline render failed:',error); $('#pipeline-status').text('Pipeline controls could not initialize. Use Refresh. '+error.message); }
 });
