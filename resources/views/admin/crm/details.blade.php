@@ -24,6 +24,14 @@
 .crm-activity-card .timeline-item>.card-footer{display:none}
 .crm-activity-card .timeline-item{margin-bottom:14px!important}
 .crm-workspace .crm-lead-summary{margin-bottom:12px}
+#modal-tambah select.tomselected,#modal-tambah select.ts-hidden-accessible{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;border:0!important;clip:rect(0,0,0,0)!important;overflow:hidden!important}
+#modal-tambah .ts-wrapper{display:block!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0;flex:1 1 100%!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;margin:0!important;height:auto!important;min-height:0!important;box-shadow:none!important}
+#modal-tambah .ts-wrapper .ts-control{box-sizing:border-box;width:100%;min-height:calc(2.25rem + 2px);padding:.375rem .75rem;border:1px solid #ced4da;border-radius:.25rem;background:#fff;font-size:1rem;line-height:1.5}
+#modal-tambah .ts-wrapper.single .ts-control{padding-right:2rem}
+#modal-tambah .ts-wrapper.single .ts-control:after{content:"";position:absolute;right:12px;top:50%;width:0;height:0;border:5px solid transparent;border-top-color:#6c757d;transform:translateY(-25%);pointer-events:none}
+#modal-tambah .ts-wrapper.focus .ts-control{border-color:#80bdff}
+#modal-tambah .ts-wrapper .ts-control>input{font:inherit}
+#modal-tambah .ts-wrapper.is-invalid .ts-control,#modal-tambah select.is-invalid + .ts-wrapper .ts-control{border-color:#dc3545!important}
 </style>
 @endpush
 @section('content')

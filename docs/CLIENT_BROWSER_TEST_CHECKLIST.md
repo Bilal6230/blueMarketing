@@ -372,3 +372,5 @@ CRM-007 owner terminal 75 tests / 337 assertions PASS; browser 9/9 PASS.
 | CRM008-04 | Private attachment upload/download, invalid file rejected, revoked assignment denied | Pending | |
 | CRM008-05 | Customer 360 activity filters and calls exclude structured non-call rows | Pending | |
 | CRM008-06 | Mobile structured endpoint equivalent validation and scoped history | Pending | |
+
+CRM-008 owner browser 12/12 PASS and terminal 76/343 PASS at b473a912; targeted Record Activity Tom Select single-border/focus/validation retest pending. Client status remains independent.
