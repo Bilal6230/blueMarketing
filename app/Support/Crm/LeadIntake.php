@@ -65,9 +65,18 @@ final class LeadIntake
         $source=(string)$input['crm_source'];
         $business=(string)($input['crm_business_type']??'');
         $work=Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,
-            'comment'=>'Repeat inquiry | Source: '.$source.($business!==''?' | Business type: '.$business:''),'type'=>1]);
+            'comment'=>'Repeat inquiry | Source: '.$source.($business!==''?' | Business type: '.$business:'').self::opportunityComment($input),'type'=>1]);
         app(\App\Services\Communication\RepeatInquiryNotifications::class)->record($lead,$work);
         return $lead;
+    }
+
+    public static function opportunityComment(array $input): string
+    {
+        $parts=[];
+        foreach (['crm_product'=>'Product','crm_campaign'=>'Campaign','crm_priority'=>'Priority','crm_expected_value'=>'Expected value'] as $field=>$label) {
+            if (isset($input[$field]) && $input[$field]!=='') $parts[]=$label.': '.$input[$field];
+        }
+        return $parts?' | '.implode(' | ',$parts):'';
     }
 
     private array $candidateIds=[];

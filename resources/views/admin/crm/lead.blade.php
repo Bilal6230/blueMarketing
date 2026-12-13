@@ -290,7 +290,7 @@
                 setVal('zone_id');
                 setVal('area_id');
                 setVal('is_active');
-                ['crm_business_type','crm_source','crm_category','email','whatsapp_number','registration_number','city','customer_notes'].forEach(setVal);
+                ['crm_business_type','crm_source','crm_category','crm_product','crm_campaign','crm_priority','crm_expected_value','email','whatsapp_number','registration_number','city','customer_notes'].forEach(setVal);
 
                 if (oldValues['id']) {
                     $form.find('[name="id"]').val(oldValues['id']);
@@ -349,6 +349,8 @@
                     const phone=String($form.find('[name="phone_number"]').val()||''),mobile=String($form.find('[name="mobile_number"]').val()||'');
                     if(phone&&!/^\d+$/.test(phone))errors.phone_number=['Enter a numeric phone number.'];
                     if(mobile&&!/^\d{11}$/.test(mobile))errors.mobile_number=['Second phone number must contain 11 digits.'];
+                    const expected=String($form.find('[name=crm_expected_value]').val()||'');
+                    if(expected&&!/^\d{1,16}(?:\.\d{1,4})?$/.test(expected))errors.crm_expected_value=['Enter a non-negative value with up to four decimal places.'];
                     if(Object.keys(errors).length){showValidation(errors);return;}
                 }
                 $form.data('busy',true);
@@ -414,8 +416,8 @@
                         editForm.find('[name="zone_id"]').val(payload.zone_id != null ? String(payload.zone_id) : '').trigger('change');
                         editForm.find('[name="area_id"]').val(payload.area_id != null ? String(payload.area_id) : '').trigger('change');
                         editForm.find('[name="business"]').val(payload.business || '');
-                        ['crm_business_type','crm_source','crm_category'].forEach(name=>fillCrmSelect(editForm.find('[name="'+name+'"]'),payload[name]));
-                        ['email','whatsapp_number','registration_number','city','customer_notes'].forEach(name=>editForm.find('[name="'+name+'"]').val(payload[name]||''));
+                        ['crm_business_type','crm_source','crm_category','crm_product','crm_campaign','crm_priority'].forEach(name=>fillCrmSelect(editForm.find('[name="'+name+'"]'),payload[name]));
+                        ['email','whatsapp_number','registration_number','city','customer_notes','crm_expected_value'].forEach(name=>editForm.find('[name="'+name+'"]').val(payload[name]??''));
                         editForm.find('[name="designation"]').val(payload.designation || '');
                         editForm.find('[name="home_address"]').val(payload.home_address || '');
                         editForm.find('[name="office_address"]').val(payload.office_address || '');
@@ -470,7 +472,7 @@
 <div class="modal-header"><h5 class="modal-title">CRM Settings</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <div class="modal-body">
 <div class="alert alert-danger d-none crm-feedback-unavailable" role="alert">Required feedback is unavailable. Refresh the page before saving.</div>
-<div class="form-group"><label>Option group</label><select name="kind" class="form-control"><option value="business_type">Business Types</option><option value="source">Lead Sources</option><option value="category">Customer Categories</option></select></div>
+<div class="form-group"><label>Option group</label><select name="kind" class="form-control"><option value="business_type">Business Types</option><option value="source">Lead Sources</option><option value="category">Customer Categories</option><option value="product">Products / Services</option><option value="campaign">Campaigns</option><option value="priority">Priorities</option></select></div>
 <div class="form-group"><label>Existing option</label><select name="existing" class="form-control"></select></div>
 <div class="form-group"><label>Stable code</label><input name="code" class="form-control" maxlength="40" required></div>
 <div class="form-group"><label>Display label</label><input name="label" class="form-control" maxlength="80" required></div>

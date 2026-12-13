@@ -141,6 +141,7 @@ class MobileCrmController extends BaseMobileController
     {
         $user = $request->user();
         $this->authorizePermission($user, 'create lead');
+        abort_unless(\Illuminate\Support\Facades\Schema::hasColumns('leads',LeadCatalog::FIELDS),503,'CRM profile database upgrade is incomplete.');
 
         $validated = $request->validate([
             'intake_key'=>['nullable','uuid'],
@@ -226,6 +227,7 @@ class MobileCrmController extends BaseMobileController
     {
         $user = $request->user();
         $this->authorizePermission($user, 'update lead');
+        abort_unless(\Illuminate\Support\Facades\Schema::hasColumns('leads',LeadCatalog::FIELDS),503,'CRM profile database upgrade is incomplete.');
 
         $lead = $this->resolveAccessibleLead($user, $lead->id);
 
@@ -291,13 +293,13 @@ class MobileCrmController extends BaseMobileController
 
         $validated = $request->validate([
             'follow_up_date' => ['required', 'date'],
-            // TODO: Replace this generic integer check with an explicit allowed status list once the canonical CRM statuses are confirmed.
-            'status' => ['nullable', 'integer'],
+            'status' => ['nullable', 'integer', Rule::in(\App\Services\Crm\FollowUpStatus::VALUES)],
             'remarks' => ['nullable', 'string'],
         ]);
 
         DB::transaction(function () use ($lead, $validated, $user) {
             $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            $previous=$lead->follow_status;
             $lead->follow_up = Carbon::parse($validated['follow_up_date']);
 
             if (isset($validated['status']) && is_numeric($validated['status'])) {
@@ -307,6 +309,10 @@ class MobileCrmController extends BaseMobileController
             $lead->save();
 
             $comment = $this->buildFollowUpComment($validated['remarks'] ?? null, $validated['status'] ?? null);
+            if (isset($validated['status']) && (string)$previous!==(string)$lead->follow_status) {
+                Work::create(['lead_id'=>$lead->id,'user_id'=>$user->id,'type'=>1,
+                    'comment'=>\App\Services\Crm\FollowUpStatus::transition($previous,(int)$lead->follow_status)]);
+            }
 
             if ($comment !== null) {
                 Work::create([
@@ -515,6 +521,9 @@ class MobileCrmController extends BaseMobileController
             'crm_category'=>$lead->crm_category, 'email'=>$lead->email,
             'whatsapp_number'=>$lead->whatsapp_number, 'registration_number'=>$lead->registration_number,
             'city'=>$lead->city, 'customer_notes'=>$lead->customer_notes,
+            'crm_product'=>$lead->crm_product,'crm_campaign'=>$lead->crm_campaign,'crm_priority'=>$lead->crm_priority,
+            'crm_expected_value'=>$lead->crm_expected_value===null?null:(string)$lead->crm_expected_value,
+            'follow_status'=>$lead->follow_status,'created_by'=>$lead->create_by,
             'follow_up' => $this->formatDateTime($lead->follow_up),
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'remarks' => optional($lead->comments->first())->comment,

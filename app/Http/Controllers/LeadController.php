@@ -801,7 +801,7 @@ class LeadController extends Controller
     public function logUpdate(Request $request)
     {
         $data=$request->validate([
-            'call_status'=>['required','integer','in:1,2,3,4,5,7'],
+            'call_status'=>['required','integer',Rule::in(\App\Services\Crm\FollowUpStatus::CALL_OUTCOMES)],
             'call_duration'=>['required','numeric','min:0'],
             'comment'=>['required','string'],
             'lead_id'=>['required','integer'],
@@ -813,7 +813,12 @@ class LeadController extends Controller
         DB::transaction(function()use($data,$project,$request){
             $locked=Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)
                 ->where('is_active',1)->whereRelation('users','user_id',$request->user()->id)->lockForUpdate()->firstOrFail();
+            $previous=$locked->follow_status;
             Work::create($data+['user_id'=>Auth::id()]);
+            if ((string)$previous!==(string)$data['call_status']) {
+                Work::create(['lead_id'=>$locked->id,'user_id'=>Auth::id(),'type'=>1,
+                    'comment'=>\App\Services\Crm\FollowUpStatus::transition($previous,(int)$data['call_status'])]);
+            }
             $locked->update(['follow_status'=>$data['call_status'],'follow_up'=>$data['follow_up']??null]);
         });
         if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Call log saved successfully.']);

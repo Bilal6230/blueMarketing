@@ -13,6 +13,7 @@ class Lead extends Model
     protected $fillable = [
         'crm_business_type', 'crm_source', 'crm_category', 'email',
         'whatsapp_number', 'registration_number', 'city', 'customer_notes',
+        'crm_product', 'crm_campaign', 'crm_priority', 'crm_expected_value',
         'first_name',
         'last_name',
         'relate',

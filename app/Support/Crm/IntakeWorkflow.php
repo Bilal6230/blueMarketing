@@ -202,7 +202,7 @@ final class IntakeWorkflow
                 $input=$this->payload($review);
                 $work=Work::create(['lead_id'=>$target,'user_id'=>$review->submitted_by,'type'=>1,
                     'comment'=>'Repeat inquiry | Source: '.$input['crm_source'].' | Business type: '.($input['crm_business_type']??'')
-                        .' | Identity review #'.$id.' approved by user #'.$actor->id]);
+                        .LeadIntake::opportunityComment($input).' | Identity review #'.$id.' approved by user #'.$actor->id]);
                 app(RepeatInquiryNotifications::class)->record($lead,$work);
             }
             $review->update(['status'=>$status,'approved_by'=>$actor->id,'new_values'=>array_merge($review->new_values,[

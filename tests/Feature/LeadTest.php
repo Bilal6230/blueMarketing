@@ -962,6 +962,55 @@ class LeadTest extends TestCase
         $this->assertSame(2,$service->directory($this->user,$this->projectId,['filters'=>[1=>['exclude'=>true,'values'=>[]]]])['total']);
     }
 
+    public function test_opportunity_fields_validate_and_preserve_legacy_identity(): void
+    {
+        $catalog=app(\App\Support\Crm\LeadCatalog::class);
+        $catalog->save(['kind'=>'product','code'=>'demo','label'=>'Demo','active'=>true]);
+        $catalog->save(['kind'=>'campaign','code'=>'winter','label'=>'Winter','active'=>true]);
+        $payload=$this->leadPayload(['crm_product'=>'demo','crm_campaign'=>'winter','crm_priority'=>'high','crm_expected_value'=>'1234.5678']);
+        $response=$this->callLeadController('store','POST',$payload);
+        $this->assertFalse($response->getSession()->has('errors'));
+        $lead=Lead::sole();
+        $this->assertSame('demo',$lead->crm_product);
+        $this->assertSame('winter',$lead->crm_campaign);
+        $this->assertSame('high',$lead->crm_priority);
+        $this->assertSame('1234.5678',(string)$lead->crm_expected_value);
+        $this->assertSame($this->user->id,(int)$lead->create_by);
+        $invalid=$this->callLeadController('update','PUT',array_merge($payload,['id'=>$lead->id,'crm_expected_value'=>'-1','crm_priority'=>'invalid']));
+        $this->assertTrue($invalid->getSession()->get('errors')->has('crm_expected_value'));
+        $this->assertTrue($invalid->getSession()->get('errors')->has('crm_priority'));
+        $this->assertSame('high',$lead->fresh()->crm_priority);
+    }
+
+    public function test_status_change_records_actual_previous_status_and_actor(): void
+    {
+        $lead=$this->createLead(['follow_status'=>6]);
+        $payload=['lead_id'=>$lead->id,'call_status'=>2,'call_duration'=>10,'comment'=>'Actual call','type'=>1];
+        $this->callLeadController('logUpdate','POST',$payload);
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Status changed: New Lead (6) -> Interested (2)']);
+        $this->assertSame(2,(int)$lead->fresh()->follow_status);
+        $this->callLeadController('logUpdate','POST',$payload);
+        $this->assertSame(1,\App\Models\Work::where('lead_id',$lead->id)->where('comment','like','Status changed:%')->count());
+        try {
+            $this->callLeadController('logUpdate','POST',array_merge($payload,['call_status'=>99]));
+            $this->fail('Invalid status accepted.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('call_status',$e->errors());
+        }
+        $this->assertSame(2,(int)$lead->fresh()->follow_status);
+    }
+
+    public function test_opportunity_migration_adds_nullable_fields_without_overwriting_existing_data(): void
+    {
+        $lead=$this->createLead(['crm_product'=>'existing']);
+        Schema::table('leads',fn(Blueprint $table)=>$table->dropColumn(['crm_campaign','crm_priority','crm_expected_value']));
+        $migration=require database_path('migrations/2026_12_13_160000_add_crm_opportunity_fields_to_leads.php');
+        $migration->up();$migration->up();
+        $this->assertTrue(Schema::hasColumns('leads',['crm_product','crm_campaign','crm_priority','crm_expected_value']));
+        $this->assertSame('existing',$lead->fresh()->crm_product);
+        $this->assertNull($lead->fresh()->crm_expected_value);
+    }
+
     public function test_customer_profile_history_and_module_permissions(): void
     {
         $lead=$this->createLead();

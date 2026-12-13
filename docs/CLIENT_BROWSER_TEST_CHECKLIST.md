@@ -345,3 +345,18 @@ CRM-006 browser acceptance: owner confirms PASS on fc0feff7 (aggregate confirmat
 
 
 CRM-006 regression rerun on 88e985df: 69 passed, 1 failed, 301 assertions (11.65s). Duplicate fixture mobile issue resolved. Remaining failure was ordering of two distinct name choices under PHP natural sort; membership assertion now order-independent, retaining exact include/exclude, search and authorization assertions. No production code changes. Final rerun pending; prior owner browser PASS retained and client acceptance independent. CRM-007 remains in progress.
+
+CRM-006 final terminal acceptance: 70 tests / 307 assertions PASS at a9c6ebfd; owner browser PASS retained.
+
+### CRM-007 — Lead opportunity fields and status history
+| ID | Test / expected result | Developer | Client status |
+|---|---|---|---|
+| CRM007-01 | Existing leads remain readable after additive migration; no fabricated values | Pending | |
+| CRM007-02 | Authorized catalog creates/deactivates product/service, campaign and priority; existing inactive values retained | Pending | |
+| CRM007-03 | Create lead with product/campaign/priority/expected value; source still mandatory | Pending | |
+| CRM007-04 | Edit/reopen fields including zero expected value; creator and assignment unchanged | Pending | |
+| CRM007-05 | Invalid value/priority rejected with field feedback; cancel does not save | Pending | |
+| CRM007-06 | Existing compact modal, shared searchable selects and AJAX refresh work | Pending | |
+| CRM007-07 | Call outcome changes status and appends actual prior/new status and actor in timeline; unchanged status adds no transition entry | Pending | |
+| CRM007-08 | Repeat inquiry retains original lead and records submitted campaign/product metadata | Pending | |
+| CRM007-09 | Customer 360 overview shows saved values; foreign/unassigned record remains inaccessible | Pending | |

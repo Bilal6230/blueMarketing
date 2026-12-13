@@ -8,18 +8,21 @@ use Illuminate\Validation\ValidationException;
 
 final class LeadCatalog
 {
-    public const FIELDS = ['crm_business_type','crm_source','crm_category','email','whatsapp_number','registration_number','city','customer_notes'];
+    public const FIELDS = ['crm_business_type','crm_source','crm_category','email','whatsapp_number','registration_number','city','customer_notes','crm_product','crm_campaign','crm_priority','crm_expected_value'];
 
     public const KINDS = [
         'business_type'=>['real_estate'=>'Real Estate','digital_agency'=>'Digital Agency','pos'=>'POS','ecommerce'=>'E-Commerce','distribution'=>'Distribution','other'=>'Other'],
         'source'=>['phone'=>'Phone Call','walk_in'=>'Walk-in','referral'=>'Referral','whatsapp'=>'WhatsApp (manual)','facebook'=>'Facebook (manual)','instagram'=>'Instagram (manual)','website'=>'Website (manual)','other'=>'Other'],
         'category'=>['individual'=>'Individual','business'=>'Business','other'=>'Other'],
+        'product'=>[], 'campaign'=>[],
+        'priority'=>['low'=>'Low','normal'=>'Normal','high'=>'High','urgent'=>'Urgent'],
     ];
 
     public function all(): array
     {
         $result = [];
         foreach (self::KINDS as $kind=>$options) {
+            $result[$kind]=[];
             foreach ($options as $code=>$label) $result[$kind][$code] = ['label'=>$label,'active'=>true];
         }
         foreach (DB::table('settings')->where('type','crm_catalog')->whereNull('deleted_at')->get(['key','name','value']) as $row) {
@@ -52,7 +55,7 @@ final class LeadCatalog
     {
         $catalog=$this->all();
         $rules=[];
-        foreach (['crm_business_type'=>'business_type','crm_source'=>'source','crm_category'=>'category'] as $field=>$kind) {
+        foreach (['crm_business_type'=>'business_type','crm_source'=>'source','crm_category'=>'category','crm_product'=>'product','crm_campaign'=>'campaign','crm_priority'=>'priority'] as $field=>$kind) {
             $allowed=array_keys(array_filter($catalog[$kind],fn ($option)=>$option['active']));
             $current=$lead?->{$field};
             if ($current!==null && $current!=='') $allowed[]=$current;
@@ -67,6 +70,7 @@ final class LeadCatalog
             'registration_number'=>['sometimes','nullable','string','max:100'],
             'city'=>['sometimes','nullable','string','max:100'],
             'customer_notes'=>['sometimes','nullable','string','max:4000'],
+            'crm_expected_value'=>['sometimes','nullable','regex:/^\\d{1,16}(?:\\.\\d{1,4})?$/D'],
         ];
     }
 

@@ -1,5 +1,5 @@
 @if(!$notesOnly)
-    @foreach(['crm_business_type'=>['Business Type','business_type'],'crm_source'=>['Lead Source','source'],'crm_category'=>['Customer Category','category']] as $field=>$definition)
+    @foreach(['crm_business_type'=>['Business Type','business_type'],'crm_source'=>['Lead Source','source'],'crm_category'=>['Customer Category','category'],'crm_product'=>['Interested Product / Service','product'],'crm_campaign'=>['Campaign','campaign'],'crm_priority'=>['Priority','priority']] as $field=>$definition)
         <div class="crm-compact-field">
             <div class="form-group">
                 <label>{{ $definition[0] }} @if($field==='crm_source' && !$editing)<span class="text-danger">*</span>@endif</label>
@@ -22,6 +22,11 @@
             @error($field)<div class="invalid-feedback">{{ $message }}</div>@enderror
         </div></div>
     @endforeach
+    <div class="crm-compact-field"><div class="form-group">
+        <label>Expected Value</label>
+        <input type="text" inputmode="decimal" name="crm_expected_value" maxlength="21" value="{{ old('crm_expected_value') }}" class="form-control">
+        @error('crm_expected_value')<div class="invalid-feedback">{{ $message }}</div>@enderror
+    </div></div>
     @else
     <div class="crm-compact-notes"><div class="form-group">
         <label>Customer Notes</label>

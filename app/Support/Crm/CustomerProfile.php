@@ -118,7 +118,10 @@ final class CustomerProfile
             $base['details']=['Secondary phone'=>$primary->mobile_number,'WhatsApp'=>$primary->whatsapp_number,
                 'Category'=>$primary->crm_category,'Registration number'=>$primary->registration_number,
                 'Business'=>$primary->business,'Designation'=>$primary->designation,'Office address'=>$primary->office_address,
-                'Home address'=>$primary->home_address,'Customer notes'=>$primary->customer_notes];
+                'Home address'=>$primary->home_address,'Customer notes'=>$primary->customer_notes,
+                'Interested product/service'=>$primary->crm_product,'Campaign'=>$primary->crm_campaign,
+                'Priority'=>$primary->crm_priority,'Expected value'=>$primary->crm_expected_value,
+                'Created by user ID'=>$primary->create_by,'Current status'=>\Setting::getCallStatus($primary->follow_status)];
             $base['counts']=['Authorized lead records'=>count($ids),'Activities'=>DB::table('works')->whereIn('lead_id',$ids)->count()];
             return $base;
         }
