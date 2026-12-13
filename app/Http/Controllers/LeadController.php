@@ -391,6 +391,39 @@ class LeadController extends Controller
     }
 
 
+    private function crmProfileSchemaFailure(Request $request)
+    {
+        if (\Illuminate\Support\Facades\Schema::hasColumns('leads',LeadCatalog::FIELDS)) return null;
+        $message='CRM profile database upgrade is incomplete. Run the CRM profile migration before saving a lead.';
+        if ($request->expectsJson()) return response()->json(['message'=>$message,'code'=>'CRM_SCHEMA_INCOMPLETE'],503);
+        return back()->withErrors(['crm_source'=>$message])->withInput();
+    }
+
+    private function leadSaveFailure(Request $request, \Throwable $error, string $action)
+    {
+        if ($error instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+            || $error instanceof \Illuminate\Database\Eloquent\ModelNotFoundException
+            || $error instanceof \Illuminate\Validation\ValidationException) throw $error;
+
+        $reference=(string)\Illuminate\Support\Str::uuid();
+        $state=$error instanceof \Illuminate\Database\QueryException ? (string)($error->errorInfo[0]??'') : '';
+        $driverCode=$error instanceof \Illuminate\Database\QueryException ? (int)($error->errorInfo[1]??0) : 0;
+        \Illuminate\Support\Facades\Log::error('CRM lead persistence failed',[
+            'reference'=>$reference,'action'=>$action,'exception_type'=>get_class($error),
+            'sql_state'=>$state,'driver_code'=>$driverCode,
+        ]);
+        $message=match(true) {
+            $state==='42S22' || $driverCode===1054 => 'CRM database fields are incomplete. Apply the CRM profile migration.',
+            $driverCode===1406 || $state==='22001' => 'A lead value exceeds the database field length. Ask the administrator to verify the field limits.',
+            $driverCode===1062 => 'A unique lead value is already registered. Check the phone and other unique customer fields.',
+            $driverCode===1452 => 'A selected related record is no longer valid. Check assignment, monitoring, area and zone selections.',
+            default => 'The lead could not be saved due to a server error. Contact the administrator.',
+        };
+        $message.=' Reference: '.$reference;
+        if ($request->expectsJson()) return response()->json(['message'=>$message,'reference'=>$reference,'code'=>'CRM_SAVE_FAILED'],500);
+        return back()->withErrors(['save'=>$message])->withInput();
+    }
+
     public function saveCrmCatalog(Request $request, LeadCatalog $catalog)
     {
         $this->authorizedProject($request,'update setting');
@@ -409,6 +442,7 @@ class LeadController extends Controller
     {
         $actor = $request->user();
         $project = $this->authorizedProject($request, 'create lead');
+        if ($failure = $this->crmProfileSchemaFailure($request)) return $failure;
         $validator = Validator::make($request->all(), [
             'first_name' => ['required', 'string', 'max:25'],
             'last_name' => ['required', 'string', 'max:25'],
@@ -470,9 +504,8 @@ class LeadController extends Controller
 
             Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
         } catch (\Throwable $th) {
-            if($request->expectsJson()){DB::rollBack();if($th instanceof \Illuminate\Validation\ValidationException)throw $th;report($th);return response()->json(['message'=>'Lead could not be saved.'],422);}
-            DB::rollback();
-            Alert::error('Notification', 'Lead could not be saved.')->toToast()->toHtml();
+            DB::rollBack();
+            return $this->leadSaveFailure($request,$th,'create');
         }
         return back();
     }
@@ -503,6 +536,7 @@ class LeadController extends Controller
     public function update(Request $request)
     {
         $project = $this->authorizedProject($request, 'update lead');
+        if ($failure = $this->crmProfileSchemaFailure($request)) return $failure;
         $idValidator = Validator::make($request->all(), ['id' => 'required|integer|min:1']);
         if ($idValidator->fails()) {
             if ($request->expectsJson()) return response()->json(['message'=>'Validation failed.','errors'=>$idValidator->errors()],422);
@@ -631,9 +665,7 @@ class LeadController extends Controller
             Alert::success('Notification', 'Data <b>' . $result->name . '</b> berhasil disimpan')->toToast()->toHtml();
         } catch (\Throwable $th) {
             DB::rollBack();
-            if ($th instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface || $th instanceof \Illuminate\Database\Eloquent\ModelNotFoundException || $th instanceof \Illuminate\Validation\ValidationException) throw $th;
-            if($request->expectsJson()){report($th);return response()->json(['message'=>'Lead could not be saved.'],422);}
-            Alert::error('Notification', 'Lead update failed.')->toToast()->toHtml();
+            return $this->leadSaveFailure($request,$th,'update');
         }
         return back();
     }

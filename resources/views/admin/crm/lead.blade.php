@@ -72,18 +72,35 @@
             $('#crm-catalog-modal').on('show.bs.modal',refreshCatalogEditor);
             $catalogForm.on('submit',function(e){
                 e.preventDefault();if($catalogForm.data('busy'))return;
+                if(!$.blueValidationFeedback || !$.blueUiFeedback || !$.blueUiFeedback.available()){
+                    if($.blueUiFeedback)$.blueUiFeedback.notify('error','Required feedback is unavailable. Refresh the page before saving.');
+                    else $catalogForm.find('.crm-feedback-unavailable').removeClass('d-none');
+                    return;
+                }
                 $.blueValidationFeedback.clear($catalogForm);
                 const code=$.trim($catalogForm.find('[name=code]').val()),label=$.trim($catalogForm.find('[name=label]').val());
-                if(!/^[a-z][a-z0-9_]{0,39}$/.test(code)||!label){$.blueValidationFeedback.showErrors($catalogForm,{code:['Use a lowercase code (letters, digits, underscores).'],label:['Enter a label.']});return;}
+                const errors={};
+                if(!/^[a-z][a-z0-9_]{0,39}$/.test(code))errors.code=['Use a lowercase code (letters, digits, underscores).'];
+                else if(code.indexOf('integration_')===0)errors.code=['Integration source codes are reserved.'];
+                if(!label||label.length>80)errors.label=['Enter a label of 1–80 characters.'];
+                if(Object.keys(errors).length){
+                    $.blueValidationFeedback.showErrors($catalogForm,errors);
+                    $.blueUiFeedback.notify('error',Object.values(errors).map(values=>values[0]).join(' '),'Validation failed');
+                    return;
+                }
                 $catalogForm.data('busy',true);
                 $.blueUiFeedback.confirm({title:'Save CRM option?',confirmText:'Save'}).then(function(ok){
                     if(!ok)return;
-                    const $button=$catalogForm.find(':submit').prop('disabled',true);
+                    const $button=$catalogForm.find(':submit');
+                    setButtonLoading($button,'Processing...');
                     return $.ajax({url:$catalogForm.attr('action'),method:'POST',data:$catalogForm.serialize(),headers:{Accept:'application/json'}}).then(function(resp){
+                        if(resp.success!==true||!resp.catalog){$.blueUiFeedback.notify('error','The server did not confirm the CRM option save.');return;}
                         crmCatalog=resp.catalog;
-                        $('.crm-catalog-select').each(function(){fillCrmSelect($(this),$(this).val());});
-                        refreshCatalogEditor();$.blueUiFeedback.notify('success',resp.message);
-                    },xhr=>$.blueUiFeedback.failure($catalogForm,xhr,'CRM option could not be saved.')).always(()=>$button.prop('disabled',false));
+                        $('.crm-catalog-select').each(function(){fillCrmSelect($(this),$(this).closest('#lead-create-form').length?'':$(this).val());});
+                        refreshCatalogEditor();
+                        $('#crm-catalog-modal').modal('hide');
+                        $.blueUiFeedback.notify('success',resp.message);
+                    },xhr=>$.blueUiFeedback.failure($catalogForm,xhr,'CRM option could not be saved.')).always(()=>resetButtonLoading($button));
                 }).finally(()=>$catalogForm.data('busy',false));
             });
 
@@ -327,10 +344,11 @@
 
 @section('modal')
 @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))
-<div class="modal fade" id="crm-catalog-modal"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-<form id="crm-catalog-form" action="{{ route('crm.catalog.save') }}" method="POST">@csrf
+<div class="modal fade" id="crm-catalog-modal"><div class="modal-dialog modal-dialog-centered bm-user-modal"><div class="modal-content">
+<form id="crm-catalog-form" novalidate action="{{ route('crm.catalog.save') }}" method="POST">@csrf
 <div class="modal-header"><h5 class="modal-title">CRM Settings</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <div class="modal-body">
+<div class="alert alert-danger d-none crm-feedback-unavailable" role="alert">Required feedback is unavailable. Refresh the page before saving.</div>
 <div class="form-group"><label>Option group</label><select name="kind" class="form-control"><option value="business_type">Business Types</option><option value="source">Lead Sources</option><option value="category">Customer Categories</option></select></div>
 <div class="form-group"><label>Existing option</label><select name="existing" class="form-control"></select></div>
 <div class="form-group"><label>Stable code</label><input name="code" class="form-control" maxlength="40" required></div>

@@ -658,6 +658,39 @@ class LeadTest extends TestCase
         app(LeadController::class)->saveCrmCatalog($request,app(\App\Support\Crm\LeadCatalog::class));
     }
 
+    public function test_profile_migration_resumes_partial_schema_without_overwriting_email(): void
+    {
+        $lead=$this->createLead(['email'=>'existing@example.com']);
+        Schema::table('leads',fn (Blueprint $table)=>$table->dropColumn(['whatsapp_number','city','customer_notes']));
+        $migration=require database_path('migrations/2026_12_13_150000_add_crm_profile_fields_to_leads.php');
+        $migration->up();
+        $migration->up();
+        $this->assertTrue(Schema::hasColumns('leads',\App\Support\Crm\LeadCatalog::FIELDS));
+        $this->assertSame('existing@example.com',$lead->fresh()->email);
+        $this->assertDatabaseCount('leads',1);
+    }
+
+    public function test_incomplete_profile_schema_returns_actionable_error_without_insert(): void
+    {
+        Schema::table('leads',fn (Blueprint $table)=>$table->dropColumn('customer_notes'));
+        $request=Request::create('/admin/crm/lead','POST',$this->leadPayload(),[],[],['HTTP_ACCEPT'=>'application/json']);
+        $request->setUserResolver(fn ()=>$this->user);
+        $request->cookies->set('selected_action',(string)$this->projectId);
+        $this->app->instance('request',$request);
+        $response=app(LeadController::class)->store($request);
+        $this->assertSame(503,$response->getStatusCode());
+        $this->assertSame('CRM_SCHEMA_INCOMPLETE',$response->getData(true)['code']);
+        $this->assertDatabaseCount('leads',0);
+    }
+
+    public function test_catalog_form_uses_shared_validation_before_confirmation(): void
+    {
+        $blade=file_get_contents(resource_path('views/admin/crm/lead.blade.php'));
+        $this->assertStringContainsString('id="crm-catalog-form" novalidate',$blade);
+        $this->assertStringContainsString('$.blueValidationFeedback.showErrors($catalogForm,errors)',$blade);
+        $this->assertStringContainsString('Validation failed',$blade);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
