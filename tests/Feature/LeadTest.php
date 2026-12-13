@@ -925,6 +925,38 @@ class LeadTest extends TestCase
         $this->assertDatabaseCount('works',0);
     }
 
+    public function test_customer_directory_groups_only_authorized_linked_records_and_searches_alias(): void
+    {
+        $a=$this->createLead(['first_name'=>'Canonical','phone_number'=>'03001234567','mobile_number'=>null]);
+        $b=$this->createLead(['first_name'=>'Alias','phone_number'=>'03007654321','mobile_number'=>null]);
+        \App\Models\PendingUpdate::create(['table_name'=>\App\Support\Crm\IntakeWorkflow::LINK,'record_id'=>$b->id,
+            'status'=>'approved','submitted_by'=>$this->user->id,'approved_by'=>$this->user->id,
+            'old_values'=>[],'new_values'=>['project_id'=>$this->projectId,'target_id'=>$a->id]]);
+        $service=app(\App\Support\Crm\CustomerProfile::class);
+        $result=$service->directory($this->user,$this->projectId,['q'=>'+923007654321']);
+        $this->assertSame(1,$result['total']);$this->assertSame($a->id,$result['rows'][0]['id']);
+        $this->assertSame(2,$service->profile($this->user,$this->projectId,$a->id,'leads',1)['total']);
+        $b->users()->sync([]);
+        $this->assertSame(0,$service->directory($this->user,$this->projectId,['q'=>'+923007654321'])['total']);
+        $this->assertSame(1,$service->profile($this->user,$this->projectId,$a->id,'leads',1)['total']);
+        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        $service->profile($this->user,$this->projectId,$b->id,'overview',1);
+    }
+
+    public function test_customer_profile_history_and_module_permissions(): void
+    {
+        $lead=$this->createLead();
+        \App\Models\Work::create(['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Actual inquiry','type'=>1]);
+        $service=app(\App\Support\Crm\CustomerProfile::class);
+        $history=$service->profile($this->user,$this->projectId,$lead->id,'timeline',1);
+        $this->assertSame(1,$history['total']);
+        $this->assertSame('Actual inquiry',$history['rows'][0]['comment']);
+        $this->assertSame('restricted',$service->profile($this->user,$this->projectId,$lead->id,'purchases',1)['state']);
+        $this->assertSame('not_integrated',$service->profile($this->user,$this->projectId,$lead->id,'tickets',1)['state']);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $service->profile($this->user,$this->otherProjectId,$lead->id,'overview',1);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

@@ -1,13 +1,13 @@
 # Point 06 CRM — Development tracker
-Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on every batch. Status: PENDING / IMPLEMENTED (owner tests pending) / ACCEPTED / BLOCKED / HOLD. Never infer PASS. 2026-12-13 current state: 4/42 foundation/task checkpoints accepted (CRM-003 linking deferred to CRM-005); optional portal excluded.
+Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on every batch. Status: PENDING / IMPLEMENTED (owner tests pending) / ACCEPTED / BLOCKED / HOLD. Never infer PASS. 2026-12-13 current state: 5/42 foundation/task checkpoints accepted (CRM-003 linking deferred to CRM-005); optional portal excluded.
 | ID | Task | Status |
 |---|---|---|
 | CRM-001 | Lead access hardening | ACCEPTED |
 | CRM-002 | Schema/migration contract | ACCEPTED (production backup gate CRM-041) |
 | CRM-003 | Central identity foundation | ACCEPTED (persistent linking carried into CRM-005) |
 | CRM-004 | Business/source/customer settings | ACCEPTED |
-| CRM-005 | Duplicate intake/merge | IMPLEMENTED (combined batch; owner acceptance pending) |
-| CRM-006 | Customer list/360 profile | PENDING |
+| CRM-005 | Duplicate intake/merge | ACCEPTED |
+| CRM-006 | Customer list/360 profile | IMPLEMENTED (owner tests pending) |
 | CRM-007 | Lead fields/status | PENDING |
 | CRM-008 | Structured activities | PENDING |
 | CRM-009 | Sales pipeline | PENDING |
@@ -88,3 +88,5 @@ CRM-005 combined remaining implementation: reuse pending_updates with distinct c
 CRM-005 same-turn completion review: alias-only matching routes to authorized canonical customer; both actual matched members and canonical record must remain accessible, active and same project. Link decisions recheck evidence under locks. Identity edits serialize with intake and reject newly introduced cross-record identity collisions, preserve unchanged legacy values and explicit same-root links. Manager review request/decision notifications added to existing inbox with read-time permissions. Single-superadmin deployment supports superadmin deciding own review with actor audit; ordinary reviewers cannot decide own request. Review modal uses shared TS and field feedback, no layout changes to Add/Edit. Added canonical alias, changed-key conflict and cross-project/self-decision tests. Digest HMAC protects submitted evidence, review payload encrypted. No migrations/new tables. Native mobile caller must provide same UUID for retry protection; browser key persists while same form is open, not across page reload. Customer 360 aggregation CRM-006 and production load/concurrency/retention regression remain scheduled; no runtime PASS claim.
 
 Final same-turn compatibility review: Lead does not use SoftDeletes, so identity-edit collision scan uses its plain query (including archived legacy rows) instead of unsupported withTrashed(). Non-AJAX identity-edit validation retains redirect/errors behavior; review modal reports load failure and guards optional TS dependency. Added normalized edit collision regression. Combined implementation awaits local execution; no production data or migrations changed.
+
+CRM-005 ACCEPTED at d0554f32: owner terminal 106 tests / 532 assertions PASS, PHP lint, Blade cache and 4 JS checks PASS; all 18 final browser checks PASS. Earlier accepted UI and validation results retained. CRM-006 implemented customer directory and 360 profile, read-only scoped to active selected project and current authorized assignments, grouping explicit canonical links without exposing inaccessible root or member IDs, ID/name/phone/email search including normalized alias contact, shared AJAX paging/sort/filter/export/skeleton, scoped overview, lead records, activity/call/timeline history, booking proposals/purchases and existing verified recovery resolver (independent module permissions). Future features display explicit not-integrated state, never invented data. No schema changes or new tables. Initial source scan is batched but groups in memory; production load gate remains. Owner local tests/browser pending. Next CRM-007 after PASS. Client cumulative acceptance checklist maintained in existing docs/CLIENT_BROWSER_TEST_CHECKLIST.md, developer evidence separate from client blank status.

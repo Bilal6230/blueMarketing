@@ -281,3 +281,55 @@ Owner states remaining P07-M08 technical checks passed; detailed concurrent MySQ
 
 ### P08-M02 agreement details and commission history
 Implemented shared Add/Edit AJAX summary with current agreement terms, frozen threshold, verified recovery/eligibility/commitments, paginated exact linked CV credit history including archived/rejected/reversed status, no inferred legacy attribution, fail-closed missing amounts, and permission-gated link to selected agreement in existing revision directory. Requires CV view plus create/edit, selected active project; revision permissions remain independent. Refresh and stale response protection included. Existing voucher saves and financial posting unchanged; no schema change. Integration assertions added to actual receipt/reservation/posting/cancellation fixture and Blade compilation suite. Local execution pending. Browser: select agreement, compare directory amounts, refresh, inspect history and revision link, clear selection, rapid switch, edit preselection, verify unauthorized access. M01 browser accepted; latest terminal evidence not supplied. Next M03 amount and supporting attachment.
+
+
+## CRM cumulative acceptance (2026-12-13)
+Developer status is evidence only. Client must independently execute each case on staging and record status/date/role/build. Historical detailed checks reconstructed only where exact prior checklist not available.
+
+| Task | Earlier test coverage | Developer evidence | Client status |
+|---|---|---|---|
+| CRM-001 | Open assigned lead, direct history, cross-project denial, unassigned access request, approve/reject, preserve assignment and actual comment authors, add call log, AJAX timeline refresh, permission enforcement, invalid action feedback | Owner reported 11/11 PASS; consolidated reconstruction from tracker, original individual wording not available | |
+| CRM-004 | Mandatory manual source, configurable business/source/category options, inactive choice preservation, profile fields on create/edit, permission restrictions, shared validation, AJAX success and errors | Owner reported 12/12 PASS; consolidated reconstruction from tracker, original individual wording not available | |
+| CRM-005 early | Primary/secondary phone, email, WhatsApp and CNIC conflicts; multiple fields, no duplicate message, red border/shake/sound, correct unique save, repeat inquiry timeline | 10/10 PASS | |
+| CRM-005 UI | Add/Edit four-column separate sections, single-border TS, selection/remove/reselect, save/reopen, mandatory selection | Owner confirmed working; prior individual UI checklist evidence not supplied | |
+
+### CRM-005 final — build d0554f32
+| ID | Test / expected result | Developer | Client status |
+|---|---|---|---|
+| CRM005-01 | Conflicting inquiry shows exact field errors and creates review | PASS | |
+| CRM005-02 | Manager receives identity review notification | PASS | |
+| CRM005-03 | Identity Reviews shows submitted and matching details | PASS | |
+| CRM005-04 | Approve without canonical selection triggers validation | PASS | |
+| CRM005-05 | Approve updates existing timeline without duplicate lead | PASS | |
+| CRM005-06 | Submitter receives approval notification | PASS | |
+| CRM005-07 | Reject notifies submitter without new activity | PASS | |
+| CRM005-08 | Select canonical and verified duplicate; link saves | PASS | |
+| CRM005-09 | Original IDs, assignments and records preserved | PASS | |
+| CRM005-10 | Future authorized linked-number inquiry routes to canonical timeline | PASS | |
+| CRM005-11 | Replay same create: no duplicate lead | PASS | |
+| CRM005-12 | Replay same repeat: no duplicate activity | PASS | |
+| CRM005-13 | Replay approval: no duplicate activity | PASS | |
+| CRM005-14 | Unauthorized employee has no Identity Reviews button | PASS | |
+| CRM005-15 | Review TS has single border | PASS | |
+| CRM005-16 | Cancel confirmation saves no decision | PASS | |
+| CRM005-17 | Conflicting edit shows correct field validation | PASS | |
+| CRM005-18 | Repeat inquiry notification opens correct Work page | PASS | |
+
+### CRM-006 — Customer 360
+| ID | Test / expected result | Developer | Client status |
+|---|---|---|---|
+| CRM006-01 | CRM > Customers opens shared directory; pagination/footer and skeleton work | Pending | |
+| CRM006-02 | Search by ID and full name, then email and normalized primary/secondary/WhatsApp number | Pending | |
+| CRM006-03 | Search a linked alias number; one canonical row when both records accessible | Pending | |
+| CRM006-04 | Open View Profile: correct overview fields and actual counts | Pending | |
+| CRM006-05 | Leads tab lists authorized linked records; Open Work opens correct original record | Pending | |
+| CRM006-06 | Activities and Timeline show original history and actual employee/date | Pending | |
+| CRM006-07 | Calls includes actual call log records only; pagination works | Pending | |
+| CRM006-08 | Proposals and Purchases show only existing same-project records for authorized customers | Pending | |
+| CRM006-09 | Recovery uses existing verified receipt attribution, no invented balance | Pending | |
+| CRM006-10 | Unavailable future modules are clearly marked, not fake empty history | Pending | |
+| CRM006-11 | Without booking/proposal/accounting permissions, restricted tabs expose no records | Pending | |
+| CRM006-12 | Remove alias assignment; search, profile and history no longer expose revoked record | Pending | |
+| CRM006-13 | Switch project or direct foreign ID: access denied; no cross-project export | Pending | |
+| CRM006-14 | Filter/sort/search across pages, reset and export retain authorized result set | Pending | |
+| CRM006-15 | Rapidly switch tabs/profiles; no stale response, modal scroll and close work | Pending | |

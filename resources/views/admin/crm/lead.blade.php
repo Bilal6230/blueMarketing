@@ -51,6 +51,7 @@
 <select class="form-control form-control-sm mr-2" style="width:150px" id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
 @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif
 @if(app(\App\Support\Crm\IntakeWorkflow::class)->mayReview(auth()->user(),(int)getSelectedTown()))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-identity-review-modal">Identity Reviews</button>@endif
+<a href="{{ route('crm.customers.index') }}" class="btn btn-outline-primary btn-sm mr-2">Customers</a>
 @can('create lead')<button class="btn btn-primary btn-sm bm-account-new" data-toggle="modal" data-target="#modal-tambah"><i class="fas fa-plus mr-1"></i> Add Lead</button>@endcan
 </div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">

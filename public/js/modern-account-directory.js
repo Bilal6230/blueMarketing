@@ -15,7 +15,7 @@ $(function(){
  var columns=$table.find('thead th').length,rows=$body.children('tr').not('.bm-cell-skeleton-row').detach().toArray();
  var reportKinds=['crm-leads-report','project-recovery-report','cheque-report','cheque-history','dealer-report','customer-report','plot-sale-report','revision-amendment-report','commission-voucher-report','payment-outstanding-report'];
  var isReport=reportKinds.includes(kind);
- var serverLead=kind==='lead'&&$table.is('[data-lead-total]'),leadTotal=Number($table.attr('data-lead-total'))||0,leadRequest=null,leadSequence=0;
+ var serverLead=['lead','crm-customers'].includes(kind)&&$table.is('[data-lead-total]'),leadTotal=Number($table.attr('data-lead-total'))||0,leadRequest=null,leadSequence=0;
  var currentPage=1,pageSize=25,sortColumn=0,sortDescending=kind==='dealer-policy',filters={},dateRanges={};
  if(serverLead){currentPage=Number($table.attr('data-lead-page'))||1;pageSize=Number($table.attr('data-lead-length'))||25;}
  var $newButton=$('<button>',{'class':'btn btn-primary btn-sm bm-account-new',type:'button'})
@@ -122,7 +122,7 @@ $(function(){
    var start=(currentPage-1)*pageSize,shown=serverLead?matches:matches.slice(start,start+pageSize);
    if($.blueActionMenu)$.blueActionMenu.close();
    $body.empty();
-   if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':['dealer','dealer-report'].includes(kind)?'No matching dealers found':kind==='payment-outstanding-report'?'No matching dealers found':kind==='commission-voucher-report'?'No matching vouchers found':kind==='revision-amendment-report'?'No matching revisions found':kind==='plot-sale-report'?'No matching plots found':kind==='cheque-report'?'No matching payments found':kind==='cheque-history'?'No matching cheque history found':kind==='customer-report'?'No matching customers found':kind==='booking-draft'?'No matching drafts found':kind==='booking-proposal'?'No matching proposals found':kind==='dealer-eligibility'?'No matching commission agreements found':kind==='dealer-revision'?'No matching dealer agreements found':kind==='dealer-policy'?'No matching policy revisions found':'No matching accounts found'})));
+   if(!shown.length)$body.append($('<tr>').append($('<td>',{colspan:columns,'class':'text-center text-muted py-4',text:(kind==='plot'||kind==='hold-plot')?'No matching plots found':['dealer','dealer-report'].includes(kind)?'No matching dealers found':kind==='payment-outstanding-report'?'No matching dealers found':kind==='commission-voucher-report'?'No matching vouchers found':kind==='revision-amendment-report'?'No matching revisions found':kind==='plot-sale-report'?'No matching plots found':kind==='cheque-report'?'No matching payments found':kind==='cheque-history'?'No matching cheque history found':['customer-report','crm-customers'].includes(kind)?'No matching customers found':kind==='booking-draft'?'No matching drafts found':kind==='booking-proposal'?'No matching proposals found':kind==='dealer-eligibility'?'No matching commission agreements found':kind==='dealer-revision'?'No matching dealer agreements found':kind==='dealer-policy'?'No matching policy revisions found':'No matching accounts found'})));
    else {
      if(kind==='lead')prepareRows(shown);
      $.each(shown,function(_,row){$body.append(row);});
@@ -154,7 +154,7 @@ $(function(){
    var label=$.trim($btn.closest('th').text());
    widget.setTitle(label);
    var filterKind=$.financeVoucherComponents.filterKind(label,$btn.closest('th').attr('data-filter'));
-   if(serverLead&&[1,4,5].includes(col)){
+   if(kind==='lead'&&serverLead&&[1,4,5].includes(col)){
      widget.remoteChoices(filters[col]||{exclude:true,values:[]},function(search,page){
        return $.ajax({url:window.location.pathname,data:{filter:$('#filter').val()||'all',
          lead_choices:col,lead_choice_search:search,lead_choice_page:page},
@@ -164,7 +164,7 @@ $(function(){
        currentPage=1;render();
      });
    }else if(filterKind==='choices'){
-     var values=serverLead&&col===3?['Invalide Number','Interested','Schedule Later','Not Interested','Sale Done','New Lead','Town Visit','Outside Metting','Unknown']:$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
+     var values=kind==='lead'&&serverLead&&col===3?['Invalide Number','Interested','Schedule Later','Not Interested','Sale Done','New Lead','Town Visit','Outside Metting','Unknown']:$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
      // Keep previously selected values across AJAX refreshes even if temporarily absent.
      var selected=Array.isArray(filters[col])?filters[col]:values;
      var options=$.financeVoucherComponents.choiceValues(values.concat(selected),function(value){return value;});
@@ -203,8 +203,10 @@ $(function(){
  }
  $size.on('change',function(){currentPage=1;render();});
  $reset.on('click',function(){
+   if(kind==='crm-customers')$('#crm-customer-search').val('');
    filters={};dateRanges={};sortColumn=0;sortDescending=kind==='dealer-policy';currentPage=1;$size.val('25');closeFilter();render();
  });
+ if(kind==='crm-customers')$('#crm-customer-search-form').on('submit',function(e){e.preventDefault();currentPage=1;render();});
  function prepareRows(subset){
    if(kind==='lead'&&!subset)return;
    $(subset||rows).each(function(){
@@ -240,7 +242,7 @@ $(function(){
  function leadParams(page,length,exporting){
    return {filter:$('#filter').val()||'all',lead_rows:1,lead_export:exporting?1:0,
      lead_page:page,lead_length:length,lead_sort:sortColumn,lead_dir:sortDescending?'desc':'asc',
-     lead_filters:JSON.stringify(filters),lead_dates:JSON.stringify(dateRanges)};
+     lead_filters:JSON.stringify(filters),lead_dates:JSON.stringify(dateRanges),q:kind==='crm-customers'?$('#crm-customer-search').val():undefined};
  }
  function parseLeadRows(html){
    return $('<table>').append($('<tbody>').append($.parseHTML(html,document,false))).find('tbody > tr').toArray();
@@ -264,7 +266,7 @@ $(function(){
      stop();render(true);if(silent)$wrap.scrollTop(top).scrollLeft(left);
    }).catch(function(error){
      if(seq!==leadSequence||xhr.statusText==='abort')return;
-     if(!silent)notify('Unable to refresh leads. Please try again.',true);
+     if(!silent)notify(kind==='crm-customers'?'Unable to refresh customers. Please try again.':'Unable to refresh leads. Please try again.',true);
      throw error;
    }).always(function(){
      stop();
@@ -393,7 +395,7 @@ $(function(){
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();
  var exportControls=$.blueModernDirectoryTools&&$.blueModernDirectoryTools.mount({
-   card:$card,table:$table,strictReport:isReport||serverLead,title:kind==='crm-leads-report'?'CRM Leads Report':kind==='project-recovery-report'?'Project Recovery':kind==='cheque-report'?'Bankers Check Report':kind==='cheque-history'?'Cheque History Report':kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='lead'?'Lead Setup':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='payment-outstanding-report'?'Payment & Outstanding Report':kind==='commission-voucher-report'?'Commission Voucher Report':kind==='revision-amendment-report'?'Revision & Amendment Report':kind==='plot-sale-report'?'Plot & Sale Report':kind==='customer-report'?'Customer-wise Report':kind==='dealer-report'?'Dealer-wise Report':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
+   card:$card,table:$table,strictReport:isReport||serverLead,title:kind==='crm-leads-report'?'CRM Leads Report':kind==='project-recovery-report'?'Project Recovery':kind==='cheque-report'?'Bankers Check Report':kind==='cheque-history'?'Cheque History Report':kind==='head'?'Main Accounts':kind==='subhead'?'Party Accounts':kind==='joint'?'Joint Accounts':kind==='crm-customers'?'Customers':kind==='lead'?'Lead Setup':kind==='lead-approvals'?'Lead Assignment Requests':kind==='permission'?'Permissions':kind==='user'?'Users':kind==='hold-plot'?'Held Plots':kind==='plot'?'Plots List':kind==='payment-outstanding-report'?'Payment & Outstanding Report':kind==='commission-voucher-report'?'Commission Voucher Report':kind==='revision-amendment-report'?'Revision & Amendment Report':kind==='plot-sale-report'?'Plot & Sale Report':kind==='customer-report'?'Customer-wise Report':kind==='dealer-report'?'Dealer-wise Report':kind==='dealer'?'Dealer Definition':kind==='booking-draft'?'Draft Bookings':kind==='booking-proposal'?'Booking Proposals':kind==='dealer-eligibility'?'Dealer Commission Eligibility':kind==='dealer-revision'?'Dealer Agreement Revisions':kind==='dealer-policy'?'Dealer Commission Policy':'Accountants List',
    getRows:async function(){
      if(serverLead){
        var params=leadParams(1,500,true),out=[],total=null,page=1;
