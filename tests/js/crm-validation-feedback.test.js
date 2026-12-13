@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const $ = function(){return {on(){return this;},ajaxSuccess(){return this;}};};
+$.each=(items,fn)=>Object.entries(items).forEach(([k,v])=>fn(k,v));
+$.isArray=Array.isArray;
+vm.runInNewContext(fs.readFileSync('public/js/finance-voucher-feedback.js','utf8'),{jQuery:$,document:{},window:{}});
+const error=$.financeVoucherFeedback.error;
+assert.equal(error({status:422,responseJSON:{message:'Email already matches.',errors:{email:['Email already matches.']}}}),'Email already matches.');
+assert.equal(error({status:422,responseJSON:{message:'Email already matches. (and 2 more errors)',errors:{email:['Email already matches.'],nic_number:['CNIC already matches.'],other:['Email already matches.']}}}),'Email already matches. CNIC already matches.');
+assert.equal(error({status:500,responseJSON:{message:'SQLSTATE secret'}}),'Unable to save. Contact the administrator.');
+assert.equal(error({status:503,responseJSON:{message:'CRM upgrade incomplete.'}}),'CRM upgrade incomplete.');
+console.log('CRM shared error formatter: 4 checks passed');

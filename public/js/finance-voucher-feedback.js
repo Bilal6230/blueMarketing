@@ -35,7 +35,12 @@
         if(!/sqlstate|\bconnection\b|\binsert into\b|\bexception\b/i.test(t))details.push(t);
       });
     });
-    return [msg].concat(details.slice(0,4)).join(' ');
+    // Laravel validation summaries often repeat the first field error, with
+    // an "(and N more errors)" suffix. Prefer distinct field messages for
+    // validation responses; retain safe general messages for other failures.
+    details=details.map(function(t){return t.trim();}).filter(function(t,i,a){return t&&a.indexOf(t)===i;});
+    if(xhr&&xhr.status===422&&details.length)return details.join(' ');
+    return [msg].concat(details.filter(function(t){return t!==msg;}).slice(0,4)).join(' ');
  }
  function tom($select){
     if(typeof window.TomSelect!=='function')return;

@@ -731,6 +731,34 @@ class LeadTest extends TestCase
         $this->assertDatabaseCount('works',0);
     }
 
+    public function test_identity_conflicts_are_attached_to_submitted_matching_fields(): void
+    {
+        $lead=$this->createLead(['phone_number'=>'03001234567','mobile_number'=>null,
+            'email'=>'existing@example.com','whatsapp_number'=>'03009876543','nic_number'=>'3520212345672']);
+        foreach ([
+            ['email'=>'EXISTING@example.com'],
+            ['whatsapp_number'=>'+923009876543'],
+            ['nic_number'=>'35202-1234567-2'],
+            ['mobile_number'=>'03001234567'],
+        ] as $match) {
+            $response=$this->callLeadController('store','POST',$this->leadPayload(array_merge([
+                'phone_number'=>'03009999999','mobile_number'=>null,'nic_number'=>null,
+            ],$match)));
+            $errors=$response->getSession()->get('errors');
+            $this->assertTrue($errors->has(array_key_first($match)));
+            $this->assertFalse($errors->has('phone_number'));
+        }
+        $response=$this->callLeadController('store','POST',$this->leadPayload([
+            'phone_number'=>'03009999999','mobile_number'=>null,'nic_number'=>'3520212345672',
+            'email'=>'existing@example.com','whatsapp_number'=>'03009876543',
+        ]));
+        $errors=$response->getSession()->get('errors');
+        foreach (['email','whatsapp_number','nic_number','first_name'] as $field) $this->assertTrue($errors->has($field));
+        $this->assertFalse($errors->has('phone_number'));
+        $this->assertDatabaseCount('leads',1);
+        $this->assertDatabaseCount('works',0);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

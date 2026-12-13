@@ -16,27 +16,37 @@ final class LeadIntake
         DB::table('projects')->orderBy('id')->lockForUpdate()->pluck('id');
         $keys=$this->keys($input);
         $matches=[];
+        $fields=[];
         foreach (DB::table('leads')->select('id','project_id','is_active','deleted_at','first_name','last_name',
             'phone_number','mobile_number','whatsapp_number','email','nic_number')->lazyById(500) as $row) {
-            if (array_intersect($keys,$this->keys((array)$row))) $matches[]=$row;
-            if (count($matches)>1) break;
+            $matched=array_intersect($keys,$this->keys((array)$row));
+            if ($matched) {
+                $matches[]=$row;
+                foreach (array_keys($matched) as $field) $fields[$field]=true;
+            }
         }
         if (!$matches) return null;
-        if (count($matches)!==1) $this->review();
+        if (count($matches)!==1) $this->review(array_keys($fields),'Multiple possible customer records match the submitted identity details.');
         $match=$matches[0];
-        if ((int)$match->project_id!==$project || (int)$match->is_active!==1 || $match->deleted_at!==null) $this->review();
+        if ((int)$match->project_id!==$project || (int)$match->is_active!==1 || $match->deleted_at!==null) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
         $lead=Lead::query()->whereKey($match->id)->where('project_id',$project)->where('is_active',1)
             ->whereNull('deleted_at')->lockForUpdate()->first();
-        if (!$lead) $this->review();
+        if (!$lead) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
         $name=fn ($v)=>mb_strtolower(trim(preg_replace('/\s+/u',' ',(string)$v)));
-        if ($name($input['first_name']??null)!==$name($lead->first_name)
-            || $name($input['last_name']??null)!==$name($lead->last_name)) $this->review();
+        // Check record authorization BEFORE revealing any mismatch details.
+        if (!$actor->can('read lead') || (!$actor->hasRole('superadmin') &&
+            !$lead->users()->where('users.id',$actor->id)->exists())) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
+        $nameErrors=[];
+        foreach (['first_name','last_name'] as $field) {
+            if ($name($input[$field]??null)!==$name($lead->{$field})) {
+                $nameErrors[$field]=($field==='first_name'?'First name':'Last name').' does not match the existing customer identity.';
+            }
+        }
+        if ($nameErrors) $this->review(array_keys($fields),'The matched customer name differs.',$nameErrors);
         $cnic=LegacyIdentity::cnic($input['nic_number']??null);
         $oldCnic=LegacyIdentity::cnic($lead->nic_number);
-        if ($cnic!==null && $oldCnic!==null && $cnic!==$oldCnic) $this->review();
-        if (!$actor->can('read lead') || (!$actor->hasRole('superadmin') &&
-            !$lead->users()->where('users.id',$actor->id)->exists())) $this->review();
-        if (!array_intersect($keys,$this->keys($lead->getAttributes()))) $this->review();
+        if ($cnic!==null && $oldCnic!==null && $cnic!==$oldCnic) $this->review(array_keys($fields),'The matched customer CNIC differs.',['nic_number'=>'CNIC does not match the existing customer identity.']);
+        if (!array_intersect($keys,$this->keys($lead->getAttributes()))) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
         $source=(string)$input['crm_source'];
         $business=(string)($input['crm_business_type']??'');
         Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,
@@ -50,18 +60,24 @@ final class LeadIntake
         foreach (['phone_number','mobile_number','whatsapp_number'] as $field) {
             $raw=trim((string)($row[$field]??''));
             $mobile=LegacyIdentity::mobile($raw);
-            if ($mobile!==null) $keys[]='phone:'.$mobile;
-            elseif (preg_match('/^[0-9]{7,25}$/D',$raw)) $keys[]='exact:'.$raw;
+            if ($mobile!==null) $keys[$field]='phone:'.$mobile;
+            elseif (preg_match('/^[0-9]{7,25}$/D',$raw)) $keys[$field]='exact:'.$raw;
         }
         $email=mb_strtolower(trim((string)($row['email']??'')));
-        if (filter_var($email,FILTER_VALIDATE_EMAIL)) $keys[]='email:'.$email;
+        if (filter_var($email,FILTER_VALIDATE_EMAIL)) $keys['email']='email:'.$email;
         $cnic=LegacyIdentity::cnic($row['nic_number']??null);
-        if ($cnic!==null) $keys[]='cnic:'.$cnic;
-        return array_values(array_unique($keys));
+        if ($cnic!==null) $keys['nic_number']='cnic:'.$cnic;
+        return $keys;
     }
 
-    private function review(): never
+    private function review(array $fields, string $reason, array $additional=[]): never
     {
-        throw ValidationException::withMessages(['phone_number'=>'This inquiry requires identity review. Ask an authorized CRM administrator to verify the customer before creating a new lead.']);
+        $labels=['phone_number'=>'First phone number','mobile_number'=>'Second phone number',
+            'whatsapp_number'=>'WhatsApp number','email'=>'Email','nic_number'=>'CNIC'];
+        $errors=[];
+        foreach ($fields as $field) {
+            $errors[$field]=($labels[$field]??'Identity field').' matches an existing customer record. '.$reason.' Ask an authorized CRM administrator to review.';
+        }
+        throw ValidationException::withMessages($errors+$additional);
     }
 }
