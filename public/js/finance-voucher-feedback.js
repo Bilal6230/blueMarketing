@@ -53,6 +53,7 @@
       $element.removeClass('select2 select2-hidden-accessible').removeAttr('data-select2-id');
       new window.TomSelect(element,{create:false,allowEmptyOption:true,
         maxOptions:200,maxItems:element.multiple?null:1,
+        plugins:element.multiple && element.hasAttribute('data-ts-removable') ? {remove_button:{title:'Remove selected employee'}} : {},
         sortField:{field:'text',direction:'asc'},
         // Keep dropdown anchored to its input; appending to modal-content
         // placed its options at the very bottom of the screen.

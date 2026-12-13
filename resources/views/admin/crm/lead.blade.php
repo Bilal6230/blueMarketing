@@ -24,6 +24,9 @@
 .lead-form .crm-compact-grid .ts-wrapper.single .ts-control:after{content:"";position:absolute;right:12px;top:50%;width:0;height:0;border:5px solid transparent;border-top-color:#6c757d;transform:translateY(-25%);pointer-events:none}
 .lead-form .crm-compact-grid .ts-wrapper.focus .ts-control{border-color:#80bdff}
 .lead-form .crm-compact-grid .ts-wrapper .ts-control>input{font:inherit}
+.lead-form .crm-compact-grid .ts-wrapper.plugin-remove_button .item{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.lead-form .crm-compact-grid .ts-wrapper.plugin-remove_button .item .remove{display:inline-block;min-width:20px;padding:0 5px;text-align:center;color:#495057;font-weight:600;cursor:pointer;border-left:1px solid #ced4da;text-decoration:none}
+.lead-form .crm-compact-grid .ts-wrapper.plugin-remove_button .item .remove:hover,.lead-form .crm-compact-grid .ts-wrapper.plugin-remove_button .item .remove:focus{color:#b91c1c;background:#fee2e2}
 .lead-form .crm-section-heading{grid-column:1/-1;margin:0;padding:5px 0 3px;font-size:.875rem;font-weight:600;border-bottom:1px solid #e4e8ed}
 .lead-form .crm-section-heading:not(:first-child){margin-top:4px}
 .lead-form .crm-compact-grid .ts-wrapper.is-invalid .ts-control,.lead-form .crm-compact-grid select.is-invalid + .ts-wrapper .ts-control{border-color:#dc3545!important}
@@ -410,7 +413,7 @@
                                         <div class="select2-purple">
                                             <select
                                                 class="form-control @error('assign_id') is-invalid @enderror"
-                                                name="assign_id[]" multiple="" data-placeholder="Select employees" style="width: 100%;">
+                                                name="assign_id[]" multiple="" data-ts-removable data-placeholder="Select employees" style="width: 100%;">
                                                 @foreach ($users as $u)
                                                     <option value="{{ $u->id }}">{{ $u->name }}</option>
                                                 @endforeach
@@ -800,7 +803,7 @@
                                         <div class="select2-purple">
                                             <select id="edit_assign_id"
                                                 class="form-control @error('assign_id') is-invalid @enderror"
-                                                name="assign_id[]" multiple="" data-placeholder="Select employees" style="width: 100%;">
+                                                name="assign_id[]" multiple="" data-ts-removable data-placeholder="Select employees" style="width: 100%;">
                                                 @foreach ($users as $u)
                                                     <option value="{{ $u->id }}">{{ $u->name }}</option>
                                                 @endforeach

@@ -773,6 +773,10 @@ class LeadTest extends TestCase
         $this->assertSame(2,substr_count($blade,'class="crm-section-heading">Lead Information'));
         $this->assertSame(2,substr_count($blade,'class="crm-section-heading">CRM Profile'));
         $this->assertStringContainsString('select.ts-hidden-accessible',$blade);
+        $this->assertSame(2,substr_count($blade,'multiple="" data-ts-removable'));
+        $adapter=file_get_contents(public_path('js/finance-voucher-feedback.js'));
+        $this->assertStringContainsString("element.multiple && element.hasAttribute('data-ts-removable')",$adapter);
+        $this->assertStringContainsString('remove_button',$adapter);
         $this->assertStringContainsString('background:transparent!important;border:0!important',$blade);
     }
 
