@@ -770,6 +770,10 @@ class LeadTest extends TestCase
         $this->assertStringContainsString('syncLeadSelects(editForm)',$blade);
         $this->assertStringContainsString('crm-compact-notes',$profile);
         $this->assertStringNotContainsString('select2-hidden-accessible',$blade);
+        $this->assertSame(2,substr_count($blade,'class="crm-section-heading">Lead Information'));
+        $this->assertSame(2,substr_count($blade,'class="crm-section-heading">CRM Profile'));
+        $this->assertStringContainsString('select.ts-hidden-accessible',$blade);
+        $this->assertStringContainsString('background:transparent!important;border:0!important',$blade);
     }
 
     private function grantLeadAccess(User $user): void

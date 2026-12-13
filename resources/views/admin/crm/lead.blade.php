@@ -15,8 +15,18 @@
 .lead-form .crm-compact-grid .form-group{margin-bottom:0}
 .lead-form .crm-compact-grid label{display:block;width:100%;margin-bottom:3px;font-size:.875rem}
 .lead-form .crm-compact-grid .input-group{width:100%}
-.lead-form .crm-compact-grid .ts-wrapper{width:100%;min-width:0}
-.lead-form .crm-compact-grid .ts-wrapper.is-invalid .ts-control{border-color:#dc3545}
+.lead-form .crm-compact-grid select.tomselected,.lead-form .crm-compact-grid select.ts-hidden-accessible{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;border:0!important;clip:rect(0,0,0,0)!important;overflow:hidden!important}
+/* Tom Select copies form-control onto its wrapper. Only the inner control
+   paints the field, matching the existing finance modal convention. */
+.lead-form .crm-compact-grid .ts-wrapper{display:block!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0;flex:1 1 100%!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;margin:0!important;height:auto!important;min-height:0!important;box-shadow:none!important}
+.lead-form .crm-compact-grid .ts-wrapper .ts-control{box-sizing:border-box;width:100%;min-height:calc(2.25rem + 2px);padding:.375rem .75rem;border:1px solid #ced4da;border-radius:.25rem;background:#fff;font-size:1rem;line-height:1.5}
+.lead-form .crm-compact-grid .ts-wrapper.single .ts-control{padding-right:2rem}
+.lead-form .crm-compact-grid .ts-wrapper.single .ts-control:after{content:"";position:absolute;right:12px;top:50%;width:0;height:0;border:5px solid transparent;border-top-color:#6c757d;transform:translateY(-25%);pointer-events:none}
+.lead-form .crm-compact-grid .ts-wrapper.focus .ts-control{border-color:#80bdff}
+.lead-form .crm-compact-grid .ts-wrapper .ts-control>input{font:inherit}
+.lead-form .crm-section-heading{grid-column:1/-1;margin:0;padding:5px 0 3px;font-size:.875rem;font-weight:600;border-bottom:1px solid #e4e8ed}
+.lead-form .crm-section-heading:not(:first-child){margin-top:4px}
+.lead-form .crm-compact-grid .ts-wrapper.is-invalid .ts-control,.lead-form .crm-compact-grid select.is-invalid + .ts-wrapper .ts-control{border-color:#dc3545!important}
 .lead-form .crm-compact-grid textarea{min-height:46px;resize:vertical}
 .lead-form .modal-header,.lead-form .modal-footer{padding:10px 14px}
 @media(max-width:991px){.lead-form .crm-compact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -388,6 +398,7 @@
                         </button>
                     </div>
                     <div class="modal-body crm-compact-grid">
+                        <h6 class="crm-section-heading">Lead Information</h6>
                         @if ($power == 'superadmin')
                             
 
@@ -712,7 +723,7 @@
 
 
 
-                        @include('admin.crm.profile_fields',['editing'=>false,'notesOnly'=>false])
+                        
 <div class="crm-compact-address">
 
                                 <div class="input-group">
@@ -745,6 +756,9 @@
                                     </div>
                                 </div>
                             </div>
+
+<h6 class="crm-section-heading">CRM Profile</h6>
+@include('admin.crm.profile_fields',['editing'=>false,'notesOnly'=>false])
 @include('admin.crm.profile_fields',['editing'=>false,'notesOnly'=>true])
                     </div>
                     <div class="modal-footer justify-content-between">
@@ -774,6 +788,7 @@
                         </button>
                     </div>
                     <div class="modal-body crm-compact-grid">
+                        <h6 class="crm-section-heading">Lead Information</h6>
                         @if ($power == 'superadmin')
                             
 
@@ -1099,7 +1114,7 @@
                         
 
 
-                        @include('admin.crm.profile_fields',['editing'=>true,'notesOnly'=>false])
+                        
 <div class="crm-compact-address">
 
                                 <div class="input-group">
@@ -1132,6 +1147,9 @@
                                     </div>
                                 </div>
                             </div>
+
+<h6 class="crm-section-heading">CRM Profile</h6>
+@include('admin.crm.profile_fields',['editing'=>true,'notesOnly'=>false])
 @include('admin.crm.profile_fields',['editing'=>true,'notesOnly'=>true])
                     </div>
                     <div class="modal-footer justify-content-between">
