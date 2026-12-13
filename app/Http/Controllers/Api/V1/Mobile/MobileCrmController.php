@@ -394,17 +394,20 @@ class MobileCrmController extends BaseMobileController
             ]);
         }
 
+        if (!\App\Services\Communication\LeadApprovalNotifications::projectAccess($user, (int) $projectId)) {
+            throw new AuthorizationException('You do not have permission to perform this action.');
+        }
         return (int) $projectId;
     }
 
     protected function scopedLeadsQuery(User $user, ?int $selectedProjectId = null)
     {
         $query = Lead::query();
-
+        $allowedIds = $this->allowedProjects($user)->pluck('id')->filter(fn ($id) =>
+            \App\Services\Communication\LeadApprovalNotifications::projectAccess($user, (int) $id))->all();
+        $query->whereIn('project_id', $allowedIds);
         if ($selectedProjectId !== null) {
             $query->where('project_id', $selectedProjectId);
-        } else {
-            $query->whereIn('project_id', $this->allowedProjects($user)->pluck('id')->all());
         }
 
         if (!$user->hasAnyRole(['admin', 'superadmin'])) {

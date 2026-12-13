@@ -3834,3 +3834,5 @@ New authorized scope: [requirements](COMMUNICATION_REQUIREMENTS.md) and [develop
 
 ### CRM validation — server-paginated directory checkbox restoration (2026-12-10)
 Restored Name, Project and Assign To header checkbox popovers using the shared filter component with on-demand authorized distinct-label pages. Include/exclude selections apply before pagination and export; selection lists are bounded to avoid oversized requests. Select all applies to the complete column, not just loaded options. No database changes. Runtime tests and browser acceptance pending.
+
+CRM-001 follow-up source review: preserved missing-ID non-AJAX validation response; use validated ID for uniqueness exclusion; protect hidden self-assignment even for non-superadmin with assignment permission; mobile excludes archived/inactive projects using existing project access contract; added mobile direct-record regression. Local runtime remains pending. Initial implementation commit afdc0d561ae50d92d964752c17838cfe82f53098.

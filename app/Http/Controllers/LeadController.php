@@ -456,7 +456,7 @@ class LeadController extends Controller
         } catch (\Throwable $th) {
             if($request->expectsJson()){DB::rollBack();if($th instanceof \Illuminate\Validation\ValidationException)throw $th;report($th);return response()->json(['message'=>'Lead could not be saved.'],422);}
             DB::rollback();
-            Alert::error('Notification', 'Data <b>' . $th->getMessage())->toToast()->toHtml();
+            Alert::error('Notification', 'Lead could not be saved.')->toToast()->toHtml();
         }
         return back();
     }
@@ -487,7 +487,12 @@ class LeadController extends Controller
     public function update(Request $request)
     {
         $project = $this->authorizedProject($request, 'update lead');
-        $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
+        $idValidator = Validator::make($request->all(), ['id' => 'required|integer|min:1']);
+        if ($idValidator->fails()) {
+            if ($request->expectsJson()) return response()->json(['message'=>'Validation failed.','errors'=>$idValidator->errors()],422);
+            return back()->withErrors($idValidator)->withInput();
+        }
+        $id = (int) $request->input('id');
         $this->accessibleLeadQuery($request->user(), $project)->findOrFail($id);
         $rules = [
             'id' => ['required', 'integer', 'exists:leads,id'],
@@ -498,12 +503,12 @@ class LeadController extends Controller
             'phone_number' => [
                 'required',
                 'numeric',
-                Rule::unique('leads', 'phone_number')->ignore($request->id),
+                Rule::unique('leads', 'phone_number')->ignore($id),
             ],
             'mobile_number' => [
                 'nullable',
                 'digits:11',
-                Rule::unique('leads', 'mobile_number')->ignore($request->id),
+                Rule::unique('leads', 'mobile_number')->ignore($id),
             ],
             'area_id' => ['required', 'numeric'],
             'type' => ['required', 'numeric'],
@@ -556,7 +561,9 @@ class LeadController extends Controller
             $currentIds = $result->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
             sort($roleIds); sort($currentIds);
             // Ordinary edit forms submit a hidden self-assignment. Never let this remove collaborators.
-            if (!$this->mayAssign($actor)) {
+            if (!$actor->hasRole('superadmin') && $roleIds === [(int) $actor->id]) {
+                $roleIds = $currentIds;
+            } elseif (!$this->mayAssign($actor)) {
                 abort_unless($roleIds === [(int) $actor->id] || $roleIds === $currentIds, 403);
                 $roleIds = $currentIds;
             } elseif ($roleIds !== $currentIds) {

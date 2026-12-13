@@ -22,3 +22,5 @@ Run from repository in PowerShell: git status --short; git branch --show-current
 
 ## Session update template
 Date / task / commit / files / new table decision / migration / checks actually run / owner terminal and browser evidence / pending risks / next task. Keep latest checkpoint at top, retain concise history below. Never invent results.
+
+CRM-001 follow-up source review: preserved missing-ID non-AJAX validation response; use validated ID for uniqueness exclusion; protect hidden self-assignment even for non-superadmin with assignment permission; mobile excludes archived/inactive projects using existing project access contract; added mobile direct-record regression. Local runtime remains pending. Initial implementation commit afdc0d561ae50d92d964752c17838cfe82f53098.

@@ -53,3 +53,5 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 - Prior ERP regression failures and provider HOLD: see docs/README.md and NOTIFICATION_ACCEPTANCE_HANDOFF.md; do not waive.
 - For each task append: date, task ID, exact commit, changed files, schema/new-table decision, local checks actually run, terminal commands, browser steps, owner output, remaining risks, next task. Update existing rows and counts; do not create new tracker per phase.
 - Owner response PASS -> accept scoped task and implement next pending task immediately in same turn. Failure -> fix current task; HOLD -> record reason and continue independent task only if safe and authorized.
+
+CRM-001 follow-up source review: preserved missing-ID non-AJAX validation response; use validated ID for uniqueness exclusion; protect hidden self-assignment even for non-superadmin with assignment permission; mobile excludes archived/inactive projects using existing project access contract; added mobile direct-record regression. Local runtime remains pending. Initial implementation commit afdc0d561ae50d92d964752c17838cfe82f53098.

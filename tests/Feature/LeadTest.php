@@ -565,6 +565,28 @@ class LeadTest extends TestCase
         app(\App\Http\Controllers\Api\LeadController::class)->leadSummary($request);
     }
 
+    public function test_mobile_record_scope_rejects_unassigned_and_foreign_leads(): void
+    {
+        $own=$this->createLead(['phone_number'=>'03000000003','mobile_number'=>null]);
+        $foreign=$this->createLead(['project_id'=>$this->otherProjectId,'phone_number'=>'03000000004','mobile_number'=>null]);
+        $unassigned=$this->createLead(['phone_number'=>'03000000005','mobile_number'=>null]);
+        $unassigned->users()->sync([]);
+        $request=Request::create('/api/v1/mobile/crm/leads','GET');
+        $request->setUserResolver(fn ()=>$this->user);
+        $controller=app(\App\Http\Controllers\Api\V1\Mobile\MobileCrmController::class);
+        $this->assertSame(200,$controller->show($request,$own)->getStatusCode());
+        foreach ([$foreign,$unassigned] as $lead) {
+            foreach (['show','update','history','followUp'] as $action) {
+                try {
+                    $controller->{$action}($request,$lead);
+                    $this->fail('Unauthorized mobile record accepted: '.$action);
+                } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+                    $this->assertSame(Lead::class,$e->getModel());
+                }
+            }
+        }
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
