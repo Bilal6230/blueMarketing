@@ -15,6 +15,7 @@ final class LeadCatalog
         'source'=>['phone'=>'Phone Call','walk_in'=>'Walk-in','referral'=>'Referral','whatsapp'=>'WhatsApp (manual)','facebook'=>'Facebook (manual)','instagram'=>'Instagram (manual)','website'=>'Website (manual)','other'=>'Other'],
         'category'=>['individual'=>'Individual','business'=>'Business','other'=>'Other'],
         'product'=>[], 'campaign'=>[],
+        'stage'=>['new'=>'New','qualified'=>'Qualified','proposal'=>'Proposal','negotiation'=>'Negotiation','closed_won'=>'Closed Won','closed_lost'=>'Closed Lost'],
         'priority'=>['low'=>'Low','normal'=>'Normal','high'=>'High','urgent'=>'Urgent'],
     ];
 

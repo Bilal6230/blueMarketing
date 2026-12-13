@@ -49,6 +49,7 @@
     <div class="content-wrapper bm-modern-accounts bm-lead-directory" data-account-kind="lead">
 <div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center"><div class="col-sm-6"><h1 class="m-0">Lead Setup</h1></div><div class="col-sm-6 d-flex justify-content-end align-items-center">
 <select class="form-control form-control-sm mr-2" style="width:150px" id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
+<a href="{{ route('crm.pipeline') }}" class="btn btn-outline-primary btn-sm mr-2">Sales Pipeline</a>
 @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif
 @if(app(\App\Support\Crm\IntakeWorkflow::class)->mayReview(auth()->user(),(int)getSelectedTown()))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-identity-review-modal">Identity Reviews</button>@endif
 <a href="{{ route('crm.customers.index') }}" class="btn btn-outline-primary btn-sm mr-2">Customers</a>
@@ -472,7 +473,7 @@
 <div class="modal-header"><h5 class="modal-title">CRM Settings</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <div class="modal-body">
 <div class="alert alert-danger d-none crm-feedback-unavailable" role="alert">Required feedback is unavailable. Refresh the page before saving.</div>
-<div class="form-group"><label>Option group</label><select name="kind" class="form-control"><option value="business_type">Business Types</option><option value="source">Lead Sources</option><option value="category">Customer Categories</option><option value="product">Products / Services</option><option value="campaign">Campaigns</option><option value="priority">Priorities</option></select></div>
+<div class="form-group"><label>Option group</label><select name="kind" class="form-control"><option value="business_type">Business Types</option><option value="source">Lead Sources</option><option value="category">Customer Categories</option><option value="product">Products / Services</option><option value="campaign">Campaigns</option><option value="priority">Priorities</option><option value="stage">Pipeline Stages</option></select></div>
 <div class="form-group"><label>Existing option</label><select name="existing" class="form-control"></select></div>
 <div class="form-group"><label>Stable code</label><input name="code" class="form-control" maxlength="40" required></div>
 <div class="form-group"><label>Display label</label><input name="label" class="form-control" maxlength="80" required></div>

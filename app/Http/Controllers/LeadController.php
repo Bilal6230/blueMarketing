@@ -806,6 +806,24 @@ class LeadController extends Controller
         return app(\App\Support\Crm\StructuredActivity::class)->download($row);
     }
 
+    public function pipeline(Request $request)
+    {
+        $project=$this->authorizedProject($request,'read lead');
+        if (!$request->expectsJson()) return view('admin.crm.pipeline',['title'=>'Sales Pipeline']);
+        $data=$request->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1']);
+        return response()->json(app(\App\Support\Crm\SalesPipeline::class)->board($request->user(),$project,$data['q']??'',(int)($data['page']??1)));
+    }
+
+    public function pipelineTransition(Request $request,int $id)
+    {
+        return response()->json(app(\App\Support\Crm\SalesPipeline::class)->transition($request->user(),$this->authorizedProject($request,'update lead'),$id,$request->all()));
+    }
+
+    public function pipelineDecision(Request $request,int $id,int $pending)
+    {
+        return response()->json(app(\App\Support\Crm\SalesPipeline::class)->decide($request->user(),$this->authorizedProject($request,'update lead'),$id,$pending,$request->validate(['decision'=>'required|in:approve,reject'])['decision']));
+    }
+
     public function logUpdate(Request $request)
     {
         if ($request->has('activity_type')) {

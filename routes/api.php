@@ -75,6 +75,9 @@ Route::prefix('v1/mobile')->group(function () {
             Route::put('leads/{lead}', [MobileCrmController::class, 'update']);
             Route::post('leads/{lead}/follow-up', [MobileCrmController::class, 'followUp']);
             Route::get('leads/{lead}/history', [MobileCrmController::class, 'history']);
+            Route::get('leads/{lead}/pipeline',[MobileCrmController::class,'pipeline']);
+            Route::post('leads/{lead}/pipeline',[MobileCrmController::class,'pipelineTransition']);
+            Route::post('leads/{lead}/pipeline/decision/{pending}',[MobileCrmController::class,'pipelineDecision'])->whereNumber('pending');
             Route::post('leads/{lead}/activities', [MobileCrmController::class, 'activity']);
             Route::get('leads/{lead}/activities/{work}/attachment', [MobileCrmController::class, 'activityAttachment'])->whereNumber('work');
             Route::post('leads/{lead}/assign', [MobileCrmController::class, 'assign']);

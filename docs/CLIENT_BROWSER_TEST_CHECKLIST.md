@@ -374,3 +374,7 @@ CRM-007 owner terminal 75 tests / 337 assertions PASS; browser 9/9 PASS.
 | CRM008-06 | Mobile structured endpoint equivalent validation and scoped history | Pending | |
 
 CRM-008 owner browser 12/12 PASS and terminal 76/343 PASS at b473a912; targeted Record Activity Tom Select single-border/focus/validation retest pending. Client status remains independent.
+
+CRM-008 Tom Select correction owner PASS.
+
+CRM-009 pending: scoped board, stage catalog, drag/drop and edit, value/probability/date validation, stale version rejection, independent closure approval/rejection, replay without duplicate event, mobile scoped API. Client results blank.

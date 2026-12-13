@@ -332,6 +332,26 @@ class MobileCrmController extends BaseMobileController
         ]);
     }
 
+    public function pipeline(Request $request, Lead $lead)
+    {
+        $user=$request->user();$lead=$this->resolveAccessibleLead($user,$lead->id);
+        $service=app(\App\Support\Crm\SalesPipeline::class);
+        $lead=$service->scope($user,(int)$lead->project_id)->findOrFail($lead->id);
+        return $this->successResponse('Pipeline loaded.',['lead'=>$service->snapshot($lead),'stages'=>$service->stages()]);
+    }
+
+    public function pipelineTransition(Request $request, Lead $lead)
+    {
+        $user=$request->user();$lead=$this->resolveAccessibleLead($user,$lead->id);
+        return $this->successResponse('Pipeline request recorded.',app(\App\Support\Crm\SalesPipeline::class)->transition($user,(int)$lead->project_id,$lead->id,$request->all()));
+    }
+
+    public function pipelineDecision(Request $request, Lead $lead,int $pending)
+    {
+        $user=$request->user();$lead=$this->resolveAccessibleLead($user,$lead->id);
+        return $this->successResponse('Pipeline decision recorded.',app(\App\Support\Crm\SalesPipeline::class)->decide($user,(int)$lead->project_id,$lead->id,$pending,$request->validate(['decision'=>'required|in:approve,reject'])['decision']));
+    }
+
     public function activity(Request $request, Lead $lead)
     {
         $user=$request->user();

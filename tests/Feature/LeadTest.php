@@ -1037,6 +1037,27 @@ class LeadTest extends TestCase
         }
     }
 
+    public function test_pipeline_transition_is_scoped_and_idempotent(): void
+    {
+        $lead=$this->createLead();
+        $service=app(\App\Support\Crm\SalesPipeline::class);
+        $data=['stage'=>'qualified','version'=>0,'value'=>'150.0000','probability'=>50,
+            'closing_date'=>now()->addDay()->toDateString(),'request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $this->assertSame('approved',$service->transition($this->user,$this->projectId,$lead->id,$data)['status']);
+        $this->assertSame('approved',$service->transition($this->user,$this->projectId,$lead->id,$data)['status']);
+        $this->assertSame(1,(int)$lead->fresh()->crm_pipeline_version);
+        $this->assertDatabaseCount('works',1);
+        try {
+            $service->transition($this->user,$this->projectId,$lead->id,array_replace($data,['request_key'=>(string)\Illuminate\Support\Str::uuid()]));
+            $this->fail('Stale transition accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(409,$e->getStatusCode());
+        }
+        $lead->users()->sync([]);
+        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        $service->transition($this->user,$this->projectId,$lead->id,$data);
+    }
+
     public function test_customer_profile_history_and_module_permissions(): void
     {
         $lead=$this->createLead();
@@ -1187,6 +1208,7 @@ class LeadTest extends TestCase
             $table->integer('follow_id')->default(1);
             $table->timestamp('follow_up')->nullable();
             $table->integer('follow_status')->default(6);
+            $table->string('crm_stage')->nullable();$table->integer('crm_probability')->nullable();$table->date('crm_closing_date')->nullable();$table->integer('crm_pipeline_version')->default(0);
             $table->unsignedBigInteger('project_id')->nullable();
             $table->integer('is_active');
             $table->integer('create_by');
