@@ -8,7 +8,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-004 | Business/source/customer settings | ACCEPTED |
 | CRM-005 | Duplicate intake/merge | ACCEPTED |
 | CRM-006 | Customer list/360 profile | IMPLEMENTED (owner tests pending) |
-| CRM-007 | Lead fields/status | PENDING |
+| CRM-007 | Lead fields/status | IN PROGRESS |
 | CRM-008 | Structured activities | PENDING |
 | CRM-009 | Sales pipeline | PENDING |
 | CRM-010 | Dashboard | PENDING |
@@ -96,3 +96,6 @@ CRM-006 UI correction (2026-12-13, owner browser feedback on 807d0591): Customer
 
 
 CRM-006 modal table follow-up: owner accepted previous directory/modal geometry fixes, requested internal tables follow the same design. Reused shared grid styles, heading filter widget, cell skeleton, numbered pagination and direct icon action. Added server-side profile filtering/sorting/choice paging and page size within existing authorization. Existing modal had no export toolbar; retained absence per AGENTS.md rule against adding exports where none existed. No schema changes. Local browser/runtime acceptance pending; filtered recovery may require evaluating all authorized bookings, production performance gate remains.
+
+
+2026-12-13 — CRM-006: owner confirms browser tests PASS on fc0feff7. Terminal on ebdb2c68: 69 passed, 1 failed, 300 assertions; PHP lint, JS checks and Blade cache passed; subsequent fc0feff7 JS check/view clear passed. Failure was duplicate default mobile_number in new test fixture, corrected by distinct dummy phone/mobile/CNIC values without changing production constraints. Final focused regression rerun pending. CRM-007 started (inspection of lead fields/status write paths); implementation/acceptance pending. Client acceptance remains independent and blank.

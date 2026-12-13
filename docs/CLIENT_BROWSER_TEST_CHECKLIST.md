@@ -318,25 +318,27 @@ Developer status is evidence only. Client must independently execute each case o
 ### CRM-006 — Customer 360
 | ID | Test / expected result | Developer | Client status |
 |---|---|---|---|
-| CRM006-01 | CRM > Customers opens shared directory; pagination/footer and skeleton work | Pending | |
-| CRM006-02 | Search by ID and full name, then email and normalized primary/secondary/WhatsApp number | Pending | |
-| CRM006-03 | Search a linked alias number; one canonical row when both records accessible | Pending | |
-| CRM006-04 | Open View Profile: correct overview fields and actual counts | Pending | |
-| CRM006-05 | Leads tab lists authorized linked records; Open Work opens correct original record | Pending | |
-| CRM006-06 | Activities and Timeline show original history and actual employee/date | Pending | |
-| CRM006-07 | Calls includes actual call log records only; pagination works | Pending | |
-| CRM006-08 | Proposals and Purchases show only existing same-project records for authorized customers | Pending | |
-| CRM006-09 | Recovery uses existing verified receipt attribution, no invented balance | Pending | |
-| CRM006-10 | Unavailable future modules are clearly marked, not fake empty history | Pending | |
-| CRM006-11 | Without booking/proposal/accounting permissions, restricted tabs expose no records | Pending | |
-| CRM006-12 | Remove alias assignment; search, profile and history no longer expose revoked record | Pending | |
-| CRM006-13 | Switch project or direct foreign ID: access denied; no cross-project export | Pending | |
-| CRM006-14 | Filter/sort/search across pages, reset and export retain authorized result set | Pending | |
-| CRM006-15 | Rapidly switch tabs/profiles; no stale response, modal scroll and close work | Pending | |
+| CRM006-01 | CRM > Customers opens shared directory; pagination/footer and skeleton work | PASS (owner confirmation) | |
+| CRM006-02 | Search by ID and full name, then email and normalized primary/secondary/WhatsApp number | PASS (owner confirmation) | |
+| CRM006-03 | Search a linked alias number; one canonical row when both records accessible | PASS (owner confirmation) | |
+| CRM006-04 | Open View Profile: correct overview fields and actual counts | PASS (owner confirmation) | |
+| CRM006-05 | Leads tab lists authorized linked records; Open Work opens correct original record | PASS (owner confirmation) | |
+| CRM006-06 | Activities and Timeline show original history and actual employee/date | PASS (owner confirmation) | |
+| CRM006-07 | Calls includes actual call log records only; pagination works | PASS (owner confirmation) | |
+| CRM006-08 | Proposals and Purchases show only existing same-project records for authorized customers | PASS (owner confirmation) | |
+| CRM006-09 | Recovery uses existing verified receipt attribution, no invented balance | PASS (owner confirmation) | |
+| CRM006-10 | Unavailable future modules are clearly marked, not fake empty history | PASS (owner confirmation) | |
+| CRM006-11 | Without booking/proposal/accounting permissions, restricted tabs expose no records | PASS (owner confirmation) | |
+| CRM006-12 | Remove alias assignment; search, profile and history no longer expose revoked record | PASS (owner confirmation) | |
+| CRM006-13 | Switch project or direct foreign ID: access denied; no cross-project export | PASS (owner confirmation) | |
+| CRM006-14 | Filter/sort/search across pages, reset and export retain authorized result set | PASS (owner confirmation) | |
+| CRM006-15 | Rapidly switch tabs/profiles; no stale response, modal scroll and close work | PASS (owner confirmation) | |
 
-| CRM006-16 | Name, Business Type, Lead Source and City show searchable distinct checkbox values across all authorized pages; no unauthorized values | Pending | |
-| CRM006-17 | Select multiple exact values, unselect all (zero rows), select all, clear and combine columns; verify pagination and full export | Pending | |
-| CRM006-18 | Single action is direct icon with tooltip and correct click; multi-action existing floating menu and permissions unchanged on Customers and representative shared listings | Pending | |
-| CRM006-19 | Customer 360 centered, stable size across tabs, internal scroll, usable footer/close on desktop and narrow viewport; no stale title/page/history | Pending | |
+| CRM006-16 | Name, Business Type, Lead Source and City show searchable distinct checkbox values across all authorized pages; no unauthorized values | PASS (owner confirmation) | |
+| CRM006-17 | Select multiple exact values, unselect all (zero rows), select all, clear and combine columns; verify pagination and full export | PASS (owner confirmation) | |
+| CRM006-18 | Single action is direct icon with tooltip and correct click; multi-action existing floating menu and permissions unchanged on Customers and representative shared listings | PASS (owner confirmation) | |
+| CRM006-19 | Customer 360 centered, stable size across tabs, internal scroll, usable footer/close on desktop and narrow viewport; no stale title/page/history | PASS (owner confirmation) | |
 
-| CRM006-20 | All available profile tables match shared grid, sticky headings, body skeleton, numbered pagination and page size; filters/sort across pages and reset; Open Work icon; restricted sections remain restricted | Pending | |
+| CRM006-20 | All available profile tables match shared grid, sticky headings, body skeleton, numbered pagination and page size; filters/sort across pages and reset; Open Work icon; restricted sections remain restricted | PASS (owner confirmation) | |
+
+CRM-006 browser acceptance: owner confirms PASS on fc0feff7 (aggregate confirmation, not individually supplied results). Automated test fixture correction awaits rerun; client execution remains blank.

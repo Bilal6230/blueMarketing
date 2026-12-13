@@ -945,9 +945,9 @@ class LeadTest extends TestCase
 
     public function test_customer_directory_choices_and_exact_selection_respect_assignment(): void
     {
-        $a=$this->createLead(['first_name'=>'Alpha','last_name'=>'Customer']);
-        $b=$this->createLead(['first_name'=>'Alphabet','last_name'=>'Customer']);
-        $hidden=$this->createLead(['first_name'=>'Hidden','last_name'=>'Customer']);
+        $a=$this->createLead(['first_name'=>'Alpha','last_name'=>'Customer','phone_number'=>'03001110001','mobile_number'=>'03111110001','nic_number'=>'3520212345601']);
+        $b=$this->createLead(['first_name'=>'Alphabet','last_name'=>'Customer','phone_number'=>'03001110002','mobile_number'=>'03111110002','nic_number'=>'3520212345602']);
+        $hidden=$this->createLead(['first_name'=>'Hidden','last_name'=>'Customer','phone_number'=>'03001110003','mobile_number'=>'03111110003','nic_number'=>'3520212345603']);
         $hidden->users()->sync([]);
         $service=app(\App\Support\Crm\CustomerProfile::class);
         $options=$service->directory($this->user,$this->projectId,['choice'=>1]);
