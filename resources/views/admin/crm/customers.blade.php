@@ -3,12 +3,22 @@
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}">
 <style>
-#crm-customer-profile .modal-dialog{max-width:1200px}
-#crm-customer-profile .modal-body{overflow:auto;min-height:0}
-#crm-customer-profile .modal-content{max-height:calc(100dvh - 48px)}
-#crm-customer-profile .crm-profile-tabs{gap:4px;flex-wrap:wrap}
-#crm-customer-profile .crm-profile-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;overflow-wrap:anywhere}
+#crm-customer-profile .modal-dialog{width:calc(100% - 32px);max-width:1200px;margin:16px auto;min-height:calc(100vh - 32px)}
+#crm-customer-profile .modal-content{height:85vh;max-height:calc(100vh - 32px);height:85dvh;max-height:calc(100dvh - 32px);border:1px solid #c5d3e5;border-radius:12px;overflow:hidden;box-shadow:0 20px 55px #1a325030}
+#crm-customer-profile .modal-header{background:#f5f9ff;border-bottom:1px solid #cbd8e8;padding:14px 20px}
+#crm-customer-profile .modal-title{font-size:19px;font-weight:700;color:#193d73}
+#crm-customer-profile .modal-body{display:flex;flex-direction:column;overflow:hidden;min-height:0;padding:16px 20px 0}
+#crm-customer-profile .crm-profile-summary{flex:0 0 auto;max-height:25vh;overflow:auto;background:#f5f9ff;border:1px solid #dce6f1;border-radius:8px;padding:12px}
+#crm-customer-profile .crm-profile-tabs{flex:0 0 auto;gap:4px;flex-wrap:nowrap;overflow-x:auto;padding:4px 2px 9px;border-bottom:1px solid #dce6f1}
+#crm-customer-profile .crm-profile-tab{white-space:nowrap;flex-shrink:0;border-radius:6px}
+#crm-customer-profile .crm-profile-content{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 0 16px}
+#crm-customer-profile .crm-profile-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;overflow-wrap:anywhere}
+#crm-customer-profile .crm-profile-details strong{display:block;font-size:12px;color:#526a83}
+#crm-customer-profile .crm-profile-details span{font-weight:600;font-size:14px}
+#crm-customer-profile th{background:#edf4fb;white-space:nowrap}
 #crm-customer-profile td{white-space:pre-wrap;overflow-wrap:anywhere;max-width:420px}
+#crm-customer-profile .modal-footer{flex-shrink:0;background:#fff;border-top:1px solid #d0ddec;padding:12px 20px}
+@media(max-width:576px){#crm-customer-profile .modal-dialog{width:calc(100% - 16px);margin:8px auto;min-height:calc(100vh - 16px)}#crm-customer-profile .modal-content{height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}#crm-customer-profile .modal-body{padding:10px 12px 0}#crm-customer-profile .crm-profile-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 @endpush
 @section('content')
@@ -25,13 +35,13 @@
 <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
 <div class="card-body table-responsive bm-account-table-wrap">
 <table id="bmAccountDirectory" class="table table-bordered bm-account-table bm-pending-directory" data-initial-skeleton="true" data-lead-total="{{ $total }}" data-lead-page="{{ $page }}" data-lead-length="{{ $length }}">
-<thead><tr>@foreach(['Customer ID','Name','Phone','Email','Business Type','Lead Source','City','Actions'] as $heading)<th data-filter="{{ $heading==='Actions'?'none':'text' }}">{{ $heading }}</th>@endforeach</tr></thead>
+<thead><tr>@foreach(['Customer ID','Name','Phone','Email','Business Type','Lead Source','City','Actions'] as $heading)<th data-filter="{{ $heading==='Actions'?'none':(in_array($heading,['Name','Business Type','Lead Source','City'],true)?'choices':'text') }}">{{ $heading }}</th>@endforeach</tr></thead>
 <tbody>@include('admin.partials.table-skeleton-rows',['rowCount'=>10,'columnWidths'=>[45,100,80,90,80,70,60,45]])@include('admin.crm.customer_rows')</tbody></table></div>
 <div class="bm-account-footer bm-account-footer-placeholder"><small>Loading records...</small></div>
 </div></div></div></div></section></div>
 @endsection
 @section('modal')
-<div class="modal fade" id="crm-customer-profile" tabindex="-1" aria-labelledby="crm-customer-title"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+<div class="modal fade" id="crm-customer-profile" tabindex="-1" aria-labelledby="crm-customer-title"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title" id="crm-customer-title">Customer 360</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <div class="modal-body">
 <div class="crm-profile-summary mb-3"></div>
@@ -44,6 +54,6 @@
 </div></div></div>
 @endsection
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=crm006"></script>
-<script src="{{ asset('js/crm-customer-profile.js') }}?v=1"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=crm006-ui2"></script>
+<script src="{{ asset('js/crm-customer-profile.js') }}?v=2"></script>
 @endsection

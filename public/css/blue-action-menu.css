@@ -27,3 +27,7 @@
 .blue-actions-danger{background:var(--bm-danger,#dc3545);border-color:var(--bm-danger,#dc3545)}
 @media(max-width:600px){.blue-actions-float{min-height:37px;padding:8px 10px}.blue-actions-rail{gap:7px}}
 @media(prefers-reduced-motion:reduce){.blue-actions-toggle,.blue-actions-toggle:before,.blue-actions-toggle:after,.blue-actions-float{transition:none!important;transform:none!important}}
+
+/* A single authorized action stays the original clickable control, icon only. */
+.blue-actions-cell .blue-action-single{display:inline-flex!important;align-items:center;justify-content:center;width:var(--bm-action-toggle,34px);height:var(--bm-action-toggle,34px);padding:0!important;border-radius:8px;vertical-align:middle}
+.blue-action-single:focus-visible{outline:2px solid #2079d9;outline-offset:2px}

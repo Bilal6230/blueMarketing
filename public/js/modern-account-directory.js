@@ -154,10 +154,11 @@ $(function(){
    var label=$.trim($btn.closest('th').text());
    widget.setTitle(label);
    var filterKind=$.financeVoucherComponents.filterKind(label,$btn.closest('th').attr('data-filter'));
-   if(kind==='lead'&&serverLead&&[1,4,5].includes(col)){
+   if(serverLead&&((kind==='lead'&&[1,4,5].includes(col))||(kind==='crm-customers'&&[1,4,5,6].includes(col)))){
      widget.remoteChoices(filters[col]||{exclude:true,values:[]},function(search,page){
        return $.ajax({url:window.location.pathname,data:{filter:$('#filter').val()||'all',
-         lead_choices:col,lead_choice_search:search,lead_choice_page:page},
+         lead_choices:col,lead_choice_search:search,lead_choice_page:page,
+         q:kind==='crm-customers'?$('#crm-customer-search').val():undefined},
          dataType:'json',headers:{Accept:'application/json'}});
      },function(next){
        if(next.exclude&&!next.values.length)delete filters[col];else filters[col]=next;

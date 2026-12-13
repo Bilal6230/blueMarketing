@@ -132,6 +132,14 @@
             if($buttons.length===1){
                 const $button=$buttons.first(),label=readLabel($button);
                 $button.attr({'aria-label':label,title:label});
+                if(!$button.hasClass('blue-action-single')){
+                    const meta=kindFor($button,label);
+                    $button.addClass('blue-action-single');
+                    if($.trim($button.text())||!$button.find('i,svg').length){
+                        $button.contents().wrapAll('<span class="sr-only"></span>');
+                        $button.append($('<i>',{'class':meta.icon,'aria-hidden':'true'}));
+                    }
+                }
                 return;
             }
             const $source=$('<div>',{'class':'blue-actions-source','aria-hidden':'true'});

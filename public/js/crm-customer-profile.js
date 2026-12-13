@@ -14,7 +14,8 @@ $(function(){
  function load(nextTab,nextPage){
    const seq=++sequence;if(xhr)xhr.abort();tab=nextTab;page=nextPage;
    $modal.find('.crm-profile-tab').each(function(){$(this).toggleClass('active',$(this).data('tab')===tab).attr('aria-pressed',String($(this).data('tab')===tab));});
-   $content.empty().append($('<p>',{class:'text-muted'}).text('Loading customer history...'));
+   $content.scrollTop(0).empty().append($('<p>',{class:'text-muted'}).text('Loading customer history...'));
+   $modal.find('.crm-profile-page').empty();
    $modal.find('.crm-profile-prev,.crm-profile-next').prop('disabled',true);
    xhr=$.ajax({url:base+'/'+id,data:{tab:tab,page:page},dataType:'json',headers:{Accept:'application/json'}});
    xhr.done(function(r){
@@ -45,7 +46,7 @@ $(function(){
      $modal.find('.crm-profile-next').prop('disabled',r.page>=r.last_page);
    }).fail(function(request,status){if(seq!==sequence||status==='abort')return;$summary.empty();$content.empty().append($('<p>',{class:'text-danger'}).text('Customer profile could not be loaded.'));if($.blueUiFeedback)$.blueUiFeedback.failure($modal,request,'Customer profile could not be loaded.');});
  }
- $(document).on('click','.crm-profile-open',function(){id=$(this).data('id');$summary.empty();$modal.modal('show');load('overview',1);});
+ $(document).on('click','.crm-profile-open',function(){id=$(this).data('id');$summary.empty();$modal.find('.modal-title').text('Customer 360');$modal.modal('show');load('overview',1);});
  $modal.on('click','.crm-profile-tab',function(){load($(this).data('tab'),1);});
  $modal.on('click','.crm-profile-prev',()=>load(tab,page-1));
  $modal.on('click','.crm-profile-next',()=>load(tab,page+1));

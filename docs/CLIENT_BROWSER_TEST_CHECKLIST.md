@@ -333,3 +333,8 @@ Developer status is evidence only. Client must independently execute each case o
 | CRM006-13 | Switch project or direct foreign ID: access denied; no cross-project export | Pending | |
 | CRM006-14 | Filter/sort/search across pages, reset and export retain authorized result set | Pending | |
 | CRM006-15 | Rapidly switch tabs/profiles; no stale response, modal scroll and close work | Pending | |
+
+| CRM006-16 | Name, Business Type, Lead Source and City show searchable distinct checkbox values across all authorized pages; no unauthorized values | Pending | |
+| CRM006-17 | Select multiple exact values, unselect all (zero rows), select all, clear and combine columns; verify pagination and full export | Pending | |
+| CRM006-18 | Single action is direct icon with tooltip and correct click; multi-action existing floating menu and permissions unchanged on Customers and representative shared listings | Pending | |
+| CRM006-19 | Customer 360 centered, stable size across tabs, internal scroll, usable footer/close on desktop and narrow viewport; no stale title/page/history | Pending | |

@@ -943,6 +943,25 @@ class LeadTest extends TestCase
         $service->profile($this->user,$this->projectId,$b->id,'overview',1);
     }
 
+    public function test_customer_directory_choices_and_exact_selection_respect_assignment(): void
+    {
+        $a=$this->createLead(['first_name'=>'Alpha','last_name'=>'Customer']);
+        $b=$this->createLead(['first_name'=>'Alphabet','last_name'=>'Customer']);
+        $hidden=$this->createLead(['first_name'=>'Hidden','last_name'=>'Customer']);
+        $hidden->users()->sync([]);
+        $service=app(\App\Support\Crm\CustomerProfile::class);
+        $options=$service->directory($this->user,$this->projectId,['choice'=>1]);
+        $this->assertSame(['Alpha Customer','Alphabet Customer'],$options['values']);
+        $this->assertFalse($options['more']);
+        $this->assertSame(['Alphabet Customer'],$service->directory($this->user,$this->projectId,['choice'=>1,'choice_search'=>'alphabet'])['values']);
+        $include=$service->directory($this->user,$this->projectId,['filters'=>[1=>['exclude'=>false,'values'=>['Alpha Customer']]]]);
+        $this->assertSame([$a->id],array_column($include['rows'],'id'));
+        $exclude=$service->directory($this->user,$this->projectId,['filters'=>[1=>['exclude'=>true,'values'=>['Alpha Customer']]]]);
+        $this->assertSame([$b->id],array_column($exclude['rows'],'id'));
+        $this->assertSame(0,$service->directory($this->user,$this->projectId,['filters'=>[1=>['exclude'=>false,'values'=>[]]]])['total']);
+        $this->assertSame(2,$service->directory($this->user,$this->projectId,['filters'=>[1=>['exclude'=>true,'values'=>[]]]])['total']);
+    }
+
     public function test_customer_profile_history_and_module_permissions(): void
     {
         $lead=$this->createLead();

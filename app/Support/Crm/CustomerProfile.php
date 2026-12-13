@@ -73,10 +73,23 @@ final class CustomerProfile
         }
         $rows=array_values(array_intersect_key($groups,$matched));
         $columns=['id','name','phone','email','business','source','city'];
+        if (isset($input['choice'])) {
+            $field=$columns[$input['choice']];
+            $search=mb_strtolower(trim($input['choice_search']??''));
+            $values=array_values(array_unique(array_map(fn($row)=>(string)$row[$field],$rows),SORT_STRING));
+            $values=array_values(array_filter($values,fn($value)=>$search==='' || str_contains(mb_strtolower($value),$search)));
+            usort($values,fn($a,$b)=>strnatcasecmp($a,$b)?:strcmp($a,$b));
+            $offset=(($input['choice_page']??1)-1)*100;
+            return ['values'=>array_slice($values,$offset,100),'more'=>count($values)>$offset+100];
+        }
         foreach ($input['filters']??[] as $col=>$term) {
             $field=$columns[(int)$col]??null;
-            if ($field===null || !is_string($term)) continue;
-            $rows=array_values(array_filter($rows,fn($row)=>str_contains(mb_strtolower((string)$row[$field]),mb_strtolower($term))));
+            if ($field===null) continue;
+            if (is_string($term)) {
+                $rows=array_values(array_filter($rows,fn($row)=>str_contains(mb_strtolower((string)$row[$field]),mb_strtolower($term))));
+            } elseif (is_array($term) && in_array((int)$col,[1,4,5,6],true)) {
+                $rows=array_values(array_filter($rows,fn($row)=>in_array((string)$row[$field],$term['values'],true)!==(bool)$term['exclude']));
+            }
         }
         $field=$columns[$input['sort']??0]??'id';$direction=($input['dir']??'asc')==='desc'?-1:1;
         usort($rows,fn($a,$b)=>$direction*(($field==='id'?($a['id']<=>$b['id']):strnatcasecmp($a[$field],$b[$field]))?:($a['id']<=>$b['id'])));
