@@ -1,3 +1,7 @@
+## Point 06 CRM active workstream — owner instruction (2026-12-13)
+
+Read [CRM roadmap](CRM_DEVELOPMENT_ROADMAP.md), [CRM tracker](CRM_DEVELOPMENT_TRACKER.md), and [CRM chat session](CRM_CHAT_SESSION.md) for this authorized workstream. Next CRM-001. Documentation initialization only. Update all three and this README per implementation batch; after owner PASS immediately implement next task. Minimum-table rule: new table only as last resort with documented necessity and explicit owner approval. Existing notification regression deferral and WhatsApp/Correspondence HOLD remain unchanged. This does not close earlier workstreams.
+
 ## Notification acceptance deferred — owner decision (2026-12-12)
 
 - N11B owner terminal/browser PASS at e1b7d53b: 23 tests / 143 assertions; PHP syntax, Blade cache, clean synchronized Git.
