@@ -809,7 +809,14 @@ class LeadController extends Controller
     public function pipeline(Request $request)
     {
         $project=$this->authorizedProject($request,'read lead');
-        if (!$request->expectsJson()) return view('admin.crm.pipeline',['title'=>'Sales Pipeline']);
+        if (!$request->expectsJson()) return view('admin.crm.pipeline',['title'=>'Sales Pipeline','initial'=>app(\App\Support\Crm\SalesPipeline::class)->board($request->user(),$project)]);
+        $data=$request->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1']);
+        return response()->json(app(\App\Support\Crm\SalesPipeline::class)->board($request->user(),$project,$data['q']??'',(int)($data['page']??1)));
+    }
+
+    public function pipelineData(Request $request)
+    {
+        $project=$this->authorizedProject($request,'read lead');
         $data=$request->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1']);
         return response()->json(app(\App\Support\Crm\SalesPipeline::class)->board($request->user(),$project,$data['q']??'',(int)($data['page']??1)));
     }

@@ -378,3 +378,6 @@ CRM-008 owner browser 12/12 PASS and terminal 76/343 PASS at b473a912; targeted 
 CRM-008 Tom Select correction owner PASS.
 
 CRM-009 pending: scoped board, stage catalog, drag/drop and edit, value/probability/date validation, stale version rejection, independent closure approval/rejection, replay without duplicate event, mobile scoped API. Client results blank.
+
+
+CRM-009 owner terminal PASS at 575cd779: 77 tests / 349 assertions, migration and lint/Blade PASS. Owner screenshot showed empty board with no lanes. Exact browser console/network error not provided. Corrected blank-shell failure mode: initial authorized data server-rendered, dedicated same-origin JSON data route, external JS loaded after shared assets, visible loading/error/empty status, explicit JSON parsing. JS syntax checked via parser; local browser/runtime retest pending. No schema or scope changes. CRM-009 remains in progress.

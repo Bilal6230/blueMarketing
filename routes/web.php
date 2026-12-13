@@ -359,6 +359,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::get('crm/customers',[App\Http\Controllers\CrmCustomerController::class,'index'])->middleware('permission:read lead')->name('crm.customers.index');
     Route::get('crm/customers/{id}',[App\Http\Controllers\CrmCustomerController::class,'show'])->whereNumber('id')->middleware('permission:read lead')->name('crm.customers.show');
     Route::controller(App\Http\Controllers\LeadController::class)->group(function () {
+        Route::get('crm/pipeline/data','pipelineData')->middleware('permission:read lead')->name('crm.pipeline.data');
         Route::get('crm/pipeline','pipeline')->middleware('permission:read lead')->name('crm.pipeline');
         Route::post('crm/pipeline/{id}','pipelineTransition')->whereNumber('id')->middleware('permission:update lead')->name('crm.pipeline.transition');
         Route::post('crm/pipeline/{id}/decision/{pending}','pipelineDecision')->whereNumber(['id','pending'])->middleware('permission:update lead')->name('crm.pipeline.decision');
