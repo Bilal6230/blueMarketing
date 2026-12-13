@@ -434,7 +434,7 @@ class LeadController extends Controller
             $payload=$workflow->payload($review);
             return ['id'=>$review->id,'submitted_at'=>(string)$review->created_at,
                 'submitted'=>\Illuminate\Support\Arr::only($payload,['first_name','last_name','phone_number','mobile_number','email','nic_number','whatsapp_number','crm_source']),
-                'candidates'=>$workflow->candidates($review,$actor,$project),'own'=>(int)$review->submitted_by===(int)$actor->id];
+                'candidates'=>$workflow->candidates($review,$actor,$project),'own'=>!$workflow->mayDecide($actor,$review,$project)];
         }),'page'=>$page->currentPage(),'last_page'=>$page->lastPage()]);
     }
 
@@ -638,9 +638,11 @@ class LeadController extends Controller
 
         DB::beginTransaction();
         try {
+            app(\App\Support\Crm\IntakeWorkflow::class)->lock();
             $actor = $request->user();
             $result = $this->accessibleLeadQuery($actor, $project)->lockForUpdate()->findOrFail($id);
             app(LeadCatalog::class)->validateChanges($crmFields,$result);
+            app(\App\Support\Crm\IntakeWorkflow::class)->validateIdentityEdit($result,$data);
             $roleIds = array_map('intval', $request->input('assign_id'));
             $currentIds = $result->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
             sort($roleIds); sort($currentIds);

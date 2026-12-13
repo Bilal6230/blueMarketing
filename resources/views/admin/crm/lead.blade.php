@@ -20,6 +20,11 @@
    paints the field, matching the existing finance modal convention. */
 .lead-form .crm-compact-grid .ts-wrapper{display:block!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0;flex:1 1 100%!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;margin:0!important;height:auto!important;min-height:0!important;box-shadow:none!important}
 .lead-form .crm-compact-grid .ts-wrapper .ts-control{box-sizing:border-box;width:100%;min-height:calc(2.25rem + 2px);padding:.375rem .75rem;border:1px solid #ced4da;border-radius:.25rem;background:#fff;font-size:1rem;line-height:1.5}
+/* The review modal uses the same one-border Tom Select contract. */
+#crm-identity-review-modal select.tomselected,#crm-identity-review-modal select.ts-hidden-accessible{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;border:0!important;clip:rect(0,0,0,0)!important;overflow:hidden!important}
+#crm-identity-review-modal .ts-wrapper{display:block!important;width:100%!important;border:0!important;padding:0!important;height:auto!important;min-height:0!important;background:transparent!important;box-shadow:none!important}
+#crm-identity-review-modal .ts-wrapper .ts-control{border:1px solid #ced4da;border-radius:.25rem;padding:.375rem .75rem;min-height:calc(2.25rem + 2px);background:#fff}
+#crm-identity-review-modal .ts-wrapper.is-invalid .ts-control,#crm-identity-review-modal select.is-invalid + .ts-wrapper .ts-control{border-color:#dc3545!important}
 .lead-form .crm-compact-grid .ts-wrapper.single .ts-control{padding-right:2rem}
 .lead-form .crm-compact-grid .ts-wrapper.single .ts-control:after{content:"";position:absolute;right:12px;top:50%;width:0;height:0;border:5px solid transparent;border-top-color:#6c757d;transform:translateY(-25%);pointer-events:none}
 .lead-form .crm-compact-grid .ts-wrapper.focus .ts-control{border-color:#80bdff}
@@ -80,6 +85,7 @@
             const $reviewModal=$('#crm-identity-review-modal'),$reviewRows=$reviewModal.find('.crm-review-rows');
             let reviewPage=1;
             function loadReviews(page){
+                $reviewRows.find('select').each(function(){if(this.tomselect)this.tomselect.destroy();});
                 $reviewRows.empty().append($('<p>').text('Loading identity reviews...'));
                 return $.getJSON(@json(route('crm.identity.reviews')),{page:page}).then(function(resp){
                     reviewPage=resp.page;$reviewRows.empty();
@@ -105,20 +111,30 @@
                             $('<button>',{type:'button',class:'btn btn-outline-danger btn-sm crm-review-action',text:'Reject',disabled:r.own}).data('decision','reject'));
                         if(r.own)$form.append($('<p>',{class:'small text-muted'}).text('Another authorized reviewer must decide.'));
                         $reviewRows.append($form);
+                        $.financeVoucherFeedback.enhanceSelects($target);
                     });
                 },function(xhr){$reviewRows.empty();$.blueUiFeedback.failure($reviewModal,xhr,'Identity reviews could not be loaded.');});
             }
             $reviewModal.on('show.bs.modal',()=>loadReviews(1));
+            if($reviewModal.length && @json(request('identity_reviews')==='1'))$reviewModal.modal('show');
             $reviewModal.on('click','.crm-review-prev',()=>loadReviews(reviewPage-1));
             $reviewModal.on('click','.crm-review-next',()=>loadReviews(reviewPage+1));
             $reviewModal.on('click','.crm-review-action',function(){
                 const $button=$(this),$form=$button.closest('form'),decision=$button.data('decision');
-                if($form.data('busy')||!$.blueUiFeedback.available())return;
+                if($form.data('busy'))return;
+                if(!$.blueUiFeedback || !$.blueValidationFeedback || !$.blueUiFeedback.available()){
+                    $form.find('.crm-review-feedback-error').remove();
+                    $form.prepend($('<div>',{class:'alert alert-danger crm-review-feedback-error'}).text('Required validation feedback is unavailable. Refresh before saving.'));
+                    return;
+                }
                 $.blueValidationFeedback.clear($form);
                 const target=$form.find('[name=target_id]').val();
-                if(decision==='approve'&&!target){
-                    $.blueValidationFeedback.showErrors($form,{target_id:['Choose a canonical customer.']});
-                    $.blueUiFeedback.notify('error','Choose a canonical customer.','Validation failed');return;
+                const errors={};
+                if(decision==='approve'&&!target)errors.target_id=['Choose a canonical customer.'];
+                if(decision==='approve'&&$form.find('[name="aliases[]"]:checked').toArray().some(el=>String($(el).val())===String(target)))errors.aliases=['Do not select the canonical customer as its own duplicate.'];
+                if(Object.keys(errors).length){
+                    $.blueValidationFeedback.showErrors($form,errors);
+                    $.blueUiFeedback.notify('error',Object.values(errors).map(x=>x[0]).join(' '),'Validation failed');return;
                 }
                 $form.data('busy',true);
                 $.blueUiFeedback.confirm({title:decision==='approve'?'Approve identity review?':'Reject identity review?',confirmText:'Confirm'}).then(function(ok){
@@ -126,7 +142,7 @@
                     $button.prop('disabled',true);
                     return $.ajax({url:@json(route('crm.identity.reviews'))+'/'+$form.data('id'),method:'POST',
                         data:$form.serialize()+'&decision='+decision+'&_token='+encodeURIComponent(@json(csrf_token())),headers:{Accept:'application/json'}})
-                        .then(function(resp){if(resp.success===true){$.blueUiFeedback.notify('success',resp.message);return loadReviews(reviewPage);}},
+                        .then(function(resp){if(resp.success===true){$.blueUiFeedback.notify('success',resp.message);return loadReviews(reviewPage);}$.blueUiFeedback.notify('error',resp.message||'The server did not confirm the decision.');},
                             xhr=>$.blueUiFeedback.failure($form,xhr,'Identity review could not be saved.'))
                         .always(()=> $button.prop('disabled',false));
                 }).finally(()=> $form.data('busy',false));

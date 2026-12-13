@@ -257,7 +257,9 @@ class MobileCrmController extends BaseMobileController
         }
 
         DB::transaction(function () use ($lead, $changes, $validated, $user) {
+            app(\App\Support\Crm\IntakeWorkflow::class)->lock();
             $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            app(\App\Support\Crm\IntakeWorkflow::class)->validateIdentityEdit($lead,$changes);
             app(LeadCatalog::class)->validateChanges(\Illuminate\Support\Arr::only($changes,LeadCatalog::FIELDS),$lead);
             if (!empty($changes)) {
                 $lead->fill($changes);

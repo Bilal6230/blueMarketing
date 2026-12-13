@@ -30,19 +30,23 @@ final class LeadIntake
         }
         if (!$matches) return null;
         $this->candidateIds=$candidateIds;
-        if (count($matches)!==1) {
-            $roots=array_unique(array_map(fn ($row)=>app(IntakeWorkflow::class)->root((int)$row->id,$project),$matches));
-            if (count($roots)===1 && collect($matches)->every(fn ($row)=>(int)$row->project_id===$project && (int)$row->is_active===1 && $row->deleted_at===null)) {
-                $root=Lead::query()->whereKey(reset($roots))->where('project_id',$project)->first();
-                if ($root && RepeatInquiryNotifications::mayRead($actor,$root)) $matches=[$root];
-            }
+        // Lock actual matching records before canonical resolution. A link is
+        // identity evidence, never authorization to read another lead.
+        $workflow=app(IntakeWorkflow::class);
+        $members=Lead::query()->whereIn('id',$candidateIds)->where('project_id',$project)
+            ->where('is_active',1)->orderBy('id')->lockForUpdate()->get();
+        if ($members->count()!==count($candidateIds)
+            || !$members->every(fn ($member)=>RepeatInquiryNotifications::mayRead($actor,$member)
+                && $this->matches($input,$member))) {
+            $this->review(array_keys($fields),'An existing identity match requires authorized review.');
         }
-        if (count($matches)!==1) $this->review(array_keys($fields),'Multiple possible customer records match the submitted identity details.');
-        $match=$matches[0];
-        if ((int)$match->project_id!==$project || (int)$match->is_active!==1 || $match->deleted_at!==null) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
-        $lead=Lead::query()->whereKey($match->id)->where('project_id',$project)->where('is_active',1)
-            ->whereNull('deleted_at')->lockForUpdate()->first();
-        if (!$lead) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
+        $roots=$members->map(fn ($member)=>$workflow->root((int)$member->id,$project))->unique()->values();
+        if ($roots->count()!==1) $this->review(array_keys($fields),'Multiple possible customer records match the submitted identity details.');
+        $lead=Lead::query()->whereKey($roots->first())->where('project_id',$project)->where('is_active',1)
+            ->lockForUpdate()->first();
+        if (!$lead || !RepeatInquiryNotifications::mayRead($actor,$lead)) {
+            $this->review(array_keys($fields),'An existing identity match requires authorized review.');
+        }
         $name=fn ($v)=>mb_strtolower(trim(preg_replace('/\s+/u',' ',(string)$v)));
         // Check record authorization BEFORE revealing any mismatch details.
         if (!$actor->can('read lead') || (!$actor->hasRole('superadmin') &&
@@ -57,7 +61,7 @@ final class LeadIntake
         $cnic=LegacyIdentity::cnic($input['nic_number']??null);
         $oldCnic=LegacyIdentity::cnic($lead->nic_number);
         if ($cnic!==null && $oldCnic!==null && $cnic!==$oldCnic) $this->review(array_keys($fields),'The matched customer CNIC differs.',['nic_number'=>'CNIC does not match the existing customer identity.']);
-        if (!array_intersect($keys,$this->keys($lead->getAttributes()))) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
+        // The incoming contact may belong to an explicitly linked alias, not the canonical record.
         $source=(string)$input['crm_source'];
         $business=(string)($input['crm_business_type']??'');
         $work=Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,

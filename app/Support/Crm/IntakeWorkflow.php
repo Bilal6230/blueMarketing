@@ -28,7 +28,7 @@ final class IntakeWorkflow
     {
         unset($input['intake_key']);
         ksort($input);
-        return hash('sha256',json_encode($input,JSON_THROW_ON_ERROR));
+        return hash_hmac('sha256',json_encode($input,JSON_THROW_ON_ERROR),(string)config('app.key'));
     }
 
     public function execute(array $input, User $actor, int $project, callable $create): array
@@ -70,8 +70,12 @@ final class IntakeWorkflow
                         'new_values'=>['digest'=>$digest,'payload'=>Crypt::encryptString(json_encode($input,JSON_THROW_ON_ERROR)),
                             'candidates'=>$e->candidateIds],
                     ]);
+                    app(\App\Services\Communication\IdentityReviewNotifications::class)->record($review,'request');
                 }
-                $result=['outcome'=>'review','review_id'=>(int)$review->id,'errors'=>$e->errors()];
+                $errors=$e->errors();
+                $first=array_key_first($errors);
+                if ($first!==null) $errors[$first][]='Identity review #'.$review->id.' has been submitted for a manager decision.';
+                $result=['outcome'=>'review','review_id'=>(int)$review->id,'errors'=>$errors];
             }
             if ($key) PendingUpdate::create([
                 'table_name'=>self::RECEIPT,'record_id'=>$project,'submitted_by'=>$actor->id,
@@ -83,11 +87,41 @@ final class IntakeWorkflow
         },3);
     }
 
+    public function validateIdentityEdit(Lead $lead,array $changes): void
+    {
+        $intake=app(LeadIntake::class);
+        $errors=[];
+        $fields=['phone_number','mobile_number','whatsapp_number','email','nic_number'];
+        $changed=[];
+        foreach ($fields as $field) {
+            if (array_key_exists($field,$changes) && (string)$changes[$field]!==(string)$lead->{$field}
+                && trim((string)$changes[$field])!=='') $changed[$field]=$changes[$field];
+        }
+        if (!$changed) return;
+        $root=$this->root((int)$lead->id,(int)$lead->project_id);
+        foreach (Lead::withTrashed()->where('id','<>',$lead->id)->select(
+            'id','project_id','phone_number','mobile_number','whatsapp_number','email','nic_number'
+        )->lazyById(500) as $other) {
+            if (!$intake->matches($changed,$other)) continue;
+            if ((int)$other->project_id===(int)$lead->project_id
+                && $this->root((int)$other->id,(int)$lead->project_id)===$root) continue;
+            foreach ($changed as $field=>$value) {
+                if ($intake->matches([$field=>$value],$other)) $errors[$field]='This identity value matches another customer. Submit an inquiry for authorized identity review.';
+            }
+        }
+        if ($errors) throw ValidationException::withMessages($errors);
+    }
+
     public function mayReview(User $actor,int $project): bool
     {
         // Linking is a stronger authority than observing an assignment request.
         return LeadApprovalNotifications::mayApprove($actor,$project)
             && $actor->can('read lead') && $actor->can('update lead');
+    }
+
+    public function mayDecide(User $actor,PendingUpdate $review,int $project): bool
+    {
+        return $this->mayReview($actor,$project) && ((int)$review->submitted_by!==(int)$actor->id || $actor->hasRole('superadmin'));
     }
 
     public function payload(PendingUpdate $review): array
@@ -99,10 +133,16 @@ final class IntakeWorkflow
     {
         abort_unless($this->mayReview($actor,$project),403);
         $input=$this->payload($review);
-        return Lead::query()->where('project_id',$project)->where('is_active',1)
-            ->whereIn('id',$review->new_values['candidates']??[])->get()
+        $members=Lead::query()->where('project_id',$project)->where('is_active',1)
+            ->whereIn('id',$review->new_values['candidates']??[])->orderBy('id')->get()
             ->filter(fn ($lead)=>RepeatInquiryNotifications::mayRead($actor,$lead)
-                && app(LeadIntake::class)->matches($input,$lead))
+                && app(LeadIntake::class)->matches($input,$lead));
+        // Include an already-linked root when the submitted contact matched
+        // an alias, but only if the reviewer may also read the root.
+        $roots=Lead::query()->where('project_id',$project)->where('is_active',1)
+            ->whereIn('id',$members->map(fn ($lead)=>$this->root((int)$lead->id,$project))->all())
+            ->get()->filter(fn ($lead)=>RepeatInquiryNotifications::mayRead($actor,$lead));
+        return $members->concat($roots)->unique('id')
             ->map(fn ($lead)=>['id'=>(int)$lead->id,'name'=>$lead->first_name.' '.$lead->last_name,
                 'phone'=>$lead->phone_number,'email'=>$lead->email,'cnic'=>$lead->nic_number,
                 'canonical_id'=>$this->root((int)$lead->id,$project)])
@@ -123,7 +163,7 @@ final class IntakeWorkflow
             abort_unless($this->mayReview($actor,$project),403);
             $review=PendingUpdate::query()->whereKey($id)->where('table_name',self::REVIEW)
                 ->where('record_id',$project)->lockForUpdate()->firstOrFail();
-            abort_unless((int)$review->submitted_by!==(int)$actor->id,403,'Another authorized reviewer must decide this request.');
+            abort_unless($this->mayDecide($actor,$review,$project),403,'Another authorized reviewer must decide this request.');
             $status=$decision==='reject'?'rejected':'approved';
             if ($review->status===$status) {
                 abort_unless(($review->new_values['decision']??null)===$decision
@@ -133,11 +173,16 @@ final class IntakeWorkflow
             }
             abort_unless($review->status==='pending',409,'Review already decided.');
             if ($decision!=='reject') {
+                // Lock the evidence and all explicitly selected records in
+                // stable order, then re-read authorization and evidence.
+                $ids=array_unique(array_merge($review->new_values['candidates']??[],[$target],$aliases));
+                Lead::query()->where('project_id',$project)->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
                 $candidates=collect($this->candidates($review,$actor,$project))->keyBy('id');
                 if (!$target || !$candidates->has($target) || $this->root($target,$project)!==$target) {
                     throw ValidationException::withMessages(['target_id'=>'Choose a current, accessible canonical customer from the matching records.']);
                 }
-                $lead=Lead::query()->whereKey($target)->where('project_id',$project)->lockForUpdate()->firstOrFail();
+                $lead=Lead::query()->whereKey($target)->where('project_id',$project)->where('is_active',1)->lockForUpdate()->firstOrFail();
+                abort_unless(RepeatInquiryNotifications::mayRead($actor,$lead),403);
                 foreach ($aliases as $alias) {
                     // Only flat same-project links; never move financial references or grant access.
                     if ($alias===$target || !$candidates->has($alias) || $this->root($alias,$project)!==$alias
@@ -146,6 +191,7 @@ final class IntakeWorkflow
                         throw ValidationException::withMessages(['aliases'=>'Only distinct, currently unlinked matching customers can be linked.']);
                     }
                     $other=Lead::query()->whereKey($alias)->where('project_id',$project)->lockForUpdate()->firstOrFail();
+                    abort_unless(RepeatInquiryNotifications::mayRead($actor,$other),403);
                     if (!app(LeadIntake::class)->matches($lead->getAttributes(),$other)) {
                         throw ValidationException::withMessages(['aliases'=>'The selected customers do not share identity evidence.']);
                     }
@@ -162,6 +208,7 @@ final class IntakeWorkflow
             $review->update(['status'=>$status,'approved_by'=>$actor->id,'new_values'=>array_merge($review->new_values,[
                 'decision'=>$decision,'target_id'=>$target,'aliases'=>$aliases,
             ])]);
+            app(\App\Services\Communication\IdentityReviewNotifications::class)->record($review,$status);
         },3);
     }
 }

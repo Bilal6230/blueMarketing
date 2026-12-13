@@ -852,6 +852,65 @@ class LeadTest extends TestCase
         $this->assertSame('923001234567',$b->fresh()->phone_number);
     }
 
+    public function test_canonical_link_routes_alias_only_contact_without_granting_access(): void
+    {
+        $a=$this->createLead(['first_name'=>'Test','last_name'=>'Lead','phone_number'=>'03001234567','mobile_number'=>null,'email'=>'shared@example.com','nic_number'=>null]);
+        $b=$this->createLead(['first_name'=>'Test','last_name'=>'Lead','phone_number'=>'03007654321','mobile_number'=>null,'email'=>'shared@example.com','nic_number'=>null]);
+        $this->callLeadController('store','POST',$this->leadPayload(['email'=>'shared@example.com','nic_number'=>null,'mobile_number'=>null]));
+        $review=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->sole();
+        $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($manager);
+        $a->users()->syncWithoutDetaching([$manager->id]); $b->users()->syncWithoutDetaching([$manager->id]);
+        $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
+        $workflow->decide($manager,$this->projectId,$review->id,'approve',$a->id,[$b->id]);
+        $payload=$this->leadPayload(['phone_number'=>$b->phone_number,'email'=>null,'mobile_number'=>null,'nic_number'=>null]);
+        $this->callLeadController('store','POST',$payload);
+        $this->assertSame(2,\App\Models\Work::where('lead_id',$a->id)->count());
+        $b->users()->sync([$manager->id]);
+        $response=$this->callLeadController('store','POST',$payload);
+        $this->assertTrue($response->getSession()->get('errors')->has('phone_number'));
+        $this->assertDatabaseCount('works',2);
+        $this->assertDatabaseCount('leads',2);
+    }
+
+    public function test_intake_key_reuse_with_changed_payload_is_conflict(): void
+    {
+        $payload=$this->leadPayload(['intake_key'=>(string)\Illuminate\Support\Str::uuid()]);
+        $this->callLeadController('store','POST',$payload);
+        try {
+            $this->callLeadController('store','POST',array_merge($payload,['crm_source'=>'referral']));
+            $this->fail('Changed replay accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(409,$e->getStatusCode());
+        }
+        $this->assertDatabaseCount('leads',1);
+        $this->assertDatabaseCount('works',0);
+    }
+
+    public function test_cross_project_review_decision_and_self_approval_are_denied(): void
+    {
+        $lead=$this->createLead();
+        $this->callLeadController('store','POST',$this->leadPayload(['phone_number'=>$lead->phone_number]));
+        $review=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->sole();
+        $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
+        try {
+            $workflow->decide($this->user,$this->projectId,$review->id,'approve',$lead->id,[]);
+            $this->fail('Ordinary reviewer decided own request.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $foreign=User::factory()->create(['project_id'=>$this->otherProjectId,'status_id'=>1]);
+        $this->grantLeadAccess($foreign);
+        try {
+            $workflow->decide($foreign,$this->otherProjectId,$review->id,'reject',null,[]);
+            $this->fail('Cross-project review accepted.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            $this->assertSame(\App\Models\PendingUpdate::class,$e->getModel());
+        }
+        $this->assertSame('pending',$review->fresh()->status);
+        $this->assertDatabaseCount('works',0);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

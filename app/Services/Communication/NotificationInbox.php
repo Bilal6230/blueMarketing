@@ -107,6 +107,13 @@ final class NotificationInbox
                 }
                 $module='crm';
                 $priority=$event==='lead.rejected'?'high':'medium';
+            } elseif ($item->type === IdentityReviewNotifications::TYPE
+                && is_int($data['review_id']??null) && is_string($data['event']??null)) {
+                $review=\App\Models\PendingUpdate::query()->whereKey($data['review_id'])
+                    ->where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->where('record_id',$project)->first();
+                if (!$review || !IdentityReviewNotifications::mayRead($user,$review,$data['event'])) continue;
+                $event='identity.'.$data['event']; $module='crm';
+                $url=$data['event']==='request' ? route('crm.lead.index',[],false).'?identity_reviews=1' : route('notifications.center',[],false);
             } elseif ($item->type === RepeatInquiryNotifications::TYPE
                 && is_int($data['lead_id']??null) && is_int($data['work_id']??null)) {
                 $lead=\App\Models\Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)->first();
