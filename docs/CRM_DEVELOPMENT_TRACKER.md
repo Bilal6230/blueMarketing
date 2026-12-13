@@ -3,8 +3,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | ID | Task | Status |
 |---|---|---|
 | CRM-001 | Lead access hardening | ACCEPTED |
-| CRM-002 | Schema/migration contract | IMPLEMENTED (owner tests pending) |
-| CRM-003 | Central identity mapping | PENDING |
+| CRM-002 | Schema/migration contract | BLOCKED (technical PASS; backup confirmation pending) |
+| CRM-003 | Central identity mapping | IMPLEMENTED (dry-run foundation only; local tests pending) |
 | CRM-004 | Business/source/customer settings | PENDING |
 | CRM-005 | Duplicate intake/merge | PENDING |
 | CRM-006 | Customer list/360 profile | PENDING |
@@ -47,6 +47,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-043 | Optional client portal | HOLD (separate approval) |
 
 ## Current checkpoint
+- CRM-002 technical PASS; backup gate pending. CRM-003 dry-run foundation implemented; no persistent mapping yet. Owner launch profile and exact preflight counts recorded in roadmap. Next: lint, CrmLegacyIdentityTest and crm:identity-preview, then review candidates. No schema or business data writes.
 - CRM-001 ACCEPTED at f7b2355d1267a5fde37304a97afcd17950ea60ee: owner terminal 54 passed / 248 assertions, PHP lint and Blade cache PASS, clean Git; all 11 combined browser checks passed including final assigned employee Add Call Log and AJAX timeline refresh. Create Calllog exists in separate Call Logs role category (search calllog); no automatic grants. MySQL concurrency remains release verification, not claimed tested.
 - CRM-002 implemented; local preflight output and backup status pending. Next CRM-003 after acceptance. See roadmap contract. Changed app/Console/Commands/CrmSchemaPreflight.php and four CRM handoff docs. No schema changes.
 - Current acceptance gate CRM-001; next after PASS CRM-002. Owner verified clean synchronized 53cc7424 and three documentation files (22264, 2975, 3210 bytes). New permanent rule: provide all terminal commands in one copyable PowerShell block, with fail-fast guards; browser steps separately.
