@@ -798,8 +798,25 @@ class LeadController extends Controller
         return $query->orderBy('leads.id');
     }
 
+    public function activityAttachment(Request $request,int $work)
+    {
+        $project=$this->authorizedProject($request,'read lead');
+        $row=Work::query()->whereHas('leads',fn($query)=>$query->whereIn('leads.id',
+            $this->accessibleLeadQuery($request->user(),$project)->where('is_active',1)->select('leads.id')))->findOrFail($work);
+        return app(\App\Support\Crm\StructuredActivity::class)->download($row);
+    }
+
     public function logUpdate(Request $request)
     {
+        if ($request->has('activity_type')) {
+            $project=$this->authorizedProject($request,'create calllog');
+            $id=$request->validate(['lead_id'=>'required|integer|min:1'])['lead_id'];
+            app(\App\Support\Crm\StructuredActivity::class)->record($request,$request->user(),fn()=>
+                Lead::query()->whereKey($id)->where('project_id',$project)->where('is_active',1)
+                    ->whereRelation('users','user_id',$request->user()->id)->lockForUpdate()->firstOrFail());
+            if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Activity saved successfully.']);
+            return back()->with('success','Activity saved successfully.');
+        }
         $data=$request->validate([
             'call_status'=>['required','integer',Rule::in(\App\Services\Crm\FollowUpStatus::CALL_OUTCOMES)],
             'call_duration'=>['required','numeric','min:0'],

@@ -45,12 +45,12 @@
                         <div class="card crm-lead-summary">
 <div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a></div>
 <div class="card-body"><div class="row">
-<div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }}</div></div>
+<div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }} @if(preg_match('/^[+0-9]+$/D',(string)$data->phone_number))<a class="btn btn-outline-primary btn-sm" href="tel:{{ $data->phone_number }}" title="Dial number" aria-label="Dial number"><i class="fas fa-phone"></i></a>@endif</div></div>
 <div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div></div>
-<div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div></div>
+<div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div><small class="text-muted">{{ \App\Services\Crm\FollowUpStatus::label((int)$data->follow_status,$data->follow_up ? \Carbon\Carbon::parse($data->follow_up) : null) }} @if($data->follow_up) · {{ $data->follow_up }} @endif</small></div>
 </div></div>
 @if($data->users->contains('id', $user->id) && $user->can('create calllog'))
-<div class="card-footer d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static"><i class="fas fa-plus mr-1"></i> Add Call Log</button></div>
+<div class="card-footer d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static"><i class="fas fa-plus mr-1"></i> Add Activity</button></div>
 @elseif($data->users->contains('id', $user->id))
 <div class="card-footer text-muted small">Call logging requires the Create Calllog permission. Contact your administrator.</div>
 @endif
@@ -113,6 +113,14 @@
                                                         </h3>
 
                                                         <div class="timeline-body">
+                                                            @if($c->activity_type)
+                                                                <div class="mb-2"><strong>{{ ucfirst($c->activity_type) }}</strong> · {{ $c->activity_at }}</div>
+                                                                <div><strong>Purpose:</strong> {{ $c->purpose }}</div>
+                                                                <div><strong>Response:</strong> {{ $c->response }}</div>
+                                                                @if($c->next_action)<div><strong>Next action:</strong> {{ $c->next_action }} · {{ $c->follow_up }}</div>@endif
+                                                                @if($c->activity_type==='call')<div><strong>Duration:</strong> {{ $c->call_duration }} seconds</div>@endif
+                                                                @if($c->activity_attachment)<a href="{{ route('lead.work.attachment',$c->id) }}" class="btn btn-outline-primary btn-sm mt-2" title="Download attachment"><i class="fas fa-download"></i> Attachment</a>@endif
+                                                            @endif
                                                             <div class="description-block">{{ is_array($c->comment) ? implode(', ', $c->comment) : $c->comment }}</div>
                                                         </div>
 
@@ -160,26 +168,34 @@
 <script>
 $(function(){
  const $form=$('#modal-tambah form').attr('novalidate',true);
+ function syncActivity(){const call=$form.find('[name=activity_type]').val()==='call';$form.find('.crm-duration').toggle(call).find('input').prop('disabled',!call);}
+ $form.on('change','[name=activity_type]',syncActivity);
+ $('#modal-tambah').on('shown.bs.modal',function(){syncActivity();if($.financeVoucherFeedback&&window.TomSelect)$.financeVoucherFeedback.enhanceSelects($form.find('select'));});
+ syncActivity();
  $form.on('submit.crmLog',function(e){
   e.preventDefault();if($form.data('busy'))return;
-  const $button=$form.find(':submit'),$bad=$form.find('[name=type],[name=call_status],[name=call_duration],[name=comment]').filter(function(){
-   const v=$.trim($(this).val()||'');return !v||v==='Select'||(this.name==='call_duration'&&(!Number.isFinite(Number(v))||Number(v)<0));
+  const $button=$form.find(':submit'),kind=$form.find('[name=activity_type]').val(),status=Number($form.find('[name=call_status]').val());
+  let required='[name=activity_type],[name=activity_at],[name=purpose],[name=response],[name=call_status],[name=comment]';
+  if(kind==='call')required+=',[name=call_duration]';
+  if([2,3,6,7,8].includes(status))required+=',[name=next_action],[name=follow_up]';
+  const $bad=$form.find(required).filter(function(){
+   const v=$.trim($(this).val()||'');return !v||(this.name==='call_duration'&&(!Number.isInteger(Number(v))||Number(v)<0||Number(v)>86400))||(this.name==='activity_at'&&new Date(v)>new Date())||(this.name==='follow_up'&&new Date(v)<=new Date());
   });
   if($bad.length){$.blueValidationFeedback.showFields($bad.toArray().map(field=>({field:field,message:'Enter a valid value.'})));$.blueUiFeedback.notify('error','Please correct the highlighted fields.','Validation failed');return;}
   $form.data('busy',true);$button.prop('disabled',true);
-  $.blueUiFeedback.confirm({title:'Save call log?',confirmText:'Yes, Save'}).then(function(ok){
+  $.blueUiFeedback.confirm({title:'Save activity?',confirmText:'Yes, Save'}).then(function(ok){
    if(!ok){$form.data('busy',false);$button.prop('disabled',false);return;}
    $.blueUiFeedback.processing();
    $.ajax({url:$form.attr('action'),method:'POST',data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}})
    .done(function(resp){
     if(resp.success!==true){$.blueUiFeedback.notify('error',resp.message);return;}
-    $('#modal-tambah').modal('hide');$form[0].reset();
+    $('#modal-tambah').modal('hide');$form[0].reset();$form.find('select').each(function(){if(this.tomselect)this.tomselect.sync();});syncActivity();
     $.get(window.location.href).done(function(html){
      const $next=$('<div>').append($.parseHTML(html,document,false)).find('#timeline');
      if($next.length)$('#timeline').html($next.html());
      $.blueUiFeedback.notify('success',resp.message);
-    }).fail(()=>$.blueUiFeedback.notify('warning','Call log saved. Refresh the timeline to view it.'));
-   }).fail(xhr=>$.blueUiFeedback.failure($form,xhr,'Call log could not be saved.'))
+    }).fail(()=>$.blueUiFeedback.notify('warning','Activity saved. Refresh the timeline to view it.'));
+   }).fail(xhr=>$.blueUiFeedback.failure($form,xhr,'Activity could not be saved.'))
    .always(()=>{$form.data('busy',false);$button.prop('disabled',false);});
   },function(){$form.data('busy',false);$button.prop('disabled',false);});
  });
@@ -249,147 +265,27 @@ $(function(){
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h4 class="modal-title">Record Call Log</h4>
+                    <h4 class="modal-title">Record Activity</h4>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
+                <form action="{{ route('lead.work.store') }}" method="POST" enctype="multipart/form-data" novalidate>
+                @csrf
                 <div class="modal-body">
-                    <form action="{{ route('lead.work.store') }}" method="POST" enctype="multipart/form-data">
-                        @csrf
-
-
-
-                        <div class="row">
-                            <div class="col-sm-3">
-                                <input type="text" name="lead_id" value="{{ $data->id }}" hidden="true">
-
-
-                                <div class="input-group">
-                                    <label class="fbox">Type</label>
-                                    <div class="input-group">
-                                        <select class="form-control" name="type">
-                                            <option value="">Select</option>
-                                            <option value="1">Call</option>
-                                            <option value="2">Visit</option>
-
-                                        </select>
-                                        @error('type')
-                                            <div class="invalid-feedback">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-                                </div>
-
-                            </div>
-
-                            <div class="col-sm-3">
-
-
-                                <div class="input-group">
-                                    <label class="fbox">Call Status</label>
-                                    <div class="input-group">
-                                        <select class="form-control" name="call_status">
-                                            <option value="">Select</option>
-                                            <option value="1">Invalide Number</option>
-                                            <option value="2">Interested</option>
-                                            <option value="3">Schedule Later</option>
-                                            <option value="4">Not Interested</option>
-                                            <option value="7" class="bg-danger">Town Visit</option>
-                                            <option value="5" class="bg-danger">Sale Done</option>
-
-                                        </select>
-                                        @error('call_status')
-                                            <div class="invalid-feedback">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-                                </div>
-
-                            </div>
-
-                            <div class="col-sm-3">
-
-                                <div class="input-group">
-                                    <label class="fbox">Schedule Time</label>
-                                    <div class="input-group">
-                                        <input type="datetime-local" id="follow_up" name="follow_up"
-                                            class="form-control" value="{{ old('follow_up') }}">
-                                        @error('follow_up')
-                                            <div class="invalid-feedback">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-sm-2">
-
-                                <div class="input-group">
-                                    <label class="fbox">Call Duration</label>
-                                    <div class="input-group">
-                                        <input type="text" autocomplete="false"
-                                            class="form-control @error('call_duration') is-invalid @enderror"
-                                            name="call_duration" value="{{ old('call_duration') }}">
-
-                                        @error('call_duration')
-                                            <div class="invalid-feedback">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-sm-4" hidden>
-
-                                <div class="input-group">
-                                    <label class="fbox">Recording File</label>
-                                    <div class="input-group">
-                                        <input type="file"
-                                            class="form-control @error('recording_path') is-invalid @enderror"
-                                            placeholder="recording_path" name="recording_path"
-                                            value="{{ old('recording_path') }}">
-
-                                        @error('recording_path')
-                                            <div class="invalid-feedback">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-                                </div>
-                            </div>
-
-
-
-
-
-
-
-
-                        </div>
-
-
-                        <div class="row">
-
-
-                            <div class="col-sm-12">
-
-                                <div class="input-group">
-                                    <label class="fbox">Details</label>
-                                    <div class="input-group ">
-                                        <div class="form-group col-sm-12">
-                                            <textarea class="form-control @error('comment') is-invalid @enderror" rows="3" placeholder="Enter ..."
-                                                spellcheck="false" name="comment">{{ old('comment') }}</textarea>
-                                            @error('comment')
-                                                <div class="invalid-feedback">{{ $message }}</div>
-                                            @enderror
-                                        </div>
-
-                                    </div>
-                                </div>
-                            </div>
-
-
-                        </div>
-
-
-
-
-
+                    <input type="hidden" name="lead_id" value="{{ $data->id }}">
+                    <div class="row">
+                        <div class="form-group col-md-3"><label>Activity Type *</label><select class="form-control" name="activity_type"><option value="">Select</option>@foreach(\App\Support\Crm\StructuredActivity::TYPES as $type)<option value="{{ $type }}">{{ ucfirst($type) }}</option>@endforeach</select></div>
+                        <div class="form-group col-md-3"><label>Activity Time *</label><input class="form-control" type="datetime-local" name="activity_at" value="{{ now()->format('Y-m-d\\TH:i') }}"></div>
+                        <div class="form-group col-md-3"><label>Outcome *</label><select class="form-control" name="call_status"><option value="">Select</option>@foreach(\App\Services\Crm\FollowUpStatus::VALUES as $status)<option value="{{ $status }}">{{ Setting::getCallStatus($status) }}</option>@endforeach</select></div>
+                        <div class="form-group col-md-3 crm-duration"><label>Call Duration (seconds) *</label><input class="form-control" type="number" min="0" max="86400" step="1" name="call_duration"></div>
+                        <div class="form-group col-md-6"><label>Purpose *</label><input class="form-control" name="purpose" maxlength="160"></div>
+                        <div class="form-group col-md-6"><label>Response *</label><input class="form-control" name="response" maxlength="1000"></div>
+                        <div class="form-group col-12"><label>Details *</label><textarea class="form-control" name="comment" maxlength="4000" rows="3"></textarea></div>
+                        <div class="form-group col-md-6"><label>Next Action (required for open lead)</label><input class="form-control" name="next_action" maxlength="500"></div>
+                        <div class="form-group col-md-6"><label>Next Follow-up Time (required for open lead)</label><input class="form-control" type="datetime-local" name="follow_up"></div>
+                        <div class="form-group col-12"><label>Attachment (PDF/JPG/PNG, max 5 MB)</label><input class="form-control" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png"></div>
+                    </div>
                 </div>
                 <div class="modal-footer justify-content-between">
                     <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>

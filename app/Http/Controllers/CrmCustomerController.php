@@ -47,12 +47,12 @@ final class CrmCustomerController extends Controller
         $input=$request->validate(['tab'=>'nullable|in:overview,leads,activities,calls,timeline,proposals,purchases,recovery,tickets,chat,email,projects,invoices,documents','page'=>'nullable|integer|min:1|max:100000']);
         $options=$request->validate(['length'=>'nullable|integer|in:10,25,50,100','sort'=>'nullable|string|max:40','dir'=>'nullable|in:asc,desc',
             'choice'=>'nullable|string|max:40','search'=>'nullable|string|max:120','choice_page'=>'nullable|integer|min:1|max:100000','filters'=>'nullable|json|max:4000']);
-        $keys=['id','lead_id','customer_id','created_at','actor','comment','phone','name','email','business','source','city','call_status','call_duration','plot_id','booking_date','total_price','status','cancel_status','sale','received','outstanding','state','valid_until','revision'];
+        $keys=['id','lead_id','customer_id','created_at','actor','comment','phone','name','email','business','source','city','call_status','call_duration','plot_id','booking_date','total_price','status','cancel_status','sale','received','outstanding','state','valid_until','revision','activity_type','purpose','response','activity_at','next_action','follow_up'];
         $rules=['filters'=>'array:'.implode(',',$keys)];
         $filters=json_decode($options['filters']??'{}',true);
         foreach($keys as $key){
             if(is_array($filters[$key]??null)){
-                if(in_array($key,['created_at','booking_date','valid_until'],true)){
+                if(in_array($key,['created_at','booking_date','valid_until','activity_at','follow_up'],true)){
                     $rules["filters.$key"]='array:from,to';
                     $rules["filters.$key.from"]='nullable|date_format:Y-m-d';
                     $rules["filters.$key.to"]='nullable|date_format:Y-m-d';

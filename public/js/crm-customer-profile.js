@@ -6,10 +6,10 @@ $(function(){
  const base=window.location.pathname.replace(/\/$/,'');
  const labels={id:'Record ID',lead_id:'Lead ID',customer_id:'Customer ID',created_at:'Date',actor:'Employee',comment:'Activity',phone:'Phone',name:'Name',email:'Email',business:'Business type',source:'Source',city:'City',call_status:'Call status',call_duration:'Duration',plot_id:'Plot ID',booking_date:'Booking date',total_price:'Sale amount',cancel_status:'Cancelled',received:'Verified received',outstanding:'Outstanding',state:'Verification',valid_until:'Valid until'};
 
- const schemas={leads:['id','name','phone','email','business','source','city','status','work_url'],activities:['id','lead_id','created_at','comment','call_status','call_duration','actor'],purchases:['id','customer_id','plot_id','booking_date','total_price','status','cancel_status'],proposals:['id','customer_id','plot_id','revision','status','valid_until','total_price'],recovery:['id','customer_id','plot_id','sale','received','outstanding','state']};
+ const schemas={leads:['id','name','phone','email','business','source','city','status','work_url'],activities:['id','lead_id','created_at','comment','call_status','call_duration','actor','activity_type','purpose','response','activity_at','next_action','follow_up'],purchases:['id','customer_id','plot_id','booking_date','total_price','status','cancel_status'],proposals:['id','customer_id','plot_id','revision','status','valid_until','total_price'],recovery:['id','customer_id','plot_id','sale','received','outstanding','state']};
  schemas.calls=schemas.timeline=schemas.activities;
- const choices=['name','business','source','city','status','call_status','actor','state','cancel_status','plot_id'];
- const dates=['created_at','booking_date','valid_until'];
+ const choices=['name','business','source','city','status','call_status','actor','state','cancel_status','plot_id','activity_type'];
+ const dates=['created_at','booking_date','valid_until','activity_at','follow_up'];
  const widget=$.financeVoucherComponents.createFilter({kind:'heading',accent:'#2563eb'});
  widget.$popup.addClass('crm-profile-filter');
  // Bootstrap modal focus trap must allow the shared popup, which is appended to body.

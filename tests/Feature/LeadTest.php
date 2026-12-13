@@ -1011,6 +1011,32 @@ class LeadTest extends TestCase
         $this->assertNull($lead->fresh()->crm_expected_value);
     }
 
+    public function test_structured_activity_requires_next_action_and_preserves_actor(): void
+    {
+        $lead=$this->createLead(['follow_status'=>6]);
+        $payload=['lead_id'=>$lead->id,'activity_type'=>'email','purpose'=>'Proposal','response'=>'Interested',
+            'activity_at'=>now()->subMinute()->toDateTimeString(),'comment'=>'Sent proposal','call_status'=>2];
+        try {
+            $this->callLeadController('logUpdate','POST',$payload);
+            $this->fail('Missing next action accepted.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('next_action',$e->errors());
+        }
+        $this->assertDatabaseCount('works',0);
+        $payload+=['next_action'=>'Call customer','follow_up'=>now()->addDay()->toDateTimeString()];
+        $this->callLeadController('logUpdate','POST',$payload);
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,'activity_type'=>'email','next_action'=>'Call customer']);
+        $this->assertSame(2,(int)$lead->fresh()->follow_status);
+        $this->assertSame(0,app(\App\Support\Crm\CustomerProfile::class)->profile($this->user,$this->projectId,$lead->id,'calls',1)['total']);
+        $lead->users()->sync([]);
+        try {
+            $this->callLeadController('logUpdate','POST',$payload);
+            $this->fail('Revoked assignment accepted.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            $this->assertSame(Lead::class,$e->getModel());
+        }
+    }
+
     public function test_customer_profile_history_and_module_permissions(): void
     {
         $lead=$this->createLead();
@@ -1205,6 +1231,7 @@ class LeadTest extends TestCase
             $table->string('call_duration')->nullable();
             $table->integer('call_status')->nullable();
             $table->string('recording_path')->nullable();
+            foreach (\App\Support\Crm\StructuredActivity::FIELDS as $field) $table->string($field)->nullable();
             $table->integer('type')->default(1);
             $table->integer('user_id')->nullable();
             $table->timestamp('follow_up')->nullable();

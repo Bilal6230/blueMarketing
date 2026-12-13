@@ -351,12 +351,24 @@ CRM-006 final terminal acceptance: 70 tests / 307 assertions PASS at a9c6ebfd; o
 ### CRM-007 — Lead opportunity fields and status history
 | ID | Test / expected result | Developer | Client status |
 |---|---|---|---|
-| CRM007-01 | Existing leads remain readable after additive migration; no fabricated values | Pending | |
-| CRM007-02 | Authorized catalog creates/deactivates product/service, campaign and priority; existing inactive values retained | Pending | |
-| CRM007-03 | Create lead with product/campaign/priority/expected value; source still mandatory | Pending | |
-| CRM007-04 | Edit/reopen fields including zero expected value; creator and assignment unchanged | Pending | |
-| CRM007-05 | Invalid value/priority rejected with field feedback; cancel does not save | Pending | |
-| CRM007-06 | Existing compact modal, shared searchable selects and AJAX refresh work | Pending | |
-| CRM007-07 | Call outcome changes status and appends actual prior/new status and actor in timeline; unchanged status adds no transition entry | Pending | |
-| CRM007-08 | Repeat inquiry retains original lead and records submitted campaign/product metadata | Pending | |
-| CRM007-09 | Customer 360 overview shows saved values; foreign/unassigned record remains inaccessible | Pending | |
+| CRM007-01 | Existing leads remain readable after additive migration; no fabricated values | PASS (owner confirmation) | |
+| CRM007-02 | Authorized catalog creates/deactivates product/service, campaign and priority; existing inactive values retained | PASS (owner confirmation) | |
+| CRM007-03 | Create lead with product/campaign/priority/expected value; source still mandatory | PASS (owner confirmation) | |
+| CRM007-04 | Edit/reopen fields including zero expected value; creator and assignment unchanged | PASS (owner confirmation) | |
+| CRM007-05 | Invalid value/priority rejected with field feedback; cancel does not save | PASS (owner confirmation) | |
+| CRM007-06 | Existing compact modal, shared searchable selects and AJAX refresh work | PASS (owner confirmation) | |
+| CRM007-07 | Call outcome changes status and appends actual prior/new status and actor in timeline; unchanged status adds no transition entry | PASS (owner confirmation) | |
+| CRM007-08 | Repeat inquiry retains original lead and records submitted campaign/product metadata | PASS (owner confirmation) | |
+| CRM007-09 | Customer 360 overview shows saved values; foreign/unassigned record remains inaccessible | PASS (owner confirmation) | |
+
+CRM-007 owner terminal 75 tests / 337 assertions PASS; browser 9/9 PASS.
+
+### CRM-008 structured activity batch
+| ID | Test / expected result | Developer | Client status |
+|---|---|---|---|
+| CRM008-01 | Activity type, purpose, time, response, details and outcome mandatory; invalid fields block saving | Pending | |
+| CRM008-02 | Call dial link does not create history; manual duration required for calls only | Pending | |
+| CRM008-03 | Open outcome requires next action and future follow-up; timeline shows actor and status history | Pending | |
+| CRM008-04 | Private attachment upload/download, invalid file rejected, revoked assignment denied | Pending | |
+| CRM008-05 | Customer 360 activity filters and calls exclude structured non-call rows | Pending | |
+| CRM008-06 | Mobile structured endpoint equivalent validation and scoped history | Pending | |

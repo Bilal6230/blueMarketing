@@ -19,6 +19,7 @@ class Work extends Model
         'user_id',
         'follow_up',
         'type',
+        'activity_type','purpose','response','next_action','activity_at','activity_attachment',
 
     ];
 

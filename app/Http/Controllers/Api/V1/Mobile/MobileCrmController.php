@@ -332,6 +332,26 @@ class MobileCrmController extends BaseMobileController
         ]);
     }
 
+    public function activity(Request $request, Lead $lead)
+    {
+        $user=$request->user();
+        $this->authorizePermission($user,'create calllog');
+        $this->authorizePermission($user,'read lead');
+        $lead=$this->resolveAccessibleLead($user,$lead->id);
+        $work=app(\App\Support\Crm\StructuredActivity::class)->record($request,$user,fn()=>
+            $this->scopedLeadsQuery($user)->where('is_active',1)->whereRelation('users','user_id',$user->id)
+                ->lockForUpdate()->findOrFail($lead->id));
+        return $this->successResponse('Activity saved successfully.',['id'=>$work->id]);
+    }
+
+    public function activityAttachment(Request $request,Lead $lead,int $work)
+    {
+        $this->authorizePermission($request->user(),'read lead');
+        $lead=$this->resolveAccessibleLead($request->user(),$lead->id);
+        abort_unless((int)$lead->is_active===1,404);
+        return app(\App\Support\Crm\StructuredActivity::class)->download($lead->comments()->findOrFail($work));
+    }
+
     public function history(Request $request, Lead $lead)
     {
         $this->authorizePermission($request->user(), 'read lead');
@@ -540,6 +560,9 @@ class MobileCrmController extends BaseMobileController
             'comment' => $work->comment,
             'call_duration' => $work->call_duration,
             'call_status' => $work->call_status,
+            'activity_type'=>$work->activity_type,'purpose'=>$work->purpose,'response'=>$work->response,
+            'activity_at'=>$work->activity_at,'next_action'=>$work->next_action,
+            'has_attachment'=>(bool)$work->activity_attachment,
             'follow_up' => $this->formatDateTime($work->follow_up),
             'user' => $work->user ? [
                 'id' => $work->user->id,

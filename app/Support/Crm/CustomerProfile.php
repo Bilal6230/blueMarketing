@@ -133,7 +133,10 @@ final class CustomerProfile
         if (in_array($tab,['activities','calls','timeline'],true)) {
             $query=DB::table('works as w')->leftJoin('users as u','u.id','=','w.user_id')->whereIn('w.lead_id',$ids)
                 ->select('w.id','w.lead_id','w.created_at','w.comment','w.call_status','w.call_duration','u.name as actor');
-            if ($tab==='calls') $query->whereNotNull('w.call_status');
+            if (Schema::hasColumns('works',\App\Support\Crm\StructuredActivity::FIELDS)) {
+                $query->addSelect('w.activity_type','w.purpose','w.response','w.activity_at','w.next_action','w.follow_up');
+                if ($tab==='calls') $query->where(fn($q)=>$q->where('w.activity_type','call')->orWhere(fn($legacy)=>$legacy->whereNull('w.activity_type')->whereNotNull('w.call_status')));
+            } elseif ($tab==='calls') $query->whereNotNull('w.call_status');
             return $this->page($base,$query,$page,'w.id',null,$options);
         }
         if ($tab==='purchases' || $tab==='recovery') {
