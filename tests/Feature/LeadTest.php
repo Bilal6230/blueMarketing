@@ -759,6 +759,19 @@ class LeadTest extends TestCase
         $this->assertDatabaseCount('works',0);
     }
 
+    public function test_lead_editors_share_compact_grid_and_tom_select_adapter(): void
+    {
+        $blade=file_get_contents(resource_path('views/admin/crm/lead.blade.php'));
+        $profile=file_get_contents(resource_path('views/admin/crm/profile_fields.blade.php'));
+        $this->assertSame(2,substr_count($blade,'class="modal-body crm-compact-grid"'));
+        $this->assertSame(4,substr_count($blade,'class="crm-compact-address"'));
+        $this->assertStringContainsString('repeat(4,minmax(0,1fr))',$blade);
+        $this->assertStringContainsString('financeVoucherFeedback.enhanceSelects($selects)',$blade);
+        $this->assertStringContainsString('syncLeadSelects(editForm)',$blade);
+        $this->assertStringContainsString('crm-compact-notes',$profile);
+        $this->assertStringNotContainsString('select2-hidden-accessible',$blade);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

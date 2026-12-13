@@ -3,12 +3,25 @@
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}">
 <style>
-#modal-tambah .modal-dialog,#modal-edit .modal-dialog{max-width:1140px;width:calc(100% - 32px)}
+#modal-tambah .modal-dialog,#modal-edit .modal-dialog{max-width:1280px;width:calc(100% - 32px);margin:12px auto}
 #modal-tambah .modal-content,#modal-edit .modal-content{max-height:calc(100dvh - 40px)}
 .lead-form{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 40px)}
 .lead-form .modal-body{overflow:auto;min-height:0}
 .lead-form .modal-header,.lead-form .modal-footer{flex-shrink:0}
-.lead-form .select2-container.is-invalid .select2-selection{border-color:#dc3545}
+.lead-form .crm-compact-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 12px;padding:10px 14px;align-content:start;align-items:start}
+.lead-form .crm-compact-field,.lead-form .crm-compact-address{min-width:0}
+.lead-form .crm-compact-address{grid-column:span 2}
+.lead-form .crm-compact-notes{grid-column:1/-1}
+.lead-form .crm-compact-grid .form-group{margin-bottom:0}
+.lead-form .crm-compact-grid label{display:block;width:100%;margin-bottom:3px;font-size:.875rem}
+.lead-form .crm-compact-grid .input-group{width:100%}
+.lead-form .crm-compact-grid .ts-wrapper{width:100%;min-width:0}
+.lead-form .crm-compact-grid .ts-wrapper.is-invalid .ts-control{border-color:#dc3545}
+.lead-form .crm-compact-grid textarea{min-height:46px;resize:vertical}
+.lead-form .modal-header,.lead-form .modal-footer{padding:10px 14px}
+@media(max-width:991px){.lead-form .crm-compact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:575px){.lead-form .crm-compact-grid{grid-template-columns:minmax(0,1fr)}.lead-form .crm-compact-address{grid-column:1/-1}}
+
 @keyframes blueValidationShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
 .blue-validation-shake{animation:blueValidationShake .38s ease-in-out}
 @media(prefers-reduced-motion:reduce){.blue-validation-shake{animation:none}}
@@ -51,6 +64,7 @@
                 $.each(choices,function(code,option){if(option.active||code===selected)$field.append($('<option>',{value:code,text:option.label+(option.active?'':' (inactive)')}));});
                 if(selected && !choices[selected])$field.append($('<option>',{value:selected,text:selected+' (existing)'}));
                 $field.val(selected);
+                if($field[0] && $field[0].tomselect)$field[0].tomselect.sync();
             }
             const $catalogForm=$('#crm-catalog-form');
             function refreshCatalogEditor(){
@@ -106,26 +120,26 @@
 
             $('.lead-form .invalid-feedback').addClass('server-error');
 
-            const initSelect2 = () => {
-                if (typeof $.fn.select2 !== 'function') {
-                    return;
-                }
-                modalAdd.find('.select2').select2({
-                    dropdownParent: modalAdd,
-                    width: '100%'
-                });
-                modalEdit.find('.select2').select2({
-                    dropdownParent: modalEdit,
-                    width: '100%'
-                });
-            };
-            initSelect2();
+            // Use the existing shared Tom Select adapter for both editors.
+            function syncLeadSelects($form){
+                $form.find('select').each(function(){if(this.tomselect)this.tomselect.sync();});
+            }
+            function initLeadSelects($form){
+                if(!$.financeVoucherFeedback || typeof window.TomSelect!=='function')return;
+                const $selects=$form.find('select');
+                $.financeVoucherFeedback.enhanceSelects($selects);
+                syncLeadSelects($form);
+            }
+            // Keep native selects usable until the shared widget is available.
+            modalAdd.add(modalEdit).on('shown.bs.modal',function(){initLeadSelects($(this).find('.lead-form'));});
+            // jQuery programmatic changes do not dispatch a native change event.
+            modalAdd.add(modalEdit).on('change','select',function(){if(this.tomselect)this.tomselect.sync();});
 
             const clearLeadErrors = ($form) => {
                 if (!$form.length) {
                     return;
                 }
-                $.blueValidationFeedback.clear($form);
+                $form.find(':input').each(function(){$.blueValidationFeedback.clearField($(this));});
                 $form.find('.is-invalid').removeClass('is-invalid').removeAttr('aria-invalid');
                 $form.find('.client-error').remove();
                 $form.find('.server-error').addClass('d-none');
@@ -251,7 +265,7 @@
                             return;
                         }
                         $form.closest('.modal').modal('hide');
-                        if($form[0].id==='lead-create-form')$form[0].reset();
+                        if($form[0].id==='lead-create-form'){$form[0].reset();syncLeadSelects($form);}
                         return refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent($('#filter').val()||'all'))
                             .then(()=>feedback.notify('success',resp.message),
                                 ()=>feedback.notify('warning','Lead action saved. The directory could not be refreshed.'));
@@ -266,7 +280,7 @@
                 clearLeadErrors(editForm);
                 if (editForm.length) {
                     editForm[0].reset();
-                    editForm.find('select.select2').val(null).trigger('change');
+                    syncLeadSelects(editForm);
                 }
                 $('#modal-loading').modal({
                     backdrop: 'static',
@@ -309,6 +323,7 @@
                         editForm.find('[name="is_active"]').val(payload.is_active != null ? String(payload.is_active) : '').trigger('change');
                         editForm.find('[name="id"]').val(payload.id || '');
 
+                        syncLeadSelects(editForm);
                         $('#modal-loading').modal('hide');
                         $('#modal-edit').modal({
                             backdrop: 'static',
@@ -372,21 +387,19 @@
                             <span aria-hidden="true">&times;</span>
                         </button>
                     </div>
-                    <div class="modal-body">
+                    <div class="modal-body crm-compact-grid">
                         @if ($power == 'superadmin')
-                            <div class="row">
+                            
 
 
-                                <div class="col-sm-6">
+                                <div class="crm-compact-field">
 
                                     <div class="form-group">
                                         <label>Assign To</label>
                                         <div class="select2-purple">
                                             <select
-                                                class="select2 select2-hidden-accessible form-control @error('assign_id') is-invalid @enderror"
-                                                name="assign_id[]" multiple="" data-placeholder="Select a State"
-                                                data-dropdown-css-class="select2-purple" style="width: 100%;"
-                                                data-select2-id="16" tabindex="-1" aria-hidden="true">
+                                                class="form-control @error('assign_id') is-invalid @enderror"
+                                                name="assign_id[]" multiple="" data-placeholder="Select employees" style="width: 100%;">
                                                 @foreach ($users as $u)
                                                     <option value="{{ $u->id }}">{{ $u->name }}</option>
                                                 @endforeach
@@ -400,7 +413,7 @@
 
                                 </div>
 
-                                <div class="col-sm-6">
+                                <div class="crm-compact-field">
 
                                     <div class="input-group">
                                         <label>Monitoring By</label>
@@ -423,8 +436,8 @@
 
 
 
-                            </div>
-                            <hr>
+                            
+                            
                         @else
                             <input type="text" id="create_assign_id"
                                 class="form-control @error('assign_id') is-invalid @enderror" name="assign_id[]"
@@ -434,8 +447,8 @@
                                 value="1" hidden="true">
                         @endif
 
-                        <div class="row">
-                            <div class="col-sm-3">
+                        
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">First Name</label>
@@ -450,7 +463,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Last Name</label>
@@ -464,7 +477,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-sm-2">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Relation</label>
@@ -481,7 +494,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-sm-4">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Father Name</label>
@@ -496,7 +509,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-6">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Gender</label>
@@ -512,13 +525,13 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-6">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Type</label>
                                     <div class="input-group">
                                         <select class="form-control @error('type') is-invalid @enderror" name="type">
-                                            <option>Select One</option>
+                                            <option value="">Select One</option>
                                             <option value="1">Dealer</option>
                                             <option value="2">Sub Dealer</option>
                                             <option value="3">Customer</option>
@@ -531,10 +544,10 @@
                                 </div>
                             </div>
 
-                        </div>
+                        
 
-                        <div class="row">
-                            <div class="col-sm-6">
+                        
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">NIC Number</label>
@@ -549,7 +562,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
 
                                 <div class="input-group">
@@ -569,7 +582,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">2nd Phone Number</label>
@@ -589,10 +602,10 @@
                                 </div>
                             </div>
 
-                        </div>
+                        
 
-                        <div class="row">
-                            <div class="col-sm-3">
+                        
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Sector</label>
@@ -603,7 +616,7 @@
                                             @endforeach
 
                                         </select>
-                                        @error('sectors')
+                                        @error('zone_id')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
                                     </div>
@@ -611,7 +624,7 @@
 
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Business Area</label>
@@ -632,7 +645,7 @@
 
 
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Business</label>
@@ -647,7 +660,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Designation</label>
@@ -666,52 +679,22 @@
 
 
 
-                        </div>
+                        
 
 
-                        <div class="row">
+                        
 
 
-                            <div class="col-sm-6">
+                            
 
-                                <div class="input-group">
-                                    <label class="fbox">Home Address</label>
-                                    <div class="input-group ">
-                                        <div class="form-group col-sm-12">
-                                            <textarea class="form-control @error('home_address') is-invalid @enderror" rows="3" placeholder="Enter ..."
-                                                spellcheck="false" name="home_address">{{ old('home_address') }}</textarea>
-                                            @error('home_address')
-                                                <div class="invalid-feedback">{{ $message }}</div>
-                                            @enderror
-                                        </div>
-
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-sm-6">
-
-                                <div class="input-group">
-                                    <label class="fbox">Office Address</label>
-                                    <div class="input-group ">
-                                        <div class="form-group col-sm-12">
-                                            <textarea class="form-control @error('office_address') is-invalid @enderror" rows="3" placeholder="Enter ..."
-                                                spellcheck="false" name="office_address">{{ old('office_address') }}</textarea>
-                                            @error('office_address')
-                                                <div class="invalid-feedback">{{ $message }}</div>
-                                            @enderror
-                                        </div>
-
-                                    </div>
-                                </div>
-                            </div>
+                            
 
 
 
-                        </div>
+                        
 
-                        <div class="row">
-                            <div class="col-sm-6">
+                        
+                            <div class="crm-compact-field">
                                 <div class="input-group">
                                     <label>Status</label>
                                     <div class="input-group">
@@ -725,11 +708,44 @@
                                     </div>
                                 </div>
                             </div>
-                        </div>
+                        
 
 
 
-                        @include('admin.crm.profile_fields',['editing'=>false])
+                        @include('admin.crm.profile_fields',['editing'=>false,'notesOnly'=>false])
+<div class="crm-compact-address">
+
+                                <div class="input-group">
+                                    <label class="fbox">Home Address</label>
+                                    <div class="input-group ">
+                                        <div class="form-group w-100 p-0">
+                                            <textarea class="form-control @error('home_address') is-invalid @enderror" rows="2" placeholder="Enter ..."
+                                                spellcheck="false" name="home_address">{{ old('home_address') }}</textarea>
+                                            @error('home_address')
+                                                <div class="invalid-feedback">{{ $message }}</div>
+                                            @enderror
+                                        </div>
+
+                                    </div>
+                                </div>
+                            </div>
+<div class="crm-compact-address">
+
+                                <div class="input-group">
+                                    <label class="fbox">Office Address</label>
+                                    <div class="input-group ">
+                                        <div class="form-group w-100 p-0">
+                                            <textarea class="form-control @error('office_address') is-invalid @enderror" rows="2" placeholder="Enter ..."
+                                                spellcheck="false" name="office_address">{{ old('office_address') }}</textarea>
+                                            @error('office_address')
+                                                <div class="invalid-feedback">{{ $message }}</div>
+                                            @enderror
+                                        </div>
+
+                                    </div>
+                                </div>
+                            </div>
+@include('admin.crm.profile_fields',['editing'=>false,'notesOnly'=>true])
                     </div>
                     <div class="modal-footer justify-content-between">
                         <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
@@ -757,21 +773,19 @@
                             <span aria-hidden="true">&times;</span>
                         </button>
                     </div>
-                    <div class="modal-body">
+                    <div class="modal-body crm-compact-grid">
                         @if ($power == 'superadmin')
-                            <div class="row">
+                            
 
 
-                                <div class="col-sm-6">
+                                <div class="crm-compact-field">
 
                                     <div class="form-group">
                                         <label>Assign To</label>
                                         <div class="select2-purple">
                                             <select id="edit_assign_id"
-                                                class="select2 select2-hidden-accessible form-control @error('assign_id') is-invalid @enderror"
-                                                name="assign_id[]" multiple="" data-placeholder="Select a State"
-                                                data-dropdown-css-class="select2-purple" style="width: 100%;"
-                                                data-select2-id="15" tabindex="-1" aria-hidden="true">
+                                                class="form-control @error('assign_id') is-invalid @enderror"
+                                                name="assign_id[]" multiple="" data-placeholder="Select employees" style="width: 100%;">
                                                 @foreach ($users as $u)
                                                     <option value="{{ $u->id }}">{{ $u->name }}</option>
                                                 @endforeach
@@ -785,7 +799,7 @@
 
                                 </div>
 
-                                <div class="col-sm-6">
+                                <div class="crm-compact-field">
 
                                     <div class="input-group">
                                         <label>Monitoring By</label>
@@ -808,8 +822,8 @@
 
 
 
-                            </div>
-                            <hr>
+                            
+                            
                         @else
                             <input type="text" id="edit_assign_id_hidden"
                                 class="form-control @error('assign_id') is-invalid @enderror" name="assign_id[]"
@@ -819,8 +833,8 @@
                                 value="1" hidden="true">
                         @endif
 
-                        <div class="row">
-                            <div class="col-sm-3">
+                        
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">First Name</label>
@@ -835,7 +849,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Last Name</label>
@@ -849,7 +863,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-sm-2">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Relation</label>
@@ -867,7 +881,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-4">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Father Name</label>
@@ -882,7 +896,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-6">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Gender</label>
@@ -898,13 +912,13 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-6">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Type</label>
                                     <div class="input-group">
                                         <select id="type" class="form-control" name="type">
-                                            <option>Select One</option>
+                                            <option value="">Select One</option>
                                             <option value="1">Dealer</option>
                                             <option value="2">Sub Dealer</option>
                                             <option value="3">Customer</option>
@@ -917,10 +931,10 @@
                                 </div>
                             </div>
 
-                        </div>
+                        
 
-                        <div class="row">
-                            <div class="col-sm-6">
+                        
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">NIC Number</label>
@@ -935,7 +949,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
 
                                 <div class="input-group">
@@ -956,7 +970,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">2nd Phone Number</label>
@@ -976,10 +990,10 @@
                                 </div>
                             </div>
 
-                        </div>
+                        
 
-                        <div class="row">
-                            <div class="col-sm-3">
+                        
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Sector</label>
@@ -990,7 +1004,7 @@
                                             @endforeach
 
                                         </select>
-                                        @error('sectors')
+                                        @error('zone_id')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
                                     </div>
@@ -998,7 +1012,7 @@
 
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Business Area</label>
@@ -1019,7 +1033,7 @@
 
 
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Business</label>
@@ -1034,7 +1048,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-sm-3">
+                            <div class="crm-compact-field">
 
                                 <div class="input-group">
                                     <label class="fbox">Designation</label>
@@ -1053,52 +1067,22 @@
 
 
 
-                        </div>
+                        
 
 
-                        <div class="row">
+                        
 
 
-                            <div class="col-sm-6">
+                            
 
-                                <div class="input-group">
-                                    <label class="fbox">Home Address</label>
-                                    <div class="input-group ">
-                                        <div class="form-group col-sm-12">
-                                            <textarea id="home_address" class="form-control @error('home_address') is-invalid @enderror" rows="3"
-                                                placeholder="Enter ..." spellcheck="false" name="home_address">{{ old('home_address') }}</textarea>
-                                            @error('home_address')
-                                                <div class="invalid-feedback">{{ $message }}</div>
-                                            @enderror
-                                        </div>
-
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-sm-6">
-
-                                <div class="input-group">
-                                    <label class="fbox">Office Address</label>
-                                    <div class="input-group ">
-                                        <div class="form-group col-sm-12">
-                                            <textarea id="office_address" class="form-control @error('office_address') is-invalid @enderror" rows="3"
-                                                placeholder="Enter ..." spellcheck="false" name="office_address">{{ old('office_address') }}</textarea>
-                                            @error('office_address')
-                                                <div class="invalid-feedback">{{ $message }}</div>
-                                            @enderror
-                                        </div>
-
-                                    </div>
-                                </div>
-                            </div>
+                            
 
 
 
-                        </div>
+                        
 
-                        <div class="row">
-                            <div class="col-sm-6">
+                        
+                            <div class="crm-compact-field">
                                 <div class="input-group">
                                     <label>Status</label>
                                     <div class="input-group">
@@ -1112,10 +1096,43 @@
                                     </div>
                                 </div>
                             </div>
-                        </div>
+                        
 
 
-                        @include('admin.crm.profile_fields',['editing'=>true])
+                        @include('admin.crm.profile_fields',['editing'=>true,'notesOnly'=>false])
+<div class="crm-compact-address">
+
+                                <div class="input-group">
+                                    <label class="fbox">Home Address</label>
+                                    <div class="input-group ">
+                                        <div class="form-group w-100 p-0">
+                                            <textarea id="home_address" class="form-control @error('home_address') is-invalid @enderror" rows="2"
+                                                placeholder="Enter ..." spellcheck="false" name="home_address">{{ old('home_address') }}</textarea>
+                                            @error('home_address')
+                                                <div class="invalid-feedback">{{ $message }}</div>
+                                            @enderror
+                                        </div>
+
+                                    </div>
+                                </div>
+                            </div>
+<div class="crm-compact-address">
+
+                                <div class="input-group">
+                                    <label class="fbox">Office Address</label>
+                                    <div class="input-group ">
+                                        <div class="form-group w-100 p-0">
+                                            <textarea id="office_address" class="form-control @error('office_address') is-invalid @enderror" rows="2"
+                                                placeholder="Enter ..." spellcheck="false" name="office_address">{{ old('office_address') }}</textarea>
+                                            @error('office_address')
+                                                <div class="invalid-feedback">{{ $message }}</div>
+                                            @enderror
+                                        </div>
+
+                                    </div>
+                                </div>
+                            </div>
+@include('admin.crm.profile_fields',['editing'=>true,'notesOnly'=>true])
                     </div>
                     <div class="modal-footer justify-content-between">
                         <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
