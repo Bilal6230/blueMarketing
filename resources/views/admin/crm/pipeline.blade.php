@@ -2,10 +2,18 @@
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
 <style>
-.crm-pipeline-board{display:flex;gap:12px;overflow:auto;min-height:0;flex:1;padding:12px}
-.crm-pipeline-lane{flex:0 0 260px;background:#f3f7fd;border:1px solid #c4d2e3;border-top:3px solid #2563eb;border-radius:7px;padding:10px;overflow:auto}
+/* Match the shared directory's lower footer baseline, scoped to this board. */
+.content-wrapper.crm-pipeline-page.bm-modern-accounts{height:calc(100dvh - 123px)!important;max-height:calc(100dvh - 123px)!important}
+.crm-pipeline-page .bm-account-card>.card-header{flex:0 0 auto;padding:8px 12px}
+.crm-pipeline-page .bm-account-card>.bm-account-footer{flex:0 0 auto!important;min-height:36px;padding:4px 10px;gap:6px}
+.crm-pipeline-page #pipeline-status:empty{display:none}
+.crm-pipeline-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));grid-auto-rows:minmax(220px,1fr);gap:8px;overflow-x:hidden;overflow-y:auto;min-height:0;min-width:0;flex:1 1 0%;padding:8px}
+.crm-pipeline-lane{min-width:0;min-height:0;background:#f3f7fd;border:1px solid #c4d2e3;border-top:3px solid #2563eb;border-radius:7px;padding:8px;overflow-x:hidden;overflow-y:auto;overflow-wrap:anywhere;scrollbar-gutter:stable}
+.crm-pipeline-lane h6{position:sticky;top:0;background:#f3f7fd;z-index:1;padding:3px 0;margin:0 0 6px}
+@media(max-width:767px){.content-wrapper.crm-pipeline-page.bm-modern-accounts{height:calc(100dvh - 97px)!important;max-height:calc(100dvh - 97px)!important}.crm-pipeline-board{grid-auto-rows:minmax(240px,1fr);gap:6px;padding:6px}}
+
 .crm-pipeline-lane h6{font-size:14px;color:#173a75}
-.crm-pipeline-item{background:white;border:1px solid #c4d2e3;border-radius:6px;padding:10px;margin-bottom:8px;font-size:14px}
+.crm-pipeline-item{background:white;border:1px solid #c4d2e3;border-radius:6px;padding:8px;margin-bottom:6px;font-size:14px;min-width:0;overflow-wrap:anywhere}
 .crm-pipeline-item[draggable=true]{cursor:grab}
 .crm-pipeline-lane.drag-over{outline:2px solid #2563eb;outline-offset:-2px}
 #pipeline-editor select.tomselected,#pipeline-editor select.ts-hidden-accessible{position:absolute!important;width:1px!important;height:1px!important;clip:rect(0,0,0,0)!important;overflow:hidden!important;padding:0!important;border:0!important}
@@ -15,7 +23,7 @@
 </style>
 @endpush
 @section('content')
-<div class="content-wrapper bm-modern-accounts">
+<div class="content-wrapper bm-modern-accounts crm-pipeline-page">
 <div class="content-header px-3"><div class="d-flex align-items-center"><h1>Sales Pipeline</h1><a class="btn btn-outline-primary btn-sm ml-auto" href="{{ route('crm.lead.index') }}">Back to Leads</a></div></div>
 <section class="content"><div class="container-fluid"><div class="card bm-account-card">
 <div class="card-header d-flex align-items-center"><input id="pipeline-search" class="form-control form-control-sm" style="max-width:240px" placeholder="Search lead name"><button id="pipeline-refresh" class="btn btn-outline-primary btn-sm ml-2">Refresh</button></div>
@@ -31,7 +39,7 @@
 </section>
 @endforeach
 </div>
-<div class="card-footer d-flex align-items-center"><small id="pipeline-count"></small><div class="ml-auto"><button id="pipeline-prev" class="btn btn-default btn-sm">Previous</button> <button id="pipeline-next" class="btn btn-default btn-sm">Next</button></div></div>
+<div class="bm-account-footer d-flex align-items-center"><small id="pipeline-count"></small><div class="ml-auto"><button id="pipeline-prev" class="btn btn-default btn-sm">Previous</button> <button id="pipeline-next" class="btn btn-default btn-sm">Next</button></div></div>
 </div></div></section></div>
 <div class="modal fade" id="pipeline-editor" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
 <form novalidate><div class="modal-header"><h5 class="modal-title">Update Opportunity</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>

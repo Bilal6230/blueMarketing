@@ -3917,3 +3917,6 @@ CRM-009 owner terminal PASS at 575cd779: 77 tests / 349 assertions, migration an
 
 
 CRM-009 owner screenshot on 09347076 confirms initial authorized cards appear, then disappear during JS replacement. Replaced destructive incremental render with escaped complete markup assembled before DOM replacement; initial JSON hydrates from the same server snapshot without redundant initial request, delegated card actions, visible caught render errors and preserved last good board on failure. JS parser check PASS; actual browser exception not supplied and browser retest remains pending. No DB/schema/authorization changes.
+
+
+CRM-009 owner screenshot confirms cards now remain visible on 56568963. Requested removal of horizontal Kanban scrolling and excessive footer whitespace. Pipeline-only responsive CSS grid replaces fixed 260px lanes, wraps additional/custom stages into rows at narrower widths, keeps lane vertical scrolling and sticky headings; uses shared directory 123px/97px viewport offsets and compact pagination footer. No JS, data, authorization or global CSS changes. Targeted browser layout acceptance pending.
