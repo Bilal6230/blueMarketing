@@ -447,9 +447,9 @@ class LeadController extends Controller
             'first_name' => ['required', 'string', 'max:25'],
             'last_name' => ['required', 'string', 'max:25'],
             'gender' => ['required'],
-            //'nic_number'     => [ 'numeric'],
-            'phone_number' => ['required', 'numeric', 'unique:leads'],
-            'mobile_number' => ['nullable', 'digits:11', 'unique:leads,mobile_number'],
+            'nic_number' => ['nullable','string','max:30'],
+            'phone_number' => ['required', 'numeric', 'max_digits:25'],
+            'mobile_number' => ['nullable', 'digits:11'],
             'area_id' => ['required', 'numeric'],
             'type' => ['required', 'numeric'],
             'office_address' => ['required'],
@@ -471,6 +471,12 @@ class LeadController extends Controller
         $roleIds = $this->validatedAssignees($actor, $project, $request->input('assign_id'));
         DB::beginTransaction();
         try {
+            $repeat=app(\App\Support\Crm\LeadIntake::class)->repeat($validator->validated()+['nic_number'=>$request->input('nic_number')],$actor,$project);
+            if ($repeat) {
+                DB::commit();
+                if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Repeat inquiry recorded on the existing lead.','outcome'=>'repeat']);
+                return back()->with('success','Repeat inquiry recorded on the existing lead.');
+            }
             $data = Lead::create([
 
                 'first_name' => $request->first_name,
@@ -505,6 +511,7 @@ class LeadController extends Controller
             Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($th instanceof \Illuminate\Validation\ValidationException && !$request->expectsJson()) return back()->withErrors($th->errors())->withInput();
             return $this->leadSaveFailure($request,$th,'create');
         }
         return back();

@@ -691,6 +691,46 @@ class LeadTest extends TestCase
         $this->assertStringContainsString('Validation failed',$blade);
     }
 
+    public function test_repeat_intake_preserves_original_identity_and_assignment(): void
+    {
+        $lead=$this->createLead(['first_name'=>'Test','last_name'=>'Lead','nic_number'=>'3520212345671',
+            'phone_number'=>'03001234567','mobile_number'=>null,'crm_source'=>'phone']);
+        $response=$this->callLeadController('store','POST',$this->leadPayload([
+            'phone_number'=>'923001234567','mobile_number'=>null,'crm_source'=>'referral',
+        ]));
+        $this->assertFalse($response->getSession()->has('errors'));
+        $this->assertDatabaseCount('leads',1);
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,
+            'comment'=>'Repeat inquiry | Source: referral']);
+        $this->assertSame('phone',$lead->fresh()->crm_source);
+        $this->assertSame('03001234567',$lead->fresh()->phone_number);
+        $this->assertEquals([$this->user->id],$lead->users()->pluck('users.id')->all());
+    }
+
+    public function test_repeat_intake_rejects_foreign_or_unassigned_match_without_disclosure(): void
+    {
+        $lead=$this->createLead(['first_name'=>'Test','last_name'=>'Lead','nic_number'=>'3520212345671',
+            'phone_number'=>'03001234567','project_id'=>$this->otherProjectId]);
+        $response=$this->callLeadController('store','POST',$this->leadPayload(['phone_number'=>'923001234567']));
+        $this->assertTrue($response->getSession()->get('errors')->has('phone_number'));
+        $lead->update(['project_id'=>$this->projectId]);
+        $lead->users()->sync([]);
+        $response=$this->callLeadController('store','POST',$this->leadPayload(['phone_number'=>'923001234567']));
+        $this->assertTrue($response->getSession()->get('errors')->has('phone_number'));
+        $this->assertDatabaseCount('leads',1);
+        $this->assertDatabaseCount('works',0);
+    }
+
+    public function test_ambiguous_intake_does_not_create_or_merge_records(): void
+    {
+        $this->createLead(['phone_number'=>'03001234567','mobile_number'=>null]);
+        $this->createLead(['phone_number'=>'923001234567','mobile_number'=>null]);
+        $response=$this->callLeadController('store','POST',$this->leadPayload(['phone_number'=>'3001234567']));
+        $this->assertTrue($response->getSession()->get('errors')->has('phone_number'));
+        $this->assertDatabaseCount('leads',2);
+        $this->assertDatabaseCount('works',0);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
@@ -807,6 +847,7 @@ class LeadTest extends TestCase
         });
         Schema::create('leads', function (Blueprint $table) {
             $table->id();
+            $table->softDeletes();
             foreach (\App\Support\Crm\LeadCatalog::FIELDS as $field) $table->text($field)->nullable();
             $table->string('first_name')->nullable();
             $table->string('last_name')->nullable();

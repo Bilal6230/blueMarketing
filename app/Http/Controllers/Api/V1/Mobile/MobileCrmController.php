@@ -146,8 +146,8 @@ class MobileCrmController extends BaseMobileController
             'project_id' => ['required', 'integer'],
             'first_name' => ['required', 'string', 'max:25'],
             'last_name' => ['required', 'string', 'max:25'],
-            'phone_number' => ['required', 'string', 'max:25', 'unique:leads,phone_number'],
-            'mobile_number' => ['nullable', 'digits:11', 'unique:leads,mobile_number'],
+            'phone_number' => ['required', 'string', 'max:25'],
+            'mobile_number' => ['nullable', 'digits:11'],
             'nic_number' => ['nullable', 'string', 'max:30'],
             'follow_up' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
@@ -170,7 +170,10 @@ class MobileCrmController extends BaseMobileController
             $assignedUserId = $this->resolveAssignableUserId((int) $validated['assigned_user_id'], $projectId);
         }
 
-        $lead = DB::transaction(function () use ($validated, $user, $projectId, $assignedUserId) {
+        $outcome='created';
+        $lead = DB::transaction(function () use ($validated, $user, $projectId, $assignedUserId, &$outcome) {
+            $repeat=app(\App\Support\Crm\LeadIntake::class)->repeat($validated,$user,$projectId);
+            if ($repeat) { $outcome='repeat'; return $repeat; }
             $lead = Lead::create([
                 'project_id' => $projectId,
                 'first_name' => $validated['first_name'],
@@ -207,8 +210,8 @@ class MobileCrmController extends BaseMobileController
             return $lead;
         });
 
-        return $this->successResponse('Lead created successfully.', [
-            'id' => $lead->id,
+        return $this->successResponse($outcome==='repeat'?'Repeat inquiry recorded on the existing lead.':'Lead created successfully.', [
+            'id' => $lead->id, 'outcome'=>$outcome,
         ]);
     }
 
