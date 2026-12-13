@@ -911,6 +911,20 @@ class LeadTest extends TestCase
         $this->assertDatabaseCount('works',0);
     }
 
+    public function test_identity_edit_rejects_new_normalized_collision_and_preserves_record(): void
+    {
+        $other=$this->createLead(['phone_number'=>'03001234567','mobile_number'=>null,'email'=>'other@example.com','nic_number'=>null]);
+        $lead=$this->createLead(['phone_number'=>'03007654321','mobile_number'=>null,'email'=>'own@example.com','nic_number'=>null]);
+        $response=$this->callLeadController('update','PUT',$this->leadPayload([
+            'id'=>$lead->id,'phone_number'=>$lead->phone_number,'mobile_number'=>null,'nic_number'=>null,
+            'email'=>'OTHER@example.com',
+        ]));
+        $this->assertTrue($response->getSession()->get('errors')->has('email'));
+        $this->assertSame('own@example.com',$lead->fresh()->email);
+        $this->assertSame('other@example.com',$other->fresh()->email);
+        $this->assertDatabaseCount('works',0);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

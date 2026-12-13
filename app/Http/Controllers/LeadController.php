@@ -699,6 +699,7 @@ class LeadController extends Controller
             Alert::success('Notification', 'Data <b>' . $result->name . '</b> berhasil disimpan')->toToast()->toHtml();
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($th instanceof \Illuminate\Validation\ValidationException && !$request->expectsJson()) return back()->withErrors($th->errors())->withInput();
             return $this->leadSaveFailure($request,$th,'update');
         }
         return back();

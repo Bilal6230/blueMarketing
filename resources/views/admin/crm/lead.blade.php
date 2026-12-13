@@ -111,9 +111,10 @@
                             $('<button>',{type:'button',class:'btn btn-outline-danger btn-sm crm-review-action',text:'Reject',disabled:r.own}).data('decision','reject'));
                         if(r.own)$form.append($('<p>',{class:'small text-muted'}).text('Another authorized reviewer must decide.'));
                         $reviewRows.append($form);
-                        $.financeVoucherFeedback.enhanceSelects($target);
+                        if($.financeVoucherFeedback)$.financeVoucherFeedback.enhanceSelects($target);
                     });
-                },function(xhr){$reviewRows.empty();$.blueUiFeedback.failure($reviewModal,xhr,'Identity reviews could not be loaded.');});
+                },function(xhr){$reviewRows.empty().append($('<p>',{class:'text-danger'}).text('Identity reviews could not be loaded.'));
+                    if($.blueUiFeedback)$.blueUiFeedback.failure($reviewModal,xhr,'Identity reviews could not be loaded.');});
             }
             $reviewModal.on('show.bs.modal',()=>loadReviews(1));
             if($reviewModal.length && @json(request('identity_reviews')==='1'))$reviewModal.modal('show');

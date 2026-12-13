@@ -99,7 +99,7 @@ final class IntakeWorkflow
         }
         if (!$changed) return;
         $root=$this->root((int)$lead->id,(int)$lead->project_id);
-        foreach (Lead::withTrashed()->where('id','<>',$lead->id)->select(
+        foreach (Lead::query()->where('id','<>',$lead->id)->select(
             'id','project_id','phone_number','mobile_number','whatsapp_number','email','nic_number'
         )->lazyById(500) as $other) {
             if (!$intake->matches($changed,$other)) continue;
