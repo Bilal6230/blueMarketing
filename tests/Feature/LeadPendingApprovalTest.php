@@ -131,13 +131,17 @@ class LeadPendingApprovalTest extends TestCase
     public function test_request_edit_button_ignores_tampered_table_name(): void
     {
         $lead = $this->createLead('Customer Three');
-        Auth::setUser($this->admin);
+        $actor=$this->makeLeadApprovalUser($this->admin,true);
+        Auth::setUser($actor);
 
         $request = Request::create('/admin/crm/request-edit', 'POST', [
             'table_name' => 'ledgers',
             'record_id' => $lead->id,
         ]);
 
+        $request->cookies->set('selected_action',(string)$this->project->id);
+        $request->setUserResolver(fn ()=>$actor);
+        $this->app->instance('request',$request);
         $response = app(LeadController::class)->requestEditBtn($request);
 
         $payload = $response->getData(true);
@@ -317,7 +321,8 @@ class LeadPendingApprovalTest extends TestCase
 
     protected function createSchema(): void
     {
-        Schema::dropAllTables();
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
 
         Schema::create('users', function (Blueprint $table) {
             $table->id();
@@ -325,6 +330,9 @@ class LeadPendingApprovalTest extends TestCase
             $table->string('email')->unique();
             $table->string('password');
             $table->rememberToken()->nullable();
+            $table->unsignedBigInteger('project_id')->nullable();
+            $table->integer('status_id')->default(1);
+            $table->softDeletes();
             $table->timestamps();
         });
 
@@ -348,6 +356,7 @@ class LeadPendingApprovalTest extends TestCase
         Schema::create('projects', function (Blueprint $table) {
             $table->id();
             $table->string('project');
+            $table->softDeletes();
             $table->string('address')->nullable();
             $table->integer('is_active')->default(1);
             $table->integer('create_by')->nullable();
@@ -366,6 +375,7 @@ class LeadPendingApprovalTest extends TestCase
         });
 
         Schema::create('lead_user', function (Blueprint $table) {
+            $table->softDeletes();
             $table->increments('id');
             $table->unsignedBigInteger('lead_id');
             $table->unsignedBigInteger('user_id');
@@ -451,6 +461,11 @@ class LeadPendingApprovalTest extends TestCase
             'create_by' => $this->admin->id,
         ]);
 
+        foreach ([$this->admin,$this->ownerA,$this->ownerB,$this->ownerC,$this->ownerD] as $user) {
+            $user->forceFill(['project_id'=>$this->project->id,'status_id'=>1])->save();
+        }
+        $this->app['request']->cookies->set('selected_action',(string)$this->project->id);
+
         DB::table('settings')->insert([
             [
                 'key' => 'app_name',
@@ -514,6 +529,7 @@ class LeadPendingApprovalTest extends TestCase
     protected function callLeadApprovalIndex(User $user, bool $authorized)
     {
         Auth::setUser($this->makeLeadApprovalUser($user, $authorized));
+        $this->app['request']->cookies->set('selected_action',(string)$this->project->id);
 
         try {
             return app(LeadController::class)->approvalIndex();
@@ -530,6 +546,7 @@ class LeadPendingApprovalTest extends TestCase
         $session->start();
         $session->setPreviousUrl('/admin/approvals/leads');
         $request->setLaravelSession($session);
+        $request->cookies->set('selected_action',(string)$this->project->id);
 
         $this->app->instance('request', $request);
         Auth::setUser($this->makeLeadApprovalUser($user, $authorized));
@@ -549,6 +566,7 @@ class LeadPendingApprovalTest extends TestCase
         $session->start();
         $session->setPreviousUrl('/admin/approvals/leads');
         $request->setLaravelSession($session);
+        $request->cookies->set('selected_action',(string)$this->project->id);
 
         $this->app->instance('request', $request);
         Auth::setUser($this->makeLeadApprovalUser($user, $authorized));
@@ -568,6 +586,7 @@ class LeadPendingApprovalTest extends TestCase
         $session->start();
         $session->setPreviousUrl('/admin/approvals/finance');
         $request->setLaravelSession($session);
+        $request->cookies->set('selected_action',(string)$this->project->id);
 
         $this->app->instance('request', $request);
         Auth::setUser($this->makeFinanceApprovalUser($user, $canReadVoucher, $canDirectUpdate));
@@ -585,6 +604,8 @@ class LeadPendingApprovalTest extends TestCase
         $mockUser->shouldIgnoreMissing();
         $mockUser->setRelation('roles', new Collection([(object) ['name' => 'Admin']]));
         $mockUser->shouldReceive('can')->with('update lead')->andReturn($authorized);
+        $mockUser->shouldReceive('can')->with('lead search')->andReturn($authorized);
+        $mockUser->shouldReceive('hasRole')->with('superadmin')->andReturnFalse();
         $mockUser->shouldReceive('hasAnyRole')->with(['admin', 'superadmin', 'super-admin'])->andReturn($authorized);
 
         return $mockUser;
@@ -596,6 +617,8 @@ class LeadPendingApprovalTest extends TestCase
         $mockUser->shouldIgnoreMissing();
         $mockUser->setRelation('roles', new Collection([(object) ['name' => 'Admin']]));
         $mockUser->shouldReceive('can')->with('read voucher')->andReturn($canReadVoucher);
+        $mockUser->shouldReceive('can')->with('finance directory approve')->andReturn($canReadVoucher);
+        $mockUser->shouldReceive('hasRole')->with('superadmin')->andReturnFalse();
         $mockUser->shouldReceive('can')->with('direct-update')->andReturn($canDirectUpdate);
         $mockUser->shouldReceive('hasRole')->with('super-admin')->andReturnFalse();
 

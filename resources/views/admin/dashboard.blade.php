@@ -384,7 +384,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
   <div class="bm-panel-heading"><h5>Lead Search</h5><span>Quick action</span></div>
   <div class="bm-panel-body bm-action-body">
    @can('lead search')
-   <div class="bm-action-block" id="bm-live-lead-search" data-url="{{ route('lead.search') }}" data-edit-url="{{ url(config('adminPrefix') . 'admin/crm/lead') }}" data-current-user="{{ Auth::id() }}" data-super-admin="{{ Auth::user()->hasRole('superadmin') ? '1' : '0' }}"><h6>Search Lead By Number</h6><div class="bm-lead-search"><input name="number" id="bm-lead-number" type="text" inputmode="numeric" autocomplete="off" maxlength="11" class="form-control" placeholder="Type mobile number..." aria-label="Search lead by mobile number"><button type="button" id="bm-search-number" class="bm-search-icon" aria-label="Search lead"><i class="fas fa-search"></i></button></div><div id="bm-lead-result" aria-live="polite"></div></div>
+   <div class="bm-action-block" id="bm-live-lead-search" data-url="{{ route('lead.search') }}" data-work-url="{{ route('lead.work') }}" data-request-url="{{ route('request.edit.btn') }}" data-current-user="{{ Auth::id() }}" data-super-admin="{{ Auth::user()->hasRole('superadmin') ? '1' : '0' }}"><h6>Search Lead By Number</h6><div class="bm-lead-search"><input name="number" id="bm-lead-number" type="text" inputmode="numeric" autocomplete="off" maxlength="11" class="form-control" placeholder="Type mobile number..." aria-label="Search lead by mobile number"><button type="button" id="bm-search-number" class="bm-search-icon" aria-label="Search lead"><i class="fas fa-search"></i></button></div><div id="bm-lead-result" aria-live="polite"></div></div>
+   @else
+   <small class="text-muted">Lead search requires the Lead Search permission. Contact your administrator.</small>
    @endcan
    <button type="button" class="btn btn-sm btn-outline-primary bm-crm-open" id="bm-crm-open" data-url="{{ route('dashboard.crm_snapshot') }}"><i class="fas fa-chart-line"></i> CRM Details</button>
   </div>
@@ -617,10 +619,21 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  let timer=null,request=null,last='';
  const escape=value=>String(value??'').replace(/[&<>'"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[char]));
  function state(message,type){$(output).html('<div class="bm-lead-state '+type+'">'+escape(message)+'</div>');}
+ $(output).on('click','.bm-request-lead',function(){
+   const $action=$(this);if($action.prop('disabled'))return;
+   if(!$.blueUiFeedback || !$.blueUiFeedback.confirm)return;
+   $action.prop('disabled',true);
+   $.blueUiFeedback.confirm({title:'Request access to this lead?',confirmText:'Yes, Request'}).then(function(ok){
+     if(!ok){$action.prop('disabled',false);return;}
+     $.ajax({url:$(root).data('request-url'),method:'POST',data:{record_id:$action.data('id'),_token:'{{ csrf_token() }}'},dataType:'json',headers:{Accept:'application/json'}})
+       .done(function(resp){if(resp.status==='success'||resp.status==='exists'){$action.text('Request Pending');$.blueUiFeedback.notify(resp.status==='success'?'success':'info',resp.message);}else{$action.prop('disabled',false);$.blueUiFeedback.notify('error',resp.message||'Request failed.');}})
+       .fail(function(xhr){$action.prop('disabled',false);$.blueUiFeedback.notify('error',xhr.responseJSON?.message||'Request failed.');});
+   },function(){$action.prop('disabled',false);});
+ });
  function render(data){
-   const assigned=Array.isArray(data.assignTo)&&data.assignTo.length?data.assignTo.map(user=>user.name).join(', '):'Unassigned';
-   const allowed=root.dataset.superAdmin==='1'||(data.assignTo||[]).some(user=>String(user.id)===root.dataset.currentUser);
-   const action=allowed?'<a class="btn btn-primary" href="'+escape(root.dataset.editUrl)+'"><i class="fas fa-edit"></i> Open Lead</a>':'';
+   const allowed=data.can_read===true;
+   const assigned=allowed?(Array.isArray(data.assignTo)&&data.assignTo.length?data.assignTo.map(user=>user.name).join(', '):'Unassigned'):'Restricted';
+   const action=allowed?'<a class="btn btn-primary" href="'+escape($(root).data('work-url')+'?id='+encodeURIComponent(data.id)+'&status=1')+'"><i class="fas fa-edit"></i> Open Lead</a>':'<button type="button" class="btn btn-outline-primary bm-request-lead" data-id="'+escape(data.id)+'">Request Access</button>';
    $(output).html('<article class="bm-lead-result">'+
     '<div class="bm-lead-result-head"><div class="bm-lead-avatar"><i class="fas fa-user"></i></div><div><strong>'+escape(data.name||'Unnamed Lead')+'</strong><small>'+escape(data.active||'Lead record')+'</small></div></div>'+
     '<div class="bm-lead-result-grid"><div><span>Project</span><b>'+escape(data.project||'No Project')+'</b></div><div><span>Follow-up Status</span><b>'+escape(data.follow_status||'Not set')+'</b></div><div><span>Assigned To</span><b>'+escape(assigned)+'</b></div><div><span>Last Updated</span><b>'+escape(data.updated_at||'—')+'</b></div></div>'+

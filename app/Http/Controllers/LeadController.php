@@ -216,7 +216,7 @@ class LeadController extends Controller
         ]);
 
         $project=(int)getSelectedTown();
-        abort_unless(LeadApprovalNotifications::projectAccess($request->user(),$project)
+        abort_unless($request->user() && LeadApprovalNotifications::projectAccess($request->user(),$project)
             && $request->user()->can('lead search'),403);
 
         return DB::transaction(function() use ($request,$project) {
@@ -723,8 +723,8 @@ class LeadController extends Controller
             'type'=>['required','integer','in:1,2'],
             'follow_up'=>['nullable','date'],
         ]);
-        $project = $this->authorizedProject($request, 'create lead');
-        abort_unless($request->user()->can('create calllog'),403);
+        $project = $this->authorizedProject($request, 'create calllog');
+        abort_unless($request->user()->can('read lead'),403);
         DB::transaction(function()use($data,$project,$request){
             $locked=Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)
                 ->where('is_active',1)->whereRelation('users','user_id',$request->user()->id)->lockForUpdate()->firstOrFail();
@@ -749,6 +749,7 @@ class LeadController extends Controller
 
                 $result['active'] = "Already Register";
                 $canRead = $request->user()->can('read lead') && $this->accessibleLeadQuery($request->user(), $project)->whereKey($data->id)->exists();
+                $result['can_read'] = $canRead;
                 $result['name'] = $canRead ? $data->first_name . ' ' . $data->last_name : 'Restricted lead';
                 $result['id'] = $data->id;
                 $result['created_at'] = $canRead ? $data->created_at : null;

@@ -366,7 +366,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
         Route::get('crm/lead/assign/', 'assign')->middleware(['permission:read lead'])->name('crm.lead.assign');
         Route::get('crm/lead/work/', 'details')->middleware('permission:read lead')->name('lead.work');
-        Route::post('work/lead', 'logUpdate')->middleware(['permission:create lead'])->name('lead.work.store');
+        Route::post('work/lead', 'logUpdate')->middleware(['permission:create calllog'])->name('lead.work.store');
         Route::post('crm/lead/search/', 'search')->middleware('permission:lead search')->name('lead.search');
     });
 

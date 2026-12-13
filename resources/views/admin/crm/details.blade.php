@@ -49,10 +49,10 @@
 <div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div></div>
 <div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div></div>
 </div></div>
-@if($data->users->first()?->id == $user->id)
-@can('create calllog')
+@if($data->users->contains('id', $user->id) && $user->can('create calllog'))
 <div class="card-footer d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static"><i class="fas fa-plus mr-1"></i> Add Call Log</button></div>
-@endcan
+@elseif($data->users->contains('id', $user->id))
+<div class="card-footer text-muted small">Call logging requires the Create Calllog permission. Contact your administrator.</div>
 @endif
 </div>
 </div>
@@ -244,6 +244,7 @@ $(function(){
 
 @section('modal')
     {{-- Modal Add --}}
+    @if($data->users->contains('id', $user->id) && $user->can('create calllog'))
     <div class="modal fade" id="modal-tambah">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
@@ -401,6 +402,7 @@ $(function(){
         <!-- /.modal-dialog -->
     </div>
     {{-- Modal Update --}}
+    @endif
     <div class="modal fade" id="modal-edit">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">

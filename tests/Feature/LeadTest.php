@@ -587,6 +587,30 @@ class LeadTest extends TestCase
         }
     }
 
+    public function test_assigned_collaborator_can_log_without_create_lead_permission(): void
+    {
+        $other=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $lead=$this->createLead();
+        $lead->users()->sync([$other->id,$this->user->id]);
+        $this->user->revokePermissionTo('create lead');
+        $response=$this->callLeadController('logUpdate','POST',[
+            'lead_id'=>$lead->id,'call_status'=>2,'call_duration'=>10,'comment'=>'Test call','type'=>1,
+        ]);
+        $this->assertSame(302,$response->getStatusCode());
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Test call']);
+        $this->assertSame(2,(int)$lead->fresh()->follow_status);
+        $this->user->revokePermissionTo('create calllog');
+        try {
+            $this->callLeadController('logUpdate','POST',[
+                'lead_id'=>$lead->id,'call_status'=>2,'call_duration'=>10,'comment'=>'Denied','type'=>1,
+            ]);
+            $this->fail('Missing call-log permission accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $this->assertDatabaseMissing('works',['comment'=>'Denied']);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
@@ -736,12 +760,15 @@ class LeadTest extends TestCase
             $table->id(); $table->string('name'); $table->string('guard_name'); $table->timestamps();
         });
         Schema::create('model_has_permissions', function (Blueprint $table) {
+            $table->softDeletes();
             $table->unsignedBigInteger('permission_id'); $table->unsignedBigInteger('model_id'); $table->string('model_type');
         });
         Schema::create('model_has_roles', function (Blueprint $table) {
+            $table->softDeletes();
             $table->unsignedBigInteger('role_id'); $table->unsignedBigInteger('model_id'); $table->string('model_type');
         });
         Schema::create('role_has_permissions', function (Blueprint $table) {
+            $table->softDeletes();
             $table->unsignedBigInteger('permission_id'); $table->unsignedBigInteger('role_id');
         });
         Schema::create('works', function (Blueprint $table) {
