@@ -4,7 +4,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 |---|---|---|
 | CRM-001 | Lead access hardening | ACCEPTED |
 | CRM-002 | Schema/migration contract | BLOCKED (technical PASS; backup confirmation pending) |
-| CRM-003 | Central identity mapping | IMPLEMENTED (dry-run foundation only; local tests pending) |
+| CRM-003 | Central identity mapping | IMPLEMENTED (preview PASS; review tests pending; persistent mapping pending) |
 | CRM-004 | Business/source/customer settings | PENDING |
 | CRM-005 | Duplicate intake/merge | PENDING |
 | CRM-006 | Customer list/360 profile | PENDING |
@@ -47,6 +47,9 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-043 | Optional client portal | HOLD (separate approval) |
 
 ## Current checkpoint
+- Owner verified 77984c71: lint PASS, 3 tests/15 assertions PASS, identity-preview PASS; 13400 active anchors, 10986 without active same-project assignment, 8 active projects, 15 active users, 625 unsupported nonempty mobile field values, 85 normalized mobile groups (18 cross/missing-project groups), 9 formatted CNIC groups (2 cross/missing-project groups), 187 distinct candidates, zero merged. Counts are not verified unique customers. Backup/restore confirmation still outstanding.
+- Implemented IdentityReview deterministic candidate service, local-only crm:identity-review command and focused unit tests. Candidate groups retain original lead IDs, do not expose contact values, do not infer transitive merges; missing project requires review even if all members lack project. Default output aggregate group sizes; optional --show-ids only for authorized local maintenance, not to be pasted into chat. No DB writes, no new table/column, no financial or UI changes. Source scope must be authorized before any future web use; CLI is not an employee access policy.
+- Decision: retain each legacy lead ID as separate identity anchor for now, no persistent canonical links until authorized match review and recoverable backup. Candidate review is implemented but canonical linking and durable review decisions remain pending; CRM-003 not fully accepted. CRM-002 backup gate remains open; no persistent changes permitted. Next acceptance: lint, CrmLegacyIdentityTest|CrmIdentityReviewTest, crm:identity-review; expected 94 groups and 187 distinct candidates if data unchanged. Review locally; do not automatically merge. Single-project launch remains configured, not hard-coded, and no historical assignment reset yet.
 - CRM-002 technical PASS; backup gate pending. CRM-003 dry-run foundation implemented; no persistent mapping yet. Owner launch profile and exact preflight counts recorded in roadmap. Next: lint, CrmLegacyIdentityTest and crm:identity-preview, then review candidates. No schema or business data writes.
 - CRM-001 ACCEPTED at f7b2355d1267a5fde37304a97afcd17950ea60ee: owner terminal 54 passed / 248 assertions, PHP lint and Blade cache PASS, clean Git; all 11 combined browser checks passed including final assigned employee Add Call Log and AJAX timeline refresh. Create Calllog exists in separate Call Logs role category (search calllog); no automatic grants. MySQL concurrency remains release verification, not claimed tested.
 - CRM-002 implemented; local preflight output and backup status pending. Next CRM-003 after acceptance. See roadmap contract. Changed app/Console/Commands/CrmSchemaPreflight.php and four CRM handoff docs. No schema changes.
