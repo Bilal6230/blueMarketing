@@ -780,6 +780,26 @@ class LeadTest extends TestCase
         $this->assertStringContainsString('background:transparent!important;border:0!important',$blade);
     }
 
+    public function test_repeat_notification_is_deduplicated_and_revoked_assignment_is_denied(): void
+    {
+        Schema::create('notifications', function (Blueprint $table) {
+            $table->uuid('id')->primary(); $table->string('type');
+            $table->string('notifiable_type'); $table->unsignedBigInteger('notifiable_id');
+            $table->text('data'); $table->timestamp('read_at')->nullable(); $table->timestamps();
+        });
+        $lead=$this->createLead();
+        $work=\App\Models\Work::create(['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Repeat inquiry','type'=>1]);
+        $service=app(\App\Services\Communication\RepeatInquiryNotifications::class);
+        DB::transaction(function () use ($service,$lead,$work) {
+            $service->record($lead,$work);
+            $service->record($lead,$work);
+        });
+        $this->assertDatabaseCount('notifications',1);
+        $this->assertTrue(\App\Services\Communication\RepeatInquiryNotifications::mayRead($this->user,$lead));
+        $lead->users()->sync([]);
+        $this->assertFalse(\App\Services\Communication\RepeatInquiryNotifications::mayRead($this->user,$lead));
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

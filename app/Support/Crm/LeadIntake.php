@@ -49,8 +49,9 @@ final class LeadIntake
         if (!array_intersect($keys,$this->keys($lead->getAttributes()))) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
         $source=(string)$input['crm_source'];
         $business=(string)($input['crm_business_type']??'');
-        Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,
+        $work=Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,
             'comment'=>'Repeat inquiry | Source: '.$source.($business!==''?' | Business type: '.$business:''),'type'=>1]);
+        app(\App\Services\Communication\RepeatInquiryNotifications::class)->record($lead,$work);
         return $lead;
     }
 

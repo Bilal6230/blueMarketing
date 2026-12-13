@@ -107,6 +107,13 @@ final class NotificationInbox
                 }
                 $module='crm';
                 $priority=$event==='lead.rejected'?'high':'medium';
+            } elseif ($item->type === RepeatInquiryNotifications::TYPE
+                && is_int($data['lead_id']??null) && is_int($data['work_id']??null)) {
+                $lead=\App\Models\Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)->first();
+                if (!$lead || !RepeatInquiryNotifications::mayRead($user,$lead)
+                    || !DB::table('works')->where('id',$data['work_id'])->where('lead_id',$lead->id)->exists()) continue;
+                $module='crm'; $event='lead.repeat';
+                $url=route('lead.work',['id'=>$lead->id,'status'=>1],false);
             } elseif ($item->type === ErpApprovalNotifications::TYPE
                 && is_string($data['kind']??null) && is_int($data['source_id']??null)) {
                 $source=ErpApprovalNotifications::source($data['kind'],$project,$data['source_id'],is_string($data['source_event']??null)?$data['source_event']:null);
