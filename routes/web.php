@@ -358,6 +358,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::controller(App\Http\Controllers\LeadController::class)->group(function () {
         Route::get('crm/lead', 'index')->middleware(['permission:read lead'])->name('crm.lead.index');
+        Route::post('crm/catalog', 'saveCrmCatalog')->middleware('permission:update setting')->name('crm.catalog.save');
         Route::post('crm/lead', 'store')->middleware(['permission:create lead'])->name('crm.lead.store');
         Route::post('crm/lead/show', 'show')->middleware(['permission:read lead'])->name('crm.lead.show');
         Route::put('crm/lead', 'update')->middleware(['permission:update lead'])->name('crm.lead.update');

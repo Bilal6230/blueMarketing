@@ -18,6 +18,7 @@
     <div class="content-wrapper bm-modern-accounts bm-lead-directory" data-account-kind="lead">
 <div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center"><div class="col-sm-6"><h1 class="m-0">Lead Setup</h1></div><div class="col-sm-6 d-flex justify-content-end align-items-center">
 <select class="form-control form-control-sm mr-2" style="width:150px" id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
+@if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif
 @can('create lead')<button class="btn btn-primary btn-sm bm-account-new" data-toggle="modal" data-target="#modal-tambah"><i class="fas fa-plus mr-1"></i> Add Lead</button>@endcan
 </div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
@@ -42,6 +43,49 @@
             const modalAdd = $('#modal-tambah');
             const modalEdit = $('#modal-edit');
             let activeEditButton = null;
+            let crmCatalog = @json($crmCatalog ?? []);
+            function fillCrmSelect($field, value){
+                const choices=crmCatalog[$field.data('kind')]||{};
+                const selected=String(value||'');
+                $field.empty().append($('<option>',{value:'',text:'Select option'}));
+                $.each(choices,function(code,option){if(option.active||code===selected)$field.append($('<option>',{value:code,text:option.label+(option.active?'':' (inactive)')}));});
+                if(selected && !choices[selected])$field.append($('<option>',{value:selected,text:selected+' (existing)'}));
+                $field.val(selected);
+            }
+            const $catalogForm=$('#crm-catalog-form');
+            function refreshCatalogEditor(){
+                const choices=crmCatalog[$catalogForm.find('[name=kind]').val()]||{};
+                const $list=$catalogForm.find('[name=existing]');
+                $list.empty().append($('<option>',{value:'',text:'New option'}));
+                $.each(choices,function(code,option){$list.append($('<option>',{value:code,text:option.label+(option.active?'':' (inactive)')}));});
+                $catalogForm.find('[name=code],[name=label]').val('');
+                $catalogForm.find('[name=code]').prop('readonly',false);
+                $catalogForm.find('[name=active]').val('1');
+            }
+            $catalogForm.on('change','[name=kind]',refreshCatalogEditor);
+            $catalogForm.on('change','[name=existing]',function(){
+                const code=$(this).val(),option=(crmCatalog[$catalogForm.find('[name=kind]').val()]||{})[code];
+                $catalogForm.find('[name=code]').val(code).prop('readonly',!!option);
+                $catalogForm.find('[name=label]').val(option?option.label:'');
+                $catalogForm.find('[name=active]').val(option&&!option.active?'0':'1');
+            });
+            $('#crm-catalog-modal').on('show.bs.modal',refreshCatalogEditor);
+            $catalogForm.on('submit',function(e){
+                e.preventDefault();if($catalogForm.data('busy'))return;
+                $.blueValidationFeedback.clear($catalogForm);
+                const code=$.trim($catalogForm.find('[name=code]').val()),label=$.trim($catalogForm.find('[name=label]').val());
+                if(!/^[a-z][a-z0-9_]{0,39}$/.test(code)||!label){$.blueValidationFeedback.showErrors($catalogForm,{code:['Use a lowercase code (letters, digits, underscores).'],label:['Enter a label.']});return;}
+                $catalogForm.data('busy',true);
+                $.blueUiFeedback.confirm({title:'Save CRM option?',confirmText:'Save'}).then(function(ok){
+                    if(!ok)return;
+                    const $button=$catalogForm.find(':submit').prop('disabled',true);
+                    return $.ajax({url:$catalogForm.attr('action'),method:'POST',data:$catalogForm.serialize(),headers:{Accept:'application/json'}}).then(function(resp){
+                        crmCatalog=resp.catalog;
+                        $('.crm-catalog-select').each(function(){fillCrmSelect($(this),$(this).val());});
+                        refreshCatalogEditor();$.blueUiFeedback.notify('success',resp.message);
+                    },xhr=>$.blueUiFeedback.failure($catalogForm,xhr,'CRM option could not be saved.')).always(()=>$button.prop('disabled',false));
+                }).finally(()=>$catalogForm.data('busy',false));
+            });
 
             $('.lead-form .invalid-feedback').addClass('server-error');
 
@@ -115,6 +159,7 @@
                 setVal('zone_id');
                 setVal('area_id');
                 setVal('is_active');
+                ['crm_business_type','crm_source','crm_category','email','whatsapp_number','registration_number','city','customer_notes'].forEach(setVal);
 
                 if (oldValues['id']) {
                     $form.find('[name="id"]').val(oldValues['id']);
@@ -164,6 +209,7 @@
                 }
                 if(!deleting){
                     const errors={};
+                    if(this.id==='lead-create-form'&&!$form.find('[name=crm_source]').val())errors.crm_source=['Lead source is required.'];
                     $.each({first_name:'First name',last_name:'Last name',gender:'Gender',type:'Type',phone_number:'First phone number',area_id:'Business area',office_address:'Office address',assign_id:'Assign to',follow_id:'Monitoring by'},function(name,label){
                         const value=$form.find(':input').filter(function(){return this.name===name||this.name===name+'[]';}).val();
                         if(value==null||($.isArray(value)?!value.length:!String(value).trim()))errors[name]=[label+' is required.'];
@@ -237,6 +283,8 @@
                         editForm.find('[name="zone_id"]').val(payload.zone_id != null ? String(payload.zone_id) : '').trigger('change');
                         editForm.find('[name="area_id"]').val(payload.area_id != null ? String(payload.area_id) : '').trigger('change');
                         editForm.find('[name="business"]').val(payload.business || '');
+                        ['crm_business_type','crm_source','crm_category'].forEach(name=>fillCrmSelect(editForm.find('[name="'+name+'"]'),payload[name]));
+                        ['email','whatsapp_number','registration_number','city','customer_notes'].forEach(name=>editForm.find('[name="'+name+'"]').val(payload[name]||''));
                         editForm.find('[name="designation"]').val(payload.designation || '');
                         editForm.find('[name="home_address"]').val(payload.home_address || '');
                         editForm.find('[name="office_address"]').val(payload.office_address || '');
@@ -278,6 +326,20 @@
 @endsection
 
 @section('modal')
+@if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))
+<div class="modal fade" id="crm-catalog-modal"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form id="crm-catalog-form" action="{{ route('crm.catalog.save') }}" method="POST">@csrf
+<div class="modal-header"><h5 class="modal-title">CRM Settings</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+<div class="modal-body">
+<div class="form-group"><label>Option group</label><select name="kind" class="form-control"><option value="business_type">Business Types</option><option value="source">Lead Sources</option><option value="category">Customer Categories</option></select></div>
+<div class="form-group"><label>Existing option</label><select name="existing" class="form-control"></select></div>
+<div class="form-group"><label>Stable code</label><input name="code" class="form-control" maxlength="40" required></div>
+<div class="form-group"><label>Display label</label><input name="label" class="form-control" maxlength="80" required></div>
+<div class="form-group"><label>Status</label><select name="active" class="form-control"><option value="1">Active</option><option value="0">Inactive</option></select></div>
+<small class="text-muted">Deactivate options instead of deleting them. Existing lead references remain valid.</small>
+</div><div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button><button type="submit" class="btn btn-primary">Save Option</button></div>
+</form></div></div></div>
+@endif
     {{-- Modal Add --}}
     <div class="modal fade" id="modal-tambah">
         <div class="modal-dialog modal-lg">
@@ -649,6 +711,7 @@
 
 
 
+                        @include('admin.crm.profile_fields',['editing'=>false])
                     </div>
                     <div class="modal-footer justify-content-between">
                         <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
@@ -1034,6 +1097,7 @@
                         </div>
 
 
+                        @include('admin.crm.profile_fields',['editing'=>true])
                     </div>
                     <div class="modal-footer justify-content-between">
                         <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>

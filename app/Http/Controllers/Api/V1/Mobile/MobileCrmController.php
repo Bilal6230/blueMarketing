@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Mobile;
 
 use App\Http\Controllers\Api\V1\Mobile\Concerns\ResolvesMobileProjectAccess;
 use App\Models\Lead;
+use App\Support\Crm\LeadCatalog;
 use App\Models\User;
 use App\Models\Work;
 use Carbon\Carbon;
@@ -130,6 +131,12 @@ class MobileCrmController extends BaseMobileController
         );
     }
 
+    public function catalog(Request $request, LeadCatalog $catalog)
+    {
+        $this->authorizePermission($request->user(),'read lead');
+        return $this->successResponse('CRM options loaded.', $catalog->all());
+    }
+
     public function store(Request $request)
     {
         $user = $request->user();
@@ -153,7 +160,7 @@ class MobileCrmController extends BaseMobileController
             'home_address' => ['nullable', 'string'],
             'office_address' => ['nullable', 'string'],
             'assigned_user_id' => ['nullable', 'integer', 'exists:users,id'],
-        ]);
+        ] + app(LeadCatalog::class)->rules(true));
 
         $projectId = $this->resolveRequiredProjectId($request, $user);
         $assignedUserId = null;
@@ -183,7 +190,7 @@ class MobileCrmController extends BaseMobileController
                 'office_address' => $validated['office_address'] ?? null,
                 'is_active' => 1,
                 'create_by' => $user->id,
-            ]);
+            ] + \Illuminate\Support\Arr::only($validated,LeadCatalog::FIELDS));
 
             $lead->users()->sync([$assignedUserId ?: $user->id]);
 
@@ -237,7 +244,7 @@ class MobileCrmController extends BaseMobileController
             'home_address' => ['nullable', 'string'],
             'office_address' => ['nullable', 'string'],
             'remarks' => ['nullable', 'string'],
-        ]);
+        ] + app(LeadCatalog::class)->rules(false,$lead));
 
         $changes = [];
         foreach ($validated as $field => $value) {
@@ -250,6 +257,7 @@ class MobileCrmController extends BaseMobileController
 
         DB::transaction(function () use ($lead, $changes, $validated, $user) {
             $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            app(LeadCatalog::class)->validateChanges(\Illuminate\Support\Arr::only($changes,LeadCatalog::FIELDS),$lead);
             if (!empty($changes)) {
                 $lead->fill($changes);
                 $lead->save();
@@ -500,6 +508,10 @@ class MobileCrmController extends BaseMobileController
             'phone_number' => $lead->phone_number,
             'mobile_number' => $lead->mobile_number,
             'nic_number_masked' => $this->maskNicNumber($lead->nic_number),
+            'crm_business_type'=>$lead->crm_business_type, 'crm_source'=>$lead->crm_source,
+            'crm_category'=>$lead->crm_category, 'email'=>$lead->email,
+            'whatsapp_number'=>$lead->whatsapp_number, 'registration_number'=>$lead->registration_number,
+            'city'=>$lead->city, 'customer_notes'=>$lead->customer_notes,
             'follow_up' => $this->formatDateTime($lead->follow_up),
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'remarks' => optional($lead->comments->first())->comment,

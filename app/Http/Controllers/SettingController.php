@@ -26,7 +26,7 @@ class SettingController extends Controller
         $x['types'] = collect(\App\Services\Finance\VoucherAvailability::FAMILIES)
             ->keys()->merge(\App\Services\Finance\ProjectVoucherDisplay::SERIES)
             ->merge(Ledger::distinct()->pluck('type'))->unique()->values()->all();
-        $x['category']  = Setting::where('type', '!=', 'toggle')->select('category')->groupBy('category')->get();
+        $x['category']  = Setting::whereNotIn('type', ['toggle','crm_catalog'])->select('category')->groupBy('category')->get();
         $categoryNames = $x['category']->pluck('category')->all();
         $requestedTab = (string) request()->query('tab', '');
         $x['activeSettingsTab'] = in_array($requestedTab, ['','information','contact'], true)
@@ -585,7 +585,7 @@ class SettingController extends Controller
                 'value' => ['Every setting must have a corresponding value.'],
             ]);
         }
-        $available = Setting::query()->where('type', '!=', 'toggle')->get()->keyBy('key');
+        $available = Setting::query()->whereNotIn('type', ['toggle','crm_catalog'])->get()->keyBy('key');
         // Permit headers for supported voucher families before their first posting.
         $allowedReceiptTypes = collect(array_keys(\App\Services\Finance\VoucherAvailability::FAMILIES))
             ->merge(\App\Services\Finance\ProjectVoucherDisplay::SERIES)
@@ -668,6 +668,7 @@ class SettingController extends Controller
 
     public function destroy(Request $request)
     {
+        abort_if(Setting::whereKey($request->id)->where('type','crm_catalog')->exists(),403,'CRM options can only be deactivated.');
         try {
             $setting = Setting::find($request->id);
             $setting->delete();

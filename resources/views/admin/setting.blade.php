@@ -125,7 +125,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                             @csrf
                                             @method('PUT')
                                             @foreach(['information'=>'Application Information','contact'=>'Contact Details'] as $groupName=>$groupTitle)
-                                                @php($groupSettings = \App\Models\Setting::where('type','!=','toggle')->where('category',$groupName)->get())
+                                                @php($groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog'])->where('category',$groupName)->get())
                                                 @if($groupSettings->isNotEmpty())
                                                     <h4 class="settings-section-title">{{ $groupTitle }}</h4>
                                                     <div class="settings-info-grid">

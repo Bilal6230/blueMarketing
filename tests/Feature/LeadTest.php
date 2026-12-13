@@ -611,6 +611,53 @@ class LeadTest extends TestCase
         $this->assertDatabaseMissing('works',['comment'=>'Denied']);
     }
 
+    public function test_crm_source_is_required_and_profile_fields_are_persisted(): void
+    {
+        $response=$this->callLeadController('store','POST',$this->leadPayload(['crm_source'=>null]));
+        $this->assertTrue($response->getSession()->get('errors')->has('crm_source'));
+        $response=$this->callLeadController('store','POST',$this->leadPayload([
+            'crm_source'=>'referral','crm_business_type'=>'digital_agency','crm_category'=>'business',
+            'email'=>'customer@example.com','whatsapp_number'=>'+923001234567','city'=>'Lahore',
+            'registration_number'=>'REG-001','customer_notes'=>'Requested a demo',
+        ]));
+        $this->assertSame(302,$response->getStatusCode());
+        $this->assertDatabaseHas('leads',['crm_source'=>'referral','crm_business_type'=>'digital_agency',
+            'crm_category'=>'business','email'=>'customer@example.com','city'=>'Lahore','customer_notes'=>'Requested a demo']);
+    }
+
+    public function test_catalog_deactivation_blocks_new_selection_but_preserves_existing_reference(): void
+    {
+        $catalog=app(\App\Support\Crm\LeadCatalog::class);
+        $catalog->save(['kind'=>'source','code'=>'event','label'=>'Event','active'=>true]);
+        $lead=$this->createLead(['crm_source'=>'event']);
+        $catalog->save(['kind'=>'source','code'=>'event','label'=>'Event','active'=>false]);
+        $this->assertFalse($catalog->all()['source']['event']['active']);
+        $this->assertTrue(validator(['crm_source'=>'event'],$catalog->rules(true))->fails());
+        $this->assertFalse(validator(['crm_source'=>'event'],$catalog->rules(false,$lead))->fails());
+        $this->assertSame('event',$lead->fresh()->crm_source);
+    }
+
+    public function test_integrated_source_cannot_be_overwritten_or_cleared(): void
+    {
+        $lead=$this->createLead(['crm_source'=>'integration_meta']);
+        $rules=app(\App\Support\Crm\LeadCatalog::class)->rules(false,$lead);
+        $this->assertTrue(validator(['crm_source'=>'phone'],$rules)->fails());
+        $this->assertTrue(validator(['crm_source'=>null],$rules)->fails());
+        $this->assertFalse(validator(['city'=>'Lahore'],$rules)->fails());
+        $this->assertTrue(validator(['crm_source'=>'integration_meta'],app(\App\Support\Crm\LeadCatalog::class)->rules(true))->fails());
+    }
+
+    public function test_ordinary_employee_cannot_manage_crm_catalog(): void
+    {
+        $this->user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('update setting','web'));
+        $request=Request::create('/admin/crm/catalog','POST',['kind'=>'source','code'=>'event','label'=>'Event','active'=>1]);
+        $request->setUserResolver(fn ()=>$this->user);
+        $request->cookies->set('selected_action',(string)$this->projectId);
+        $this->app->instance('request',$request);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(LeadController::class)->saveCrmCatalog($request,app(\App\Support\Crm\LeadCatalog::class));
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
@@ -622,6 +669,7 @@ class LeadTest extends TestCase
     protected function leadPayload(array $overrides = []): array
     {
         return array_merge([
+            'crm_source' => 'phone',
             'first_name' => 'Test',
             'last_name' => 'Lead',
             'relate' => 'S/O',
@@ -719,8 +767,14 @@ class LeadTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('settings', function (Blueprint $table) {
+            $table->id(); $table->string('key')->unique(); $table->text('value');
+            $table->string('name'); $table->string('type'); $table->string('category')->nullable();
+            $table->timestamps(); $table->softDeletes();
+        });
         Schema::create('leads', function (Blueprint $table) {
             $table->id();
+            foreach (\App\Support\Crm\LeadCatalog::FIELDS as $field) $table->text($field)->nullable();
             $table->string('first_name')->nullable();
             $table->string('last_name')->nullable();
             $table->string('relate')->nullable();

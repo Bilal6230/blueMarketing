@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Lead;
+use App\Support\Crm\LeadCatalog;
 use App\Models\User;
 use App\Models\Work;
 use Illuminate\Http\Request;
@@ -202,6 +203,7 @@ class LeadController extends Controller
         }
 
         return view('admin.crm.lead', [
+            'crmCatalog' => app(LeadCatalog::class)->all(),
             'title' => 'Lead SetUp', 'data' => $data, 'total' => $total,
             'page' => $page, 'length' => $length,
             'role' => Role::get(), 'users' => User::get(),
@@ -389,6 +391,20 @@ class LeadController extends Controller
     }
 
 
+    public function saveCrmCatalog(Request $request, LeadCatalog $catalog)
+    {
+        $this->authorizedProject($request,'update setting');
+        abort_unless($request->user()->hasRole('superadmin'),403);
+        $data=$request->validate([
+            'kind'=>['required',Rule::in(array_keys(LeadCatalog::KINDS))],
+            'code'=>['required','string','regex:/^[a-z][a-z0-9_]{0,39}$/D'],
+            'label'=>['required','string','max:80'],
+            'active'=>['required','boolean'],
+        ]);
+        $catalog->save($data);
+        return response()->json(['success'=>true,'message'=>'CRM option saved.','catalog'=>$catalog->all()]);
+    }
+
     public function store(Request $request)
     {
         $actor = $request->user();
@@ -407,7 +423,7 @@ class LeadController extends Controller
             'assign_id.*' => ['required', 'integer', 'min:1', 'distinct'],
             'is_active' => ['required', 'boolean'],
             'follow_id' => ['required'],
-        ], [
+        ] + app(LeadCatalog::class)->rules(true), [
             'phone_number.unique' => 'This phone number is already registered with another lead.',
             'mobile_number.unique' => 'This second phone number is already registered with another lead.',
         ]);
@@ -446,7 +462,7 @@ class LeadController extends Controller
 
                 'create_by' => Auth::user()->id
 
-            ]);
+            ] + \Illuminate\Support\Arr::only($validator->validated(), LeadCatalog::FIELDS));
 
             $data->users()->sync($roleIds);
             DB::commit();
@@ -493,7 +509,7 @@ class LeadController extends Controller
             return back()->withErrors($idValidator)->withInput();
         }
         $id = (int) $request->input('id');
-        $this->accessibleLeadQuery($request->user(), $project)->findOrFail($id);
+        $existingLead = $this->accessibleLeadQuery($request->user(), $project)->findOrFail($id);
         $rules = [
             'id' => ['required', 'integer', 'exists:leads,id'],
             'first_name' => ['required', 'string', 'max:25'],
@@ -519,7 +535,7 @@ class LeadController extends Controller
             'follow_id' => ['required'],
         ];
 
-        $validator = Validator::make($request->all(), $rules, [
+        $validator = Validator::make($request->all(), $rules + app(LeadCatalog::class)->rules(false,$existingLead), [
             'phone_number.unique' => 'This phone number is already registered with another lead.',
             'mobile_number.unique' => 'This second phone number is already registered with another lead.',
         ]);
@@ -551,12 +567,14 @@ class LeadController extends Controller
             'is_active' => $request->is_active,
         ];
 
-        //dd($data);
+        $crmFields = \Illuminate\Support\Arr::only($validator->validated(), LeadCatalog::FIELDS);
+        $data += $crmFields;
 
         DB::beginTransaction();
         try {
             $actor = $request->user();
             $result = $this->accessibleLeadQuery($actor, $project)->lockForUpdate()->findOrFail($id);
+            app(LeadCatalog::class)->validateChanges($crmFields,$result);
             $roleIds = array_map('intval', $request->input('assign_id'));
             $currentIds = $result->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
             sort($roleIds); sort($currentIds);
@@ -592,7 +610,7 @@ class LeadController extends Controller
             if (!empty($changes)) {
                 $comment = "User {$authUser->name} updated fields: ";
                 foreach ($changes as $field => $change) {
-                    $comment .= "{$field} (New: {$change['new']})";
+                    $comment .= in_array($field,LeadCatalog::FIELDS,true) ? "{$field} updated; " : "{$field} (New: {$change['new']})";
                 }
 
                 // Optional: Save the log to a database table, assuming you have a Work or Activity log table

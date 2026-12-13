@@ -11,6 +11,8 @@ class Lead extends Model
     use HasFactory;
 
     protected $fillable = [
+        'crm_business_type', 'crm_source', 'crm_category', 'email',
+        'whatsapp_number', 'registration_number', 'city', 'customer_notes',
         'first_name',
         'last_name',
         'relate',

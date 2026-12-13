@@ -67,6 +67,7 @@ Route::prefix('v1/mobile')->group(function () {
         Route::get('dashboard', [MobileDashboardController::class, 'index']);
 
         Route::prefix('crm')->group(function () {
+            Route::get('catalog', [MobileCrmController::class, 'catalog']);
             Route::get('summary', [MobileCrmController::class, 'summary']);
             Route::get('leads', [MobileCrmController::class, 'index']);
             Route::post('leads', [MobileCrmController::class, 'store']);
