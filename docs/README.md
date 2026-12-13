@@ -1,3 +1,9 @@
+## CRM-002 — schema/migration contract (2026-12-13)
+
+CRM-001 ACCEPTED at f7b2355d1267a5fde37304a97afcd17950ea60ee: owner terminal 54 passed / 248 assertions, PHP lint and Blade cache PASS, clean Git; all 11 combined browser checks passed including final assigned employee Add Call Log and AJAX timeline refresh. Create Calllog exists in separate Call Logs role category (search calllog); no automatic grants. MySQL concurrency remains release verification, not claimed tested.
+
+Implemented read-only `crm:schema-preflight`; source migration mapping in CRM roadmap. Local preflight counts and backup confirmation pending. No migration/new table. Next CRM-003 after acceptance.
+
 ## CRM-001 — lead access hardening (2026-12-13)
 
 Owner verified clean synchronized 53cc7424 and three documentation files (22264, 2975, 3210 bytes). New permanent rule: provide all terminal commands in one copyable PowerShell block, with fail-fast guards; browser steps separately.

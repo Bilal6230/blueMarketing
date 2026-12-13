@@ -1,9 +1,9 @@
 # Point 06 CRM — Development tracker
-Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on every batch. Status: PENDING / IMPLEMENTED (owner tests pending) / ACCEPTED / BLOCKED / HOLD. Never infer PASS. 2026-12-13 initial state: 0/42 mandatory tasks accepted; optional portal excluded.
+Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on every batch. Status: PENDING / IMPLEMENTED (owner tests pending) / ACCEPTED / BLOCKED / HOLD. Never infer PASS. 2026-12-13 current state: 1/42 mandatory tasks accepted; optional portal excluded.
 | ID | Task | Status |
 |---|---|---|
-| CRM-001 | Lead access hardening | IMPLEMENTED (owner tests pending) |
-| CRM-002 | Schema/migration contract | PENDING |
+| CRM-001 | Lead access hardening | ACCEPTED |
+| CRM-002 | Schema/migration contract | IMPLEMENTED (owner tests pending) |
 | CRM-003 | Central identity mapping | PENDING |
 | CRM-004 | Business/source/customer settings | PENDING |
 | CRM-005 | Duplicate intake/merge | PENDING |
@@ -47,6 +47,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-043 | Optional client portal | HOLD (separate approval) |
 
 ## Current checkpoint
+- CRM-001 ACCEPTED at f7b2355d1267a5fde37304a97afcd17950ea60ee: owner terminal 54 passed / 248 assertions, PHP lint and Blade cache PASS, clean Git; all 11 combined browser checks passed including final assigned employee Add Call Log and AJAX timeline refresh. Create Calllog exists in separate Call Logs role category (search calllog); no automatic grants. MySQL concurrency remains release verification, not claimed tested.
+- CRM-002 implemented; local preflight output and backup status pending. Next CRM-003 after acceptance. See roadmap contract. Changed app/Console/Commands/CrmSchemaPreflight.php and four CRM handoff docs. No schema changes.
 - Current acceptance gate CRM-001; next after PASS CRM-002. Owner verified clean synchronized 53cc7424 and three documentation files (22264, 2975, 3210 bytes). New permanent rule: provide all terminal commands in one copyable PowerShell block, with fail-fast guards; browser steps separately.
 - CRM-001 source changes prepared: web lead read/write/assignment/search scoped to authorized active project and existing assignment policy; same-project restricted search retains request ID but hides identity and assignment metadata; ordinary edit preserves joint assignments; legacy form-token API binds verified actor; mobile write rechecks scope under lock and denies inactive actors. No migration/new table/UI changes. Existing admin/mobile role distinction retained; CRM-015 mandatory discontinue approval still pending (legacy delete permission remains). Runtime, MySQL concurrency and browser acceptance pending. Focused command: php artisan test --filter='LeadTest|CrmLeadHistoryAccessTest|CrmLeadDirectoryPaginationTest|LeadPendingApprovalTest'.
 - Changed: app/Http/Controllers/LeadController.php, app/Http/Controllers/Api/V1/Mobile/MobileCrmController.php, app/Http/Controllers/Api/LeadController.php, tests/Feature/LeadTest.php, AGENTS.md, docs/README.md, docs/CRM_DEVELOPMENT_ROADMAP.md, docs/CRM_DEVELOPMENT_TRACKER.md, docs/CRM_CHAT_SESSION.md.
