@@ -8,25 +8,25 @@
 .bm-modern-accounts>.content>.container-fluid>.row>.col-12{display:flex;flex-direction:column;min-height:0}
 .bm-modern-accounts .bm-account-card{border:1px solid #c4d2e3!important;border-top:3px solid #2563eb!important;border-radius:10px!important;box-shadow:0 3px 13px #122b460a!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:360px!important;margin-bottom:0!important}
 .bm-modern-accounts .bm-account-create-source{display:none!important}
-.bm-modern-accounts .bm-account-table-wrap{flex:1 1 auto!important;min-height:0!important;overflow:auto!important;padding:0!important}
-.bm-modern-accounts .bm-account-table{width:100%!important;border-collapse:separate!important;border-spacing:0!important;margin:0!important;background:white!important;font-size:14px!important;white-space:nowrap}
-.bm-modern-accounts .bm-account-table thead th{font-size:13px!important;font-weight:750!important;background:#eaf2fa!important;color:#253f60!important;border-right:1.5px solid #aebfd3!important;border-bottom:2px solid #2563eb!important;padding:10px 12px!important;vertical-align:middle}
-.bm-modern-accounts .bm-account-table tbody td{font-size:14px!important;border-top:1.5px solid #becfe0!important;border-right:1.5px solid #becfe0!important;padding:10px 12px!important;vertical-align:middle!important;height:47px!important}
-.bm-modern-accounts .bm-account-table thead th:last-child,.bm-modern-accounts .bm-account-table tbody td:last-child{border-right:0!important}
-.bm-modern-accounts .bm-account-table tbody tr:nth-child(even){background:#edf2f8!important}
-.bm-modern-accounts .bm-account-table tbody tr:nth-child(odd){background:#fff!important}
-.bm-modern-accounts .bm-account-table tbody tr:hover{background:#deedff!important}
-.bm-modern-accounts .bm-account-table thead button.bm-account-col{float:right;background:transparent;border:0;border-radius:5px;color:#4e6a8b;padding:3px 7px;cursor:pointer}
-.bm-modern-accounts .bm-account-table thead button.bm-account-col:hover,.bm-modern-accounts .bm-account-table thead button.bm-account-col.is-filtered{background:#d6e8fc;color:#185fc1}
-.bm-modern-accounts .bm-account-table td.blue-actions-cell{text-align:center;min-width:88px}
-.bm-modern-accounts .bm-account-pages{display:flex;align-items:center;gap:5px}
-.bm-modern-accounts .bm-account-pages .dv-page-btn{height:30px;min-width:30px;border:1px solid #b4cbe5;border-radius:5px;background:white;color:#2563eb;font-size:12px}
-.bm-modern-accounts .bm-account-pages .dv-page-btn.active{background:#2563eb;color:white}
-.bm-modern-accounts .bm-account-pages .dv-page-btn:disabled{opacity:.45}
-.bm-modern-accounts .bm-account-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;min-height:47px;padding:8px 12px;border-top:1.5px solid #becfe0!important;background:#fff!important;margin-top:auto}
-.bm-modern-accounts .bm-account-footer-left{display:flex;align-items:center;gap:9px}
-.bm-modern-accounts .bm-account-footer select{height:30px;border:1px solid #becfe0;border-radius:5px;padding:3px 6px;font-size:12px}
-.bm-modern-accounts .bm-account-footer .btn{font-size:12px}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table-wrap{flex:1 1 auto!important;min-height:0!important;overflow:auto!important;padding:0!important}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table{width:100%!important;border-collapse:separate!important;border-spacing:0!important;margin:0!important;background:white!important;font-size:14px!important;white-space:nowrap}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table thead th{font-size:13px!important;font-weight:750!important;background:#eaf2fa!important;color:#253f60!important;border-right:1.5px solid #aebfd3!important;border-bottom:2px solid #2563eb!important;padding:10px 12px!important;vertical-align:middle}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table tbody td{font-size:14px!important;border-top:1.5px solid #becfe0!important;border-right:1.5px solid #becfe0!important;padding:10px 12px!important;vertical-align:middle!important;height:47px!important}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table thead th:last-child,:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table tbody td:last-child{border-right:0!important}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table tbody tr:nth-child(even){background:#edf2f8!important}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table tbody tr:nth-child(odd){background:#fff!important}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table tbody tr:hover{background:#deedff!important}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table thead button.bm-account-col{float:right;background:transparent;border:0;border-radius:5px;color:#4e6a8b;padding:3px 7px;cursor:pointer}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table thead button.bm-account-col:hover,:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table thead button.bm-account-col.is-filtered{background:#d6e8fc;color:#185fc1}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-table td.blue-actions-cell{text-align:center;min-width:88px}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-pages{display:flex;align-items:center;gap:5px}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-pages .dv-page-btn{height:30px;min-width:30px;border:1px solid #b4cbe5;border-radius:5px;background:white;color:#2563eb;font-size:12px}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-pages .dv-page-btn.active{background:#2563eb;color:white}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-pages .dv-page-btn:disabled{opacity:.45}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;min-height:47px;padding:8px 12px;border-top:1.5px solid #becfe0!important;background:#fff!important;margin-top:auto}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-footer-left{display:flex;align-items:center;gap:9px}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-footer select{height:30px;border:1px solid #becfe0;border-radius:5px;padding:3px 6px;font-size:12px}
+:is(.bm-modern-accounts,.bm-profile-directory) .bm-account-footer .btn{font-size:12px}
 .bm-modern-accounts .bm-account-loading{padding:17px 12px;display:flex;flex-direction:column;gap:29px}
 .bm-modern-accounts .bm-account-loading span{display:block;height:14px;width:65%;border-radius:5px;background:linear-gradient(90deg,#e6edf6 25%,#f5f9ff 50%,#e6edf6 75%);background-size:200% 100%;animation:bmAccountLoading 1.4s ease infinite}
 @keyframes bmAccountLoading{to{background-position-x:-200%}}

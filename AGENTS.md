@@ -371,3 +371,5 @@ CRM-005 UI follow-up at 2fe03f69: owner screenshot shows compact sections and si
 - Maintain the existing docs/CLIENT_BROWSER_TEST_CHECKLIST.md cumulatively for every CRM batch. Preserve exact developer acceptance cases and evidence; keep client execution status blank until independently tested. Update roadmap, tracker, chat session and README in the same commit. Complete the entire current CRM task as a combined batch wherever safe; do not unnecessarily fragment functional work.
 
 - Customer 360 and similar read-only profile modals: center the responsive dialog, keep a stable viewport-relative height across tabs, keep header/summary/tabs/footer usable and scroll overflowing content internally. Reuse the authorized server-side distinct checkbox pattern for names, types, statuses, sources and cities; never populate remote choices from only the displayed page.
+
+- Read-only modal tables follow the same shared table typography, borders, heading filters, cell skeleton, numbered pagination and direct icon actions as full-page listings; retain existing export controls only, unless owner explicitly requests new exports.

@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 @push('style')
-<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}?v=crm-profile3">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}">
 <style>
 #crm-customer-profile .modal-dialog{width:calc(100% - 32px);max-width:1200px;margin:16px auto;min-height:calc(100vh - 32px)}
@@ -15,7 +15,15 @@
 #crm-customer-profile .crm-profile-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;overflow-wrap:anywhere}
 #crm-customer-profile .crm-profile-details strong{display:block;font-size:12px;color:#526a83}
 #crm-customer-profile .crm-profile-details span{font-weight:600;font-size:14px}
-#crm-customer-profile th{background:#edf4fb;white-space:nowrap}
+#crm-customer-profile .bm-profile-directory{display:flex;flex-direction:column;min-height:0;height:100%;border:1px solid #c4d2e3;border-top:3px solid #2563eb;border-radius:8px;overflow:hidden}
+#crm-customer-profile .bm-account-table thead th{position:sticky;top:0;z-index:2;white-space:nowrap}
+#crm-customer-profile .bm-account-table td{white-space:nowrap}
+#crm-customer-profile .bm-account-table td.crm-activity-cell{white-space:pre-wrap;min-width:240px}
+#crm-customer-profile .bm-account-footer{flex-shrink:0}
+#crm-customer-profile .bm-account-pages{flex-wrap:wrap}
+#crm-customer-profile .crm-profile-content:has(.bm-profile-directory){overflow:hidden}
+#crm-customer-profile .bm-account-table-wrap{position:relative}
+body .crm-profile-filter{z-index:11070!important}
 #crm-customer-profile td{white-space:pre-wrap;overflow-wrap:anywhere;max-width:420px}
 #crm-customer-profile .modal-footer{flex-shrink:0;background:#fff;border-top:1px solid #d0ddec;padding:12px 20px}
 @media(max-width:576px){#crm-customer-profile .modal-dialog{width:calc(100% - 16px);margin:8px auto;min-height:calc(100vh - 16px)}#crm-customer-profile .modal-content{height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}#crm-customer-profile .modal-body{padding:10px 12px 0}#crm-customer-profile .crm-profile-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -50,10 +58,10 @@
 <button type="button" class="btn btn-outline-primary btn-sm crm-profile-tab" data-tab="{{ $tab }}">{{ $label }}</button>
 @endforeach
 </div><div class="crm-profile-content" aria-live="polite"></div>
-</div><div class="modal-footer"><button class="btn btn-default crm-profile-prev" type="button">Previous</button><span class="crm-profile-page"></span><button class="btn btn-default crm-profile-next" type="button">Next</button><button type="button" class="btn btn-default" data-dismiss="modal">Close</button></div>
+</div><div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button></div>
 </div></div></div>
 @endsection
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=crm006-ui2"></script>
-<script src="{{ asset('js/crm-customer-profile.js') }}?v=2"></script>
+<script src="{{ asset('js/crm-customer-profile.js') }}?v=3"></script>
 @endsection

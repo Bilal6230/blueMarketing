@@ -338,3 +338,5 @@ Developer status is evidence only. Client must independently execute each case o
 | CRM006-17 | Select multiple exact values, unselect all (zero rows), select all, clear and combine columns; verify pagination and full export | Pending | |
 | CRM006-18 | Single action is direct icon with tooltip and correct click; multi-action existing floating menu and permissions unchanged on Customers and representative shared listings | Pending | |
 | CRM006-19 | Customer 360 centered, stable size across tabs, internal scroll, usable footer/close on desktop and narrow viewport; no stale title/page/history | Pending | |
+
+| CRM006-20 | All available profile tables match shared grid, sticky headings, body skeleton, numbered pagination and page size; filters/sort across pages and reset; Open Work icon; restricted sections remain restricted | Pending | |

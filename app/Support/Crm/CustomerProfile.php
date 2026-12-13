@@ -109,7 +109,7 @@ final class CustomerProfile
         return [$primary,$members];
     }
 
-    public function profile(User $actor,int $project,int $id,string $tab,int $page): array
+    public function profile(User $actor,int $project,int $id,string $tab,int $page,array $options=[]): array
     {
         [$primary,$members]=$this->members($actor,$project,$id);
         $ids=$members->pluck('id')->all();
@@ -125,20 +125,20 @@ final class CustomerProfile
         if ($tab==='leads') {
             $base['rows']=$members->map(fn($lead)=>$this->row($lead)+['status'=>\Setting::getCallStatus($lead->follow_status),
                 'work_url'=>route('lead.work',['id'=>$lead->id,'status'=>1],false)])->values()->all();
-            $base['total']=count($base['rows']);return $base;
+            return $this->profileRows($base,$base['rows'],$page,$options);
         }
         if (in_array($tab,['activities','calls','timeline'],true)) {
             $query=DB::table('works as w')->leftJoin('users as u','u.id','=','w.user_id')->whereIn('w.lead_id',$ids)
                 ->select('w.id','w.lead_id','w.created_at','w.comment','w.call_status','w.call_duration','u.name as actor');
             if ($tab==='calls') $query->whereNotNull('w.call_status');
-            return $this->page($base,$query,$page,'w.id');
+            return $this->page($base,$query,$page,'w.id',null,$options);
         }
         if ($tab==='purchases' || $tab==='recovery') {
             if (!$actor->can('read booking') || ($tab==='recovery' && (!$actor->can('view booking report') || !$actor->can('read accounting'))))
                 return $this->unavailable($base,'restricted');
             if (!Schema::hasTable('bookings')) return $this->unavailable($base,'unavailable');
             $query=Booking::query()->where('project_id',$project)->whereIn('customer_id',$ids);
-            if ($tab==='purchases') return $this->page($base,$query->toBase()->select('id','customer_id','plot_id','booking_date','total_price','status','cancel_status'),$page,'id');
+            if ($tab==='purchases') return $this->page($base,$query->toBase()->select('id','customer_id','plot_id','booking_date','total_price','status','cancel_status'),$page,'id',null,$options);
             $query->where('status','active')->where('cancel_status','0')->whereNull('cancel_posted_at');
             $result=$this->page($base,$query,$page,'id',function($booking){
                 $row=['id'=>$booking->id,'customer_id'=>$booking->customer_id,'plot_id'=>$booking->plot_id,
@@ -149,14 +149,14 @@ final class CustomerProfile
                     $row['received']=$paid;$row['outstanding']=bccomp($net,'0',2)>0?$net:'0.00';
                 } catch (\DomainException) {$row['state']='Attribution requires review';}
                 return $row;
-            });
+            },$options);
             return $result;
         }
         if ($tab==='proposals') {
             if (!$actor->can('read booking proposal')) return $this->unavailable($base,'restricted');
             if (!Schema::hasTable('booking_proposals')) return $this->unavailable($base,'unavailable');
             return $this->page($base,BookingProposal::query()->where('project_id',$project)->whereIn('customer_id',$ids)
-                ->toBase()->select('id','customer_id','plot_id','revision','status','valid_until','total_price'),$page,'id');
+                ->toBase()->select('id','customer_id','plot_id','revision','status','valid_until','total_price'),$page,'id',null,$options);
         }
         // Do not guess relations by customer name/phone or bypass provider/module gates.
         return $this->unavailable($base,'not_integrated');
@@ -167,10 +167,41 @@ final class CustomerProfile
         $base['state']=$state;return $base;
     }
 
-    private function page(array $base,$query,int $page,string $order,?callable $map=null): array
+    private function profileRows(array $base,array $rows,int $page,array $options): array
     {
-        $total=(clone $query)->count();$last=max(1,(int)ceil($total/25));$page=min($page,$last);
-        $rows=$query->orderByDesc($order)->forPage($page,25)->get();
+        if (isset($options['choice'])) {
+            $key=$options['choice'];$search=mb_strtolower($options['search']??'');
+            $values=array_values(array_unique(array_map(fn($row)=>(string)($row[$key]??''),$rows),SORT_STRING));
+            $values=array_values(array_filter($values,fn($v)=>str_contains(mb_strtolower($v),$search)));
+            usort($values,'strnatcasecmp');$offset=(($options['choice_page']??1)-1)*100;
+            return ['values'=>array_slice($values,$offset,100),'more'=>count($values)>$offset+100];
+        }
+        foreach ($options['filters']??[] as $key=>$filter) {
+            $rows=array_values(array_filter($rows,function($row)use($key,$filter){
+                $value=(string)($row[$key]??'');
+                if(is_string($filter))return str_contains(mb_strtolower($value),mb_strtolower($filter));
+                if(isset($filter['values']))return in_array($value,$filter['values'],true)!==(bool)$filter['exclude'];
+                $date=substr($value,0,10);
+                return (empty($filter['from'])||($date!==''&&$date>=$filter['from']))&&(empty($filter['to'])||($date!==''&&$date<=$filter['to']));
+            }));
+        }
+        if (!empty($options['sort'])) {
+            $key=$options['sort'];$dir=($options['dir']??'asc')==='desc'?-1:1;
+            usort($rows,fn($a,$b)=>$dir*strnatcasecmp((string)($a[$key]??''),(string)($b[$key]??'')));
+        }
+        $length=$options['length']??25;$total=count($rows);$last=max(1,(int)ceil($total/$length));$page=min($page,$last);
+        return array_replace($base,['rows'=>array_slice($rows,($page-1)*$length,$length),'total'=>$total,'page'=>$page,'last_page'=>$last]);
+    }
+
+    private function page(array $base,$query,int $page,string $order,?callable $map=null,array $options=[]): array
+    {
+        $length=$options['length']??25;
+        if (!empty($options['filters']) || !empty($options['sort']) || isset($options['choice'])) {
+            $rows=$query->orderByDesc($order)->cursor()->map($map??fn($row)=>(array)$row)->all();
+            return $this->profileRows($base,$rows,$page,$options);
+        }
+        $total=(clone $query)->count();$last=max(1,(int)ceil($total/$length));$page=min($page,$last);
+        $rows=$query->orderByDesc($order)->forPage($page,$length)->get();
         $base['rows']=$rows->map($map??fn($row)=>(array)$row)->values()->all();
         $base['total']=$total;$base['page']=$page;$base['last_page']=$last;return $base;
     }
