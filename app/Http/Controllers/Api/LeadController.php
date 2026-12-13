@@ -8,14 +8,23 @@ use Carbon\Carbon;
 
 class LeadController extends Controller
 {
-    //$appUser = $request->authenticated_user;
+    private function verifiedLeadUser(Request $request): User
+    {
+        $actor = $request->attributes->get('verified_form_user');
+        $project = (int) $request->input('project_id');
+        abort_unless($actor instanceof User && $actor->can('read lead')
+            && \App\Services\Communication\LeadApprovalNotifications::projectAccess($actor, $project), 403);
+        // Preserve the legacy self-service endpoint; never trust a second user ID.
+        abort_unless((int) $request->input('user_id') === (int) $actor->id, 403);
+        return $actor;
+    }
 
 
     public function activeLeads(Request $request)
     {
         $request->validate([
             'user_id' => 'required|exists:users,id',
-            'project_id' => 'required',
+            'project_id' => 'required|integer|min:1',
             'per_page' => 'sometimes|integer|min:1',
             'page' => 'sometimes|integer|min:1',
             'search' => 'sometimes|string',
@@ -23,14 +32,14 @@ class LeadController extends Controller
             'sort_order' => 'sometimes|in:asc,desc',
         ]);
 
-        $user = User::find($request->user_id);
+        $user = $this->verifiedLeadUser($request);
 
         $today = Carbon::now('Asia/Karachi')->startOfDay();
         $perPage = $request->input('per_page', 10);
 
         $query = $user->Leads()
             ->where('is_active', 1)
-            ->where('project_id', $request->project_id)
+            ->where('leads.project_id', (int) $request->project_id)
             ->where('follow_up', '<=', $today)
             ->with('project');
 
@@ -72,18 +81,18 @@ class LeadController extends Controller
     {
         $request->validate([
             'user_id' => 'required|exists:users,id',
-            'project_id' => 'required',
+            'project_id' => 'required|integer|min:1',
             
         ]);
 
-        $user = User::find($request->user_id);
+        $user = $this->verifiedLeadUser($request);
 
 
         $today = Carbon::now('Asia/Karachi')->startOfDay();
 
         $leadsQuery = $user->Leads()
             ->where('is_active', 1)
-            ->where('project_id', $request->project_id);
+            ->where('leads.project_id', (int) $request->project_id);
 
         $totalLeads = $leadsQuery->count();
 

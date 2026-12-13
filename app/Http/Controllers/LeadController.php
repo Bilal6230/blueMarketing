@@ -391,7 +391,8 @@ class LeadController extends Controller
 
     public function store(Request $request)
     {
-        // dd($request->all());
+        $actor = $request->user();
+        $project = $this->authorizedProject($request, 'create lead');
         $validator = Validator::make($request->all(), [
             'first_name' => ['required', 'string', 'max:25'],
             'last_name' => ['required', 'string', 'max:25'],
@@ -402,7 +403,9 @@ class LeadController extends Controller
             'area_id' => ['required', 'numeric'],
             'type' => ['required', 'numeric'],
             'office_address' => ['required'],
-            'assign_id' => ['required'],
+            'assign_id' => ['required', 'array', 'min:1'],
+            'assign_id.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'is_active' => ['required', 'boolean'],
             'follow_id' => ['required'],
         ], [
             'phone_number.unique' => 'This phone number is already registered with another lead.',
@@ -415,6 +418,7 @@ class LeadController extends Controller
         }
 
 
+        $roleIds = $this->validatedAssignees($actor, $project, $request->input('assign_id'));
         DB::beginTransaction();
         try {
             $data = Lead::create([
@@ -438,13 +442,12 @@ class LeadController extends Controller
                 'follow_id' => $request->follow_id,
                 'is_active' => $request->is_active,
 
-                'project_id' => getSelectedTown(),
+                'project_id' => $project,
 
                 'create_by' => Auth::user()->id
 
             ]);
 
-            $roleIds = $request->assign_id;
             $data->users()->sync($roleIds);
             DB::commit();
             if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead created successfully.']);
@@ -462,7 +465,9 @@ class LeadController extends Controller
 
     public function show(Request $request)
     {
-        $data_list = Lead::where('id', $request->id)->with('users:id')->firstOrFail();
+        $project = $this->authorizedProject($request, 'read lead');
+        $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
+        $data_list = $this->accessibleLeadQuery($request->user(), $project)->with('users:id')->findOrFail($id);
 
 
         return response()->json([
@@ -481,6 +486,9 @@ class LeadController extends Controller
 
     public function update(Request $request)
     {
+        $project = $this->authorizedProject($request, 'update lead');
+        $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
+        $this->accessibleLeadQuery($request->user(), $project)->findOrFail($id);
         $rules = [
             'id' => ['required', 'integer', 'exists:leads,id'],
             'first_name' => ['required', 'string', 'max:25'],
@@ -500,7 +508,9 @@ class LeadController extends Controller
             'area_id' => ['required', 'numeric'],
             'type' => ['required', 'numeric'],
             'office_address' => ['required'],
-            'assign_id' => ['required'],
+            'assign_id' => ['required', 'array', 'min:1'],
+            'assign_id.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'is_active' => ['required', 'boolean'],
             'follow_id' => ['required'],
         ];
 
@@ -540,23 +550,20 @@ class LeadController extends Controller
 
         DB::beginTransaction();
         try {
-            $selectedProjectId = (int) getSelectedTown();
-            $resultQuery = Lead::query()->whereKey($request->id);
-            if ($selectedProjectId > 0) {
-                $resultQuery->where('project_id', $selectedProjectId);
+            $actor = $request->user();
+            $result = $this->accessibleLeadQuery($actor, $project)->lockForUpdate()->findOrFail($id);
+            $roleIds = array_map('intval', $request->input('assign_id'));
+            $currentIds = $result->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+            sort($roleIds); sort($currentIds);
+            // Ordinary edit forms submit a hidden self-assignment. Never let this remove collaborators.
+            if (!$this->mayAssign($actor)) {
+                abort_unless($roleIds === [(int) $actor->id] || $roleIds === $currentIds, 403);
+                $roleIds = $currentIds;
+            } elseif ($roleIds !== $currentIds) {
+                $roleIds = $this->validatedAssignees($actor, $project, $roleIds);
             }
-            $result = $resultQuery->lockForUpdate()->firstOrFail();
-
-            $roleIds = array_map('intval', (array) $request->assign_id);
-            if ($selectedProjectId > 0) {
-                $validAssignees = User::query()->where('project_id', $selectedProjectId)
-                    ->whereIn('id', $roleIds)->pluck('id')->map(fn ($id) => (int) $id)->all();
-                sort($roleIds); sort($validAssignees);
-                if ($roleIds !== $validAssignees) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'assign_id' => 'Every assigned user must belong to the selected project.',
-                    ]);
-                }
+            if ((int) $data['is_active'] !== (int) $result->is_active) {
+                abort_unless($actor->can('delete lead'), 403);
             }
 
             // Track changes for each field
@@ -590,15 +597,18 @@ class LeadController extends Controller
             }
 
             // Sync related users (for roles or assignments)
-            $result->users()->sync($roleIds);
+            if ($roleIds !== $currentIds) {
+                $result->users()->sync($roleIds);
+            }
             //$result->syncRoles($request->role);
             DB::commit();
             if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead updated successfully.']);
             Alert::success('Notification', 'Data <b>' . $result->name . '</b> berhasil disimpan')->toToast()->toHtml();
         } catch (\Throwable $th) {
-            if($request->expectsJson()){DB::rollBack();if($th instanceof \Illuminate\Validation\ValidationException)throw $th;report($th);return response()->json(['message'=>'Lead could not be saved.'],422);}
-            DB::rollback();
-            Alert::error('Notification', 'Lead update failed: ' . $th->getMessage())->toToast()->toHtml();
+            DB::rollBack();
+            if ($th instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface || $th instanceof \Illuminate\Database\Eloquent\ModelNotFoundException || $th instanceof \Illuminate\Validation\ValidationException) throw $th;
+            if($request->expectsJson()){report($th);return response()->json(['message'=>'Lead could not be saved.'],422);}
+            Alert::error('Notification', 'Lead update failed.')->toToast()->toHtml();
         }
         return back();
     }
@@ -606,43 +616,23 @@ class LeadController extends Controller
 
     public function destroy(Request $request)
     {
-        $request->validate([
-            'id' => ['required', 'integer', 'exists:leads,id'],
-        ]);
-
-        try {
-            $selectedProjectId = (int) getSelectedTown();
-            $leadQuery = Lead::query()->whereKey($request->id);
-            if ($selectedProjectId > 0) {
-                $leadQuery->where('project_id', $selectedProjectId);
-            }
-            $lead = $leadQuery->first();
-
-            if (!$lead) {
-                if($request->expectsJson())return response()->json(['message'=>'Lead not found.'],404);
-                Alert::error('Notification', 'Lead not found.')->toToast()->toHtml();
-                return back();
-            }
-
-            $name = trim(($lead->first_name ?? '') . ' ' . ($lead->last_name ?? ''));
-
+        $project = $this->authorizedProject($request, 'delete lead');
+        $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
+        DB::transaction(function () use ($request, $project, $id) {
+            $lead = $this->accessibleLeadQuery($request->user(), $project)->lockForUpdate()->findOrFail($id);
             $lead->is_active = 0;
             $lead->save();
-            if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead deleted successfully.']);
-
-            Alert::success('Notification', 'Lead deleted successfully.')->toToast()->toHtml();
-        } catch (\Throwable $th) {
-            if($request->expectsJson()){report($th);return response()->json(['message'=>'Lead could not be deleted.'],422);}
-            Alert::error('Notification', 'Failed to delete lead' . (!empty($name) ? ' <b>' . $name . '</b>' : '') . ': ' . $th->getMessage())
-                ->toToast()
-                ->toHtml();
-        }
+        });
+        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Lead deleted successfully.']);
+        Alert::success('Notification', 'Lead deleted successfully.')->toToast()->toHtml();
         return back();
     }
 
     public function assign(Request $request)
     {
-        $data_list = Lead::where(['id' => $request->id])->first();
+        $project = $this->authorizedProject($request, 'read lead');
+        $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
+        $data_list = $this->accessibleLeadQuery($request->user(), $project)->findOrFail($id);
 
 
         return response()->json([
@@ -726,11 +716,11 @@ class LeadController extends Controller
             'type'=>['required','integer','in:1,2'],
             'follow_up'=>['nullable','date'],
         ]);
-        $lead=Lead::query()->whereKey($data['lead_id'])->where('project_id',(int)getSelectedTown())
-            ->whereRelation('users','user_id',Auth::id())->firstOrFail();
+        $project = $this->authorizedProject($request, 'create lead');
         abort_unless($request->user()->can('create calllog'),403);
-        DB::transaction(function()use($data,$lead){
-            $locked=Lead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail();
+        DB::transaction(function()use($data,$project,$request){
+            $locked=Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)
+                ->where('is_active',1)->whereRelation('users','user_id',$request->user()->id)->lockForUpdate()->firstOrFail();
             Work::create($data+['user_id'=>Auth::id()]);
             $locked->update(['follow_status'=>$data['call_status'],'follow_up'=>$data['follow_up']??null]);
         });
@@ -740,22 +730,26 @@ class LeadController extends Controller
 
     public function search(Request $request)
     {
-        if (isset($request->number)) {
-            $data = lead_repo::getLeadByNumber($request->number);
+        $project = $this->authorizedProject($request, 'lead search');
+        $number = $request->validate(['number' => 'required|string|max:25'])['number'];
+        if ($number !== '') {
+            $data = Lead::query()->where('project_id',$project)->where('is_active',1)
+                ->where(fn ($query) => $query->where('phone_number',$number)->orWhere('mobile_number',$number))->first();
             if (!empty($data)) {
                 $projectDetails = $data->project_id
                     ? getProjectDetails($data->project_id)
                     : null;
 
                 $result['active'] = "Already Register";
-                $result['name'] = $data->first_name . ' ' . $data->last_name;
+                $canRead = $request->user()->can('read lead') && $this->accessibleLeadQuery($request->user(), $project)->whereKey($data->id)->exists();
+                $result['name'] = $canRead ? $data->first_name . ' ' . $data->last_name : 'Restricted lead';
                 $result['id'] = $data->id;
-                $result['created_at'] = $data->created_at;
-                $result['updated_at'] = $data->updated_at;
-                $result['assignTo'] = $data->users;
+                $result['created_at'] = $canRead ? $data->created_at : null;
+                $result['updated_at'] = $canRead ? $data->updated_at : null;
+                $result['assignTo'] = $canRead ? $data->users()->get(['users.id','users.name']) : [];
                 $result['project'] = $projectDetails['project'] ?? 'No Project';
                 $result['status'] = 'success';
-                $result['follow_status'] = $data->follow_status;
+                $result['follow_status'] = $canRead ? $data->follow_status : null;
 
                 return response()->json([
                     'status' => Response::HTTP_OK,
@@ -773,6 +767,43 @@ class LeadController extends Controller
         }
 
         # code...
+    }
+
+    protected function authorizedProject(Request $request, string $permission): int
+    {
+        $actor = $request->user();
+        $project = (int) getSelectedTown();
+        abort_unless($actor && $actor->can($permission) && LeadApprovalNotifications::projectAccess($actor, $project), 403);
+        return $project;
+    }
+
+    protected function accessibleLeadQuery(User $actor, int $project)
+    {
+        $query = Lead::query()->where('project_id', $project);
+        if (!$actor->hasRole('superadmin')) {
+            $query->whereRelation('users', 'user_id', $actor->id);
+        }
+        return $query;
+    }
+
+    protected function mayAssign(User $actor): bool
+    {
+        return Permission::where('name', 'assign lead')->exists()
+            ? $actor->can('assign lead')
+            : $actor->can('update lead') && $actor->hasAnyRole(['admin', 'superadmin']);
+    }
+
+    protected function validatedAssignees(User $actor, int $project, array $ids): array
+    {
+        $ids = array_map('intval', $ids);
+        abort_unless($ids === [(int) $actor->id] || $this->mayAssign($actor), 403);
+        foreach ($ids as $id) {
+            $assignee = User::find($id);
+            if (!$assignee || !LeadApprovalNotifications::projectAccess($assignee, $project)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['assign_id' => 'Every assigned employee must be active and authorized for this project.']);
+            }
+        }
+        return $ids;
     }
 
     protected function resolveLeadPendingUpdate(int $pendingId): PendingUpdate

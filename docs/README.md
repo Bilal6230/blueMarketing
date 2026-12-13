@@ -1,3 +1,11 @@
+## CRM-001 — lead access hardening (2026-12-13)
+
+Owner verified clean synchronized 53cc7424 and three documentation files (22264, 2975, 3210 bytes). New permanent rule: provide all terminal commands in one copyable PowerShell block, with fail-fast guards; browser steps separately.
+
+CRM-001 source changes prepared: web lead read/write/assignment/search scoped to authorized active project and existing assignment policy; same-project restricted search retains request ID but hides identity and assignment metadata; ordinary edit preserves joint assignments; legacy form-token API binds verified actor; mobile write rechecks scope under lock and denies inactive actors. No migration/new table/UI changes. Existing admin/mobile role distinction retained; CRM-015 mandatory discontinue approval still pending (legacy delete permission remains). Runtime, MySQL concurrency and browser acceptance pending. Focused command: php artisan test --filter='LeadTest|CrmLeadHistoryAccessTest|CrmLeadDirectoryPaginationTest|LeadPendingApprovalTest'.
+
+Next: owner acceptance of CRM-001, then CRM-002.
+
 ## Point 06 CRM active workstream — owner instruction (2026-12-13)
 
 Read [CRM roadmap](CRM_DEVELOPMENT_ROADMAP.md), [CRM tracker](CRM_DEVELOPMENT_TRACKER.md), and [CRM chat session](CRM_CHAT_SESSION.md) for this authorized workstream. Next CRM-001. Documentation initialization only. Update all three and this README per implementation batch; after owner PASS immediately implement next task. Minimum-table rule: new table only as last resort with documented necessity and explicit owner approval. Existing notification regression deferral and WhatsApp/Correspondence HOLD remain unchanged. This does not close earlier workstreams.

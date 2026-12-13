@@ -59,6 +59,9 @@ class LeadTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        $this->user->forceFill(['project_id'=>$this->projectId,'status_id'=>1])->save();
+        $this->grantLeadAccess($this->user);
+
         $this->areaId = DB::table('areas')->insertGetId([
             'name' => 'Central Area',
             'is_active' => 1,
@@ -94,7 +97,7 @@ class LeadTest extends TestCase
 
     public function test_create_lead_saves_office_address_and_syncs_assigned_users(): void
     {
-        $otherUser = User::factory()->create();
+        $otherUser = User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
 
         $response = $this->callLeadController('store', 'POST', $this->leadPayload([
             'phone_number' => '3000000008',
@@ -242,7 +245,7 @@ class LeadTest extends TestCase
 
     public function test_show_lead_returns_assigned_user_ids(): void
     {
-        $otherUser = User::factory()->create();
+        $otherUser = User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
         $lead = $this->createLead();
         $lead->users()->sync([$this->user->id, $otherUser->id]);
 
@@ -282,9 +285,8 @@ class LeadTest extends TestCase
         $response = $this->callLeadController('search', 'POST', ['number' => '03006792223']);
         $payload = $response->getData(true);
 
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame($lead->id, $payload['data']['id']);
-        $this->assertSame('No Project', $payload['data']['project']);
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(['error' => 'No Record Found'], $payload);
     }
 
     public function test_dashboard_search_returns_active_lead_with_missing_project(): void
@@ -297,9 +299,8 @@ class LeadTest extends TestCase
         $response = $this->callLeadController('search', 'POST', ['number' => '03006792224']);
         $payload = $response->getData(true);
 
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame($lead->id, $payload['data']['id']);
-        $this->assertSame('No Project', $payload['data']['project']);
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(['error' => 'No Record Found'], $payload);
     }
 
     public function test_dashboard_search_matches_active_secondary_mobile_number(): void
@@ -459,7 +460,7 @@ class LeadTest extends TestCase
 
     public function test_deleting_existing_lead_marks_it_inactive_and_keeps_users(): void
     {
-        $otherUser = User::factory()->create();
+        $otherUser = User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
         $lead = $this->createLead();
         $lead->users()->sync([$this->user->id, $otherUser->id]);
 
@@ -480,16 +481,16 @@ class LeadTest extends TestCase
         try {
             $this->callLeadController('destroy', 'DELETE', ['id' => 999999]);
             $this->fail('Expected validation exception was not thrown.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('id', $exception->errors());
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+            $this->assertSame(Lead::class, $exception->getModel());
         }
     }
 
     public function test_delete_regression_assigned_user_still_exists_after_lead_delete(): void
     {
-        $assignedUser = User::factory()->create();
+        $assignedUser = User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
         $lead = $this->createLead();
-        $lead->users()->sync([$assignedUser->id]);
+        $lead->users()->sync([$assignedUser->id, $this->user->id]);
 
         $response = $this->callLeadController('destroy', 'DELETE', ['id' => $lead->id]);
 
@@ -499,6 +500,77 @@ class LeadTest extends TestCase
             'id' => $lead->id,
             'is_active' => 0,
         ]);
+    }
+
+    public function test_cross_project_and_unassigned_records_cannot_be_opened_or_mutated(): void
+    {
+        $foreign = $this->createLead(['project_id'=>$this->otherProjectId,'phone_number'=>'03000000001','mobile_number'=>null]);
+        $unassigned = $this->createLead(['phone_number'=>'03000000002','mobile_number'=>null]);
+        $unassigned->users()->sync([]);
+        foreach ([$foreign,$unassigned] as $lead) {
+            foreach (['show'=>'POST','assign'=>'GET','update'=>'PUT','destroy'=>'DELETE'] as $action=>$method) {
+                try {
+                    $this->callLeadController($action,$method,['id'=>$lead->id]);
+                    $this->fail('Unauthorized record accepted: '.$action);
+                } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+                    $this->assertSame(Lead::class,$e->getModel());
+                }
+            }
+            $this->assertSame(1,(int)$lead->fresh()->is_active);
+        }
+        $response=$this->callLeadController('search','POST',['number'=>$foreign->phone_number]);
+        $this->assertSame(404,$response->getStatusCode());
+        $response=$this->callLeadController('search','POST',['number'=>$unassigned->phone_number]);
+        $this->assertSame('Restricted lead',$response->getData(true)['data']['name']);
+        $this->assertSame([],$response->getData(true)['data']['assignTo']);
+    }
+
+    public function test_foreign_project_cookie_and_spoofed_assignee_are_rejected(): void
+    {
+        try {
+            $this->callLeadController('store','POST',$this->leadPayload(),$this->otherProjectId);
+            $this->fail('Foreign project accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $foreign=User::factory()->create(['project_id'=>$this->otherProjectId,'status_id'=>1]);
+        try {
+            $this->callLeadController('store','POST',$this->leadPayload(['assign_id'=>[$foreign->id]]));
+            $this->fail('Foreign employee accepted.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('assign_id',$e->errors());
+        }
+        $this->assertDatabaseCount('leads',0);
+    }
+
+    public function test_ordinary_edit_preserves_existing_collaborator(): void
+    {
+        $this->user->revokePermissionTo('assign lead');
+        $other=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $lead=$this->createLead();
+        $lead->users()->sync([$this->user->id,$other->id]);
+        $response=$this->callLeadController('update','PUT',$this->leadPayload([
+            'id'=>$lead->id,'phone_number'=>$lead->phone_number,'mobile_number'=>$lead->mobile_number,
+        ]));
+        $this->assertSame(302,$response->getStatusCode());
+        $this->assertEqualsCanonicalizing([$this->user->id,$other->id],$lead->users()->pluck('users.id')->all());
+    }
+
+    public function test_legacy_api_rejects_spoofed_user_id(): void
+    {
+        $other=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $request=Request::create('/api/leads/summary','POST',['user_id'=>$other->id,'project_id'=>$this->projectId]);
+        $request->attributes->set('verified_form_user',$this->user);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(\App\Http\Controllers\Api\LeadController::class)->leadSummary($request);
+    }
+
+    private function grantLeadAccess(User $user): void
+    {
+        foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
+            $permission = \Spatie\Permission\Models\Permission::findOrCreate($name, 'web');
+            $user->givePermissionTo($permission);
+        }
     }
 
     protected function leadPayload(array $overrides = []): array
@@ -568,6 +640,9 @@ class LeadTest extends TestCase
             $table->string('department')->nullable();
             $table->string('address')->nullable();
             $table->string('avatar')->nullable();
+            $table->unsignedBigInteger('project_id')->nullable();
+            $table->integer('status_id')->default(1);
+            $table->softDeletes();
             $table->rememberToken();
             $table->timestamps();
         });
@@ -575,6 +650,7 @@ class LeadTest extends TestCase
         Schema::create('projects', function (Blueprint $table) {
             $table->id();
             $table->string('project');
+            $table->softDeletes();
             $table->string('address');
             $table->integer('is_active');
             $table->integer('create_by');
@@ -631,6 +707,21 @@ class LeadTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('permissions', function (Blueprint $table) {
+            $table->id(); $table->string('name'); $table->string('guard_name'); $table->timestamps();
+        });
+        Schema::create('roles', function (Blueprint $table) {
+            $table->id(); $table->string('name'); $table->string('guard_name'); $table->timestamps();
+        });
+        Schema::create('model_has_permissions', function (Blueprint $table) {
+            $table->unsignedBigInteger('permission_id'); $table->unsignedBigInteger('model_id'); $table->string('model_type');
+        });
+        Schema::create('model_has_roles', function (Blueprint $table) {
+            $table->unsignedBigInteger('role_id'); $table->unsignedBigInteger('model_id'); $table->string('model_type');
+        });
+        Schema::create('role_has_permissions', function (Blueprint $table) {
+            $table->unsignedBigInteger('permission_id'); $table->unsignedBigInteger('role_id');
+        });
         Schema::create('works', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('lead_id');
@@ -649,9 +740,8 @@ class LeadTest extends TestCase
     {
         $request = Request::create('/admin/crm/lead', $method, $payload);
 
-        if ($selectedProjectId !== null) {
-            $request->cookies->set('selected_action', (string) $selectedProjectId);
-        }
+        $request->cookies->set('selected_action', (string) ($selectedProjectId ?? $this->projectId));
+        $request->setUserResolver(fn () => $this->user);
 
         $session = app('session.store');
         $session->start();

@@ -2,7 +2,7 @@
 Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on every batch. Status: PENDING / IMPLEMENTED (owner tests pending) / ACCEPTED / BLOCKED / HOLD. Never infer PASS. 2026-12-13 initial state: 0/42 mandatory tasks accepted; optional portal excluded.
 | ID | Task | Status |
 |---|---|---|
-| CRM-001 | Lead access hardening | PENDING |
+| CRM-001 | Lead access hardening | IMPLEMENTED (owner tests pending) |
 | CRM-002 | Schema/migration contract | PENDING |
 | CRM-003 | Central identity mapping | PENDING |
 | CRM-004 | Business/source/customer settings | PENDING |
@@ -47,7 +47,9 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-043 | Optional client portal | HOLD (separate approval) |
 
 ## Current checkpoint
-- Next task CRM-001. Docs initialization only. No application change, migration, new table or test execution.
+- Current acceptance gate CRM-001; next after PASS CRM-002. Owner verified clean synchronized 53cc7424 and three documentation files (22264, 2975, 3210 bytes). New permanent rule: provide all terminal commands in one copyable PowerShell block, with fail-fast guards; browser steps separately.
+- CRM-001 source changes prepared: web lead read/write/assignment/search scoped to authorized active project and existing assignment policy; same-project restricted search retains request ID but hides identity and assignment metadata; ordinary edit preserves joint assignments; legacy form-token API binds verified actor; mobile write rechecks scope under lock and denies inactive actors. No migration/new table/UI changes. Existing admin/mobile role distinction retained; CRM-015 mandatory discontinue approval still pending (legacy delete permission remains). Runtime, MySQL concurrency and browser acceptance pending. Focused command: php artisan test --filter='LeadTest|CrmLeadHistoryAccessTest|CrmLeadDirectoryPaginationTest|LeadPendingApprovalTest'.
+- Changed: app/Http/Controllers/LeadController.php, app/Http/Controllers/Api/V1/Mobile/MobileCrmController.php, app/Http/Controllers/Api/LeadController.php, tests/Feature/LeadTest.php, AGENTS.md, docs/README.md, docs/CRM_DEVELOPMENT_ROADMAP.md, docs/CRM_DEVELOPMENT_TRACKER.md, docs/CRM_CHAT_SESSION.md.
 - Prior ERP regression failures and provider HOLD: see docs/README.md and NOTIFICATION_ACCEPTANCE_HANDOFF.md; do not waive.
 - For each task append: date, task ID, exact commit, changed files, schema/new-table decision, local checks actually run, terminal commands, browser steps, owner output, remaining risks, next task. Update existing rows and counts; do not create new tracker per phase.
 - Owner response PASS -> accept scoped task and implement next pending task immediately in same turn. Failure -> fix current task; HOLD -> record reason and continue independent task only if safe and authorized.

@@ -249,6 +249,7 @@ class MobileCrmController extends BaseMobileController
         }
 
         DB::transaction(function () use ($lead, $changes, $validated, $user) {
+            $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
             if (!empty($changes)) {
                 $lead->fill($changes);
                 $lead->save();
@@ -285,6 +286,7 @@ class MobileCrmController extends BaseMobileController
         ]);
 
         DB::transaction(function () use ($lead, $validated, $user) {
+            $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
             $lead->follow_up = Carbon::parse($validated['follow_up_date']);
 
             if (isset($validated['status']) && is_numeric($validated['status'])) {
@@ -338,7 +340,11 @@ class MobileCrmController extends BaseMobileController
 
         $assignedUserId = $this->resolveAssignableUserId((int) $validated['assigned_user_id'], (int) $lead->project_id);
 
-        $lead->users()->sync([$assignedUserId]);
+        DB::transaction(function () use ($user, $lead, $assignedUserId) {
+            $locked = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            $this->resolveAssignableUserId($assignedUserId, (int) $locked->project_id);
+            $locked->users()->sync([$assignedUserId]);
+        });
         $lead->load(['users:id,name', 'project:id,project']);
 
         return $this->successResponse('Lead assigned successfully.', [
@@ -349,13 +355,16 @@ class MobileCrmController extends BaseMobileController
 
     protected function authorizePermission(User $user, string $permission): void
     {
-        if (!$user->can($permission)) {
+        if ((int) $user->status_id !== 1 || $user->deleted_at !== null || !$user->can($permission)) {
             throw new AuthorizationException('You do not have permission to perform this action.');
         }
     }
 
     protected function authorizeLeadAssignment(User $user): void
     {
+        if ((int) $user->status_id !== 1 || $user->deleted_at !== null) {
+            throw new AuthorizationException('You do not have permission to perform this action.');
+        }
         if (Permission::where('name', 'assign lead')->exists()) {
             $this->authorizePermission($user, 'assign lead');
 
@@ -428,7 +437,7 @@ class MobileCrmController extends BaseMobileController
             throw new AuthorizationException('You do not have permission to perform this action.');
         }
 
-        if ((int) ($assignedUser->status_id ?? 1) === 0) {
+        if ((int) $assignedUser->status_id !== 1 || $assignedUser->deleted_at !== null) {
             throw new AuthorizationException('You do not have permission to perform this action.');
         }
 

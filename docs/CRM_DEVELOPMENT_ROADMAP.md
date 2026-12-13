@@ -97,3 +97,7 @@ P00 2–3; P01 5–7; P02 4–6; P03 5–7; P04 6–9; P05 6–9; P06 5–7; P07
 
 ## Checkpoint
 2026-12-13: documentation initialization only; next CRM-001. No code/schema changes or runtime tests in this batch. See tracker and session for acceptance.
+
+### CRM-001 checkpoint (2026-12-13)
+Owner verified clean synchronized 53cc7424 and three documentation files (22264, 2975, 3210 bytes). New permanent rule: provide all terminal commands in one copyable PowerShell block, with fail-fast guards; browser steps separately.
+CRM-001 source changes prepared: web lead read/write/assignment/search scoped to authorized active project and existing assignment policy; same-project restricted search retains request ID but hides identity and assignment metadata; ordinary edit preserves joint assignments; legacy form-token API binds verified actor; mobile write rechecks scope under lock and denies inactive actors. No migration/new table/UI changes. Existing admin/mobile role distinction retained; CRM-015 mandatory discontinue approval still pending (legacy delete permission remains). Runtime, MySQL concurrency and browser acceptance pending. Focused command: php artisan test --filter='LeadTest|CrmLeadHistoryAccessTest|CrmLeadDirectoryPaginationTest|LeadPendingApprovalTest'.
