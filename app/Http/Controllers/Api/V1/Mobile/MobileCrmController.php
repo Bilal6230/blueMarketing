@@ -143,6 +143,7 @@ class MobileCrmController extends BaseMobileController
         $this->authorizePermission($user, 'create lead');
 
         $validated = $request->validate([
+            'intake_key'=>['nullable','uuid'],
             'project_id' => ['required', 'integer'],
             'first_name' => ['required', 'string', 'max:25'],
             'last_name' => ['required', 'string', 'max:25'],
@@ -170,10 +171,7 @@ class MobileCrmController extends BaseMobileController
             $assignedUserId = $this->resolveAssignableUserId((int) $validated['assigned_user_id'], $projectId);
         }
 
-        $outcome='created';
-        $lead = DB::transaction(function () use ($validated, $user, $projectId, $assignedUserId, &$outcome) {
-            $repeat=app(\App\Support\Crm\LeadIntake::class)->repeat($validated,$user,$projectId);
-            if ($repeat) { $outcome='repeat'; return $repeat; }
+        $result=app(\App\Support\Crm\IntakeWorkflow::class)->execute($validated,$user,$projectId,function () use ($validated,$user,$projectId,$assignedUserId) {
             $lead = Lead::create([
                 'project_id' => $projectId,
                 'first_name' => $validated['first_name'],
@@ -209,9 +207,9 @@ class MobileCrmController extends BaseMobileController
 
             return $lead;
         });
-
-        return $this->successResponse($outcome==='repeat'?'Repeat inquiry recorded on the existing lead.':'Lead created successfully.', [
-            'id' => $lead->id, 'outcome'=>$outcome,
+        if ($result['outcome']==='review') return response()->json(['message'=>'Identity review queued.','errors'=>$result['errors'],'review_id'=>$result['review_id']],422);
+        return $this->successResponse($result['outcome']==='repeat'?'Repeat inquiry recorded on the existing lead.':'Lead created successfully.',[
+            'id'=>$result['id'],'outcome'=>$result['outcome'],
         ]);
     }
 

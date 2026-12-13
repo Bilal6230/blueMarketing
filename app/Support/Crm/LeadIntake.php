@@ -5,6 +5,7 @@ namespace App\Support\Crm;
 use App\Models\Lead;
 use App\Models\User;
 use App\Models\Work;
+use App\Services\Communication\RepeatInquiryNotifications;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,15 +18,25 @@ final class LeadIntake
         $keys=$this->keys($input);
         $matches=[];
         $fields=[];
+        $candidateIds=[];
         foreach (DB::table('leads')->select('id','project_id','is_active','deleted_at','first_name','last_name',
             'phone_number','mobile_number','whatsapp_number','email','nic_number')->lazyById(500) as $row) {
             $matched=array_intersect($keys,$this->keys((array)$row));
             if ($matched) {
                 $matches[]=$row;
+                $candidateIds[]=(int)$row->id;
                 foreach (array_keys($matched) as $field) $fields[$field]=true;
             }
         }
         if (!$matches) return null;
+        $this->candidateIds=$candidateIds;
+        if (count($matches)!==1) {
+            $roots=array_unique(array_map(fn ($row)=>app(IntakeWorkflow::class)->root((int)$row->id,$project),$matches));
+            if (count($roots)===1 && collect($matches)->every(fn ($row)=>(int)$row->project_id===$project && (int)$row->is_active===1 && $row->deleted_at===null)) {
+                $root=Lead::query()->whereKey(reset($roots))->where('project_id',$project)->first();
+                if ($root && RepeatInquiryNotifications::mayRead($actor,$root)) $matches=[$root];
+            }
+        }
         if (count($matches)!==1) $this->review(array_keys($fields),'Multiple possible customer records match the submitted identity details.');
         $match=$matches[0];
         if ((int)$match->project_id!==$project || (int)$match->is_active!==1 || $match->deleted_at!==null) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
@@ -55,6 +66,13 @@ final class LeadIntake
         return $lead;
     }
 
+    private array $candidateIds=[];
+
+    public function matches(array $input,Lead $lead): bool
+    {
+        return (bool)array_intersect($this->keys($input),$this->keys($lead->getAttributes()));
+    }
+
     private function keys(array $row): array
     {
         $keys=[];
@@ -79,6 +97,9 @@ final class LeadIntake
         foreach ($fields as $field) {
             $errors[$field]=($labels[$field]??'Identity field').' matches an existing customer record. '.$reason.' Ask an authorized CRM administrator to review.';
         }
-        throw ValidationException::withMessages($errors+$additional);
+        $exception=new IdentityReviewRequired(validator([],[]));
+        foreach ($errors+$additional as $field=>$message) $exception->validator->errors()->add($field,$message);
+        $exception->candidateIds=$this->candidateIds;
+        throw $exception;
     }
 }

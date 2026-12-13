@@ -800,6 +800,58 @@ class LeadTest extends TestCase
         $this->assertFalse(\App\Services\Communication\RepeatInquiryNotifications::mayRead($this->user,$lead));
     }
 
+    public function test_intake_key_replay_does_not_append_second_inquiry(): void
+    {
+        $payload=$this->leadPayload(['intake_key'=>(string)\Illuminate\Support\Str::uuid()]);
+        $this->callLeadController('store','POST',$payload);
+        $this->callLeadController('store','POST',$payload);
+        $this->assertDatabaseCount('leads',1);
+        $this->assertDatabaseCount('works',0);
+        $this->assertDatabaseCount('pending_updates',1);
+        $payload['intake_key']=(string)\Illuminate\Support\Str::uuid();
+        $this->callLeadController('store','POST',$payload);
+        $this->callLeadController('store','POST',$payload);
+        $this->assertDatabaseCount('works',1);
+        $this->assertDatabaseCount('pending_updates',2);
+    }
+
+    public function test_identity_review_is_durable_and_rejection_is_idempotent(): void
+    {
+        $lead=$this->createLead();
+        $payload=$this->leadPayload(['phone_number'=>$lead->phone_number,'intake_key'=>(string)\Illuminate\Support\Str::uuid()]);
+        $this->callLeadController('store','POST',$payload);
+        $this->callLeadController('store','POST',$payload);
+        $review=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->sole();
+        $this->assertSame('pending',$review->status);
+        $this->assertDatabaseCount('leads',1);
+        $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($manager);
+        $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
+        $workflow->decide($manager,$this->projectId,$review->id,'reject',null,[]);
+        $workflow->decide($manager,$this->projectId,$review->id,'reject',null,[]);
+        $this->assertSame('rejected',$review->fresh()->status);
+        $this->assertDatabaseCount('works',0);
+    }
+
+    public function test_authorized_review_links_without_repointing_original_records(): void
+    {
+        $a=$this->createLead(['phone_number'=>'03001234567','mobile_number'=>null]);
+        $b=$this->createLead(['phone_number'=>'923001234567','mobile_number'=>null]);
+        $this->callLeadController('store','POST',$this->leadPayload(['phone_number'=>'3001234567']));
+        $review=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->sole();
+        $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($manager);
+        $a->users()->syncWithoutDetaching([$manager->id]); $b->users()->syncWithoutDetaching([$manager->id]);
+        $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
+        $workflow->decide($manager,$this->projectId,$review->id,'approve',$a->id,[$b->id]);
+        $workflow->decide($manager,$this->projectId,$review->id,'approve',$a->id,[$b->id]);
+        $this->assertSame($a->id,$workflow->root($b->id,$this->projectId));
+        $this->assertDatabaseCount('leads',2);
+        $this->assertDatabaseCount('works',1);
+        $this->assertSame($this->user->id,\App\Models\Work::first()->user_id);
+        $this->assertSame('923001234567',$b->fresh()->phone_number);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
@@ -967,6 +1019,11 @@ class LeadTest extends TestCase
         Schema::create('role_has_permissions', function (Blueprint $table) {
             $table->softDeletes();
             $table->unsignedBigInteger('permission_id'); $table->unsignedBigInteger('role_id');
+        });
+        Schema::create('pending_updates', function (Blueprint $table) {
+            $table->id(); $table->string('table_name'); $table->unsignedBigInteger('record_id');
+            $table->text('old_values'); $table->text('new_values'); $table->string('status');
+            $table->unsignedBigInteger('submitted_by'); $table->unsignedBigInteger('approved_by')->nullable(); $table->timestamps();
         });
         Schema::create('works', function (Blueprint $table) {
             $table->id();

@@ -424,6 +424,33 @@ class LeadController extends Controller
         return back()->withErrors(['save'=>$message])->withInput();
     }
 
+    public function identityReviews(Request $request, \App\Support\Crm\IntakeWorkflow $workflow)
+    {
+        $actor=$request->user(); $project=(int)getSelectedTown();
+        abort_unless($workflow->mayReview($actor,$project),403);
+        $page=PendingUpdate::query()->where('table_name',$workflow::REVIEW)->where('record_id',$project)
+            ->where('status','pending')->orderByDesc('id')->paginate(20);
+        return response()->json(['rows'=>$page->getCollection()->map(function ($review) use ($workflow,$actor,$project) {
+            $payload=$workflow->payload($review);
+            return ['id'=>$review->id,'submitted_at'=>(string)$review->created_at,
+                'submitted'=>\Illuminate\Support\Arr::only($payload,['first_name','last_name','phone_number','mobile_number','email','nic_number','whatsapp_number','crm_source']),
+                'candidates'=>$workflow->candidates($review,$actor,$project),'own'=>(int)$review->submitted_by===(int)$actor->id];
+        }),'page'=>$page->currentPage(),'last_page'=>$page->lastPage()]);
+    }
+
+    public function decideIdentityReview(Request $request,int $id,\App\Support\Crm\IntakeWorkflow $workflow)
+    {
+        $actor=$request->user(); $project=(int)getSelectedTown();
+        abort_unless($workflow->mayReview($actor,$project),403);
+        $data=$request->validate(['decision'=>'required|in:approve,reject','target_id'=>'nullable|required_if:decision,approve|integer|min:1',
+            'aliases'=>'sometimes|array|max:20','aliases.*'=>'integer|min:1|distinct']);
+        $aliases=array_map('intval',$data['aliases']??[]); sort($aliases);
+        $target=isset($data['target_id'])?(int)$data['target_id']:null;
+        if ($data['decision']==='reject') {$target=null;$aliases=[];}
+        $workflow->decide($actor,$project,$id,$data['decision'],$target,$aliases);
+        return response()->json(['success'=>true,'message'=>'Identity review decision saved.']);
+    }
+
     public function saveCrmCatalog(Request $request, LeadCatalog $catalog)
     {
         $this->authorizedProject($request,'update setting');
@@ -444,6 +471,7 @@ class LeadController extends Controller
         $project = $this->authorizedProject($request, 'create lead');
         if ($failure = $this->crmProfileSchemaFailure($request)) return $failure;
         $validator = Validator::make($request->all(), [
+            'intake_key'=>['nullable','uuid'],
             'first_name' => ['required', 'string', 'max:25'],
             'last_name' => ['required', 'string', 'max:25'],
             'gender' => ['required'],
@@ -469,14 +497,9 @@ class LeadController extends Controller
 
 
         $roleIds = $this->validatedAssignees($actor, $project, $request->input('assign_id'));
-        DB::beginTransaction();
         try {
-            $repeat=app(\App\Support\Crm\LeadIntake::class)->repeat($validator->validated()+['nic_number'=>$request->input('nic_number')],$actor,$project);
-            if ($repeat) {
-                DB::commit();
-                if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Repeat inquiry recorded on the existing lead.','outcome'=>'repeat']);
-                return back()->with('success','Repeat inquiry recorded on the existing lead.');
-            }
+            $input=$validator->validated()+$request->only(['relate','father_name','business','zone_id','home_address','designation']);
+            $result=app(\App\Support\Crm\IntakeWorkflow::class)->execute($input,$actor,$project,function () use ($request,$validator,$roleIds,$project) {
             $data = Lead::create([
 
                 'first_name' => $request->first_name,
@@ -505,19 +528,21 @@ class LeadController extends Controller
             ] + \Illuminate\Support\Arr::only($validator->validated(), LeadCatalog::FIELDS));
 
             $data->users()->sync($roleIds);
-            DB::commit();
-            if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead created successfully.']);
 
-            Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
+                return $data;
+            });
+            if ($result['outcome']==='review') {
+                if ($request->expectsJson()) return response()->json(['message'=>'Identity review queued.','errors'=>$result['errors'],'review_id'=>$result['review_id']],422);
+                return back()->withErrors($result['errors'])->withInput();
+            }
+            $message=$result['outcome']==='repeat'?'Repeat inquiry recorded on the existing lead.':'Lead created successfully.';
+            if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>$message,'outcome'=>$result['outcome']]);
+            return back()->with('success',$message);
         } catch (\Throwable $th) {
-            DB::rollBack();
             if ($th instanceof \Illuminate\Validation\ValidationException && !$request->expectsJson()) return back()->withErrors($th->errors())->withInput();
             return $this->leadSaveFailure($request,$th,'create');
         }
-        return back();
     }
-
-
 
     public function show(Request $request)
     {

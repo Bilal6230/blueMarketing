@@ -45,6 +45,7 @@
 <div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center"><div class="col-sm-6"><h1 class="m-0">Lead Setup</h1></div><div class="col-sm-6 d-flex justify-content-end align-items-center">
 <select class="form-control form-control-sm mr-2" style="width:150px" id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
 @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif
+@if(app(\App\Support\Crm\IntakeWorkflow::class)->mayReview(auth()->user(),(int)getSelectedTown()))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-identity-review-modal">Identity Reviews</button>@endif
 @can('create lead')<button class="btn btn-primary btn-sm bm-account-new" data-toggle="modal" data-target="#modal-tambah"><i class="fas fa-plus mr-1"></i> Add Lead</button>@endcan
 </div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
@@ -62,6 +63,74 @@
     <script>
         $(document).ready(function() {
             const createForm = $('#lead-create-form');
+            let intakeFingerprint=null,intakeKey=null;
+            function intakeData($form){
+                const data=new FormData($form[0]);
+                if($form[0].id==='lead-create-form'){
+                    const fingerprint=JSON.stringify($form.serializeArray());
+                    if(fingerprint!==intakeFingerprint){
+                        intakeFingerprint=fingerprint;
+                        intakeKey=window.crypto.randomUUID ? window.crypto.randomUUID() :
+                            '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(Number(c)^window.crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));
+                    }
+                    data.append('intake_key',intakeKey);
+                }
+                return data;
+            }
+            const $reviewModal=$('#crm-identity-review-modal'),$reviewRows=$reviewModal.find('.crm-review-rows');
+            let reviewPage=1;
+            function loadReviews(page){
+                $reviewRows.empty().append($('<p>').text('Loading identity reviews...'));
+                return $.getJSON(@json(route('crm.identity.reviews')),{page:page}).then(function(resp){
+                    reviewPage=resp.page;$reviewRows.empty();
+                    $reviewModal.find('.crm-review-page').text(resp.page+' / '+resp.last_page);
+                    $reviewModal.find('.crm-review-prev').prop('disabled',resp.page<=1);
+                    $reviewModal.find('.crm-review-next').prop('disabled',resp.page>=resp.last_page);
+                    if(!resp.rows.length)$reviewRows.append($('<p>').text('No pending identity reviews.'));
+                    $.each(resp.rows,function(_,r){
+                        const $form=$('<form>',{class:'border rounded p-3 mb-2 crm-review-form',novalidate:true}).data('id',r.id);
+                        $form.append($('<h6>').text('Review #'+r.id+' — '+r.submitted_at));
+                        const $details=$('<div>',{class:'small mb-2'});
+                        $.each(r.submitted,function(k,value){if(value)$details.append($('<div>').text(k.replace(/_/g,' ')+': '+value));});
+                        $form.append($details);
+                        const $target=$('<select>',{name:'target_id',class:'form-control mb-2'}).append($('<option>',{value:'',text:'Choose canonical customer'}));
+                        const $aliases=$('<div>',{class:'form-group'});
+                        $.each(r.candidates,function(_,c){
+                            const label='#'+c.id+' '+c.name+' | '+(c.phone||'')+' | '+(c.email||'')+' | '+(c.cnic||'');
+                            if(c.id===c.canonical_id)$target.append($('<option>',{value:c.id,text:label}));
+                            if(c.id===c.canonical_id)$aliases.append($('<label>',{class:'d-block'}).append($('<input>',{type:'checkbox',name:'aliases[]',value:c.id}),' '+label));
+                        });
+                        $form.append($('<label>').text('Record inquiry on'),$target,$('<label>').text('Optional: link other verified duplicate records (original history stays intact)'),$aliases);
+                        $form.append($('<button>',{type:'button',class:'btn btn-success btn-sm mr-2 crm-review-action',text:'Approve',disabled:r.own||!r.candidates.length}).data('decision','approve'),
+                            $('<button>',{type:'button',class:'btn btn-outline-danger btn-sm crm-review-action',text:'Reject',disabled:r.own}).data('decision','reject'));
+                        if(r.own)$form.append($('<p>',{class:'small text-muted'}).text('Another authorized reviewer must decide.'));
+                        $reviewRows.append($form);
+                    });
+                },function(xhr){$reviewRows.empty();$.blueUiFeedback.failure($reviewModal,xhr,'Identity reviews could not be loaded.');});
+            }
+            $reviewModal.on('show.bs.modal',()=>loadReviews(1));
+            $reviewModal.on('click','.crm-review-prev',()=>loadReviews(reviewPage-1));
+            $reviewModal.on('click','.crm-review-next',()=>loadReviews(reviewPage+1));
+            $reviewModal.on('click','.crm-review-action',function(){
+                const $button=$(this),$form=$button.closest('form'),decision=$button.data('decision');
+                if($form.data('busy')||!$.blueUiFeedback.available())return;
+                $.blueValidationFeedback.clear($form);
+                const target=$form.find('[name=target_id]').val();
+                if(decision==='approve'&&!target){
+                    $.blueValidationFeedback.showErrors($form,{target_id:['Choose a canonical customer.']});
+                    $.blueUiFeedback.notify('error','Choose a canonical customer.','Validation failed');return;
+                }
+                $form.data('busy',true);
+                $.blueUiFeedback.confirm({title:decision==='approve'?'Approve identity review?':'Reject identity review?',confirmText:'Confirm'}).then(function(ok){
+                    if(!ok)return;
+                    $button.prop('disabled',true);
+                    return $.ajax({url:@json(route('crm.identity.reviews'))+'/'+$form.data('id'),method:'POST',
+                        data:$form.serialize()+'&decision='+decision+'&_token='+encodeURIComponent(@json(csrf_token())),headers:{Accept:'application/json'}})
+                        .then(function(resp){if(resp.success===true){$.blueUiFeedback.notify('success',resp.message);return loadReviews(reviewPage);}},
+                            xhr=>$.blueUiFeedback.failure($form,xhr,'Identity review could not be saved.'))
+                        .always(()=> $button.prop('disabled',false));
+                }).finally(()=> $form.data('busy',false));
+            });
             const editForm = $('#lead-edit-form');
             const deleteForm = $('#lead-delete-form');
             const oldInput = @json(old());
@@ -271,14 +340,14 @@
                 }).then(function(confirmed){
                     if(!confirmed)return;
                     setButtonLoading($submit,'Processing...');
-                    return $.ajax({url:$form.attr('action'),method:'POST',data:new FormData($form[0]),processData:false,
+                    return $.ajax({url:$form.attr('action'),method:'POST',data:intakeData($form),processData:false,
                         contentType:false,headers:{Accept:'application/json'}}).then(function(resp){
                         if(resp.success!==true){
                             feedback.notify('error',resp.message||'The server did not confirm the lead action.');
                             return;
                         }
                         $form.closest('.modal').modal('hide');
-                        if($form[0].id==='lead-create-form'){$form[0].reset();syncLeadSelects($form);}
+                        if($form[0].id==='lead-create-form'){$form[0].reset();syncLeadSelects($form);intakeFingerprint=null;intakeKey=null;}
                         return refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent($('#filter').val()||'all'))
                             .then(()=>feedback.notify('success',resp.message),
                                 ()=>feedback.notify('warning','Lead action saved. The directory could not be refreshed.'));
@@ -371,6 +440,12 @@
 @endsection
 
 @section('modal')
+@if(app(\App\Support\Crm\IntakeWorkflow::class)->mayReview(auth()->user(),(int)getSelectedTown()))
+<div class="modal fade" id="crm-identity-review-modal"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">Identity Reviews</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+<div class="modal-body crm-review-rows"></div><div class="modal-footer"><button type="button" class="btn btn-default crm-review-prev">Previous</button><span class="crm-review-page"></span><button type="button" class="btn btn-default crm-review-next">Next</button><button type="button" class="btn btn-default" data-dismiss="modal">Close</button></div>
+</div></div></div>
+@endif
 @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))
 <div class="modal fade" id="crm-catalog-modal"><div class="modal-dialog modal-dialog-centered bm-user-modal"><div class="modal-content">
 <form id="crm-catalog-form" novalidate action="{{ route('crm.catalog.save') }}" method="POST">@csrf
