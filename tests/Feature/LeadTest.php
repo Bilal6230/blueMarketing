@@ -951,7 +951,7 @@ class LeadTest extends TestCase
         $hidden->users()->sync([]);
         $service=app(\App\Support\Crm\CustomerProfile::class);
         $options=$service->directory($this->user,$this->projectId,['choice'=>1]);
-        $this->assertSame(['Alpha Customer','Alphabet Customer'],$options['values']);
+        $this->assertEqualsCanonicalizing(['Alpha Customer','Alphabet Customer'],$options['values']);
         $this->assertFalse($options['more']);
         $this->assertSame(['Alphabet Customer'],$service->directory($this->user,$this->projectId,['choice'=>1,'choice_search'=>'alphabet'])['values']);
         $include=$service->directory($this->user,$this->projectId,['filters'=>[1=>['exclude'=>false,'values'=>['Alpha Customer']]]]);

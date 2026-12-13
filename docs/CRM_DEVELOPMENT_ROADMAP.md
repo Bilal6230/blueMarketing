@@ -169,3 +169,6 @@ CRM-006 modal table follow-up: owner accepted previous directory/modal geometry 
 
 
 2026-12-13 — CRM-006: owner confirms browser tests PASS on fc0feff7. Terminal on ebdb2c68: 69 passed, 1 failed, 300 assertions; PHP lint, JS checks and Blade cache passed; subsequent fc0feff7 JS check/view clear passed. Failure was duplicate default mobile_number in new test fixture, corrected by distinct dummy phone/mobile/CNIC values without changing production constraints. Final focused regression rerun pending. CRM-007 started (inspection of lead fields/status write paths); implementation/acceptance pending. Client acceptance remains independent and blank.
+
+
+CRM-006 regression rerun on 88e985df: 69 passed, 1 failed, 301 assertions (11.65s). Duplicate fixture mobile issue resolved. Remaining failure was ordering of two distinct name choices under PHP natural sort; membership assertion now order-independent, retaining exact include/exclude, search and authorization assertions. No production code changes. Final rerun pending; prior owner browser PASS retained and client acceptance independent. CRM-007 remains in progress.

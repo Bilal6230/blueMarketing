@@ -342,3 +342,6 @@ Developer status is evidence only. Client must independently execute each case o
 | CRM006-20 | All available profile tables match shared grid, sticky headings, body skeleton, numbered pagination and page size; filters/sort across pages and reset; Open Work icon; restricted sections remain restricted | PASS (owner confirmation) | |
 
 CRM-006 browser acceptance: owner confirms PASS on fc0feff7 (aggregate confirmation, not individually supplied results). Automated test fixture correction awaits rerun; client execution remains blank.
+
+
+CRM-006 regression rerun on 88e985df: 69 passed, 1 failed, 301 assertions (11.65s). Duplicate fixture mobile issue resolved. Remaining failure was ordering of two distinct name choices under PHP natural sort; membership assertion now order-independent, retaining exact include/exclude, search and authorization assertions. No production code changes. Final rerun pending; prior owner browser PASS retained and client acceptance independent. CRM-007 remains in progress.
