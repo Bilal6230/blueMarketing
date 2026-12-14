@@ -42,7 +42,14 @@ final class LeadRecordAccess
         $admin=$actor->hasAnyRole(['admin','superadmin','super-admin']);
         if ($operation==='share') return ($level==='owner'||($admin&&($level!==null||$actor->hasRole('superadmin'))))
             && LeadApprovalNotifications::mayApprove($actor,(int)$lead->project_id);
-        if ($operation==='delete') return $level==='owner'||($admin&&($level!==null||$actor->hasRole('superadmin')));
+        if ($operation==='delete') {
+            // Preserve the pre-CRM-012 delete permission for unclassified legacy assignments only.
+            // Explicit collaborators still cannot delete, even with the global permission.
+            if (!$actor->can('delete lead')) return false;
+            if ($level==='owner'||($admin&&($level!==null||$actor->hasRole('superadmin')))) return true;
+            return $level==='full' && (!Schema::hasColumn('lead_user','crm_access_level')
+                || $lead->users()->where('users.id',$actor->id)->wherePivotNull('crm_access_level')->exists());
+        }
         if ($level==='owner'||$actor->hasRole('superadmin')) return true;
         return $level!==null && self::permits($level,$operation);
     }

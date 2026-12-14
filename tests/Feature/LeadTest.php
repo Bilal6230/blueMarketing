@@ -478,6 +478,22 @@ class LeadTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $otherUser->id]);
     }
 
+    public function test_explicit_collaborators_cannot_delete_even_with_global_permission(): void
+    {
+        $lead=$this->createLead();
+        foreach (\App\Support\Crm\LeadRecordAccess::LEVELS as $level) {
+            DB::table('lead_user')->where('lead_id',$lead->id)->where('user_id',$this->user->id)
+                ->update(['crm_access_level'=>$level]);
+            try {
+                $this->callLeadController('destroy','DELETE',['id'=>$lead->id]);
+                $this->fail('Explicit collaborator was allowed to delete: '.$level);
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(403,$e->getStatusCode());
+            }
+            $this->assertSame(1,(int)$lead->fresh()->is_active);
+        }
+    }
+
     public function test_deleting_with_invalid_id_fails_validation_gracefully(): void
     {
         try {
@@ -1330,6 +1346,7 @@ class LeadTest extends TestCase
         });
 
         Schema::create('lead_user', function (Blueprint $table) {
+            $table->string('crm_access_level',24)->nullable();
             $table->softDeletes();
             $table->increments('id');
             $table->unsignedBigInteger('lead_id');
