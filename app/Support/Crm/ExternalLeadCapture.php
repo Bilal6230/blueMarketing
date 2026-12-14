@@ -15,7 +15,7 @@ final class ExternalLeadCapture
 
     public static function connector(string $key,string $kind): array
     {
-        $all=config('crm_capture.connectors',[]);
+        $all=CaptureSettings::all();
         $c=$all[$key]??null;
         abort_unless(config('crm_capture.enabled')===true && is_array($c)
             && ($c['enabled']??false)===true && ($c['kind']??null)===$kind,404);

@@ -33,7 +33,8 @@ final class CrmCaptureController extends Controller
         try{
             $payload=json_decode($body,true,16,JSON_THROW_ON_ERROR);
             $v=validator($payload,['event_id'=>'required|uuid','fields'=>'required|array|max:50','fields.*'=>'nullable|string|max:1000'])->validate();
-            $capture->capture($c+['connector_key'=>$connector],$v['event_id'],$v['fields'],[]);
+            $ok=app(\App\Support\Crm\CaptureRetry::class)->receive($c,$connector,$v['event_id'],$v['fields']);
+            if(!$ok)return response()->json(['message'=>'Capture pending retry.'],503);
             return response()->json(['accepted'=>true],202);
         }catch(\JsonException|ValidationException){ExternalLeadCapture::failed('website');return response()->json(['message'=>'Invalid capture payload.'],422);}
         catch(HttpExceptionInterface $e){ExternalLeadCapture::failed('website');return response()->json(['message'=>'Capture unavailable.'],$e->getStatusCode());}
@@ -56,13 +57,12 @@ final class CrmCaptureController extends Controller
                     $v=$change['value']??[];$id=(string)($v['leadgen_id']??'');
                     $page=(string)($v['page_id']??'');$form=(string)($v['form_id']??'');
                     abort_unless(preg_match('/^[0-9]{1,32}$/D',$id)&&$page===(string)($entry['id']??''),400);
-                    $matches=array_filter(config('crm_capture.connectors',[]),fn($c)=>is_array($c)&&($c['enabled']??false)===true
+                    $matches=array_filter(\App\Support\Crm\CaptureSettings::all(),fn($c)=>is_array($c)&&($c['enabled']??false)===true
                         && ($c['kind']??null)==='meta'&&(string)($c['page_id']??'')===$page&&(string)($c['form_id']??'')===$form);
                     if(!$matches)continue;
                     abort_unless(count($matches)===1,503);
                     $c=reset($matches);
-                    [$fields,$metadata]=$capture->metaFields($c,$id);
-                    $capture->capture($c,$id,$fields,$metadata+['page_id'=>$page]);
+                    if(!app(\App\Support\Crm\CaptureRetry::class)->receive($c,(string)array_key_first($matches),$id))return response('',503);
                 }
             }
             return response('',200);
