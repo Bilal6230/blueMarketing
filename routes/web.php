@@ -358,6 +358,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::get('crm/customers',[App\Http\Controllers\CrmCustomerController::class,'index'])->middleware('permission:read lead')->name('crm.customers.index');
     Route::get('crm/customers/{id}',[App\Http\Controllers\CrmCustomerController::class,'show'])->whereNumber('id')->middleware('permission:read lead')->name('crm.customers.show');
+    Route::get('crm/distribution',[\App\Http\Controllers\CrmDistributionController::class,'index'])->name('crm.distribution.index');
+    Route::post('crm/distribution',[\App\Http\Controllers\CrmDistributionController::class,'store'])->name('crm.distribution.store');
+    Route::delete('crm/distribution/{id}',[\App\Http\Controllers\CrmDistributionController::class,'destroy'])->whereNumber('id')->name('crm.distribution.destroy');
     Route::get('crm/capture-settings',[\App\Http\Controllers\CrmCaptureSettingsController::class,'index'])->name('crm.capture.settings');
     Route::post('crm/capture-settings',[\App\Http\Controllers\CrmCaptureSettingsController::class,'save'])->name('crm.capture.save');
     Route::post('crm/capture-settings/discover',[\App\Http\Controllers\CrmCaptureSettingsController::class,'discover'])->middleware('throttle:20,1')->name('crm.capture.discover');

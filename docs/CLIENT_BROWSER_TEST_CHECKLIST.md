@@ -453,3 +453,50 @@ CRM-016 correction owner at 55626a0e: focused 2/2 PASS (18 assertions), JS/PHP l
 
 
 CRM-017 owner terminal at 1ecc0e6e: 4 tests / 12 assertions PASS, PHP lint PASS, three public routes registered, clean tree. Remaining implementation adds project-scoped Super Admin connector settings with encrypted credentials in pending_updates, server master switch retained, bounded Meta discovery and ID selection, mapping preview without writes, durable encrypted incoming events and manual retry, receipt/history UI. Environment connectors remain read-only. No new schema. Live Meta credentials, discovery pagination beyond first 100, full provider fixture and successful intake/retry runtime tests, browser compliance and notification acceptance outstanding. No provider calls made during implementation. CRM-018 remains next; do not enable production until verified.
+
+
+CRM-017 owner at 277d895c: six tests / 18 assertions PASS; eight routes; PHP/compiled Blade lint PASS; clean tree. BT01–09 PASS; BT10–16 DEFERRED (live provider, durable failure/retry, notification and multi-user checks). CRM-018 adds immutable rule inputs and revocation, integer percentage/round-robin/combined engine, project-scoped member eligibility, department filtering, effective dates, deterministic form > campaign > connector > platform > department precedence (newest wins ties), fallback, atomic new external lead assignment/history within existing intake transaction, Super Admin configuration and allocation totals. Manual explicit assignment unchanged; repeat/review do not advance counters. Availability currently means active employee with read-lead access and matching department, not attendance/leave schedules. No new schema. Runtime/browser/concurrent capture acceptance outstanding; no live provider calls. CRM-019 next: skills/service categories, eligible employee mapping and deterministic fallback. Root UI design document missing; AGENTS and existing patterns used.
+
+## CRM-017 — client retest (owner build 277d895c)
+Path: CRM > Lead SetUp > Lead Integrations. Use staging, dummy credentials and controlled fixtures; no production writes. Client results intentionally blank.
+
+| ID | Check | Owner result | Client result |
+|---|---|---|---|
+| CRM017-BT-01 | Lead Integrations modal opens correctly | PASS | |
+| CRM017-BT-02 | Required validation, shake and error sound | PASS | |
+| CRM017-BT-03 | Website/Meta fields toggle correctly | PASS | |
+| CRM017-BT-04 | Save confirmation cancellation | PASS | |
+| CRM017-BT-05 | Disabled website connector saves | PASS | |
+| CRM017-BT-06 | Saved connector reloads correctly | PASS | |
+| CRM017-BT-07 | Stored credentials are not exposed | PASS | |
+| CRM017-BT-08 | Mapping preview returns mapped fields | PASS | |
+| CRM017-BT-09 | Mapping preview creates no actual lead | PASS | |
+| CRM017-BT-10 | Meta account and page discovery | DEFERRED | |
+| CRM017-BT-11 | Campaign, form and field discovery | DEFERRED | |
+| CRM017-BT-12 | Failed event is durably recorded | DEFERRED | |
+| CRM017-BT-13 | Retry processes event without duplicate lead | DEFERRED | |
+| CRM017-BT-14 | Super Admin receives capture notification | DEFERRED | |
+| CRM017-BT-15 | Unauthorized employee cannot manage integrations | DEFERRED | |
+| CRM017-BT-16 | Cross-project connector access denied | DEFERRED | |
+
+## CRM-018 — client acceptance
+Path: CRM > Lead SetUp > Distribution. Use disposable staging project, signed dummy events and isolated test users. No live provider sending.
+
+| ID | Steps / expected | Owner result | Client result |
+|---|---|---|---|
+| CRM018-BT-01 | Open Lead SetUp > Distribution as Super Admin | NOT RUN | |
+| CRM018-BT-02 | Submit empty form and check shared validation | NOT RUN | |
+| CRM018-BT-03 | Add four distinct employees with weights 40/30/20/10; reject totals other than 100 | NOT RUN | |
+| CRM018-BT-04 | Cancel save confirmation; verify no rule created | NOT RUN | |
+| CRM018-BT-05 | Save percentage rule and verify scope/dates/totals | NOT RUN | |
+| CRM018-BT-06 | Save Round Robin rule; verify equal turns on controlled incoming leads | NOT RUN | |
+| CRM018-BT-07 | Save Weighted Round Robin rule; verify 40/30/20/10 over 100 eligible new leads | NOT RUN | |
+| CRM018-BT-08 | Configure matching form/campaign/connector/platform rules; verify most specific wins | NOT RUN | |
+| CRM018-BT-09 | Verify department membership, start/end dates and inactive employees | NOT RUN | |
+| CRM018-BT-10 | Verify rule fallback then connector fallback; no eligible fallback leaves retry pending | NOT RUN | |
+| CRM018-BT-11 | Replay same event and repeat inquiry; verify ownership/counters/history unchanged | NOT RUN | |
+| CRM018-BT-12 | Revoke rule; verify future leads use next matching rule | NOT RUN | |
+| CRM018-BT-13 | Verify assignment history and actual versus configured allocation | NOT RUN | |
+| CRM018-BT-14 | Verify ordinary employee and foreign-project requests denied | NOT RUN | |
+| CRM018-BT-15 | Verify owner and Super Admin notifications and live CRM refresh | NOT RUN | |
+| CRM018-BT-16 | Exercise concurrent signed events; verify one assignment per new lead | NOT RUN | |

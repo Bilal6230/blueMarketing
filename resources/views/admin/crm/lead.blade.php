@@ -59,6 +59,7 @@
 <button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-observations">Observation</button>
 <button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-my-discontinue">Discontinue Requests</button>
 @if(auth()->user()->hasRole('superadmin'))
+<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-distribution">Distribution</button>
 <button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-capture-settings">Lead Integrations</button>
 @endif
 <a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm mr-2">CRM Dashboard</a>
@@ -81,6 +82,7 @@
 @section('js')
 @if(auth()->user()->hasRole('superadmin'))
 @include('admin.crm.capture_settings_script')
+@include('admin.crm.distribution_script')
 @endif
 @include('admin.crm.observation_script')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=lead4"></script>
@@ -573,6 +575,7 @@
 @section('modal')
 @if(auth()->user()->hasRole('superadmin'))
 @include('admin.crm.capture_settings_modal')
+@include('admin.crm.distribution_modal')
 @endif
 @include('admin.crm.observation_modal')
 <div class="modal fade" id="crm-my-discontinue" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">

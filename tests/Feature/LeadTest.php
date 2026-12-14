@@ -1378,6 +1378,40 @@ class LeadTest extends TestCase
         $this->assertFalse(Lead::whereKey($lead->id)->crmAccessible((int)$target->id)->exists());
     }
 
+    public function test_distribution_skips_inactive_members_and_preserves_project_scope(): void
+    {
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $member=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($member);
+        $service=app(\App\Support\Crm\LeadDistribution::class);
+        $input=['name'=>'Website rotation','mode'=>'percentage','platform'=>'website',
+            'starts_at'=>now()->subMinute()->toDateTimeString(),'members'=>[['employee_id'=>$member->id,'weight'=>100]],
+            'fallback_id'=>$this->user->id,'request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $row=$service->save($this->user,$this->projectId,$input);
+        $this->assertSame($row->id,$service->save($this->user,$this->projectId,$input)->id);
+        $connector=['kind'=>'website','owner_id'=>$this->user->id];
+        \Illuminate\Support\Facades\DB::transaction(function()use($service,$connector,$member,$row){
+            app(\App\Support\Crm\IntakeWorkflow::class)->lock();
+            [$owner,$rule]=$service->select($this->user,$this->projectId,$connector,[]);
+            $this->assertSame((int)$member->id,(int)$owner->id);
+            $this->assertSame($row->id,$rule);
+        });
+        $member->forceFill(['status_id'=>0])->save();
+        \Illuminate\Support\Facades\DB::transaction(function()use($service,$connector){
+            app(\App\Support\Crm\IntakeWorkflow::class)->lock();
+            [$owner,,$reason]=$service->select($this->user,$this->projectId,$connector,[]);
+            $this->assertSame((int)$this->user->id,(int)$owner->id);
+            $this->assertSame('rule_fallback',$reason);
+        });
+        $service->revoke($this->user,$this->projectId,$row->id);
+        \Illuminate\Support\Facades\DB::transaction(function()use($service,$connector){
+            app(\App\Support\Crm\IntakeWorkflow::class)->lock();
+            [,$rule,$reason]=$service->select($this->user,$this->projectId,$connector,[]);
+            $this->assertNull($rule);
+            $this->assertSame('connector_fallback',$reason);
+        });
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

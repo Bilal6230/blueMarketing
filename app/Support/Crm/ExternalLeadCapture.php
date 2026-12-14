@@ -57,10 +57,8 @@ final class ExternalLeadCapture
         $project=(int)($c['project_id']??0);
         $actor=User::find((int)($c['actor_id']??0));
         $owner=User::find((int)($c['owner_id']??0));
-        abort_unless($actor&&$owner&&LeadApprovalNotifications::projectAccess($actor,$project)
-            && $actor->can('create lead')&&$actor->can('read lead')
-            && LeadApprovalNotifications::projectAccess($owner,$project)
-            && (int)$owner->project_id===$project&&$owner->can('read lead'),403);
+        abort_unless($actor&&LeadApprovalNotifications::projectAccess($actor,$project)
+            && $actor->can('create lead')&&$actor->can('read lead'),403);
         $kind=$c['kind'];
         $key=hash('sha256',$kind.':'.($kind==='meta'?$c['page_id'].':'.$c['form_id']:$c['connector_key']).':'.$event);
         $workflow=app(IntakeWorkflow::class);
@@ -88,7 +86,7 @@ final class ExternalLeadCapture
             $input['type']=$c['lead_type']??null;
             $input['area_id']=$c['area_id']??null;
             $input['office_address']=$input['office_address']??($c['office_address']??null);
-            $input['follow_id']=$owner->id;
+            $input['follow_id']=(int)$c['owner_id'];
             $input['is_active']=1;
             $input=validator($input,[
                 'first_name'=>'required|string|max:25','last_name'=>'required|string|max:25',
@@ -99,11 +97,14 @@ final class ExternalLeadCapture
                 'crm_business_type'=>'nullable|string|max:40','crm_source'=>'required|string',
                 'follow_id'=>'required|integer','is_active'=>'required|boolean',
             ])->validate();
-            PrimaryLeadOwner::choose($actor,$project,[(int)$owner->id],(int)$owner->id);
-            $result=$workflow->execute($input,$actor,$project,function()use($input,$project,$actor,$owner){
+            $result=$workflow->execute($input,$actor,$project,function()use($input,$project,$actor,$c,$metadata){
+                $distribution=app(LeadDistribution::class);
+                [$owner,$rule,$reason,$context]=$distribution->select($actor,$project,$c,$metadata);
+                $input['follow_id']=$owner->id;
                 $lead=Lead::create($input+['project_id'=>$project,'create_by'=>$actor->id]);
                 $lead->users()->sync([$owner->id]);
                 PrimaryLeadOwner::establish($lead,$actor,(int)$owner->id,false);
+                $distribution->record($lead,$actor,$rule,$reason,$context);
                 app(LeadApprovalNotifications::class)->created($lead,$actor,true);
                 return $lead;
             });

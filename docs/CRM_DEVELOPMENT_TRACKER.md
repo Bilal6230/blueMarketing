@@ -18,8 +18,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-014 | Delegation | IMPLEMENTED (owner tests pending) |
 | CRM-015 | Discontinue approval | OWNER TESTED (multi-user deferred) |
 | CRM-016 | Manager observation | IMPLEMENTED (validation pending) |
-| CRM-017 | Meta/website capture | IMPLEMENTED (runtime and provider acceptance pending) |
-| CRM-018 | Distribution | PENDING |
+| CRM-017 | Meta/website capture | OWNER TESTED (9 browser PASS; 7 deferred) |
+| CRM-018 | Distribution | IMPLEMENTED (acceptance pending) |
 | CRM-019 | Skill routing | PENDING |
 | CRM-020 | SLA | PENDING |
 | CRM-021 | WhatsApp outbound | HOLD (provider scope) |
@@ -192,3 +192,6 @@ CRM-016 correction owner at 55626a0e: focused 2/2 PASS (18 assertions), JS/PHP l
 
 
 CRM-017 owner terminal at 1ecc0e6e: 4 tests / 12 assertions PASS, PHP lint PASS, three public routes registered, clean tree. Remaining implementation adds project-scoped Super Admin connector settings with encrypted credentials in pending_updates, server master switch retained, bounded Meta discovery and ID selection, mapping preview without writes, durable encrypted incoming events and manual retry, receipt/history UI. Environment connectors remain read-only. No new schema. Live Meta credentials, discovery pagination beyond first 100, full provider fixture and successful intake/retry runtime tests, browser compliance and notification acceptance outstanding. No provider calls made during implementation. CRM-018 remains next; do not enable production until verified.
+
+
+CRM-017 owner at 277d895c: six tests / 18 assertions PASS; eight routes; PHP/compiled Blade lint PASS; clean tree. BT01–09 PASS; BT10–16 DEFERRED (live provider, durable failure/retry, notification and multi-user checks). CRM-018 adds immutable rule inputs and revocation, integer percentage/round-robin/combined engine, project-scoped member eligibility, department filtering, effective dates, deterministic form > campaign > connector > platform > department precedence (newest wins ties), fallback, atomic new external lead assignment/history within existing intake transaction, Super Admin configuration and allocation totals. Manual explicit assignment unchanged; repeat/review do not advance counters. Availability currently means active employee with read-lead access and matching department, not attendance/leave schedules. No new schema. Runtime/browser/concurrent capture acceptance outstanding; no live provider calls. CRM-019 next: skills/service categories, eligible employee mapping and deterministic fallback. Root UI design document missing; AGENTS and existing patterns used.
