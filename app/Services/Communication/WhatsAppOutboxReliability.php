@@ -190,10 +190,13 @@ final class WhatsAppOutboxReliability
         // at both the claim and the one-use request boundary; W07 provider eligibility remains separate.
         if (! app(WhatsAppConfiguration::class)->allowsApi($projectId, $row->provider_account_id)
             || ($metadata['delivery_blocked'] ?? null) !== false || ($metadata['consent_verified'] ?? null) !== true
-            || $row->source_type !== 'correspondence_notice' || ! $row->provider_account_id
+            || ! $row->provider_account_id
             || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', $row->recipient_phone)) {
             return false;
         }
+        if($row->source_type===CrmWhatsAppIntents::SOURCE)
+            return app(CrmWhatsAppIntents::class)->eligible($row,$projectId,$metadata);
+        if($row->source_type!=='correspondence_notice')return false;
         $actor = WhatsAppAccess::lockedActor((int) $row->created_by, $projectId,
             CommunicationEvent::NoticeWhatsAppRequested->permission(), 'correspondence notice print');
         $notice = DB::table('correspondence_letters')->where('project_id', $projectId)

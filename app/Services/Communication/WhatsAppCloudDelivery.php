@@ -40,6 +40,24 @@ final class WhatsAppCloudDelivery
         if ($token === null) return;
         $started = false;
         try {
+            if($row->source_type===CrmWhatsAppIntents::SOURCE){
+                $api=config('communication.whatsapp.api');
+                if(!$release->released($row)||!$reliability->beginRequest($projectId,$id,$token,true)){
+                    $reliability->retryBeforeRequest($projectId,$id,$token);
+                    return;
+                }
+                $started=true;
+                $url='https://graph.facebook.com/'.$api['graph_version'].'/'.$api['phone_number_id'].'/messages';
+                $response=Http::withToken($api['access_token'])->acceptJson()->connectTimeout(5)->timeout(20)
+                    ->withOptions(['allow_redirects'=>false])->post($url,[
+                        'messaging_product'=>'whatsapp','to'=>ltrim($row->recipient_phone,'+'),'type'=>'template',
+                        'template'=>['name'=>CrmWhatsAppIntents::TEMPLATE,'language'=>['code'=>CrmWhatsAppIntents::LANGUAGE]],
+                    ]);
+                $providerId=$response->json('messages.0.id');
+                if(!$response->successful()||!is_string($providerId)||!$reliability->accepted($projectId,$id,$token,$providerId))
+                    $reliability->uncertain($projectId,$id,$token);
+                return;
+            }
             // Read and revalidate immutable private bytes under existing project lock.
             [$row, $serial, $pdf] = DB::transaction(function () use ($lookup, $projectId, $token, $release, $reliability) {
                 $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)

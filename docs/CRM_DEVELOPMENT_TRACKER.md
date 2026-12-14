@@ -21,8 +21,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-017 | Meta/website capture | OWNER TESTED (9 browser PASS; 7 deferred) |
 | CRM-018 | Distribution | IMPLEMENTED (acceptance pending) |
 | CRM-019 | Skill routing | OWNER AUTOMATED PASS (client browser pending; rule-scoped skills) |
-| CRM-020 | SLA | OWNER AUTOMATED PASS (enabled browser acceptance pending; operator policy and approved transfer only) |
-| CRM-021 | WhatsApp outbound | HOLD (provider scope) |
+| CRM-020 | SLA | OWNER AUTOMATED PASS + PARTIAL BROWSER (remaining client acceptance deferred) |
+| CRM-021 | WhatsApp outbound | IMPLEMENTED (CRM-only sandbox; runtime and provider acceptance pending; live HOLD) |
 | CRM-022 | Incoming inbox | HOLD (provider scope) |
 | CRM-023 | Email | PENDING |
 | CRM-024 | Proposals/calls | PENDING |
@@ -204,3 +204,6 @@ CRM-019 owner at 8c6e34ba (2026-12-14): 11 focused tests / 40 assertions PASS, P
 
 
 CRM-020 owner at 8d17e552 (2026-12-14): 19 focused tests / 73 assertions PASS (9.64s), PHP and compiled Blade lint PASS, SLA config valid and disabled, every-minute schedule registered, diff check and clean tree. Screenshot confirms Lead SetUp renders; disabled SLA means no timers are expected, not browser SLA acceptance. Owner requested all Lead SetUp header action labels remain single-line, including Add Lead. Replaced half-width header split with intrinsic title and flexible wrapping toolbar; compact nonshrinking buttons, consistent gaps, responsive whole-button wrapping, no global CSS or business logic changes. Browser toolbar retest and enabled staging SLA acceptance pending. Root PROJECT_UI_DESIGN_SYSTEM.md absent; existing AGENTS and shared directory references used.
+
+
+CRM-020 owner follow-up at 227ecf37 (2026-12-14): SLA config check enabled yes; screenshot shows single-line Lead SetUp toolbar, a newly assigned test lead with structured 30-second call activity and responded late badge. BT02 and BT08 partial (assignment and structured completion shown, deadline hover/on-time and external cases not evidenced); BT09 partial (late status shown, backdate protection not independently verified); UI01 PASS at supplied viewport. All other browser scenarios deferred to client, no independent client results recorded. CRM-021 owner requested implementation; interpreted as CRM-only development release, not live sends or release of unrelated notice HOLD. Existing WhatsApp outbox/consent, sandbox allowlist, release, claim/retry/uncertain lifecycle and webhook delivery evidence reused. Adds one fixed approved follow-up text template, authenticated source/record checks, durable consent and account/sender binding, request UUID idempotency, attachment rejection, trusted CLI preparation and separate existing explicit sandbox release. CRM switches default off; no actual provider call, live approval, new table, migration, browser send UI or inbound inbox implemented. Fake-provider tests added; local execution pending. CRM-022 remains HOLD.

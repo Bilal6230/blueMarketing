@@ -1488,6 +1488,87 @@ class LeadTest extends TestCase
         }finally{$this->travelBack();}
     }
 
+    private function crmWhatsAppFixture(): Lead
+    {
+        (require database_path('migrations/2026_12_09_171000_create_whatsapp_outbox_table.php'))->up();
+        (require database_path('migrations/2026_12_09_190000_create_whatsapp_consent_events_table.php'))->up();
+        config(['communication.whatsapp.enabled'=>true,'communication.whatsapp.mode'=>'api',
+            'communication.whatsapp.api_enabled'=>true,'communication.whatsapp.api_delivery_enabled'=>true,
+            'communication.whatsapp.crm_sandbox_enabled'=>true,'communication.whatsapp.crm_template_approved'=>true,
+            'communication.whatsapp.project_overrides'=>json_encode([(string)$this->projectId=>['allow_api'=>true]]),
+            'communication.whatsapp.sandbox_recipients'=>'["+923111111111"]',
+            'communication.whatsapp.api'=>['business_account_id'=>'123','phone_number_id'=>'456','graph_version'=>'v23.0',
+                'access_token'=>'fixture-token','app_secret'=>'fixture-secret','webhook_verify_token'=>'fixture-verify'],
+            'cache.default'=>'array']);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $lead=$this->createLead(['mobile_number'=>'03111111111']);
+        app(\App\Services\Communication\WhatsAppService::class)->recordConsent($this->projectId,$lead->id,$this->user->id,true,'fixture-opt-in','+923111111111');
+        return $lead;
+    }
+
+    public function test_crm_whatsapp_preparation_and_fake_delivery_are_idempotent(): void
+    {
+        $lead=$this->crmWhatsAppFixture();
+        $service=app(\App\Services\Communication\CrmWhatsAppIntents::class);
+        $key=(string)\Illuminate\Support\Str::uuid();
+        $id=$service->prepare($this->projectId,$lead->id,$this->user->id,$key);
+        $this->assertSame($id,$service->prepare($this->projectId,$lead->id,$this->user->id,$key));
+        $this->assertDatabaseCount('whatsapp_outbox',1);
+        $this->assertDatabaseHas('whatsapp_outbox',['id'=>$id,'status'=>'prepared','attempts'=>0]);
+        \Illuminate\Support\Facades\Http::fake(['https://graph.facebook.com/*'=>\Illuminate\Support\Facades\Http::response(['messages'=>[['id'=>'wamid.crm-fixture']]],200)]);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release($this->projectId,$id,$this->user->id);
+        $delivery=app(\App\Services\Communication\WhatsAppCloudDelivery::class);
+        $delivery->deliver($this->projectId,$id);
+        $delivery->deliver($this->projectId,$id);
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        \Illuminate\Support\Facades\Http::assertSent(fn($r)=>str_ends_with($r->url(),'/messages')&&$r['template']['name']==='crm_follow_up');
+        $this->assertDatabaseHas('whatsapp_outbox',['id'=>$id,'status'=>'accepted','attempts'=>1,'provider_message_id'=>'wamid.crm-fixture']);
+    }
+
+    public function test_crm_whatsapp_opt_out_blocks_worker_and_foreign_scope_is_denied(): void
+    {
+        $lead=$this->crmWhatsAppFixture();
+        $service=app(\App\Services\Communication\CrmWhatsAppIntents::class);
+        $key=(string)\Illuminate\Support\Str::uuid();
+        try{
+            $service->prepare($this->otherProjectId,$lead->id,$this->user->id,$key);
+            $this->fail('Foreign scope accepted.');
+        }catch(\Illuminate\Auth\Access\AuthorizationException){$this->assertDatabaseCount('whatsapp_outbox',0);}
+        $id=$service->prepare($this->projectId,$lead->id,$this->user->id,$key);
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release($this->projectId,$id,$this->user->id);
+        app(\App\Services\Communication\WhatsAppService::class)->recordConsent($this->projectId,$lead->id,$this->user->id,false,'fixture-opt-out');
+        \Illuminate\Support\Facades\Http::fake();
+        app(\App\Services\Communication\WhatsAppCloudDelivery::class)->deliver($this->projectId,$id);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->assertDatabaseHas('whatsapp_outbox',['id'=>$id,'status'=>'queued','attempts'=>0]);
+    }
+
+    public function test_crm_whatsapp_unknown_provider_outcome_is_not_retried(): void
+    {
+        $lead=$this->crmWhatsAppFixture();
+        $id=app(\App\Services\Communication\CrmWhatsAppIntents::class)->prepare($this->projectId,$lead->id,$this->user->id,(string)\Illuminate\Support\Str::uuid());
+        app(\App\Services\Communication\WhatsAppApiRelease::class)->release($this->projectId,$id,$this->user->id);
+        \Illuminate\Support\Facades\Http::fake(['https://graph.facebook.com/*'=>\Illuminate\Support\Facades\Http::response([],503)]);
+        $delivery=app(\App\Services\Communication\WhatsAppCloudDelivery::class);
+        $delivery->deliver($this->projectId,$id);$delivery->deliver($this->projectId,$id);
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        $this->assertDatabaseHas('whatsapp_outbox',['id'=>$id,'status'=>'uncertain','attempts'=>1,'next_attempt_at'=>null]);
+    }
+
+    public function test_crm_whatsapp_rejects_attachment_and_disabled_scope(): void
+    {
+        $lead=$this->crmWhatsAppFixture();
+        $service=app(\App\Services\Communication\CrmWhatsAppIntents::class);
+        $key=(string)\Illuminate\Support\Str::uuid();
+        try{
+            $service->prepare($this->projectId,$lead->id,$this->user->id,$key,$service::TEMPLATE,'untrusted.pdf');
+            $this->fail('Attachment accepted.');
+        }catch(\DomainException){$this->assertDatabaseCount('whatsapp_outbox',0);}
+        config(['communication.whatsapp.crm_sandbox_enabled'=>false]);
+        $this->expectException(\DomainException::class);
+        $service->prepare($this->projectId,$lead->id,$this->user->id,$key);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

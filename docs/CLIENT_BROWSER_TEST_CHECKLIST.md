@@ -530,22 +530,22 @@ CRM-019 owner at 8c6e34ba (2026-12-14): 11 focused tests / 40 assertions PASS, P
 ## CRM-020 — client acceptance
 | ID | Steps / expected | Owner status | Client status |
 |---|---|---|---|
-| CRM020-BT-01 | Verify disabled default; new lead has no timer | NOT RUN | |
-| CRM020-BT-02 | Enable verified staging project policy; assign new manual/external lead; deadline appears | NOT RUN | |
-| CRM020-BT-03 | Assign outside shift; next working day begins clock | NOT RUN | |
-| CRM020-BT-04 | Weekend and holiday exclusion | NOT RUN | |
-| CRM020-BT-05 | Owner leave exception and timezone calculation | NOT RUN | |
-| CRM020-BT-06 | Read/refresh lead; no completion | NOT RUN | |
-| CRM020-BT-07 | Zero-duration call or invalid number; no completion | NOT RUN | |
-| CRM020-BT-08 | Record valid owner structured response; timer completes | NOT RUN | |
-| CRM020-BT-09 | Record after deadline or backdate response; late status preserved | NOT RUN | |
-| CRM020-BT-10 | Run scheduler at warning; owner and Super Admin receive durable alert | NOT RUN | |
-| CRM020-BT-11 | Run scheduler repeatedly at breach; no duplicate | NOT RUN | |
-| CRM020-BT-12 | Two sessions verify bell, tone, inbox and authorized lead list refresh | NOT RUN | |
-| CRM020-BT-13 | Foreign project and revoked/inactive owner cannot read alerts | NOT RUN | |
-| CRM020-BT-14 | Approve existing transfer; old SLA history retained and new timer starts | NOT RUN | |
-| CRM020-BT-15 | Approve discontinue then reopen; stop and start separate timer | NOT RUN | |
-| CRM020-BT-16 | Concurrent response and scheduler/transfer; consistent history and no duplicate alert | NOT RUN | |
+| CRM020-BT-01 | Verify disabled default; new lead has no timer | DEFERRED — client | |
+| CRM020-BT-02 | Enable verified staging project policy; assign new manual/external lead; deadline appears | PARTIAL — screenshot evidence; remaining checks deferred | |
+| CRM020-BT-03 | Assign outside shift; next working day begins clock | DEFERRED — client | |
+| CRM020-BT-04 | Weekend and holiday exclusion | DEFERRED — client | |
+| CRM020-BT-05 | Owner leave exception and timezone calculation | DEFERRED — client | |
+| CRM020-BT-06 | Read/refresh lead; no completion | DEFERRED — client | |
+| CRM020-BT-07 | Zero-duration call or invalid number; no completion | DEFERRED — client | |
+| CRM020-BT-08 | Record valid owner structured response; timer completes | PARTIAL — screenshot evidence; remaining checks deferred | |
+| CRM020-BT-09 | Record after deadline or backdate response; late status preserved | PARTIAL — screenshot evidence; remaining checks deferred | |
+| CRM020-BT-10 | Run scheduler at warning; owner and Super Admin receive durable alert | DEFERRED — client | |
+| CRM020-BT-11 | Run scheduler repeatedly at breach; no duplicate | DEFERRED — client | |
+| CRM020-BT-12 | Two sessions verify bell, tone, inbox and authorized lead list refresh | DEFERRED — client | |
+| CRM020-BT-13 | Foreign project and revoked/inactive owner cannot read alerts | DEFERRED — client | |
+| CRM020-BT-14 | Approve existing transfer; old SLA history retained and new timer starts | DEFERRED — client | |
+| CRM020-BT-15 | Approve discontinue then reopen; stop and start separate timer | DEFERRED — client | |
+| CRM020-BT-16 | Concurrent response and scheduler/transfer; consistent history and no duplicate alert | DEFERRED — client | |
 
 
 CRM-020 owner at 8d17e552 (2026-12-14): 19 focused tests / 73 assertions PASS (9.64s), PHP and compiled Blade lint PASS, SLA config valid and disabled, every-minute schedule registered, diff check and clean tree. Screenshot confirms Lead SetUp renders; disabled SLA means no timers are expected, not browser SLA acceptance. Owner requested all Lead SetUp header action labels remain single-line, including Add Lead. Replaced half-width header split with intrinsic title and flexible wrapping toolbar; compact nonshrinking buttons, consistent gaps, responsive whole-button wrapping, no global CSS or business logic changes. Browser toolbar retest and enabled staging SLA acceptance pending. Root PROJECT_UI_DESIGN_SYSTEM.md absent; existing AGENTS and shared directory references used.
@@ -564,6 +564,25 @@ Prerequisites: use disposable staging leads, verified project and employee IDs, 
 - BT16: On isolated staging, concurrent scheduler invocations and valid structured response/approved transfer; verify deterministic history and no duplicate notices. Restore test policy/disable when done.
 | ID | Browser steps / expected | Owner status | Client status |
 |---|---|---|---|
-| CRM020-UI-01 | CRM > Lead SetUp at desktop width; each header label including Add Lead is single-line, title and toolbar use available width | NOT RUN | |
-| CRM020-UI-02 | Resize to narrow viewport; whole buttons wrap without clipping, horizontal page overflow or hidden controls; table remains internally scrollable | NOT RUN | |
-| CRM020-UI-03 | Open each permitted link/modal, change existing All Leads scope, use Add Lead and close; permissions, actions, filters and pagination unchanged | NOT RUN | |
+| CRM020-UI-01 | CRM > Lead SetUp at desktop width; each header label including Add Lead is single-line, title and toolbar use available width | PASS — supplied viewport | |
+| CRM020-UI-02 | Resize to narrow viewport; whole buttons wrap without clipping, horizontal page overflow or hidden controls; table remains internally scrollable | DEFERRED — client | |
+| CRM020-UI-03 | Open each permitted link/modal, change existing All Leads scope, use Add Lead and close; permissions, actions, filters and pagination unchanged | DEFERRED — client | |
+
+
+CRM-020 owner follow-up at 227ecf37 (2026-12-14): SLA config check enabled yes; screenshot shows single-line Lead SetUp toolbar, a newly assigned test lead with structured 30-second call activity and responded late badge. BT02 and BT08 partial (assignment and structured completion shown, deadline hover/on-time and external cases not evidenced); BT09 partial (late status shown, backdate protection not independently verified); UI01 PASS at supplied viewport. All other browser scenarios deferred to client, no independent client results recorded. CRM-021 owner requested implementation; interpreted as CRM-only development release, not live sends or release of unrelated notice HOLD. Existing WhatsApp outbox/consent, sandbox allowlist, release, claim/retry/uncertain lifecycle and webhook delivery evidence reused. Adds one fixed approved follow-up text template, authenticated source/record checks, durable consent and account/sender binding, request UUID idempotency, attachment rejection, trusted CLI preparation and separate existing explicit sandbox release. CRM switches default off; no actual provider call, live approval, new table, migration, browser send UI or inbound inbox implemented. Fake-provider tests added; local execution pending. CRM-022 remains HOLD.
+
+## CRM-021 — sandbox acceptance (no real sends during development)
+| ID | Steps / expected | Owner status | Client status |
+|---|---|---|---|
+| CRM021-BT-01 | Verify default CRM WhatsApp switches off; preparation refused | NOT RUN | |
+| CRM021-BT-02 | Isolated fake provider fixture: configured project/account and approved template | NOT RUN | |
+| CRM021-BT-03 | Verified opt-in for current persisted recipient; no consent or changed contact rejected | NOT RUN | |
+| CRM021-BT-04 | Prepare twice with same UUID; one blocked outbox row | NOT RUN | |
+| CRM021-BT-05 | Foreign project, revoked assignment and inactive employee denied | NOT RUN | |
+| CRM021-BT-06 | Invalid template and any attachment rejected | NOT RUN | |
+| CRM021-BT-07 | Explicit sandbox release only by original authorized actor | NOT RUN | |
+| CRM021-BT-08 | Fake provider acceptance records provider ID but not delivered/read | NOT RUN | |
+| CRM021-BT-09 | Pre-request retry cap and ambiguous outcome never resend | NOT RUN | |
+| CRM021-BT-10 | Signed status fixture updates existing delivery history; replay no duplicate | NOT RUN | |
+| CRM021-BT-11 | Notice behavior regression unchanged | NOT RUN | |
+| CRM021-BT-12 | CRM browser send UI not provided; operator sandbox acceptance only, live sends remain HOLD | NOT RUN | |

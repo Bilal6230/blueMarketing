@@ -13,6 +13,8 @@ return [
         'schedules' => env('WHATSAPP_SCHEDULES', '[]'),
         'api_delivery_enabled' => env('WHATSAPP_API_DELIVERY_ENABLED', false),
         'webhook_enabled' => env('WHATSAPP_WEBHOOK_ENABLED', false),
+        'crm_sandbox_enabled' => env('CRM_WHATSAPP_SANDBOX_ENABLED', false),
+        'crm_template_approved' => env('CRM_WHATSAPP_TEMPLATE_APPROVED', false),
         'api_document_template_approved' => env('WHATSAPP_API_DOCUMENT_TEMPLATE_APPROVED', false),
         'sandbox_recipients' => env('WHATSAPP_SANDBOX_RECIPIENTS', '[]'),
         'api' => [

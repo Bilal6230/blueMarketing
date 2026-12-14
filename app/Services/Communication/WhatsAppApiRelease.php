@@ -22,8 +22,13 @@ final class WhatsAppApiRelease
         foreach ($phones as $phone) {
             if (! is_string($phone) || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', $phone)) return false;
         }
-        return in_array($row->recipient_phone, $phones, true)
-            && config('communication.whatsapp.api_document_template_approved') === true;
+        if(!in_array($row->recipient_phone,$phones,true))return false;
+        return match($row->source_type){
+            CrmWhatsAppIntents::SOURCE => CrmWhatsAppIntents::enabled()
+                && config('communication.whatsapp.crm_template_approved')===true,
+            'correspondence_notice' => config('communication.whatsapp.api_document_template_approved')===true,
+            default => false,
+        };
     }
 
     public function release(int $projectId, int $id, int $actorId): void
@@ -32,11 +37,16 @@ final class WhatsAppApiRelease
         DB::transaction(function () use ($projectId, $id, $actorId) {
             $project = DB::table('projects')->where('id', $projectId)->where('is_active', 1)
                 ->whereNull('deleted_at')->lockForUpdate()->first();
-            if (! $project || ! WhatsAppAccess::lockedActor($actorId, $projectId,
-                'correspondence notice dispatch', 'correspondence notice print')) throw new AuthorizationException();
+            if (!$project) throw new AuthorizationException();
             $query = DB::table('whatsapp_outbox')->where('project_id', $projectId)->where('id', $id);
             $row = (clone $query)->lockForUpdate()->first();
-            if (! $row || (int) $row->created_by !== $actorId) throw new AuthorizationException();
+            if (!$row || (int)$row->created_by!==$actorId) throw new AuthorizationException();
+            $permissions=match($row->source_type){
+                CrmWhatsAppIntents::SOURCE=>['read lead','create calllog'],
+                'correspondence_notice'=>['correspondence notice dispatch','correspondence notice print'],
+                default=>throw new AuthorizationException(),
+            };
+            if(!WhatsAppAccess::lockedActor($actorId,$projectId,...$permissions))throw new AuthorizationException();
             $meta = WhatsAppOutbox::metadata($row);
             if ($row->mode !== 'api' || $row->status !== 'prepared' || (int) $row->attempts !== 0
                 || $row->claim_token !== null || $row->claimed_until !== null || $row->provider_message_id !== null
