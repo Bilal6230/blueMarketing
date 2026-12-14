@@ -27,6 +27,7 @@ final class LeadDiscontinue
             && (int)($row->new_values['project_id']??0)===(int)$lead->project_id
             && self::manager($actor,(int)$lead->project_id)
             && ($actor->hasRole('superadmin') || ((int)$row->submitted_by!==(int)$actor->id
+                && !ManagerObservation::observationOnly($actor,$lead)
                 && !in_array(LeadRecordAccess::level($actor,$lead),['observer','follow_up','conversation','proposal'],true)));
     }
 
@@ -98,7 +99,7 @@ final class LeadDiscontinue
         validator(['reason'=>$reason],['reason'=>'required|string|min:3|max:1000'])->validate();
         DB::transaction(function()use($actor,$project,$id,$reason){
             $lead=Lead::where('project_id',$project)->lockForUpdate()->findOrFail($id);
-            abort_if(!$actor->hasRole('superadmin') && in_array(LeadRecordAccess::level($actor,$lead),['observer','follow_up','conversation','proposal'],true),403);
+            abort_if(!$actor->hasRole('superadmin') && (ManagerObservation::observationOnly($actor,$lead) || in_array(LeadRecordAccess::level($actor,$lead),['observer','follow_up','conversation','proposal'],true)),403);
             $row=PendingUpdate::where('table_name',self::TYPE)->where('record_id',$id)->where('status','approved')->latest('id')->lockForUpdate()->firstOrFail();
             if((int)$lead->is_active===1 && !empty($row->new_values['reopened_by']))return;
             abort_unless((int)$lead->is_active===0 && empty($row->new_values['reopened_by']),409);

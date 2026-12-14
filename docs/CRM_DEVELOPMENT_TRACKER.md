@@ -16,8 +16,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-012 | Observer/collaborator | IN PROGRESS (combined implementation; validation and coverage review pending) |
 | CRM-013 | Transfer/access requests | OWNER-TESTED (replay correction rerun pending) |
 | CRM-014 | Delegation | IMPLEMENTED (owner tests pending) |
-| CRM-015 | Discontinue approval | IMPLEMENTED (validation pending) |
-| CRM-016 | Manager observation | PENDING |
+| CRM-015 | Discontinue approval | OWNER TESTED (multi-user deferred) |
+| CRM-016 | Manager observation | IMPLEMENTED (validation pending) |
 | CRM-017 | Meta/website capture | PENDING |
 | CRM-018 | Distribution | PENDING |
 | CRM-019 | Skill routing | PENDING |
@@ -180,3 +180,6 @@ CRM-015 owner at acfa029b: 118/118 tests, 677 assertions, PHP/compiled Blade lin
 
 
 Owner authority clarification 2026-12-14: canonical superadmin has full application permissions, including own CRM request approval/rejection, and should receive all authorized business notifications including own events. Other roles derive authority from permissions assigned by Super Admin; independent decisions remain mandatory for non-superadmin. Preserve active user/project validation, audit, mandatory reasons, transactions, idempotency and financial invariants. Current correction covers CRM discontinue decision eligibility, notification delivery/read eligibility, shared CRM approval and record access, and reopen eligibility; no global Gate override or finance changes, no historical notification backfill. Remaining workflow-specific permissions/notification recipients require separate verification; do not claim global implementation complete. Existing request #184 confirmed pending in owner screenshot; same-account queue was empty. Runtime and browser retest pending.
+
+
+CRM-015 owner acceptance at d1de5bc9: 120 tests / 688 assertions PASS, PHP/compiled Blade lint PASS, SA01–09 PASS including own request #184 decision, Pusher/toast/sound/bell and reopen. Multi-user ordinary-role verification still deferred. CRM-016 implementation uses existing pending_updates project-scoped grants, Super Admin grant/revoke with reason/audit, dynamic union of selected active employees/departments/CRM business types, read-only extension of existing CRM query/access scope, web/mobile API, Lead SetUp modal, durable recipient and Super Admin notifications, Pusher invalidation. One active grant per recipient/project; revoke before replacement. Direct operational permissions remain independent. No schema change. Runtime, full legacy endpoint/approval bypass coverage and browser/modal compliance pending. CRM-017 next: Meta/website lead capture, authorized connector selection/mapping, signed webhook, replay protection, immutable source metadata, failure/retry logs, website authentication/rate limits; Google scope separately confirmed and no real sending.

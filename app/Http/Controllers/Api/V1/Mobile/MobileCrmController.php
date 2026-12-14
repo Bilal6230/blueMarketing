@@ -489,7 +489,7 @@ class MobileCrmController extends BaseMobileController
             $query->where('project_id', $selectedProjectId);
         }
 
-        if (!$user->hasAnyRole(['admin', 'superadmin'])) {
+        if (!$user->hasRole('superadmin')) {
             $query->crmAccessible((int)$user->id);
         }
 

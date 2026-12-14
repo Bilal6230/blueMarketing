@@ -1347,6 +1347,26 @@ class LeadTest extends TestCase
         $this->assertTrue($lead->users()->where('users.id',$this->user->id)->exists());
     }
 
+    public function test_manager_observation_is_read_only_and_revocable(): void
+    {
+        $lead=$this->createLead();
+        $target=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($target);
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $service=app(\App\Support\Crm\ManagerObservation::class);
+        $data=['employee_id'=>$target->id,'employees'=>[$this->user->id],'reason'=>'Test observation','request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $row=$service->grant($this->user,$this->projectId,$data);
+        $this->assertSame($row->id,$service->grant($this->user,$this->projectId,$data)->id);
+        $this->assertTrue(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,'view'));
+        foreach(['update','delete','share','pipeline','conversation','proposal','follow_up'] as $op)
+            $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,$op));
+        $this->assertTrue(Lead::whereKey($lead->id)->crmAccessible((int)$target->id)->exists());
+        $this->assertFalse($lead->users()->where('users.id',$target->id)->exists());
+        $service->revoke($this->user,$this->projectId,$row->id,['reason'=>'Test revocation']);
+        $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,'view'));
+        $this->assertFalse(Lead::whereKey($lead->id)->crmAccessible((int)$target->id)->exists());
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

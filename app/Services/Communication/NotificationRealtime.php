@@ -150,7 +150,8 @@ final class NotificationRealtime
                     if (!LeadApprovalNotifications::projectAccess($user,$project)) continue;
                     if (!LeadApprovalNotifications::mayApprove($user,$project)
                         && !($user->can('read lead') && ($user->hasRole('superadmin') || in_array((int)$user->id,$owners,true)))
-                        && !($user->can('lead search') && in_array((int)$user->id,$owners,true))) continue;
+                        && !($user->can('lead search') && in_array((int)$user->id,$owners,true))
+                        && !(\Illuminate\Support\Facades\Schema::hasTable('pending_updates') && $user->can('read lead') && \App\Support\Crm\ManagerObservation::grants($user,$project)->exists())) continue;
                     $channels[]=$this->channel($user,$c);
                     if (count($channels)===100) {
                         $this->publishModule($c,$channels);

@@ -29,6 +29,7 @@ final class LeadAccessRequest
             && (int)$lead->is_active===1 && (int)$pending->submitted_by!==(int)$actor->id
             && $actor->hasAnyRole(['admin','superadmin','super-admin'])
             && $actor->can('read lead') && LeadApprovalNotifications::mayApprove($actor,(int)$lead->project_id)
+            && !ManagerObservation::observationOnly($actor,$lead)
             && !in_array(LeadRecordAccess::level($actor,$lead),['observer','follow_up','conversation','proposal'],true);
     }
 

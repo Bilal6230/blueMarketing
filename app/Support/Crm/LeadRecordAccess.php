@@ -40,7 +40,8 @@ final class LeadRecordAccess
         if ($actor->hasRole('superadmin')) return in_array($operation,['view','follow_up','conversation','proposal','update','pipeline','share','delete'],true);
         if (!$actor->can('read lead')) return false;
         $level=self::level($actor,$lead);
-        if ($level===null && !$actor->hasRole('superadmin')) return LeadDelegation::allows($actor,$lead,$operation);
+        if ($level===null && !$actor->hasRole('superadmin')) return LeadDelegation::allows($actor,$lead,$operation)
+            || ($operation==='view' && ManagerObservation::allows($actor,$lead));
         if ($level!==null && !in_array($level,['owner','full'],true)) return self::permits($level,$operation);
         $admin=$actor->hasAnyRole(['admin','superadmin','super-admin']);
         if ($operation==='share') return ($level==='owner'||($admin&&($level!==null||$actor->hasRole('superadmin'))))

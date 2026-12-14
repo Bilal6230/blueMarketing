@@ -64,7 +64,10 @@ final class LeadDelegation
                 if($lead && self::allows($actor,$lead,'view'))$ids[]=$lead->id;
             }
         }
-        return $query->where(fn($q)=>$q->whereRelation('users','user_id',$employee)->orWhereIn('leads.id',array_unique($ids)));
+        return $query->where(function($q)use($employee,$ids,$actor){
+            $q->whereRelation('users','user_id',$employee)->orWhereIn('leads.id',array_unique($ids));
+            if($actor)ManagerObservation::appendScope($q,$actor,(int)$actor->project_id);
+        });
     }
 
     public function grant(User $actor,int $project,array $input): array

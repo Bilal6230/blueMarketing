@@ -43,6 +43,10 @@
 @keyframes blueValidationShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
 .blue-validation-shake{animation:blueValidationShake .38s ease-in-out}
 @media(prefers-reduced-motion:reduce){.blue-validation-shake{animation:none}}
+#crm-observations select.tomselected,#crm-observations select.ts-hidden-accessible{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;border:0!important;clip:rect(0,0,0,0)!important;overflow:hidden!important}
+#crm-observations .ts-wrapper{display:block!important;width:100%!important;border:0!important;padding:0!important;height:auto!important;min-height:0!important;background:transparent!important;box-shadow:none!important}
+#crm-observations .ts-wrapper .ts-control{border:1px solid #ced4da;border-radius:.25rem;padding:.375rem .75rem;min-height:calc(2.25rem + 2px);background:#fff}
+#crm-observations .ts-wrapper.is-invalid .ts-control,#crm-observations select.is-invalid + .ts-wrapper .ts-control{border-color:#dc3545!important}
 </style>
 @endpush
 @section('content')
@@ -52,6 +56,7 @@
 @if(\App\Services\Communication\LeadApprovalNotifications::mayApprove(auth()->user(),(int)getSelectedTown()))
 <a href="{{ route('approvals.leads.index') }}" class="btn btn-outline-primary btn-sm mr-2">Lead Approvals</a>
 @endif
+<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-observations">Observation</button>
 <button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-my-discontinue">Discontinue Requests</button>
 <a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm mr-2">CRM Dashboard</a>
 <a href="{{ route('crm.pipeline') }}" class="btn btn-outline-primary btn-sm mr-2">Sales Pipeline</a>
@@ -71,6 +76,7 @@
 @endsection
 
 @section('js')
+@include('admin.crm.observation_script')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=lead4"></script>
     <script>
         $(document).ready(function() {
@@ -559,6 +565,7 @@
 @endsection
 
 @section('modal')
+@include('admin.crm.observation_modal')
 <div class="modal fade" id="crm-my-discontinue" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title">Discontinue Requests</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
 <div class="modal-body"><p class="small text-muted">Pending requests leave the lead active. An independent authorized manager must approve or reject them.</p><div id="crm-my-discontinue-rows" aria-live="polite"></div></div>

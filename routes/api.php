@@ -83,6 +83,9 @@ Route::prefix('v1/mobile')->group(function () {
             Route::post('leads/{lead}/assign', [MobileCrmController::class, 'assign']);
             Route::post('leads/{lead}/share', [MobileCrmController::class, 'shareAccess']);
             Route::post('leads/{lead}/access-request', [MobileCrmController::class, 'requestAccess']);
+            Route::get('observations',[\App\Http\Controllers\CrmObservationController::class,'mobileIndex']);
+            Route::post('observations',[\App\Http\Controllers\CrmObservationController::class,'mobileStore']);
+            Route::delete('observations/{id}',[\App\Http\Controllers\CrmObservationController::class,'mobileDestroy'])->whereNumber('id');
             Route::post('discontinue',[\App\Http\Controllers\CrmDiscontinueController::class,'mobileStore']);
             Route::post('discontinue/{id}/decision/{decision}',[\App\Http\Controllers\CrmDiscontinueController::class,'mobileDecide'])->whereNumber('id');
             Route::post('discontinue/{id}/reopen',[\App\Http\Controllers\CrmDiscontinueController::class,'mobileReopen'])->whereNumber('id');
