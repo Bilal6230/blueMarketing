@@ -232,3 +232,6 @@ CRM-013 owner browser PASS reported, terminal 113 passed / 1 failed (639 asserti
 
 
 CRM-014 owner screenshot at 1950b4ac: Lead Work Blade ParseError unexpected endif, line 62. Separate adjacent Blade directives in Work header and conditional include; normalize delegation partial directive boundaries; reuse scoped Tom Select styling and existing enhancer. No backend, ownership or schema changes. Local compiled PHP lint and actual Work-page render retest required. CRM-015 remains next after correction acceptance.
+
+
+Owner evidence: CRM-014 automated 115/115 PASS (646 assertions) at 1950b4ac; correction browser CT01–08 PASS at d3d5f00c. Compiled Blade lint identified unrelated edit_journal_voucher.blade.php:72–73, where feedback alert markup split $voucher->id inside form action. Restored intact expression and moved existing alert inside form. No finance business logic, route selection, posting, permissions, or schema change. Compiled lint and read-only JV editor retest pending; multi-user delegation acceptance not supplied. CRM-015 remains pending.

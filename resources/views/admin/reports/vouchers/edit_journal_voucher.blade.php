@@ -69,8 +69,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                 <div class="small">This change will stay unposted until the authorized approver approves it.</div>
                             </div>
                             @endif
-                        <form id="journalForm" novalidate data-journal-editor="update" data-journal-register="{{ route('journal.voucher.index') }}" action="{{ ($isRevision ?? false) ? route('journal.voucher.resubmit',$voucher->
-                            <div class="alert alert-danger d-none journal-feedback-unavailable" role="alert">Shared confirmation is unavailable. Refresh before saving.</div>id) : route('journal.voucher.update', $voucher->id) }}" method="POST">
+                        <form id="journalForm" novalidate data-journal-editor="update" data-journal-register="{{ route('journal.voucher.index') }}" action="{{ ($isRevision ?? false) ? route('journal.voucher.resubmit',$voucher->id) : route('journal.voucher.update', $voucher->id) }}" method="POST">
+                             <div class="alert alert-danger d-none journal-feedback-unavailable" role="alert">Shared confirmation is unavailable. Refresh before saving.</div>
                             @csrf
                             @unless($isRevision ?? false) @method('PUT') @endunless
                             <!-- Voucher Details -->
