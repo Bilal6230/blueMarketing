@@ -86,6 +86,10 @@ final class LeadAccessRequest
             // Lock lead first in every typed request/decision path.
             $lead=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($candidate->record_id);
             $pending=PendingUpdate::where('table_name',self::TYPE)->lockForUpdate()->findOrFail($pendingId);
+            if($pending->status===$decision && (int)$pending->approved_by===(int)$actor->id
+                && (int)$pending->new_values['project_id']===$project && $actor->can('read lead')
+                && $actor->hasAnyRole(['admin','superadmin','super-admin'])
+                && LeadApprovalNotifications::mayApprove($actor,$project))return $pending;
             abort_unless(self::mayDecide($actor,$pending,$lead),403);
             if($pending->status===$decision)return $pending;
             abort_unless($pending->status==='pending',409,'Request already decided.');

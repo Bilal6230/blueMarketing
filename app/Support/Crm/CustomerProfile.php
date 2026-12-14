@@ -23,7 +23,7 @@ final class CustomerProfile
     {
         $this->authorize($actor,$project);
         $query=Lead::query()->where('project_id',$project)->where('is_active',1)->whereNull('deleted_at');
-        if (!$actor->hasRole('superadmin')) $query->whereRelation('users','user_id',$actor->id);
+        if (!$actor->hasRole('superadmin')) $query->crmAccessible((int)$actor->id);
         return $query;
     }
 

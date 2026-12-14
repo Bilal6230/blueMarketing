@@ -38,6 +38,7 @@ final class LeadRecordAccess
     {
         if (!$actor->can('read lead') || !LeadApprovalNotifications::projectAccess($actor,(int)$lead->project_id)) return false;
         $level=self::level($actor,$lead);
+        if ($level===null && !$actor->hasRole('superadmin')) return LeadDelegation::allows($actor,$lead,$operation);
         if ($level!==null && !in_array($level,['owner','full'],true)) return self::permits($level,$operation);
         $admin=$actor->hasAnyRole(['admin','superadmin','super-admin']);
         if ($operation==='share') return ($level==='owner'||($admin&&($level!==null||$actor->hasRole('superadmin'))))

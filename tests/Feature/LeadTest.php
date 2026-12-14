@@ -1221,6 +1221,26 @@ class LeadTest extends TestCase
         $this->assertSame(1,\App\Models\Work::where('lead_id',$lead->id)->where('comment','like','CRM access request #'.$pending->id.' approved%')->count());
     }
 
+    public function test_temporary_delegation_does_not_change_owner_or_assignment(): void
+    {
+        $lead=$this->createLead();
+        $lead->forceFill(['primary_owner_id'=>$this->user->id])->save();
+        $target=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($target);
+        $service=app(\App\Support\Crm\LeadDelegation::class);
+        $data=['employee_id'=>$target->id,'scope'=>'selected','lead_ids'=>[$lead->id],
+            'level'=>'observer','starts_at'=>now()->subMinute()->format('Y-m-d H:i:s'),
+            'ends_at'=>now()->addHour()->format('Y-m-d H:i:s'),'request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $ids=$service->grant($this->user,$this->projectId,$data);
+        $this->assertSame($ids,$service->grant($this->user,$this->projectId,$data));
+        $this->assertTrue(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,'view'));
+        $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,'update'));
+        $this->assertFalse($lead->users()->where('users.id',$target->id)->exists());
+        $this->assertSame((int)$this->user->id,(int)$lead->fresh()->primary_owner_id);
+        $service->revoke($this->user,$this->projectId,$ids[0]);
+        $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,'view'));
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

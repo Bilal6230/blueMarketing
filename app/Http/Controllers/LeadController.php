@@ -823,7 +823,7 @@ class LeadController extends Controller
         // A direct lead link is a read operation, not an assignment or queue claim.
         if (!$isSuperAdmin) {
             abort_unless($requestedUser === null || (int) $requestedUser === (int) $user->id, 403);
-            $query->whereRelation('users', 'user_id', $user->id);
+            $query->crmAccessible((int)$user->id);
         } elseif ($requestedUser !== null) {
             $query->whereRelation('users', 'user_id', $requestedUser);
         } elseif (empty($input['id'])) {
@@ -888,7 +888,7 @@ class LeadController extends Controller
             $id=$request->validate(['lead_id'=>'required|integer|min:1'])['lead_id'];
             app(\App\Support\Crm\StructuredActivity::class)->record($request,$request->user(),fn()=>
                 Lead::query()->whereKey($id)->where('project_id',$project)->where('is_active',1)
-                    ->whereRelation('users','user_id',$request->user()->id)->lockForUpdate()->firstOrFail());
+                    ->crmAccessible((int)$request->user()->id)->lockForUpdate()->firstOrFail());
             if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Activity saved successfully.']);
             return back()->with('success','Activity saved successfully.');
         }
@@ -904,7 +904,7 @@ class LeadController extends Controller
         abort_unless($request->user()->can('read lead'),403);
         DB::transaction(function()use($data,$project,$request){
             $locked=Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)
-                ->where('is_active',1)->whereRelation('users','user_id',$request->user()->id)->lockForUpdate()->firstOrFail();
+                ->where('is_active',1)->crmAccessible((int)$request->user()->id)->lockForUpdate()->firstOrFail();
             \App\Support\Crm\LeadRecordAccess::require($request->user(),$locked,'follow_up');
             $previous=$locked->follow_status;
             Work::create($data+['user_id'=>Auth::id()]);
@@ -972,7 +972,7 @@ class LeadController extends Controller
     {
         $query = Lead::query()->where('project_id', $project);
         if (!$actor->hasRole('superadmin')) {
-            $query->whereRelation('users', 'user_id', $actor->id);
+            $query->crmAccessible((int)$actor->id);
         }
         return $query;
     }

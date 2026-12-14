@@ -30,7 +30,7 @@ class LeadRepository {
          if ($canViewProjectLeads) {
             $leads->where('project_id', (int) getSelectedTown());
          } elseif (!is_null($user_id)) {
-            $leads->whereRelation('users', 'user_id', $user_id)
+            $leads->crmAccessible((int)$user_id)
                 ->whereIn('follow_status', [2, 6, 3, 7, 5, 8]);
          }
 

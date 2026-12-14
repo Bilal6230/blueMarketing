@@ -59,13 +59,13 @@
                     <div class="col-md-12">
 
                         <div class="card crm-lead-summary">
-<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a>@if($user->can('lead search') && (int)$data->primary_owner_id!==(int)$user->id)<button type="button" class="btn btn-outline-primary btn-sm ml-2 crm-request-access" data-id="{{ $data->id }}">Request Access</button>@endif@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>@endif</div>
+<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a><button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-delegation-modal">Delegation</button>@if($user->can('lead search') && (int)$data->primary_owner_id!==(int)$user->id)<button type="button" class="btn btn-outline-primary btn-sm ml-2 crm-request-access" data-id="{{ $data->id }}">Request Access</button>@endif@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>@endif</div>
 <div class="card-body"><div class="row">
 <div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }} @if(preg_match('/^[+0-9]+$/D',(string)$data->phone_number))<a class="btn btn-outline-primary btn-sm" href="tel:{{ $data->phone_number }}" title="Dial number" aria-label="Dial number"><i class="fas fa-phone"></i></a>@endif</div></div>
 <div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div><small class="text-muted">Primary owner: {{ \App\Support\Crm\PrimaryLeadOwner::describe($data)['name'] ?? 'Review required' }}</small></div>
 <div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div><small class="text-muted">{{ \App\Services\Crm\FollowUpStatus::label((int)$data->follow_status,$data->follow_up ? \Carbon\Carbon::parse($data->follow_up) : null) }} @if($data->follow_up) · {{ $data->follow_up }} @endif</small></div>
 </div></div>
-@if($data->users->contains('id', $user->id) && $user->can('create calllog') && (\App\Support\Crm\LeadRecordAccess::allows($user,$data,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($user,$data,'follow_up')))
+@if($user->can('create calllog') && (\App\Support\Crm\LeadRecordAccess::allows($user,$data,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($user,$data,'follow_up')))
 <div class="card-footer d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static"><i class="fas fa-plus mr-1"></i> Add Activity</button></div>
 @elseif($data->users->contains('id', $user->id))
 <div class="card-footer text-muted small">Activity recording is unavailable for your current permissions.</div>
@@ -181,6 +181,7 @@
 @endsection
 
 @section('js')
+@include('admin.crm.delegation_script')
 @include('admin.crm.access_request_script')
 <script>
 $(function(){
@@ -299,6 +300,7 @@ $(function(){
 @endsection
 
 @section('modal')
+@include('admin.crm.delegation_modal')
 @if($user->can('lead search'))@include('admin.crm.access_request_modal')@endif
 @if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))
 <div class="modal fade" id="crm-share-modal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="crm-share-form" action="{{ route('crm.lead.share',$data->id) }}" novalidate>@csrf
@@ -309,7 +311,7 @@ $(function(){
 <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button><button type="submit" class="btn btn-primary">Save</button></div></form></div></div></div>
 @endif
     {{-- Modal Add --}}
-    @if($data->users->contains('id', $user->id) && $user->can('create calllog') && (\App\Support\Crm\LeadRecordAccess::allows($user,$data,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($user,$data,'follow_up')))
+    @if($user->can('create calllog') && (\App\Support\Crm\LeadRecordAccess::allows($user,$data,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($user,$data,'follow_up')))
     <div class="modal fade" id="modal-tambah">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">

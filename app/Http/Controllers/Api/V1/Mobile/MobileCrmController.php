@@ -363,7 +363,7 @@ class MobileCrmController extends BaseMobileController
         $this->authorizePermission($user,'read lead');
         $lead=$this->resolveAccessibleLead($user,$lead->id);
         $work=app(\App\Support\Crm\StructuredActivity::class)->record($request,$user,fn()=>
-            $this->scopedLeadsQuery($user)->where('is_active',1)->whereRelation('users','user_id',$user->id)
+            $this->scopedLeadsQuery($user)->where('is_active',1)->crmAccessible((int)$user->id)
                 ->lockForUpdate()->findOrFail($lead->id));
         return $this->successResponse('Activity saved successfully.',['id'=>$work->id]);
     }
@@ -490,9 +490,7 @@ class MobileCrmController extends BaseMobileController
         }
 
         if (!$user->hasAnyRole(['admin', 'superadmin'])) {
-            $query->whereHas('users', function ($builder) use ($user) {
-                $builder->where('users.id', $user->id);
-            });
+            $query->crmAccessible((int)$user->id);
         }
 
         return $query;

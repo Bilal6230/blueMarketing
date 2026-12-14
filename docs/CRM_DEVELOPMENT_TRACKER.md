@@ -14,8 +14,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-010 | Dashboard | IMPLEMENTED (owner tests pending) |
 | CRM-011 | Primary owner | IN PROGRESS (core implemented; review/other intake paths and acceptance pending) |
 | CRM-012 | Observer/collaborator | IN PROGRESS (combined implementation; validation and coverage review pending) |
-| CRM-013 | Transfer/access requests | IMPLEMENTED (owner tests pending) |
-| CRM-014 | Delegation | PENDING |
+| CRM-013 | Transfer/access requests | OWNER-TESTED (replay correction rerun pending) |
+| CRM-014 | Delegation | IMPLEMENTED (owner tests pending) |
 | CRM-015 | Discontinue approval | PENDING |
 | CRM-016 | Manager observation | PENDING |
 | CRM-017 | Meta/website capture | PENDING |
@@ -156,3 +156,6 @@ CRM-012 owner terminal at 13826504: migration DONE, PHP syntax and Blade cache P
 
 
 CRM-012 owner explicitly deferred remaining multi-user browser testing because second user unavailable; corrected terminal rerun remains unreported. CRM-013 implementation: typed observation/joint/transfer requests in existing pending_updates, mandatory reasons, UUID retry key, lead-first locking, current owner/access snapshot, independent admin approval/rejection, transfer retains prior owner as observer, Work actor history, durable source-checked inbox and Pusher invalidation, existing approval queue and dashboard/Work request modal, mobile request endpoint. No migration or new table. Local runtime, browser, real concurrency and UI dependency/parity acceptance pending. Legacy untyped access path retained for compatibility; remaining CRM-012 coverage not certified. CRM-014 not started.
+
+
+CRM-013 owner browser PASS reported, terminal 113 passed / 1 failed (639 assertions) at b21fa074. Same-decision replay now permits original still-authorized admin after their transfer downgraded their record role, without repeating writes. CRM-014 implemented temporary per-lead grants using existing pending_updates, current owned-lead snapshot (all or selected), access level, start/end, revoke, no permanent assignment, no ownership changes, current source-owner/employee/global permission checks, web/mobile CRM scopes, Work modal and source-backed notification integration. No new table/migration. Runtime, expiry/concurrency, notification and full UI acceptance pending. Delegation grants only for primary-owned leads; existing direct restricted assignments take precedence, no delegation of approval/share/delete rights. Next CRM-015 discontinue approval: mandatory reasons, single/bulk requests, manager decisions, active queue exclusion, reopen and bypass prevention. Owner requests detailed next-task scope in every implementation report.

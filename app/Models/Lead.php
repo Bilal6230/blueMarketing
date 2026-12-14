@@ -47,6 +47,11 @@ class Lead extends Model
         return $this->belongsToMany(User::class, 'lead_user');
     }
 
+    public function scopeCrmAccessible($query,int $employee)
+    {
+        return \App\Support\Crm\LeadDelegation::scope($query,$employee);
+    }
+
     public function comments()
     {
         return $this->hasMany(Work::class)->orderBy("id", "desc");

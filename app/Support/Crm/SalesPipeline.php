@@ -25,7 +25,7 @@ final class SalesPipeline
         abort_unless($actor->can('read lead') && LeadApprovalNotifications::projectAccess($actor,$project),403);
         abort_unless(Schema::hasColumns('leads',self::FIELDS),503,'CRM pipeline migration required.');
         return Lead::query()->where('project_id',$project)->where('is_active',1)
-            ->when(!$actor->hasRole('superadmin'),fn($q)=>$q->whereRelation('users','user_id',$actor->id));
+            ->when(!$actor->hasRole('superadmin'),fn($q)=>$q->crmAccessible((int)$actor->id));
     }
 
     public function snapshot(Lead $lead): array {
@@ -101,6 +101,7 @@ final class SalesPipeline
         return DB::transaction(function()use($actor,$project,$id,$requestId,$decision){
             $lead=$this->scope($actor,$project)->lockForUpdate()->findOrFail($id);
             \App\Support\Crm\LeadRecordAccess::require($actor,$lead,'pipeline');
+            abort_unless(\App\Support\Crm\LeadRecordAccess::level($actor,$lead)!==null || $actor->hasRole('superadmin'),403);
             $request=PendingUpdate::query()->where('table_name',self::REQUEST)->where('record_id',$id)->lockForUpdate()->findOrFail($requestId);
             abort_unless((int)$request->new_values['project_id']===$project && (int)$request->submitted_by!==(int)$actor->id,403);
             $status=$decision==='approve'?'approved':'rejected';
