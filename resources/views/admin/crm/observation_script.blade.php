@@ -49,11 +49,22 @@ $(function(){
   }).finally(()=>{$b.prop('disabled',false);$form.data('busy',false);});
  });
  $list.on('click','.crm-observation-revoke',function(){
-  if(!ready())return;const $b=$(this).prop('disabled',true);
-  Swal.fire({title:'Revoke observation access?',input:'textarea',inputAttributes:{maxlength:1000},showCancelButton:true,inputValidator:v=>$.trim(v||'').length<3?'Enter a reason.':undefined}).then(r=>{
-   if(!r.isConfirmed)return;return $.ajax({url:endpoint+'/'+$b.data('id'),method:'DELETE',data:{_token:@json(csrf_token()),reason:r.value},headers:{Accept:'application/json'}}).then(r=>{refresh(page);$.blueUiFeedback.notify('success',r.message);},x=>$.blueUiFeedback.failure($(),x,'Revoke failed.'));
-  }).finally(()=>$b.prop('disabled',false));
+  if(!ready()||typeof $.blueUiFeedback.prompt!=='function'){$list.text('Required action feedback unavailable. Refresh the page.');return;}
+  if($modal.data('revoking'))return;
+  const $b=$(this).prop('disabled',true);
+  $modal.data('revoking',true);
+  $.blueUiFeedback.prompt({
+   target:$modal[0],focusCancel:false,title:'Revoke observation access?',input:'textarea',
+   inputLabel:'Reason *',inputAttributes:{maxlength:1000},confirmText:'Revoke',
+   inputValidator:v=>{const reason=$.trim(v||'');return reason.length<3||reason.length>1000?'Enter a reason of 3–1000 characters.':undefined;},
+   submit:v=>$.ajax({url:endpoint+'/'+$b.data('id'),method:'DELETE',
+    data:{_token:@json(csrf_token()),reason:$.trim(v)},headers:{Accept:'application/json'}})
+  }).then(r=>{
+   if(r===null)return;
+   if(r.success!==true){$.blueUiFeedback.notify('error',r.message||'Revoke failed.');return;}
+   refresh(page);$.blueUiFeedback.notify('success',r.message);
+  }).finally(()=>{$b.prop('disabled',false);$modal.data('revoking',false);});
  });
- if($.blueModuleSync)$.blueModuleSync.register('crm-observations',()=> $modal.hasClass('show')?refresh(page):$.Deferred().resolve().promise(),()=>!$form.data('busy')&&!$('.swal2-container:visible').length);
+ if($.blueModuleSync)$.blueModuleSync.register('crm-observations',()=> $modal.hasClass('show')?refresh(page):$.Deferred().resolve().promise(),()=>!$form.data('busy')&&!$modal.data('revoking')&&!$('.swal2-container:visible').length);
 });
 </script>

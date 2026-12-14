@@ -25,9 +25,9 @@ function prompt(options){
  if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(null);}
  var validator=options.inputValidator;
  return window.Swal.fire({icon:options.icon||'warning',heightAuto:false,title:options.title||'Confirm action',text:options.text||undefined,
-  input:options.input||'textarea',inputLabel:options.inputLabel||undefined,inputPlaceholder:options.inputPlaceholder||undefined,
+  target:options.target||'body',input:options.input||'textarea',inputLabel:options.inputLabel||undefined,inputPlaceholder:options.inputPlaceholder||undefined,
   inputAttributes:options.inputAttributes||{},showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',
-  cancelButtonText:options.cancelText||'Cancel',focusCancel:true,confirmButtonColor:options.confirmButtonColor||undefined,
+  cancelButtonText:options.cancelText||'Cancel',focusCancel:options.focusCancel!==false,confirmButtonColor:options.confirmButtonColor||undefined,
   didOpen:function(){$(window.Swal.getInput()).on('input.blueUiPrompt',function(){$(this).removeClass('is-invalid blue-validation-shake').removeAttr('aria-invalid');});},
   inputValidator:function(value){var message=validator?validator(value):null;if(message&&$.blueValidationFeedback){var $input=$(window.Swal.getInput());$input.addClass('is-invalid blue-validation-shake').attr('aria-invalid','true');$.blueValidationFeedback.tone();setTimeout(function(){$input.removeClass('blue-validation-shake');},440);}return message;},
   preConfirm:options.submit?function(value){return Promise.resolve(options.submit(value)).catch(function(xhr){

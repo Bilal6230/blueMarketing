@@ -1347,6 +1347,17 @@ class LeadTest extends TestCase
         $this->assertTrue($lead->users()->where('users.id',$this->user->id)->exists());
     }
 
+    public function test_observation_revoke_prompt_stays_inside_bootstrap_focus_boundary(): void
+    {
+        $script=file_get_contents(resource_path('views/admin/crm/observation_script.blade.php'));
+        $helper=file_get_contents(public_path('js/blue-ui-feedback.js'));
+        $this->assertStringContainsString('$.blueUiFeedback.prompt({',$script);
+        $this->assertStringContainsString('target:$modal[0],focusCancel:false',$script);
+        $this->assertStringContainsString("target:options.target||'body'",$helper);
+        $this->assertStringContainsString('submit:v=>$.ajax(',$script);
+        $this->assertStringContainsString("if(r===null)return;",$script);
+    }
+
     public function test_manager_observation_is_read_only_and_revocable(): void
     {
         $lead=$this->createLead();
