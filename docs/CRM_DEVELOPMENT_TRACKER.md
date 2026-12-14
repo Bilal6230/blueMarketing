@@ -21,7 +21,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-017 | Meta/website capture | OWNER TESTED (9 browser PASS; 7 deferred) |
 | CRM-018 | Distribution | IMPLEMENTED (acceptance pending) |
 | CRM-019 | Skill routing | OWNER AUTOMATED PASS (client browser pending; rule-scoped skills) |
-| CRM-020 | SLA | IMPLEMENTED (operator policy; approved transfer only; acceptance pending) |
+| CRM-020 | SLA | OWNER AUTOMATED PASS (enabled browser acceptance pending; operator policy and approved transfer only) |
 | CRM-021 | WhatsApp outbound | HOLD (provider scope) |
 | CRM-022 | Incoming inbox | HOLD (provider scope) |
 | CRM-023 | Email | PENDING |
@@ -201,3 +201,6 @@ CRM-018 owner verification at 05605753 (2026-12-14): 9 focused tests / 30 assert
 
 
 CRM-019 owner at 8c6e34ba (2026-12-14): 11 focused tests / 40 assertions PASS, PHP and compiled Blade lint PASS, three distribution routes, diff check and clean tree. Owner deferred independent browser acceptance to client; do not mark unrun cases PASS. CRM-020 adds disabled-by-default project SLA policy in config/crm_sla.php, timezone/working-day/shift/holiday and owner full-day leave exceptions, assignment-time policy snapshots, first response warning and breach scheduler, durable deduplicated owner/Super Admin notifications with inbox source authorization and existing realtime, structured owner activity completion (server-recorded time; no read or refresh completion), status/deadline on authorized Lead SetUp rows, and history preservation on approved transfer/discontinue/reopen. No new table or migration. Reassignment requires existing approved transfer; no automatic ownership mutation. Calendar exceptions are manually configured and snapshotted, not live HR leave integration; overnight shifts unsupported. Browser policy editor not included; operator config required. Runtime, browser, concurrency, live notifications and real scheduler deployment pending. No production activation.
+
+
+CRM-020 owner at 8d17e552 (2026-12-14): 19 focused tests / 73 assertions PASS (9.64s), PHP and compiled Blade lint PASS, SLA config valid and disabled, every-minute schedule registered, diff check and clean tree. Screenshot confirms Lead SetUp renders; disabled SLA means no timers are expected, not browser SLA acceptance. Owner requested all Lead SetUp header action labels remain single-line, including Add Lead. Replaced half-width header split with intrinsic title and flexible wrapping toolbar; compact nonshrinking buttons, consistent gaps, responsive whole-button wrapping, no global CSS or business logic changes. Browser toolbar retest and enabled staging SLA acceptance pending. Root PROJECT_UI_DESIGN_SYSTEM.md absent; existing AGENTS and shared directory references used.

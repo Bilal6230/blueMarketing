@@ -3,6 +3,13 @@
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}">
 <style>
+/* Lead header only: preserve shared directory styling and allow whole actions to wrap. */
+.bm-lead-directory .bm-lead-header{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;min-width:0}
+.bm-lead-directory .bm-lead-header h1{flex:0 0 auto;white-space:nowrap}
+.bm-lead-directory .bm-lead-toolbar{display:flex;flex:1 1 auto;min-width:0;max-width:100%;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+.bm-lead-directory .bm-lead-toolbar>.btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;white-space:nowrap;min-height:31px;font-size:12px;line-height:1.5}
+.bm-lead-directory .bm-lead-toolbar>.form-control{flex:0 0 140px;width:140px;max-width:100%;min-height:31px}
+@media(max-width:767.98px){.bm-lead-directory .bm-lead-toolbar{flex-basis:100%;justify-content:flex-start}}
 #modal-tambah .modal-dialog,#modal-edit .modal-dialog{max-width:1280px;width:calc(100% - 32px);margin:12px auto}
 #modal-tambah .modal-content,#modal-edit .modal-content{max-height:calc(100dvh - 40px)}
 .lead-form{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 40px)}
@@ -51,23 +58,23 @@
 @endpush
 @section('content')
     <div class="content-wrapper bm-modern-accounts bm-lead-directory" data-account-kind="lead">
-<div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center"><div class="col-sm-6"><h1 class="m-0">Lead Setup</h1></div><div class="col-sm-6 d-flex justify-content-end align-items-center">
-<select class="form-control form-control-sm mr-2" style="width:150px" id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
+<div class="content-header"><div class="container-fluid"><div class="bm-lead-header"><h1 class="m-0">Lead Setup</h1><div class="bm-lead-toolbar">
+<select class="form-control form-control-sm"  id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
 @if(\App\Services\Communication\LeadApprovalNotifications::mayApprove(auth()->user(),(int)getSelectedTown()))
-<a href="{{ route('approvals.leads.index') }}" class="btn btn-outline-primary btn-sm mr-2">Lead Approvals</a>
+<a href="{{ route('approvals.leads.index') }}" class="btn btn-outline-primary btn-sm">Lead Approvals</a>
 @endif
-<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-observations">Observation</button>
-<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-my-discontinue">Discontinue Requests</button>
+<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-observations">Observation</button>
+<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-my-discontinue">Discontinue Requests</button>
 @if(auth()->user()->hasRole('superadmin'))
-<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-distribution">Distribution</button>
-<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-capture-settings">Lead Integrations</button>
+<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-distribution">Distribution</button>
+<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-capture-settings">Lead Integrations</button>
 @endif
-<a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm mr-2">CRM Dashboard</a>
-<a href="{{ route('crm.pipeline') }}" class="btn btn-outline-primary btn-sm mr-2">Sales Pipeline</a>
-@if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif
-@if(app(\App\Support\Crm\IntakeWorkflow::class)->mayReview(auth()->user(),(int)getSelectedTown()))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-identity-review-modal">Identity Reviews</button>@endif
-<a href="{{ route('crm.customers.index') }}" class="btn btn-outline-primary btn-sm mr-2">Customers</a>
-@can('create lead')<button class="btn btn-primary btn-sm bm-account-new" data-toggle="modal" data-target="#modal-tambah"><i class="fas fa-plus mr-1"></i> Add Lead</button>@endcan
+<a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm">CRM Dashboard</a>
+<a href="{{ route('crm.pipeline') }}" class="btn btn-outline-primary btn-sm">Sales Pipeline</a>
+@if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif
+@if(app(\App\Support\Crm\IntakeWorkflow::class)->mayReview(auth()->user(),(int)getSelectedTown()))<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-identity-review-modal">Identity Reviews</button>@endif
+<a href="{{ route('crm.customers.index') }}" class="btn btn-outline-primary btn-sm">Customers</a>
+@can('create lead')<button type="button" class="btn btn-primary btn-sm bm-account-new" data-toggle="modal" data-target="#modal-tambah"><i class="fas fa-plus mr-1"></i> Add Lead</button>@endcan
 </div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
