@@ -13,7 +13,7 @@ $(function(){
    if(r.current_page<r.last_page)$list.append($('<button type="button" class="btn btn-sm btn-default">Next</button>').on('click',()=>refresh(r.current_page+1)));
   }).fail(()=>{$list.text('Delegations could not be loaded.');});
  }
- $modal.on('shown.bs.modal',()=>{refresh();});
+ $modal.on('shown.bs.modal',()=>{if($.financeVoucherFeedback&&window.TomSelect)$.financeVoucherFeedback.enhanceSelects($form.find('select'));refresh();});
  $form.on('change','[name=scope]',function(){$('#crm-delegation-selected').toggle(this.value==='selected').find('select').prop('disabled',this.value!=='selected');});
  $form.on('submit',function(e){
   e.preventDefault();if($form.data('busy'))return;

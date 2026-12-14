@@ -40,6 +40,14 @@
 #crm-share-modal .ts-wrapper.focus .ts-control{border-color:#80bdff}
 #crm-share-modal .ts-wrapper .ts-control>input{font:inherit}
 #crm-share-modal .ts-wrapper.is-invalid .ts-control,#crm-share-modal select.is-invalid + .ts-wrapper .ts-control{border-color:#dc3545!important}
+#crm-delegation-modal select.tomselected,#crm-delegation-modal select.ts-hidden-accessible{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;border:0!important;clip:rect(0,0,0,0)!important;overflow:hidden!important}
+#crm-delegation-modal .ts-wrapper{display:block!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0;flex:1 1 100%!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;margin:0!important;height:auto!important;min-height:0!important;box-shadow:none!important}
+#crm-delegation-modal .ts-wrapper .ts-control{box-sizing:border-box;width:100%;min-height:calc(2.25rem + 2px);padding:.375rem .75rem;border:1px solid #ced4da;border-radius:.25rem;background:#fff;font-size:1rem;line-height:1.5}
+#crm-delegation-modal .ts-wrapper.single .ts-control{padding-right:2rem}
+#crm-delegation-modal .ts-wrapper.single .ts-control:after{content:"";position:absolute;right:12px;top:50%;width:0;height:0;border:5px solid transparent;border-top-color:#6c757d;transform:translateY(-25%);pointer-events:none}
+#crm-delegation-modal .ts-wrapper.focus .ts-control{border-color:#80bdff}
+#crm-delegation-modal .ts-wrapper .ts-control>input{font:inherit}
+#crm-delegation-modal .ts-wrapper.is-invalid .ts-control,#crm-delegation-modal select.is-invalid + .ts-wrapper .ts-control{border-color:#dc3545!important}
 </style>
 @endpush
 @section('content')
@@ -59,9 +67,16 @@
                     <div class="col-md-12">
 
                         <div class="card crm-lead-summary">
-<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a><button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-delegation-modal">Delegation</button>@if($user->can('lead search') && (int)$data->primary_owner_id!==(int)$user->id)<button type="button" class="btn btn-outline-primary btn-sm ml-2 crm-request-access" data-id="{{ $data->id }}">Request Access</button>@endif@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>@endif</div>
+<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a><button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-delegation-modal">Delegation</button>
+@if($user->can('lead search') && (int)$data->primary_owner_id!==(int)$user->id)<button type="button" class="btn btn-outline-primary btn-sm ml-2 crm-request-access" data-id="{{ $data->id }}">Request Access</button>
+@endif
+@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>
+@endif
+</div>
 <div class="card-body"><div class="row">
-<div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }} @if(preg_match('/^[+0-9]+$/D',(string)$data->phone_number))<a class="btn btn-outline-primary btn-sm" href="tel:{{ $data->phone_number }}" title="Dial number" aria-label="Dial number"><i class="fas fa-phone"></i></a>@endif</div></div>
+<div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }} @if(preg_match('/^[+0-9]+$/D',(string)$data->phone_number))<a class="btn btn-outline-primary btn-sm" href="tel:{{ $data->phone_number }}" title="Dial number" aria-label="Dial number"><i class="fas fa-phone"></i></a>
+@endif
+</div></div>
 <div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div><small class="text-muted">Primary owner: {{ \App\Support\Crm\PrimaryLeadOwner::describe($data)['name'] ?? 'Review required' }}</small></div>
 <div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div><small class="text-muted">{{ \App\Services\Crm\FollowUpStatus::label((int)$data->follow_status,$data->follow_up ? \Carbon\Carbon::parse($data->follow_up) : null) }} @if($data->follow_up) · {{ $data->follow_up }} @endif</small></div>
 </div></div>
@@ -135,7 +150,8 @@
                                                                 <div><strong>Response:</strong> {{ $c->response }}</div>
                                                                 @if($c->next_action)<div><strong>Next action:</strong> {{ $c->next_action }} · {{ $c->follow_up }}</div>@endif
                                                                 @if($c->activity_type==='call')<div><strong>Duration:</strong> {{ $c->call_duration }} seconds</div>@endif
-                                                                @if($c->activity_attachment)<a href="{{ route('lead.work.attachment',$c->id) }}" class="btn btn-outline-primary btn-sm mt-2" title="Download attachment"><i class="fas fa-download"></i> Attachment</a>@endif
+                                                                @if($c->activity_attachment)<a href="{{ route('lead.work.attachment',$c->id) }}" class="btn btn-outline-primary btn-sm mt-2" title="Download attachment"><i class="fas fa-download"></i> Attachment</a>
+@endif
                                                             @endif
                                                             <div class="description-block">{{ is_array($c->comment) ? implode(', ', $c->comment) : $c->comment }}</div>
                                                         </div>
@@ -301,7 +317,9 @@ $(function(){
 
 @section('modal')
 @include('admin.crm.delegation_modal')
-@if($user->can('lead search'))@include('admin.crm.access_request_modal')@endif
+@if($user->can('lead search'))
+@include('admin.crm.access_request_modal')
+@endif
 @if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))
 <div class="modal fade" id="crm-share-modal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="crm-share-form" action="{{ route('crm.lead.share',$data->id) }}" novalidate>@csrf
 <div class="modal-header"><h5 class="modal-title">Share lead access</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div><div class="modal-body">
