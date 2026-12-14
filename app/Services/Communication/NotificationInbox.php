@@ -142,6 +142,10 @@ final class NotificationInbox
                 if(!$row || !ObservationNotifications::mayRead($user,$row,$data['event']))continue;
                 $module='crm';$event='lead.'.($data['event']==='granted'?'approved':'rejected');$priority='medium';
                 $url=route('crm.lead.index',[],false);
+            } elseif ($item->type === ExternalCaptureNotifications::TYPE && is_int($data['pending_id']??null)) {
+                $receipt=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('record_id',$project)->first();
+                if(!$receipt||!ExternalCaptureNotifications::mayRead($user,$receipt))continue;
+                $module='crm';$event='lead.approved';$priority='medium';$url=route('crm.lead.index',[],false);
             } elseif ($item->type === LeadDiscontinueNotifications::TYPE
                 && is_int($data['pending_id']??null) && is_string($data['event']??null)) {
                 $pending=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('table_name',\App\Support\Crm\LeadDiscontinue::TYPE)->first();

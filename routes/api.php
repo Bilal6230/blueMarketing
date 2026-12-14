@@ -43,6 +43,10 @@ Route::get('/v1/whatsapp/webhook', [\App\Http\Controllers\Api\WhatsAppWebhookCon
 Route::post('/v1/whatsapp/webhook', [\App\Http\Controllers\Api\WhatsAppWebhookController::class, 'receive'])
     ->name('api.whatsapp.webhook.receive');
 
+Route::get('/v1/crm/capture/meta',[\App\Http\Controllers\Api\CrmCaptureController::class,'verify'])->middleware('throttle:30,1');
+Route::post('/v1/crm/capture/meta',[\App\Http\Controllers\Api\CrmCaptureController::class,'meta'])->middleware('throttle:60,1');
+Route::post('/v1/crm/capture/website/{connector}',[\App\Http\Controllers\Api\CrmCaptureController::class,'website'])->where('connector','[a-z0-9_-]{1,64}')->middleware('throttle:30,1');
+
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout']);
 Route::post('/project/booking/detail', [ProjectController::class, 'bookingByid'])->middleware(['form.token.auth','throttle:60,1']);
