@@ -22,6 +22,7 @@ final class LeadApprovalNotifications
     public static function mayApprove(User $user, int $project): bool
     {
         if (!self::projectAccess($user,$project)) return false;
+        if ($user->hasRole('superadmin')) return true;
         return Permission::where('name','assign lead')->exists()
             ? $user->can('assign lead')
             : $user->can('update lead') && $user->hasAnyRole(['admin','superadmin','super-admin']);

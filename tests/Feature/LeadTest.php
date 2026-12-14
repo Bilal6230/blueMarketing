@@ -1300,6 +1300,32 @@ class LeadTest extends TestCase
         $this->assertSame(1,(int)$lead->fresh()->is_active);
     }
 
+    public function test_superadmin_can_decide_own_discontinue_but_other_roles_cannot(): void
+    {
+        $lead=$this->createLead();
+        $lead->forceFill(['primary_owner_id'=>$this->user->id])->save();
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+        $service=app(\App\Support\Crm\LeadDiscontinue::class);
+        $ids=$service->submit($this->user,$this->projectId,[
+            'lead_ids'=>[$lead->id],'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()
+        ]);
+        $row=\App\Models\PendingUpdate::findOrFail($ids[0]);
+        $this->assertFalse(\App\Support\Crm\LeadDiscontinue::mayDecide($this->user,$row,$lead));
+        try {
+            $service->decide($this->user,$this->projectId,$row->id,'approved',['decision_reason'=>'Test decision']);
+            $this->fail('Ordinary admin self approval accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $this->assertTrue(\App\Support\Crm\LeadDiscontinue::mayDecide($this->user,$row,$lead));
+        $this->assertTrue(\App\Services\Communication\LeadDiscontinueNotifications::mayRead($this->user,$row,$lead,'request'));
+        $service->decide($this->user,$this->projectId,$row->id,'approved',['decision_reason'=>'Super admin decision']);
+        $this->assertSame(0,(int)$lead->fresh()->is_active);
+        $this->assertSame((int)$this->user->id,(int)$row->fresh()->approved_by);
+        $this->assertTrue(\App\Services\Communication\LeadDiscontinueNotifications::mayRead($this->user,$row->fresh(),$lead->fresh(),'approved'));
+    }
+
     public function test_discontinue_approval_and_reopen_preserve_assignments(): void
     {
         $lead=$this->createLead();

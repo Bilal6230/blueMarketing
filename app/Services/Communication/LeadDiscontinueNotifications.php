@@ -14,11 +14,11 @@ final class LeadDiscontinueNotifications
     {
         if($row->table_name!==LeadDiscontinue::TYPE || (int)$row->record_id!==(int)$lead->id
             || (int)$row->new_values['project_id']!==(int)$lead->project_id
-            || !$user->can('read lead') || !LeadApprovalNotifications::projectAccess($user,(int)$lead->project_id))return false;
+            || (!$user->hasRole('superadmin') && !$user->can('read lead')) || !LeadApprovalNotifications::projectAccess($user,(int)$lead->project_id))return false;
         if($event==='request')return $row->status==='pending' && LeadDiscontinue::mayDecide($user,$row,$lead);
         if($event==='reopened'){if(empty($row->new_values['reopened_by']))return false;}
         elseif(!in_array($event,['approved','rejected'],true)||$row->status!==$event)return false;
-        return (int)$row->submitted_by===(int)$user->id || $lead->users()->where('users.id',$user->id)->exists();
+        return $user->hasRole('superadmin') || (int)$row->submitted_by===(int)$user->id || $lead->users()->where('users.id',$user->id)->exists();
     }
     public function record(PendingUpdate $row,Lead $lead,string $event): void
     {
@@ -26,7 +26,7 @@ final class LeadDiscontinueNotifications
             foreach(User::where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user){
                 if(!self::mayRead($user,$row,$lead,$event))continue;
                 $actor=$event==='request'?$row->submitted_by:($event==='reopened'?$row->new_values['reopened_by']:$row->approved_by);
-                if((int)$actor===(int)$user->id)continue;
+                if((int)$actor===(int)$user->id && !$user->hasRole('superadmin'))continue;
                 $title=match($event){'request'=>'Lead discontinue approval requested','approved'=>'Lead discontinue approved','rejected'=>'Lead discontinue rejected',default=>'Lead reopened'};
                 $uuid=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'crm-discontinue:'.$row->id.':'.$event.':'.$user->id);
                 $inserted=DB::table('notifications')->insertOrIgnore(['id'=>$uuid,'type'=>self::TYPE,'notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,

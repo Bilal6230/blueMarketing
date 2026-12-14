@@ -36,7 +36,9 @@ final class LeadRecordAccess
 
     public static function allows(User $actor,Lead $lead,string $operation): bool
     {
-        if (!$actor->can('read lead') || !LeadApprovalNotifications::projectAccess($actor,(int)$lead->project_id)) return false;
+        if (!LeadApprovalNotifications::projectAccess($actor,(int)$lead->project_id)) return false;
+        if ($actor->hasRole('superadmin')) return in_array($operation,['view','follow_up','conversation','proposal','update','pipeline','share','delete'],true);
+        if (!$actor->can('read lead')) return false;
         $level=self::level($actor,$lead);
         if ($level===null && !$actor->hasRole('superadmin')) return LeadDelegation::allows($actor,$lead,$operation);
         if ($level!==null && !in_array($level,['owner','full'],true)) return self::permits($level,$operation);

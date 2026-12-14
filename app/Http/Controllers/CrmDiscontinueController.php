@@ -27,7 +27,7 @@ final class CrmDiscontinueController extends Controller
                     'remarks'=>$row->new_values['remarks'],'requester'=>$row->submitted_by,'approver'=>$row->approved_by,
                     'decision_reason'=>$row->new_values['decision_reason']??null,'reopen_reason'=>$row->new_values['reopen_reason']??null,
                     'may_reopen'=>$manager&&$lead&&(int)$lead->is_active===0&&$row->status==='approved'&&empty($row->new_values['reopened_by'])
-                        && !in_array(\App\Support\Crm\LeadRecordAccess::level($actor,$lead),['observer','follow_up','conversation','proposal'],true)];
+                        && ($actor->hasRole('superadmin') || !in_array(\App\Support\Crm\LeadRecordAccess::level($actor,$lead),['observer','follow_up','conversation','proposal'],true))];
             }));
     }
     public function reopen(Request $request,int $id)
