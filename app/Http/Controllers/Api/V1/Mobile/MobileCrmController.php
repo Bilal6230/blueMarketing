@@ -195,6 +195,7 @@ class MobileCrmController extends BaseMobileController
             ] + \Illuminate\Support\Arr::only($validated,LeadCatalog::FIELDS));
 
             $lead->users()->sync([$assignedUserId ?: $user->id]);
+            \App\Support\Crm\PrimaryLeadOwner::establish($lead,$user,(int)($assignedUserId?:$user->id));
 
             if (!empty($validated['remarks'])) {
                 Work::create([
@@ -400,7 +401,9 @@ class MobileCrmController extends BaseMobileController
         DB::transaction(function () use ($user, $lead, $assignedUserId) {
             $locked = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
             $this->resolveAssignableUserId($assignedUserId, (int) $locked->project_id);
-            $locked->users()->sync([$assignedUserId]);
+            \App\Support\Crm\PrimaryLeadOwner::preserve($locked,[$assignedUserId]);
+            $locked->users()->syncWithoutDetaching([$assignedUserId]);
+            if($locked->primary_owner_id===null)\App\Support\Crm\PrimaryLeadOwner::establish($locked,$user,$assignedUserId);
         });
         $lead->load(['users:id,name', 'project:id,project']);
 
@@ -564,6 +567,7 @@ class MobileCrmController extends BaseMobileController
             'crm_product'=>$lead->crm_product,'crm_campaign'=>$lead->crm_campaign,'crm_priority'=>$lead->crm_priority,
             'crm_expected_value'=>$lead->crm_expected_value===null?null:(string)$lead->crm_expected_value,
             'follow_status'=>$lead->follow_status,'created_by'=>$lead->create_by,
+            'primary_owner'=>\App\Support\Crm\PrimaryLeadOwner::describe($lead),
             'follow_up' => $this->formatDateTime($lead->follow_up),
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'remarks' => optional($lead->comments->first())->comment,

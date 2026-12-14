@@ -483,6 +483,7 @@ class LeadController extends Controller
             'office_address' => ['required'],
             'assign_id' => ['required', 'array', 'min:1'],
             'assign_id.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'primary_owner_id'=>['nullable','integer','min:1'],
             'is_active' => ['required', 'boolean'],
             'follow_id' => ['required'],
         ] + app(LeadCatalog::class)->rules(true), [
@@ -498,8 +499,9 @@ class LeadController extends Controller
 
         $roleIds = $this->validatedAssignees($actor, $project, $request->input('assign_id'));
         try {
+            $owner=\App\Support\Crm\PrimaryLeadOwner::choose($actor,$project,$roleIds,$request->filled('primary_owner_id')?(int)$request->primary_owner_id:null);
             $input=$validator->validated()+$request->only(['relate','father_name','business','zone_id','home_address','designation']);
-            $result=app(\App\Support\Crm\IntakeWorkflow::class)->execute($input,$actor,$project,function () use ($request,$validator,$roleIds,$project) {
+            $result=app(\App\Support\Crm\IntakeWorkflow::class)->execute($input,$actor,$project,function () use ($request,$validator,$roleIds,$project,$owner,$actor) {
             $data = Lead::create([
 
                 'first_name' => $request->first_name,
@@ -528,6 +530,7 @@ class LeadController extends Controller
             ] + \Illuminate\Support\Arr::only($validator->validated(), LeadCatalog::FIELDS));
 
             $data->users()->sync($roleIds);
+            \App\Support\Crm\PrimaryLeadOwner::establish($data,$actor,$owner);
 
                 return $data;
             });
@@ -555,6 +558,7 @@ class LeadController extends Controller
             'status' => Response::HTTP_OK,
             'message' => 'Data Lead by id',
             'data' => $data_list,
+            'primary_owner'=>\App\Support\Crm\PrimaryLeadOwner::describe($data_list),
             'assigned_user_ids' => $data_list->users
                 ->pluck('id')
                 ->map(fn($id) => (string) $id)
@@ -597,6 +601,7 @@ class LeadController extends Controller
             'office_address' => ['required'],
             'assign_id' => ['required', 'array', 'min:1'],
             'assign_id.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'primary_owner_id'=>['nullable','integer','min:1'],
             'is_active' => ['required', 'boolean'],
             'follow_id' => ['required'],
         ];
@@ -655,6 +660,13 @@ class LeadController extends Controller
             } elseif ($roleIds !== $currentIds) {
                 $roleIds = $this->validatedAssignees($actor, $project, $roleIds);
             }
+            \App\Support\Crm\PrimaryLeadOwner::preserve($result,$roleIds);
+            $requested=$request->filled('primary_owner_id')?(int)$request->primary_owner_id:null;
+            if($requested!==null&&(int)$result->primary_owner_id!==$requested){
+                abort_unless($this->mayAssign($actor),403);
+                abort_if($result->primary_owner_id!==null,409,'Use the dedicated ownership transfer workflow.');
+                \App\Support\Crm\PrimaryLeadOwner::choose($actor,$project,$roleIds,$requested);
+            }
             if ((int) $data['is_active'] !== (int) $result->is_active) {
                 abort_unless($actor->can('delete lead'), 403);
             }
@@ -693,7 +705,8 @@ class LeadController extends Controller
             if ($roleIds !== $currentIds) {
                 $result->users()->sync($roleIds);
             }
-            //$result->syncRoles($request->role);
+            if($requested!==null&&$result->primary_owner_id===null)\App\Support\Crm\PrimaryLeadOwner::establish($result,$actor,$requested);
+            if($roleIds!==$currentIds)app(\App\Services\Communication\NotificationRealtime::class)->leadChanged($project,array_values(array_unique(array_merge($roleIds,$currentIds))));
             DB::commit();
             if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead updated successfully.']);
             Alert::success('Notification', 'Data <b>' . $result->name . '</b> berhasil disimpan')->toToast()->toHtml();

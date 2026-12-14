@@ -12,7 +12,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-008 | Structured activities | IN PROGRESS (structured activity batch implemented; remaining acceptance/scope pending) |
 | CRM-009 | Sales pipeline | OWNER-TESTED CORE (remaining policy/concurrency/mobile scope pending) |
 | CRM-010 | Dashboard | IMPLEMENTED (owner tests pending) |
-| CRM-011 | Primary owner | PENDING |
+| CRM-011 | Primary owner | IN PROGRESS (core implemented; review/other intake paths and acceptance pending) |
 | CRM-012 | Observer/collaborator | PENDING |
 | CRM-013 | Transfer/access requests | PENDING |
 | CRM-014 | Delegation | PENDING |
@@ -135,3 +135,6 @@ CRM-009 owner final alert retest 3/3 PASS at 0b0ff2d3; previous 78 tests / 359 a
 
 
 CRM-010 owner screenshot: dashboard data loads but directory UI parity failed. Removed top Apply/filter form, retained summary metrics, moved all filters into shared heading popup with full authorized choice endpoint, exact include/exclude, live date/text, sorting/clear/reset; added Department column and individual assigned employee/department matching. Counts and drilldown use same filtered cohort, standard dv-page-btn pager and directory body/footer sizing; cell skeleton and live refresh retained. Existing no-export dashboard remains without new exports under AGENTS.md restriction. Full scoped projection for label-based filters/sorts uses 500-row chunks; large-cohort performance still requires local verification. JS parse PASS; local PHP tests and browser parity pending. PROJECT_UI_DESIGN_SYSTEM.md absent in this repo; AGENTS.md and approved /admin/user implementation consulted. No schema or financial changes.
+
+
+CRM-010 owner terminal 79 tests / 371 assertions PASS at 284a0a9d, corrected UI design accepted; detailed live/filter browser checklist not independently supplied. CRM-011 primary owner core implemented: additive nullable owner reference, unambiguous same-project active single-assignment migration, ambiguous/unassigned records explicitly review-required, creator/history/legacy assignments preserved, explicit selection for multi-assignment creation, authorized initial resolution in existing edit modal, existing ownership protected against ordinary edits and mobile assignment removal, read-only owner in Work/Customer360/mobile, source-backed owner notification with existing post-commit Pusher invalidation. Transfer workflow remains CRM-013; employee deactivation and all external/import/booking lead creation paths not fully integrated or validated, so exactly-one-owner invariant across all active leads not yet certified. UI uses approved existing compact modal, no new listing or global CSS. Local migration, focused regression and two-session owner alert verification pending. No finance writes. CRM-011 implementation batch, not accepted.

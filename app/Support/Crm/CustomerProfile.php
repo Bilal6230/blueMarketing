@@ -121,7 +121,7 @@ final class CustomerProfile
                 'Home address'=>$primary->home_address,'Customer notes'=>$primary->customer_notes,
                 'Interested product/service'=>$primary->crm_product,'Campaign'=>$primary->crm_campaign,
                 'Priority'=>$primary->crm_priority,'Expected value'=>$primary->crm_expected_value,
-                'Created by user ID'=>$primary->create_by,'Current status'=>\Setting::getCallStatus($primary->follow_status)];
+                'Primary owner'=>\App\Support\Crm\PrimaryLeadOwner::describe($primary)['name']??'Review required','Created by user ID'=>$primary->create_by,'Current status'=>\Setting::getCallStatus($primary->follow_status)];
             $base['counts']=['Authorized lead records'=>count($ids),'Activities'=>DB::table('works')->whereIn('lead_id',$ids)->count()];
             return $base;
         }

@@ -107,6 +107,15 @@ final class NotificationInbox
                 }
                 $module='crm';
                 $priority=$event==='lead.rejected'?'high':'medium';
+            } elseif ($item->type === 'App\\Notifications\\PrimaryOwnerRecorded'
+                && is_int($data['lead_id']??null)&&is_int($data['work_id']??null)) {
+                $lead=\App\Models\Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)->where('is_active',1)->first();
+                if(!$lead||(int)$lead->primary_owner_id!==(int)$user->id||!$user->can('read lead')
+                    ||!LeadApprovalNotifications::projectAccess($user,$project)
+                    ||!$lead->users()->where('users.id',$user->id)->exists()
+                    ||!DB::table('works')->where('id',$data['work_id'])->where('lead_id',$lead->id)->where('comment','Primary owner established: employee #'.$user->id)->exists())continue;
+                $module='crm';$event='lead.approved';$priority='medium';
+                $url=route('lead.work',['id'=>$lead->id,'status'=>1],false);
             } elseif ($item->type === 'App\\Notifications\\PipelineApprovalRecorded'
                 && is_int($data['pending_id']??null) && in_array($data['event']??null,['request','approved','rejected'],true)) {
                 $pending=\App\Models\PendingUpdate::query()->whereKey($data['pending_id'])

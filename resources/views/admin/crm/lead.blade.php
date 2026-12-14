@@ -287,6 +287,7 @@
 
                 setVal('relate');
                 setVal('follow_id');
+                setVal('primary_owner_id');
                 setVal('gender');
                 setVal('type');
                 setVal('zone_id');
@@ -347,6 +348,9 @@
                         const value=$form.find(':input').filter(function(){return this.name===name||this.name===name+'[]';}).val();
                         if(value==null||($.isArray(value)?!value.length:!String(value).trim()))errors[name]=[label+' is required.'];
                     });
+                    const ownerField=$form.find('[name="primary_owner_id"]:enabled'),assigned=$form.find('[name="assign_id[]"]').val();
+                    if(ownerField.length&&ownerField.val()&&!([].concat(assigned||[]).map(String).includes(String(ownerField.val()))))errors.primary_owner_id=['Select an assigned employee.'];
+                    if(this.id==='lead-create-form'&&ownerField.length&&[].concat(assigned||[]).length>1&&!ownerField.val())errors.primary_owner_id=['Select the primary owner.'];
                     ['first_name','last_name'].forEach(name=>{if(String($form.find('[name="'+name+'"]').val()||'').length>25)errors[name]=['Maximum 25 characters.'];});
                     const phone=String($form.find('[name="phone_number"]').val()||''),mobile=String($form.find('[name="mobile_number"]').val()||'');
                     if(phone&&!/^\d+$/.test(phone))errors.phone_number=['Enter a numeric phone number.'];
@@ -406,6 +410,9 @@
                         if (assignField.find('option').length) {
                             assignField.val(assignedUsers).trigger('change.select2').trigger('change');
                         }
+                        const ownerField=editForm.find('[name="primary_owner_id"]'),owner=data.primary_owner||{};
+                        ownerField.prop('disabled',!!owner.id).val(owner.id?String(owner.id):'').trigger('change');
+                        if(ownerField[0]?.tomselect){ownerField[0].tomselect.setValue(owner.id?String(owner.id):'',true);if(owner.id)ownerField[0].tomselect.disable();else ownerField[0].tomselect.enable();}
                         editForm.find('[name="first_name"]').val(payload.first_name || '');
                         editForm.find('[name="last_name"]').val(payload.last_name || '');
                         editForm.find('[name="gender"]').val(payload.gender != null ? String(payload.gender) : '').trigger('change');
@@ -500,6 +507,14 @@
                     <div class="modal-body crm-compact-grid">
                         <h6 class="crm-section-heading">Lead Information</h6>
                         @if ($power == 'superadmin')
+<div class="crm-compact-field"><div class="form-group">
+<label>Primary Owner</label>
+<select name="primary_owner_id" class="form-control" data-placeholder="Select primary owner">
+<option value="">Select assigned employee</option>
+@foreach($users as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+</select><small class="text-muted">One owner; additional assignments are preserved.</small>
+@error('primary_owner_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+</div></div>
                             
 
 
@@ -890,6 +905,14 @@
                     <div class="modal-body crm-compact-grid">
                         <h6 class="crm-section-heading">Lead Information</h6>
                         @if ($power == 'superadmin')
+<div class="crm-compact-field"><div class="form-group">
+<label>Primary Owner</label>
+<select name="primary_owner_id" class="form-control" data-placeholder="Select primary owner">
+<option value="">Select assigned employee</option>
+@foreach($users as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+</select><small class="text-muted">One owner; additional assignments are preserved.</small>
+@error('primary_owner_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+</div></div>
                             
 
 

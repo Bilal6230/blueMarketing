@@ -1102,6 +1102,19 @@ class LeadTest extends TestCase
         $this->assertSame(0,$service->data($this->user,$this->projectId,[])['total']);
     }
 
+    public function test_primary_owner_is_distinct_and_cannot_be_removed_by_assignment(): void
+    {
+        $lead=$this->createLead();
+        \App\Support\Crm\PrimaryLeadOwner::establish($lead,$this->user,$this->user->id);
+        $this->assertSame($this->user->id,(int)$lead->fresh()->primary_owner_id);
+        $this->assertSame($this->user->id,(int)$lead->fresh()->create_by);
+        $this->assertFalse(\App\Support\Crm\PrimaryLeadOwner::describe($lead->fresh())['review_required']);
+        \App\Support\Crm\PrimaryLeadOwner::establish($lead->fresh(),$this->user,$this->user->id);
+        $this->assertDatabaseCount('works',1);
+        $this->expectException(ValidationException::class);
+        \App\Support\Crm\PrimaryLeadOwner::preserve($lead->fresh(),[]);
+    }
+
     public function test_pipeline_transition_is_scoped_and_idempotent(): void
     {
         $lead=$this->createLead();
@@ -1227,6 +1240,7 @@ class LeadTest extends TestCase
             $table->string('address');
             $table->integer('is_active');
             $table->integer('create_by');
+            $table->unsignedBigInteger('primary_owner_id')->nullable();
             $table->timestamps();
         });
 
