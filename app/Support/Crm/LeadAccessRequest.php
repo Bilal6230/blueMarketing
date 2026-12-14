@@ -110,7 +110,9 @@ final class LeadAccessRequest
                         && $lead->users()->where('users.id',$oldOwner)->exists()){
                         $lead->users()->updateExistingPivot($oldOwner,['crm_access_level'=>'observer']);
                     }
+                    app(LeadSla::class)->end($lead,'transferred');
                     $lead->forceFill(['primary_owner_id'=>$target->id])->save();
+                    app(LeadSla::class)->start($lead,$actor);
                 }
             }
             $values=$pending->new_values;

@@ -507,19 +507,42 @@ CRM-018 owner verification at 05605753 (2026-12-14): 9 focused tests / 30 assert
 ## CRM-019 — client acceptance
 | ID | Browser steps / expected | Owner status | Client status |
 |---|---|---|---|
-| CRM019-BT-01 | Open Distribution; skill fields and per-member inputs visible | NOT RUN | |
-| CRM019-BT-02 | Save category with required skills and reload; category and skills visible | NOT RUN | |
-| CRM019-BT-03 | Use multiple comma-separated skills; normalize case and duplicate codes | NOT RUN | |
-| CRM019-BT-04 | Submit invalid skill code or missing category; reject without write | NOT RUN | |
-| CRM019-BT-05 | Cancel confirmation; no rule saved | NOT RUN | |
-| CRM019-BT-06 | Configure business type and matching connector; specific rule wins | NOT RUN | |
-| CRM019-BT-07 | Send signed new inquiry; only all-required-skill members eligible | NOT RUN | |
-| CRM019-BT-08 | Exercise percentage and weighted modes within matching pool | NOT RUN | |
-| CRM019-BT-09 | Exercise round robin within matching pool | NOT RUN | |
-| CRM019-BT-10 | Deactivate matching employee; no inactive assignment | NOT RUN | |
-| CRM019-BT-11 | Hold policy with no match; capture retry pending | NOT RUN | |
-| CRM019-BT-12 | Explicit existing fallback; authorized rule/connector owner only | NOT RUN | |
-| CRM019-BT-13 | Ordinary employee and foreign-project member/rule requests denied | NOT RUN | |
-| CRM019-BT-14 | Replay event and repeat inquiry; no extra assignment or counter | NOT RUN | |
-| CRM019-BT-15 | History shows category, skills and assignment reason | NOT RUN | |
-| CRM019-BT-16 | Two sessions and concurrent events; existing notification and live refresh, no duplicate | NOT RUN | |
+| CRM019-BT-01 | Open Distribution; skill fields and per-member inputs visible | DEFERRED — client acceptance | |
+| CRM019-BT-02 | Save category with required skills and reload; category and skills visible | DEFERRED — client acceptance | |
+| CRM019-BT-03 | Use multiple comma-separated skills; normalize case and duplicate codes | DEFERRED — client acceptance | |
+| CRM019-BT-04 | Submit invalid skill code or missing category; reject without write | DEFERRED — client acceptance | |
+| CRM019-BT-05 | Cancel confirmation; no rule saved | DEFERRED — client acceptance | |
+| CRM019-BT-06 | Configure business type and matching connector; specific rule wins | DEFERRED — client acceptance | |
+| CRM019-BT-07 | Send signed new inquiry; only all-required-skill members eligible | DEFERRED — client acceptance | |
+| CRM019-BT-08 | Exercise percentage and weighted modes within matching pool | DEFERRED — client acceptance | |
+| CRM019-BT-09 | Exercise round robin within matching pool | DEFERRED — client acceptance | |
+| CRM019-BT-10 | Deactivate matching employee; no inactive assignment | DEFERRED — client acceptance | |
+| CRM019-BT-11 | Hold policy with no match; capture retry pending | DEFERRED — client acceptance | |
+| CRM019-BT-12 | Explicit existing fallback; authorized rule/connector owner only | DEFERRED — client acceptance | |
+| CRM019-BT-13 | Ordinary employee and foreign-project member/rule requests denied | DEFERRED — client acceptance | |
+| CRM019-BT-14 | Replay event and repeat inquiry; no extra assignment or counter | DEFERRED — client acceptance | |
+| CRM019-BT-15 | History shows category, skills and assignment reason | DEFERRED — client acceptance | |
+| CRM019-BT-16 | Two sessions and concurrent events; existing notification and live refresh, no duplicate | DEFERRED — client acceptance | |
+
+
+CRM-019 owner at 8c6e34ba (2026-12-14): 11 focused tests / 40 assertions PASS, PHP and compiled Blade lint PASS, three distribution routes, diff check and clean tree. Owner deferred independent browser acceptance to client; do not mark unrun cases PASS. CRM-020 adds disabled-by-default project SLA policy in config/crm_sla.php, timezone/working-day/shift/holiday and owner full-day leave exceptions, assignment-time policy snapshots, first response warning and breach scheduler, durable deduplicated owner/Super Admin notifications with inbox source authorization and existing realtime, structured owner activity completion (server-recorded time; no read or refresh completion), status/deadline on authorized Lead SetUp rows, and history preservation on approved transfer/discontinue/reopen. No new table or migration. Reassignment requires existing approved transfer; no automatic ownership mutation. Calendar exceptions are manually configured and snapshotted, not live HR leave integration; overnight shifts unsupported. Browser policy editor not included; operator config required. Runtime, browser, concurrency, live notifications and real scheduler deployment pending. No production activation.
+
+## CRM-020 — client acceptance
+| ID | Steps / expected | Owner status | Client status |
+|---|---|---|---|
+| CRM020-BT-01 | Verify disabled default; new lead has no timer | NOT RUN | |
+| CRM020-BT-02 | Enable verified staging project policy; assign new manual/external lead; deadline appears | NOT RUN | |
+| CRM020-BT-03 | Assign outside shift; next working day begins clock | NOT RUN | |
+| CRM020-BT-04 | Weekend and holiday exclusion | NOT RUN | |
+| CRM020-BT-05 | Owner leave exception and timezone calculation | NOT RUN | |
+| CRM020-BT-06 | Read/refresh lead; no completion | NOT RUN | |
+| CRM020-BT-07 | Zero-duration call or invalid number; no completion | NOT RUN | |
+| CRM020-BT-08 | Record valid owner structured response; timer completes | NOT RUN | |
+| CRM020-BT-09 | Record after deadline or backdate response; late status preserved | NOT RUN | |
+| CRM020-BT-10 | Run scheduler at warning; owner and Super Admin receive durable alert | NOT RUN | |
+| CRM020-BT-11 | Run scheduler repeatedly at breach; no duplicate | NOT RUN | |
+| CRM020-BT-12 | Two sessions verify bell, tone, inbox and authorized lead list refresh | NOT RUN | |
+| CRM020-BT-13 | Foreign project and revoked/inactive owner cannot read alerts | NOT RUN | |
+| CRM020-BT-14 | Approve existing transfer; old SLA history retained and new timer starts | NOT RUN | |
+| CRM020-BT-15 | Approve discontinue then reopen; stop and start separate timer | NOT RUN | |
+| CRM020-BT-16 | Concurrent response and scheduler/transfer; consistent history and no duplicate alert | NOT RUN | |

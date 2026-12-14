@@ -1448,6 +1448,46 @@ class LeadTest extends TestCase
         }
     }
 
+    public function test_sla_assignment_response_and_scheduler_deduplication(): void
+    {
+        config()->set('broadcasting.default','null');
+        config()->set('crm_sla.enabled',true);
+        config()->set('crm_sla.projects',[$this->projectId=>['timezone'=>'UTC','days'=>[1,2,3,4,5,6,7],
+            'opens'=>'00:00','closes'=>'23:59','response_minutes'=>60,'warning_minutes'=>15]]);
+        Schema::create('notifications',function(Blueprint $table){
+            $table->uuid('id')->primary();$table->string('type');$table->string('notifiable_type');
+            $table->unsignedBigInteger('notifiable_id');$table->text('data');$table->timestamp('read_at')->nullable();$table->timestamps();
+        });
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00 UTC'));
+        try{
+            $lead=$this->createLead();
+            $sla=app(\App\Support\Crm\LeadSla::class);
+            DB::transaction(function()use($lead){
+                \App\Support\Crm\PrimaryLeadOwner::establish($lead,$this->user,$this->user->id,false);
+            });
+            $row=\App\Models\PendingUpdate::where('table_name',$sla::TYPE)->sole();
+            $this->assertSame('awaiting_response',$row->new_values['state']);
+            $this->assertSame(0,$sla->scan());
+            $this->travel(45)->minutes();
+            $this->assertSame(1,$sla->scan());
+            $this->assertSame(0,$sla->scan());
+            $this->travel(16)->minutes();
+            $this->assertSame(1,$sla->scan());
+            $this->assertSame(0,$sla->scan());
+            $this->assertDatabaseCount('notifications',2);
+            $this->assertSame(2,app(\App\Services\Communication\NotificationInbox::class)->unreadCount($this->user,$this->projectId));
+            $work=\App\Models\Work::create(['lead_id'=>$lead->id,'user_id'=>$this->user->id,'type'=>1,
+                'activity_type'=>'call','purpose'=>'Discuss service','response'=>'Customer replied','comment'=>'Discussed request',
+                'call_status'=>2,'call_duration'=>0,'activity_at'=>now()]);
+            DB::transaction(fn()=>$sla->respond($lead,$this->user,$work));
+            $this->assertSame('breached',$row->fresh()->new_values['state']);
+            $work->update(['call_duration'=>30]);
+            DB::transaction(fn()=>$sla->respond($lead,$this->user,$work));
+            $this->assertSame('responded_late',$row->fresh()->new_values['state']);
+            $this->assertSame(0,$sla->scan());
+        }finally{$this->travelBack();}
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

@@ -202,6 +202,19 @@ class LeadController extends Controller
                 ->whereIn('record_id',$data->pluck('id'))->pluck('id','record_id') : collect();
         $data->each(fn($lead)=>$lead->setAttribute('pending_discontinue_id',$pendingDiscontinue->get($lead->id)));
 
+        $slaRows=\Illuminate\Support\Facades\Schema::hasTable('pending_updates')
+            ? PendingUpdate::where('table_name',\App\Support\Crm\LeadSla::TYPE)->where('new_values->project_id',$projectId)
+                ->whereIn('record_id',$data->pluck('id'))->orderByDesc('id')->get()->unique('record_id')->keyBy('record_id') : collect();
+        $data->each(function($lead)use($slaRows){
+            $row=$slaRows->get($lead->id);$v=$row?->new_values;
+            if($v && (int)$v['owner_id']===(int)$lead->primary_owner_id){
+                $state=$v['state'];
+                if($row->status==='pending' && now()->timestamp>=(int)$v['due_at'])$state='breached';
+                $lead->setAttribute('sla_state',$state);
+                $lead->setAttribute('sla_due',\Carbon\Carbon::createFromTimestamp((int)$v['due_at'],$v['policy']['timezone'])->format('Y-m-d H:i T'));
+            }
+        });
+
         if ($request->boolean('lead_rows')) {
             return response()->json([
                 'html' => view('admin.crm.lead_rows', compact('data'))->render(),

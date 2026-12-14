@@ -83,6 +83,7 @@ final class LeadDiscontinue
             abort_unless($row->status==='pending' && (int)$lead->is_active===1,409);
             if($decision==='approved'){
                 abort_unless((string)$lead->primary_owner_id===(string)($row->old_values['owner_id']??null),409,'Owner changed; reject stale request.');
+                app(LeadSla::class)->end($lead,'discontinued');
                 $lead->setCrmLifecycleState(false);
             }
             $values=$row->new_values;$values['decision_reason']=$reason;
@@ -104,6 +105,7 @@ final class LeadDiscontinue
             if((int)$lead->is_active===1 && !empty($row->new_values['reopened_by']))return;
             abort_unless((int)$lead->is_active===0 && empty($row->new_values['reopened_by']),409);
             $lead->setCrmLifecycleState(true);
+            app(LeadSla::class)->start($lead,$actor);
             $values=$row->new_values;$values['reopened_by']=$actor->id;$values['reopen_reason']=$reason;$values['reopened_at']=now()->toDateTimeString();
             $row->update(['new_values'=>$values]);
             Work::create(['lead_id'=>$id,'user_id'=>$actor->id,'type'=>1,'comment'=>'Lead reopened after discontinue request #'.$row->id.'.']);

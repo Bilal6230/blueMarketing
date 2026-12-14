@@ -17,6 +17,8 @@ class Kernel extends ConsoleKernel
     {
         // Run by the server's standard * * * * * php artisan schedule:run cron.
         // withoutOverlapping prevents a slow run from launching duplicate jobs.
+        $schedule->command('crm:sla')->everyMinute()->withoutOverlapping(5)
+            ->when(fn()=>config('crm_sla.enabled')===true);
         $schedule->command('tasks:generate-recurring')->everyMinute()->withoutOverlapping(5);
         $schedule->command('whatsapp:schedule')->everyMinute()->withoutOverlapping(5)
             ->when(fn () => app()->environment('local', 'testing')

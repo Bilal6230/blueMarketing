@@ -57,6 +57,7 @@ final class PrimaryLeadOwner
         $lead->forceFill(['primary_owner_id'=>$owner])->save();
         $work=Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
             'comment'=>'Primary owner established: employee #'.$owner]);
+        app(LeadSla::class)->start($lead,$actor);
         if(!$notify)return;
         $project=(int)$lead->project_id;$leadId=(int)$lead->id;$workId=(int)$work->id;
         app(NotificationRealtime::class)->leadChanged($project,array_map('intval',$ids));

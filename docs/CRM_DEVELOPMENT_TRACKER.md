@@ -20,8 +20,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-016 | Manager observation | IMPLEMENTED (validation pending) |
 | CRM-017 | Meta/website capture | OWNER TESTED (9 browser PASS; 7 deferred) |
 | CRM-018 | Distribution | IMPLEMENTED (acceptance pending) |
-| CRM-019 | Skill routing | IMPLEMENTED (acceptance pending; rule-scoped skills) |
-| CRM-020 | SLA | PENDING |
+| CRM-019 | Skill routing | OWNER AUTOMATED PASS (client browser pending; rule-scoped skills) |
+| CRM-020 | SLA | IMPLEMENTED (operator policy; approved transfer only; acceptance pending) |
 | CRM-021 | WhatsApp outbound | HOLD (provider scope) |
 | CRM-022 | Incoming inbox | HOLD (provider scope) |
 | CRM-023 | Email | PENDING |
@@ -198,3 +198,6 @@ CRM-017 owner at 277d895c: six tests / 18 assertions PASS; eight routes; PHP/com
 
 
 CRM-018 owner verification at 05605753 (2026-12-14): 9 focused tests / 30 assertions PASS, PHP and compiled Blade syntax PASS, three routes, clean tree. Screenshots confirm modal and three rule modes saved and rule status changed to rejected. Actual distribution, full validation, priority, history, concurrency, notifications and independent client acceptance deferred. CRM-019 adds rule-scoped configurable service labels and comma-separated employee skill codes, optional existing connector business-type classification (higher priority than other scope fields), all-required-skill eligibility before existing weighted/round-robin selection, explicit hold or existing fallback, and service/skill history context. No migration or new route; manual assignment and repeat inquiry unchanged. Skills are per rule, not a global employee catalog; classification uses trusted connector and source scope, not free-text lead responses. Existing notification path retained. Runtime, browser, cross-project and concurrency verification pending; do not claim client acceptance.
+
+
+CRM-019 owner at 8c6e34ba (2026-12-14): 11 focused tests / 40 assertions PASS, PHP and compiled Blade lint PASS, three distribution routes, diff check and clean tree. Owner deferred independent browser acceptance to client; do not mark unrun cases PASS. CRM-020 adds disabled-by-default project SLA policy in config/crm_sla.php, timezone/working-day/shift/holiday and owner full-day leave exceptions, assignment-time policy snapshots, first response warning and breach scheduler, durable deduplicated owner/Super Admin notifications with inbox source authorization and existing realtime, structured owner activity completion (server-recorded time; no read or refresh completion), status/deadline on authorized Lead SetUp rows, and history preservation on approved transfer/discontinue/reopen. No new table or migration. Reassignment requires existing approved transfer; no automatic ownership mutation. Calendar exceptions are manually configured and snapshotted, not live HR leave integration; overnight shifts unsupported. Browser policy editor not included; operator config required. Runtime, browser, concurrency, live notifications and real scheduler deployment pending. No production activation.

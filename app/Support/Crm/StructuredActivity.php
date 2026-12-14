@@ -61,6 +61,7 @@ final class StructuredActivity
                         'comment'=>FollowUpStatus::transition($previous,(int)$data['call_status'])]);
                 }
                 $lead->update(['follow_status'=>$data['call_status'],'follow_up'=>$data['follow_up']??null]);
+                app(LeadSla::class)->respond($lead,$actor,$work);
                 return $work;
             });
         } catch (\Throwable $e) {

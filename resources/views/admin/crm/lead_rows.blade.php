@@ -10,6 +10,9 @@
                                                         {{ $i->phone_number }}</a> </td>
                                                 <td><span
                                                         class="badge {{ Setting::getColorClass($i->follow_status) }}">{{ Setting::getCallStatus($i->follow_status) }}</span>
+                                                    @if($i->sla_state)
+                                                        <span class="badge {{ in_array($i->sla_state,['breached','responded_late'])?'badge-danger':($i->sla_state==='warning'?'badge-warning':'badge-secondary') }} d-block mt-1" title="First response deadline: {{ $i->sla_due }}">SLA: {{ str_replace('_',' ',$i->sla_state) }}</span>
+                                                    @endif
                                                     @if($i->pending_discontinue_id)
                                                         <span class="badge badge-warning d-block mt-1" title="Request #{{ $i->pending_discontinue_id }} — awaiting independent manager approval">Pending Discontinue Approval</span>
                                                     @endif

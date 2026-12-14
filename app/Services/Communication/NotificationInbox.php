@@ -142,6 +142,14 @@ final class NotificationInbox
                 if(!$row || !ObservationNotifications::mayRead($user,$row,$data['event']))continue;
                 $module='crm';$event='lead.'.($data['event']==='granted'?'approved':'rejected');$priority='medium';
                 $url=route('crm.lead.index',[],false);
+            } elseif ($item->type === \App\Support\Crm\LeadSla::NOTICE
+                && is_int($data['pending_id']??null)&&is_int($data['lead_id']??null)
+                && in_array($data['event']??null,['warning','breach'],true)) {
+                $row=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('table_name',\App\Support\Crm\LeadSla::TYPE)->first();
+                $lead=\App\Models\Lead::whereKey($data['lead_id'])->where('project_id',$project)->first();
+                if(!$row||!$lead||!\App\Support\Crm\LeadSla::mayRead($user,$row,$lead,$data['event']))continue;
+                $module='crm';$event='sla.'.$data['event'];$priority=$data['event']==='breach'?'urgent':'high';
+                $url=route('crm.lead.index',[],false);
             } elseif ($item->type === ExternalCaptureNotifications::TYPE && is_int($data['pending_id']??null)) {
                 $receipt=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('record_id',$project)->first();
                 if(!$receipt||!ExternalCaptureNotifications::mayRead($user,$receipt))continue;
