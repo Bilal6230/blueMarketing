@@ -249,7 +249,7 @@ class LeadController extends Controller
         $this->authorizeLeadApprovalAccess($user);
 
         $pendingUpdates = PendingUpdate::with('submittedBy')
-            ->whereIn('table_name', ['leads',\App\Support\Crm\LeadAccessRequest::TYPE])
+            ->whereIn('table_name', ['leads',\App\Support\Crm\LeadAccessRequest::TYPE,\App\Support\Crm\LeadDiscontinue::TYPE])
             ->whereIn('record_id',Lead::query()->where('project_id',(int)getSelectedTown())->where('is_active',1)->select('id'))
             ->where('status', 'pending')
             ->orderByDesc('created_at')
@@ -272,7 +272,9 @@ class LeadController extends Controller
             ->keyBy('id');
 
         $pendingUpdates=$pendingUpdates->filter(fn($pending)=>$pending->table_name==='leads'
-            || ($leadsById->get($pending->record_id) && \App\Support\Crm\LeadAccessRequest::mayDecide($user,$pending,$leadsById->get($pending->record_id))))->values();
+            || ($leadsById->get($pending->record_id) && ($pending->table_name===\App\Support\Crm\LeadDiscontinue::TYPE
+                ? \App\Support\Crm\LeadDiscontinue::mayDecide($user,$pending,$leadsById->get($pending->record_id))
+                : \App\Support\Crm\LeadAccessRequest::mayDecide($user,$pending,$leadsById->get($pending->record_id)))))->values();
         $pendingUpdates->transform(function ($pending) use ($leadsById) {
             $lead = $leadsById->get($pending->record_id);
             $assignedUsers = $lead?->users
@@ -286,7 +288,7 @@ class LeadController extends Controller
                 : 'Unassigned';
             $pending->requested_user_name = $pending->submittedBy->name ?? 'Unknown User';
             $pending->request_type = $pending->table_name===\App\Support\Crm\LeadAccessRequest::TYPE
-                ? ucfirst($pending->new_values['request_type']??'access') : 'Lead Assignment / Ownership Request';
+                ? ucfirst($pending->new_values['request_type']??'access') : ($pending->table_name===\App\Support\Crm\LeadDiscontinue::TYPE?'Discontinue':'Lead Assignment / Ownership Request');
             $pending->comments_for_modal = $lead
                 ? $lead->comments->map(function ($comment) {
                     return [
@@ -310,6 +312,10 @@ class LeadController extends Controller
     {
         $user = Auth::user();
         $this->authorizeLeadApprovalAccess($user);
+        if(PendingUpdate::whereKey($pendingId)->where('table_name',\App\Support\Crm\LeadDiscontinue::TYPE)->exists()){
+            app(\App\Support\Crm\LeadDiscontinue::class)->decide($user,(int)getSelectedTown(),(int)$pendingId,'approved',$request->all());
+            return response()->json(['success'=>true,'message'=>'Discontinue request approved.']);
+        }
         if(PendingUpdate::whereKey($pendingId)->where('table_name',\App\Support\Crm\LeadAccessRequest::TYPE)->exists()){
             app(\App\Support\Crm\LeadAccessRequest::class)->decide($user,(int)getSelectedTown(),(int)$pendingId,'approved',$request->all());
             return response()->json(['success'=>true,'message'=>'Access request approved.']);
@@ -369,6 +375,10 @@ class LeadController extends Controller
     {
         $user = Auth::user();
         $this->authorizeLeadApprovalAccess($user);
+        if(PendingUpdate::whereKey($pendingId)->where('table_name',\App\Support\Crm\LeadDiscontinue::TYPE)->exists()){
+            app(\App\Support\Crm\LeadDiscontinue::class)->decide($user,(int)getSelectedTown(),(int)$pendingId,'rejected',$request->all());
+            return response()->json(['success'=>true,'message'=>'Discontinue request rejected.']);
+        }
         if(PendingUpdate::whereKey($pendingId)->where('table_name',\App\Support\Crm\LeadAccessRequest::TYPE)->exists()){
             app(\App\Support\Crm\LeadAccessRequest::class)->decide($user,(int)getSelectedTown(),(int)$pendingId,'rejected',$request->all());
             return response()->json(['success'=>true,'message'=>'Access request rejected.']);
@@ -672,6 +682,7 @@ class LeadController extends Controller
             $actor = $request->user();
             $result = $this->accessibleLeadQuery($actor, $project)->lockForUpdate()->findOrFail($id);
             \App\Support\Crm\LeadRecordAccess::require($actor,$result,'update');
+            abort_unless((int)$result->is_active===1 && (int)$data['is_active']===1,409,'Use discontinue approval or reopen.');
             app(LeadCatalog::class)->validateChanges($crmFields,$result);
             app(\App\Support\Crm\IntakeWorkflow::class)->validateIdentityEdit($result,$data);
             $roleIds = array_map('intval', $request->input('assign_id'));
@@ -749,17 +760,11 @@ class LeadController extends Controller
 
     public function destroy(Request $request)
     {
-        $project = $this->authorizedProject($request, 'delete lead');
-        $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
-        DB::transaction(function () use ($request, $project, $id) {
-            $lead = $this->accessibleLeadQuery($request->user(), $project)->lockForUpdate()->findOrFail($id);
-            \App\Support\Crm\LeadRecordAccess::require($request->user(),$lead,'delete');
-            $lead->is_active = 0;
-            $lead->save();
-        });
-        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Lead deleted successfully.']);
-        Alert::success('Notification', 'Lead deleted successfully.')->toToast()->toHtml();
-        return back();
+        $project=$this->authorizedProject($request,'delete lead');
+        $input=$request->all();
+        if(!$request->has('lead_ids'))$input['lead_ids']=[$request->validate(['id'=>'required|integer|min:1'])['id']];
+        $ids=app(\App\Support\Crm\LeadDiscontinue::class)->submit($request->user(),$project,$input);
+        return response()->json(['success'=>true,'message'=>'Discontinue request submitted for approval.','ids'=>$ids]);
     }
 
     public function assign(Request $request)

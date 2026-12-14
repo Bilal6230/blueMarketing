@@ -341,6 +341,22 @@
                     $.blueValidationFeedback.showErrors($form,errors);
                     feedback.notify('error',Object.values(errors).map(values=>values[0]).join(' '),'Validation failed');
                 }
+                if(deleting){
+                    const errors={};
+                    const extra=$.trim($('#crm-discontinue-bulk').val()||'');
+                    $('#crm-discontinue-bulk-inputs').empty();
+                    if(extra){
+                        const ids=[...new Set([$form.find('[name=id]').val(),...extra.split(',').map(v=>v.trim())])];
+                        if(ids.some(v=>!/^\d+$/.test(v))||ids.length>100){feedback.notify('error','Enter valid lead IDs, up to 100.');return;}
+                        ids.forEach(v=>$('#crm-discontinue-bulk-inputs').append($('<input>',{type:'hidden',name:'lead_ids[]',value:v})));
+                    }
+                    ['reason','remarks'].forEach(name=>{if($.trim($form.find('[name='+name+']').val()||'').length<3)errors[name]=['Enter at least 3 characters.'];});
+                    if(Object.keys(errors).length){showValidation(errors);return;}
+                    if(!$form.find('[name=request_key]').val()){
+                        if(!window.crypto?.randomUUID){feedback.notify('error','Secure request identifier unavailable.');return;}
+                        $form.find('[name=request_key]').val(crypto.randomUUID());
+                    }
+                }
                 if(!deleting){
                     const errors={};
                     if(this.id==='lead-create-form'&&!$form.find('[name=crm_source]').val())errors.crm_source=['Lead source is required.'];
@@ -361,8 +377,8 @@
                 }
                 $form.data('busy',true);
                 feedback.confirm({
-                    title:deleting?'Delete lead?':this.id==='lead-edit-form'?'Update lead?':'Create lead?',
-                    confirmText:deleting?'Delete':'Save'
+                    title:deleting?'Submit discontinue request?':this.id==='lead-edit-form'?'Update lead?':'Create lead?',
+                    confirmText:deleting?'Submit request':'Save'
                 }).then(function(confirmed){
                     if(!confirmed)return;
                     setButtonLoading($submit,'Processing...');
@@ -457,7 +473,10 @@
                 let id = $(this).attr("data-id");
                 let name = $(this).attr("data-name");
                 $("#did").val(id);
-                $("#delete-data").html(name);
+                $("#delete-data").text(name);
+                deleteForm.find("[name=request_key]").val("");
+                $("#crm-discontinue-bulk").val("");$("#crm-discontinue-bulk-inputs").empty();
+                deleteForm.find("[name=reason],[name=remarks]").val("");
                 $('#modal-delete').modal({
                     backdrop: 'static',
                     keyboard: false,
@@ -826,7 +845,7 @@
                                     <div class="input-group">
                                         <select class="form-control" name="is_active">
                                             <option value="1">Active</option>
-                                            <option value="0">Disable</option>
+                                            
                                         </select>
                                         @error('is_active')
                                             <div class="invalid-feedback">{{ $message }}</div>
@@ -1226,7 +1245,7 @@
                                     <div class="input-group">
                                         <select class="form-control" name="is_active" id="is_active">
                                             <option value="1">Active</option>
-                                            <option value="0">Disable</option>
+                                            
                                         </select>
                                         @error('is_active')
                                             <div class="invalid-feedback">{{ $message }}</div>
@@ -1294,18 +1313,22 @@
                     @csrf
                     @method('DELETE')
                     <div class="modal-header">
-                        <h4 class="modal-title">Delete Lead</h4>
+                        <h4 class="modal-title">Discontinue Request</h4>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                             <span aria-hidden="true">&times;</span>
                         </button>
                     </div>
                     <div class="modal-body">
-                        <p class="modal-text">Are you sure you want to delete this lead? <b id="delete-data"></b></p>
+                        <p class="modal-text">Request manager approval to discontinue <b id="delete-data"></b>. The lead remains active until approved.</p>
+                        <input type="hidden" name="request_key">
+                        <div class="form-group"><label>Reason *</label><input name="reason" class="form-control" maxlength="250" required></div>
+                        <div class="form-group"><label>Remarks *</label><textarea name="remarks" class="form-control" maxlength="1000" required></textarea></div>
+                        <div class="form-group"><label>Additional lead IDs (optional, comma-separated)</label><input id="crm-discontinue-bulk" class="form-control" placeholder="e.g. 123, 456"><small>Only authorized active leads; all requests are submitted atomically.</small></div><div id="crm-discontinue-bulk-inputs"></div>
                         <input type="hidden" name="id" id="did">
                     </div>
                     <div class="modal-footer justify-content-between">
                         <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                        <button type="submit" class="btn btn-danger">Delete Lead</button>
+                        <button type="submit" class="btn btn-danger">Discontinue Request</button>
                     </div>
                 </form>
             </div>

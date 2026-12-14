@@ -358,6 +358,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::get('crm/customers',[App\Http\Controllers\CrmCustomerController::class,'index'])->middleware('permission:read lead')->name('crm.customers.index');
     Route::get('crm/customers/{id}',[App\Http\Controllers\CrmCustomerController::class,'show'])->whereNumber('id')->middleware('permission:read lead')->name('crm.customers.show');
+    Route::get('crm/discontinue-history',[App\Http\Controllers\CrmDiscontinueController::class,'index'])->name('crm.discontinue.history');
+    Route::post('crm/discontinue/{id}/reopen',[App\Http\Controllers\CrmDiscontinueController::class,'reopen'])->whereNumber('id')->name('crm.discontinue.reopen');
     Route::get('crm/delegations',[App\Http\Controllers\CrmDelegationController::class,'index'])->name('crm.delegations.index');
     Route::post('crm/delegations',[App\Http\Controllers\CrmDelegationController::class,'store'])->name('crm.delegations.store');
     Route::delete('crm/delegations/{id}',[App\Http\Controllers\CrmDelegationController::class,'destroy'])->whereNumber('id')->name('crm.delegations.destroy');

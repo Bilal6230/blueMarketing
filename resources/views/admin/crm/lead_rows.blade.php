@@ -51,10 +51,10 @@
                                                                         class="fas fa-pencil-alt"></i></button>
                                                             @endif
                                                             @if(auth()->user()->can('delete lead') && \App\Support\Crm\LeadRecordAccess::allows(auth()->user(),$i,'delete'))
-                                                                <button class="btn btn-sm btn-danger btn-delete"
+                                                                <button class="btn btn-sm btn-danger btn-delete" title="Request discontinue"
                                                                     data-id="{{ $i->id }}"
                                                                     data-name="{{ $i->first_name }} {{ $i->last_name }}"><i
-                                                                        class="fas fa-trash"></i></button>
+                                                                        class="fas fa-ban"></i></button>
                                                             @endif
                                                         </div>
                                                     </td>

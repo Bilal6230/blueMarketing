@@ -6,7 +6,7 @@
 @section('content')
 <div class="content-wrapper bm-modern-accounts bm-lead-approvals" data-account-kind="lead-approvals">
 <div class="content-header"><div class="container-fluid"><div class="row mb-2">
-<div class="col-sm-8"><h1 class="m-0">{{ $title }}</h1></div>
+<div class="col-sm-8"><h1 class="m-0">{{ $title }}</h1><button type="button" class="btn btn-outline-primary btn-sm mt-2" data-toggle="modal" data-target="#crm-discontinue-history">Discontinue history / reopen</button></div>
 </div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12">
 <div class="card bm-account-card">
@@ -37,11 +37,11 @@
                                         </td>
                                         <td>
                                             <button class="btn btn-success btn-sm approve-btn"
-                                                data-typed="{{ $update->table_name==='crm_access_request' ? 1 : 0 }}" data-url="{{ route('approvals.leads.approve', $update->id) }}">
+                                                data-typed="{{ in_array($update->table_name,['crm_access_request','crm_discontinue'],true) ? 1 : 0 }}" data-url="{{ route('approvals.leads.approve', $update->id) }}">
                                                 Approve
                                             </button>
                                             <button class="btn btn-danger btn-sm reject-btn"
-                                                data-typed="{{ $update->table_name==='crm_access_request' ? 1 : 0 }}" data-url="{{ route('approvals.leads.reject', $update->id) }}">
+                                                data-typed="{{ in_array($update->table_name,['crm_access_request','crm_discontinue'],true) ? 1 : 0 }}" data-url="{{ route('approvals.leads.reject', $update->id) }}">
                                                 Reject
                                             </button>
                                             <button class="btn btn-sm btn-outline-info btn-view-details"
@@ -57,6 +57,7 @@
                                                         'requested_user_name' => $update->requested_user_name,
                                                         'request_type' => $update->request_type,
                                                         'reason' => $update->new_values['reason'] ?? '',
+                                                        'remarks' => $update->new_values['remarks'] ?? '',
                                                     ],
                                                     'comments' => $update->comments_for_modal,
                                                 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}
@@ -88,11 +89,43 @@
             </div>
         </div>
     </div>
+<div class="modal fade" id="crm-discontinue-history" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">Discontinue history</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+<div class="modal-body" id="crm-discontinue-history-body"></div><div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button></div>
+</div></div></div>
 @endsection
 
 @section('js')
     <script>
         $(function() {
+            const $history=$('#crm-discontinue-history-body');
+            function loadDiscontinue(page=1){
+                return $.getJSON(@json(route('crm.discontinue.history')),{page}).done(function(r){
+                    $history.empty();
+                    const $table=$('<table class="table table-sm table-bordered">').append('<thead><tr><th>Lead</th><th>Status</th><th>Reason / remarks</th><th>Requester / approver</th><th>Decision / reopen reason</th><th>Action</th></tr></thead>');
+                    const $body=$('<tbody>');
+                    r.data.forEach(a=>{
+                        const $tr=$('<tr>');[a.lead_id,a.status,a.reason+' / '+a.remarks,a.requester+' / '+(a.approver||'—'),[a.decision_reason,a.reopen_reason].filter(Boolean).join(' / ')].forEach(v=>$tr.append($('<td>').text(v)));
+                        const $action=$('<td>');if(a.may_reopen)$action.append($('<button type="button" class="btn btn-outline-primary btn-sm crm-reopen">Reopen</button>').data('id',a.lead_id));$tr.append($action);$body.append($tr);
+                    });
+                    $history.append($table.append($body));
+                    if(r.current_page>1)$history.append($('<button type="button" class="btn btn-default btn-sm mr-2">Previous</button>').on('click',()=>loadDiscontinue(r.current_page-1)));
+                    if(r.current_page<r.last_page)$history.append($('<button type="button" class="btn btn-default btn-sm">Next</button>').on('click',()=>loadDiscontinue(r.current_page+1)));
+                }).fail(()=>$history.text('History could not be loaded.'));
+            }
+            $('#crm-discontinue-history').on('shown.bs.modal',()=>loadDiscontinue());
+            $history.on('click','.crm-reopen',function(){
+                if(!window.Swal||!$.blueUiFeedback){$history.text('Required action feedback unavailable.');return;}
+                const $b=$(this).prop('disabled',true);
+                Swal.fire({title:'Reopen lead?',input:'textarea',inputAttributes:{maxlength:1000},showCancelButton:true,
+                    inputValidator:v=>$.trim(v||'').length<3?'Enter a reason of at least 3 characters.':undefined}).then(r=>{
+                    if(!r.isConfirmed){$b.prop('disabled',false);return;}
+                    $.ajax({url:@json(url('admin/crm/discontinue'))+'/'+$b.data('id')+'/reopen',method:'POST',data:{_token:csrfToken,reason:r.value},headers:{Accept:'application/json'}})
+                    .done(r=>{loadDiscontinue();$.blueUiFeedback.notify('success',r.message);$(document).trigger('bm:account-refresh',[true]);})
+                    .fail(x=>$.blueUiFeedback.failure($(),x,'Reopen failed.')).always(()=>$b.prop('disabled',false));
+                },()=>$b.prop('disabled',false));
+            });
+            if($.blueModuleSync)$.blueModuleSync.register('crm-discontinue-history',()=>$('#crm-discontinue-history').hasClass('show')?loadDiscontinue():$.Deferred().resolve().promise(),()=>!$('.swal2-container:visible').length);
             const csrfToken = '{{ csrf_token() }}';
 
             function parsePayloadScript(scriptId, fallbackValue) {
@@ -171,6 +204,7 @@
                 appendLabeledText($summary, 'Requested User', leadDetails.requested_user_name || 'Unknown User');
 
                 appendLabeledText($summary,'Reason',leadDetails.reason||'—');
+                appendLabeledText($summary,'Remarks',leadDetails.remarks||'—');
                 $commentsSection.append($('<h6 class="mt-3 mb-2 text-secondary"></h6>').text('Related Comments'));
 
                 if (Array.isArray(comments) && comments.length > 0) {

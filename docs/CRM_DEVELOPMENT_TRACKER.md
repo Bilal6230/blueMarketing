@@ -16,7 +16,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-012 | Observer/collaborator | IN PROGRESS (combined implementation; validation and coverage review pending) |
 | CRM-013 | Transfer/access requests | OWNER-TESTED (replay correction rerun pending) |
 | CRM-014 | Delegation | IMPLEMENTED (owner tests pending) |
-| CRM-015 | Discontinue approval | PENDING |
+| CRM-015 | Discontinue approval | IMPLEMENTED (validation pending) |
 | CRM-016 | Manager observation | PENDING |
 | CRM-017 | Meta/website capture | PENDING |
 | CRM-018 | Distribution | PENDING |
@@ -165,3 +165,6 @@ CRM-014 owner screenshot at 1950b4ac: Lead Work Blade ParseError unexpected endi
 
 
 Owner evidence: CRM-014 automated 115/115 PASS (646 assertions) at 1950b4ac; correction browser CT01–08 PASS at d3d5f00c. Compiled Blade lint identified unrelated edit_journal_voucher.blade.php:72–73, where feedback alert markup split $voucher->id inside form action. Restored intact expression and moved existing alert inside form. No finance business logic, route selection, posting, permissions, or schema change. Compiled lint and read-only JV editor retest pending; multi-user delegation acceptance not supplied. CRM-015 remains pending.
+
+
+Owner compiled Blade lint PASS at 4217d137 (no parse errors). CRM-014 115 tests/646 assertions and CT01–08 PASS retained; multi-user delegation deferred. CRM-015 source implementation: existing pending_updates per lead, single/bulk atomic request, mandatory reason/remarks, independent manager decision, approved inactive/reopen with history, model event guard for ordinary Eloquent status writes/deletes, web/mobile routes, existing approval queue and history modal, source-backed inbox/Pusher. Bulk UI accepts additional lead IDs; no new table/migration. Runtime and full endpoint/query-builder bypass audit, UI shared listing compliance, concurrency and live acceptance pending. Next CRM-016 manager observation: employee/department/business scope, read-only, audited grant/revoke, no approval authority.

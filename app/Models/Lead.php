@@ -41,6 +41,23 @@ class Lead extends Model
 
     ];
 
+    private bool $crmLifecycleWrite=false;
+
+    protected static function booted(): void
+    {
+        static::updating(function(self $lead){
+            abort_if($lead->isDirty('is_active') && !$lead->crmLifecycleWrite,409,'Use the discontinue approval or reopen workflow.');
+        });
+        static::deleting(function(self $lead){abort(409,'Lead deletion is not permitted; use discontinue approval.');});
+    }
+
+    public function setCrmLifecycleState(bool $active): void
+    {
+        $this->crmLifecycleWrite=true;
+        try{$this->forceFill(['is_active'=>$active?1:0])->save();}
+        finally{$this->crmLifecycleWrite=false;}
+    }
+
     public function users()
     {
         //return $this->belongsToMany(User::class);

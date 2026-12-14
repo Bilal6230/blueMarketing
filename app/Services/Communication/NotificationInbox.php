@@ -136,6 +136,13 @@ final class NotificationInbox
                 $event='lead.'.$data['event'];
                 $priority=$data['event']==='rejected'?'high':'medium';
                 $url=route('crm.pipeline',[],false);
+            } elseif ($item->type === LeadDiscontinueNotifications::TYPE
+                && is_int($data['pending_id']??null) && is_string($data['event']??null)) {
+                $pending=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('table_name',\App\Support\Crm\LeadDiscontinue::TYPE)->first();
+                $lead=$pending?\App\Models\Lead::where('project_id',$project)->find($pending->record_id):null;
+                if(!$lead||!LeadDiscontinueNotifications::mayRead($user,$pending,$lead,$data['event']))continue;
+                $module='crm';$event='lead.'.($data['event']==='reopened'?'approved':$data['event']);$priority='medium';
+                $url=$data['event']==='request'?route('approvals.leads.index',[],false):route('crm.lead.index',[],false);
             } elseif ($item->type === LeadDelegationNotifications::TYPE
                 && is_int($data['pending_id']??null) && is_string($data['event']??null)) {
                 $pending=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('table_name',\App\Support\Crm\LeadDelegation::TYPE)->first();

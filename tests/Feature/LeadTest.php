@@ -399,7 +399,7 @@ class LeadTest extends TestCase
 
         $this->assertStringContainsString("route('crm.lead.destroy')", $deleteModal);
         $this->assertStringNotContainsString("route('user.destroy')", $deleteModal);
-        $this->assertStringContainsString('Delete Lead', $deleteModal);
+        $this->assertStringContainsString('Discontinue Request', $deleteModal);
     }
 
     public function test_lead_page_renders_project_badge_with_valid_project(): void
@@ -466,13 +466,13 @@ class LeadTest extends TestCase
         $lead = $this->createLead();
         $lead->users()->sync([$this->user->id, $otherUser->id]);
 
-        $response = $this->callLeadController('destroy', 'DELETE', ['id' => $lead->id]);
+        $response = $this->callLeadController('destroy', 'DELETE', ['id'=>$lead->id,'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()]);
 
-        $this->assertSame(302, $response->getStatusCode());
-        $this->assertFalse($response->getSession()->has('errors'));
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertDatabaseHas('pending_updates',['record_id'=>$lead->id,'table_name'=>'crm_discontinue','status'=>'pending']);
         $this->assertDatabaseHas('leads', [
             'id' => $lead->id,
-            'is_active' => 0,
+            'is_active' => 1,
         ]);
         $this->assertDatabaseHas('users', ['id' => $this->user->id]);
         $this->assertDatabaseHas('users', ['id' => $otherUser->id]);
@@ -485,7 +485,7 @@ class LeadTest extends TestCase
             DB::table('lead_user')->where('lead_id',$lead->id)->where('user_id',$this->user->id)
                 ->update(['crm_access_level'=>$level]);
             try {
-                $this->callLeadController('destroy','DELETE',['id'=>$lead->id]);
+                $this->callLeadController('destroy','DELETE',['id'=>$lead->id,'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()]);
                 $this->fail('Explicit collaborator was allowed to delete: '.$level);
             } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
                 $this->assertSame(403,$e->getStatusCode());
@@ -510,13 +510,13 @@ class LeadTest extends TestCase
         $lead = $this->createLead();
         $lead->users()->sync([$assignedUser->id, $this->user->id]);
 
-        $response = $this->callLeadController('destroy', 'DELETE', ['id' => $lead->id]);
+        $response = $this->callLeadController('destroy', 'DELETE', ['id'=>$lead->id,'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()]);
 
-        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame(200, $response->getStatusCode());
         $this->assertDatabaseHas('users', ['id' => $assignedUser->id]);
         $this->assertDatabaseHas('leads', [
             'id' => $lead->id,
-            'is_active' => 0,
+            'is_active' => 1,
         ]);
     }
 
@@ -1239,6 +1239,27 @@ class LeadTest extends TestCase
         $this->assertSame((int)$this->user->id,(int)$lead->fresh()->primary_owner_id);
         $service->revoke($this->user,$this->projectId,$ids[0]);
         $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,'view'));
+    }
+
+    public function test_discontinue_approval_and_reopen_preserve_assignments(): void
+    {
+        $lead=$this->createLead();
+        $lead->forceFill(['primary_owner_id'=>$this->user->id])->save();
+        $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($manager);
+        $manager->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+        $service=app(\App\Support\Crm\LeadDiscontinue::class);
+        $data=['lead_ids'=>[$lead->id],'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $ids=$service->submit($this->user,$this->projectId,$data);
+        $this->assertSame($ids,$service->submit($this->user,$this->projectId,$data));
+        $this->assertSame(1,(int)$lead->fresh()->is_active);
+        $service->decide($manager,$this->projectId,$ids[0],'approved',['decision_reason'=>'Approved test']);
+        $this->assertSame(0,(int)$lead->fresh()->is_active);
+        $service->decide($manager,$this->projectId,$ids[0],'approved',['decision_reason'=>'Approved test']);
+        $service->reopen($manager,$this->projectId,$lead->id,['reason'=>'Reopen test']);
+        $this->assertSame(1,(int)$lead->fresh()->is_active);
+        $this->assertSame((int)$this->user->id,(int)$lead->fresh()->primary_owner_id);
+        $this->assertTrue($lead->users()->where('users.id',$this->user->id)->exists());
     }
 
     private function grantLeadAccess(User $user): void
