@@ -136,6 +136,14 @@ final class NotificationInbox
                 $event='lead.'.$data['event'];
                 $priority=$data['event']==='rejected'?'high':'medium';
                 $url=route('crm.pipeline',[],false);
+            } elseif ($item->type === LeadAccessRequestNotifications::TYPE
+                && is_int($data['pending_id']??null) && is_string($data['event']??null)) {
+                $pending=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('table_name',\App\Support\Crm\LeadAccessRequest::TYPE)->first();
+                $lead=$pending?\App\Models\Lead::where('project_id',$project)->find($pending->record_id):null;
+                if(!$lead || !LeadAccessRequestNotifications::mayRead($user,$pending,$lead,$data['event']))continue;
+                $module='crm';$event='lead.'.$data['event'];$priority=$data['event']==='rejected'?'high':'medium';
+                $url=$data['event']==='request'?route('approvals.leads.index',[],false)
+                    :route('notifications.center',[],false);
             } elseif ($item->type === IdentityReviewNotifications::TYPE
                 && is_int($data['review_id']??null) && is_string($data['event']??null)) {
                 $review=\App\Models\PendingUpdate::query()->whereKey($data['review_id'])

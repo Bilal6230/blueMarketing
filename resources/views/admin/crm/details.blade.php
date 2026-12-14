@@ -59,7 +59,7 @@
                     <div class="col-md-12">
 
                         <div class="card crm-lead-summary">
-<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a>@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>@endif</div>
+<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a>@if($user->can('lead search') && (int)$data->primary_owner_id!==(int)$user->id)<button type="button" class="btn btn-outline-primary btn-sm ml-2 crm-request-access" data-id="{{ $data->id }}">Request Access</button>@endif@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>@endif</div>
 <div class="card-body"><div class="row">
 <div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }} @if(preg_match('/^[+0-9]+$/D',(string)$data->phone_number))<a class="btn btn-outline-primary btn-sm" href="tel:{{ $data->phone_number }}" title="Dial number" aria-label="Dial number"><i class="fas fa-phone"></i></a>@endif</div></div>
 <div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div><small class="text-muted">Primary owner: {{ \App\Support\Crm\PrimaryLeadOwner::describe($data)['name'] ?? 'Review required' }}</small></div>
@@ -181,6 +181,7 @@
 @endsection
 
 @section('js')
+@include('admin.crm.access_request_script')
 <script>
 $(function(){
  const $share=$('#crm-share-form');
@@ -298,6 +299,7 @@ $(function(){
 @endsection
 
 @section('modal')
+@if($user->can('lead search'))@include('admin.crm.access_request_modal')@endif
 @if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))
 <div class="modal fade" id="crm-share-modal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="crm-share-form" action="{{ route('crm.lead.share',$data->id) }}" novalidate>@csrf
 <div class="modal-header"><h5 class="modal-title">Share lead access</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div><div class="modal-body">

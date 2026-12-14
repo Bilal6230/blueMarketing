@@ -388,6 +388,14 @@ class MobileCrmController extends BaseMobileController
         );
     }
 
+    public function requestAccess(Request $request,Lead $lead)
+    {
+        $actor=$request->user();
+        $this->authorizePermission($actor,'lead search');
+        $pending=app(\App\Support\Crm\LeadAccessRequest::class)->submit($actor,(int)$actor->project_id,(int)$lead->id,$request->all());
+        return $this->successResponse('Access request recorded.',['id'=>$pending->id,'status'=>$pending->status]);
+    }
+
     public function shareAccess(Request $request,Lead $lead)
     {
         $actor=$request->user();$this->authorizePermission($actor,'read lead');

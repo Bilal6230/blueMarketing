@@ -606,8 +606,10 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
                 </div>
         </section>
     </div>
+@include('admin.crm.access_request_modal')
 @endsection
 @section('js')
+@include('admin.crm.access_request_script')
 
 <script>
 (function(){
@@ -619,17 +621,6 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  let timer=null,request=null,last='';
  const escape=value=>String(value??'').replace(/[&<>'"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[char]));
  function state(message,type){$(output).html('<div class="bm-lead-state '+type+'">'+escape(message)+'</div>');}
- $(output).on('click','.bm-request-lead',function(){
-   const $action=$(this);if($action.prop('disabled'))return;
-   if(!$.blueUiFeedback || !$.blueUiFeedback.confirm)return;
-   $action.prop('disabled',true);
-   $.blueUiFeedback.confirm({title:'Request access to this lead?',confirmText:'Yes, Request'}).then(function(ok){
-     if(!ok){$action.prop('disabled',false);return;}
-     $.ajax({url:$(root).data('request-url'),method:'POST',data:{record_id:$action.data('id'),_token:'{{ csrf_token() }}'},dataType:'json',headers:{Accept:'application/json'}})
-       .done(function(resp){if(resp.status==='success'||resp.status==='exists'){$action.text('Request Pending');$.blueUiFeedback.notify(resp.status==='success'?'success':'info',resp.message);}else{$action.prop('disabled',false);$.blueUiFeedback.notify('error',resp.message||'Request failed.');}})
-       .fail(function(xhr){$action.prop('disabled',false);$.blueUiFeedback.notify('error',xhr.responseJSON?.message||'Request failed.');});
-   },function(){$action.prop('disabled',false);});
- });
  function render(data){
    const allowed=data.can_read===true;
    const assigned=allowed?(Array.isArray(data.assignTo)&&data.assignTo.length?data.assignTo.map(user=>user.name).join(', '):'Unassigned'):'Restricted';

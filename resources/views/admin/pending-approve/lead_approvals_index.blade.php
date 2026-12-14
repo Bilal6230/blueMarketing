@@ -37,11 +37,11 @@
                                         </td>
                                         <td>
                                             <button class="btn btn-success btn-sm approve-btn"
-                                                data-url="{{ route('approvals.leads.approve', $update->id) }}">
+                                                data-typed="{{ $update->table_name==='crm_access_request' ? 1 : 0 }}" data-url="{{ route('approvals.leads.approve', $update->id) }}">
                                                 Approve
                                             </button>
                                             <button class="btn btn-danger btn-sm reject-btn"
-                                                data-url="{{ route('approvals.leads.reject', $update->id) }}">
+                                                data-typed="{{ $update->table_name==='crm_access_request' ? 1 : 0 }}" data-url="{{ route('approvals.leads.reject', $update->id) }}">
                                                 Reject
                                             </button>
                                             <button class="btn btn-sm btn-outline-info btn-view-details"
@@ -56,6 +56,7 @@
                                                         'current_assigned_users' => $update->current_assigned_users,
                                                         'requested_user_name' => $update->requested_user_name,
                                                         'request_type' => $update->request_type,
+                                                        'reason' => $update->new_values['reason'] ?? '',
                                                     ],
                                                     'comments' => $update->comments_for_modal,
                                                 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}
@@ -133,12 +134,21 @@
                 if($row.data('decision-busy'))return;
                 $row.data('decision-busy',true);$buttons.prop('disabled',true);
                 function finish(){$row.removeData('decision-busy');$buttons.prop('disabled',false);}
+                const typed=String($button.data('typed'))==='1';
+                const submit=function(reason){
                 $.blueUiFeedback.confirm({title:approve?'Approve Lead Request?':'Reject Lead Request?',text:approve?'Approve this lead assignment request?':'Reject this lead assignment request?',confirmText:approve?'Yes, Approve':'Yes, Reject'}).then(function(ok){
                     if(!ok){finish();return;}
-                    $.ajax({url:$button.data('url'),type:'POST',data:{_token:csrfToken},dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
+                    $.ajax({url:$button.data('url'),type:'POST',data:{_token:csrfToken,decision_reason:reason},dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
                     .done(function(response){$.blueUiFeedback.notify('success',response.message||'Request processed successfully.');$(document).trigger('bm:account-refresh',[true]);})
                     .fail(function(xhr){$.blueUiFeedback.failure($(),xhr,'Lead request could not be processed.');}).always(finish);
                 },finish);
+                };
+                if(typed){
+                    if(!window.Swal){finish();return;}
+                    Swal.fire({title:approve?'Approval reason':'Rejection reason',input:'textarea',inputAttributes:{maxlength:1000},showCancelButton:true,
+                        inputValidator:v=>$.trim(v||'').length<3?'Enter a reason of at least 3 characters.':undefined})
+                        .then(r=>{if(r.isConfirmed)submit(r.value);else finish();},finish);
+                }else submit('');
             });
 
             $(document).on('click', '.btn-view-details', function() {
@@ -160,6 +170,7 @@
                     leadDetails.current_assigned_users.join(', ') : 'Unassigned');
                 appendLabeledText($summary, 'Requested User', leadDetails.requested_user_name || 'Unknown User');
 
+                appendLabeledText($summary,'Reason',leadDetails.reason||'—');
                 $commentsSection.append($('<h6 class="mt-3 mb-2 text-secondary"></h6>').text('Related Comments'));
 
                 if (Array.isArray(comments) && comments.length > 0) {

@@ -213,9 +213,12 @@ class LeadController extends Controller
 
     public function requestEditBtn(Request $request)
     {
-        $request->validate([
-            'record_id' => 'required|integer',
-        ]);
+        $request->validate(['record_id'=>'required|integer|min:1']);
+        if($request->hasAny(['request_type','reason','request_key'])){
+            $project=$this->authorizedProject($request,'lead search');
+            $pending=app(\App\Support\Crm\LeadAccessRequest::class)->submit($request->user(),$project,(int)$request->record_id,$request->all());
+            return response()->json(['status'=>'success','message'=>'Access request recorded.','request_id'=>$pending->id,'request_status'=>$pending->status]);
+        }
 
         $project=(int)getSelectedTown();
         abort_unless($request->user() && LeadApprovalNotifications::projectAccess($request->user(),$project)
@@ -246,7 +249,7 @@ class LeadController extends Controller
         $this->authorizeLeadApprovalAccess($user);
 
         $pendingUpdates = PendingUpdate::with('submittedBy')
-            ->where('table_name', 'leads')
+            ->whereIn('table_name', ['leads',\App\Support\Crm\LeadAccessRequest::TYPE])
             ->whereIn('record_id',Lead::query()->where('project_id',(int)getSelectedTown())->where('is_active',1)->select('id'))
             ->where('status', 'pending')
             ->orderByDesc('created_at')
@@ -262,12 +265,14 @@ class LeadController extends Controller
                         ->orderByDesc('id');
                 },
             ])
-            ->select('id', 'first_name', 'last_name', 'is_active')
+            ->select('id', 'first_name', 'last_name', 'is_active','project_id')
             ->whereIn('id', $leadIds)
             ->where('project_id',(int)getSelectedTown())
             ->get()
             ->keyBy('id');
 
+        $pendingUpdates=$pendingUpdates->filter(fn($pending)=>$pending->table_name==='leads'
+            || ($leadsById->get($pending->record_id) && \App\Support\Crm\LeadAccessRequest::mayDecide($user,$pending,$leadsById->get($pending->record_id))))->values();
         $pendingUpdates->transform(function ($pending) use ($leadsById) {
             $lead = $leadsById->get($pending->record_id);
             $assignedUsers = $lead?->users
@@ -280,7 +285,8 @@ class LeadController extends Controller
                 ? $assignedUsers->implode(', ')
                 : 'Unassigned';
             $pending->requested_user_name = $pending->submittedBy->name ?? 'Unknown User';
-            $pending->request_type = 'Lead Assignment / Ownership Request';
+            $pending->request_type = $pending->table_name===\App\Support\Crm\LeadAccessRequest::TYPE
+                ? ucfirst($pending->new_values['request_type']??'access') : 'Lead Assignment / Ownership Request';
             $pending->comments_for_modal = $lead
                 ? $lead->comments->map(function ($comment) {
                     return [
@@ -304,6 +310,10 @@ class LeadController extends Controller
     {
         $user = Auth::user();
         $this->authorizeLeadApprovalAccess($user);
+        if(PendingUpdate::whereKey($pendingId)->where('table_name',\App\Support\Crm\LeadAccessRequest::TYPE)->exists()){
+            app(\App\Support\Crm\LeadAccessRequest::class)->decide($user,(int)getSelectedTown(),(int)$pendingId,'approved',$request->all());
+            return response()->json(['success'=>true,'message'=>'Access request approved.']);
+        }
 
         $pending = $this->resolveLeadPendingUpdate((int) $pendingId);
 
@@ -359,6 +369,10 @@ class LeadController extends Controller
     {
         $user = Auth::user();
         $this->authorizeLeadApprovalAccess($user);
+        if(PendingUpdate::whereKey($pendingId)->where('table_name',\App\Support\Crm\LeadAccessRequest::TYPE)->exists()){
+            app(\App\Support\Crm\LeadAccessRequest::class)->decide($user,(int)getSelectedTown(),(int)$pendingId,'rejected',$request->all());
+            return response()->json(['success'=>true,'message'=>'Access request rejected.']);
+        }
 
         $pending = $this->resolveLeadPendingUpdate((int) $pendingId);
 

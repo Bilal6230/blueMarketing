@@ -14,7 +14,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-010 | Dashboard | IMPLEMENTED (owner tests pending) |
 | CRM-011 | Primary owner | IN PROGRESS (core implemented; review/other intake paths and acceptance pending) |
 | CRM-012 | Observer/collaborator | IN PROGRESS (combined implementation; validation and coverage review pending) |
-| CRM-013 | Transfer/access requests | PENDING |
+| CRM-013 | Transfer/access requests | IMPLEMENTED (owner tests pending) |
 | CRM-014 | Delegation | PENDING |
 | CRM-015 | Discontinue approval | PENDING |
 | CRM-016 | Manager observation | PENDING |
@@ -153,3 +153,6 @@ CRM-012 combined implementation: existing lead_user access levels, owner/admin p
 
 
 CRM-012 owner terminal at 13826504: migration DONE, PHP syntax and Blade cache PASS, 110 passed / 2 failed (617 assertions). Both failures were legacy assigned-user logical delete regressions. Restore existing globally authorized delete only for unclassified legacy assignments, preserve denial for explicit collaborators, and exercise real access-level column in LeadTest with negative delete cases. Owner screenshot showed double Tom Select wrapper/control in Share Access modal; reuse existing scoped Work modal reset, native select hiding and caret/invalid styling. Owner browser BT01–04 reported PASS; remaining acceptance and corrected terminal rerun pending. No new migration or table. No runtime PASS claimed.
+
+
+CRM-012 owner explicitly deferred remaining multi-user browser testing because second user unavailable; corrected terminal rerun remains unreported. CRM-013 implementation: typed observation/joint/transfer requests in existing pending_updates, mandatory reasons, UUID retry key, lead-first locking, current owner/access snapshot, independent admin approval/rejection, transfer retains prior owner as observer, Work actor history, durable source-checked inbox and Pusher invalidation, existing approval queue and dashboard/Work request modal, mobile request endpoint. No migration or new table. Local runtime, browser, real concurrency and UI dependency/parity acceptance pending. Legacy untyped access path retained for compatibility; remaining CRM-012 coverage not certified. CRM-014 not started.

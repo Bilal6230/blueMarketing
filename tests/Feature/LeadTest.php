@@ -1201,6 +1201,26 @@ class LeadTest extends TestCase
         $service->profile($this->user,$this->otherProjectId,$lead->id,'overview',1);
     }
 
+    public function test_typed_access_request_replay_and_transfer_are_explicit(): void
+    {
+        $lead=$this->createLead();
+        $lead->forceFill(['primary_owner_id'=>$this->user->id])->save();
+        $target=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($target);
+        $role=\Spatie\Permission\Models\Role::findOrCreate('admin','web');
+        $this->user->assignRole($role);
+        $service=app(\App\Support\Crm\LeadAccessRequest::class);
+        $data=['request_type'=>'transfer','reason'=>'Authorized test transfer','request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $pending=$service->submit($target,$this->projectId,$lead->id,$data);
+        $this->assertSame($pending->id,$service->submit($target,$this->projectId,$lead->id,$data)->id);
+        $this->assertSame((int)$this->user->id,(int)$lead->fresh()->primary_owner_id);
+        $service->decide($this->user,$this->projectId,$pending->id,'approved',['decision_reason'=>'Approved test transfer']);
+        $this->assertSame((int)$target->id,(int)$lead->fresh()->primary_owner_id);
+        $this->assertSame('observer',\App\Support\Crm\LeadRecordAccess::level($this->user,$lead->fresh()));
+        $service->decide($this->user,$this->projectId,$pending->id,'approved',['decision_reason'=>'Approved test transfer']);
+        $this->assertSame(1,\App\Models\Work::where('lead_id',$lead->id)->where('comment','like','CRM access request #'.$pending->id.' approved%')->count());
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
