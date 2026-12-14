@@ -649,6 +649,7 @@ class LeadController extends Controller
             app(\App\Support\Crm\IntakeWorkflow::class)->lock();
             $actor = $request->user();
             $result = $this->accessibleLeadQuery($actor, $project)->lockForUpdate()->findOrFail($id);
+            \App\Support\Crm\LeadRecordAccess::require($actor,$result,'update');
             app(LeadCatalog::class)->validateChanges($crmFields,$result);
             app(\App\Support\Crm\IntakeWorkflow::class)->validateIdentityEdit($result,$data);
             $roleIds = array_map('intval', $request->input('assign_id'));
@@ -728,6 +729,7 @@ class LeadController extends Controller
         $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
         DB::transaction(function () use ($request, $project, $id) {
             $lead = $this->accessibleLeadQuery($request->user(), $project)->lockForUpdate()->findOrFail($id);
+            \App\Support\Crm\LeadRecordAccess::require($request->user(),$lead,'update');
             $lead->is_active = 0;
             $lead->save();
         });
@@ -879,6 +881,7 @@ class LeadController extends Controller
         DB::transaction(function()use($data,$project,$request){
             $locked=Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)
                 ->where('is_active',1)->whereRelation('users','user_id',$request->user()->id)->lockForUpdate()->firstOrFail();
+            \App\Support\Crm\LeadRecordAccess::require($request->user(),$locked,'follow_up');
             $previous=$locked->follow_status;
             Work::create($data+['user_id'=>Auth::id()]);
             if ((string)$previous!==(string)$data['call_status']) {

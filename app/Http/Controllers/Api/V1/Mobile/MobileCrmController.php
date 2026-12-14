@@ -263,6 +263,7 @@ class MobileCrmController extends BaseMobileController
         DB::transaction(function () use ($lead, $changes, $validated, $user) {
             app(\App\Support\Crm\IntakeWorkflow::class)->lock();
             $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            \App\Support\Crm\LeadRecordAccess::require($user,$lead,'update');
             app(\App\Support\Crm\IntakeWorkflow::class)->validateIdentityEdit($lead,$changes);
             app(LeadCatalog::class)->validateChanges(\Illuminate\Support\Arr::only($changes,LeadCatalog::FIELDS),$lead);
             if (!empty($changes)) {
@@ -301,6 +302,7 @@ class MobileCrmController extends BaseMobileController
 
         DB::transaction(function () use ($lead, $validated, $user) {
             $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            \App\Support\Crm\LeadRecordAccess::require($user,$lead,'follow_up');
             $previous=$lead->follow_status;
             $lead->follow_up = Carbon::parse($validated['follow_up_date']);
 
@@ -401,6 +403,7 @@ class MobileCrmController extends BaseMobileController
 
         DB::transaction(function () use ($user, $lead, $assignedUserId) {
             $locked = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            \App\Support\Crm\LeadRecordAccess::require($user,$locked,'share');
             $this->resolveAssignableUserId($assignedUserId, (int) $locked->project_id);
             \App\Support\Crm\PrimaryLeadOwner::preserve($locked,[$assignedUserId]);
             $locked->users()->syncWithoutDetaching([$assignedUserId]);

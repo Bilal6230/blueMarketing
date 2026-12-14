@@ -39,6 +39,7 @@ final class StructuredActivity
         try {
             return DB::transaction(function()use($request,$actor,$lockedLead,$data,&$path){
                 $lead=$lockedLead();
+                \App\Support\Crm\LeadRecordAccess::require($actor,$lead,'conversation');
                 abort_unless((int)$lead->is_active===1,404);
                 if ($request->hasFile('attachment')) {
                     $path=$request->file('attachment')->store('crm-activity-private','local');

@@ -65,6 +65,7 @@ final class SalesPipeline
         ])->validate();
         return DB::transaction(function()use($actor,$project,$id,$data){
             $lead=$this->scope($actor,$project)->lockForUpdate()->findOrFail($id);
+            \App\Support\Crm\LeadRecordAccess::require($actor,$lead,'pipeline');
             $prior=PendingUpdate::query()->where('table_name',self::REQUEST)->where('record_id',$id)
                 ->where('new_values->request_key',$data['request_key'])->first();
             if ($prior) {
@@ -98,6 +99,7 @@ final class SalesPipeline
         validator(['decision'=>$decision],['decision'=>'required|in:approve,reject'])->validate();
         return DB::transaction(function()use($actor,$project,$id,$requestId,$decision){
             $lead=$this->scope($actor,$project)->lockForUpdate()->findOrFail($id);
+            \App\Support\Crm\LeadRecordAccess::require($actor,$lead,'pipeline');
             $request=PendingUpdate::query()->where('table_name',self::REQUEST)->where('record_id',$id)->lockForUpdate()->findOrFail($requestId);
             abort_unless((int)$request->new_values['project_id']===$project && (int)$request->submitted_by!==(int)$actor->id,403);
             $status=$decision==='approve'?'approved':'rejected';
