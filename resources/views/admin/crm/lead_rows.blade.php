@@ -10,6 +10,9 @@
                                                         {{ $i->phone_number }}</a> </td>
                                                 <td><span
                                                         class="badge {{ Setting::getColorClass($i->follow_status) }}">{{ Setting::getCallStatus($i->follow_status) }}</span>
+                                                    @if($i->pending_discontinue_id)
+                                                        <span class="badge badge-warning d-block mt-1" title="Request #{{ $i->pending_discontinue_id }} — awaiting independent manager approval">Pending Discontinue Approval</span>
+                                                    @endif
                                                 </td>
                                                 <td>
                                                     @php
@@ -50,8 +53,8 @@
                                                                     data-id="{{ $i->id }}"><i
                                                                         class="fas fa-pencil-alt"></i></button>
                                                             @endif
-                                                            @if(auth()->user()->can('delete lead') && \App\Support\Crm\LeadRecordAccess::allows(auth()->user(),$i,'delete'))
-                                                                <button class="btn btn-sm btn-danger btn-delete" title="Request discontinue"
+                                                            @if(!$i->pending_discontinue_id && auth()->user()->can('delete lead') && \App\Support\Crm\LeadRecordAccess::allows(auth()->user(),$i,'delete'))
+                                                                <button class="btn btn-sm btn-danger btn-delete" title="Request discontinue" data-blue-action-label="Discontinue" data-blue-action-type="danger"
                                                                     data-id="{{ $i->id }}"
                                                                     data-name="{{ $i->first_name }} {{ $i->last_name }}"><i
                                                                         class="fas fa-ban"></i></button>

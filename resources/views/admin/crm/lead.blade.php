@@ -49,6 +49,10 @@
     <div class="content-wrapper bm-modern-accounts bm-lead-directory" data-account-kind="lead">
 <div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center"><div class="col-sm-6"><h1 class="m-0">Lead Setup</h1></div><div class="col-sm-6 d-flex justify-content-end align-items-center">
 <select class="form-control form-control-sm mr-2" style="width:150px" id="filter" aria-label="Lead scope">@foreach(['all'=>'All Leads','schedule'=>'Schedule Now','today'=>'Add Today'] as $key=>$label)<option value="{{ $key }}" @selected(request('filter','all')===$key)>{{ $label }}</option>@endforeach</select>
+@if(\App\Services\Communication\LeadApprovalNotifications::mayApprove(auth()->user(),(int)getSelectedTown()))
+<a href="{{ route('approvals.leads.index') }}" class="btn btn-outline-primary btn-sm mr-2">Lead Approvals</a>
+@endif
+<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-my-discontinue">Discontinue Requests</button>
 <a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm mr-2">CRM Dashboard</a>
 <a href="{{ route('crm.pipeline') }}" class="btn btn-outline-primary btn-sm mr-2">Sales Pipeline</a>
 @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm mr-2" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif
@@ -67,7 +71,7 @@
 @endsection
 
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=lead3"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=lead4"></script>
     <script>
         $(document).ready(function() {
             const createForm = $('#lead-create-form');
@@ -381,6 +385,27 @@
                 }).finally(()=>{$form.data('busy',false);resetButtonLoading($submit);});
             });
 
+            const $discontinueHistory=$('#crm-my-discontinue-rows');
+            function loadDiscontinueHistory(page=1){
+                return $.getJSON(@json(route('crm.discontinue.history')),{page}).done(function(r){
+                    $discontinueHistory.empty();
+                    if(!r.data.length){$discontinueHistory.text('No discontinue requests.');return;}
+                    const $table=$('<table class="table table-sm table-bordered">').append('<thead><tr><th>Request</th><th>Lead</th><th>Status</th><th>Reason / remarks</th><th>Decision / reopen reason</th></tr></thead>');
+                    const $body=$('<tbody>');
+                    r.data.forEach(a=>{
+                        const $tr=$('<tr>');
+                        const status=a.reopen_reason?'Reopened':({pending:'Pending approval',approved:'Approved',rejected:'Rejected'}[a.status]||a.status);
+                        [a.id,a.lead_id,status,a.reason+' / '+a.remarks,[a.decision_reason,a.reopen_reason].filter(Boolean).join(' / ')].forEach(v=>$tr.append($('<td>').text(v)));
+                        $body.append($tr);
+                    });
+                    $discontinueHistory.append($('<div class="table-responsive">').append($table.append($body)));
+                    if(r.current_page>1)$discontinueHistory.append($('<button type="button" class="btn btn-default btn-sm mr-2">Previous</button>').on('click',()=>loadDiscontinueHistory(r.current_page-1)));
+                    if(r.current_page<r.last_page)$discontinueHistory.append($('<button type="button" class="btn btn-default btn-sm">Next</button>').on('click',()=>loadDiscontinueHistory(r.current_page+1)));
+                }).fail(()=>$discontinueHistory.text('Request history could not be loaded.'));
+            }
+            $('#crm-my-discontinue').on('shown.bs.modal',()=>loadDiscontinueHistory());
+            if($.blueModuleSync)$.blueModuleSync.register('crm-my-discontinue',()=>$('#crm-my-discontinue').hasClass('show')?loadDiscontinueHistory():$.Deferred().resolve().promise(),()=>!$('.swal2-container:visible').length);
+
             // This form owns its AJAX submission; never enter Create/Edit validation.
             let discontinueFingerprint=null;
             deleteForm.on('submit.crmDiscontinue',function(e){
@@ -426,8 +451,8 @@
                         if(resp.success!==true){feedback.notify('error',resp.message||'Request not saved.');return;}
                         $form.closest('.modal').modal('hide');
                         $form.find('[name=request_key]').val('');discontinueFingerprint=null;
-                        return refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent($('#filter').val()||'all'))
-                            .then(()=>feedback.notify('success',resp.message),()=>feedback.notify('warning','Request saved. Directory could not be refreshed.'));
+                        return $('.bm-lead-directory').data('leadRefresh')(true)
+                            .then(()=>feedback.notify('success',resp.message+' Request #'+resp.ids.join(', #')+'. Check Discontinue Requests.'),()=>feedback.notify('warning','Request saved. Directory could not be refreshed.'));
                     },function(xhr){
                         const errors=xhr.responseJSON?.errors||{};
                         const bulk=Object.keys(errors).filter(k=>k==='lead_ids'||k.startsWith('lead_ids.'));
@@ -534,6 +559,11 @@
 @endsection
 
 @section('modal')
+<div class="modal fade" id="crm-my-discontinue" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">Discontinue Requests</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+<div class="modal-body"><p class="small text-muted">Pending requests leave the lead active. An independent authorized manager must approve or reject them.</p><div id="crm-my-discontinue-rows" aria-live="polite"></div></div>
+<div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button></div></div></div></div>
+
 @if(app(\App\Support\Crm\IntakeWorkflow::class)->mayReview(auth()->user(),(int)getSelectedTown()))
 <div class="modal fade" id="crm-identity-review-modal"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title">Identity Reviews</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>

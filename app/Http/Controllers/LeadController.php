@@ -195,6 +195,13 @@ class LeadController extends Controller
             ->with(['project:id,project', 'users:id,name'])
             ->forPage($page, $length)->get();
 
+        // Resolve pending state only for authorized rows in this page, in one query.
+        $pendingDiscontinue=\Illuminate\Support\Facades\Schema::hasTable('pending_updates')
+            ? PendingUpdate::where('table_name',\App\Support\Crm\LeadDiscontinue::TYPE)
+                ->where('status','pending')->where('new_values->project_id',$projectId)
+                ->whereIn('record_id',$data->pluck('id'))->pluck('id','record_id') : collect();
+        $data->each(fn($lead)=>$lead->setAttribute('pending_discontinue_id',$pendingDiscontinue->get($lead->id)));
+
         if ($request->boolean('lead_rows')) {
             return response()->json([
                 'html' => view('admin.crm.lead_rows', compact('data'))->render(),

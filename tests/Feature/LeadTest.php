@@ -1286,6 +1286,20 @@ class LeadTest extends TestCase
         $this->assertSame(1,(int)$other->fresh()->is_active);
     }
 
+    public function test_discontinue_directory_marks_pending_without_removing_follow_status(): void
+    {
+        $lead=$this->createLead();
+        $ids=app(\App\Support\Crm\LeadDiscontinue::class)->submit($this->user,$this->projectId,[
+            'lead_ids'=>[$lead->id],'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()
+        ]);
+        $response=$this->callLeadController('index','GET',['lead_rows'=>1,'filter'=>'all']);
+        $html=$response->getData(true)['html'];
+        $this->assertStringContainsString('Pending Discontinue Approval',$html);
+        $this->assertStringContainsString('Request #'.$ids[0],$html);
+        $this->assertStringNotContainsString('btn-danger btn-delete',$html);
+        $this->assertSame(1,(int)$lead->fresh()->is_active);
+    }
+
     public function test_discontinue_approval_and_reopen_preserve_assignments(): void
     {
         $lead=$this->createLead();

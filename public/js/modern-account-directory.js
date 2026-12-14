@@ -230,7 +230,8 @@ $(function(){
      $cell.addClass('blue-actions-cell');
      $actions.each(function(){
        var $button=$(this);
-       $button.attr('type','button').attr('data-blue-action-label',
+       $button.attr('type','button');
+       if(!$button.attr('data-blue-action-label'))$button.attr('data-blue-action-label',
          $button.hasClass('btn-delete')||$button.hasClass('deleteBtn')?'Delete':'Edit');
        $button.appendTo($cell);
      });
