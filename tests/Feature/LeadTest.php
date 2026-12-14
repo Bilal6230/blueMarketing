@@ -104,6 +104,7 @@ class LeadTest extends TestCase
             'mobile_number' => '03123456790',
             'office_address' => 'Saved Office Address',
             'assign_id' => [$this->user->id, $otherUser->id],
+            'primary_owner_id' => $this->user->id,
         ]), $this->projectId);
 
         $this->assertSame(302, $response->getStatusCode());
@@ -112,6 +113,7 @@ class LeadTest extends TestCase
         $lead = Lead::where('phone_number', '3000000008')->firstOrFail();
 
         $this->assertSame('Saved Office Address', $lead->office_address);
+        $this->assertSame($this->user->id,(int)$lead->primary_owner_id);
         $this->assertEqualsCanonicalizing(
             [$this->user->id, $otherUser->id],
             $lead->users()->pluck('users.id')->all()
@@ -806,12 +808,14 @@ class LeadTest extends TestCase
         $this->callLeadController('store','POST',$payload);
         $this->callLeadController('store','POST',$payload);
         $this->assertDatabaseCount('leads',1);
-        $this->assertDatabaseCount('works',0);
+        $this->assertDatabaseCount('works',1);
+        $this->assertDatabaseHas('works',['comment'=>'Primary owner established: employee #'.$this->user->id]);
         $this->assertDatabaseCount('pending_updates',1);
         $payload['intake_key']=(string)\Illuminate\Support\Str::uuid();
         $this->callLeadController('store','POST',$payload);
         $this->callLeadController('store','POST',$payload);
-        $this->assertDatabaseCount('works',1);
+        $this->assertDatabaseCount('works',2);
+        $this->assertSame(1,DB::table('works')->where('comment','like','Primary owner established:%')->count());
         $this->assertDatabaseCount('pending_updates',2);
     }
 
@@ -884,7 +888,8 @@ class LeadTest extends TestCase
             $this->assertSame(409,$e->getStatusCode());
         }
         $this->assertDatabaseCount('leads',1);
-        $this->assertDatabaseCount('works',0);
+        $this->assertDatabaseCount('works',1);
+        $this->assertDatabaseHas('works',['comment'=>'Primary owner established: employee #'.$this->user->id]);
     }
 
     public function test_cross_project_review_decision_and_self_approval_are_denied(): void
@@ -1240,7 +1245,6 @@ class LeadTest extends TestCase
             $table->string('address');
             $table->integer('is_active');
             $table->integer('create_by');
-            $table->unsignedBigInteger('primary_owner_id')->nullable();
             $table->timestamps();
         });
 
@@ -1287,6 +1291,7 @@ class LeadTest extends TestCase
             $table->integer('follow_id')->default(1);
             $table->timestamp('follow_up')->nullable();
             $table->integer('follow_status')->default(6);
+            $table->unsignedBigInteger('primary_owner_id')->nullable();
             $table->string('crm_stage')->nullable();$table->integer('crm_probability')->nullable();$table->date('crm_closing_date')->nullable();$table->integer('crm_pipeline_version')->default(0);
             $table->unsignedBigInteger('project_id')->nullable();
             $table->integer('is_active');
