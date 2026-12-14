@@ -25,7 +25,7 @@ $(function(){
      if(stage.active===false&&!items.length)return;
      html+='<section class="crm-pipeline-lane" data-stage="'+escape(code)+'" data-drop="'+(code&&stage.active!==false&&r.can_update?'1':'0')+'"><h6>'+escape(stage.label)+' ('+items.length+')</h6>';
      items.forEach(row=>{
-       const editable=r.can_update&&!row.pending&&!['closed_won','closed_lost'].includes(row.stage);
+       const editable=r.can_update&&row.can_update&&!row.pending&&!['closed_won','closed_lost'].includes(row.stage);
        html+='<article class="crm-pipeline-item" data-id="'+escape(row.id)+'" draggable="'+(editable?'true':'false')+'"><strong>'+escape(row.name)+'</strong><div class="text-muted small">#'+escape(row.id)+' · Value '+escape(row.value)+'</div><div>Probability '+escape(row.probability)+'% · '+escape(row.closing_date)+'</div>';
        if(editable)html+='<button type="button" class="btn btn-outline-primary btn-sm mt-2 pipeline-edit" title="Edit opportunity" aria-label="Edit opportunity"><i class="fas fa-edit"></i></button>';
        if(row.pending)html+='<div class="text-muted">Approval pending</div>';

@@ -340,6 +340,7 @@ class LeadController extends Controller
                 abort(404);
             }
 
+            abort_if(\App\Support\Crm\LeadRecordAccess::level($requestedUser,$lead)!==null,409,'Existing access must be changed through the sharing workflow.');
             $lead->users()->syncWithoutDetaching([$requestedUserId]);
 
             $lockedPending->update([
@@ -550,6 +551,12 @@ class LeadController extends Controller
         }
     }
 
+    public function shareAccess(Request $request,int $id)
+    {
+        $project=$this->authorizedProject($request,'read lead');
+        return response()->json(['success'=>true,'message'=>'Lead access updated.','assignments'=>\App\Support\Crm\LeadRecordAccess::change($request->user(),$project,$id,$request->all())]);
+    }
+
     public function show(Request $request)
     {
         $project = $this->authorizedProject($request, 'read lead');
@@ -562,6 +569,7 @@ class LeadController extends Controller
             'message' => 'Data Lead by id',
             'data' => $data_list,
             'primary_owner'=>\App\Support\Crm\PrimaryLeadOwner::describe($data_list),
+            'capabilities'=>\App\Support\Crm\LeadRecordAccess::capabilities($request->user(),$data_list),
             'assigned_user_ids' => $data_list->users
                 ->pluck('id')
                 ->map(fn($id) => (string) $id)
@@ -664,6 +672,7 @@ class LeadController extends Controller
             } elseif ($roleIds !== $currentIds) {
                 $roleIds = $this->validatedAssignees($actor, $project, $roleIds);
             }
+            if($roleIds!==$currentIds) \App\Support\Crm\LeadRecordAccess::require($actor,$result,'share');
             \App\Support\Crm\PrimaryLeadOwner::preserve($result,$roleIds);
             $requested=$request->filled('primary_owner_id')?(int)$request->primary_owner_id:null;
             if($requested!==null&&(int)$result->primary_owner_id!==$requested){
@@ -673,6 +682,7 @@ class LeadController extends Controller
             }
             if ((int) $data['is_active'] !== (int) $result->is_active) {
                 abort_unless($actor->can('delete lead'), 403);
+                \App\Support\Crm\LeadRecordAccess::require($actor,$result,'delete');
             }
 
             // Track changes for each field
@@ -729,7 +739,7 @@ class LeadController extends Controller
         $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
         DB::transaction(function () use ($request, $project, $id) {
             $lead = $this->accessibleLeadQuery($request->user(), $project)->lockForUpdate()->findOrFail($id);
-            \App\Support\Crm\LeadRecordAccess::require($request->user(),$lead,'update');
+            \App\Support\Crm\LeadRecordAccess::require($request->user(),$lead,'delete');
             $lead->is_active = 0;
             $lead->save();
         });

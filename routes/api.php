@@ -81,6 +81,7 @@ Route::prefix('v1/mobile')->group(function () {
             Route::post('leads/{lead}/activities', [MobileCrmController::class, 'activity']);
             Route::get('leads/{lead}/activities/{work}/attachment', [MobileCrmController::class, 'activityAttachment'])->whereNumber('work');
             Route::post('leads/{lead}/assign', [MobileCrmController::class, 'assign']);
+            Route::post('leads/{lead}/share', [MobileCrmController::class, 'shareAccess']);
         });
 
         Route::prefix('attendance')->group(function () {

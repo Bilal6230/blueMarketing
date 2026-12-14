@@ -51,16 +51,16 @@
                     <div class="col-md-12">
 
                         <div class="card crm-lead-summary">
-<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a></div>
+<div class="card-header d-flex align-items-center"><div><h5 class="mb-1">{{ $data->first_name }} {{ $data->last_name }}</h5><small>Lead #{{ $data->id }} · {{ $data->project?->project ?? 'No project' }}</small></div><a href="{{ url('admin/crm/lead') }}" class="btn btn-outline-primary btn-sm ml-auto">Back to Leads</a>@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>@endif</div>
 <div class="card-body"><div class="row">
 <div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }} @if(preg_match('/^[+0-9]+$/D',(string)$data->phone_number))<a class="btn btn-outline-primary btn-sm" href="tel:{{ $data->phone_number }}" title="Dial number" aria-label="Dial number"><i class="fas fa-phone"></i></a>@endif</div></div>
 <div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div><small class="text-muted">Primary owner: {{ \App\Support\Crm\PrimaryLeadOwner::describe($data)['name'] ?? 'Review required' }}</small></div>
 <div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div><small class="text-muted">{{ \App\Services\Crm\FollowUpStatus::label((int)$data->follow_status,$data->follow_up ? \Carbon\Carbon::parse($data->follow_up) : null) }} @if($data->follow_up) · {{ $data->follow_up }} @endif</small></div>
 </div></div>
-@if($data->users->contains('id', $user->id) && $user->can('create calllog'))
+@if($data->users->contains('id', $user->id) && $user->can('create calllog') && (\App\Support\Crm\LeadRecordAccess::allows($user,$data,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($user,$data,'follow_up')))
 <div class="card-footer d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static"><i class="fas fa-plus mr-1"></i> Add Activity</button></div>
 @elseif($data->users->contains('id', $user->id))
-<div class="card-footer text-muted small">Call logging requires the Create Calllog permission. Contact your administrator.</div>
+<div class="card-footer text-muted small">Activity recording is unavailable for your current permissions.</div>
 @endif
 </div>
 </div>
@@ -175,6 +175,23 @@
 @section('js')
 <script>
 $(function(){
+ const $share=$('#crm-share-form');
+ $('#crm-share-modal').on('shown.bs.modal',function(){if($.financeVoucherFeedback&&window.TomSelect)$.financeVoucherFeedback.enhanceSelects($share.find('select'));});
+ $share.on('submit',function(e){
+  e.preventDefault();if($share.data('busy'))return;
+  if(!$.blueUiFeedback||!window.Swal){$share.find(':submit').prop('disabled',true);$share.find('.modal-body').prepend($('<div class="alert alert-danger">').text('Action feedback unavailable. Reload the page.'));return;}
+  if(!$share.find('[name=employee_id]').val()){$.blueValidationFeedback.showFields([{field:$share.find('[name=employee_id]')[0],message:'Select an employee.'}]);$.blueUiFeedback.notify('error','Select an employee.');return;}
+  const $button=$share.find(':submit');$share.data('busy',true);$button.prop('disabled',true);
+  const release=()=>{$share.data('busy',false);$button.prop('disabled',false);};
+  $.blueUiFeedback.confirm({title:'Change lead access?',confirmText:'Yes, Save'}).then(function(ok){
+   if(!ok){release();return;}$.blueUiFeedback.processing();
+   $.ajax({url:$share.attr('action'),method:'POST',data:$share.serialize(),dataType:'json',headers:{Accept:'application/json'}})
+   .done(function(resp){if(resp.success!==true){$.blueUiFeedback.notify('error','Access not saved.');return;}
+    const $current=$('#crm-share-current').empty();resp.assignments.forEach(a=>$current.append($('<div>').text(a.name+' — '+a.level)));
+    $('#crm-share-modal').modal('hide');$.blueUiFeedback.notify('success',resp.message);
+   }).fail(xhr=>$.blueUiFeedback.failure($share,xhr,'Access could not be updated.')).always(release);
+  },release);
+ });
  const $form=$('#modal-tambah form').attr('novalidate',true);
  if($.blueModuleSync)$.blueModuleSync.register('crm-work-timeline',function(){
    return $.get(window.location.pathname+window.location.search).done(function(html){
@@ -273,8 +290,16 @@ $(function(){
 @endsection
 
 @section('modal')
+@if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))
+<div class="modal fade" id="crm-share-modal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="crm-share-form" action="{{ route('crm.lead.share',$data->id) }}" novalidate>@csrf
+<div class="modal-header"><h5 class="modal-title">Share lead access</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div><div class="modal-body">
+<div id="crm-share-current" class="mb-3">@foreach(\App\Support\Crm\LeadRecordAccess::assignments($data) as $assignment)<div>{{ $assignment['name'] }} — {{ $assignment['level'] }}</div>@endforeach</div>
+<div class="form-group"><label>Employee</label><select class="form-control" name="employee_id"><option value="">Select employee</option>@foreach(\App\Models\User::where('project_id',$data->project_id)->where('status_id',1)->whereNull('deleted_at')->orderBy('name')->get() as $employee)@if($employee->can('read lead') && (int)$employee->id!==(int)$data->primary_owner_id && (int)$employee->id!==(int)$user->id)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endif @endforeach</select></div>
+<div class="form-group"><label>Access level</label><select name="level" class="form-control"><option value="observer">Observer</option><option value="follow_up">Follow-up collaborator</option><option value="conversation">Conversation collaborator</option><option value="proposal">Proposal collaborator</option><option value="full">Full collaborator</option><option value="revoke">Revoke access</option></select></div></div>
+<div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button><button type="submit" class="btn btn-primary">Save</button></div></form></div></div></div>
+@endif
     {{-- Modal Add --}}
-    @if($data->users->contains('id', $user->id) && $user->can('create calllog'))
+    @if($data->users->contains('id', $user->id) && $user->can('create calllog') && (\App\Support\Crm\LeadRecordAccess::allows($user,$data,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($user,$data,'follow_up')))
     <div class="modal fade" id="modal-tambah">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">

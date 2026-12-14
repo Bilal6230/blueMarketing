@@ -369,6 +369,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('crm/identity-reviews/{id}','decideIdentityReview')->name('crm.identity.decide');
         Route::post('crm/catalog', 'saveCrmCatalog')->middleware('permission:update setting')->name('crm.catalog.save');
         Route::post('crm/lead', 'store')->middleware(['permission:create lead'])->name('crm.lead.store');
+        Route::post('crm/lead/{id}/share','shareAccess')->whereNumber('id')->middleware('permission:read lead')->name('crm.lead.share');
         Route::post('crm/lead/show', 'show')->middleware(['permission:read lead'])->name('crm.lead.show');
         Route::put('crm/lead', 'update')->middleware(['permission:update lead'])->name('crm.lead.update');
         Route::delete('crm/lead', 'destroy')->middleware(['permission:delete lead'])->name('crm.lead.destroy');

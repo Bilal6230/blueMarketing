@@ -40,6 +40,7 @@ final class ProposalConversion
             abort_if($plot->sold,409,'Plot is already sold. Conversion cannot proceed.');
             abort_if($plot->holdPlots()->exists(),409,'Plot is currently held. Conversion cannot proceed until the existing hold is legitimately released.');
             $buyer=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($proposal->customer_id);
+            \App\Support\Crm\LeadRecordAccess::requireProposal($actor,$buyer);
             $snapshot=$proposal->snapshot;
             $p=$snapshot['pricing']??[];
             $inventory=$snapshot['plot']??[];

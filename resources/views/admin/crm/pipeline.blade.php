@@ -52,5 +52,5 @@
 </div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/crm-sales-pipeline.js') }}?v=3"></script>
+<script src="{{ asset('js/crm-sales-pipeline.js') }}?v=4"></script>
 @endpush

@@ -18,6 +18,9 @@ final class ProposalLifecycle
     public static function actions(BookingProposal $proposal,$actor): array
     {
         if(!$actor || !$actor->can('read booking proposal') || $proposal->converted_booking_id)return [];
+        $lead=\App\Models\Lead::where('project_id',$proposal->project_id)->find($proposal->customer_id);
+        if(!$lead)return [];
+        if(($actor->can('read lead')||\App\Support\Crm\LeadRecordAccess::level($actor,$lead)!==null)&&!\App\Support\Crm\LeadRecordAccess::allows($actor,$lead,'proposal'))return [];
         $status=self::status($proposal);
         $actions=[];
         if($actor->can('update booking proposal')){
@@ -48,6 +51,7 @@ final class ProposalLifecycle
         return DB::transaction(function()use($project,$id,$data,$actor,$action){
             Project::whereKey($project)->where('is_active',1)->lockForUpdate()->firstOrFail();
             $proposal=BookingProposal::where('project_id',$project)->lockForUpdate()->findOrFail($id);
+            \App\Support\Crm\LeadRecordAccess::requireProposal($actor,\App\Models\Lead::where('project_id',$project)->lockForUpdate()->findOrFail($proposal->customer_id));
             abort_unless(hash_equals(ProposalWriter::version($proposal),$data['expected_version']),409,'Proposal changed. Reopen details.');
             abort_unless(isset(self::actions($proposal,$actor)[$action]),409,'Action unavailable for current proposal status.');
             $root=$proposal->root_id??$proposal->id;

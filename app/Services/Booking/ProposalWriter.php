@@ -47,6 +47,8 @@ final class ProposalWriter
             $plot=Plot::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['plot_id']);
             if($plot->sold || $plot->holdPlots()->exists())throw ValidationException::withMessages(['plot_id'=>'Select an available plot. Sold or held plots cannot be used for a proposal.']);
             $buyer=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($data['customer_id']);
+            \App\Support\Crm\LeadRecordAccess::requireProposal($actor,$buyer);
+            if($existing && (int)$existing->customer_id!==(int)$buyer->id) \App\Support\Crm\LeadRecordAccess::requireProposal($actor,Lead::where('project_id',$project)->lockForUpdate()->findOrFail($existing->customer_id));
             $rate=InventoryBookingPricing::defaultRate($plot,$town->booking_sale_rates);
             $rates=ProjectPropertyChargeRates::resolve($project,now()->toDateString());
             $inventory=InventoryBookingPricing::resolve($plot,$input,$rate,$rates,$actor);

@@ -50,7 +50,8 @@ final class SalesPipeline
             'rows'=>$rows->getCollection()->map(function($lead)use($pending,$actor,$project){
                 $request=$pending->get($lead->id);
                 return $this->snapshot($lead)+['pending'=>$request?->id,
-                    'may_decide'=>$request && (int)$request->submitted_by!==(int)$actor->id && $this->mayApprove($actor,$project)];
+                    'can_update'=>$actor->can('update lead') && \App\Support\Crm\LeadRecordAccess::allows($actor,$lead,'pipeline'),
+                    'may_decide'=>$request && (int)$request->submitted_by!==(int)$actor->id && $this->mayApprove($actor,$project) && \App\Support\Crm\LeadRecordAccess::allows($actor,$lead,'pipeline')];
             })->all(),
             'can_update'=>$actor->can('update lead')];
     }

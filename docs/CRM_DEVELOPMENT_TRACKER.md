@@ -13,7 +13,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-009 | Sales pipeline | OWNER-TESTED CORE (remaining policy/concurrency/mobile scope pending) |
 | CRM-010 | Dashboard | IMPLEMENTED (owner tests pending) |
 | CRM-011 | Primary owner | IN PROGRESS (core implemented; review/other intake paths and acceptance pending) |
-| CRM-012 | Observer/collaborator | IN PROGRESS (authorization foundation only) |
+| CRM-012 | Observer/collaborator | IN PROGRESS (combined implementation; validation and coverage review pending) |
 | CRM-013 | Transfer/access requests | PENDING |
 | CRM-014 | Delegation | PENDING |
 | CRM-015 | Discontinue approval | PENDING |
@@ -147,3 +147,6 @@ CRM-011 final owner terminal 80 tests / 380 assertions PASS (21.50s) at 105c0829
 
 
 CRM-011 owner handoff at a9499760: 81 tests / 390 assertions PASS, PHP syntax PASS, ownership browser 10/10 and assignment notification browser 7/7 PASS, Pusher and dedupe PASS. External intake and employee deactivation safeguards remain outstanding. CRM-012 PARTIAL foundation: nullable lead_user.crm_access_level, shared capability matrix and locked web/mobile update, follow-up, activity and pipeline checks; mobile assignment guard. Legacy unclassified assignments retain existing access. No new table. Remaining role assignment/revocation UI/API, complete proposal/communication coverage, existing assignment bypass review and real endpoint regression/browser tests are pending. No runtime PASS claimed; do not advance CRM-013.
+
+
+CRM-012 combined implementation: existing lead_user access levels, owner/admin permission-gated sharing/revocation via Work modal and mobile API, actor history and post-commit invalidation, record guards on web/mobile edits, activity, follow-up, pipeline and booking proposal writer/lifecycle/conversion. Legacy full assignment behavior retained; booking-only staff retain independent ERP permission. No new table. Local migration, endpoint regression, browser parity and remaining legacy communication entrypoint review are pending; not owner accepted. Native mobile UI not changed. Do not start CRM-013 until verified.

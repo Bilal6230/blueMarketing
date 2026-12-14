@@ -388,6 +388,13 @@ class MobileCrmController extends BaseMobileController
         );
     }
 
+    public function shareAccess(Request $request,Lead $lead)
+    {
+        $actor=$request->user();$this->authorizePermission($actor,'read lead');
+        $lead=$this->resolveAccessibleLead($actor,$lead->id);
+        return $this->successResponse('Lead access updated.',\App\Support\Crm\LeadRecordAccess::change($actor,(int)$lead->project_id,$lead->id,$request->all()));
+    }
+
     public function assign(Request $request, Lead $lead)
     {
         $user = $request->user();
@@ -572,6 +579,7 @@ class MobileCrmController extends BaseMobileController
             'crm_expected_value'=>$lead->crm_expected_value===null?null:(string)$lead->crm_expected_value,
             'follow_status'=>$lead->follow_status,'created_by'=>$lead->create_by,
             'primary_owner'=>\App\Support\Crm\PrimaryLeadOwner::describe($lead),
+            'capabilities'=>\App\Support\Crm\LeadRecordAccess::capabilities(auth()->user(),$lead),
             'follow_up' => $this->formatDateTime($lead->follow_up),
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'remarks' => optional($lead->comments->first())->comment,
