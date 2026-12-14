@@ -69,6 +69,7 @@
 <button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-distribution">Distribution</button>
 <button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-capture-settings">Lead Integrations</button>
 @endif
+@if(auth()->user()->hasRole('superadmin'))<a href="{{ route('crm.whatsapp.review') }}" class="btn btn-outline-primary btn-sm">WhatsApp Reviews</a>@endif
 <a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm">CRM Dashboard</a>
 <a href="{{ route('crm.pipeline') }}" class="btn btn-outline-primary btn-sm">Sales Pipeline</a>
 @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('update setting'))<button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#crm-catalog-modal">CRM Settings</button>@endif

@@ -621,3 +621,12 @@ CRM-021 owner verification at 0f9c8dea: 22 tests / 119 assertions PASS (3.90s), 
 | CRM022-BT-10 | Notification bell and private inbox link | NOT RUN | |
 | CRM022-BT-11 | Existing status webhook regression | NOT RUN | |
 | CRM022-BT-12 | Review resolution, new lead creation, media download, off-hours replies and outbound timeline pending | NOT RUN | |
+
+
+CRM-022 second batch: owner requested combined testing after remaining work. Added Super Admin WhatsApp Reviews page and explicit verified link/new-lead resolution, shared intake and primary owner checks, merged paginated CRM outbound history, private opt-in sandbox media download with provider account binding, exact host allowlist, bounded bytes, hash/MIME verification, and off-hours daily deduplicated template preparation using configured SLA calendar and existing consent/outbox. Off-hours intents remain blocked until existing explicit sandbox release; automatic live sending not authorized. New leads require operator-verified mandatory details; no invented profile or automatic identity merge. Media only for newly captured account-bound receipts, max 5 MiB, supported MIME allowlist; unsupported files rejected. No new table or migration. Runtime/browser and fake media/review/off-hours end-to-end tests pending; no live provider I/O performed. Root UI design document still absent. No change to local SLA config. Combined acceptance required before marking complete.
+
+### CRM-022 second batch acceptance (all NOT RUN)
+- CRM > Lead SetUp > WhatsApp Reviews: unknown inquiry, link matching existing lead, reject unrelated lead, create new lead only with verified required fields, repeat/replay no duplicate; foreign project and ordinary user denied.
+- CRM > Lead SetUp > lead name > WhatsApp: outbound prepared/accepted/delivered status, incoming and internal notes remain distinct, pagination, AJAX confirmation/cancellation.
+- Authorized sandbox media: new signed account-bound image/PDF/audio/video/Office file receipt; download only with valid hash, size, MIME and current access; reject wrong account, host, oversize, altered bytes and revoked access. No live provider test without separate authorization.
+- Off-hours: configured working calendar, consent, approved template, one blocked intent per lead/local date; inside hours and opt-out no intent; explicit sandbox release required; fake provider only. Verify existing notice regression.

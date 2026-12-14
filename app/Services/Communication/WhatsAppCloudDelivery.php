@@ -51,7 +51,7 @@ final class WhatsAppCloudDelivery
                 $response=Http::withToken($api['access_token'])->acceptJson()->connectTimeout(5)->timeout(20)
                     ->withOptions(['allow_redirects'=>false])->post($url,[
                         'messaging_product'=>'whatsapp','to'=>ltrim($row->recipient_phone,'+'),'type'=>'template',
-                        'template'=>['name'=>CrmWhatsAppIntents::TEMPLATE,'language'=>['code'=>CrmWhatsAppIntents::LANGUAGE]],
+                        'template'=>['name'=>WhatsAppOutbox::metadata($row)['template'],'language'=>['code'=>CrmWhatsAppIntents::LANGUAGE]],
                     ]);
                 $providerId=$response->json('messages.0.id');
                 if(!$response->successful()||!is_string($providerId)||!$reliability->accepted($projectId,$id,$token,$providerId))

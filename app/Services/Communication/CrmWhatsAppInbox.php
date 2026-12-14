@@ -22,7 +22,7 @@ final class CrmWhatsAppInbox
 
     public static function mayRead(User $user,Lead $lead): bool
     {
-        return (int)$lead->is_active===1 && $user->can('read lead')
+        return $lead->deleted_at===null && (int)$lead->is_active===1 && $user->can('read lead')
             && LeadRecordAccess::allows($user,$lead,'conversation');
     }
 
@@ -80,14 +80,15 @@ final class CrmWhatsAppInbox
             }
             $row=PendingUpdate::create(['table_name'=>self::TYPE,'record_id'=>$project,'submitted_by'=>$actorId,
                 'status'=>$lead?'approved':'pending','old_values'=>[],'new_values'=>[
-                    'key'=>$key,'digest'=>$digest,'lead_id'=>$lead?(int)$lead->id:null,'type'=>$type,'received_at'=>(int)$at,
+                    'key'=>$key,'digest'=>$digest,'account'=>$account,'sender'=>$sender,'lead_id'=>$lead?(int)$lead->id:null,'type'=>$type,'received_at'=>(int)$at,
                     'payload'=>Crypt::encryptString(json_encode(['from'=>$phone,'body'=>$body,'media_id'=>$media],JSON_THROW_ON_ERROR)),
                 ]]);
             $this->notify($row,$lead,$project);
+            if($lead)app(CrmWhatsAppOffHours::class)->prepare($row,$lead,$actor);
         },3);
     }
 
-    private function notify(PendingUpdate $row,?Lead $lead,int $project): void
+    public function notify(PendingUpdate $row,?Lead $lead,int $project): void
     {
         foreach(User::where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user){
             if(!$this->mayReadReceipt($user,$row,$project,$lead))continue;
@@ -107,7 +108,7 @@ final class CrmWhatsAppInbox
         if($row->table_name!==self::TYPE||(int)$row->record_id!==$project
             ||!LeadApprovalNotifications::projectAccess($user,$project)||!$user->can('read lead'))return false;
         $id=$row->new_values['lead_id']??null;
-        if(!$id)return $user->hasRole('superadmin');
+        if(!$id)return $row->status==='pending' && $user->hasRole('superadmin');
         $lead=$lead??Lead::where('project_id',$project)->find($id);
         return $lead&&(int)$lead->id===(int)$id&&(int)$lead->project_id===$project&&self::mayRead($user,$lead);
     }
@@ -116,13 +117,30 @@ final class CrmWhatsAppInbox
     {
         $lead=Lead::where('project_id',$project)->findOrFail($leadId);
         abort_unless(self::mayRead($actor,$lead),403);
-        $rows=PendingUpdate::whereIn('table_name',[self::TYPE,self::NOTE])->where('record_id',$project)
-            ->where('new_values->lead_id',$leadId)->latest('id')->paginate(25,['*'],'page',$page);
-        return ['rows'=>$rows->getCollection()->map(function($row){
+        // Merge only scoped CRM outbox rows, never notice/finance messages.
+        $incoming=PendingUpdate::whereIn('table_name',[self::TYPE,self::NOTE])->where('record_id',$project)
+            ->where('new_values->lead_id',$leadId)->selectRaw("id, created_at, 'receipt' as origin");
+        $combined=$incoming;
+        if(\Illuminate\Support\Facades\Schema::hasTable('whatsapp_outbox')){
+            $out=DB::table('whatsapp_outbox')->where('project_id',$project)->where('source_type',CrmWhatsAppIntents::SOURCE)
+                ->where('source_id',$leadId)->selectRaw("id, created_at, 'outbound' as origin");
+            $combined=$incoming->toBase()->unionAll($out);
+        }else $combined=$incoming->toBase();
+        $rows=DB::query()->fromSub($combined,'chat_rows')->orderByDesc('created_at')->orderByDesc('id')
+            ->orderByDesc('origin')->paginate(25,['*'],'page',$page);
+        return ['rows'=>$rows->getCollection()->map(function($entry)use($project,$leadId){
+            if($entry->origin==='outbound'){
+                $out=DB::table('whatsapp_outbox')->where('project_id',$project)->where('source_type',CrmWhatsAppIntents::SOURCE)
+                    ->where('source_id',$leadId)->where('id',$entry->id)->first();
+                return ['kind'=>'outbound','type'=>'text','body'=>$out->message,'at'=>(string)$out->created_at,
+                    'status'=>$out->status,'media_pending'=>false];
+            }
+            $row=PendingUpdate::whereIn('table_name',[self::TYPE,self::NOTE])->where('record_id',$project)
+                ->where('new_values->lead_id',$leadId)->findOrFail($entry->id);
             $v=$row->new_values;$payload=json_decode(Crypt::decryptString($v['payload']),true,32,JSON_THROW_ON_ERROR);
             return ['kind'=>$row->table_name===self::NOTE?'internal_note':'incoming','type'=>$v['type'],
                 'body'=>$payload['body'],'at'=>gmdate('Y-m-d H:i:s',$v['received_at']),
-                'media_pending'=>$v['type']!=='text'];
+                'media_pending'=>$v['type']!=='text','media_receipt'=>$v['type']!=='text'?(int)$row->id:null];
         })->values(),'page'=>$rows->currentPage(),'last_page'=>$rows->lastPage()];
     }
 

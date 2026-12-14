@@ -358,6 +358,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::get('crm/customers',[App\Http\Controllers\CrmCustomerController::class,'index'])->middleware('permission:read lead')->name('crm.customers.index');
     Route::get('crm/customers/{id}',[App\Http\Controllers\CrmCustomerController::class,'show'])->whereNumber('id')->middleware('permission:read lead')->name('crm.customers.show');
+    Route::get('crm/whatsapp/media/{receipt}',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'media'])->whereNumber('receipt')->name('crm.whatsapp.media');
+    Route::post('crm/whatsapp/review/{receipt}',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'resolve'])->whereNumber('receipt')->name('crm.whatsapp.resolve');
     Route::get('crm/whatsapp/review',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'review'])->name('crm.whatsapp.review');
     Route::get('crm/whatsapp/{lead}',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'history'])->whereNumber('lead')->name('crm.whatsapp.history');
     Route::post('crm/whatsapp/{lead}/note',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'note'])->whereNumber('lead')->name('crm.whatsapp.note');

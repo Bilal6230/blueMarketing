@@ -25,7 +25,7 @@ final class WhatsAppApiRelease
         if(!in_array($row->recipient_phone,$phones,true))return false;
         return match($row->source_type){
             CrmWhatsAppIntents::SOURCE => CrmWhatsAppIntents::enabled()
-                && config('communication.whatsapp.crm_template_approved')===true,
+                && CrmWhatsAppIntents::approvedTemplate(WhatsAppOutbox::metadata($row)['template']??''),
             'correspondence_notice' => config('communication.whatsapp.api_document_template_approved')===true,
             default => false,
         };

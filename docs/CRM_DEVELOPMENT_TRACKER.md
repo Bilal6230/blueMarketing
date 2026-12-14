@@ -23,7 +23,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-019 | Skill routing | OWNER AUTOMATED PASS (client browser pending; rule-scoped skills) |
 | CRM-020 | SLA | OWNER AUTOMATED PASS + PARTIAL BROWSER (remaining client acceptance deferred) |
 | CRM-021 | WhatsApp outbound | OWNER AUTOMATED PASS + UI01–05 PASS (remaining client acceptance deferred; live HOLD) |
-| CRM-022 | Incoming inbox | PARTIAL IMPLEMENTATION (sandbox inbound text/history/notes; media, resolution, replies pending; live HOLD) |
+| CRM-022 | Incoming inbox | IMPLEMENTED sandbox batch (combined runtime/browser acceptance pending; live HOLD) |
 | CRM-023 | Email | PENDING |
 | CRM-024 | Proposals/calls | PENDING |
 | CRM-025 | Purchase summary | PENDING |
@@ -210,3 +210,6 @@ CRM-020 owner follow-up at 227ecf37 (2026-12-14): SLA config check enabled yes; 
 
 
 CRM-021 owner verification at 0f9c8dea: 22 tests / 119 assertions PASS (3.90s), lint/Blade/CLI help PASS. UI01–05 owner PASS, UI06–12 owner deferred (screenshot shows manual activity/timeline but owner status retained). Local config/crm_sla.php modified; do not discard or commit owner configuration. CRM-022 owner requested development; live provider and unrelated notice HOLD retained. First inbound batch: existing signed webhook, account/sender and explicit single-project sandbox mapping, encrypted deduplicated receipts in pending_updates, conservative unique active customer matching, unmatched/ambiguous restricted review JSON, durable employee notifications, authorized lead WhatsApp tab with paginated incoming messages and separate idempotent internal notes. Media IDs/captions recorded only; no retrieval/download, automatic customer creation, review resolution UI, outbound chat history or off-hours replies. No new tables or migrations. Existing statuses retained. Runtime tests and browser acceptance pending. Root UI design file unavailable; existing detail tabs and feedback patterns reused. Full CRM-022 roadmap not yet complete.
+
+
+CRM-022 second batch: owner requested combined testing after remaining work. Added Super Admin WhatsApp Reviews page and explicit verified link/new-lead resolution, shared intake and primary owner checks, merged paginated CRM outbound history, private opt-in sandbox media download with provider account binding, exact host allowlist, bounded bytes, hash/MIME verification, and off-hours daily deduplicated template preparation using configured SLA calendar and existing consent/outbox. Off-hours intents remain blocked until existing explicit sandbox release; automatic live sending not authorized. New leads require operator-verified mandatory details; no invented profile or automatic identity merge. Media only for newly captured account-bound receipts, max 5 MiB, supported MIME allowlist; unsupported files rejected. No new table or migration. Runtime/browser and fake media/review/off-hours end-to-end tests pending; no live provider I/O performed. Root UI design document still absent. No change to local SLA config. Combined acceptance required before marking complete.

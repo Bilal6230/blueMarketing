@@ -182,7 +182,7 @@
 
                                     @if(\App\Services\Communication\CrmWhatsAppInbox::mayRead(auth()->user(),$data))
                                     <div class="tab-pane" id="crm-whatsapp-history">
-                                      <p class="text-muted small">Incoming messages and private employee notes. No messages are sent from this tab. Media downloads are disabled.</p>
+                                      <p class="text-muted small">Incoming messages and private employee notes. No messages are sent from this tab. Eligible media downloads require sandbox configuration.</p>
                                       <div id="crm-wa-state" role="status"></div><div id="crm-wa-rows"></div>
                                       <button type="button" class="btn btn-outline-primary btn-sm" id="crm-wa-prev">Previous</button>
                                       <button type="button" class="btn btn-outline-primary btn-sm" id="crm-wa-next">Next</button>
@@ -227,9 +227,15 @@ $(function(){
    page=r.page;last=r.last_page;$state.text(r.rows.length?'':'No messages or notes.');
    r.rows.forEach(a=>{
     const $item=$('<div class="border rounded p-2 mb-2">');
-    $item.append($('<strong>').text(a.kind==='internal_note'?'Internal note':'Incoming '+a.type),$('<small class="d-block text-muted">').text(a.at+' UTC'),
+    $item.append($('<strong>').text(a.kind==='internal_note'?'Internal note':a.kind==='outbound'?'Outbound · '+a.status:'Incoming '+a.type),$('<small class="d-block text-muted">').text(a.at+' UTC'),
       $('<div>').css({'white-space':'pre-wrap','overflow-wrap':'anywhere'}).text(a.body));
-    if(a.media_pending)$item.append($('<small class="text-muted">').text('Media received; download unavailable.'));
+    if(a.media_pending){
+      @if(\App\Services\Communication\CrmWhatsAppInbox::enabled() && config('communication.whatsapp.crm_media_enabled')===true)
+      $item.append($('<a class="btn btn-outline-primary btn-sm">').attr('href',@json(route('crm.whatsapp.media',['receipt'=>0])).replace(/0$/,String(a.media_receipt))).text('Download media'));
+      @else
+      $item.append($('<small class="text-muted">').text('Media received; download unavailable.'));
+      @endif
+    }
     $rows.append($item);
    });
    $('#crm-wa-prev').prop('disabled',page<=1);$('#crm-wa-next').prop('disabled',page>=last);

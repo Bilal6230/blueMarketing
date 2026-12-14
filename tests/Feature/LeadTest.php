@@ -1604,6 +1604,18 @@ class LeadTest extends TestCase
         $service->history($this->user,$this->projectId,$lead->id,1);
     }
 
+    public function test_crm_incoming_whatsapp_outbound_history_and_template_gate(): void
+    {
+        $lead=$this->crmWhatsAppFixture();
+        $service=app(\App\Services\Communication\CrmWhatsAppIntents::class);
+        $service->prepare($this->projectId,$lead->id,$this->user->id,(string)\Illuminate\Support\Str::uuid());
+        $rows=app(\App\Services\Communication\CrmWhatsAppInbox::class)->history($this->user,$this->projectId,$lead->id,1)['rows'];
+        $this->assertSame('outbound',$rows[0]['kind']);
+        $this->assertSame('prepared',$rows[0]['status']);
+        $this->expectException(\DomainException::class);
+        $service->prepare($this->projectId,$lead->id,$this->user->id,(string)\Illuminate\Support\Str::uuid(),$service::OFF_HOURS);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

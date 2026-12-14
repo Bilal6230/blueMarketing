@@ -13,7 +13,25 @@ final class CrmWhatsAppIntents
     public const SOURCE='crm_lead';
     public const TEMPLATE='crm_follow_up';
     public const LANGUAGE='en';
+    public const OFF_HOURS='crm_off_hours';
+    public const OFF_HOURS_BODY='Thank you for your message. Our office is currently closed. We will respond during working hours.';
     public const BODY='Hello, we are following up on your inquiry. Please let us know if you need further assistance.';
+
+    public static function approvedTemplate(string $template): bool
+    {
+        return match($template){
+            self::TEMPLATE=>config('communication.whatsapp.crm_template_approved')===true,
+            self::OFF_HOURS=>config('communication.whatsapp.crm_off_hours_enabled')===true
+                &&config('communication.whatsapp.crm_off_hours_template_approved')===true,
+            default=>false,
+        };
+    }
+
+    public static function body(string $template): string
+    {
+        return match($template){self::TEMPLATE=>self::BODY,self::OFF_HOURS=>self::OFF_HOURS_BODY,
+            default=>throw new \DomainException('CRM_WHATSAPP_TEMPLATE_INVALID')};
+    }
 
     public static function enabled(): bool
     {
@@ -53,11 +71,12 @@ final class CrmWhatsAppIntents
     /** Trusted server caller only; project and actor must originate from authenticated context. */
     public function prepare(int $project,int $leadId,int $actorId,string $requestKey,string $template=self::TEMPLATE,?string $attachment=null): int
     {
-        if(!self::enabled()||$template!==self::TEMPLATE||$attachment!==null
+        if(!self::enabled()||!in_array($template,[self::TEMPLATE,self::OFF_HOURS],true)||$attachment!==null
             ||!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di',$requestKey))
             throw new \DomainException('CRM_WHATSAPP_INTENT_NOT_ALLOWED');
         try {
-            return DB::transaction(function()use($project,$leadId,$actorId,$requestKey){
+            return DB::transaction(function()use($project,$leadId,$actorId,$requestKey,$template){
+                if($template===self::OFF_HOURS&&!self::approvedTemplate($template))throw new \DomainException('CRM_WHATSAPP_TEMPLATE_INVALID');
                 $active=DB::table('projects')->where('id',$project)->where('is_active',1)->whereNull('deleted_at')->lockForUpdate()->first();
                 if(!$active)throw new AuthorizationException();
                 $lead=$this->source($project,$leadId,$actorId);
@@ -70,16 +89,16 @@ final class CrmWhatsAppIntents
                 $prior=DB::table('whatsapp_outbox')->where('project_id',$project)->where('idempotency_key',$key)->lockForUpdate()->first();
                 if($prior){
                     if($prior->source_type!==self::SOURCE||(int)$prior->source_id!==$leadId||(int)$prior->created_by!==$actorId
-                        ||$prior->recipient_phone!==$phone||$prior->message!==self::BODY)
+                        ||$prior->recipient_phone!==$phone||$prior->message!==self::body($template))
                         throw new \DomainException('CRM_WHATSAPP_INTENT_CONFLICT');
                     return (int)$prior->id;
                 }
                 return (int)DB::table('whatsapp_outbox')->insertGetId([
                     'project_id'=>$project,'source_type'=>self::SOURCE,'source_id'=>$leadId,
-                    'recipient_phone'=>$phone,'message'=>self::BODY,'mode'=>'api','status'=>'prepared',
+                    'recipient_phone'=>$phone,'message'=>self::body($template),'mode'=>'api','status'=>'prepared',
                     'idempotency_key'=>$key,'created_by'=>$actorId,
                     'metadata'=>WhatsAppOutbox::audit(['delivery_blocked'=>true,'consent_verified'=>false,
-                        'template'=>self::TEMPLATE,'language'=>self::LANGUAGE,
+                        'template'=>$template,'language'=>self::LANGUAGE,
                         'prepared_account'=>$account,'prepared_sender'=>config('communication.whatsapp.api.phone_number_id')],
                         'prepared',0,null,$actorId),
                     'created_at'=>now('UTC'),'updated_at'=>now('UTC'),
@@ -101,11 +120,10 @@ final class CrmWhatsAppIntents
     public function eligible(object $row,int $project,array $meta): bool
     {
         if(!self::enabled()||$row->source_type!==self::SOURCE||(int)$row->project_id!==$project
-            ||$row->mode!=='api'||$row->message!==self::BODY||$row->attachment_path!==null||$row->attachment_sha256!==null
-            ||($meta['template']??null)!==self::TEMPLATE||($meta['language']??null)!==self::LANGUAGE
+            ||$row->mode!=='api'||!self::approvedTemplate($meta['template']??'')||$row->message!==self::body($meta['template'])||$row->attachment_path!==null||$row->attachment_sha256!==null
+            ||($meta['language']??null)!==self::LANGUAGE
             ||($meta['prepared_account']??null)!==$row->provider_account_id
             ||($meta['prepared_sender']??null)!==config('communication.whatsapp.api.phone_number_id')
-            ||config('communication.whatsapp.crm_template_approved')!==true
             ||!self::sandboxRecipient($row->recipient_phone))return false;
         try{
             $lead=$this->source($project,(int)$row->source_id,(int)$row->created_by);
