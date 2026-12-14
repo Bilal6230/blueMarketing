@@ -62,6 +62,6 @@ body .crm-profile-filter{z-index:11070!important}
 </div></div></div>
 @endsection
 @section('js')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=crm006-ui2"></script>
-<script src="{{ asset('js/crm-customer-profile.js') }}?v=3"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=crm009-live"></script>
+<script src="{{ asset('js/crm-customer-profile.js') }}?v=4"></script>
 @endsection

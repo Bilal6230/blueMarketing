@@ -176,6 +176,12 @@
 <script>
 $(function(){
  const $form=$('#modal-tambah form').attr('novalidate',true);
+ if($.blueModuleSync)$.blueModuleSync.register('crm-work-timeline',function(){
+   return $.get(window.location.pathname+window.location.search).done(function(html){
+     const $next=$('<div>').append($.parseHTML(html,document,false)).find('#timeline');
+     if($next.length)$('#timeline').html($next.html());
+   });
+ },()=>!$('.modal.show,.swal2-container:visible').length&&!$form.data('busy'));
  function syncActivity(){const call=$form.find('[name=activity_type]').val()==='call';$form.find('.crm-duration').toggle(call).find('input').prop('disabled',!call);}
  $form.on('change','[name=activity_type]',syncActivity);
  $('#modal-tambah').on('shown.bs.modal',function(){syncActivity();if($.financeVoucherFeedback&&window.TomSelect)$.financeVoucherFeedback.enhanceSelects($form.find('select'));});

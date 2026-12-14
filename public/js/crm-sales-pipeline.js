@@ -2,16 +2,17 @@ $(function(){
  const url=$('#pipeline-board').attr('data-url'), $board=$('#pipeline-board'),$modal=$('#pipeline-editor'),$form=$modal.find('form');
  let rows=[],stages={},page=1,last=1,selected=null,key=null,busy=false,seq=0,timer;
  const headers={Accept:'application/json','X-CSRF-TOKEN':$board.attr('data-csrf')};
- function load(){
-   const n=++seq;$board.attr('aria-busy','true');$('#pipeline-status').text('Loading opportunities…');
-   $.ajax({url:$board.attr('data-list-url'),data:{q:$('#pipeline-search').val(),page},headers,dataType:'json',cache:false}).done(r=>{
+ function load(silent=false){
+   const n=++seq;$board.attr('aria-busy','true');if(silent!==true)$('#pipeline-status').text('Loading opportunities…');
+   return $.ajax({url:$board.attr('data-list-url'),data:{q:$('#pipeline-search').val(),page},headers,dataType:'json',cache:false}).done(r=>{
      if(n!==seq)return;
+     if(silent===true&&!syncReady())return;
      try { render(r); }
      catch(error) {
        console.error('CRM pipeline render failed:',error);
        $('#pipeline-status').text('Unable to render updated opportunities. Previous cards retained. '+error.message);
      }
-   }).fail(x=>{if(n===seq){$('#pipeline-status').text('Pipeline could not load (HTTP '+x.status+'). '+(x.responseJSON?.message||'Check session and server logs, then Refresh.'));if($.blueUiFeedback)$.blueUiFeedback.failure($board,x,'Pipeline could not be loaded.');}}).always(()=>{if(n===seq)$board.attr('aria-busy','false');});
+   }).fail(x=>{if(n===seq){$('#pipeline-status').text('Pipeline could not load (HTTP '+x.status+'). '+(x.responseJSON?.message||'Check session and server logs, then Refresh.'));if(silent!==true&&$.blueUiFeedback)$.blueUiFeedback.failure($board,x,'Pipeline could not be loaded.');}}).always(()=>{if(n===seq)$board.attr('aria-busy','false');});
  }
  function render(r){
    if(!r||!Array.isArray(r.rows)||!r.stages||typeof r.stages!=='object')throw new Error('Unexpected pipeline response.');
@@ -35,7 +36,10 @@ $(function(){
    });
    // Build the entire replacement before touching the visible board.
    if(!html)throw new Error('No pipeline lanes generated.');
-   $board.html(html);
+   const top=$board.scrollTop(), positions=new Map();
+   $board.find('.crm-pipeline-lane').each(function(){positions.set($(this).attr('data-stage'),this.scrollTop);});
+   $board.html(html).scrollTop(top);
+   $board.find('.crm-pipeline-lane').each(function(){this.scrollTop=positions.get($(this).attr('data-stage'))||0;});
    rows=r.rows;stages=r.stages;page=r.page;last=r.last_page;
    $('#pipeline-status').text(r.total?'':'No authorized active leads match this search.');
    $('#pipeline-count').text(r.total+' leads · Page '+page+' / '+last);
@@ -68,5 +72,7 @@ $(function(){
  function decide(row,decision){if(busy)return;busy=true;$.blueUiFeedback.confirm({title:decision+' opportunity?',confirmText:decision}).then(ok=>{if(ok)return $.ajax({url:url+'/'+row.id+'/decision/'+row.pending,method:'POST',data:{decision},headers}).done(()=>{load();$.blueUiFeedback.notify('success','Decision saved.');}).fail(x=>$.blueUiFeedback.failure($board,x,'Decision failed.'));}).finally(()=>busy=false);}
  $('#pipeline-search').on('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{page=1;load();},250);});
  $('#pipeline-refresh').on('click',load);$('#pipeline-prev').on('click',()=>{if(page>1){page--;load();}});$('#pipeline-next').on('click',()=>{if(page<last){page++;load();}});
+ function syncReady(){return !busy&&!$modal.hasClass('show')&&!$('.swal2-container:visible').length&&!$('#pipeline-search').is(':focus')&&!$board.find('.drag-over').length;}
+ if($.blueModuleSync)$.blueModuleSync.register('crm-sales-pipeline',()=>load(true),syncReady);
  try { render(JSON.parse($board.attr('data-initial'))); } catch(error) { console.error('Initial pipeline render failed:',error); $('#pipeline-status').text('Pipeline controls could not initialize. Use Refresh. '+error.message); }
 });

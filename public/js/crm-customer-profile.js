@@ -50,16 +50,16 @@ $(function(){
  widget.$popup.find('.bm-col-asc,.bm-col-desc').on('click',function(){if(!active)return;sort=active.key;dir=$(this).hasClass('bm-col-desc')?'desc':'asc';closeFilter();load(tab,1);});
  widget.$popup.find('.bm-col-clear').on('click',()=>{if(!active)return;delete filters[active.key];if(sort===active.key)sort='';closeFilter();load(tab,1);});
  $(document).on('click.crmProfile',e=>{if(!$(e.target).closest(widget.$popup).length&&!$(e.target).closest('.bm-account-col').length)closeFilter();}).on('keydown.crmProfile',e=>{if(e.key==='Escape'&&active){e.stopImmediatePropagation();closeFilter();}});
- function load(nextTab,nextPage){
+ function load(nextTab,nextPage,silent=false){
    clearTimeout(timer);const seq=++sequence;if(xhr)xhr.abort();
    if(tab!==nextTab||!grid){closeFilter();tab=nextTab;grid=null;if(schemas[tab])mount();}
    page=nextPage;
    $modal.find('.crm-profile-tab').each(function(){$(this).toggleClass('active',$(this).data('tab')===tab).attr('aria-pressed',String($(this).data('tab')===tab));});
    const current=grid;
-   if(current){$.blueTableSkeleton.show(current.$body,{directory:true,columns:current.keys.length});current.$pages.find('button').prop('disabled',true);}
-   else $content.empty().append($('<p>',{class:'text-muted'}).text('Loading customer profile...'));
+   if(current&&!silent){$.blueTableSkeleton.show(current.$body,{directory:true,columns:current.keys.length});current.$pages.find('button').prop('disabled',true);}
+   else if(!current&&!silent)$content.empty().append($('<p>',{class:'text-muted'}).text('Loading customer profile...'));
    xhr=$.ajax({url:base+'/'+id,data:params(page),dataType:'json',headers:{Accept:'application/json'}});
-   xhr.done(function(r){
+   return xhr.done(function(r){
      if(seq!==sequence)return;
      page=r.page;$summary.empty();$modal.find('.modal-title').text('Customer 360 — '+r.customer.name);fields($summary,r.customer);
      if(r.state!=='available'){
@@ -78,10 +78,11 @@ $(function(){
        current.$table.find('th').each(function(){const key=$(this).data('key');$(this).find('button').toggleClass('is-filtered',!!filters[key]||sort===key);});
        $.blueVoucherPagination.render({container:current.$pages,summary:current.$info,total:r.total,length,start:(page-1)*length,onPage:(_,p)=>load(tab,p)});
      }
-   }).fail(function(request,status){if(seq!==sequence||status==='abort')return;closeFilter();grid=null;$content.empty().append($('<p>',{class:'text-danger'}).text('Customer profile could not be loaded.'));if($.blueUiFeedback)$.blueUiFeedback.failure($modal,request,'Customer profile could not be loaded.');});
+   }).fail(function(request,status){if(seq!==sequence||status==='abort'||silent)return;closeFilter();grid=null;$content.empty().append($('<p>',{class:'text-danger'}).text('Customer profile could not be loaded.'));if($.blueUiFeedback)$.blueUiFeedback.failure($modal,request,'Customer profile could not be loaded.');});
  }
  $(document).on('click','.crm-profile-open',function(){id=$(this).data('id');reset();grid=null;$summary.empty();$modal.find('.modal-title').text('Customer 360');$modal.modal('show');load('overview',1);});
  $modal.on('click','.crm-profile-tab',function(){const next=$(this).data('tab');if(next!==tab){reset();grid=null;}load(next,1);});
+ if($.blueModuleSync)$.blueModuleSync.register('crm-customer-profile',()=> $modal.hasClass('show')?load(tab,page,true):undefined,()=>!active&&(!xhr||xhr.readyState===4)&&!$('.swal2-container:visible').length);
  $modal.on('hidden.bs.modal',function(){sequence++;if(xhr)xhr.abort();reset();grid=null;$summary.empty();$content.empty();});
 });
 })(jQuery);

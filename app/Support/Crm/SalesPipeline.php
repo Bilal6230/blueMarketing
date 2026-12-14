@@ -80,6 +80,7 @@ final class SalesPipeline
                 'status'=>$requiresApproval?'pending':'approved','old_values'=>$this->snapshot($lead),
                 'new_values'=>['project_id'=>$project,'request_key'=>$data['request_key'],'input'=>$data]]);
             if (!$requiresApproval) $this->apply($lead,$data,$actor,$request);
+            app(LeadApprovalNotifications::class)->pipelineRecorded($request,$project,$requiresApproval?'request':'changed');
             return ['status'=>$request->status,'lead'=>$this->snapshot($lead)];
         });
     }
@@ -109,6 +110,7 @@ final class SalesPipeline
                 $this->apply($lead,$data,$actor,$request);
             }
             $request->update(['status'=>$status,'approved_by'=>$actor->id]);
+            app(LeadApprovalNotifications::class)->pipelineRecorded($request,$project,$status);
             return ['status'=>$status,'lead'=>$this->snapshot($lead)];
         });
     }

@@ -1037,6 +1037,46 @@ class LeadTest extends TestCase
         }
     }
 
+    public function test_pipeline_approval_notifications_are_scoped_and_deduplicated(): void
+    {
+        config()->set('broadcasting.default','null');
+        Schema::create('notifications',function(Blueprint $table){
+            $table->uuid('id')->primary();$table->string('type');$table->string('notifiable_type');
+            $table->unsignedBigInteger('notifiable_id');$table->text('data');$table->timestamp('read_at')->nullable();$table->timestamps();
+        });
+        $lead=$this->createLead();
+        $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($manager);
+        $manager->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $outsider=User::factory()->create(['project_id'=>$this->otherProjectId,'status_id'=>1]);
+        $this->grantLeadAccess($outsider);
+        $outsider->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+        $service=app(\App\Support\Crm\SalesPipeline::class);
+        $data=['stage'=>'closed_won','version'=>0,'value'=>'100.0000','probability'=>100,'closing_date'=>now()->addDay()->toDateString(),
+            'reason'=>'Accepted','request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $this->assertSame('pending',$service->transition($this->user,$this->projectId,$lead->id,$data)['status']);
+        $service->transition($this->user,$this->projectId,$lead->id,$data);
+        $this->assertDatabaseCount('notifications',1);
+        $this->assertDatabaseHas('notifications',['notifiable_id'=>$manager->id]);
+        $inbox=app(\App\Services\Communication\NotificationInbox::class);
+        $this->assertSame(1,$inbox->unreadCount($manager,$this->projectId));
+        $pending=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\SalesPipeline::REQUEST)->sole();
+        $service->decide($manager,$this->projectId,$lead->id,$pending->id,'reject');
+        $service->decide($manager,$this->projectId,$lead->id,$pending->id,'reject');
+        $this->assertDatabaseCount('notifications',2);
+        $this->assertSame(1,$inbox->unreadCount($this->user,$this->projectId));
+        $data['request_key']=(string)\Illuminate\Support\Str::uuid();
+        $service->transition($this->user,$this->projectId,$lead->id,$data);
+        $pending=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\SalesPipeline::REQUEST)->where('status','pending')->sole();
+        $service->decide($manager,$this->projectId,$lead->id,$pending->id,'approve');
+        $service->decide($manager,$this->projectId,$lead->id,$pending->id,'approve');
+        $this->assertDatabaseCount('notifications',4);
+        $this->assertDatabaseCount('works',1);
+        $this->assertSame(2,$inbox->unreadCount($this->user,$this->projectId));
+        $lead->users()->sync([]);
+        $this->assertSame(0,$inbox->unreadCount($this->user,$this->projectId));
+    }
+
     public function test_pipeline_transition_is_scoped_and_idempotent(): void
     {
         $lead=$this->createLead();

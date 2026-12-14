@@ -391,7 +391,7 @@ $(function(){
  }
  $(document).on('bm:account-refresh',function(event,preservePage){reloadRows(preservePage===true);});
  if(kind==='lead')$root.data('leadRefresh',reloadRows);
- if(['lead','lead-approvals','booking-draft','booking-proposal','dealer-revision'].includes(kind)&&$.blueModuleSync)$.blueModuleSync.register('directory-'+kind,
+ if(['lead','crm-customers','lead-approvals','booking-draft','booking-proposal','dealer-revision'].includes(kind)&&$.blueModuleSync)$.blueModuleSync.register('directory-'+kind,
    ()=>reloadRows(true,undefined,true),()=>!leadRequest&&!directoryRequest&&crmReady());
  // Preserve permission-gated draft actions before the export mount replaces its placeholder.
  var $draftToolbar=kind==='booking-draft'?$card.find('.bm-draft-toolbar').detach():$();

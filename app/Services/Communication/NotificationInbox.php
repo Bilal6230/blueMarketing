@@ -107,6 +107,16 @@ final class NotificationInbox
                 }
                 $module='crm';
                 $priority=$event==='lead.rejected'?'high':'medium';
+            } elseif ($item->type === 'App\\Notifications\\PipelineApprovalRecorded'
+                && is_int($data['pending_id']??null) && in_array($data['event']??null,['request','approved','rejected'],true)) {
+                $pending=\App\Models\PendingUpdate::query()->whereKey($data['pending_id'])
+                    ->where('table_name',\App\Support\Crm\SalesPipeline::REQUEST)->first();
+                $lead=$pending?\App\Models\Lead::query()->whereKey($pending->record_id)->where('project_id',$project)->first():null;
+                if (!$lead || !LeadApprovalNotifications::pipelineRecipient($user,$pending,$lead,$project,$data['event'])) continue;
+                $module='crm';
+                $event='lead.'.$data['event'];
+                $priority=$data['event']==='rejected'?'high':'medium';
+                $url=route('crm.pipeline',[],false);
             } elseif ($item->type === IdentityReviewNotifications::TYPE
                 && is_int($data['review_id']??null) && is_string($data['event']??null)) {
                 $review=\App\Models\PendingUpdate::query()->whereKey($data['review_id'])
