@@ -96,25 +96,65 @@ $(function(){
   setTimeout(()=>box.remove(),8000);
  }
  const alertKey=n=>n.id+':'+(n.revision||'initial');
+ const pendingAlerts=new Map();
+ // Initial history is silent. A notification created after this page started
+ // must not be swallowed by a slow initial inbox response.
+ const startedAt=Date.now();
+ let presenting=false;
  function claim(n){
-  // Web Locks serialize same-origin tab claims; storage contains only opaque IDs.
-  const work=()=>{try{const stored=JSON.parse(localStorage.getItem(seenKey)||'[]'),ids=Array.isArray(stored)?stored:[];if(ids.includes(alertKey(n)))return false;localStorage.setItem(seenKey,JSON.stringify([...ids,alertKey(n)].slice(-500)));}catch(_){}return true;};
+  // Hidden tabs must never consume an alert that a visible tab can present.
+  const work=()=>{
+   if(document.hidden||stopped)return null;
+   try{
+    const stored=JSON.parse(localStorage.getItem(seenKey)||'[]'),ids=Array.isArray(stored)?stored:[];
+    if(ids.includes(alertKey(n)))return false;
+    localStorage.setItem(seenKey,JSON.stringify([...ids,alertKey(n)].slice(-500)));
+   }catch(_){}
+   return true;
+  };
   return navigator.locks?navigator.locks.request(seenKey,work).catch(()=>work()):Promise.resolve(work());
+ }
+ async function presentAlerts(){
+  if(presenting||document.hidden||stopped)return;
+  presenting=true;
+  try{
+   let highest=null,any=false;
+   const fresh=[...pendingAlerts.values()].sort((a,b)=>rank(priority(b.priority))-rank(priority(a.priority)));
+   for(const n of fresh){
+    if(stopped||document.hidden)break;
+    const key=alertKey(n);
+    if(!pendingAlerts.has(key))continue;
+    const claimed=await claim(n);
+    if(claimed===null)break;
+    pendingAlerts.delete(key);seen.add(key);
+    if(!claimed||stopped)continue;
+    any=true;
+    if(!highest||rank(priority(n.priority))>rank(priority(highest.priority)))highest=n;
+    toast(n);
+   }
+   if(any&&!stopped){triggers.addClass('bm-inbox-shaking');clearTimeout(shakeTimer);shakeTimer=setTimeout(()=>triggers.removeClass('bm-inbox-shaking'),1100);tone(eventKey(highest));}
+  }finally{
+   presenting=false;
+   if(seen.size>1000)seen=new Set([...seen].slice(-500));
+   if(pendingAlerts.size&&!document.hidden&&!stopped)setTimeout(()=>presentAlerts().catch(()=>{}),0);
+  }
  }
  async function alerts(data){
   const recent=Array.isArray(data.recent_alerts)?data.recent_alerts:[];
-  if(!baseline){recent.forEach(n=>seen.add(alertKey(n)));baseline=true;return;}
-  const fresh=recent.filter(n=>!seen.has(alertKey(n))&&!n.read_at).sort((a,b)=>rank(priority(b.priority))-rank(priority(a.priority)));
-  recent.forEach(n=>seen.add(alertKey(n)));
-  if(seen.size>1000)seen=new Set([...seen].slice(-500));
-  if(!fresh.length)return;
-  let highest=null,any=false;
-  for(const n of fresh.slice(0,100)){
-   if(stopped||!await claim(n)||stopped)continue;
-   any=true;const p=priority(n.priority);if(!highest||rank(p)>rank(priority(highest.priority)))highest=n;
-   if(alertStack===null||alertStack.children().length<4)toast(n);
+  for(const n of recent){
+   const key=alertKey(n);
+   if(n.read_at){pendingAlerts.delete(key);seen.add(key);continue;}
+   if(seen.has(key))continue;
+   if(!baseline){
+    const created=Date.parse(n.activity_at||n.created_at||'');
+    if(!Number.isFinite(created)||created<startedAt){seen.add(key);continue;}
+   }
+   pendingAlerts.set(key,n);
   }
-  if(any&&!stopped){triggers.addClass('bm-inbox-shaking');clearTimeout(shakeTimer);shakeTimer=setTimeout(()=>triggers.removeClass('bm-inbox-shaking'),1100);tone(eventKey(highest));}
+  baseline=true;
+  // Limit deferred alerts to the same bounded server window.
+  while(pendingAlerts.size>100)pendingAlerts.delete(pendingAlerts.keys().next().value);
+  await presentAlerts();
  }
  let status='all',busy=false,loading=false,dirty=false,stopped=false,connected=false,pusher=null,timer=null,filterVersion=0;
  const api=(url,method='GET',data)=>$.ajax({url,method,dataType:'json',timeout:10000,
@@ -168,7 +208,7 @@ $(function(){
   .on('keydown.bmInbox',e=>{if(e.key==='Escape'&&!panel.prop('hidden'))close(true);});
  $(window).on('resize.bmInbox',()=>{if(!panel.prop('hidden'))position();})
   .on('focus.bmInbox online.bmInbox',()=>refresh());
- $(document).on('visibilitychange.bmInbox',()=>{if(!document.hidden)refresh();else schedule();});
+ $(document).on('visibilitychange.bmInbox',()=>{if(!document.hidden){refresh();presentAlerts().catch(()=>{});}else schedule();});
  panel.find('.bm-inbox-filter').on('click',function(){
   status=$(this).data('status');filterVersion++;items.empty();state.text('Loading notifications…');
   panel.find('.bm-inbox-filter').removeClass('active').attr('aria-pressed','false');$(this).addClass('active').attr('aria-pressed','true');refresh(true);
