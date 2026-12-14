@@ -10,8 +10,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-006 | Customer list/360 profile | ACCEPTED |
 | CRM-007 | Lead fields/status | ACCEPTED |
 | CRM-008 | Structured activities | IN PROGRESS (structured activity batch implemented; remaining acceptance/scope pending) |
-| CRM-009 | Sales pipeline | IN PROGRESS |
-| CRM-010 | Dashboard | PENDING |
+| CRM-009 | Sales pipeline | OWNER-TESTED CORE (remaining policy/concurrency/mobile scope pending) |
+| CRM-010 | Dashboard | IMPLEMENTED (owner tests pending) |
 | CRM-011 | Primary owner | PENDING |
 | CRM-012 | Observer/collaborator | PENDING |
 | CRM-013 | Transfer/access requests | PENDING |
@@ -129,3 +129,6 @@ CRM-009 owner confirms closure request and approval function, but no bell/notifi
 
 
 CRM-009 owner terminal at 13008fff: 78 tests / 359 assertions PASS, PHP/JS lint and Blade cache PASS. Owner confirms request/approve/reject delivery, counts, live page updates and no duplicate records; rejection sound/toast/shake PASS, request and approval alert effects FAIL despite checklist marks. Shared inbox previously let hidden tabs claim alerts and marked items seen before presentation; changed to defer hidden-tab claims, queue fresh unread events until visible, retain cross-tab Web Locks/storage dedup and avoid suppressing events created during initial fetch. Existing event tones and Pusher transport unchanged. JS syntax and isolated simulated hidden-tab/request/approve/reject/replay checks PASS; actual browser root cause not proven, targeted multi-tab retest pending. No schema or business changes. CRM-009 not accepted.
+
+
+CRM-009 owner final alert retest 3/3 PASS at 0b0ff2d3; previous 78 tests / 359 assertions PASS and two-session real-time request/approve/reject delivery confirmed. Core pipeline owner-tested; configurable per-stage policy and explicit concurrency/mobile acceptance remain outstanding. CRM-010 dedicated read-only dashboard implemented with authorized lead cohort, creation date, employee/department/business/campaign/source/call status filters, clickable counts and matching paginated drilldown, current Closed-Won/Lost and follow-up status, recovery-linked lead count (not outstanding balances), shared live module sync. Discontinued/tickets/service projects not integrated yet. No schema/finance writes, ERP dashboard unchanged. JS parser PASS, PHP/Blade/runtime/browser verification pending.

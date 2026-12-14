@@ -1077,6 +1077,24 @@ class LeadTest extends TestCase
         $this->assertSame(0,$inbox->unreadCount($this->user,$this->projectId));
     }
 
+    public function test_crm_dashboard_counts_match_scoped_drilldown(): void
+    {
+        $lead=$this->createLead(['crm_source'=>'phone','follow_status'=>6]);
+        $lead->forceFill(['crm_stage'=>'closed_won'])->save();
+        $this->createLead(['phone_number'=>'03001119999','mobile_number'=>'03111119999','nic_number'=>'3520212345699','project_id'=>$this->otherProjectId]);
+        $service=app(\App\Support\Crm\CrmDashboard::class);
+        $result=$service->data($this->user,$this->projectId,['metric'=>'won','source'=>'phone']);
+        $this->assertSame(1,$result['counts']['all']);
+        $this->assertSame(1,$result['counts']['won']);
+        $this->assertSame(1,$result['total']);
+        $this->assertSame($lead->id,$result['rows'][0]['id']);
+        $this->assertSame(0,$result['counts']['unscheduled']);
+        $this->assertNull($result['counts']['recovery']);
+        $this->assertSame(0,$service->data($this->user,$this->projectId,['from'=>'2000-01-01','to'=>'2000-01-02'])['total']);
+        $lead->users()->sync([]);
+        $this->assertSame(0,$service->data($this->user,$this->projectId,[])['total']);
+    }
+
     public function test_pipeline_transition_is_scoped_and_idempotent(): void
     {
         $lead=$this->createLead();

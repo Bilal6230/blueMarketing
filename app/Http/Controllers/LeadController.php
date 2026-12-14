@@ -806,6 +806,14 @@ class LeadController extends Controller
         return app(\App\Support\Crm\StructuredActivity::class)->download($row);
     }
 
+    public function crmDashboard(Request $request)
+    {
+        $project=$this->authorizedProject($request,'read lead');
+        if (!$request->expectsJson()) return view('admin.crm.dashboard',['title'=>'CRM Dashboard']);
+        return response()->json(app(\App\Support\Crm\CrmDashboard::class)->data($request->user(),$project,$request->all()))
+            ->header('Cache-Control','private, no-store');
+    }
+
     public function pipeline(Request $request)
     {
         $project=$this->authorizedProject($request,'read lead');
