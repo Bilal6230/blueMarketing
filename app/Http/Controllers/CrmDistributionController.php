@@ -31,7 +31,7 @@ final class CrmDistributionController extends Controller
             $v=$row->new_values;$rule=(string)($v['rule_id']??'fallback');$owner=(string)$v['owner_id'];
             $totals[$rule][$owner]=($totals[$rule][$owner]??0)+1;
         }
-        return response()->json(['rules'=>$rules,'history'=>$history,'employees'=>$employees,'connectors'=>$connectors,'totals'=>$totals])->header('Cache-Control','no-store');
+        return response()->json(['rules'=>$rules,'history'=>$history,'employees'=>$employees,'connectors'=>$connectors,'business_types'=>array_filter(app(\App\Support\Crm\LeadCatalog::class)->all()['business_type'],fn($option)=>$option['active']),'totals'=>$totals])->header('Cache-Control','no-store');
     }
     public function store(Request $r)
     {

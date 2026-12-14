@@ -1412,6 +1412,42 @@ class LeadTest extends TestCase
         });
     }
 
+    public function test_skill_distribution_filters_members_and_records_context(): void
+    {
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $skilled=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $other=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($skilled);$this->grantLeadAccess($other);
+        $service=app(\App\Support\Crm\LeadDistribution::class);
+        $input=['name'=>'Skilled website','mode'=>'combined','platform'=>'website',
+            'starts_at'=>now()->subMinute()->toDateTimeString(),'service_category'=>'Property sales',
+            'required_skills'=>'sales,urdu','skill_fallback'=>'hold',
+            'members'=>[['employee_id'=>$other->id,'weight'=>90,'skills'=>'sales'],
+                ['employee_id'=>$skilled->id,'weight'=>10,'skills'=>'sales,urdu']],
+            'request_key'=>(string)\Illuminate\Support\Str::uuid()];
+        $row=$service->save($this->user,$this->projectId,$input);
+        $connector=['kind'=>'website','owner_id'=>$this->user->id];
+        \Illuminate\Support\Facades\DB::transaction(function()use($service,$connector,$skilled,$row){
+            app(\App\Support\Crm\IntakeWorkflow::class)->lock();
+            [$owner,$rule,$reason,$context]=$service->select($this->user,$this->projectId,$connector,[]);
+            $this->assertSame((int)$skilled->id,(int)$owner->id);
+            $this->assertSame($row->id,$rule);
+            $this->assertSame('skill_combined',$reason);
+            $this->assertSame(['sales','urdu'],$context['required_skills']);
+            $this->assertSame('Property sales',$context['service_category']);
+        });
+        $skilled->forceFill(['status_id'=>0])->save();
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function()use($service,$connector){
+                app(\App\Support\Crm\IntakeWorkflow::class)->lock();
+                $service->select($this->user,$this->projectId,$connector,[]);
+            });
+            $this->fail('Unskilled owner must not be selected when hold is configured.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(409,$e->getStatusCode());
+        }
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

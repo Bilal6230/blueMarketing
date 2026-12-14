@@ -16,6 +16,13 @@ final class LeadDistributionTest extends TestCase
             self::assertSame([1=>40,2=>30,3=>20,4=>10],$actual);
         }
     }
+    public function test_skill_codes_are_normalized_and_all_required_skills_must_match(): void
+    {
+        self::assertSame(['sales','urdu'],LeadDistribution::skills(' Urdu, SALES, sales '));
+        self::assertTrue(LeadDistribution::matchesSkills(['sales','urdu'],['urdu','sales','pos']));
+        self::assertFalse(LeadDistribution::matchesSkills(['sales','urdu'],['sales']));
+        self::assertTrue(LeadDistribution::matchesSkills([],[]));
+    }
     public function test_round_robin_and_changed_pool(): void
     {
         $state=[];$actual=[];

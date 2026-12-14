@@ -17,7 +17,14 @@
 <div class="form-group col-md-4"><label>Ends at (optional)</label><input name="ends_at" type="datetime-local" class="form-control"></div>
 <div class="form-group col-md-4"><label>Fallback employee</label><select name="fallback_id" class="form-control"></select></div>
 </div>
-<div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Employee</th><th>Allocation (%)</th><th>Action</th></tr></thead><tbody id="crm-distribution-members"></tbody></table></div>
+<div class="row">
+<div class="form-group col-md-4"><label>Business type (optional)</label><select name="business_type" class="form-control"></select></div>
+<div class="form-group col-md-4"><label>Service category</label><input name="service_category" class="form-control" maxlength="100" placeholder="e.g. Residential sales"></div>
+<div class="form-group col-md-4"><label>Required skills (comma-separated)</label><input name="required_skills" class="form-control" maxlength="500" placeholder="sales, urdu"></div>
+<div class="form-group col-md-4"><label>No skilled employee</label><select name="skill_fallback" class="form-control"><option value="hold">Hold for retry</option><option value="existing">Allow configured fallback</option></select></div>
+</div>
+<p class="small text-muted">Skill codes are configured per rule and employee. All required skills must match. Business type comes from the saved connector, not incoming customer text. Business-type-specific rules outrank other scopes. Fallback can bypass skills only when explicitly enabled.</p>
+<div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Employee</th><th>Allocation (%)</th><th>Employee skills</th><th>Action</th></tr></thead><tbody id="crm-distribution-members"></tbody></table></div>
 <div class="d-flex align-items-center mb-3"><button type="button" class="btn btn-outline-primary btn-sm" id="crm-distribution-add">Add employee</button><span id="crm-distribution-total" class="ml-3"></span></div>
 <button type="submit" class="btn btn-primary">Save rule</button>
 </form><hr><h6>Rules and allocation totals</h6><div id="crm-distribution-rules"></div><hr><h6>Assignment history</h6><div id="crm-distribution-history"></div>

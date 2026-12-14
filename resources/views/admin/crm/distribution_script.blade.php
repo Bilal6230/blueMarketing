@@ -7,11 +7,11 @@ $(function(){
  function add(){
   const $row=$('<tr>'),$employee=$('<select class="form-control dist-employee" required>'),$weight=$('<input type="number" min="1" max="100" step="1" class="form-control dist-weight" required>').val(1);
   options($employee,people.map(a=>({id:a.id,label:a.name})),'Select employee');
-  $row.append($('<td>').append($employee),$('<td>').append($weight),$('<td>').append($('<button type="button" class="btn btn-outline-danger btn-sm dist-remove">Remove</button>')));$members.append($row);renumber();
+  $row.append($('<td>').append($employee),$('<td>').append($weight),$('<td>').append($('<input class="form-control dist-skills" maxlength="500" placeholder="sales, urdu">')),$('<td>').append($('<button type="button" class="btn btn-outline-danger btn-sm dist-remove">Remove</button>')));$members.append($row);renumber();
  }
  function renumber(){
   const rr=$form.find('[name=mode]').val()==='round_robin';let total=0;
-  $members.children().each(function(i){const $r=$(this);$r.find('.dist-employee').attr('name','members['+i+'][employee_id]');const $w=$r.find('.dist-weight').attr('name','members['+i+'][weight]').prop('readonly',rr);if(rr)$w.val(1);total+=Number($w.val()||0);});
+  $members.children().each(function(i){const $r=$(this);$r.find('.dist-employee').attr('name','members['+i+'][employee_id]');$r.find('.dist-skills').attr('name','members['+i+'][skills]');const $w=$r.find('.dist-weight').attr('name','members['+i+'][weight]').prop('readonly',rr);if(rr)$w.val(1);total+=Number($w.val()||0);});
   $('#crm-distribution-total').text(rr?'Round Robin — equal turns':'Total: '+total+'% / 100%');
  }
  function table($target,headers,rows){const $t=$('<table class="table table-sm table-bordered">'),$head=$('<tr>'),$body=$('<tbody>');headers.forEach(v=>$head.append($('<th>').text(v)));rows.forEach(row=>{const $r=$('<tr>');row.forEach(v=>$r.append($('<td>').append(v instanceof jQuery?v:$('<span>').text(v??'—'))));$body.append($r);});$target.empty().append($('<div class="table-responsive">').append($t.append($('<thead>').append($head),$body)));if(!rows.length)$target.append($('<p>').text('No records.'));}
@@ -19,13 +19,13 @@ $(function(){
  function refresh(reset=false){
   return $.getJSON(endpoint,{rules_page:rp,history_page:hp}).done(r=>{
    people=r.employees;const name=id=>people.find(a=>String(a.id)===String(id))?.name||('#'+id);
-   if(reset){options($form.find('[name=connector]'),r.connectors.map(a=>({id:a,label:a})),'Any');options($form.find('[name=department]'),[...new Set(people.map(a=>a.department).filter(Boolean))].map(a=>({id:a,label:a})),'Any');options($form.find('[name=fallback_id]'),people.map(a=>({id:a.id,label:a.name})),'Connector default');if(!$members.children().length)add();}
+   if(reset){options($form.find('[name=business_type]'),Object.entries(r.business_types).map(([id,a])=>({id,label:a.label})),'Any');options($form.find('[name=connector]'),r.connectors.map(a=>({id:a,label:a})),'Any');options($form.find('[name=department]'),[...new Set(people.map(a=>a.department).filter(Boolean))].map(a=>({id:a,label:a})),'Any');options($form.find('[name=fallback_id]'),people.map(a=>({id:a.id,label:a.name})),'Connector default');if(!$members.children().length)add();}
    table($rules,['Rule','Mode / scope','Dates','Configured / actual','Status','Action'],r.rules.data.map(a=>{
     const v=a.rule,counts=r.totals[a.id]||{},n=Object.values(counts).reduce((s,c)=>s+c,0);
-    const stats=v.members.map(m=>name(m.employee_id)+': '+(v.mode==='round_robin'?'equal':m.weight+'%')+' / '+(counts[m.employee_id]||0)+' ('+(n?((counts[m.employee_id]||0)*100/n).toFixed(1):'0')+'%)').join('; ');
+    const stats=v.members.map(m=>name(m.employee_id)+': '+(v.mode==='round_robin'?'equal':m.weight+'%')+(m.skills?.length?' ['+m.skills.join(', ')+']':'')+' / '+(counts[m.employee_id]||0)+' ('+(n?((counts[m.employee_id]||0)*100/n).toFixed(1):'0')+'%)').join('; ');
     const extra=Object.keys(counts).filter(id=>!v.members.some(m=>String(m.employee_id)===id)).map(id=>name(id)+': fallback '+counts[id]).join('; ');
-    return [a.id+' — '+v.name,[v.mode,v.platform,v.connector,v.campaign_id,v.form_id,v.department].filter(Boolean).join(' / '),v.starts_at+' — '+(v.ends_at||'open'),stats+(extra?'; '+extra:''),a.status,a.status==='approved'?$('<button type="button" class="btn btn-outline-danger btn-sm dist-revoke">Revoke</button>').data('id',a.id):'—'];}));
-   table($history,['Lead','Owner','Rule','Reason','Date'],r.history.data.map(a=>[a.lead_id,name(a.owner_id),a.rule_id,a.reason,a.created_at]));
+    return [a.id+' — '+v.name,[v.mode,v.platform,v.connector,v.campaign_id,v.form_id,v.department,v.business_type,v.service_category,(v.required_skills||[]).join(', ')].filter(Boolean).join(' / '),v.starts_at+' — '+(v.ends_at||'open'),stats+(extra?'; '+extra:''),a.status,a.status==='approved'?$('<button type="button" class="btn btn-outline-danger btn-sm dist-revoke">Revoke</button>').data('id',a.id):'—'];}));
+   table($history,['Lead','Owner','Rule','Reason','Service / skills','Date'],r.history.data.map(a=>[a.lead_id,name(a.owner_id),a.rule_id,a.reason,[a.context?.service_category,(a.context?.required_skills||[]).join(', ')].filter(Boolean).join(' / '),a.created_at]));
    pager($rules,rp,r.rules.last_page,p=>{rp=p;refresh();});pager($history,hp,r.history.last_page,p=>{hp=p;refresh();});$('#crm-distribution-state').text('');
   }).fail(()=>$('#crm-distribution-state').text('Distribution settings could not be loaded.'));
  }

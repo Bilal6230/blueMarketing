@@ -484,19 +484,42 @@ Path: CRM > Lead SetUp > Distribution. Use disposable staging project, signed du
 
 | ID | Steps / expected | Owner result | Client result |
 |---|---|---|---|
-| CRM018-BT-01 | Open Lead SetUp > Distribution as Super Admin | NOT RUN | |
-| CRM018-BT-02 | Submit empty form and check shared validation | NOT RUN | |
-| CRM018-BT-03 | Add four distinct employees with weights 40/30/20/10; reject totals other than 100 | NOT RUN | |
-| CRM018-BT-04 | Cancel save confirmation; verify no rule created | NOT RUN | |
-| CRM018-BT-05 | Save percentage rule and verify scope/dates/totals | NOT RUN | |
-| CRM018-BT-06 | Save Round Robin rule; verify equal turns on controlled incoming leads | NOT RUN | |
-| CRM018-BT-07 | Save Weighted Round Robin rule; verify 40/30/20/10 over 100 eligible new leads | NOT RUN | |
-| CRM018-BT-08 | Configure matching form/campaign/connector/platform rules; verify most specific wins | NOT RUN | |
-| CRM018-BT-09 | Verify department membership, start/end dates and inactive employees | NOT RUN | |
-| CRM018-BT-10 | Verify rule fallback then connector fallback; no eligible fallback leaves retry pending | NOT RUN | |
-| CRM018-BT-11 | Replay same event and repeat inquiry; verify ownership/counters/history unchanged | NOT RUN | |
-| CRM018-BT-12 | Revoke rule; verify future leads use next matching rule | NOT RUN | |
-| CRM018-BT-13 | Verify assignment history and actual versus configured allocation | NOT RUN | |
-| CRM018-BT-14 | Verify ordinary employee and foreign-project requests denied | NOT RUN | |
-| CRM018-BT-15 | Verify owner and Super Admin notifications and live CRM refresh | NOT RUN | |
-| CRM018-BT-16 | Exercise concurrent signed events; verify one assignment per new lead | NOT RUN | |
+| CRM018-BT-01 | Open Lead SetUp > Distribution as Super Admin | PASS — saved UI observed | |
+| CRM018-BT-02 | Submit empty form and check shared validation | DEFERRED | |
+| CRM018-BT-03 | Add four distinct employees with weights 40/30/20/10; reject totals other than 100 | DEFERRED | |
+| CRM018-BT-04 | Cancel save confirmation; verify no rule created | DEFERRED | |
+| CRM018-BT-05 | Save percentage rule and verify scope/dates/totals | PASS — saved UI observed | |
+| CRM018-BT-06 | Save Round Robin rule; verify equal turns on controlled incoming leads | PARTIAL — rule saved; actual allocation deferred | |
+| CRM018-BT-07 | Save Weighted Round Robin rule; verify 40/30/20/10 over 100 eligible new leads | PARTIAL — rule saved; actual allocation deferred | |
+| CRM018-BT-08 | Configure matching form/campaign/connector/platform rules; verify most specific wins | DEFERRED | |
+| CRM018-BT-09 | Verify department membership, start/end dates and inactive employees | DEFERRED | |
+| CRM018-BT-10 | Verify rule fallback then connector fallback; no eligible fallback leaves retry pending | DEFERRED | |
+| CRM018-BT-11 | Replay same event and repeat inquiry; verify ownership/counters/history unchanged | DEFERRED | |
+| CRM018-BT-12 | Revoke rule; verify future leads use next matching rule | PARTIAL — revoke status observed | |
+| CRM018-BT-13 | Verify assignment history and actual versus configured allocation | DEFERRED | |
+| CRM018-BT-14 | Verify ordinary employee and foreign-project requests denied | DEFERRED | |
+| CRM018-BT-15 | Verify owner and Super Admin notifications and live CRM refresh | DEFERRED | |
+| CRM018-BT-16 | Exercise concurrent signed events; verify one assignment per new lead | DEFERRED | |
+
+
+CRM-018 owner verification at 05605753 (2026-12-14): 9 focused tests / 30 assertions PASS, PHP and compiled Blade syntax PASS, three routes, clean tree. Screenshots confirm modal and three rule modes saved and rule status changed to rejected. Actual distribution, full validation, priority, history, concurrency, notifications and independent client acceptance deferred. CRM-019 adds rule-scoped configurable service labels and comma-separated employee skill codes, optional existing connector business-type classification (higher priority than other scope fields), all-required-skill eligibility before existing weighted/round-robin selection, explicit hold or existing fallback, and service/skill history context. No migration or new route; manual assignment and repeat inquiry unchanged. Skills are per rule, not a global employee catalog; classification uses trusted connector and source scope, not free-text lead responses. Existing notification path retained. Runtime, browser, cross-project and concurrency verification pending; do not claim client acceptance.
+
+## CRM-019 — client acceptance
+| ID | Browser steps / expected | Owner status | Client status |
+|---|---|---|---|
+| CRM019-BT-01 | Open Distribution; skill fields and per-member inputs visible | NOT RUN | |
+| CRM019-BT-02 | Save category with required skills and reload; category and skills visible | NOT RUN | |
+| CRM019-BT-03 | Use multiple comma-separated skills; normalize case and duplicate codes | NOT RUN | |
+| CRM019-BT-04 | Submit invalid skill code or missing category; reject without write | NOT RUN | |
+| CRM019-BT-05 | Cancel confirmation; no rule saved | NOT RUN | |
+| CRM019-BT-06 | Configure business type and matching connector; specific rule wins | NOT RUN | |
+| CRM019-BT-07 | Send signed new inquiry; only all-required-skill members eligible | NOT RUN | |
+| CRM019-BT-08 | Exercise percentage and weighted modes within matching pool | NOT RUN | |
+| CRM019-BT-09 | Exercise round robin within matching pool | NOT RUN | |
+| CRM019-BT-10 | Deactivate matching employee; no inactive assignment | NOT RUN | |
+| CRM019-BT-11 | Hold policy with no match; capture retry pending | NOT RUN | |
+| CRM019-BT-12 | Explicit existing fallback; authorized rule/connector owner only | NOT RUN | |
+| CRM019-BT-13 | Ordinary employee and foreign-project member/rule requests denied | NOT RUN | |
+| CRM019-BT-14 | Replay event and repeat inquiry; no extra assignment or counter | NOT RUN | |
+| CRM019-BT-15 | History shows category, skills and assignment reason | NOT RUN | |
+| CRM019-BT-16 | Two sessions and concurrent events; existing notification and live refresh, no duplicate | NOT RUN | |
