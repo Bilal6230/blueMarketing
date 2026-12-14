@@ -485,7 +485,7 @@ class LeadController extends Controller
             'assign_id.*' => ['required', 'integer', 'min:1', 'distinct'],
             'primary_owner_id'=>['nullable','integer','min:1'],
             'is_active' => ['required', 'boolean'],
-            'follow_id' => ['required'],
+            'follow_id' => ['required','integer','min:1'],
         ] + app(LeadCatalog::class)->rules(true), [
             'phone_number.unique' => 'This phone number is already registered with another lead.',
             'mobile_number.unique' => 'This second phone number is already registered with another lead.',
@@ -499,6 +499,8 @@ class LeadController extends Controller
 
         $roleIds = $this->validatedAssignees($actor, $project, $request->input('assign_id'));
         try {
+            $monitor=User::find((int)$request->follow_id);
+            if(!$monitor || !LeadApprovalNotifications::projectAccess($monitor,$project))throw \Illuminate\Validation\ValidationException::withMessages(['follow_id'=>'Select an active monitoring employee authorized for this project.']);
             $owner=\App\Support\Crm\PrimaryLeadOwner::choose($actor,$project,$roleIds,$request->filled('primary_owner_id')?(int)$request->primary_owner_id:null);
             $input=$validator->validated()+$request->only(['relate','father_name','business','zone_id','home_address','designation']);
             $result=app(\App\Support\Crm\IntakeWorkflow::class)->execute($input,$actor,$project,function () use ($request,$validator,$roleIds,$project,$owner,$actor) {
@@ -530,7 +532,8 @@ class LeadController extends Controller
             ] + \Illuminate\Support\Arr::only($validator->validated(), LeadCatalog::FIELDS));
 
             $data->users()->sync($roleIds);
-            \App\Support\Crm\PrimaryLeadOwner::establish($data,$actor,$owner);
+            \App\Support\Crm\PrimaryLeadOwner::establish($data,$actor,$owner,false);
+            app(LeadApprovalNotifications::class)->created($data,$actor,true);
 
                 return $data;
             });

@@ -107,6 +107,16 @@ final class NotificationInbox
                 }
                 $module='crm';
                 $priority=$event==='lead.rejected'?'high':'medium';
+            } elseif ($item->type === 'App\\Notifications\\LeadCreationAssigned'
+                && is_int($data['lead_id']??null) && is_array($data['roles']??null)) {
+                $lead=\App\Models\Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)->where('is_active',1)->first();
+                if(!$lead)continue;
+                $roles=LeadApprovalNotifications::creationRoles($user,$lead,in_array('monitor',$data['roles'],true));
+                // Hide stale role-specific messages rather than exposing previous assignments.
+                if(!array_intersect($roles,$data['roles']) || array_diff($data['roles'],$roles))continue;
+                $module='crm';$event='lead.approved';$priority='medium';
+                $url=in_array('primary',$roles,true)||in_array('assigned',$roles,true)
+                    ?route('lead.work',['id'=>$lead->id,'status'=>1],false):route('notifications.center',[],false);
             } elseif ($item->type === 'App\\Notifications\\PrimaryOwnerRecorded'
                 && is_int($data['lead_id']??null)&&is_int($data['work_id']??null)) {
                 $lead=\App\Models\Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)->where('is_active',1)->first();

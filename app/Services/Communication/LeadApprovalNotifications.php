@@ -83,6 +83,44 @@ final class LeadApprovalNotifications
         else $deliver();
     }
 
+    public static function creationRoles(User $user, Lead $lead, bool $monitoring): array
+    {
+        if ((int)$lead->is_active!==1 || !self::projectAccess($user,(int)$lead->project_id)) return [];
+        $roles=[];
+        if ($user->can('read lead') && $lead->users()->where('users.id',$user->id)->exists())
+            $roles[]=(int)$lead->primary_owner_id===(int)$user->id?'primary':'assigned';
+        if ($monitoring && (int)$lead->follow_id===(int)$user->id) $roles[]='monitor';
+        return $roles;
+    }
+
+    // Invoked only in the successful new-lead callback, never on repeat intake.
+    public function created(Lead $lead, User $actor, bool $monitoring): void
+    {
+        $project=(int)$lead->project_id;
+        $ids=$lead->users()->pluck('users.id')->map(fn($id)=>(int)$id)->all();
+        if($monitoring && (int)$lead->follow_id>0)$ids[]=(int)$lead->follow_id;
+        $ids=array_values(array_unique($ids));
+        $realtime=app(NotificationRealtime::class);
+        if(Schema::hasTable('notifications')){
+            foreach(User::query()->whereIn('id',$ids)->get() as $user){
+                $roles=self::creationRoles($user,$lead,$monitoring);
+                if(!$roles || (int)$user->id===(int)$actor->id)continue;
+                $title=in_array('primary',$roles,true)?'Primary lead ownership assigned':(in_array('assigned',$roles,true)?'New lead assigned':'Lead monitoring assigned');
+                $message=$title.' (Lead #'.$lead->id.').';
+                if(count($roles)>1)$message.=' You are also responsible for monitoring.';
+                $uuid=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'lead-created-assignment:'.$project.':'.$lead->id.':'.$user->id);
+                $inserted=DB::table('notifications')->insertOrIgnore([
+                    'id'=>$uuid,'type'=>'App\\Notifications\\LeadCreationAssigned','notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,
+                    'data'=>json_encode(['project_id'=>$project,'lead_id'=>(int)$lead->id,'roles'=>$roles,
+                        'title'=>$title,'message'=>$message,'priority'=>'medium'],JSON_THROW_ON_ERROR),
+                    'created_at'=>now(),'updated_at'=>now(),
+                ]);
+                if($inserted)$realtime->changed($user);
+            }
+        }
+        $realtime->leadChanged($project,$ids);
+    }
+
     public function recorded(PendingUpdate $pending, int $project, string $event): void
     {
         if (!in_array($event,['request','approved','rejected'],true)) return;

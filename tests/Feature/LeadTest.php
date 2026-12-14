@@ -1107,6 +1107,36 @@ class LeadTest extends TestCase
         $this->assertSame(0,$service->data($this->user,$this->projectId,[])['total']);
     }
 
+    public function test_new_lead_notifies_owner_collaborator_and_monitor_once(): void
+    {
+        config()->set('broadcasting.default','null');
+        Schema::create('notifications',function(Blueprint $table){
+            $table->uuid('id')->primary();$table->string('type');$table->string('notifiable_type');
+            $table->unsignedBigInteger('notifiable_id');$table->text('data');$table->timestamp('read_at')->nullable();$table->timestamps();
+        });
+        $owner=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $collaborator=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $monitor=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $foreign=User::factory()->create(['project_id'=>$this->otherProjectId,'status_id'=>1]);
+        foreach([$owner,$collaborator,$monitor,$foreign] as $user)$this->grantLeadAccess($user);
+        $payload=$this->leadPayload(['assign_id'=>[$owner->id,$collaborator->id],
+            'primary_owner_id'=>$owner->id,'follow_id'=>$monitor->id,'intake_key'=>(string)\Illuminate\Support\Str::uuid()]);
+        $response=$this->callLeadController('store','POST',$payload);
+        $this->assertFalse($response->getSession()->has('errors'));
+        $lead=Lead::sole();
+        $this->assertDatabaseCount('notifications',3);
+        $inbox=app(\App\Services\Communication\NotificationInbox::class);
+        foreach([$owner,$collaborator,$monitor] as $user)$this->assertSame(1,$inbox->unreadCount($user,$this->projectId));
+        $this->assertFalse($lead->users()->where('users.id',$monitor->id)->exists());
+        $this->assertDatabaseMissing('notifications',['notifiable_id'=>$foreign->id]);
+        app(\App\Services\Communication\LeadApprovalNotifications::class)->created($lead,$this->user,true);
+        $this->assertDatabaseCount('notifications',3);
+        $lead->users()->detach($collaborator->id);
+        $this->assertSame(0,$inbox->unreadCount($collaborator,$this->projectId));
+        $lead->forceFill(['follow_id'=>$this->user->id])->save();
+        $this->assertSame(0,$inbox->unreadCount($monitor,$this->projectId));
+    }
+
     public function test_primary_owner_is_distinct_and_cannot_be_removed_by_assignment(): void
     {
         $lead=$this->createLead();

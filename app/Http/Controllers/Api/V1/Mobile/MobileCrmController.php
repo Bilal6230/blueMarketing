@@ -195,7 +195,8 @@ class MobileCrmController extends BaseMobileController
             ] + \Illuminate\Support\Arr::only($validated,LeadCatalog::FIELDS));
 
             $lead->users()->sync([$assignedUserId ?: $user->id]);
-            \App\Support\Crm\PrimaryLeadOwner::establish($lead,$user,(int)($assignedUserId?:$user->id));
+            \App\Support\Crm\PrimaryLeadOwner::establish($lead,$user,(int)($assignedUserId?:$user->id),false);
+            app(\App\Services\Communication\LeadApprovalNotifications::class)->created($lead,$user,false);
 
             if (!empty($validated['remarks'])) {
                 Work::create([
