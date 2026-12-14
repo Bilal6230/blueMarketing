@@ -391,6 +391,21 @@ class LeadTest extends TestCase
         $this->assertStringNotContainsString('find(\'[name="projects_id"]\')', $html);
     }
 
+    public function test_discontinue_form_owns_validation_and_confirmation(): void
+    {
+        $blade=file_get_contents(resource_path('views/admin/crm/lead.blade.php'));
+        $this->assertStringContainsString('id="lead-delete-form" novalidate data-ajax="off"',$blade);
+        $this->assertStringNotContainsString('#lead-create-form,#lead-edit-form,#lead-delete-form',$blade);
+        $start=strpos($blade,"deleteForm.on('submit.crmDiscontinue'");
+        $this->assertNotFalse($start);
+        $handler=substr($blade,$start,strpos($blade,"'.btn-edit'",$start)-$start);
+        $this->assertStringContainsString('e.stopImmediatePropagation()',$handler);
+        $this->assertStringNotContainsString('first_name',$handler);
+        $this->assertStringContainsString('validation.showErrors($form,errors)',$handler);
+        $this->assertLessThan(strpos($handler,'feedback.confirm('),strpos($handler,'validation.showErrors('));
+        $this->assertLessThan(strpos($handler,'$.ajax('),strpos($handler,'if(!ok)return;'));
+    }
+
     public function test_delete_modal_posts_to_lead_destroy_route(): void
     {
         $html = file_get_contents(resource_path('views/admin/crm/lead.blade.php'));

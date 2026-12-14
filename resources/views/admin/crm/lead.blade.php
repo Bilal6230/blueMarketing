@@ -331,9 +331,9 @@
                 refreshDirectory(url)
                     .then(()=>history.replaceState(null,'',url)).catch(()=>$.blueUiFeedback.notify('error','Unable to refresh leads.'));
             });
-            $(document).on('submit','#lead-create-form,#lead-edit-form,#lead-delete-form',function(e){
+            $(document).on('submit','#lead-create-form,#lead-edit-form',function(e){
                 e.preventDefault();
-                const $form=$(this),$submit=$form.find('button[type="submit"]').last(),deleting=this.id==='lead-delete-form';
+                const $form=$(this),$submit=$form.find('button[type="submit"]').last();
                 if($form.data('busy'))return;
                 clearLeadErrors($form);
                 const feedback=$.blueUiFeedback;
@@ -341,23 +341,7 @@
                     $.blueValidationFeedback.showErrors($form,errors);
                     feedback.notify('error',Object.values(errors).map(values=>values[0]).join(' '),'Validation failed');
                 }
-                if(deleting){
-                    const errors={};
-                    const extra=$.trim($('#crm-discontinue-bulk').val()||'');
-                    $('#crm-discontinue-bulk-inputs').empty();
-                    if(extra){
-                        const ids=[...new Set([$form.find('[name=id]').val(),...extra.split(',').map(v=>v.trim())])];
-                        if(ids.some(v=>!/^\d+$/.test(v))||ids.length>100){feedback.notify('error','Enter valid lead IDs, up to 100.');return;}
-                        ids.forEach(v=>$('#crm-discontinue-bulk-inputs').append($('<input>',{type:'hidden',name:'lead_ids[]',value:v})));
-                    }
-                    ['reason','remarks'].forEach(name=>{if($.trim($form.find('[name='+name+']').val()||'').length<3)errors[name]=['Enter at least 3 characters.'];});
-                    if(Object.keys(errors).length){showValidation(errors);return;}
-                    if(!$form.find('[name=request_key]').val()){
-                        if(!window.crypto?.randomUUID){feedback.notify('error','Secure request identifier unavailable.');return;}
-                        $form.find('[name=request_key]').val(crypto.randomUUID());
-                    }
-                }
-                if(!deleting){
+                {
                     const errors={};
                     if(this.id==='lead-create-form'&&!$form.find('[name=crm_source]').val())errors.crm_source=['Lead source is required.'];
                     $.each({first_name:'First name',last_name:'Last name',gender:'Gender',type:'Type',phone_number:'First phone number',area_id:'Business area',office_address:'Office address',assign_id:'Assign to',follow_id:'Monitoring by'},function(name,label){
@@ -377,8 +361,8 @@
                 }
                 $form.data('busy',true);
                 feedback.confirm({
-                    title:deleting?'Submit discontinue request?':this.id==='lead-edit-form'?'Update lead?':'Create lead?',
-                    confirmText:deleting?'Submit request':'Save'
+                    title:this.id==='lead-edit-form'?'Update lead?':'Create lead?',
+                    confirmText:'Save'
                 }).then(function(confirmed){
                     if(!confirmed)return;
                     setButtonLoading($submit,'Processing...');
@@ -394,6 +378,66 @@
                             .then(()=>feedback.notify('success',resp.message),
                                 ()=>feedback.notify('warning','Lead action saved. The directory could not be refreshed.'));
                     },xhr=>feedback.failure($form,xhr,'The lead action could not be saved.'));
+                }).finally(()=>{$form.data('busy',false);resetButtonLoading($submit);});
+            });
+
+            // This form owns its AJAX submission; never enter Create/Edit validation.
+            let discontinueFingerprint=null;
+            deleteForm.on('submit.crmDiscontinue',function(e){
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                const $form=$(e.currentTarget),$submit=$form.find(':submit');
+                if($form.data('busy'))return;
+                const feedback=$.blueUiFeedback,validation=$.blueValidationFeedback;
+                if(!feedback||!validation||!feedback.available()){
+                    $form.find('.crm-feedback-unavailable').removeClass('d-none');
+                    return;
+                }
+                $form.find('.crm-feedback-unavailable').addClass('d-none');
+                clearLeadErrors($form);
+                const errors={};
+                const reason=$.trim($form.find('[name=reason]').val()||'');
+                const remarks=$.trim($form.find('[name=remarks]').val()||'');
+                if(reason.length<3||reason.length>250)errors.reason=['Enter a reason of 3–250 characters.'];
+                if(remarks.length<3||remarks.length>1000)errors.remarks=['Enter remarks of 3–1000 characters.'];
+                const extra=$.trim($form.find('[name=additional_lead_ids]').val()||'');
+                const ids=[...new Set([$form.find('[name=id]').val(),...(extra?extra.split(',').map(v=>v.trim()):[])])];
+                if(ids.some(v=>!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<1)||ids.length>100)
+                    errors.additional_lead_ids=['Enter valid positive lead IDs, up to 100 in total.'];
+                if(Object.keys(errors).length){
+                    validation.showErrors($form,errors);
+                    feedback.notify('error',Object.values(errors).map(v=>v[0]).join(' '),'Validation failed');
+                    return;
+                }
+                const fingerprint=JSON.stringify([ids,reason,remarks]);
+                if(fingerprint!==discontinueFingerprint||!$form.find('[name=request_key]').val()){
+                    if(!window.crypto||!window.crypto.randomUUID){feedback.notify('error','Secure request identifier unavailable.');return;}
+                    $form.find('[name=request_key]').val(window.crypto.randomUUID());
+                    discontinueFingerprint=fingerprint;
+                }
+                $form.data('busy',true);$submit.prop('disabled',true);
+                feedback.confirm({title:'Submit discontinue request?',confirmText:'Submit request'}).then(function(ok){
+                    if(!ok)return;
+                    setButtonLoading($submit,'Processing...');
+                    const payload=new FormData($form[0]);
+                    payload.delete('additional_lead_ids');
+                    ids.forEach(id=>payload.append('lead_ids[]',id));
+                    return $.ajax({url:$form.attr('action'),method:'POST',data:payload,processData:false,contentType:false,headers:{Accept:'application/json'}}).then(function(resp){
+                        if(resp.success!==true){feedback.notify('error',resp.message||'Request not saved.');return;}
+                        $form.closest('.modal').modal('hide');
+                        $form.find('[name=request_key]').val('');discontinueFingerprint=null;
+                        return refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent($('#filter').val()||'all'))
+                            .then(()=>feedback.notify('success',resp.message),()=>feedback.notify('warning','Request saved. Directory could not be refreshed.'));
+                    },function(xhr){
+                        const errors=xhr.responseJSON?.errors||{};
+                        const bulk=Object.keys(errors).filter(k=>k==='lead_ids'||k.startsWith('lead_ids.'));
+                        if(bulk.length){
+                            const mapped={...errors,additional_lead_ids:bulk.flatMap(k=>errors[k])};
+                            bulk.forEach(k=>delete mapped[k]);
+                            validation.showErrors($form,mapped);
+                            feedback.notify('error',Object.values(mapped).flat().join(' '),'Validation failed');
+                        }else feedback.failure($form,xhr,'Discontinue request could not be saved.');
+                    });
                 }).finally(()=>{$form.data('busy',false);resetButtonLoading($submit);});
             });
 
@@ -475,6 +519,8 @@
                 $("#did").val(id);
                 $("#delete-data").text(name);
                 deleteForm.find("[name=request_key]").val("");
+                discontinueFingerprint=null;
+                if($.blueValidationFeedback)clearLeadErrors(deleteForm);
                 $("#crm-discontinue-bulk").val("");$("#crm-discontinue-bulk-inputs").empty();
                 deleteForm.find("[name=reason],[name=remarks]").val("");
                 $('#modal-delete').modal({
@@ -1308,7 +1354,7 @@
     <div class="modal fade" id="modal-delete">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form id="lead-delete-form" action="{{ route('crm.lead.destroy') }}" method="POST"
+                <form id="lead-delete-form" novalidate data-ajax="off" action="{{ route('crm.lead.destroy') }}" method="POST"
                     enctype="multipart/form-data">
                     @csrf
                     @method('DELETE')
@@ -1319,11 +1365,12 @@
                         </button>
                     </div>
                     <div class="modal-body">
+                        <div class="alert alert-danger d-none crm-feedback-unavailable" role="alert">Required feedback is unavailable. Refresh before submitting.</div>
                         <p class="modal-text">Request manager approval to discontinue <b id="delete-data"></b>. The lead remains active until approved.</p>
                         <input type="hidden" name="request_key">
                         <div class="form-group"><label>Reason *</label><input name="reason" class="form-control" maxlength="250" required></div>
                         <div class="form-group"><label>Remarks *</label><textarea name="remarks" class="form-control" maxlength="1000" required></textarea></div>
-                        <div class="form-group"><label>Additional lead IDs (optional, comma-separated)</label><input id="crm-discontinue-bulk" class="form-control" placeholder="e.g. 123, 456"><small>Only authorized active leads; all requests are submitted atomically.</small></div><div id="crm-discontinue-bulk-inputs"></div>
+                        <div class="form-group"><label>Additional lead IDs (optional, comma-separated)</label><input id="crm-discontinue-bulk" name="additional_lead_ids" class="form-control" placeholder="e.g. 123, 456"><small>Only authorized active leads; all requests are submitted atomically.</small></div><div id="crm-discontinue-bulk-inputs"></div>
                         <input type="hidden" name="id" id="did">
                     </div>
                     <div class="modal-footer justify-content-between">
