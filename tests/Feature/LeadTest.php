@@ -1089,6 +1089,13 @@ class LeadTest extends TestCase
         $this->assertSame(1,$result['total']);
         $this->assertSame($lead->id,$result['rows'][0]['id']);
         $this->assertSame(0,$result['counts']['unscheduled']);
+        $choices=$service->data($this->user,$this->projectId,['choice'=>'name']);
+        $this->assertSame(['Existing Lead'],$choices['values']);
+        $filtered=$service->data($this->user,$this->projectId,['filters'=>json_encode(['name'=>['exclude'=>false,'values'=>['Existing Lead']]]),'sort'=>'name']);
+        $this->assertSame(1,$filtered['counts']['all']);
+        $this->assertSame($filtered['counts']['all'],$filtered['total']);
+        $empty=$service->data($this->user,$this->projectId,['filters'=>json_encode(['name'=>['exclude'=>false,'values'=>[]]])]);
+        $this->assertSame(0,$empty['total']);
         $this->assertNull($result['counts']['recovery']);
         $this->assertSame(0,$service->data($this->user,$this->projectId,['from'=>'2000-01-01','to'=>'2000-01-02'])['total']);
         $lead->users()->sync([]);
