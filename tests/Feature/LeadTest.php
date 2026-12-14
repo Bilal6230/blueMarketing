@@ -512,11 +512,12 @@ class LeadTest extends TestCase
     public function test_deleting_with_invalid_id_fails_validation_gracefully(): void
     {
         try {
-            $this->callLeadController('destroy', 'DELETE', ['id' => 999999]);
-            $this->fail('Expected validation exception was not thrown.');
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
-            $this->assertSame(Lead::class, $exception->getModel());
+            $this->callLeadController('destroy', 'DELETE', ['id'=>999999,'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()]);
+            $this->fail('Unknown lead accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(404,$exception->getStatusCode());
         }
+        $this->assertDatabaseMissing('pending_updates',['table_name'=>'crm_discontinue']);
     }
 
     public function test_delete_regression_assigned_user_still_exists_after_lead_delete(): void
@@ -543,14 +544,21 @@ class LeadTest extends TestCase
         foreach ([$foreign,$unassigned] as $lead) {
             foreach (['show'=>'POST','assign'=>'GET','update'=>'PUT','destroy'=>'DELETE'] as $action=>$method) {
                 try {
-                    $this->callLeadController($action,$method,['id'=>$lead->id]);
+                    $payload=['id'=>$lead->id];
+                    if($action==='destroy')$payload+=['reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()];
+                    $this->callLeadController($action,$method,$payload);
                     $this->fail('Unauthorized record accepted: '.$action);
                 } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+                    $this->assertNotSame('destroy',$action);
                     $this->assertSame(Lead::class,$e->getModel());
+                } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                    $this->assertSame('destroy',$action);
+                    $this->assertSame($lead->project_id==$this->otherProjectId?404:403,$e->getStatusCode());
                 }
             }
             $this->assertSame(1,(int)$lead->fresh()->is_active);
         }
+        $this->assertDatabaseMissing('pending_updates',['table_name'=>'crm_discontinue']);
         $response=$this->callLeadController('search','POST',['number'=>$foreign->phone_number]);
         $this->assertSame(404,$response->getStatusCode());
         $response=$this->callLeadController('search','POST',['number'=>$unassigned->phone_number]);
@@ -1254,6 +1262,28 @@ class LeadTest extends TestCase
         $this->assertSame((int)$this->user->id,(int)$lead->fresh()->primary_owner_id);
         $service->revoke($this->user,$this->projectId,$ids[0]);
         $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($target,$lead,'view'));
+    }
+
+    public function test_discontinue_missing_required_fields_and_bulk_unauthorized_are_atomic(): void
+    {
+        $lead=$this->createLead();
+        try {
+            $this->callLeadController('destroy','DELETE',['id'=>$lead->id]);
+            $this->fail('Missing discontinue fields accepted.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            foreach(['reason','remarks','request_key'] as $field)$this->assertArrayHasKey($field,$e->errors());
+        }
+        $other=$this->createLead(['phone_number'=>'03000000009','mobile_number'=>null]);
+        $other->users()->sync([]);
+        try {
+            $this->callLeadController('destroy','DELETE',['lead_ids'=>[$lead->id,$other->id],'reason'=>'Test reason','remarks'=>'Test remarks','request_key'=>(string)\Illuminate\Support\Str::uuid()]);
+            $this->fail('Unauthorized bulk request accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $this->assertDatabaseMissing('pending_updates',['table_name'=>'crm_discontinue']);
+        $this->assertSame(1,(int)$lead->fresh()->is_active);
+        $this->assertSame(1,(int)$other->fresh()->is_active);
     }
 
     public function test_discontinue_approval_and_reopen_preserve_assignments(): void
