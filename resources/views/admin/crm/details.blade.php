@@ -94,6 +94,9 @@
                                 <ul class="nav nav-pills">
                                     <li class="nav-item"><a class="nav-link active" href="#timeline" data-toggle="tab">Time
                                             Line</a></li>
+                                    @if(\App\Services\Communication\CrmWhatsAppInbox::mayRead(auth()->user(),$data))
+                                    <li class="nav-item"><a class="nav-link" href="#crm-whatsapp-history" data-toggle="tab">WhatsApp</a></li>
+                                    @endif
                                     <li class="nav-item"><a class="nav-link" href="#settings" data-toggle="tab">Proposal</a>
                                     </li>
                                 </ul>
@@ -177,6 +180,21 @@
                                     </div>
                                     <!-- /.tab-pane -->
 
+                                    @if(\App\Services\Communication\CrmWhatsAppInbox::mayRead(auth()->user(),$data))
+                                    <div class="tab-pane" id="crm-whatsapp-history">
+                                      <p class="text-muted small">Incoming messages and private employee notes. No messages are sent from this tab. Media downloads are disabled.</p>
+                                      <div id="crm-wa-state" role="status"></div><div id="crm-wa-rows"></div>
+                                      <button type="button" class="btn btn-outline-primary btn-sm" id="crm-wa-prev">Previous</button>
+                                      <button type="button" class="btn btn-outline-primary btn-sm" id="crm-wa-next">Next</button>
+                                      @can('create calllog')
+                                      <form id="crm-wa-note" class="mt-3" data-ajax="off">@csrf
+                                        <label for="crm-wa-body">Internal note (not sent)</label>
+                                        <textarea id="crm-wa-body" name="body" class="form-control" maxlength="2000" required></textarea>
+                                        <button type="submit" class="btn btn-primary btn-sm mt-2">Save internal note</button>
+                                      </form>
+                                      @endcan
+                                    </div>
+                                    @endif
                                     <div class="tab-pane" id="settings">
                                         Comming Soon
                                     </div>
@@ -197,6 +215,48 @@
 @endsection
 
 @section('js')
+@if(\App\Services\Communication\CrmWhatsAppInbox::mayRead(auth()->user(),$data))
+<script>
+$(function(){
+ const $pane=$('#crm-whatsapp-history'),$rows=$('#crm-wa-rows'),$state=$('#crm-wa-state'),$form=$('#crm-wa-note');
+ let page=1,last=1,busy=false,key=null,fingerprint=null,sequence=0;
+ function load(){
+  const request=++sequence;$rows.empty();$state.text('Loading messages...');
+  return $.getJSON(@json(route('crm.whatsapp.history',['lead'=>$data->id])),{page}).done(r=>{
+   if(request!==sequence)return;
+   page=r.page;last=r.last_page;$state.text(r.rows.length?'':'No messages or notes.');
+   r.rows.forEach(a=>{
+    const $item=$('<div class="border rounded p-2 mb-2">');
+    $item.append($('<strong>').text(a.kind==='internal_note'?'Internal note':'Incoming '+a.type),$('<small class="d-block text-muted">').text(a.at+' UTC'),
+      $('<div>').css({'white-space':'pre-wrap','overflow-wrap':'anywhere'}).text(a.body));
+    if(a.media_pending)$item.append($('<small class="text-muted">').text('Media received; download unavailable.'));
+    $rows.append($item);
+   });
+   $('#crm-wa-prev').prop('disabled',page<=1);$('#crm-wa-next').prop('disabled',page>=last);
+  }).fail(()=>{if(request===sequence){$rows.empty();$state.text('Conversation unavailable or access denied.');}});
+ }
+ $('a[href="#crm-whatsapp-history"]').on('shown.bs.tab',()=>load());
+ $('#crm-wa-prev').on('click',()=>{if(page>1){page--;load();}});
+ $('#crm-wa-next').on('click',()=>{if(page<last){page++;load();}});
+ $form.on('submit',function(e){
+  e.preventDefault();if(busy||!$.blueUiFeedback||!$.blueValidationFeedback||!$.blueUiFeedback.available())return;
+  if(!$.blueUiFeedback.validate($form))return;
+  const body=$form.find('[name=body]').val();
+  if(!window.crypto?.randomUUID)return;
+  if(fingerprint!==body){key=crypto.randomUUID();fingerprint=body;}
+  busy=true;const $button=$form.find(':submit').prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Save private internal note?',confirmText:'Save'}).then(ok=>{
+   if(!ok)return;
+   return $.ajax({url:@json(route('crm.whatsapp.note',['lead'=>$data->id])),method:'POST',
+    data:{body,key,_token:@json(csrf_token())},headers:{Accept:'application/json'}}).then(()=>{
+      $form[0].reset();key=null;fingerprint=null;page=1;load();$.blueUiFeedback.notify('success','Internal note saved.');
+    },x=>$.blueUiFeedback.failure($form,x,'Note could not be saved.'));
+  }).finally(()=>{busy=false;$button.prop('disabled',false);});
+ });
+ if($.blueModuleSync)$.blueModuleSync.register('crm-wa-history',()=> $pane.hasClass('active')?load():$.Deferred().resolve().promise(),()=>!busy);
+});
+</script>
+@endif
 @include('admin.crm.delegation_script')
 @include('admin.crm.access_request_script')
 <script>

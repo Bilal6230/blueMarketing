@@ -586,3 +586,38 @@ CRM-020 owner follow-up at 227ecf37 (2026-12-14): SLA config check enabled yes; 
 | CRM021-BT-10 | Signed status fixture updates existing delivery history; replay no duplicate | NOT RUN | |
 | CRM021-BT-11 | Notice behavior regression unchanged | NOT RUN | |
 | CRM021-BT-12 | CRM browser send UI not provided; operator sandbox acceptance only, live sends remain HOLD | NOT RUN | |
+
+
+CRM-021 owner verification at 0f9c8dea: 22 tests / 119 assertions PASS (3.90s), lint/Blade/CLI help PASS. UI01–05 owner PASS, UI06–12 owner deferred (screenshot shows manual activity/timeline but owner status retained). Local config/crm_sla.php modified; do not discard or commit owner configuration. CRM-022 owner requested development; live provider and unrelated notice HOLD retained. First inbound batch: existing signed webhook, account/sender and explicit single-project sandbox mapping, encrypted deduplicated receipts in pending_updates, conservative unique active customer matching, unmatched/ambiguous restricted review JSON, durable employee notifications, authorized lead WhatsApp tab with paginated incoming messages and separate idempotent internal notes. Media IDs/captions recorded only; no retrieval/download, automatic customer creation, review resolution UI, outbound chat history or off-hours replies. No new tables or migrations. Existing statuses retained. Runtime tests and browser acceptance pending. Root UI design file unavailable; existing detail tabs and feedback patterns reused. Full CRM-022 roadmap not yet complete.
+
+## CRM-021 owner browser regression
+| ID | Owner status | Client status |
+|---|---|---|
+| CRM021-UI-01 | PASS | |
+| CRM021-UI-02 | PASS | |
+| CRM021-UI-03 | PASS | |
+| CRM021-UI-04 | PASS | |
+| CRM021-UI-05 | PASS | |
+| CRM021-UI-06 | DEFERRED | |
+| CRM021-UI-07 | DEFERRED | |
+| CRM021-UI-08 | DEFERRED | |
+| CRM021-UI-09 | DEFERRED | |
+| CRM021-UI-10 | DEFERRED | |
+| CRM021-UI-11 | DEFERRED | |
+| CRM021-UI-12 | DEFERRED | |
+
+## CRM-022 acceptance
+| ID | Scenario | Owner status | Client status |
+|---|---|---|---|
+| CRM022-BT-01 | Disabled default and invalid signature rejected | NOT RUN | |
+| CRM022-BT-02 | Signed sandbox text maps to unique active authorized lead | NOT RUN | |
+| CRM022-BT-03 | Replay leaves one receipt and notification | NOT RUN | |
+| CRM022-BT-04 | Changed payload or account/sender mismatch rejected or ignored | NOT RUN | |
+| CRM022-BT-05 | Unknown/ambiguous/foreign sender quarantined | NOT RUN | |
+| CRM022-BT-06 | Lead SetUp > lead name > WhatsApp tab loads paginated incoming text | NOT RUN | |
+| CRM022-BT-07 | Internal note save and repeat key; never creates outbound message | NOT RUN | |
+| CRM022-BT-08 | Revoked and cross-project access denied | NOT RUN | |
+| CRM022-BT-09 | Media placeholder only; no download or external URL | NOT RUN | |
+| CRM022-BT-10 | Notification bell and private inbox link | NOT RUN | |
+| CRM022-BT-11 | Existing status webhook regression | NOT RUN | |
+| CRM022-BT-12 | Review resolution, new lead creation, media download, off-hours replies and outbound timeline pending | NOT RUN | |

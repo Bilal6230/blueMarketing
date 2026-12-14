@@ -1569,6 +1569,41 @@ class LeadTest extends TestCase
         $service->prepare($this->projectId,$lead->id,$this->user->id,$key);
     }
 
+    public function test_crm_incoming_whatsapp_signed_replay_and_private_history(): void
+    {
+        $lead=$this->crmWhatsAppFixture();
+        config(['broadcasting.default'=>'null','communication.whatsapp.webhook_enabled'=>true,
+            'communication.whatsapp.crm_inbox_enabled'=>true,'communication.whatsapp.crm_inbox_project'=>$this->projectId,
+            'communication.whatsapp.crm_inbox_actor'=>$this->user->id]);
+        Schema::create('notifications',function(Blueprint $t){
+            $t->uuid('id')->primary();$t->string('type');$t->string('notifiable_type');$t->unsignedBigInteger('notifiable_id');
+            $t->text('data');$t->timestamp('read_at')->nullable();$t->timestamps();
+        });
+        $payload=['object'=>'whatsapp_business_account','entry'=>[['id'=>'123','changes'=>[['field'=>'messages','value'=>[
+            'messaging_product'=>'whatsapp','metadata'=>['phone_number_id'=>'456'],'messages'=>[
+                ['id'=>'wamid.incoming.fixture','from'=>'923111111111','timestamp'=>(string)now()->timestamp,'type'=>'text','text'=>['body'=>'Private fixture message']]
+            ]]]]]]];
+        $body=json_encode($payload,JSON_THROW_ON_ERROR);
+        $send=fn($secret)=>$this->call('POST','/api/v1/whatsapp/webhook',[],[],[],['CONTENT_TYPE'=>'application/json',
+            'HTTP_X_HUB_SIGNATURE_256'=>'sha256='.hash_hmac('sha256',$body,$secret)],$body);
+        $send('wrong')->assertForbidden();
+        $send('fixture-secret')->assertOk();$send('fixture-secret')->assertOk();
+        $service=app(\App\Services\Communication\CrmWhatsAppInbox::class);
+        $receipt=\App\Models\PendingUpdate::where('table_name',$service::TYPE)->sole();
+        $this->assertSame((int)$lead->id,$receipt->new_values['lead_id']);
+        $this->assertStringNotContainsString('Private fixture message',json_encode($receipt->new_values));
+        $this->assertSame('Private fixture message',$service->history($this->user,$this->projectId,$lead->id,1)['rows'][0]['body']);
+        $key=(string)\Illuminate\Support\Str::uuid();
+        $service->note($this->user,$this->projectId,$lead->id,'Private note',$key);
+        $service->note($this->user,$this->projectId,$lead->id,'Private note',$key);
+        $this->assertSame('internal_note',$service->history($this->user,$this->projectId,$lead->id,1)['rows'][0]['kind']);
+        $this->assertDatabaseCount('whatsapp_outbox',0);
+        $this->assertDatabaseCount('notifications',1);
+        $lead->users()->detach($this->user->id);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $service->history($this->user,$this->projectId,$lead->id,1);
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

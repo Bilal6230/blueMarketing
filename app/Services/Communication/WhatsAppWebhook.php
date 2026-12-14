@@ -16,7 +16,7 @@ final class WhatsAppWebhook
         $account = config('communication.whatsapp.api.business_account_id');
         $sender = config('communication.whatsapp.api.phone_number_id');
         if (! $this->numericId($account) || ! $this->numericId($sender)) throw new \RuntimeException('WHATSAPP_WEBHOOK_CONFIG_INVALID');
-        $events = [];
+        $events = []; $incoming = [];
         foreach ($this->items($payload['entry'] ?? []) as $entry) {
             if (! is_array($entry) || ($entry['id'] ?? null) !== $account) continue;
             foreach ($this->items($entry['changes'] ?? []) as $change) {
@@ -24,6 +24,12 @@ final class WhatsAppWebhook
                 $value = $change['value'] ?? null;
                 if (! is_array($value) || ($value['messaging_product'] ?? null) !== 'whatsapp'
                     || ($value['metadata']['phone_number_id'] ?? null) !== $sender) continue;
+                if(CrmWhatsAppInbox::enabled()){
+                    foreach($this->items($value['messages']??[]) as $message){
+                        if(count($incoming)>=200)throw new \InvalidArgumentException('WHATSAPP_WEBHOOK_BATCH_LIMIT');
+                        if(is_array($message))$incoming[]=$message;
+                    }
+                }
                 foreach ($this->items($value['statuses'] ?? []) as $event) {
                     if (count($events) >= 200) throw new \InvalidArgumentException('WHATSAPP_WEBHOOK_BATCH_LIMIT');
                     if (! is_array($event)) continue;
@@ -44,6 +50,7 @@ final class WhatsAppWebhook
         foreach ($events as [$id, $status, $recipient, $at]) {
             if ($this->transition($account, $sender, $id, $status, $recipient, $at)) $retry = true;
         }
+        foreach($incoming as $message)app(CrmWhatsAppInbox::class)->receive($message,$account,$sender);
         return $retry;
     }
 

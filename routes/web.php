@@ -358,6 +358,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::get('crm/customers',[App\Http\Controllers\CrmCustomerController::class,'index'])->middleware('permission:read lead')->name('crm.customers.index');
     Route::get('crm/customers/{id}',[App\Http\Controllers\CrmCustomerController::class,'show'])->whereNumber('id')->middleware('permission:read lead')->name('crm.customers.show');
+    Route::get('crm/whatsapp/review',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'review'])->name('crm.whatsapp.review');
+    Route::get('crm/whatsapp/{lead}',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'history'])->whereNumber('lead')->name('crm.whatsapp.history');
+    Route::post('crm/whatsapp/{lead}/note',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'note'])->whereNumber('lead')->name('crm.whatsapp.note');
     Route::get('crm/distribution',[\App\Http\Controllers\CrmDistributionController::class,'index'])->name('crm.distribution.index');
     Route::post('crm/distribution',[\App\Http\Controllers\CrmDistributionController::class,'store'])->name('crm.distribution.store');
     Route::delete('crm/distribution/{id}',[\App\Http\Controllers\CrmDistributionController::class,'destroy'])->whereNumber('id')->name('crm.distribution.destroy');
