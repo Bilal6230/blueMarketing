@@ -7,7 +7,7 @@ class CrmEmailTransport
 {
     public static function mode(): string
     {
-        $mode=config('crm_email.transport','array');
+        $mode=config('mail.default');
         abort_unless(in_array($mode,['array','smtp'],true),503,'Invalid CRM email transport.');
         return $mode;
     }
@@ -19,21 +19,16 @@ class CrmEmailTransport
             abort_unless(config('mail.mailers.array.transport')==='array',503);
             return;
         }
-        // Real sends restricted to explicitly opted-in local test environment and exact recipients.
-        abort_unless(app()->environment('local','testing')&&config('crm_email.live_enabled')===true
-            &&config('crm_email.test_only')===true,403,'Real CRM email requires test-only release.');
-        $list=json_decode((string)config('crm_email.test_recipients'),true);
-        abort_unless(is_array($list)&&array_is_list($list)&&count($list)>0&&count($list)<=10,403,'Configure test recipients.');
-        foreach($list as $address)
-            abort_unless(is_string($address)&&filter_var($address,FILTER_VALIDATE_EMAIL),403,'Invalid test recipient configuration.');
-        abort_unless(in_array(strtolower($to),array_map('strtolower',$list),true),403,'Recipient is not approved for real testing.');
+        // Automated tests must never contact a real SMTP server.
+        abort_unless(!app()->environment('testing'),403,'Real SMTP is disabled during automated tests.');
+        abort_unless(filter_var($to,FILTER_VALIDATE_EMAIL),422,'Invalid recipient email.');
         $mail=config('mail.mailers.crm_gmail',[]);
         abort_unless(($mail['transport']??null)==='smtp'&&($mail['host']??null)==='smtp.gmail.com'
             &&(int)($mail['port']??0)===587&&($mail['require_tls']??null)===true
             &&($mail['scheme']??null)==='smtp'&&empty($mail['url'])
             &&is_string($mail['username']??null)&&strtolower($mail['username'])===strtolower($from)
             &&is_string($mail['password']??null)&&trim($mail['password'])!==''
-            &&strtolower((string)config('crm_email.mailbox'))===strtolower($from),503,'Gmail SMTP configuration incomplete.');
+            &&strtolower((string)config('mail.from.address'))===strtolower($from),503,'Gmail SMTP configuration incomplete.');
     }
 
     public function deliver(string $mode,array $payload): void

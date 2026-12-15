@@ -1619,8 +1619,7 @@ class LeadTest extends TestCase
     public function test_crm_email_signed_inbound_replay_and_scoped_thread(): void
     {
         $lead=$this->createLead(['email'=>'customer@example.test']);
-        config(['crm_email.enabled'=>true,'crm_email.project'=>$this->projectId,'crm_email.actor'=>$this->user->id,
-            'crm_email.mailbox'=>'crm@example.test','crm_email.inbound_secret'=>str_repeat('s',32),'broadcasting.default'=>'null']);
+        config(['mail.default'=>'array','mail.from.address'=>'crm@example.test','crm_email.project'=>$this->projectId,'crm_email.actor'=>$this->user->id,'crm_email.inbound_secret'=>str_repeat('s',32),'broadcasting.default'=>'null']);
         Schema::create('notifications',function(Blueprint $t){
             $t->uuid('id')->primary();$t->string('type');$t->string('notifiable_type');$t->unsignedBigInteger('notifiable_id');
             $t->text('data');$t->timestamp('read_at')->nullable();$t->timestamps();
@@ -1655,37 +1654,43 @@ class LeadTest extends TestCase
     {
         $lead=$this->createLead(['email'=>'customer@example.test']);
         $service=app(\App\Services\Communication\CrmEmail::class);
-        config(['crm_email.enabled'=>false]);
+        config(['mail.default'=>'unsupported']);
         $data=['key'=>(string)\Illuminate\Support\Str::uuid(),'template'=>'custom','subject'=>'Test','body'=>'Test'];
         try{$service->prepare($this->user,$this->projectId,$lead->id,$data);$this->fail('Disabled email accepted.');}
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(404,$e->getStatusCode());}
-        config(['crm_email.enabled'=>true,'crm_email.project'=>$this->projectId,'crm_email.mailbox'=>'crm@example.test']);
+        config(['mail.default'=>'array','mail.from.address'=>'crm@example.test']);
         try{$service->prepare($this->user,$this->projectId,$lead->id,$data+['attachments'=>[['content'=>base64_encode('<script>bad</script>')]]]);$this->fail('Unsafe attachment accepted.');}
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(422,$e->getStatusCode());}
         $this->assertSame(0,\App\Models\PendingUpdate::where('table_name',$service::TYPE)->count());
     }
 
-    public function test_crm_email_gmail_test_recipient_and_transport_binding(): void
+    public function test_crm_email_saved_recipient_and_transport_binding(): void
     {
         $lead=$this->createLead(['email'=>'employee@example.test']);
-        config(['crm_email.enabled'=>true,'crm_email.project'=>$this->projectId,'crm_email.mailbox'=>'sender@gmail.com',
-            'crm_email.transport'=>'smtp','crm_email.live_enabled'=>true,'crm_email.test_only'=>true,
-            'crm_email.test_recipients'=>'["employee@example.test"]',
-            'mail.mailers.crm_gmail.username'=>'sender@gmail.com','mail.mailers.crm_gmail.password'=>'fixture-only']);
+        config(['mail.default'=>'array','mail.from.address'=>'sender@example.test']);
         $service=app(\App\Services\Communication\CrmEmail::class);
         $data=['key'=>(string)\Illuminate\Support\Str::uuid(),'template'=>'custom','subject'=>'Test','body'=>'Test only'];
         $id=$service->prepare($this->user,$this->projectId,$lead->id,$data);
         $transport=\Mockery::mock(\App\Services\Communication\CrmEmailTransport::class)->makePartial();
-        $transport->shouldReceive('deliver')->once()->with('smtp',\Mockery::on(fn($p)=>$p['to']==='employee@example.test'));
+        $transport->shouldReceive('deliver')->once()->with('array',\Mockery::on(fn($p)=>$p['to']==='employee@example.test'));
         $this->app->instance(\App\Services\Communication\CrmEmailTransport::class,$transport);
-        $service->send($this->user,$this->projectId,$id,'smtp');
-        $service->send($this->user,$this->projectId,$id,'smtp');
-        $this->assertSame('smtp_accepted',\App\Models\PendingUpdate::findOrFail($id)->new_values['delivery']);
-        config(['crm_email.test_recipients'=>'["other@example.test"]']);
+        try{$service->send($this->user,$this->projectId,$id,'smtp');$this->fail('Transport mismatch accepted.');}
+        catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(409,$e->getStatusCode());}
+        $service->send($this->user,$this->projectId,$id,'array');
+        $service->send($this->user,$this->projectId,$id,'array');
+        $this->assertSame('sandbox_sent',\App\Models\PendingUpdate::findOrFail($id)->new_values['delivery']);
+        $lead->users()->detach($this->user->id);
         $data['key']=(string)\Illuminate\Support\Str::uuid();
-        try{$service->prepare($this->user,$this->projectId,$lead->id,$data);$this->fail('Unlisted recipient accepted.');}
+        try{$service->prepare($this->user,$this->projectId,$lead->id,$data);$this->fail('Revoked access accepted.');}
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(403,$e->getStatusCode());}
         $this->assertSame(1,\App\Models\PendingUpdate::where('table_name',$service::TYPE)->count());
+    }
+
+    public function test_crm_email_real_smtp_is_blocked_in_automated_tests(): void
+    {
+        config(['mail.default'=>'smtp']);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        \App\Services\Communication\CrmEmailTransport::assertAllowed('smtp','sender@gmail.com','employee@example.test');
     }
 
     private function grantLeadAccess(User $user): void

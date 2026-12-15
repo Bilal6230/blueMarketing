@@ -1,5 +1,5 @@
 <div class="tab-pane" id="crm-email">
-    <p class="small text-muted">Private email history. Gmail SMTP is restricted to approved test recipients; array sandbox does not contact customers.</p>
+    <p class="small text-muted">Private email history. Messages are sent to the saved customer email address using the configured mail service.</p>
     <div id="crm-email-state" role="status"></div><div id="crm-email-rows"></div>
     <button type="button" id="crm-email-prev" class="btn btn-outline-primary btn-sm">Previous</button>
     <button type="button" id="crm-email-next" class="btn btn-outline-primary btn-sm">Next</button>

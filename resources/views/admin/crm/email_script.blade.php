@@ -16,9 +16,9 @@ $(function(){
     if($form.length)$item.append($('<button type="button" class="btn btn-outline-primary btn-sm mr-1">').text('Reply').on('click',()=>{
      if(busy)return;$form.find('[name=reply_to]').val(a.id);$form.find('[name=subject]').val('Re: '+a.subject.replace(/^Re:\s*/i,'').slice(0,196));$('#crm-email-reply').text('Reply to: '+a.subject);dirty=true;key=null;
     }));
-    if(a.can_send)$item.append($('<button type="button" class="btn btn-outline-primary btn-sm">').text(a.transport==='smtp'?'Send test email':'Sandbox send').on('click',()=>{
+    if(a.can_send)$item.append($('<button type="button" class="btn btn-outline-primary btn-sm">').text(a.transport==='smtp'?'Send Email':'Sandbox send').on('click',()=>{
      if(busy||!$.blueUiFeedback)return;busy=true;
-     $.blueUiFeedback.confirm({title:a.transport==='smtp'?'Send real email to approved test recipient?':'Send to array sandbox only?',confirmText:a.transport==='smtp'?'Send test email':'Sandbox send'}).then(ok=>{
+     $.blueUiFeedback.confirm({title:a.transport==='smtp'?'Send email to the saved customer address?':'Send to array sandbox only?',confirmText:a.transport==='smtp'?'Send Email':'Sandbox send'}).then(ok=>{
       if(!ok)return;
       return $.ajax({url:@json(route('crm.email.send',['message'=>0])).replace(/0\/send$/,a.id+'/send'),method:'POST',data:{_token:@json(csrf_token()),transport:a.transport},headers:{Accept:'application/json'}})
        .then(()=>{load();$.blueUiFeedback.notify('success',a.transport==='smtp'?'Gmail SMTP accepted the email. Check the recipient inbox.':'Sandbox email recorded; no customer delivery.');},()=>{load();$.blueUiFeedback.notify('error','Send unavailable. Check status before proceeding; do not resend an uncertain message.');});
@@ -39,7 +39,7 @@ $(function(){
   e.preventDefault();if(busy||!$.blueUiFeedback||!$.blueUiFeedback.validate($form)||!window.crypto?.randomUUID)return;
   key=key||crypto.randomUUID();
   const data=new FormData(this);data.append('key',key);busy=true;const $button=$form.find(':submit').prop('disabled',true);
-  $.blueUiFeedback.confirm({title:'Prepare email for configured transport?',confirmText:'Prepare'}).then(ok=>{
+  $.blueUiFeedback.confirm({title:'Prepare email?',confirmText:'Prepare'}).then(ok=>{
    if(!ok)return;
    return $.ajax({url:@json(route('crm.email.prepare',['lead'=>$data->id])),method:'POST',data,processData:false,contentType:false,headers:{Accept:'application/json'}})
     .then(()=>{$form[0].reset();$form.find('[name=body]').prop('disabled',false).prop('required',true);$('#crm-email-reply').empty();key=null;dirty=false;page=1;load();$.blueUiFeedback.notify('success','Prepared; not sent.');},x=>$.blueUiFeedback.failure($form,x,'Email preparation failed.'));

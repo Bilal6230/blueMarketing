@@ -17,7 +17,7 @@ final class CrmEmail
 
     public static function enabled(): bool
     {
-        return app()->environment('local','testing')&&config('crm_email.enabled')===true;
+        return in_array(config('mail.default'),['array','smtp'],true);
     }
 
     public static function mayRead(User $actor,Lead $lead): bool
@@ -81,10 +81,10 @@ final class CrmEmail
 
     public function inbound(array $data): void
     {
-        abort_unless(self::enabled(),404);
+        abort_unless(is_string(config('crm_email.inbound_secret'))&&strlen(config('crm_email.inbound_secret'))>=32,404);
         $project=(int)config('crm_email.project');$actorId=(int)config('crm_email.actor');
         $from=$this->address($data['from']);$to=$this->address($data['to']);
-        abort_unless($to===$this->address((string)config('crm_email.mailbox')),403);
+        abort_unless($to===$this->address((string)config('mail.from.address')),403);
         $key=hash('sha256','inbound:'.$to.':'.$data['message_id']);
         $payload=['from'=>$from,'to'=>$to,'subject'=>$data['subject'],'body'=>$data['body'],
             'message_id'=>$data['message_id'],'in_reply_to'=>$data['in_reply_to']??null,
@@ -123,12 +123,12 @@ final class CrmEmail
 
     public function prepare(User $actor,int $project,int $id,array $data): int
     {
-        abort_unless(self::enabled()&&$project===(int)config('crm_email.project'),404);
+        abort_unless(self::enabled(),404);
         return DB::transaction(function()use($actor,$project,$id,$data){
             // Match inbound lock order and serialize replay keys even across leads.
             app(IntakeWorkflow::class)->lock();
             $lead=$this->lead($actor,$project,$id,true);
-            $to=$this->address((string)$lead->email);$from=$this->address((string)config('crm_email.mailbox'));
+            $to=$this->address((string)$lead->email);$from=$this->address((string)config('mail.from.address'));
             $mode=CrmEmailTransport::mode();
             CrmEmailTransport::assertAllowed($mode,$from,$to);
             $body=$data['template']==='follow_up'?'Thank you for your inquiry. Please let us know if you need further assistance.':($data['body']??'');
@@ -160,7 +160,7 @@ final class CrmEmail
 
     public function send(User $actor,int $project,int $id,?string $expectedMode=null): void
     {
-        abort_unless(self::enabled()&&$project===(int)config('crm_email.project'),404);
+        abort_unless(self::enabled(),404);
         $payload=DB::transaction(function()use($actor,$project,$id,$expectedMode){
             app(IntakeWorkflow::class)->lock();
             $row=PendingUpdate::where('table_name',self::TYPE)->where('record_id',$project)->lockForUpdate()->findOrFail($id);
@@ -168,7 +168,7 @@ final class CrmEmail
             abort_unless($v['direction']==='outbound'&&(int)$row->submitted_by===(int)$actor->id,403);
             $lead=$this->lead($actor,$project,(int)$v['lead_id'],true);
             $p=$this->payload($row);
-            abort_unless($p['to']===$this->address((string)$lead->email)&&$p['from']===$this->address((string)config('crm_email.mailbox')),409);
+            abort_unless($p['to']===$this->address((string)$lead->email)&&$p['from']===$this->address((string)config('mail.from.address')),409);
             $mode=$p['transport']??'array';
             abort_unless($expectedMode===null||$expectedMode===$mode,409,'Email transport mismatch.');
             if(in_array($v['delivery'],['sandbox_sent','smtp_accepted'],true))return null;
@@ -206,7 +206,7 @@ final class CrmEmail
             return ['id'=>(int)$row->id,'direction'=>$v['direction'],'status'=>$v['delivery'],'thread'=>$v['thread'],
                 'subject'=>$p['subject'],'body'=>$p['body'],'at'=>(string)$row->created_at,'attachments'=>count($p['attachments']),
                 'transport'=>$p['transport']??'array',
-                'can_send'=>self::enabled()&&($p['transport']??'array')===config('crm_email.transport','array')&&$actor->can('create calllog')&&(int)$row->submitted_by===(int)$actor->id&&$v['delivery']==='prepared'];
+                'can_send'=>self::enabled()&&($p['transport']??'array')===config('mail.default')&&$actor->can('create calllog')&&(int)$row->submitted_by===(int)$actor->id&&$v['delivery']==='prepared'];
         })->values(),'page'=>$rows->currentPage(),'last_page'=>$rows->lastPage()];
     }
 
