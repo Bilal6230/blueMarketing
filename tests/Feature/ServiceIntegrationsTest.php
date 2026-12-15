@@ -1,0 +1,74 @@
+<?php
+namespace Tests\Feature;
+
+use App\Models\ServiceIntegration;
+use App\Models\User;
+use App\Services\Configuration\ServiceIntegrations;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Schema\Blueprint;
+use Tests\TestCase;
+
+final class ServiceIntegrationsTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
+        DB::purge('sqlite');
+        (require database_path('migrations/2026_12_15_120000_create_service_integrations_table.php'))->up();
+        config(['mail.default'=>'array','mail.mailers.smtp.host'=>'smtp.gmail.com','mail.mailers.smtp.port'=>587,
+            'mail.mailers.smtp.username'=>'sender@example.test','mail.mailers.smtp.password'=>'env-fixture-secret',
+            'mail.from.address'=>'sender@example.test','mail.from.name'=>'Fixture']);
+    }
+
+    public function test_encrypted_storage_redaction_and_database_precedence(): void
+    {
+        $row=ServiceIntegration::create(['service'=>'smtp','revision'=>1,'created_by'=>1,'updated_by'=>1,'audit'=>[],
+            'configuration'=>['host'=>'smtp.gmail.com','port'=>587,'username'=>'sender@example.test','password'=>'db-fixture-secret',
+                'from_address'=>'sender@example.test','from_name'=>'Fixture']]);
+        $raw=DB::table('service_integrations')->where('id',$row->id)->value('configuration');
+        $this->assertStringNotContainsString('db-fixture-secret',$raw);
+        $this->assertArrayNotHasKey('configuration',$row->toArray());
+        $service=app(ServiceIntegrations::class);
+        $summary=$service->summary()['smtp'];
+        $this->assertSame('database',$summary['source']);
+        $this->assertArrayNotHasKey('password',$summary['values']);
+        $this->assertArrayNotHasKey('username',$summary['values']);
+        $this->assertTrue($summary['present']['password']);
+        $service->apply();
+        $this->assertSame('db-fixture-secret',config('mail.mailers.crm_gmail.password'));
+        $this->assertSame('smtp',config('mail.default'));
+        $this->assertTrue(config('mail.mailers.smtp.require_tls'));
+        $this->assertSame('sender@example.test',config('mail.from.address'));
+    }
+
+    public function test_missing_record_retains_environment_and_secrets_are_not_returned(): void
+    {
+        $service=app(ServiceIntegrations::class);
+        $summary=$service->summary()['smtp'];
+        $this->assertSame('environment',$summary['source']);
+        $this->assertStringNotContainsString('env-fixture-secret',json_encode($summary));
+        $service->apply();
+        $this->assertSame('array',config('mail.default'));
+    }
+
+    public function test_whatsapp_credentials_do_not_release_delivery_gates(): void
+    {
+        config(['communication.whatsapp.api_delivery_enabled'=>false,'communication.whatsapp.enabled'=>false]);
+        ServiceIntegration::create(['service'=>'whatsapp','revision'=>1,'created_by'=>1,'updated_by'=>1,'audit'=>[],
+            'configuration'=>['business_account_id'=>'123','phone_number_id'=>'456','graph_version'=>'v23.0',
+                'access_token'=>'fake-token','app_secret'=>'fake-secret','webhook_verify_token'=>'fake-verify']]);
+        app(ServiceIntegrations::class)->apply();
+        $this->assertSame('fake-token',config('communication.whatsapp.api.access_token'));
+        $this->assertFalse(config('communication.whatsapp.enabled'));
+        $this->assertFalse(config('communication.whatsapp.api_delivery_enabled'));
+    }
+
+    public function test_non_superadmin_cannot_manage_credentials(): void
+    {
+        $user=new User(['status_id'=>1]);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        ServiceIntegrations::authorize($user,true);
+    }
+}

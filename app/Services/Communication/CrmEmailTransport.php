@@ -23,12 +23,13 @@ class CrmEmailTransport
         abort_unless(!app()->environment('testing'),403,'Real SMTP is disabled during automated tests.');
         abort_unless(filter_var($to,FILTER_VALIDATE_EMAIL),422,'Invalid recipient email.');
         $mail=config('mail.mailers.crm_gmail',[]);
-        abort_unless(($mail['transport']??null)==='smtp'&&($mail['host']??null)==='smtp.gmail.com'
-            &&(int)($mail['port']??0)===587&&($mail['require_tls']??null)===true
-            &&($mail['scheme']??null)==='smtp'&&empty($mail['url'])
-            &&is_string($mail['username']??null)&&strtolower($mail['username'])===strtolower($from)
+        abort_unless(($mail['transport']??null)==='smtp'&&in_array($mail['host']??null,\App\Services\Configuration\ServiceIntegrations::SMTP_HOSTS,true)
+            &&in_array((int)($mail['port']??0),[465,587],true)&&($mail['require_tls']??null)===true
+            &&($mail['scheme']??null)===((int)$mail['port']===465?'smtps':'smtp')&&empty($mail['url'])
+            &&is_string($mail['username']??null)&&$mail['username']!==''
+            &&(($mail['host']??null)!=='smtp.gmail.com'||strtolower($mail['username'])===strtolower($from))
             &&is_string($mail['password']??null)&&trim($mail['password'])!==''
-            &&strtolower((string)config('mail.from.address'))===strtolower($from),503,'Gmail SMTP configuration incomplete.');
+            &&strtolower((string)config('mail.from.address'))===strtolower($from),503,'SMTP configuration incomplete.');
     }
 
     public function deliver(string $mode,array $payload): void

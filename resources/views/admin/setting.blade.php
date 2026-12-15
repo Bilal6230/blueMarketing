@@ -114,6 +114,9 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     <li class="nav-item"><a class="nav-link {{ $financeSettingsTabActive ? 'active' : '' }}" href="#bank-accounts" data-toggle="tab">Bank Accounts</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $voucherSettingsTabActive ? 'active' : '' }}" href="#voucher-settings" data-toggle="tab">Voucher Display</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $plotSettingsTabActive ? 'active' : '' }}" href="#plot-settings" data-toggle="tab">Plot Settings</a></li>
+                                    @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
+                                    <li class="nav-item"><a class="nav-link" href="#service-integrations" data-toggle="tab">Service Integrations</a></li>
+                                    @endif
                                 </ul>
                             </div>
                             <div class="card-body">
@@ -169,6 +172,9 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                             </div>
                                         </form>
                                     </div>
+                                    @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
+                                    @include('admin.service_integrations')
+                                    @endif
                                     @include('admin.attendance.settings-tab')
                                     @include('admin.finance.settings-accounts')
                                     <div class="tab-pane {{ $plotSettingsTabActive ? 'active' : '' }}" id="plot-settings" data-settings-direct="1">
@@ -238,6 +244,9 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
     </div>
 @endsection
 @section('js')
+@if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
+@include('admin.service_integrations_script')
+@endif
     <script src="{{ asset('js/plot-classification.js') }}?v=1"></script>
     <script>
         (() => {

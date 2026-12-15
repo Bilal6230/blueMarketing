@@ -670,3 +670,21 @@ Owner confirms terminal and browser tests PASS at d428c933 on 2026-12-15. Indivi
 
 ### CRM-023 standard mail configuration correction
 Supersedes GM-01/03 allowlist requirements. Use existing saved customer email, authorized employee/current project; no CRM outbound test recipient or project/actor env values. Verify normal prepare/send, missing SMTP credentials, changed recipient or transport, revoked/cross-project access, duplicate replay, attachments, and array-only automated tests even with local SMTP .env. Owner retest pending; client blank. Inbound adapter is separate and remains disabled without routing/secret.
+
+
+2026-12-15: Owner confirms real CRM-023 outbound mail works at 840d6c6a; exact retest counts not supplied. Owner explicitly approved new service_integrations table. Added installation-wide encrypted credential profiles (one per service), optimistic revision, actor metadata and bounded secret-free audit; DB-first runtime configuration with env fallback only for missing records; standard SMTP and CRM mailer, Pusher, WhatsApp API credentials, reCAPTCHA, Meta global credentials and signed email inbound adapter routing. Existing WhatsApp delivery gates, project overrides/schedules, Meta per-connector storage, finance/attendance tables unchanged. Approved SMTP host list and TLS 465/587 only; no arbitrary host probes. Test Connection for SMTP/Pusher/WhatsApp (read/auth only, no messages); CAPTCHA/Meta/inbound validate fields only and require actual workflow verification. Existing web sessions need reload, queue/scheduler long-lived processes restart after rotation. No secret in responses, UI blank secret retains old value; no actual provider call or migration performed by development tools. Global one-profile scope chosen to preserve existing runtime and webhook routing, not multiple per-project providers. Root UI design file missing; existing System Settings styling retained. Runtime/security/browser tests pending. Do not remove operational env switches, APP_KEY or infrastructure credentials. Gmail inbound retrieval and ticket integration remain pending.
+
+## SYS-INTEGRATIONS acceptance
+| ID | Scenario | Owner | Client |
+|---|---|---|---|
+| SI-01 | Run additive migration; System Settings > Service Integrations loads six profiles | NOT RUN | |
+| SI-02 | Only active authorized Super Admin reads/writes; ordinary employees forbidden | NOT RUN | |
+| SI-03 | Save SMTP with existing credentials; DB ciphertext, blank password retains secret, stale revision rejected | NOT RUN | |
+| SI-04 | Test SMTP connection; no email sent; remove MAIL credential env values only after DB save and verify real CRM email | NOT RUN | |
+| SI-05 | Save Pusher; remove Pusher credential env values; reload both sessions; verify bell/module invalidation | NOT RUN | |
+| SI-06 | Save WhatsApp API credentials; remove only credential env keys; existing delivery gates unchanged; verify signed webhook and authorized sandbox | NOT RUN | |
+| SI-07 | Save reCAPTCHA site and secret; remove env keys; verify valid/invalid login in separate browser; keep current admin session for recovery | NOT RUN | |
+| SI-08 | Save Meta global credentials; verify existing lead capture; per-connector settings unchanged | NOT RUN | |
+| SI-09 | Signed email inbound routing/secret; invalid signatures and scope denied | NOT RUN | |
+| SI-10 | No raw secrets in JSON/HTML/logs/audit; rotate credentials; config cache contains no decrypted DB values | NOT RUN | |
+| SI-11 | Queue workers restart; existing voucher/attendance/finance configuration unaffected | NOT RUN | |

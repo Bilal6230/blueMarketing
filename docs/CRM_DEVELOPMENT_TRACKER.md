@@ -24,7 +24,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-020 | SLA | OWNER AUTOMATED PASS + PARTIAL BROWSER (remaining client acceptance deferred) |
 | CRM-021 | WhatsApp outbound | OWNER AUTOMATED PASS + UI01–05 PASS (remaining client acceptance deferred; live HOLD) |
 | CRM-022 | Incoming inbox | OWNER PASS (aggregate terminal/browser; live HOLD) |
-| CRM-023 | Email | GMAIL OUTBOUND IMPLEMENTED (owner configuration correction; retest pending; Gmail inbound and tickets pending) |
+| CRM-023 | Email | OWNER OUTBOUND PASS (Gmail inbound/tickets pending) |
 | CRM-024 | Proposals/calls | PENDING |
 | CRM-025 | Purchase summary | PENDING |
 | CRM-026 | Recovery read model | PENDING |
@@ -222,3 +222,8 @@ CRM-022 second batch: owner requested combined testing after remaining work. Add
 
 
 2026-12-15: Owner rejects artificial CRM email test-recipient allowlist and hardcoded outbound project/actor switches; real saved test customer addresses already exist. At 0749941f owner reports 25 PASS / 2 FAIL / 144 assertions, 6.64s; failures caused by inherited SMTP test-only config, syntax and six routes PASS. Removed outbound CRM_EMAIL_* switches and allowlist; use standard mail.default and mail.from.address, current authenticated actor/project and saved lead email. Real Gmail SMTP requires valid existing credentials/TLS, explicit send confirmation, record authorization and immutable transport binding; automated testing blocks SMTP and sets array fixtures explicitly. Inbound signed adapter still requires separate explicit routing and secret, renamed CRM_EMAIL_INBOUND_PROJECT/ACTOR; no Gmail retrieval added. No live sends executed by development tools. Existing sandbox drafts cannot be promoted to SMTP. No schema changes. Runtime and actual delivery pending. Root UI design file absent; labels only changed. Existing SLA settings preserved.
+
+
+2026-12-15: Owner confirms real CRM-023 outbound mail works at 840d6c6a; exact retest counts not supplied. Owner explicitly approved new service_integrations table. Added installation-wide encrypted credential profiles (one per service), optimistic revision, actor metadata and bounded secret-free audit; DB-first runtime configuration with env fallback only for missing records; standard SMTP and CRM mailer, Pusher, WhatsApp API credentials, reCAPTCHA, Meta global credentials and signed email inbound adapter routing. Existing WhatsApp delivery gates, project overrides/schedules, Meta per-connector storage, finance/attendance tables unchanged. Approved SMTP host list and TLS 465/587 only; no arbitrary host probes. Test Connection for SMTP/Pusher/WhatsApp (read/auth only, no messages); CAPTCHA/Meta/inbound validate fields only and require actual workflow verification. Existing web sessions need reload, queue/scheduler long-lived processes restart after rotation. No secret in responses, UI blank secret retains old value; no actual provider call or migration performed by development tools. Global one-profile scope chosen to preserve existing runtime and webhook routing, not multiple per-project providers. Root UI design file missing; existing System Settings styling retained. Runtime/security/browser tests pending. Do not remove operational env switches, APP_KEY or infrastructure credentials. Gmail inbound retrieval and ticket integration remain pending.
+
+| SYS-INTEGRATIONS | Encrypted service configuration | IMPLEMENTED initial global credential profiles; runtime/browser pending |
