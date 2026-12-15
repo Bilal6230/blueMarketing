@@ -358,6 +358,11 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::get('crm/customers',[App\Http\Controllers\CrmCustomerController::class,'index'])->middleware('permission:read lead')->name('crm.customers.index');
     Route::get('crm/customers/{id}',[App\Http\Controllers\CrmCustomerController::class,'show'])->whereNumber('id')->middleware('permission:read lead')->name('crm.customers.show');
+    Route::get('crm/email/review',[\App\Http\Controllers\CrmEmailController::class,'review'])->name('crm.email.review');
+    Route::get('crm/email/{lead}',[\App\Http\Controllers\CrmEmailController::class,'history'])->whereNumber('lead')->name('crm.email.history');
+    Route::post('crm/email/{lead}/prepare',[\App\Http\Controllers\CrmEmailController::class,'prepare'])->whereNumber('lead')->middleware('throttle:15,1')->name('crm.email.prepare');
+    Route::post('crm/email/message/{message}/send',[\App\Http\Controllers\CrmEmailController::class,'send'])->whereNumber('message')->middleware('throttle:15,1')->name('crm.email.send');
+    Route::get('crm/email/message/{message}/attachment/{index}',[\App\Http\Controllers\CrmEmailController::class,'download'])->whereNumber(['message','index'])->name('crm.email.download');
     Route::get('crm/whatsapp/media/{receipt}',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'media'])->whereNumber('receipt')->name('crm.whatsapp.media');
     Route::post('crm/whatsapp/review/{receipt}',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'resolve'])->whereNumber('receipt')->name('crm.whatsapp.resolve');
     Route::get('crm/whatsapp/review',[\App\Http\Controllers\CrmWhatsAppInboxController::class,'review'])->name('crm.whatsapp.review');

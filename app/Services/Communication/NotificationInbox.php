@@ -142,6 +142,12 @@ final class NotificationInbox
                 if(!$row || !ObservationNotifications::mayRead($user,$row,$data['event']))continue;
                 $module='crm';$event='lead.'.($data['event']==='granted'?'approved':'rejected');$priority='medium';
                 $url=route('crm.lead.index',[],false);
+            } elseif ($item->type === CrmEmail::NOTICE && is_int($data['pending_id']??null)) {
+                $receipt=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('record_id',$project)->first();
+                if(!$receipt||!app(CrmEmail::class)->mayReadReceipt($user,$receipt,$project))continue;
+                $module='crm';$event='lead.approved';$priority='medium';
+                $leadId=$receipt->new_values['lead_id']??null;
+                $url=$leadId?route('lead.work',['id'=>$leadId,'status'=>true],false):route('crm.email.review',[],false);
             } elseif ($item->type === CrmWhatsAppInbox::NOTICE && is_int($data['pending_id']??null)) {
                 $receipt=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('record_id',$project)->first();
                 if(!$receipt||!app(CrmWhatsAppInbox::class)->mayReadReceipt($user,$receipt,$project))continue;

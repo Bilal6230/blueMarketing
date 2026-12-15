@@ -630,3 +630,25 @@ CRM-022 second batch: owner requested combined testing after remaining work. Add
 - CRM > Lead SetUp > lead name > WhatsApp: outbound prepared/accepted/delivered status, incoming and internal notes remain distinct, pagination, AJAX confirmation/cancellation.
 - Authorized sandbox media: new signed account-bound image/PDF/audio/video/Office file receipt; download only with valid hash, size, MIME and current access; reject wrong account, host, oversize, altered bytes and revoked access. No live provider test without separate authorization.
 - Off-hours: configured working calendar, consent, approved template, one blocked intent per lead/local date; inside hours and opt-out no intent; explicit sandbox release required; fake provider only. Verify existing notice regression.
+
+
+2026-12-15 CRM-022 owner confirms combined terminal and browser tests PASS at d428c933; no individual results, counts or assertions supplied. Record aggregate owner acceptance only; independent client status blank, live provider HOLD remains. CRM-023 sandbox email: signed bounded normalized JSON inbound adapter, explicit mailbox/project/actor config, unique active authorized email matching and restricted unmatched review JSON, encrypted receipts and attachments in existing pending_updates, replay conflict checks, lead/customer-linked threads, custom/follow-up templates, explicit idempotent prepare and array-only sandbox send, private PDF/JPG/PNG downloads, existing durable notification/realtime integration, Email tab in Start Work. No live SMTP/provider adapter enabled, no new table or migration, no ticket module found (ticket linking pending), unmatched identity resolution UI pending. Root UI design document unavailable; existing detail tabs and feedback reused. New focused tests added but runtime and browser acceptance not executed here. No customer email sent. Preserve local SLA config.
+
+### CRM-022 combined owner acceptance
+Owner confirms terminal and browser tests PASS at d428c933 on 2026-12-15. Individual case evidence/counts not supplied; historical NOT RUN entries retained as pre-acceptance records. Independent client and live provider acceptance remain open.
+
+## CRM-023 acceptance
+| ID | Steps / expected | Owner status | Client status |
+|---|---|---|---|
+| CRM023-BT-01 | CRM > Lead SetUp > lead name > Email: history loads and empty state works | NOT RUN | |
+| CRM023-BT-02 | Disabled config prevents preparation and inbound | NOT RUN | |
+| CRM023-BT-03 | Configure isolated mailbox/project and signed fixture; unique existing email matches lead | NOT RUN | |
+| CRM023-BT-04 | Invalid signature, wrong mailbox, replay conflict denied; exact replay no duplicate | NOT RUN | |
+| CRM023-BT-05 | Unknown or ambiguous sender restricted to Super Admin review endpoint | NOT RUN | |
+| CRM023-BT-06 | Compose custom text and follow-up template; confirmation cancellation no write | NOT RUN | |
+| CRM023-BT-07 | Prepare same request key twice, one receipt; explicit sandbox send only; no external SMTP | NOT RUN | |
+| CRM023-BT-08 | Reply to same lead email, thread preserved; foreign thread denied | NOT RUN | |
+| CRM023-BT-09 | PDF/JPG/PNG private attachments, type/size validation and scoped download | NOT RUN | |
+| CRM023-BT-10 | Unauthorized or cross-project employee cannot read/send/download | NOT RUN | |
+| CRM023-BT-11 | Inbound notification and live history in separate authorized sessions | NOT RUN | |
+| CRM023-BT-12 | Existing WhatsApp, SLA, Timeline regression; no real provider delivery | NOT RUN | |

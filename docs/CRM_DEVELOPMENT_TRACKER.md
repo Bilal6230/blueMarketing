@@ -23,8 +23,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-019 | Skill routing | OWNER AUTOMATED PASS (client browser pending; rule-scoped skills) |
 | CRM-020 | SLA | OWNER AUTOMATED PASS + PARTIAL BROWSER (remaining client acceptance deferred) |
 | CRM-021 | WhatsApp outbound | OWNER AUTOMATED PASS + UI01–05 PASS (remaining client acceptance deferred; live HOLD) |
-| CRM-022 | Incoming inbox | IMPLEMENTED sandbox batch (combined runtime/browser acceptance pending; live HOLD) |
-| CRM-023 | Email | PENDING |
+| CRM-022 | Incoming inbox | OWNER PASS (aggregate terminal/browser; live HOLD) |
+| CRM-023 | Email | SANDBOX IMPLEMENTED (runtime/browser pending; live provider and ticket integration pending) |
 | CRM-024 | Proposals/calls | PENDING |
 | CRM-025 | Purchase summary | PENDING |
 | CRM-026 | Recovery read model | PENDING |
@@ -213,3 +213,6 @@ CRM-021 owner verification at 0f9c8dea: 22 tests / 119 assertions PASS (3.90s), 
 
 
 CRM-022 second batch: owner requested combined testing after remaining work. Added Super Admin WhatsApp Reviews page and explicit verified link/new-lead resolution, shared intake and primary owner checks, merged paginated CRM outbound history, private opt-in sandbox media download with provider account binding, exact host allowlist, bounded bytes, hash/MIME verification, and off-hours daily deduplicated template preparation using configured SLA calendar and existing consent/outbox. Off-hours intents remain blocked until existing explicit sandbox release; automatic live sending not authorized. New leads require operator-verified mandatory details; no invented profile or automatic identity merge. Media only for newly captured account-bound receipts, max 5 MiB, supported MIME allowlist; unsupported files rejected. No new table or migration. Runtime/browser and fake media/review/off-hours end-to-end tests pending; no live provider I/O performed. Root UI design document still absent. No change to local SLA config. Combined acceptance required before marking complete.
+
+
+2026-12-15 CRM-022 owner confirms combined terminal and browser tests PASS at d428c933; no individual results, counts or assertions supplied. Record aggregate owner acceptance only; independent client status blank, live provider HOLD remains. CRM-023 sandbox email: signed bounded normalized JSON inbound adapter, explicit mailbox/project/actor config, unique active authorized email matching and restricted unmatched review JSON, encrypted receipts and attachments in existing pending_updates, replay conflict checks, lead/customer-linked threads, custom/follow-up templates, explicit idempotent prepare and array-only sandbox send, private PDF/JPG/PNG downloads, existing durable notification/realtime integration, Email tab in Start Work. No live SMTP/provider adapter enabled, no new table or migration, no ticket module found (ticket linking pending), unmatched identity resolution UI pending. Root UI design document unavailable; existing detail tabs and feedback reused. New focused tests added but runtime and browser acceptance not executed here. No customer email sent. Preserve local SLA config.

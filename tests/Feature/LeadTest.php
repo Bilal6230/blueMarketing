@@ -1616,6 +1616,55 @@ class LeadTest extends TestCase
         $service->prepare($this->projectId,$lead->id,$this->user->id,(string)\Illuminate\Support\Str::uuid(),$service::OFF_HOURS);
     }
 
+    public function test_crm_email_signed_inbound_replay_and_scoped_thread(): void
+    {
+        $lead=$this->createLead(['email'=>'customer@example.test']);
+        config(['crm_email.enabled'=>true,'crm_email.project'=>$this->projectId,'crm_email.actor'=>$this->user->id,
+            'crm_email.mailbox'=>'crm@example.test','crm_email.inbound_secret'=>str_repeat('s',32),'broadcasting.default'=>'null']);
+        Schema::create('notifications',function(Blueprint $t){
+            $t->uuid('id')->primary();$t->string('type');$t->string('notifiable_type');$t->unsignedBigInteger('notifiable_id');
+            $t->text('data');$t->timestamp('read_at')->nullable();$t->timestamps();
+        });
+        $payload=['message_id'=>'test-inbound@example.test','from'=>'customer@example.test','to'=>'crm@example.test',
+            'subject'=>'Inquiry','body'=>'Private test email'];
+        $raw=json_encode($payload,JSON_THROW_ON_ERROR);
+        $send=fn($secret)=>$this->call('POST','/api/v1/crm/email/inbound',[],[],[],['CONTENT_TYPE'=>'application/json',
+            'HTTP_X_CRM_SIGNATURE'=>'sha256='.hash_hmac('sha256',$raw,$secret)],$raw);
+        $send('wrong')->assertForbidden();$send(str_repeat('s',32))->assertOk();$send(str_repeat('s',32))->assertOk();
+        $service=app(\App\Services\Communication\CrmEmail::class);
+        $row=\App\Models\PendingUpdate::where('table_name',$service::TYPE)->sole();
+        $this->assertSame((int)$lead->id,$row->new_values['lead_id']);
+        $this->assertStringNotContainsString('Private test email',json_encode($row->new_values));
+        $this->assertDatabaseCount('notifications',1);
+        $data=['key'=>(string)\Illuminate\Support\Str::uuid(),'template'=>'follow_up','subject'=>'Re: Inquiry','reply_to'=>$row->id];
+        $id=$service->prepare($this->user,$this->projectId,$lead->id,$data);
+        $this->assertSame($id,$service->prepare($this->user,$this->projectId,$lead->id,$data));
+        $out=\App\Models\PendingUpdate::findOrFail($id);
+        $this->assertSame($row->new_values['thread'],$out->new_values['thread']);
+        $this->assertSame('prepared',$out->new_values['delivery']);
+        $service->sandboxSend($this->user,$this->projectId,$id);
+        $service->sandboxSend($this->user,$this->projectId,$id);
+        $this->assertSame('sandbox_sent',$out->fresh()->new_values['delivery']);
+        $this->assertCount(2,$service->history($this->user,$this->projectId,$lead->id,1)['rows']);
+        $lead->users()->detach($this->user->id);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $service->history($this->user,$this->projectId,$lead->id,1);
+    }
+
+    public function test_crm_email_disabled_and_invalid_attachment_are_rejected(): void
+    {
+        $lead=$this->createLead(['email'=>'customer@example.test']);
+        $service=app(\App\Services\Communication\CrmEmail::class);
+        config(['crm_email.enabled'=>false]);
+        $data=['key'=>(string)\Illuminate\Support\Str::uuid(),'template'=>'custom','subject'=>'Test','body'=>'Test'];
+        try{$service->prepare($this->user,$this->projectId,$lead->id,$data);$this->fail('Disabled email accepted.');}
+        catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(404,$e->getStatusCode());}
+        config(['crm_email.enabled'=>true,'crm_email.project'=>$this->projectId,'crm_email.mailbox'=>'crm@example.test']);
+        try{$service->prepare($this->user,$this->projectId,$lead->id,$data+['attachments'=>[['content'=>base64_encode('<script>bad</script>')]]]);$this->fail('Unsafe attachment accepted.');}
+        catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(422,$e->getStatusCode());}
+        $this->assertSame(0,\App\Models\PendingUpdate::where('table_name',$service::TYPE)->count());
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {

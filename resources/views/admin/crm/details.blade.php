@@ -97,6 +97,9 @@
                                     @if(\App\Services\Communication\CrmWhatsAppInbox::mayRead(auth()->user(),$data))
                                     <li class="nav-item"><a class="nav-link" href="#crm-whatsapp-history" data-toggle="tab">WhatsApp</a></li>
                                     @endif
+                                    @if(\App\Services\Communication\CrmEmail::mayRead(auth()->user(),$data))
+                                    <li class="nav-item"><a class="nav-link" href="#crm-email" data-toggle="tab">Email</a></li>
+                                    @endif
                                     <li class="nav-item"><a class="nav-link" href="#settings" data-toggle="tab">Proposal</a>
                                     </li>
                                 </ul>
@@ -195,6 +198,9 @@
                                       @endcan
                                     </div>
                                     @endif
+                                    @if(\App\Services\Communication\CrmEmail::mayRead(auth()->user(),$data))
+                                    @include('admin.crm.email_tab')
+                                    @endif
                                     <div class="tab-pane" id="settings">
                                         Comming Soon
                                     </div>
@@ -215,6 +221,9 @@
 @endsection
 
 @section('js')
+@if(\App\Services\Communication\CrmEmail::mayRead(auth()->user(),$data))
+@include('admin.crm.email_script')
+@endif
 @if(\App\Services\Communication\CrmWhatsAppInbox::mayRead(auth()->user(),$data))
 <script>
 $(function(){
