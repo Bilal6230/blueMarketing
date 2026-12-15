@@ -107,7 +107,7 @@ final class BookingDocumentPrintTest extends TestCase
         $this->get(route('booking.documents.preview',['proposal',20]))->assertNotFound();
         $controller=app(\App\Http\Controllers\BookingDocumentController::class);
         $method=new \ReflectionMethod($controller,'source');
-        $data=$method->invoke($controller,10,'proposal',10);
+        $data=$method->invoke($controller,10,'proposal',10,auth()->user());
         $input=['mode'=>'data','copy'=>'customer','expected_version'=>$controller::version($data)];
         $response=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk();
         $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk();
@@ -137,7 +137,7 @@ final class BookingDocumentPrintTest extends TestCase
         $this->putJson(route('booking.documents.settings.update'),['mode'=>'full','offset_x'=>0,'offset_y'=>0,'paper_name'=>'Letterhead','paper_width'=>160,'paper_height'=>240])->assertOk();
         $key='custom-'.hash('sha256','letterhead');
         $controller=app(\App\Http\Controllers\BookingDocumentController::class);
-        $source=(new \ReflectionMethod($controller,'source'))->invoke($controller,10,'proposal',10);
+        $source=(new \ReflectionMethod($controller,'source'))->invoke($controller,10,'proposal',10,auth()->user());
         $input=['mode'=>'full','copy'=>'customer','expected_version'=>$controller::version($source),'paper'=>$key];
         $url=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk()->json('url');
         $this->get($url)->assertOk()->assertSee('160mm 240mm')->assertDontSee('blue-marketing-logo.png');
@@ -154,7 +154,7 @@ final class BookingDocumentPrintTest extends TestCase
         $settings=['mode'=>'full','offset_x'=>0,'offset_y'=>0,'proposal_heading'=>1,'agreement_heading'=>0];
         $this->putJson(route('booking.documents.settings.update'),$settings)->assertOk();
         $controller=app(\App\Http\Controllers\BookingDocumentController::class);
-        $source=(new \ReflectionMethod($controller,'source'))->invoke($controller,10,'proposal',10);
+        $source=(new \ReflectionMethod($controller,'source'))->invoke($controller,10,'proposal',10,auth()->user());
         $input=['mode'=>'full','copy'=>'customer','expected_version'=>$controller::version($source)];
         $url=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk()->json('url');
         $this->get($url)->assertOk()->assertSee('blue-marketing-logo.png');
@@ -164,6 +164,30 @@ final class BookingDocumentPrintTest extends TestCase
         $this->get($next)->assertOk()->assertDontSee('blue-marketing-logo.png');
         $this->get($url)->assertOk()->assertSee('blue-marketing-logo.png');
         self::assertNull(DB::table('projects')->where('id',20)->value('booking_print_settings'));
+    }
+
+    public function test_crm_observer_cannot_read_proposal_or_print_snapshot():void
+    {
+        Schema::table('projects',fn(Blueprint $t)=>$t->softDeletes());
+        Schema::table('leads',fn(Blueprint $t)=>$t->unsignedBigInteger('primary_owner_id')->nullable());
+        Schema::create('lead_user',function(Blueprint $t){
+            $t->unsignedBigInteger('lead_id');$t->unsignedBigInteger('user_id');
+            $t->string('crm_access_level')->nullable();
+        });
+        $this->actor(true,['print booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $controller=app(\App\Http\Controllers\BookingDocumentController::class);
+        $source=(new \ReflectionMethod($controller,'source'))->invoke($controller,10,'proposal',10,auth()->user());
+        $input=['mode'=>'full','copy'=>'customer','expected_version'=>$controller::version($source)];
+        $url=$this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertOk()->json('url');
+        $this->actor(true,['read lead','print booking proposal','update booking proposal']);
+        DB::table('lead_user')->insert(['lead_id'=>1,'user_id'=>auth()->id(),'crm_access_level'=>'observer']);
+        $this->get(route('booking.proposals.show',10))->assertForbidden();
+        $this->get(route('booking.proposals.edit',10))->assertForbidden();
+        $this->get(route('booking.documents.preview',['proposal',10]))->assertForbidden();
+        $this->postJson(route('booking.documents.issue',['proposal',10]),$input)->assertForbidden();
+        $this->get($url)->assertForbidden();
+        $this->assertDatabaseCount('booking_proposal_events',1);
     }
 
     public function test_document_version_ignores_json_object_key_order():void
@@ -197,7 +221,7 @@ final class BookingDocumentPrintTest extends TestCase
         $method=new \ReflectionMethod($controller,'source');
         foreach(['draft'=>31,'final'=>32] as $kind=>$id){
             $this->get(route('booking.documents.preview',[$kind,$id]))->assertOk()->assertSee('Project print settings');
-            $data=$method->invoke($controller,10,$kind,$id);
+            $data=$method->invoke($controller,10,$kind,$id,auth()->user());
             $input=['mode'=>'full','copy'=>'office','expected_version'=>$controller::version($data)];
             $response=$this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk();
             $this->postJson(route('booking.documents.issue',[$kind,$id]),$input)->assertOk()->assertJsonPath('url',$response->json('url'));
