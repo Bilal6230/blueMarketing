@@ -688,3 +688,6 @@ Supersedes GM-01/03 allowlist requirements. Use existing saved customer email, a
 | SI-09 | Signed email inbound routing/secret; invalid signatures and scope denied | NOT RUN | |
 | SI-10 | No raw secrets in JSON/HTML/logs/audit; rotate credentials; config cache contains no decrypted DB values | NOT RUN | |
 | SI-11 | Queue workers restart; existing voucher/attendance/finance configuration unaffected | NOT RUN | |
+
+
+2026-12-15 Service Integrations owner evidence at fc151795: additive migration ran (batch 44), PHP/compiled Blade lint and three routes PASS, 23 tests PASS / 1 FAIL / 142 assertions (6.08s). Failure isolated SQLite roles fixture; supplied empty loaded roles relation and reject unsaved actor. Owner requests list-only main tab and Add/Edit modal. Replaced inline forms with seven-column directory table and shared user modal styles, secret-preserving edit, provider-specific SMTP names/ports/credential hints and SendGrid fixed username. Server enforces provider port and requires new credentials on host change. No schema change; existing configurations retained. OAuth-only Microsoft accounts not supported by password SMTP. Root UI design document absent; AGENTS and existing user directory styles reused. Focused retest and browser acceptance pending; actual provider connection not tested here.

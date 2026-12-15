@@ -1,4 +1,8 @@
 @extends('admin.layouts.master')
+@push('style')
+<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
+@endpush
 @section('content')
 <style>
 html.settings-s1-viewport,body.settings-s1-viewport{overflow:hidden!important;height:100dvh}

@@ -1,6 +1,14 @@
-<div class="tab-pane" id="service-integrations" data-settings-direct="1">
-    <h4 class="settings-section-title">Service Integrations</h4>
-    <p class="text-muted">Installation-wide credentials. Saved database values take priority over environment values. Existing WhatsApp delivery approvals and project routing remain separate. Passwords and tokens are never displayed.</p>
-    <div id="service-integration-status" role="status"></div>
-    <div id="service-integration-forms"></div>
+<div class="tab-pane bm-profile-directory" id="service-integrations" data-settings-direct="1">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <h4 class="settings-section-title mb-0">Service Integrations</h4>
+        <button id="si-add" type="button" class="btn btn-success btn-sm" disabled><i class="fas fa-plus"></i> Add</button>
+    </div>
+    <p class="text-muted small">Installation-wide provider settings. Database values override environment defaults. Existing delivery approvals remain unchanged.</p>
+    <div id="service-integration-status" role="status" class="small text-muted"></div>
+    <div class="table-responsive bm-account-table-wrap">
+        <table id="si-table" class="table table-bordered bm-account-table mb-0">
+            <thead><tr><th>#</th><th>Service</th><th>Provider / Account</th><th>Source</th><th>Status</th><th>Last Tested</th><th>Action</th></tr></thead>
+            <tbody>@include('admin.partials.table-skeleton-rows',['columns'=>7,'rows'=>6])</tbody>
+        </table>
+    </div>
 </div>

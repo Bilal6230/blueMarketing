@@ -65,9 +65,33 @@ final class ServiceIntegrationsTest extends TestCase
         $this->assertFalse(config('communication.whatsapp.api_delivery_enabled'));
     }
 
+    public function test_smtp_profiles_validate_port_and_do_not_reuse_credentials_across_hosts(): void
+    {
+        $service=app(ServiceIntegrations::class);
+        $validate=new \ReflectionMethod($service,'validated');
+        $old=['host'=>'smtp.gmail.com','port'=>587,'username'=>'sender@example.test','password'=>'old-secret',
+            'from_address'=>'sender@example.test','from_name'=>'Fixture'];
+        $changed=['host'=>'smtp.office365.com','port'=>465,'username'=>'sender@example.test','password'=>'new-secret',
+            'from_address'=>'sender@example.test','from_name'=>'Fixture'];
+        try{$validate->invoke($service,'smtp',$changed,$old);$this->fail('Invalid port accepted.');}
+        catch(\Illuminate\Validation\ValidationException $e){$this->assertArrayHasKey('port',$e->errors());}
+        $changed['port']=587;$changed['password']='';
+        try{$validate->invoke($service,'smtp',$changed,$old);$this->fail('Old secret reused across providers.');}
+        catch(\Illuminate\Validation\ValidationException $e){$this->assertArrayHasKey('password',$e->errors());}
+        $changed['password']='new-secret';
+        $this->assertSame('new-secret',$validate->invoke($service,'smtp',$changed,$old)['password']);
+        $changed['host']='smtp.sendgrid.net';
+        $this->assertSame('apikey',$validate->invoke($service,'smtp',$changed,$old)['username']);
+        $old['password']='old-secret';
+        $this->assertSame('old-secret',$validate->invoke($service,'smtp',array_replace($old,['password'=>'','username'=>'']),$old)['password']);
+    }
+
     public function test_non_superadmin_cannot_manage_credentials(): void
     {
+        // Exercise the non-superadmin branch without querying uncreated role tables.
         $user=new User(['status_id'=>1]);
+        $user->exists=true;
+        $user->setRelation('roles',new \Illuminate\Database\Eloquent\Collection());
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
         ServiceIntegrations::authorize($user,true);
     }

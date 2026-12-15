@@ -19,6 +19,23 @@ final class ServiceIntegrations
         'email-smtp.us-east-1.amazonaws.com','email-smtp.eu-west-1.amazonaws.com',
     ];
 
+    /** Provider-specific supported SMTP submission profiles, shared by validation and UI. */
+    public static function smtpProfiles(): array
+    {
+        return [
+            'smtp.gmail.com'=>['name'=>'Gmail / Google Workspace','ports'=>[587,465],'username'=>'Google email address','password'=>'Google App Password','help'=>'Enable two-step verification and create an App Password. Sender must match the mailbox.'],
+            'smtp.office365.com'=>['name'=>'Microsoft 365','ports'=>[587],'username'=>'Microsoft 365 mailbox','password'=>'SMTP credential','help'=>'Authenticated SMTP must be enabled for the mailbox; password-based SMTP must be permitted by the provider. OAuth-only accounts are not supported here.'],
+            'smtp-mail.outlook.com'=>['name'=>'Outlook.com','ports'=>[587],'username'=>'Outlook email address','password'=>'SMTP credential','help'=>'Use only if your account permits password-based SMTP; OAuth-only accounts require another integration.'],
+            'smtp.mail.yahoo.com'=>['name'=>'Yahoo Mail','ports'=>[465,587],'username'=>'Yahoo email address','password'=>'Yahoo App Password','help'=>'Generate an app password in your Yahoo account.'],
+            'smtp.mailgun.org'=>['name'=>'Mailgun (US)','ports'=>[587,465],'username'=>'Mailgun SMTP username','password'=>'Mailgun SMTP password','help'=>'Use SMTP credentials for your verified sending domain.'],
+            'smtp.eu.mailgun.org'=>['name'=>'Mailgun (EU)','ports'=>[587,465],'username'=>'Mailgun SMTP username','password'=>'Mailgun SMTP password','help'=>'Use the SMTP credentials of your EU sending domain.'],
+            'smtp.sendgrid.net'=>['name'=>'SendGrid','ports'=>[587,465],'username'=>'SMTP username (apikey)','password'=>'SendGrid API key','help'=>'Username is apikey; use a key with Mail Send permission and a verified sender.','fixed_username'=>'apikey'],
+            'smtp.zoho.com'=>['name'=>'Zoho Mail (US)','ports'=>[587,465],'username'=>'Zoho email address','password'=>'SMTP / App Password','help'=>'Use the SMTP credentials for your account and verified sender. Other Zoho regions are not included.'],
+            'email-smtp.us-east-1.amazonaws.com'=>['name'=>'Amazon SES (US East)','ports'=>[587,465],'username'=>'SES SMTP username','password'=>'SES SMTP password','help'=>'Use region-specific SMTP credentials, not AWS console credentials. Verify the sender.'],
+            'email-smtp.eu-west-1.amazonaws.com'=>['name'=>'Amazon SES (EU West)','ports'=>[587,465],'username'=>'SES SMTP username','password'=>'SES SMTP password','help'=>'Use region-specific SMTP credentials and a verified sender.'],
+        ];
+    }
+
     // field => [config path, validation, sensitive]
     public static function fields(): array
     {
@@ -65,7 +82,7 @@ final class ServiceIntegrations
 
     public static function authorize(User $user,bool $write=false): void
     {
-        abort_unless((int)$user->status_id===1 && $user->deleted_at===null && $user->hasRole('superadmin')
+        abort_unless($user->exists && (int)$user->status_id===1 && $user->deleted_at===null && $user->hasRole('superadmin')
             &&$user->can('read setting')&&(!$write||$user->can('update setting')),403);
     }
 
@@ -105,6 +122,17 @@ final class ServiceIntegrations
         foreach($fields as $name=>[$path,$rule,$secret]){
             $rules[$name]=$rule;
             $merged[$name]=($secret&&(!isset($input[$name])||$input[$name]===''))?($old[$name]??null):($input[$name]??null);
+        }
+        if($service==='smtp'){
+            $host=$merged['host']??null;
+            $profile=is_string($host)?(self::smtpProfiles()[$host]??null):null;
+            if($profile){
+                $rules['port']='required|integer|in:'.implode(',',$profile['ports']);
+                if(($old['host']??null)!==$host){
+                    foreach(['username','password'] as $name)$merged[$name]=$input[$name]??null;
+                }
+                if(isset($profile['fixed_username']))$merged['username']=$profile['fixed_username'];
+            }
         }
         $v=validator($merged,$rules)->validate();
         foreach($v as $name=>$value){
