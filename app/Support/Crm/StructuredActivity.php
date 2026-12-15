@@ -30,6 +30,7 @@ final class StructuredActivity
             'call_duration'=>['nullable','required_if:activity_type,call','integer','min:0','max:86400'],
             'next_action'=>['nullable','string','max:500'],
             'follow_up'=>['nullable','date','after:now'],
+            'booking_proposal_id'=>['nullable','integer','min:1'],
             'attachment'=>['nullable','file','mimes:pdf,jpg,jpeg,png','max:5120'],
         ]);
         if (FollowUpStatus::isOpen((int)$data['call_status'])) {
@@ -41,6 +42,15 @@ final class StructuredActivity
                 $lead=$lockedLead();
                 abort_unless(\App\Support\Crm\LeadRecordAccess::allows($actor,$lead,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($actor,$lead,'follow_up'),403);
                 abort_unless((int)$lead->is_active===1,404);
+                $proposalLink=[];
+                if (!empty($data['booking_proposal_id'])) {
+                    abort_unless(Schema::hasColumn('works','booking_proposal_id'),503,'CRM proposal link migration is required.');
+                    abort_unless($actor->can('read booking proposal'),403);
+                    LeadRecordAccess::require($actor,$lead,'proposal');
+                    $proposal=\App\Models\BookingProposal::where('project_id',$lead->project_id)
+                        ->where('customer_id',$lead->id)->findOrFail($data['booking_proposal_id']);
+                    $proposalLink=['booking_proposal_id'=>$proposal->id];
+                }
                 if ($request->hasFile('attachment')) {
                     $path=$request->file('attachment')->store('crm-activity-private','local');
                     abort_unless(is_string($path)&&$path!=='',503,'Attachment could not be stored.');
@@ -55,7 +65,7 @@ final class StructuredActivity
                     'call_duration'=>$data['activity_type']==='call'?$data['call_duration']:null,
                     'next_action'=>$data['next_action']??null,'follow_up'=>$data['follow_up']??null,
                     'activity_attachment'=>$path,
-                ]);
+                ]+$proposalLink);
                 if ((string)$previous!==(string)$data['call_status']) {
                     Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
                         'comment'=>FollowUpStatus::transition($previous,(int)$data['call_status'])]);
