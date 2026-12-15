@@ -15,15 +15,16 @@ $(function(){
  const $footer=$('<div class="modal-footer">').appendTo($form);
  const $save=$('<button type="submit" class="btn btn-primary">').text('Save configuration').appendTo($footer);
  $footer.prepend($('<button type="button" class="btn btn-secondary" data-dismiss="modal">').text('Cancel'));
- let states={},busy=false,editing=null,loaded=false;
+ let states={},busy=false,editing=null,loaded=false,loading=false,refreshRequired=false;
  function endpoint(name,key){return name.replace('SERVICE',key);}
  const saveUrl=@json(route('setting.service-integrations.save',['key'=>'SERVICE']));
  const testUrl=@json(route('setting.service-integrations.test',['key'=>'SERVICE']));
  function load(){
-  if(busy)return;
+  if(busy||loading)return;
+  loading=true;$add.prop('disabled',true);$body.find('button').prop('disabled',true);
   $status.text('Loading service settings...');
   return $.getJSON(@json(route('setting.service-integrations.index'))).done(r=>{
-   states=r.services;loaded=true;$body.empty();$status.empty();
+   states=r.services;loaded=true;refreshRequired=false;$body.empty();$status.empty();
    Object.entries(states).forEach(([key,state],index)=>{
     const ready=Object.values(state.present).every(Boolean);
     const provider=key==='smtp'?(profiles[state.values.host]?.name||state.values.host||'—'):key==='pusher'?(state.values.cluster||'—'):key==='whatsapp'?(state.values.business_account_id||'—'):key==='meta'?(state.values.graph_version||'—'):'—';
@@ -38,10 +39,10 @@ $(function(){
     $tr.append($actions);$body.append($tr);
    });
    $add.prop('disabled',!writable||!Object.values(states).some(s=>!s.revision));
-  }).fail(()=>{$status.text('Service settings unavailable. Retry by reopening the tab.');if(!loaded)$body.empty();});
+  }).fail(()=>{$status.text('Service settings unavailable. Retry by reopening the tab.');if(!loaded)$body.empty();refreshRequired=true;}).always(()=>{loading=false;});
  }
  function open(key){
-  if(busy||!writable)return;
+  if(busy||loading||refreshRequired||!writable)return;
   const available=Object.keys(states).filter(k=>!states[k].revision);
   editing=key||available[0];if(!editing)return;
   const state=states[editing];$editor.empty();$title.text((state.revision?'Edit ':'Add ')+titles[editing]);
@@ -89,23 +90,32 @@ $(function(){
   $modal.modal({backdrop:'static',keyboard:false,show:true});
  }
  $form.on('submit',function(e){
-  e.preventDefault();if(busy||!editing||!$.blueUiFeedback||!$.blueUiFeedback.validate($form))return;
+  e.preventDefault();if(busy||loading||refreshRequired||!editing||!$.blueUiFeedback||!$.blueUiFeedback.validate($form))return;
   const key=editing,values={};$form.serializeArray().forEach(a=>values[a.name]=a.value);
   busy=true;$save.prop('disabled',true);
   $.blueUiFeedback.confirm({title:'Save '+titles[key]+' configuration?',confirmText:'Save'}).then(ok=>{
    if(!ok)return;
    return $.ajax({url:endpoint(saveUrl,key),method:'POST',data:{_token:@json(csrf_token()),revision:states[key].revision,values},headers:{Accept:'application/json'}})
-    .then(()=>{$form.find('input[type=password]').val('');$modal.modal('hide');$.blueUiFeedback.notify('success','Configuration saved.');editing=null;},x=>$.blueUiFeedback.failure($form,x,'Configuration could not be saved.'));
+    .then(()=>{$form.find('input[type=password]').val('');editing=null;$modal.modal('hide');$.blueUiFeedback.notify('success','Configuration saved.');},x=>failure($form,x,'Configuration could not be saved.'));
   }).finally(()=>{busy=false;$save.prop('disabled',false);if(!editing)load();});
  });
+ $modal.on('hide.bs.modal',function(e){if(busy&&editing)e.preventDefault();});
  $modal.on('hidden.bs.modal',()=>{$editor.empty();editing=null;});
+ function failure(form,x,message){
+  if(x.status===429){
+   const seconds=Number(x.getResponseHeader('Retry-After'));
+   $.blueUiFeedback.notify('error','Request limit reached. '+(seconds>0?'Try again in '+Math.ceil(seconds)+' seconds.':'Try again shortly.')+' No page refresh is needed.');
+   return;
+  }
+  $.blueUiFeedback.failure(form,x,message);
+ }
  function test(key){
-  if(busy||!$.blueUiFeedback)return;
+  if(busy||loading||refreshRequired||!$.blueUiFeedback)return;
   busy=true;
   $.blueUiFeedback.confirm({title:'Test saved '+titles[key]+' configuration?',confirmText:'Test'}).then(ok=>{
    if(!ok)return;
    return $.ajax({url:endpoint(testUrl,key),method:'POST',data:{_token:@json(csrf_token()),revision:states[key].revision},headers:{Accept:'application/json'}})
-    .then(r=>$.blueUiFeedback.notify('success',r.message),x=>$.blueUiFeedback.failure($form,x,'Connection test failed.'));
+    .then(r=>$.blueUiFeedback.notify('success',r.message),x=>failure($form,x,'Connection test failed.'));
   }).finally(()=>{busy=false;load();});
  }
  $add.on('click',()=>open(null));

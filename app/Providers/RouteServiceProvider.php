@@ -45,6 +45,14 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected function configureRateLimiting()
     {
+        // Numeric throttles share the authenticated request signature across routes.
+        // Give settings writes and provider probes independent, bounded budgets.
+        RateLimiter::for('service-integration-save', function (Request $request) {
+            return Limit::perMinute(12)->by('settings-save:'.($request->user()?->id ?: $request->ip()));
+        });
+        RateLimiter::for('service-integration-test', function (Request $request) {
+            return Limit::perMinute(8)->by('settings-test:'.($request->user()?->id ?: $request->ip()));
+        });
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });

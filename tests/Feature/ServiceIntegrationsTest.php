@@ -94,6 +94,22 @@ final class ServiceIntegrationsTest extends TestCase
         $this->assertSame(42,substr_count($html,'<td>'));
     }
 
+    public function test_service_integration_routes_use_independent_named_rate_limits(): void
+    {
+        $routes=app('router')->getRoutes();
+        $save=$routes->getByName('setting.service-integrations.save');
+        $test=$routes->getByName('setting.service-integrations.test');
+        $this->assertContains('throttle:service-integration-save',$save->gatherMiddleware());
+        $this->assertContains('throttle:service-integration-test',$test->gatherMiddleware());
+        $limiter=app(\Illuminate\Cache\RateLimiter::class);
+        $request=\Illuminate\Http\Request::create('/admin/setting/service-integrations/smtp','POST');
+        $saveLimit=($limiter->limiter('service-integration-save'))($request);
+        $testLimit=($limiter->limiter('service-integration-test'))($request);
+        $this->assertNotSame($saveLimit->key,$testLimit->key);
+        $this->assertSame(12,$saveLimit->maxAttempts);
+        $this->assertSame(8,$testLimit->maxAttempts);
+    }
+
     public function test_non_superadmin_cannot_manage_credentials(): void
     {
         // Exercise the non-superadmin branch without querying uncreated role tables.

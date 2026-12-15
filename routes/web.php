@@ -266,8 +266,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::get('filemanager', [FileManagerController::class, 'index'])->middleware(['permission:filemanager'])->name('filemanager');
 
     Route::get('setting/service-integrations',[\App\Http\Controllers\ServiceIntegrationController::class,'index'])->middleware('permission:read setting')->name('setting.service-integrations.index');
-    Route::post('setting/service-integrations/{key}',[\App\Http\Controllers\ServiceIntegrationController::class,'save'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound')->middleware(['permission:update setting','throttle:10,1'])->name('setting.service-integrations.save');
-    Route::post('setting/service-integrations/{key}/test',[\App\Http\Controllers\ServiceIntegrationController::class,'test'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound')->middleware(['permission:update setting','throttle:5,1'])->name('setting.service-integrations.test');
+    Route::post('setting/service-integrations/{key}',[\App\Http\Controllers\ServiceIntegrationController::class,'save'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound')->middleware(['permission:update setting','throttle:service-integration-save'])->name('setting.service-integrations.save');
+    Route::post('setting/service-integrations/{key}/test',[\App\Http\Controllers\ServiceIntegrationController::class,'test'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound')->middleware(['permission:update setting','throttle:service-integration-test'])->name('setting.service-integrations.test');
     Route::controller(SettingController::class)->group(function () {
         Route::get('setting', 'index')->middleware(['permission:read setting'])->name('setting.index');
         Route::post('setting', 'store')->middleware(['permission:create setting'])->name('setting.store');
