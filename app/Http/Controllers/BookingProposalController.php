@@ -17,10 +17,34 @@ final class BookingProposalController extends Controller
         return $project;
     }
 
+    // CRM actors must have proposal access to the individual lead. Booking-only
+    // staff retain the existing project-scoped ERP permission.
+    public static function mayReadCustomer($actor, ?\App\Models\Lead $lead): bool
+    {
+        return $actor && $lead && (!$actor->can('read lead')
+            || \App\Support\Crm\LeadRecordAccess::allows($actor,$lead,'proposal'));
+    }
+
+    public static function requireCustomer($actor,int $project,int $customer): void
+    {
+        if (!$actor->can('read lead')) return;
+        abort_unless(self::mayReadCustomer($actor,\App\Models\Lead::where('project_id',$project)->find($customer)),403);
+    }
+
     public function index(Request $request)
     {
         $project=$this->project($request);
-        $proposals=BookingProposal::where('project_id',$project)->orderByDesc('id')->get();
+        $query=BookingProposal::where('project_id',$project);
+        $input=$request->validate(['customer'=>'nullable|integer|min:1']);
+        if (!empty($input['customer'])) {
+            self::requireCustomer($request->user(),$project,(int)$input['customer']);
+            $query->where('customer_id',$input['customer']);
+        }
+        $proposals=$query->orderByDesc('id')->get();
+        if ($request->user()->can('read lead')) {
+            $buyers=\App\Models\Lead::where('project_id',$project)->whereIn('id',$proposals->pluck('customer_id')->unique())->get()->keyBy('id');
+            $proposals=$proposals->filter(fn($p)=>self::mayReadCustomer($request->user(),$buyers->get($p->customer_id)))->values();
+        }
         return response()->view('admin.booking.proposals',['proposals'=>$proposals,'title'=>'Booking Proposals'])
             ->header('Cache-Control','private, no-store');
     }
@@ -28,8 +52,9 @@ final class BookingProposalController extends Controller
     public function show(Request $request,int $id)
     {
         $proposal=BookingProposal::where('project_id',$this->project($request))->findOrFail($id);
+        self::requireCustomer($request->user(),(int)$proposal->project_id,(int)$proposal->customer_id);
         $root=$proposal->root_id??$proposal->id;
-        $history=BookingProposal::where('project_id',$proposal->project_id)->where(fn($q)=>$q->where('id',$root)->orWhere('root_id',$root))->orderBy('revision')->get();
+        $history=BookingProposal::where('project_id',$proposal->project_id)->where(fn($q)=>$q->where('id',$root)->orWhere('root_id',$root))->where('customer_id',$proposal->customer_id)->orderBy('revision')->get();
         $events=\Illuminate\Support\Facades\DB::table('booking_proposal_events')->where('project_id',$proposal->project_id)->whereIn('proposal_id',$history->pluck('id'))->orderBy('id')->get();
         $actions=(int)$history->last()->id===(int)$proposal->id?\App\Services\Booking\ProposalLifecycle::actions($proposal,$request->user()):[];
         $plot=\App\Models\Plot::where('project_id',$proposal->project_id)->withExists('holdPlots')->find($proposal->plot_id);
@@ -48,9 +73,13 @@ final class BookingProposalController extends Controller
         $project=$this->project($request);
         abort_unless($request->user()->can($id===null?'create booking proposal':'update booking proposal'),403);
         $proposal=$id===null?null:BookingProposal::where('project_id',$project)->findOrFail($id);
+        if ($proposal) self::requireCustomer($request->user(),$project,(int)$proposal->customer_id);
         abort_if($proposal && ($proposal->status!=='draft'||$proposal->converted_booking_id),409);
         $town=Project::findOrFail($project);
-        $buyers=\App\Models\Lead::where('project_id',$project)->where('is_active',1)->whereKey($proposal?->customer_id??0)->get(['id','first_name','last_name','phone_number','mobile_number']);
+        $input=$request->validate(['customer'=>'nullable|integer|min:1']);
+        $customer=(int)($proposal?->customer_id??$input['customer']??0);
+        if ($customer) self::requireCustomer($request->user(),$project,$customer);
+        $buyers=\App\Models\Lead::where('project_id',$project)->where('is_active',1)->whereKey($customer)->get(['id','first_name','last_name','phone_number','mobile_number']);
         $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->where('sold',0)->whereDoesntHave('holdPlots')->whereKey($proposal?->plot_id??0)->withExists('holdPlots')->get();
         $chargeRates=\App\Services\Booking\ProjectPropertyChargeRates::resolve($project,now()->toDateString());
         $facingNames=\App\Services\Booking\InventoryBookingPricing::facingNames($plots);
@@ -66,7 +95,8 @@ final class BookingProposalController extends Controller
         if($data['kind']==='customer'){
             $rows=\App\Models\Lead::where('project_id',$project)->where('is_active',1)
                 ->when($q!=='',fn($b)=>$b->where(fn($x)=>$x->where('first_name','like','%'.$q.'%')->orWhere('last_name','like','%'.$q.'%')->orWhere('mobile_number','like','%'.$q.'%')->orWhere('phone_number','like','%'.$q.'%')))
-                ->orderBy('first_name')->orderBy('id')->limit(40)->get(['id','first_name','last_name','phone_number','mobile_number']);
+                ->orderBy('first_name')->orderBy('id')->limit(40)->get();
+            if ($request->user()->can('read lead')) $rows=$rows->filter(fn($lead)=>self::mayReadCustomer($request->user(),$lead))->values();
             return response()->json($rows->map(fn($b)=>['value'=>(string)$b->id,'text'=>trim($b->first_name.' '.$b->last_name).' — '.($b->mobile_number??$b->phone_number)]))->header('Cache-Control','private, no-store');
         }
         $town=Project::findOrFail($project);
