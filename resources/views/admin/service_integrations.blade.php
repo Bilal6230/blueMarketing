@@ -8,7 +8,7 @@
     <div class="table-responsive bm-account-table-wrap">
         <table id="si-table" class="table table-bordered bm-account-table mb-0">
             <thead><tr><th>#</th><th>Service</th><th>Provider / Account</th><th>Source</th><th>Status</th><th>Last Tested</th><th>Action</th></tr></thead>
-            <tbody>@include('admin.partials.table-skeleton-rows',['columns'=>7,'rows'=>6])</tbody>
+            <tbody>@include('admin.partials.table-skeleton-rows',['columnWidths'=>[30,85,75,55,65,70,45],'rowCount'=>6])</tbody>
         </table>
     </div>
 </div>

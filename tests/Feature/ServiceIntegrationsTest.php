@@ -86,6 +86,14 @@ final class ServiceIntegrationsTest extends TestCase
         $this->assertSame('old-secret',$validate->invoke($service,'smtp',array_replace($old,['password'=>'','username'=>'']),$old)['password']);
     }
 
+    public function test_service_integrations_directory_renders_seven_skeleton_cells_per_row(): void
+    {
+        $html=view('admin.service_integrations')->render();
+        $this->assertStringContainsString('id="si-table"',$html);
+        $this->assertSame(6,substr_count($html,'bm-cell-skeleton-row'));
+        $this->assertSame(42,substr_count($html,'<td>'));
+    }
+
     public function test_non_superadmin_cannot_manage_credentials(): void
     {
         // Exercise the non-superadmin branch without querying uncreated role tables.
