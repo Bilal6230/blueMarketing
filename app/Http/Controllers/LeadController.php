@@ -834,6 +834,15 @@ class LeadController extends Controller
                 ->where('e.lead_id',$x['data']->id)->where('d.lead_id',$x['data']->id)
                 ->orderByDesc('e.id')->get(['e.event_key','e.created_at','w.comment','e.work_id']);
         }
+        $x['crmProposals']=collect();
+        $x['crmProposalEvents']=collect();
+        if ($user->can('read booking proposal') && \App\Support\Crm\LeadRecordAccess::allows($user,$lead,'proposal')) {
+            $x['crmProposals']=\App\Models\BookingProposal::where('project_id',$project)->where('customer_id',$lead->id)->orderByDesc('id')->get();
+            $x['crmProposalEvents']=DB::table('booking_proposal_events as e')->join('booking_proposals as p','p.id','=','e.proposal_id')
+                ->where('e.project_id',$project)->where('p.project_id',$project)->where('p.customer_id',$lead->id)
+                ->where('e.action','!=','print_document')->orderByDesc('e.id')->limit(100)
+                ->get(['e.action','e.reason','e.created_at','p.id as proposal_id','p.root_id','p.revision']);
+        }
         $x['user'] = $user;
         $x['role'] = Role::get();
         $x['register_date'] = $lead->created_at;
