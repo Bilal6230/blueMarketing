@@ -179,6 +179,7 @@ final class BookingProposalConversionTest extends TestCase
         self::assertSame('10.00',$proposal->snapshot['pricing']['park_charge']);
         self::assertSame('20.00',$proposal->snapshot['pricing']['corner_charge']);
         self::assertSame('Test Father',$proposal->snapshot['buyer']['father_name']);
+        $data['proposal_terms']='Version one commercial terms';
         $data['payment_schedule']['advance']='40.00';
         $data['payment_schedule']['regular'][0]['amount']='190.00';
         $data['expected_version']=\App\Services\Booking\ProposalWriter::version($proposal);
@@ -190,6 +191,11 @@ final class BookingProposalConversionTest extends TestCase
             $this->postJson(route('booking.proposals.transition',$id),['action'=>$action,'reason'=>'Test decision',
                 'expected_version'=>\App\Services\Booking\ProposalWriter::version($proposal->fresh())])->assertOk();
         }
+        self::assertSame('Version one commercial terms',$proposal->fresh()->snapshot['proposal_terms']);
+        $data['proposal_terms']='Attempted historical change';
+        $data['expected_version']=\App\Services\Booking\ProposalWriter::version($proposal->fresh());
+        $this->putJson(route('booking.proposals.update',$id),$data)->assertConflict();
+        self::assertSame('Version one commercial terms',$proposal->fresh()->snapshot['proposal_terms']);
         DB::table('leads')->where('id',1)->update(['father_name'=>'Changed after acceptance']);
         DB::table('project_charge_revisions')->update(['corner_charge_percent'=>20]);
         $this->convert($id)->assertCreated();
