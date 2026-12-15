@@ -18,6 +18,7 @@ final class ProposalTerms
             'other_charges'=>'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
             'other_charges_reason'=>'nullable|string|max:1000',
             'payment_schedule'=>'required|array',
+            'proposal_terms'=>'nullable|string|max:2000',
         ])->validate();
         $other=bcadd((string)($data['other_charges']??'0'),'0',2);
         $reason=trim($data['other_charges_reason']??'');
@@ -41,6 +42,6 @@ final class ProposalTerms
             throw ValidationException::withMessages(['plot_rate'=>$e->getMessage()]);
         }
         return ['charge_flags'=>['is_park'=>$park,'is_corner'=>$corner],'pricing'=>$price->toArray(),'other_charges'=>$other,'other_charges_reason'=>$reason,
-            'discount'=>$discount,'payment_schedule'=>IntegratedPaymentSchedule::reconcile($data['payment_schedule'],$price->totalPrice,$actor)];
+            'discount'=>$discount,'proposal_terms'=>trim($data['proposal_terms']??''),'payment_schedule'=>IntegratedPaymentSchedule::reconcile($data['payment_schedule'],$price->totalPrice,$actor)];
     }
 }
