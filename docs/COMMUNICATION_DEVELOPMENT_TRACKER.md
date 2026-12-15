@@ -313,3 +313,7 @@ For every milestone record baseline/commit, exact files, scope, migrations/rollb
 - Configuration readiness does not establish live provider connectivity.
 - Live sending remains outside this milestone.
 - Next milestone: W02 Central WhatsApp Service.
+
+
+## 2026-12-15 — Owner freeze: live WhatsApp provider testing
+Owner requested HOLD of further WhatsApp integration/testing. Local credential connection probe, GET exact challenge through restricted Cloudflare proxy, Meta callback verification and sample messages POST succeeded; app subscription confirmed via subscribed_apps. Direct hello_world API returned HTTP 200 / accepted, but handset delivery not observed and no matching delivery diagnostic captured. Meta WABA health explicitly BLOCKED: 141006 payment method, 141010 business verification, 131000 incomplete legal name/country/website; app AVAILABLE. Do not claim live send/inbound/delivery acceptance. Diagnostic code ab225dae pulled and PHP lint passed; automated diagnostic regression not executed. Resume only on owner authorization after provider blockers resolved, verify health and actual delivery/inbound; temporary tunnel can be stopped. No production activation or unrelated HOLD release. CRM-021/022 prior scoped acceptance preserved; CRM-023 Gmail inbound/tickets pending; next independent CRM-024 proposals/calls. Service Integrations browser now rendered and WhatsApp connection probe passed; dedicated skeleton regression rerun not evidenced.
