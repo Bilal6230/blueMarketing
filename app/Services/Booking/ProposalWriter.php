@@ -41,6 +41,7 @@ final class ProposalWriter
             $town=Project::whereKey($project)->where('is_active',1)->lockForUpdate()->firstOrFail();
             $existing=$id===null?null:BookingProposal::where('project_id',$project)->lockForUpdate()->findOrFail($id);
             if($existing){
+                abort_unless((int)$existing->customer_id===(int)$data['customer_id'],422,'Create a separate proposal for a different customer.');
                 abort_unless($existing->status==='draft' && !$existing->converted_booking_id,409,'Only unissued drafts may be edited.');
                 abort_unless(hash_equals(self::version($existing),$data['expected_version']),409,'Proposal changed. Reopen the editor.');
             }
