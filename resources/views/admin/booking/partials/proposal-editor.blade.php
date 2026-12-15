@@ -27,6 +27,7 @@
 <p class="text-warning">The original plot is no longer available. Select an available plot and review the pricing and payment schedule before saving.</p>
 @endif
 <p class="proposal-availability text-warning"></p>
+<div class="form-group"><label>Proposal terms</label><textarea name="proposal_terms" class="form-control" rows="3" maxlength="2000" style="height:auto">{{ $s['proposal_terms']??'' }}</textarea></div>
 </div>
 <div class="tab-pane" id="proposal-pricing"><div class="row">
 <div class="col-md-3 form-group"><label>Plot size</label><input class="form-control proposal-size" readonly></div>
