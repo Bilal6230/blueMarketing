@@ -190,6 +190,45 @@ final class BookingDocumentPrintTest extends TestCase
         $this->assertDatabaseCount('booking_proposal_events',1);
     }
 
+    public function test_structured_follow_up_links_only_the_same_customer_and_project_revision():void
+    {
+        Schema::table('projects',fn(Blueprint $t)=>$t->softDeletes());
+        Schema::table('leads',function(Blueprint $t){
+            $t->unsignedBigInteger('primary_owner_id')->nullable();
+            $t->integer('follow_status')->default(2);$t->dateTime('follow_up')->nullable();
+        });
+        Schema::create('lead_user',function(Blueprint $t){
+            $t->unsignedBigInteger('lead_id');$t->unsignedBigInteger('user_id');$t->string('crm_access_level')->nullable();
+        });
+        Schema::create('works',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('lead_id');$t->unsignedBigInteger('user_id');
+            $t->integer('type');$t->integer('call_status')->nullable();$t->integer('call_duration')->nullable();
+            foreach(['activity_type','purpose','response','next_action','activity_attachment','comment'] as $column)$t->text($column)->nullable();
+            $t->dateTime('activity_at')->nullable();$t->dateTime('follow_up')->nullable();$t->timestamps();
+        });
+        $migration=require database_path('migrations/2026_12_15_180000_add_booking_proposal_reference_to_works.php');
+        $migration->up();
+        config(['crm_sla.enabled'=>false]);
+        $this->actor(true,['read lead','create calllog']);
+        $actor=auth()->user();
+        DB::table('leads')->where('id',1)->update(['primary_owner_id'=>$actor->id]);
+        DB::table('lead_user')->insert(['lead_id'=>1,'user_id'=>$actor->id,'crm_access_level'=>'full']);
+        $data=['activity_type'=>'call','purpose'=>'Proposal follow-up','response'=>'Interested','activity_at'=>now()->subMinute()->toDateTimeString(),
+            'comment'=>'Discussed terms','call_status'=>2,'call_duration'=>45,'next_action'=>'Call back','follow_up'=>now()->addDay()->toDateTimeString()];
+        $service=app(\App\Support\Crm\StructuredActivity::class);
+        $lead=fn()=>\App\Models\Lead::whereKey(1)->lockForUpdate()->firstOrFail();
+        $work=$service->record(\Illuminate\Http\Request::create('/','POST',$data+['booking_proposal_id'=>10]),$actor,$lead);
+        self::assertSame(10,(int)$work->booking_proposal_id);
+        $this->assertDatabaseHas('works',['id'=>$work->id,'booking_proposal_id'=>10,'call_duration'=>45]);
+        try {
+            $service->record(\Illuminate\Http\Request::create('/','POST',$data+['booking_proposal_id'=>20]),$actor,$lead);
+            self::fail('Foreign project proposal link was accepted.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {}
+        $this->assertDatabaseCount('works',1);
+        $migration->down();
+        self::assertFalse(Schema::hasColumn('works','booking_proposal_id'));
+    }
+
     public function test_document_version_ignores_json_object_key_order():void
     {
         $c=\App\Http\Controllers\BookingDocumentController::class;
