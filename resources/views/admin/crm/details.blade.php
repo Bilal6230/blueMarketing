@@ -100,8 +100,9 @@
                                     @if(\App\Services\Communication\CrmEmail::mayRead(auth()->user(),$data))
                                     <li class="nav-item"><a class="nav-link" href="#crm-email" data-toggle="tab">Email</a></li>
                                     @endif
-                                    <li class="nav-item"><a class="nav-link" href="#settings" data-toggle="tab">Proposal</a>
-                                    </li>
+                                    @if($user->can('read booking proposal') && \App\Support\Crm\LeadRecordAccess::allows($user,$data,'proposal'))
+                                    <li class="nav-item"><a class="nav-link" href="#settings" data-toggle="tab">Proposal</a></li>
+                                    @endif
                                 </ul>
                             </div><!-- /.card-header -->
                             <div class="card-body">
@@ -120,7 +121,10 @@
                                                 <div><i class="fas fa-file-invoice bg-primary"></i><div class="timeline-item"><h3 class="timeline-header">System · Dealer <small>{{ $event->created_at }}</small></h3><div class="timeline-body">{{ $event->comment ?? 'Recorded event: '.$event->event_key }}</div></div></div>
                                             @endforeach
                                             @endif
-                                            @if($data->comments->isEmpty() && $dealerEvents->isEmpty())
+                                            @foreach($crmProposalEvents ?? [] as $event)
+                                                <div><i class="fas fa-file-invoice bg-primary"></i><div class="timeline-item"><h3 class="timeline-header">Proposal · {{ ucfirst($event->action) }} <small>{{ $event->created_at }}</small></h3><div class="timeline-body">PRP-{{ $data->project_id }}-{{ str_pad((string)($event->root_id ?? $event->proposal_id),8,'0',STR_PAD_LEFT) }}-R{{ $event->revision }} · {{ $event->reason }}</div></div></div>
+                                            @endforeach
+                                            @if($data->comments->isEmpty() && $dealerEvents->isEmpty() && ($crmProposalEvents ?? collect())->isEmpty())
                                                 <p class="text-muted ml-3">No recorded activity yet. Only new transactions after CRM integration generate automatic events.</p>
                                             @endif
                                             @foreach ($data->comments->whereNotIn('id',$dealerEvents->pluck('work_id')->all()) as $c)
@@ -201,9 +205,20 @@
                                     @if(\App\Services\Communication\CrmEmail::mayRead(auth()->user(),$data))
                                     @include('admin.crm.email_tab')
                                     @endif
+                                    @if($user->can('read booking proposal') && \App\Support\Crm\LeadRecordAccess::allows($user,$data,'proposal'))
                                     <div class="tab-pane" id="settings">
-                                        Comming Soon
+                                        <div class="d-flex justify-content-between align-items-center mb-3">
+                                            <h6 class="mb-0">Customer proposals</h6>
+                                            <a class="btn btn-outline-primary btn-sm" href="{{ route('booking.proposals.index',['customer'=>$data->id]) }}">Manage proposals</a>
+                                        </div>
+                                        <div class="table-responsive"><table class="table table-sm table-bordered">
+                                            <thead><tr><th>Proposal / revision</th><th>Plot</th><th>Validity</th><th>Total</th><th>Status</th><th>Document</th></tr></thead>
+                                            <tbody>@forelse($crmProposals ?? [] as $proposal)
+                                            <tr><td>{{ $proposal->number() }}</td><td>{{ $proposal->snapshot['plot']['name'] ?? '—' }}</td><td>{{ $proposal->valid_until?->toDateString() }}</td><td>{{ $proposal->total_price }}</td><td>{{ ucfirst(\App\Services\Booking\ProposalLifecycle::status($proposal)) }}</td><td>@can('print booking proposal')<a target="_blank" rel="noopener" href="{{ route('booking.documents.preview',['proposal',$proposal->id]) }}">Print / PDF</a>@endcan</td></tr>
+                                            @empty<tr><td colspan="6" class="text-muted">No proposals recorded.</td></tr>@endforelse</tbody>
+                                        </table></div>
                                     </div>
+                                    @endif
                                     <!-- /.tab-pane -->
                                 </div>
                                 <!-- /.tab-content -->
