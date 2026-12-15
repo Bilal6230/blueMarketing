@@ -836,7 +836,7 @@ class LeadController extends Controller
         }
         $x['crmProposals']=collect();
         $x['crmProposalEvents']=collect();
-        if ($user->can('read booking proposal') && \App\Support\Crm\LeadRecordAccess::allows($user,$lead,'proposal')) {
+        if ($user->can('read booking proposal') && \Illuminate\Support\Facades\Schema::hasTable('booking_proposals') && \Illuminate\Support\Facades\Schema::hasTable('booking_proposal_events') && \App\Support\Crm\LeadRecordAccess::allows($user,$lead,'proposal')) {
             $x['crmProposals']=\App\Models\BookingProposal::where('project_id',$project)->where('customer_id',$lead->id)->orderByDesc('id')->get();
             $x['crmProposalEvents']=DB::table('booking_proposal_events as e')->join('booking_proposals as p','p.id','=','e.proposal_id')
                 ->where('e.project_id',$project)->where('p.project_id',$project)->where('p.customer_id',$lead->id)
