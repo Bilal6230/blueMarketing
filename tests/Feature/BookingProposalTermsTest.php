@@ -21,6 +21,14 @@ final class BookingProposalTermsTest extends TestCase
         self::assertArrayNotHasKey('dealers',$terms);
     }
 
+    public function test_terms_are_snapshotted_without_changing_server_total(): void
+    {
+        $data=$this->input()+['proposal_terms'=>'  Valid subject to inventory.  ','total_price'=>'0.01'];
+        $terms=ProposalTerms::calculate($data,'2.0000',null);
+        self::assertSame('Valid subject to inventory.',$terms['proposal_terms']);
+        self::assertSame('200.00',$terms['pricing']['total_price']);
+    }
+
     public function test_unreconciled_schedule_is_rejected(): void
     {
         $data=$this->input();
