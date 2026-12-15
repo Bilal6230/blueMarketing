@@ -88,7 +88,7 @@ final class BookingDocumentController extends Controller
             if(bccomp((string)($plan['advance']??0),'0',2)>0)$rows[]=['name'=>'Planned advance','date'=>$plan['start_date']??null,'amount'=>$plan['advance']];
             foreach($plan['regular']??[] as $i=>$r)$rows[]=['name'=>'Installment '.($i+1),'date'=>$r['date'],'amount'=>$r['amount']];
             foreach($plan['additional']??[] as $r)$rows[]=['name'=>$r['name'],'date'=>$r['date'],'amount'=>$r['amount'],'details'=>$r['details']??null];
-            return ['number'=>$p->number(),'status'=>ProposalLifecycle::status($p),'date'=>$p->created_at?->toDateString(),
+            return ['customer_id'=>(int)$p->customer_id,'number'=>$p->number(),'status'=>ProposalLifecycle::status($p),'date'=>$p->created_at?->toDateString(),
                 'valid_until'=>$p->valid_until?->toDateString(),'buyer'=>$s['buyer']??[],'plot'=>($s['plot']??[])+$this->plotLocation(\App\Models\Plot::where('project_id',$project)->find($p->plot_id),$project),
                 'pricing'=>array_intersect_key($s['pricing']??[],array_flip(['plot_rate','base_amount','park_charge','corner_charge','discount','total_price'])),
                 'other_charges'=>$s['other_charges']??0,'total'=>$p->total_price,'rows'=>$rows,'agreement'=>[],
@@ -202,6 +202,11 @@ final class BookingDocumentController extends Controller
         }
         $record=$this->recordPayload($row,$kind);$payload=$record['payload'];
         abort_unless($payload['kind']===$kind && hash_equals($record['fingerprint'],self::version($payload)),409,'Document integrity check failed.');
+        // Legacy prints did not bind the customer identity. Keep them available
+        // to booking-only staff, but require an identity-bound snapshot for CRM access.
+        if ($kind==='proposal' && $request->user()->can('read lead')) {
+            abort_unless((int)($payload['data']['customer_id']??0)===(int)$proposal->customer_id,403,'Generate a customer-bound print snapshot.');
+        }
         return response()->view(match($payload['template']??1){3=>$payload['mode']==='data'?'admin.booking.documents.print':'admin.booking.documents.print-v3',2=>'admin.booking.documents.print-v2',default=>'admin.booking.documents.print'},['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at,'previewUrl'=>route('booking.documents.preview',[$kind,$kind==='proposal'?$row->proposal_id:$row->booking_id])])
             ->header('Cache-Control','private, no-store');
     }
