@@ -34,6 +34,18 @@ return [
     */
 
     'mailers' => [
+        // Isolated CRM Gmail transport. Never changes the default application mailer.
+        'crm_gmail' => [
+            'transport'=>'smtp',
+            'scheme'=>'smtp',
+            'host'=>'smtp.gmail.com',
+            'port'=>587,
+            'username'=>env('MAIL_USERNAME'),
+            'password'=>env('MAIL_PASSWORD'),
+            'require_tls'=>true,
+            'timeout'=>20,
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'host' => env('MAIL_HOST', 'smtp.mailgun.org'),

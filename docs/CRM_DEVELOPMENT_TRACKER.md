@@ -24,7 +24,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-020 | SLA | OWNER AUTOMATED PASS + PARTIAL BROWSER (remaining client acceptance deferred) |
 | CRM-021 | WhatsApp outbound | OWNER AUTOMATED PASS + UI01–05 PASS (remaining client acceptance deferred; live HOLD) |
 | CRM-022 | Incoming inbox | OWNER PASS (aggregate terminal/browser; live HOLD) |
-| CRM-023 | Email | SANDBOX IMPLEMENTED (runtime/browser pending; live provider and ticket integration pending) |
+| CRM-023 | Email | GMAIL OUTBOUND TEST IMPLEMENTED (runtime/real recipient pending; Gmail inbound and ticket integration pending) |
 | CRM-024 | Proposals/calls | PENDING |
 | CRM-025 | Purchase summary | PENDING |
 | CRM-026 | Recovery read model | PENDING |
@@ -216,3 +216,6 @@ CRM-022 second batch: owner requested combined testing after remaining work. Add
 
 
 2026-12-15 CRM-022 owner confirms combined terminal and browser tests PASS at d428c933; no individual results, counts or assertions supplied. Record aggregate owner acceptance only; independent client status blank, live provider HOLD remains. CRM-023 sandbox email: signed bounded normalized JSON inbound adapter, explicit mailbox/project/actor config, unique active authorized email matching and restricted unmatched review JSON, encrypted receipts and attachments in existing pending_updates, replay conflict checks, lead/customer-linked threads, custom/follow-up templates, explicit idempotent prepare and array-only sandbox send, private PDF/JPG/PNG downloads, existing durable notification/realtime integration, Email tab in Start Work. No live SMTP/provider adapter enabled, no new table or migration, no ticket module found (ticket linking pending), unmatched identity resolution UI pending. Root UI design document unavailable; existing detail tabs and feedback reused. New focused tests added but runtime and browser acceptance not executed here. No customer email sent. Preserve local SLA config.
+
+
+2026-12-15: Owner reconciled local SLA config commit via approved rebase and fast-forward push at 93a13ac7; working tree clean, six CRM email routes registered, SLA check enabled/valid. CRM-022 actual regression output 24 PASS / 132 assertions, 35.22s on pre-email local commit a5fea309. CRM-023 Gmail outbound test release: isolated Gmail SMTP mailer, mandatory STARTTLS, environment credentials, explicit local/testing opt-in, exact test recipient allowlist, persisted transport binding, separate real-send confirmation and SMTP accepted/uncertain states; sandbox retained. No customer email sent by development tools. Gmail inbound retrieval requires separate authorized mailbox adapter (OAuth/IMAP); existing signed normalized webhook remains available, not a Gmail receiver. Ticket linking and unmatched resolution still pending. New transport test uses mock delivery, no actual network. Runtime and real employee delivery acceptance pending. Root UI design file absent; existing email tab retained. SLA config unchanged.

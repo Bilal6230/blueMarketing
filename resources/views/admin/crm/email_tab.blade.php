@@ -1,5 +1,5 @@
 <div class="tab-pane" id="crm-email">
-    <p class="small text-muted">Private email history. Sandbox delivery does not contact customers.</p>
+    <p class="small text-muted">Private email history. Gmail SMTP is restricted to approved test recipients; array sandbox does not contact customers.</p>
     <div id="crm-email-state" role="status"></div><div id="crm-email-rows"></div>
     <button type="button" id="crm-email-prev" class="btn btn-outline-primary btn-sm">Previous</button>
     <button type="button" id="crm-email-next" class="btn btn-outline-primary btn-sm">Next</button>
@@ -13,7 +13,7 @@
         <div class="form-group"><label for="crm-email-attachments">Attachments (PDF, JPG, PNG; max 3, 512 KiB each, 1 MiB combined)</label><input id="crm-email-attachments" type="file" name="attachments[]" multiple accept=".pdf,.jpg,.jpeg,.png" class="form-control"></div>
         <input type="hidden" name="reply_to"><div id="crm-email-reply"></div>
         <button type="button" id="crm-email-clear" class="btn btn-outline-secondary btn-sm">Clear reply</button>
-        <button type="submit" class="btn btn-primary btn-sm">Prepare sandbox email</button>
+        <button type="submit" class="btn btn-primary btn-sm">Prepare email</button>
     </form>
     @endif
 </div>

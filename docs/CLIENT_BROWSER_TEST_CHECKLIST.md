@@ -652,3 +652,15 @@ Owner confirms terminal and browser tests PASS at d428c933 on 2026-12-15. Indivi
 | CRM023-BT-10 | Unauthorized or cross-project employee cannot read/send/download | NOT RUN | |
 | CRM023-BT-11 | Inbound notification and live history in separate authorized sessions | NOT RUN | |
 | CRM023-BT-12 | Existing WhatsApp, SLA, Timeline regression; no real provider delivery | NOT RUN | |
+
+
+2026-12-15: Owner reconciled local SLA config commit via approved rebase and fast-forward push at 93a13ac7; working tree clean, six CRM email routes registered, SLA check enabled/valid. CRM-022 actual regression output 24 PASS / 132 assertions, 35.22s on pre-email local commit a5fea309. CRM-023 Gmail outbound test release: isolated Gmail SMTP mailer, mandatory STARTTLS, environment credentials, explicit local/testing opt-in, exact test recipient allowlist, persisted transport binding, separate real-send confirmation and SMTP accepted/uncertain states; sandbox retained. No customer email sent by development tools. Gmail inbound retrieval requires separate authorized mailbox adapter (OAuth/IMAP); existing signed normalized webhook remains available, not a Gmail receiver. Ticket linking and unmatched resolution still pending. New transport test uses mock delivery, no actual network. Runtime and real employee delivery acceptance pending. Root UI design file absent; existing email tab retained. SLA config unchanged.
+
+### CRM-023 Gmail outbound test acceptance
+| ID | Steps | Owner | Client |
+|---|---|---|---|
+| CRM023-GM-01 | Local .env SMTP test configuration and approved actual employee address; no secrets committed | NOT RUN | |
+| CRM023-GM-02 | CRM > Lead SetUp > test lead > Email > Prepare email > Send test email; verify SMTP accepted and employee inbox | NOT RUN | |
+| CRM023-GM-03 | Unlisted recipient, disabled live switch, missing password, changed transport or revoked access blocks sending | NOT RUN | |
+| CRM023-GM-04 | Repeated send does not duplicate; ambiguous SMTP failure not retried; attachment and reply headers | NOT RUN | |
+| CRM023-GM-05 | Array sandbox remains non-network; incoming Gmail retrieval not implemented | NOT RUN | |

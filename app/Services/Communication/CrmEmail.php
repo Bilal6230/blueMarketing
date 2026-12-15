@@ -129,6 +129,8 @@ final class CrmEmail
             app(IntakeWorkflow::class)->lock();
             $lead=$this->lead($actor,$project,$id,true);
             $to=$this->address((string)$lead->email);$from=$this->address((string)config('crm_email.mailbox'));
+            $mode=CrmEmailTransport::mode();
+            CrmEmailTransport::assertAllowed($mode,$from,$to);
             $body=$data['template']==='follow_up'?'Thank you for your inquiry. Please let us know if you need further assistance.':($data['body']??'');
             abort_unless(trim($body)!=='',422);
             $key=hash('sha256','outbound:'.$project.':'.strtolower($data['key']));
@@ -141,9 +143,9 @@ final class CrmEmail
                 abort_unless($previous['from']===$to||$previous['to']===$to,409);
                 $reply=$previous['message_id'];
             }
-            $messageId=$key.'@crm-sandbox.invalid';
+            $messageId=$key.'@'.($mode==='smtp'?substr(strrchr($from,'@'),1):'crm-sandbox.invalid');
             $payload=['from'=>$from,'to'=>$to,'subject'=>$data['subject'],'body'=>$body,'message_id'=>$messageId,
-                'in_reply_to'=>$reply,'attachments'=>$this->attachments($data['attachments']??[])];
+                'in_reply_to'=>$reply,'transport'=>$mode,'attachments'=>$this->attachments($data['attachments']??[])];
             $row=$this->store($project,(int)$actor->id,$id,$key,'outbound',$payload,$thread,$parent);
             $v=$row->new_values;
             if(!isset($v['message_id_hash'])){$v['message_id_hash']=hash('sha256',$messageId);$row->update(['new_values'=>$v]);}
@@ -153,9 +155,13 @@ final class CrmEmail
 
     public function sandboxSend(User $actor,int $project,int $id): void
     {
-        abort_unless(self::enabled()&&$project===(int)config('crm_email.project')
-            &&config('mail.mailers.array.transport')==='array',404);
-        $payload=DB::transaction(function()use($actor,$project,$id){
+        $this->send($actor,$project,$id,'array');
+    }
+
+    public function send(User $actor,int $project,int $id,?string $expectedMode=null): void
+    {
+        abort_unless(self::enabled()&&$project===(int)config('crm_email.project'),404);
+        $payload=DB::transaction(function()use($actor,$project,$id,$expectedMode){
             app(IntakeWorkflow::class)->lock();
             $row=PendingUpdate::where('table_name',self::TYPE)->where('record_id',$project)->lockForUpdate()->findOrFail($id);
             $v=$row->new_values;
@@ -163,7 +169,10 @@ final class CrmEmail
             $lead=$this->lead($actor,$project,(int)$v['lead_id'],true);
             $p=$this->payload($row);
             abort_unless($p['to']===$this->address((string)$lead->email)&&$p['from']===$this->address((string)config('crm_email.mailbox')),409);
-            if($v['delivery']==='sandbox_sent')return null;
+            $mode=$p['transport']??'array';
+            abort_unless($expectedMode===null||$expectedMode===$mode,409,'Email transport mismatch.');
+            if(in_array($v['delivery'],['sandbox_sent','smtp_accepted'],true))return null;
+            CrmEmailTransport::assertAllowed($mode,$p['from'],$p['to']);
             abort_unless($v['delivery']==='prepared',409);
             $v['delivery']='sending';$row->update(['new_values'=>$v]);
             return $p;
@@ -171,15 +180,9 @@ final class CrmEmail
         if(!$payload)return;
         $state='uncertain';
         try{
-            Mail::mailer('array')->raw($payload['body'],function($m)use($payload){
-                $m->from($payload['from'])->to($payload['to'])->subject($payload['subject']);
-                $headers=$m->getSymfonyMessage()->getHeaders();
-                $headers->addIdHeader('Message-ID',$payload['message_id']);
-                if(is_string($payload['in_reply_to'])&&preg_match('/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$/D',$payload['in_reply_to']))
-                    $headers->addIdHeader('In-Reply-To',$payload['in_reply_to']);
-                foreach($payload['attachments'] as $a)$m->attachData(base64_decode($a['content'],true),'attachment.'.$a['ext'],['mime'=>$a['mime']]);
-            });
-            $state='sandbox_sent';
+            $mode=$payload['transport']??'array';
+            app(CrmEmailTransport::class)->deliver($mode,$payload);
+            $state=$mode==='smtp'?'smtp_accepted':'sandbox_sent';
         }catch(\Throwable){
             // No raw email, address, credentials or provider exception logged.
         }
@@ -187,7 +190,10 @@ final class CrmEmail
             $row=PendingUpdate::where('table_name',self::TYPE)->where('record_id',$project)->lockForUpdate()->findOrFail($id);
             $v=$row->new_values;$v['delivery']=$state;$row->update(['new_values'=>$v]);
         });
-        abort_unless($state==='sandbox_sent',503,'Sandbox delivery outcome uncertain; do not retry.');
+        abort_unless(in_array($state,['sandbox_sent','smtp_accepted'],true),503,'Email delivery outcome uncertain; do not retry.');
+        $row=PendingUpdate::where('table_name',self::TYPE)->where('record_id',$project)->findOrFail($id);
+        $lead=Lead::where('project_id',$project)->find($row->new_values['lead_id']);
+        if($lead)app(NotificationRealtime::class)->leadChanged($project,$lead->users()->pluck('users.id')->map(fn($id)=>(int)$id)->all());
     }
 
     public function history(User $actor,int $project,int $id,int $page): array
@@ -199,7 +205,8 @@ final class CrmEmail
             $v=$row->new_values;$p=$this->payload($row);
             return ['id'=>(int)$row->id,'direction'=>$v['direction'],'status'=>$v['delivery'],'thread'=>$v['thread'],
                 'subject'=>$p['subject'],'body'=>$p['body'],'at'=>(string)$row->created_at,'attachments'=>count($p['attachments']),
-                'can_send'=>self::enabled()&&$actor->can('create calllog')&&(int)$row->submitted_by===(int)$actor->id&&$v['delivery']==='prepared'];
+                'transport'=>$p['transport']??'array',
+                'can_send'=>self::enabled()&&($p['transport']??'array')===config('crm_email.transport','array')&&$actor->can('create calllog')&&(int)$row->submitted_by===(int)$actor->id&&$v['delivery']==='prepared'];
         })->values(),'page'=>$rows->currentPage(),'last_page'=>$rows->lastPage()];
     }
 

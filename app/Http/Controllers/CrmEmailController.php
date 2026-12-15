@@ -51,7 +51,8 @@ final class CrmEmailController extends Controller
     }
     public function send(Request $r,int $message,CrmEmail $service)
     {
-        $service->sandboxSend($r->user(),$this->project($r),$message);
+        $data=$r->validate(['transport'=>'required|in:array,smtp']);
+        $service->send($r->user(),$this->project($r),$message,$data['transport']);
         return response()->json(['success'=>true]);
     }
     public function download(Request $r,int $message,int $index,CrmEmail $service)

@@ -1665,6 +1665,29 @@ class LeadTest extends TestCase
         $this->assertSame(0,\App\Models\PendingUpdate::where('table_name',$service::TYPE)->count());
     }
 
+    public function test_crm_email_gmail_test_recipient_and_transport_binding(): void
+    {
+        $lead=$this->createLead(['email'=>'employee@example.test']);
+        config(['crm_email.enabled'=>true,'crm_email.project'=>$this->projectId,'crm_email.mailbox'=>'sender@gmail.com',
+            'crm_email.transport'=>'smtp','crm_email.live_enabled'=>true,'crm_email.test_only'=>true,
+            'crm_email.test_recipients'=>'["employee@example.test"]',
+            'mail.mailers.crm_gmail.username'=>'sender@gmail.com','mail.mailers.crm_gmail.password'=>'fixture-only']);
+        $service=app(\App\Services\Communication\CrmEmail::class);
+        $data=['key'=>(string)\Illuminate\Support\Str::uuid(),'template'=>'custom','subject'=>'Test','body'=>'Test only'];
+        $id=$service->prepare($this->user,$this->projectId,$lead->id,$data);
+        $transport=\Mockery::mock(\App\Services\Communication\CrmEmailTransport::class)->makePartial();
+        $transport->shouldReceive('deliver')->once()->with('smtp',\Mockery::on(fn($p)=>$p['to']==='employee@example.test'));
+        $this->app->instance(\App\Services\Communication\CrmEmailTransport::class,$transport);
+        $service->send($this->user,$this->projectId,$id,'smtp');
+        $service->send($this->user,$this->projectId,$id,'smtp');
+        $this->assertSame('smtp_accepted',\App\Models\PendingUpdate::findOrFail($id)->new_values['delivery']);
+        config(['crm_email.test_recipients'=>'["other@example.test"]']);
+        $data['key']=(string)\Illuminate\Support\Str::uuid();
+        try{$service->prepare($this->user,$this->projectId,$lead->id,$data);$this->fail('Unlisted recipient accepted.');}
+        catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(403,$e->getStatusCode());}
+        $this->assertSame(1,\App\Models\PendingUpdate::where('table_name',$service::TYPE)->count());
+    }
+
     private function grantLeadAccess(User $user): void
     {
         foreach (['read lead','create lead','update lead','delete lead','lead search','assign lead','create calllog'] as $name) {
