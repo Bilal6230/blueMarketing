@@ -13,6 +13,7 @@
 <p class="text-muted">Plot was available at proposal creation. This does not guarantee current availability.</p>
 @endif
 <p>Current plot status: <span class="badge {{ $plotStatus==='Available'?'badge-success':'badge-warning' }}">{{ $plotStatus }}</span></p>
+@if(!empty($snapshot['proposal_terms']))<h6>Proposal terms</h6><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $snapshot['proposal_terms'] }}</p>@endif
 <h6>Payment schedule</h6>
 <div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Payment</th><th>Due date</th><th>Amount</th></tr></thead><tbody>
 @foreach($plan['regular']??[] as $row)
