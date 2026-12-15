@@ -125,10 +125,13 @@
                                                 <div><i class="fas fa-file-invoice bg-primary"></i><div class="timeline-item"><h3 class="timeline-header">System · Dealer <small>{{ $event->created_at }}</small></h3><div class="timeline-body">{{ $event->comment ?? 'Recorded event: '.$event->event_key }}</div></div></div>
                                             @endforeach
                                             @endif
+                                            @foreach($crmProposals ?? [] as $createdProposal)
+                                                <div><i class="fas fa-file-invoice bg-primary"></i><div class="timeline-item"><h3 class="timeline-header">Proposal · Created <small>{{ $createdProposal->created_at }}</small></h3><div class="timeline-body">{{ $createdProposal->number() }} · {{ $createdProposal->snapshot['plot']['name'] ?? '—' }}</div></div></div>
+                                            @endforeach
                                             @foreach($crmProposalEvents ?? [] as $event)
                                                 <div><i class="fas fa-file-invoice bg-primary"></i><div class="timeline-item"><h3 class="timeline-header">Proposal · {{ ucfirst($event->action) }} <small>{{ $event->created_at }}</small></h3><div class="timeline-body">PRP-{{ $data->project_id }}-{{ str_pad((string)($event->root_id ?? $event->proposal_id),8,'0',STR_PAD_LEFT) }}-R{{ $event->revision }} · {{ $event->reason }}</div></div></div>
                                             @endforeach
-                                            @if($data->comments->isEmpty() && $dealerEvents->isEmpty() && ($crmProposalEvents ?? collect())->isEmpty())
+                                            @if($data->comments->isEmpty() && $dealerEvents->isEmpty() && ($crmProposalEvents ?? collect())->isEmpty() && ($crmProposals ?? collect())->isEmpty())
                                                 <p class="text-muted ml-3">No recorded activity yet. Only new transactions after CRM integration generate automatic events.</p>
                                             @endif
                                             @foreach ($data->comments->whereNotIn('id',$dealerEvents->pluck('work_id')->all()) as $c)
