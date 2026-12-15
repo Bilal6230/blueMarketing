@@ -158,6 +158,7 @@ $remarks=implode('; ',array_filter([$additionalText,$a['remarks']??null]));
 <p>Initial Advance: {{ $money($plan['advance']??null) }}</p>
 <p>{{ $plan===null?'NON':count($regular) }} Installments {{ $frequency }}: {{ $regularText }}</p>
 <p>Additional Payments: {{ $non($additionalText) }}</p>
+@if(!empty($d['proposal_terms']))<p style="white-space:pre-wrap;overflow-wrap:anywhere">Terms: {{ $d['proposal_terms'] }}</p>@endif
 <p class="validity">Note: This Proposal is valid until {{ $non($d['valid_until']??null) }} if plot available.</p>
 </div>@if($heading)<footer class="proposal-footer"><div class="proposal-contact"><div>0300-3821088</div><div>Shop no 215, A Block Phase-1 Etihad Garden, Rahim Yar Khan</div><div>facebook.com/BlueMarketingPK &nbsp; · &nbsp; www.bluemarketing.com.pk</div></div><svg class="proposal-wave" viewBox="0 0 1000 140" preserveAspectRatio="none" aria-hidden="true"><path fill="#008dcc" d="M0 140H1000V0C865 85 840 15 740 55S430 140 0 140Z"/><path fill="#09254f" d="M0 140H1000V25C860 130 800 130 680 103S420 140 0 140Z"/></svg></footer>@endif</section>
 @else
