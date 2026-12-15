@@ -92,7 +92,7 @@ final class BookingDocumentController extends Controller
                 'valid_until'=>$p->valid_until?->toDateString(),'buyer'=>$s['buyer']??[],'plot'=>($s['plot']??[])+$this->plotLocation(\App\Models\Plot::where('project_id',$project)->find($p->plot_id),$project),
                 'pricing'=>array_intersect_key($s['pricing']??[],array_flip(['plot_rate','base_amount','park_charge','corner_charge','discount','total_price'])),
                 'other_charges'=>$s['other_charges']??0,'total'=>$p->total_price,'rows'=>$rows,'agreement'=>[],
-                'plan'=>$plan,'facing_charge_name'=>$s['facing_charge_name']??null];
+                'plan'=>$plan,'proposal_terms'=>$s['proposal_terms']??'','facing_charge_name'=>$s['facing_charge_name']??null];
         }
         $b=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($id);
         $draft=!in_array($b->lifecycle_status,[null,'approved'],true);
