@@ -79,10 +79,11 @@ final class BookingDocumentController extends Controller
         return ['block'=>$block,'sector'=>$sector];
     }
 
-    private function source(int $project,string $kind,int $id):array
+    private function source(int $project,string $kind,int $id,$actor):array
     {
         if($kind==='proposal'){
             $p=BookingProposal::where('project_id',$project)->lockForUpdate()->findOrFail($id);
+            BookingProposalController::requireCustomer($actor,$project,(int)$p->customer_id);
             $s=$p->snapshot;$plan=$s['payment_schedule']??[];$rows=[];
             if(bccomp((string)($plan['advance']??0),'0',2)>0)$rows[]=['name'=>'Planned advance','date'=>$plan['start_date']??null,'amount'=>$plan['advance']];
             foreach($plan['regular']??[] as $i=>$r)$rows[]=['name'=>'Installment '.($i+1),'date'=>$r['date'],'amount'=>$r['amount']];
@@ -131,9 +132,9 @@ final class BookingDocumentController extends Controller
     public function preview(Request $request,string $kind,int $id)
     {
         $this->authorizeKind($request,$kind);$project=$this->project($request);
-        $data=DB::transaction(function()use($project,$kind,$id){
+        $data=DB::transaction(function()use($project,$kind,$id,$request){
             Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
-            return $this->source($project->id,$kind,$id);
+            return $this->source($project->id,$kind,$id,$request->user());
         });
         $history=$this->printRecords($project->id,$kind,$id)->orderByDesc('id')->get()->map(function($row)use($kind){
             $record=$this->recordPayload($row,$kind);
@@ -149,7 +150,7 @@ final class BookingDocumentController extends Controller
         $data=$request->validate(['mode'=>'required|in:full,data','copy'=>'required|in:customer,office','expected_version'=>'required|string|size:64','paper'=>'nullable|string|max:80']);
         $snapshot=DB::transaction(function()use($project,$kind,$id,$data,$request){
             $project=Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
-            $source=$this->source($project->id,$kind,$id);
+            $source=$this->source($project->id,$kind,$id,$request->user());
             abort_unless(hash_equals(self::version($source),$data['expected_version']),409,'Document changed. Reopen the preview.');
             $settings=$this->settings($project->id);
             $mode=$kind==='final' && !in_array($source['status'],['cancelled','inactive'],true)?$data['mode']:'full';
@@ -195,6 +196,10 @@ final class BookingDocumentController extends Controller
         $this->authorizeKind($request,$kind);
         $row=$this->printRecords($project->id,$kind)->where('id',$snapshot)->first();
         abort_unless($row,404);
+        if ($kind==='proposal') {
+            $proposal=BookingProposal::where('project_id',$project->id)->findOrFail($row->proposal_id);
+            BookingProposalController::requireCustomer($request->user(),(int)$project->id,(int)$proposal->customer_id);
+        }
         $record=$this->recordPayload($row,$kind);$payload=$record['payload'];
         abort_unless($payload['kind']===$kind && hash_equals($record['fingerprint'],self::version($payload)),409,'Document integrity check failed.');
         return response()->view(match($payload['template']??1){3=>$payload['mode']==='data'?'admin.booking.documents.print':'admin.booking.documents.print-v3',2=>'admin.booking.documents.print-v2',default=>'admin.booking.documents.print'},['payload'=>$payload,'revision'=>$record['revision'],'issuedAt'=>$row->created_at,'previewUrl'=>route('booking.documents.preview',[$kind,$kind==='proposal'?$row->proposal_id:$row->booking_id])])
