@@ -38,7 +38,7 @@
 @endpush
 @section('content')
 <div class="content-wrapper bm-modern-accounts bm-user-directory bm-proposals" data-account-kind="booking-proposal">
-<div class="content-header"><div class="container-fluid"><div class="row"><div class="col-sm-12"><div class="d-flex justify-content-between align-items-center"><h1 class="m-0">{{ $title }}</h1>@can('create booking proposal')<button class="btn btn-success btn-sm bm-proposal-edit" data-url="{{ route('booking.proposals.create') }}"><i class="fas fa-plus"></i> New Proposal</button>@endcan</div></div></div></div></div>
+<div class="content-header"><div class="container-fluid"><div class="row"><div class="col-sm-12"><div class="d-flex justify-content-between align-items-center"><h1 class="m-0">{{ $title }}</h1>@can('create booking proposal')<button class="btn btn-success btn-sm bm-proposal-edit" data-url="{{ route('booking.proposals.create',request()->filled('customer')?['customer'=>request()->integer('customer')]:[]) }}"><i class="fas fa-plus"></i> New Proposal</button>@endcan</div></div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12">
 <div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table export toolbar loading">
