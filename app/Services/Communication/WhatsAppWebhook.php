@@ -42,6 +42,25 @@ final class WhatsAppWebhook
                         || ! is_string($recipient) || ! preg_match('/^[1-9][0-9]{7,14}$/D', $recipient)
                         || ! is_string($timestamp) || ! preg_match('/^[0-9]{10}$/D', $timestamp)
                         || (int) $timestamp < 946684800 || (int) $timestamp > now('UTC')->timestamp + 300) continue;
+                    // Local-only diagnostics for authenticated provider callbacks, including dashboard sends.
+                    // Never persist message IDs, recipients, payloads, credentials or provider error text.
+                    if (app()->environment('local') && config('communication.whatsapp.webhook_enabled') === true) {
+                        $codes = [];
+                        $errors = $event['errors'] ?? [];
+                        if (is_array($errors)) {
+                            foreach (array_slice($errors, 0, 10) as $error) {
+                                $code = is_array($error) ? ($error['code'] ?? null) : null;
+                                if (is_int($code) && $code > 0 && $code <= 999999999) $codes[] = $code;
+                            }
+                        }
+                        try {
+                            \Illuminate\Support\Facades\Log::info('WhatsApp delivery diagnostic', [
+                                'status' => $status, 'error_codes' => array_values(array_unique($codes)),
+                            ]);
+                        } catch (\Throwable) {
+                            // Diagnostics must not interfere with webhook processing.
+                        }
+                    }
                     $events[] = [$id, $status, '+'.$recipient, gmdate('Y-m-d H:i:s', (int) $timestamp)];
                 }
             }
