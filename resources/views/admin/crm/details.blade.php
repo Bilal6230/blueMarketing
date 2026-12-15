@@ -110,6 +110,10 @@
 
                                     <!-- /.tab-pane -->
                                     <div class="tab-pane active" id="timeline">
+                                        @php($crmCalls=$data->comments->where('activity_type','call'))
+                                        <div class="border rounded p-2 mb-3 small"><strong>Recorded call summary:</strong> {{ $crmCalls->count() }} structured calls · {{ $crmCalls->sum('call_duration') }} seconds total
+                                        @if($crmCalls->isNotEmpty()) · Latest recorded call: {{ $crmCalls->sortByDesc('activity_at')->first()->activity_at }} @endif
+                                        <span class="text-muted"> (legacy unstructured entries excluded)</span></div>
                                         <!-- The timeline -->
                                         <div class="timeline timeline-inverse">
 
@@ -160,6 +164,9 @@
                                                                 <div><strong>Response:</strong> {{ $c->response }}</div>
                                                                 @if($c->next_action)<div><strong>Next action:</strong> {{ $c->next_action }} · {{ $c->follow_up }}</div>@endif
                                                                 @if($c->activity_type==='call')<div><strong>Duration:</strong> {{ $c->call_duration }} seconds</div>@endif
+                                                                @if($c->booking_proposal_id && ($linkedProposal=($crmProposals ?? collect())->firstWhere('id',$c->booking_proposal_id)))
+                                                                <div><strong>Proposal:</strong> {{ $linkedProposal->number() }}</div>
+                                                                @endif
                                                                 @if($c->activity_attachment)<a href="{{ route('lead.work.attachment',$c->id) }}" class="btn btn-outline-primary btn-sm mt-2" title="Download attachment"><i class="fas fa-download"></i> Attachment</a>
 @endif
                                                             @endif
@@ -441,6 +448,9 @@ $(function(){
                         <div class="form-group col-md-6"><label>Purpose *</label><input class="form-control" name="purpose" maxlength="160"></div>
                         <div class="form-group col-md-6"><label>Response *</label><input class="form-control" name="response" maxlength="1000"></div>
                         <div class="form-group col-12"><label>Details *</label><textarea class="form-control" name="comment" maxlength="4000" rows="3"></textarea></div>
+                        @if(($crmProposals ?? collect())->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasColumn('works','booking_proposal_id'))
+                        <div class="form-group col-12"><label>Related proposal revision (optional)</label><select class="form-control" name="booking_proposal_id"><option value="">None</option>@foreach($crmProposals as $proposal)<option value="{{ $proposal->id }}">{{ $proposal->number() }} · {{ $proposal->snapshot['plot']['name'] ?? '—' }}</option>@endforeach</select></div>
+                        @endif
                         <div class="form-group col-md-6"><label>Next Action (required for open lead)</label><input class="form-control" name="next_action" maxlength="500"></div>
                         <div class="form-group col-md-6"><label>Next Follow-up Time (required for open lead)</label><input class="form-control" type="datetime-local" name="follow_up"></div>
                         <div class="form-group col-12"><label>Attachment (PDF/JPG/PNG, max 5 MB)</label><input class="form-control" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png"></div>
