@@ -361,6 +361,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     });
 
+    Route::get('crm/billing',[\App\Http\Controllers\CrmRecurringBillingController::class,'index'])->middleware(['permission:read lead','permission:read accounting'])->name('crm.billing.index');
+    Route::post('crm/billing',[\App\Http\Controllers\CrmRecurringBillingController::class,'store'])->middleware(['permission:update setting','permission:read accounting'])->name('crm.billing.store');
+    Route::post('crm/billing/prepare',[\App\Http\Controllers\CrmRecurringBillingController::class,'prepare'])->middleware(['permission:update setting','permission:read accounting'])->name('crm.billing.prepare');
     Route::get('crm/automation',[\App\Http\Controllers\CrmAutomationController::class,'index'])->middleware('permission:update setting')->name('crm.automation.index');
     Route::post('crm/automation',[\App\Http\Controllers\CrmAutomationController::class,'store'])->middleware('permission:update setting')->name('crm.automation.store');
     Route::post('crm/automation/test',[\App\Http\Controllers\CrmAutomationController::class,'preview'])->middleware('permission:update setting')->name('crm.automation.test');
