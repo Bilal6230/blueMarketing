@@ -110,6 +110,7 @@
 
                                     <!-- /.tab-pane -->
                                     <div class="tab-pane active" id="timeline">
+                                        @include('admin.crm.purchase_summary',['summary'=>$purchaseSummary ?? null])
                                         @php($crmCalls=$data->comments->where('activity_type','call'))
                                         <div class="border rounded p-2 mb-3 small"><strong>Recorded call summary:</strong> {{ $crmCalls->count() }} structured calls · {{ $crmCalls->sum('call_duration') }} seconds total
                                         @if($crmCalls->isNotEmpty()) · Latest recorded call: {{ $crmCalls->sortByDesc('activity_at')->first()->activity_at }} @endif
