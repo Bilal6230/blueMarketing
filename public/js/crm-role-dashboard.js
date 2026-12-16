@@ -21,8 +21,8 @@ $(function(){
    $select.prop('disabled',!$select.children().length);loaded=true;render();
   }).fail(function(){$metrics.empty();$select.empty().prop('disabled',true);data={};loaded=false;$status.text('Dashboard unavailable or access denied.');}).always(function(){busy=false;$refresh.prop('disabled',false);});
  }
- $root.on('toggle',function(){if(this.open&&!loaded)load();});
+ $('a[href="#crm-role-pane"]').on('shown.bs.tab',function(){if(!loaded)load();});
  $refresh.on('click',load);$select.on('change',render);
- if($root.prop('open'))load();
+ if($('#crm-role-pane').hasClass('active'))load();
 });
 })(jQuery);
