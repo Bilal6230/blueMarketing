@@ -919,6 +919,12 @@ class LeadController extends Controller
         return response()->json(app(\App\Support\Crm\SalesPipeline::class)->decide($request->user(),$this->authorizedProject($request,'update lead'),$id,$pending,$request->validate(['decision'=>'required|in:approve,reject'])['decision']));
     }
 
+    public function deliveryMove(Request $request,int $id)
+    {
+        app(\App\Support\Crm\DeliveryKanban::class)->move($request->user(),$this->authorizedProject($request,'update lead'),$id,$request->all());
+        return response()->json(['success'=>true,'message'=>'Delivery stage updated.']);
+    }
+
     public function commitmentStore(Request $request,int $id)
     {
         app(\App\Support\Crm\Commitments::class)->create($request->user(),$this->authorizedProject($request,'create calllog'),$id,$request->all());
