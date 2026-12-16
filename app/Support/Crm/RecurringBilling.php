@@ -90,7 +90,7 @@ final class RecurringBilling
             $lead=Lead::where('project_id',$project)->where('is_active',1)->find($row->record_id);
             if(!$lead||!LeadRecordAccess::allows($actor,$lead,'view'))continue;
             $v=$row->new_values;unset($v['actor_id'],$v['project_id']);
-            $authorized[$v['reference']]=true;
+            $authorized[$v['reference']]=['lead_id'=>(int)$lead->id,'customer'=>trim($lead->first_name.' '.$lead->last_name)];
             $v['customer']=trim($lead->first_name.' '.$lead->last_name);
             $v['next_due']=self::due($v['start_date'],$v['frequency'],(int)$v['next_period']);
             $v['can_edit']=self::allowed($actor,$project,true)&&LeadRecordAccess::allows($actor,$lead,'update');
@@ -99,7 +99,9 @@ final class RecurringBilling
         }
         foreach(PendingUpdate::where('table_name',self::PERIOD)->where('new_values->project_id',$project)->latest('id')->cursor() as $row){
             $v=$row->new_values;if(!isset($authorized[$v['schedule_ref']??'']))continue;
-            $history[]=array_intersect_key($v,array_flip(['schedule_ref','service','period','due_date','fee','state','invoice_reference']));
+            if((int)$row->record_id!==$authorized[$v['schedule_ref']]['lead_id'])continue;
+            $history[]=array_intersect_key($v,array_flip(['schedule_ref','service','period','due_date','fee','state','invoice_reference']))
+                +['customer'=>$authorized[$v['schedule_ref']]['customer']]+$this->paymentSummary($project,(int)$row->record_id,$v);
         }
         return ['schedules'=>$rows,'history'=>$history];
     }
@@ -215,6 +217,57 @@ final class RecurringBilling
             }
         }
         return $result;
+    }
+
+    public static function settlement(string $fee,string $paid): array
+    {
+        if(bccomp($fee,'0',2)<=0||bccomp($paid,'0',2)<0)throw new \DomainException('Invalid billing settlement');
+        $balance=bcsub($fee,$paid,2);
+        return ['paid'=>bcadd($paid,'0',2),'outstanding'=>bccomp($balance,'0',2)>0?$balance:'0.00',
+            'excess'=>bccomp($balance,'0',2)<0?bcsub('0',$balance,2):'0.00',
+            'payment_status'=>bccomp($paid,'0',2)===0?'unpaid':(bccomp($paid,$fee,2)<0?'partially_paid':'paid')];
+    }
+
+    /** Exact invoice reference or invoice reference plus a unique receipt suffix.
+     * No inferred allocation from unrelated customer receipts; no ledger writes.
+     */
+    private function paymentSummary(int $project,int $lead,array $p): array
+    {
+        $unavailable=['paid'=>null,'outstanding'=>null,'excess'=>null,'payment_status'=>'not_posted','receipts'=>[]];
+        if(($p['state']??null)!=='posted')return $unavailable;
+        try{
+            $batch=(int)($p['posting_batch_id']??0);
+            $ref=$p['invoice_reference'];$account=(int)$p['receivable_account_id'];
+            if(!$batch||!DB::table('finance_posting_journal_sources as s')->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
+                ->where('b.id',$batch)->where('b.project_id',$project)->where('b.voucher_series','SV')->where('s.journal_voucher_id',$p['voucher_id'])->exists()
+                ||DB::table('finance_posting_batches')->where('project_id',$project)->where('reversal_of_batch_id',$batch)->exists())throw new \DomainException('Invoice posting unavailable');
+            PostedVoucherLedgerGate::assertLinked($project,$batch);
+            $paid='0.00';$receipts=[];
+            $sources=DB::table('customer_ledger')->where('project_id',$project)->where('customer_id',$lead)->whereNull('plot_id')
+                ->where('is_active',1)->where('is_approve',1)->whereIn('transaction_type',['CR','CCR','BOR'])
+                ->where(fn($q)=>$q->where('reference',$ref)->orWhere('reference','like',$ref.'/%'))->get();
+            foreach($sources as $source){
+                if(!preg_match('/^'.preg_quote($ref,'/').'(?:\/[A-Za-z0-9-]{1,32})?$/D',(string)$source->reference))continue;
+                $batches=DB::table('finance_posting_cash_sources as s')->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
+                    ->where('s.customer_ledger_id',$source->id)->where('b.project_id',$project)->whereIn('b.voucher_series',['CR','CCR','BOR'])
+                    ->whereNotNull('b.posted_at')->whereNull('b.reversal_of_batch_id')->get(['b.id']);
+                if($batches->count()!==1)throw new \DomainException('Receipt posting requires review');
+                $b=(int)$batches->first()->id;
+                if(DB::table('finance_posting_batches')->where('project_id',$project)->where('reversal_of_batch_id',$b)->exists())continue;
+                PostedVoucherLedgerGate::assertLinked($project,$b);
+                $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$b)->get();
+                $leg=$lines->firstWhere('project_head_subhead_id',$account);
+                if($lines->count()!==2||!$leg||(int)($leg->is_active??1)!==1||bccomp((string)$leg->debit,'0',2)!==0
+                    ||bccomp((string)$leg->credit,(string)$source->amount_in,2)!==0||bccomp((string)$source->amount_out,'0',2)!==0
+                    ||bccomp((string)$source->amount_in,'0',2)<=0)throw new \DomainException('Receipt account mismatch');
+                if(in_array((int)$source->payment_type,[2,3],true)&&(int)$source->passing_status!==1)continue;
+                $paid=bcadd($paid,(string)$leg->credit,2);
+                $receipts[]=['reference'=>(string)$source->reference,'date'=>(string)$source->date,'amount'=>bcadd((string)$leg->credit,'0',2)];
+            }
+            return self::settlement($p['fee'],$paid)+['receipts'=>$receipts];
+        }catch(\DomainException $e){
+            return array_replace($unavailable,['payment_status'=>'review_required']);
+        }
     }
 
 }
