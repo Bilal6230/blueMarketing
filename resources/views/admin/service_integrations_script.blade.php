@@ -3,7 +3,8 @@ $(function(){
  const $body=$('#si-table tbody'),$status=$('#service-integration-status'),$add=$('#si-add');
  const fields=@json(collect(\App\Services\Configuration\ServiceIntegrations::fields())->map(fn($group)=>collect($group)->map(fn($f)=>['secret'=>$f[2]])->all())->all());
  const profiles=@json(\App\Services\Configuration\ServiceIntegrations::smtpProfiles());
- const titles={smtp:'Email / SMTP',pusher:'Pusher / Realtime',whatsapp:'WhatsApp Business',recaptcha:'Google reCAPTCHA',meta:'Meta Lead Integrations',email_inbound:'Email Inbound Adapter'};
+ const aiProfiles=@json(\App\Services\Configuration\AiProvider::PROVIDERS);
+ const titles={ai:'AI Integration',smtp:'Email / SMTP',pusher:'Pusher / Realtime',whatsapp:'WhatsApp Business',recaptcha:'Google reCAPTCHA',meta:'Meta Lead Integrations',email_inbound:'Email Inbound Adapter'};
  const writable=@json(auth()->user()->can('update setting'));
  const $modal=$('<div class="modal fade bm-user-modal" tabindex="-1" role="dialog" aria-labelledby="si-modal-title">').appendTo('body');
  const $dialog=$('<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">').appendTo($modal);
@@ -26,11 +27,11 @@ $(function(){
   return $.getJSON(@json(route('setting.service-integrations.index'))).done(r=>{
    states=r.services;loaded=true;refreshRequired=false;$body.empty();$status.empty();
    Object.entries(states).forEach(([key,state],index)=>{
-    const ready=Object.values(state.present).every(Boolean);
-    const provider=key==='smtp'?(profiles[state.values.host]?.name||state.values.host||'—'):key==='pusher'?(state.values.cluster||'—'):key==='whatsapp'?(state.values.business_account_id||'—'):key==='meta'?(state.values.graph_version||'—'):'—';
+    const ready=Object.values(state.present).every(Boolean),enabled=key!=='ai'||String(state.values.enabled)==='1';
+    const provider=key==='ai'?(aiProfiles[state.values.provider]||'—')+(state.values.model?' / '+state.values.model:''):key==='smtp'?(profiles[state.values.host]?.name||state.values.host||'—'):key==='pusher'?(state.values.cluster||'—'):key==='whatsapp'?(state.values.business_account_id||'—'):key==='meta'?(state.values.graph_version||'—'):'—';
     const $tr=$('<tr>');
     [index+1,titles[key],provider,state.source==='database'?'Database':'Environment'].forEach(x=>$tr.append($('<td>').text(x)));
-    $tr.append($('<td>').append($('<span>').addClass('badge '+(ready?'badge-success':'badge-secondary')).text(ready?'Configured':'Not configured')),$('<td>').text(state.last_tested_at||'—'));
+    $tr.append($('<td>').append($('<span>').addClass('badge '+(ready?'badge-success':'badge-secondary')).text(ready?(enabled?'Configured':'Disabled'):'Not configured')),$('<td>').text(state.last_tested_at||'—'));
     const $actions=$('<td class="text-nowrap">');
     if(writable){
      $actions.append($('<button type="button" class="btn btn-outline-primary btn-sm mr-1">').attr('title',state.revision?'Edit':'Add configuration').append($('<i>').addClass(state.revision?'fas fa-edit':'fas fa-plus')).on('click',()=>open(key)));
@@ -56,16 +57,33 @@ $(function(){
   Object.entries(fields[editing]).forEach(([name,meta])=>{
    const $group=$('<div class="col-md-6 form-group">'),id='si-field-'+name;
    let $input;
-   if(editing==='smtp'&&name==='host'){
+   if(editing==='ai'&&name==='provider'){
+    $input=$('<select class="form-control">').append($('<option value="">').text('Select AI provider'));
+    Object.entries(aiProfiles).forEach(([k,label])=>$input.append($('<option>').val(k).text(label)));
+   }else if(editing==='ai'&&name==='enabled')$input=$('<select class="form-control">').append($('<option value="0">').text('Disabled'),$('<option value="1">').text('Enabled'));
+   else if(editing==='smtp'&&name==='host'){
     $input=$('<select class="form-control">').append($('<option value="">').text('Select email provider'));
     Object.entries(profiles).forEach(([h,p])=>$input.append($('<option>').val(h).text(p.name+' — '+h)));
    }else if(editing==='smtp'&&name==='port')$input=$('<select class="form-control">');
    else $input=$('<input class="form-control">').attr('type',meta.secret?'password':'text');
    $input.attr({id,name,autocomplete:meta.secret?'new-password':'off'});
    if(meta.secret)$input.attr('placeholder',state.present[name]?'Configured — leave blank to retain':'Enter credential').prop('required',!state.present[name]);
-   else $input.val(state.values[name]??'').prop('required',true);
+   else $input.val(state.values[name]??(name==='enabled'?'0':'')).prop('required',true);
    $group.append($('<label>').attr('for',id).text(name.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())),$input);$row.append($group);
   });
+  if(editing==='ai'){
+   const $provider=$form.find('[name=provider]'),$model=$form.find('[name=model]'),$key=$form.find('[name=api_key]');
+   const $help=$('<div class="small text-muted">').appendTo($editor);
+   function updateAi(initial){const provider=$provider.val(),label=aiProfiles[provider],changed=provider!==state.values.provider;
+    if(!initial){$key.val('');$model.val('');}
+    $model.closest('.form-group').toggle(!!label);$key.closest('.form-group').toggle(!!label);
+    $form.find('label[for=si-field-api_key]').text((label||'Provider')+' API Key');$form.find('label[for=si-field-model]').text((label||'Provider')+' Model ID');
+    $key.prop('required',changed||!state.present.api_key).attr('placeholder',!changed&&state.present.api_key?'Configured — leave blank to retain':'Enter provider API key');
+    $model.attr('placeholder','Enter exact model ID from provider console');
+    $help.text('One active provider for the installation. Tests send synthetic aggregate counts only and may incur API charges. Switching provider requires its own API key.');
+   }
+   $provider.on('change',()=>updateAi(false));updateAi(true);
+  }
   if(editing==='smtp'){
    const $host=$form.find('[name=host]'),$port=$form.find('[name=port]'),$user=$form.find('[name=username]'),$pass=$form.find('[name=password]');
    const $help=$('<div class="alert alert-info small mb-0">').appendTo($editor);
