@@ -1114,7 +1114,7 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertTrue($session->has('errors'));
         $this->assertSame('/admin/booking/sale', $response->getTargetUrl());
         $this->assertStringNotContainsString('Credit account ID not found.', $response->getContent());
-        $sessionState = json_encode($session->all(), JSON_THROW_ON_ERROR);
+        $sessionState = implode(' ', $session->get('errors')->getBag('default')->all());
         $this->assertStringContainsString('Booking could not be saved.', $sessionState);
         $this->assertStringNotContainsString('Credit account ID not found.', $sessionState);
         foreach ($before as $table => $count) {
@@ -1730,14 +1730,17 @@ class VoucherClearanceFlowTest extends TestCase
         $ledger = Ledger::where('customer_ledger_id', $source->id)->where('type', 'PPR')->firstOrFail();
         $voucher->update($changes);
         $before = $voucher->fresh()->getAttributes();
-        $ledgerBefore = $ledger->fresh()->getAttributes();
+        $legs=Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals($voucher->amount,$legs->sum('amount_in'));
+        $this->assertEquals($voucher->amount,$legs->sum('amount_out'));
+        $ledgerBefore=$legs->map->getAttributes()->all();
 
         $this->callDeposit($payload)->assertStatus(302)->assertSessionHasErrors('msg');
 
         $this->assertSame($before, $voucher->fresh()->getAttributes());
-        $this->assertSame($ledgerBefore, $ledger->fresh()->getAttributes());
+        $this->assertSame($ledgerBefore, Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get()->map->getAttributes()->all());
         $this->assertSame(1, BookingVoucher::where('customer_ledger_id', $source->id)->count());
-        $this->assertSame(1, Ledger::where('customer_ledger_id', $source->id)->count());
     }
 
     public static function pprVoucherDrift(): array
@@ -1797,10 +1800,12 @@ class VoucherClearanceFlowTest extends TestCase
         $duplicate = $original->replicate();
         $duplicate->voucher_number = (int) $original->voucher_number + 1000;
         $duplicate->save();
+        $before=Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get()->map->getAttributes()->all();
+        $this->assertCount(3,$before);
 
         $this->callDeposit($payload)->assertStatus(302)->assertSessionHasErrors('msg');
 
-        $this->assertSame(2, Ledger::where('type', 'PPR')->where('reference', $source->reference)->count());
+        $this->assertSame($before,Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get()->map->getAttributes()->all());
         $this->assertSame(1, CustomerLedger::where('transaction_type', 'PPR')->count());
         $this->assertSame((int) $original->voucher_number, (int) $original->fresh()->voucher_number);
     }
@@ -1812,11 +1817,13 @@ class VoucherClearanceFlowTest extends TestCase
 
         $source = CustomerLedger::where('transaction_type', 'PPR')->firstOrFail();
         $source->update(['is_active' => 0]);
+        $before=Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get()->map->getAttributes()->all();
+        $this->assertCount(2,$before);
 
         $this->callDeposit($payload)->assertStatus(302)->assertSessionHasErrors('msg');
 
         $this->assertSame(0, (int) $source->fresh()->is_active);
-        $this->assertSame(1, Ledger::where('customer_ledger_id', $source->id)->where('type', 'PPR')->count());
+        $this->assertSame($before,Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get()->map->getAttributes()->all());
     }
 
     public function test_ppr_replay_rejects_mismatched_financial_amount(): void
@@ -2051,6 +2058,14 @@ class VoucherClearanceFlowTest extends TestCase
         DB::table('subhead_accountings')->insert([
             'name' => 'Labour Party', 'is_active' => 1, 'create_by' => $this->user->id,
         ]);
+        $payable=ProjectHeadSubhead::create([
+            'project_id'=>$this->project->id,
+            'head_accounting_id'=>DB::table('head_accountings')->where('name','Labour')->value('id'),
+            'subhead_accounting_id'=>DB::table('subhead_accountings')->where('name','Labour Party')->value('id'),
+        ]);
+        $mapping=app(\App\Services\Finance\FinancialAccountMapping::class)->values($this->project->id);
+        $mapping['labour.payable']=$payable->id;
+        DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mapping)]);
         DB::table('sites')->insert([
             'id' => 1, 'project_id' => $this->project->id, 'site_name' => 'Fixture Site',
             'head_accounting_id' => 16, 'subhead_accounting_id' => 20,
@@ -2088,14 +2103,19 @@ class VoucherClearanceFlowTest extends TestCase
         $tables = ['customer_ledger', 'ledgers', 'journal_vouchers', 'journal_voucher_details', 'booking_vouchers'];
         $before = collect($tables)->mapWithKeys(fn ($table) => [$table => DB::table($table)->count()])->all();
 
-        $response = $this->callDeposit($this->depositPayload($paymentType, [
-            'action' => 'extra_charge',
-            'reference' => 'EXTRA-001',
-            'voucher' => 'CR-999',
-            'charge_type_id' => 1,
-        ]));
-
-        $response->assertStatus(302)->assertSessionHasErrors('msg');
+        $payload=$this->depositPayload($paymentType, [
+            'action'=>'extra_charge','reference'=>'EXTRA-001','voucher'=>'CR-999','charge_type_id'=>1,
+        ]);
+        if($paymentType===1){
+            $this->callDeposit($payload)->assertStatus(302)->assertSessionHasErrors('msg');
+        }else{
+            try {
+                $this->callDeposit($payload);
+                $this->fail('Unsupported extra-charge payment must be rejected.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('payment_type',$e->errors());
+            }
+        }
         foreach ($before as $table => $count) {
             $this->assertSame($count, DB::table($table)->count(), "Unexpected extra-charge write in {$table}.");
         }

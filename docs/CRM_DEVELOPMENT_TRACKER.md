@@ -470,3 +470,7 @@ Owner output at 7c660e3e: 108 passed, 81 failed (763 assertions), eight-project 
 
 ### ERP-R03 — fourth repair batch
 Owner aacb53a8: 110 passed / 79 failed; eight-project audit clean. Fixed actual orphan-ledger archive gap before empty-source early return, retaining existing regression assertion. Test fixtures now include mapping timestamps, ledger update actor, booking receivable account group and scoped customer pivot, configured sales account on successful creation, current labour/stock grants, real stock approval revocation, and field-specific unsupported-payment validation. Updated safe error contract and edit reason input. No migration or database schema change outside isolated tests. Pilot expectations and verified bank-source lifecycle remain unresolved. Runtime retest pending.
+
+
+### ERP-R03 — fifth repair batch
+Owner 05916af7: 120 passed, 69 failed, 926 assertions. Orphan booking deletion and cash PPR now pass; finance audit clean across eight projects. Corrected cash PPR replay assertions to snapshot both balanced legs and verify unchanged rows after rejected tampering, including duplicate/inactive cases. Configured Labour payable role, checked field-specific Extra Charge rejection, read actual session error bag, corrected booking voucher update actor and nullable deferred-charge payment field in isolated fixtures, and distinct stock party account. No production schema or writer changes. Legacy pilot HTTP contract, verified bank PPR fixtures, and remaining booking/stock cases still open; retest pending.

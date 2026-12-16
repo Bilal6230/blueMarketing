@@ -110,7 +110,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::table('customer_ledger', function (Blueprint $t): void {
             $t->string('reference')->nullable(); $t->text('description')->nullable(); $t->string('cheque_purpose')->nullable();
             $t->integer('customer_id')->nullable(); $t->integer('plot_id')->nullable();
-            $t->integer('payment_type')->default(1); $t->string('t_number')->nullable(); $t->integer('bank_id')->nullable();
+            $t->integer('payment_type')->nullable()->default(1); $t->string('t_number')->nullable(); $t->integer('bank_id')->nullable();
             $t->unsignedBigInteger('custom_payment_method_id')->nullable();
             $t->date('passing_date')->nullable(); $t->integer('passing_status')->nullable();
             $t->dateTime('bank_post_at')->nullable(); $t->text('note')->nullable();
@@ -437,7 +437,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             $t->string('status'); $t->string('cancel_status'); $t->softDeletes();
         });
         Schema::table('booking_vouchers', function (Blueprint $t): void {
-            foreach (['booking_id', 'project_id', 'customer_id', 'plot_id', 'customer_ledger_id', 'voucher_number', 'create_by'] as $name) { $t->integer($name); }
+            foreach (['booking_id', 'project_id', 'customer_id', 'plot_id', 'customer_ledger_id', 'voucher_number', 'create_by', 'update_by'] as $name) { $t->integer($name); }
             $t->integer('ledger_id')->nullable(); $t->string('voucher_series'); $t->decimal('amount', 15, 2);
             $t->date('receipt_date'); $t->text('description'); $t->string('slip_reference');
             $t->integer('payment_type'); $t->integer('is_active'); $t->integer('is_approve');
@@ -911,7 +911,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         });
         DB::table('stock_items')->insert(['id' => 1, 'name' => 'Cement', 'unit' => 'bag']);
         DB::table('stock_parties')->insert(['id' => 1, 'name' => 'Supplier', 'type' => 'Supplier']);
-        DB::table('stock_party_project_accounts')->insert(['project_id' => 1, 'stock_party_id' => 1, 'project_head_subhead_id' => 101]);
+        DB::table('stock_party_project_accounts')->insert(['project_id' => 1, 'stock_party_id' => 1, 'project_head_subhead_id' => 102]);
         DB::table('stock_project_item_definitions')->insert(['project_id' => 1, 'item_id' => 1, 'name' => 'Cement', 'unit' => 'bag', 'default_rate_minor' => 0, 'is_active' => 1]);
     }
 
