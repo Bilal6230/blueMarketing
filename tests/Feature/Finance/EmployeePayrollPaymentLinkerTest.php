@@ -41,7 +41,7 @@ class EmployeePayrollPaymentLinkerTest extends TestCase
             $t->unsignedBigInteger('customer_ledger_id'); $t->string('type');
             $t->decimal('amount_out', 14, 2); $t->boolean('is_active');
         });
-        (require database_path('migrations/2026_11_04_000001_create_employee_payroll_payment_links.php'))->up();
+        (require database_path('old_migration/2026_11_04_000001_create_employee_payroll_payment_links.php'))->up();
         DB::table('projects')->insert([['id' => 5], ['id' => 6]]);
         DB::table('employee_payroll_runs')->insert([['id' => 1, 'project_id' => 5, 'status' => 'approved'],
             ['id' => 2, 'project_id' => 6, 'status' => 'approved']]);

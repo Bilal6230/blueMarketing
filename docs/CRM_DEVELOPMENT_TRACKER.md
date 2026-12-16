@@ -442,3 +442,7 @@ Owner output at 2ab30463: report 8/42, archives 7/43, rehearsal 2/8 pass; combin
 
 ### CRM-041 — remaining mobile audit fixture correction (2026-12-16)
 Owner run dd5085fb: combined 232 PASS / 1 FAIL, 1235 assertions; finance approvals 18/106, lead approvals 9/63, modern UI 3/56, rehearsal 2/8 pass; eight-project posting audit clean. Remaining 403: newly created Eloquent user was not refreshed after database default status assignment; mocked raw attributes lacked active status. Explicitly assign active status, use fresh persisted actor with real create/read permissions and assert project access before invoking real API middleware/controller; disable exception rendering in this success-path test to expose underlying failures. No production changes or migrations. Local rerun pending.
+
+
+### CRM-041 — Full ERP regression repair batch 1
+Owner baseline f025d3da: CRM 233/233 (1254 assertions), full ERP 2051 passed, 401 failed, 1 warning, 1 skipped (16538 assertions), across 102 failing classes. Batch 1 corrects verified archived migration paths in test fixtures and lints all current migrations rather than requiring a historical fixed count. No production migrations or schema changes. Targeted rerun pending; retired v2 schema fixtures and other failures remain unresolved. Release remains blocked.

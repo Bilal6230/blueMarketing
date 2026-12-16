@@ -20,7 +20,7 @@ class ChequeLifecycleHistoryTest extends TestCase
             $table->unsignedTinyInteger('payment_type')->nullable(); $table->string('cheque_purpose', 500)->nullable();
             $table->unsignedTinyInteger('passing_status')->nullable(); $table->timestamps();
         });
-        $migration = require database_path('migrations/2026_11_05_000002_add_cheque_lifecycle_history.php');
+        $migration = require database_path('old_migration/2026_11_05_000002_add_cheque_lifecycle_history.php');
         $migration->up();
     }
 

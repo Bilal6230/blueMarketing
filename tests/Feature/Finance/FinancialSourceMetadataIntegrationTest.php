@@ -44,7 +44,7 @@ final class FinancialSourceMetadataIntegrationTest extends TestCase
             $t->string('voucher_number');
         });
 
-        $migration = require base_path('database/migrations/2026_10_27_000001_create_financial_source_identity_tables.php');
+        $migration = require base_path('database/old_migration/2026_10_27_000001_create_financial_source_identity_tables.php');
         $migration->up();
 
         DB::table('projects')->insert([['id'=>7],['id'=>8]]);

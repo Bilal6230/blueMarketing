@@ -26,7 +26,7 @@ class ContractorDefinitionIsolationTest extends TestCase
             $table->timestamps(); $table->softDeletes();
             $table->unique(['id', 'project_id'], 'project_head_subheads_id_project_unique');
         });
-        (require database_path('migrations/2026_11_03_000013_create_project_contractors.php'))->up();
+        (require database_path('old_migration/2026_11_03_000013_create_project_contractors.php'))->up();
         DB::table('projects')->insert([['id' => 5], ['id' => 6]]);
         DB::table('head_accountings')->insert(['id' => 1, 'is_active' => 1]);
         DB::table('subhead_accountings')->insert(['id' => 1, 'is_active' => 1]);

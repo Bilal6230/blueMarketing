@@ -26,6 +26,6 @@ class LabourProjectMigrationPreflightTest extends TestCase
 
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage('a labour master is missing, unscoped, or belongs to another project');
-        (require database_path('migrations/2026_11_03_000014_scope_labour_ledgers_and_link_contractors.php'))->up();
+        (require database_path('old_migration/2026_11_03_000014_scope_labour_ledgers_and_link_contractors.php'))->up();
     }
 }

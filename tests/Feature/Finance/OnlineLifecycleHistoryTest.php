@@ -21,7 +21,7 @@ class OnlineLifecycleHistoryTest extends TestCase
             $table->unsignedBigInteger('bank_id')->nullable(); $table->date('passing_date')->nullable();
             $table->unsignedTinyInteger('passing_status')->nullable(); $table->timestamps();
         });
-        $migration = require database_path('migrations/2026_11_05_000003_create_finance_online_lifecycle_events.php');
+        $migration = require database_path('old_migration/2026_11_05_000003_create_finance_online_lifecycle_events.php');
         $migration->up();
     }
 

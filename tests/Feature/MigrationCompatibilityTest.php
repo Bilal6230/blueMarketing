@@ -23,7 +23,7 @@ class MigrationCompatibilityTest extends TestCase
 
     public function test_permission_migration_uses_installed_registrar_pivot_names(): void
     {
-        require_once base_path('database/migrations/2022_03_19_102456_create_permission_tables.php');
+        require_once base_path('database/old_migration/2022_03_19_102456_create_permission_tables.php');
 
         (new \CreatePermissionTables())->up();
 
@@ -62,7 +62,7 @@ class MigrationCompatibilityTest extends TestCase
             'description' => 'historical row must remain unchanged',
         ]);
 
-        $migration = require base_path('database/migrations/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
+        $migration = require base_path('database/old_migration/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
         $migration->up();
 
         $this->assertTrue(Schema::hasColumn('journal_vouchers', 'site_id'));
@@ -85,7 +85,7 @@ class MigrationCompatibilityTest extends TestCase
             'description' => 'preserve existing attribution',
         ]);
 
-        $migration = require base_path('database/migrations/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
+        $migration = require base_path('database/old_migration/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
 
         try {
             $migration->up();
@@ -100,7 +100,7 @@ class MigrationCompatibilityTest extends TestCase
 
     public function test_site_migration_refuses_missing_table(): void
     {
-        $migration = require base_path('database/migrations/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
+        $migration = require base_path('database/old_migration/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
 
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage('journal_vouchers does not exist');
@@ -116,7 +116,7 @@ class MigrationCompatibilityTest extends TestCase
             $table->index('project_id', 'journal_vouchers_site_id_index');
         });
 
-        $migration = require base_path('database/migrations/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
+        $migration = require base_path('database/old_migration/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
 
         try {
             $migration->up();
@@ -137,7 +137,7 @@ class MigrationCompatibilityTest extends TestCase
         });
 
         DB::table('journal_vouchers')->insert(['site_id' => 91]);
-        $migration = require base_path('database/migrations/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
+        $migration = require base_path('database/old_migration/2026_03_31_000001_add_site_id_to_journal_vouchers_table.php');
 
         try {
             $migration->down();

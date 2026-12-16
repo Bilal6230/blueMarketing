@@ -30,7 +30,7 @@ class BusinessArchiveIntegrityTest extends TestCase
             $t->timestamps();
         });
         DB::table($table)->insert(['id' => 1]);
-        $migration = require base_path('database/migrations/2026_10_31_000010_add_business_record_archives.php');
+        $migration = require base_path('database/old_migration/2026_10_31_000010_add_business_record_archives.php');
         $migration->up();
         $migration->up();
         $record = $class::findOrFail(1);
