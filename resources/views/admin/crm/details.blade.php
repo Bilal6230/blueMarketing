@@ -109,6 +109,9 @@
                                     @if(($recoverySummary ?? null) !== null)
                                     <li class="nav-item"><a class="nav-link" href="#crm-recovery" data-toggle="tab">Recovery</a></li>
                                     @endif
+                                    @if(($commitments ?? null)!==null)
+                                    <li class="nav-item"><a class="nav-link" href="#crm-commitments" data-toggle="tab">Reminders &amp; Commitments</a></li>
+                                    @endif
                                 </ul>
                             </div><!-- /.card-header -->
                             <div class="card-body">
@@ -243,6 +246,11 @@
                                     @if(($recoverySummary ?? null) !== null)
                                     <div class="tab-pane" id="crm-recovery">
                                         @include('admin.crm.recovery_summary',['summary'=>$recoverySummary])
+                                    </div>
+                                    @endif
+                                    @if(($commitments ?? null)!==null)
+                                    <div class="tab-pane" id="crm-commitments">
+                                        @include('admin.crm.commitments')
                                     </div>
                                     @endif
                                     <!-- /.tab-pane -->
