@@ -93,7 +93,7 @@ final class Campaigns
             $extra=validator($input,['criteria'=>'required|json|max:4000','tags'=>'nullable|string|max:500'])->validate();
             $criteria=json_decode($extra['criteria'],true);
             $rules=['criteria'=>'array:'.implode(',',self::FIELDS)];
-            foreach(self::FIELDS as $field){$rules['criteria.'.$field]='array|max:30';$rules['criteria.'.$field.'.*']='string|max:100';}
+            foreach(self::FIELDS as $field){$rules['criteria.'.$field]='array|max:1';$rules['criteria.'.$field.'.*']='string|max:100';}
             $extra['criteria']=validator(['criteria'=>$criteria],$rules)->validate()['criteria'];
             $extra['tags']=array_values(array_unique(array_filter(array_map('trim',explode(',',$extra['tags']??'')))));
         }
