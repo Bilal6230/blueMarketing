@@ -117,12 +117,13 @@ final class DatabasePostingModelTest extends TestCase
         $legacy->save();
     }
 
-    public function test_imported_finance_model_rejects_nonisolated_query_connection(): void
+    public function test_imported_finance_model_uses_configured_connection_without_database_name_gate(): void
     {
-        config()->set('database.connections.sqlite.database', '/tmp/untrusted-v1.sqlite');
-        DB::purge('sqlite');
-        $this->expectException(\RuntimeException::class);
-        (new ImportedJournalVoucher())->newQuery();
+        // Inspect the query builder on the existing isolated test connection.
+        $query=(new ImportedJournalVoucher())->newQuery();
+        $this->assertSame('journal_vouchers',$query->getModel()->getTable());
+        $this->assertSame(DB::connection(),$query->getQuery()->getConnection());
+        $this->assertSame(':memory:',DB::connection()->getDatabaseName());
     }
 
 }

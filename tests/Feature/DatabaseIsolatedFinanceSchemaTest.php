@@ -49,12 +49,12 @@ class DatabaseIsolatedFinanceSchemaTest extends TestCase
 
     public function test_v2_core_requires_baseline_before_creating_any_tables(): void
     {
-        $migration = $this->runMigration('2026_10_30_000100_create_v2_finance_posting_core.php');
+        $migration = $this->runMigration('2026_10_30_000100_create_finance_finance_posting_core.php');
         try {
             $migration->up();
             $this->fail('Expected missing baseline rejection');
         } catch (\RuntimeException $e) {
-            $this->assertStringContainsString('V2 baseline must exist first', $e->getMessage());
+            $this->assertStringContainsString('Finance baseline must exist first', $e->getMessage());
         }
         $this->assertFalse(Schema::hasTable('finance_posting_batches'));
     }
@@ -62,7 +62,7 @@ class DatabaseIsolatedFinanceSchemaTest extends TestCase
     public function test_v2_finance_source_fks_and_unique_detail_identity(): void
     {
         $this->migrateIsolatedParents();
-        $migration = $this->runMigration('2026_10_30_000100_create_v2_finance_posting_core.php');
+        $migration = $this->runMigration('2026_10_30_000100_create_finance_finance_posting_core.php');
         $migration->up();
 
         DB::table('projects')->insert(['id' => 1]);
@@ -129,7 +129,7 @@ class DatabaseIsolatedFinanceSchemaTest extends TestCase
 
     public function test_bank_seed_preserves_ids_and_is_idempotent(): void
     {
-        $migration = $this->runMigration('2026_10_30_000010_create_v2_bank_lookup.php');
+        $migration = $this->runMigration('2026_10_30_000010_create_finance_bank_lookup.php');
         $migration->up();
         $seeder = new LegacyBanksSeeder();
         $seeder->run();

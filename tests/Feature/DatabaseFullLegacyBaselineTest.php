@@ -61,9 +61,14 @@ class DatabaseFullLegacyBaselineTest extends TestCase
 
         $finance->down();
         $baseline->down();
-        $banks->down();
         $this->assertFalse(Schema::hasTable('ledgers'));
-        $this->assertFalse(Schema::hasTable('banks'));
+        try {
+            $banks->down();
+            $this->fail('Bank lookup rollback must not destroy existing master data.');
+        } catch (\LogicException $e) {
+            $this->assertStringContainsString('cannot be rolled back destructively',$e->getMessage());
+        }
+        $this->assertTrue(Schema::hasTable('banks'));
     }
 
     public function test_missing_bank_parent_fails_closed_without_creating_any_business_tables(): void

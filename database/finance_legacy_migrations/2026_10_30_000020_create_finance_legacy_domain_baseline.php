@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * V2 ONLY: faithful 56-table business schema baseline (legacy migrations table
  * is intentionally NOT replayed). Schema metadata is human-readable in
- * database/v2_schema/legacy_columns_01..04.json + legacy_constraints.json.
+ * database/finance_schema_archive/legacy_columns_01..04.json + legacy_constraints.json.
  * This migration is opt-in via --path=database/v2_migrations; never shipped to
  * Laravel's ordinary database/migrations directory.
  */
@@ -18,12 +18,12 @@ return new class extends Migration
     // Deliberately excludes polymorphic IDs, business voucher numbers and
     // pending_updates.record_id / stock_movements.source_id.
     // Additional verified relationships are source-controlled in
-    // database/v2_schema/v2_verified_extra_fks.json. This SAME registry
+    // database/finance_schema_archive/finance_verified_extra_fks.json. This SAME registry
     // drives migration FK generation and the V2 historical import planner.
     private function verifiedExtraForeignKeys(): array
     {
         $metadata = json_decode((string) file_get_contents(
-            base_path('database/v2_schema/v2_verified_extra_fks.json')
+            base_path('database/finance_schema_archive/finance_verified_extra_fks.json')
         ), true, 512, JSON_THROW_ON_ERROR);
         if (($metadata['source_sha256'] ?? '') !==
             'bbc45fe7f0b6cdab1a188d2437e973e2bb56d442a29585ab328bd062e89335ed') {
@@ -54,7 +54,7 @@ return new class extends Migration
     {
         $all = [];
         for ($i = 1; $i <= 4; $i++) {
-            $file = base_path('database/v2_schema/legacy_columns_' . str_pad((string) $i, 2, '0', STR_PAD_LEFT) . '.json');
+            $file = base_path('database/finance_schema_archive/legacy_columns_' . str_pad((string) $i, 2, '0', STR_PAD_LEFT) . '.json');
             $part = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
             if (($part['source_sha256'] ?? '') !==
                 'bbc45fe7f0b6cdab1a188d2437e973e2bb56d442a29585ab328bd062e89335ed') {
@@ -73,7 +73,7 @@ return new class extends Migration
             throw new RuntimeException('V2 business baseline requires exactly 56 distinct tables.');
         }
         $spec = json_decode(
-            (string) file_get_contents(base_path('database/v2_schema/legacy_constraints.json')),
+            (string) file_get_contents(base_path('database/finance_schema_archive/legacy_constraints.json')),
             true, 512, JSON_THROW_ON_ERROR
         );
         if (($spec['foreign_keys'] ?? null) !== 40 ||

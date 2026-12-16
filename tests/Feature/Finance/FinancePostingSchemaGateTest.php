@@ -42,7 +42,7 @@ final class FinancePostingSchemaGateTest extends TestCase
 
     public function test_approved_sqlite_fixture_exposes_typed_mode(): void
     {
-        $migration = require base_path('database/migrations/2026_10_27_000001_create_financial_source_identity_tables.php');
+        $migration = require base_path('database/old_migration/2026_10_27_000001_create_financial_source_identity_tables.php');
         $migration->up();
         $this->assertSame('typed', app(FinancePostingSchemaGate::class)->mode());
         $this->assertTrue(app(FinancePostingSchemaGate::class)->isReady());
@@ -50,7 +50,7 @@ final class FinancePostingSchemaGateTest extends TestCase
 
     public function test_missing_unique_request_constraint_blocks_typed_mode(): void
     {
-        $migration = require base_path('database/migrations/2026_10_27_000001_create_financial_source_identity_tables.php');
+        $migration = require base_path('database/old_migration/2026_10_27_000001_create_financial_source_identity_tables.php');
         $migration->up();
         Schema::drop('financial_posting_requests');
         Schema::create('financial_posting_requests', function (Blueprint $t) {

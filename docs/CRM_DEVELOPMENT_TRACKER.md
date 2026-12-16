@@ -450,3 +450,7 @@ Owner baseline f025d3da: CRM 233/233 (1254 assertions), full ERP 2051 passed, 40
 
 ### ERP-R01 follow-up
 Owner result f246e0e8: 115 passed, 3 failed, 816 assertions; eight-project posting audit clean. Contractor direct-controller tests now assert actual field-specific ValidationException and 422 status while preserving no-write checks. Commission rollback test loads current anonymous migration and tests actual down() using isolated SQLite fixture; MySQL-specific up() is not exercised by that test. No production code or schema changes. R01 rerun pending; R02 and release remain open.
+
+
+### ERP-R02 — archive evidence and unified finance fixture repairs
+R01 owner f6e91faf: contractor 3/12 and migration filter 9/55 pass; eight-project audit clean. 111 original failures addressed by R01 targeted evidence; full-suite count not yet reverified. R02 repairs historical baseline metadata references to existing finance_schema_archive files, old fixture filenames, prerequisite error contract, bank rollback safety assertion, configured connection query contract, and confirmed archived migration references in posting schema gate and workflow fixtures. No active migration, table, column, finance writer or runtime authorization change. Historical baseline file remains outside active migrations. Retest R02 classes; original voucher workflow and other full ERP failures remain open. No release approval.

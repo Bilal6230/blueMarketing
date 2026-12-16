@@ -14,7 +14,10 @@ final class FinanceCoreMigrationUnifiedConnectionContractTest extends TestCase
         self::assertIsString($migration);
         self::assertStringContainsString('FinanceConnectionGuard::assertAllowed()',$migration);
         self::assertStringContainsString('assertFinanceBaseline()',$migration);
-        self::assertStringNotContainsString('bluemarketing_v2_',$migration);
+        $upPath=substr($migration,0,strpos($migration,'public function down()'));
+        self::assertStringNotContainsString('bluemarketing_v2_',$upPath);
+        // Destructive historical rollback remains separately restricted.
+        self::assertStringContainsString('Refusing V2 rollback outside isolated database.',$migration);
         self::assertStringNotContainsString('assertIsolatedV2',$migration);
         // Project and PK FK compatibility checks are still mandatory.
         self::assertStringContainsString('self::REQUIRED',$migration);

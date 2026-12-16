@@ -122,7 +122,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             $t->unique(['id', 'project_id']);
         });
         (require base_path('database/workflow_migrations/2026_10_31_000010_create_original_workflow_custody.php'))->up();
-        (require base_path('database/migrations/2026_11_05_000004_add_bank_account_to_settlement_events.php'))->up();
+        (require base_path('database/old_migration/2026_11_05_000004_add_bank_account_to_settlement_events.php'))->up();
         (require base_path('database/finance_legacy_migrations/2026_11_05_000200_create_finance_bank_transfer_sources.php'))->up();
         DB::table('project_bank_accounts')->insert(['id' => 1, 'project_id' => 1, 'account_mapping_id' => 101,
             'bank_name' => 'Test Bank', 'account_title' => 'Project account', 'is_active' => 1]);
