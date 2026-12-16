@@ -106,6 +106,9 @@
                                     @if(($purchaseSummary ?? null) !== null)
                                     <li class="nav-item"><a class="nav-link" href="#crm-purchases" data-toggle="tab">Purchase Summary</a></li>
                                     @endif
+                                    @if(($recoverySummary ?? null) !== null)
+                                    <li class="nav-item"><a class="nav-link" href="#crm-recovery" data-toggle="tab">Recovery</a></li>
+                                    @endif
                                 </ul>
                             </div><!-- /.card-header -->
                             <div class="card-body">
@@ -235,6 +238,11 @@
                                     @if(($purchaseSummary ?? null) !== null)
                                     <div class="tab-pane" id="crm-purchases">
                                         @include('admin.crm.purchase_summary',['summary'=>$purchaseSummary])
+                                    </div>
+                                    @endif
+                                    @if(($recoverySummary ?? null) !== null)
+                                    <div class="tab-pane" id="crm-recovery">
+                                        @include('admin.crm.recovery_summary',['summary'=>$recoverySummary])
                                     </div>
                                     @endif
                                     <!-- /.tab-pane -->
