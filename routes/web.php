@@ -361,6 +361,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     });
 
+    Route::get('crm/tickets',[\App\Http\Controllers\CrmTicketController::class,'index'])->middleware('permission:read lead')->name('crm.tickets.index');
+    Route::post('crm/tickets',[\App\Http\Controllers\CrmTicketController::class,'store'])->middleware('permission:update lead')->name('crm.tickets.store');
+    Route::get('crm/tickets/{reference}',[\App\Http\Controllers\CrmTicketController::class,'show'])->where('reference','[0-9A-HJKMNP-TV-Z]{26}')->middleware('permission:read lead')->name('crm.tickets.show');
+    Route::post('crm/tickets/{reference}',[\App\Http\Controllers\CrmTicketController::class,'change'])->where('reference','[0-9A-HJKMNP-TV-Z]{26}')->middleware('permission:update lead')->name('crm.tickets.change');
     Route::get('crm/customers',[App\Http\Controllers\CrmCustomerController::class,'index'])->middleware('permission:read lead')->name('crm.customers.index');
     Route::get('crm/customers/{id}',[App\Http\Controllers\CrmCustomerController::class,'show'])->whereNumber('id')->middleware('permission:read lead')->name('crm.customers.show');
     Route::get('crm/email/review',[\App\Http\Controllers\CrmEmailController::class,'review'])->name('crm.email.review');
