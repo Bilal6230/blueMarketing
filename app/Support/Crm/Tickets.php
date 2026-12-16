@@ -28,13 +28,14 @@ final class Tickets {
  public function categories(): array {
   $out=['general'=>'General','support'=>'Support','complaint'=>'Complaint','service'=>'Service'];
   foreach(DB::table('settings')->where('type','crm_catalog')->where('key','like','crm.catalog.ticket_category.%')->whereNull('deleted_at')->get(['key','name','value']) as $r){
-   $key=substr($r->key,28);if(preg_match('/^[a-z][a-z0-9_]{0,39}$/D',$key)){if($r->value==='1')$out[$key]=$r->name;else unset($out[$key]);}
+   $key=substr($r->key,strlen('crm.catalog.ticket_category.'));if(preg_match('/^[a-z][a-z0-9_]{0,39}$/D',$key)){if((string)$r->value==='1')$out[$key]=$r->name;else unset($out[$key]);}
   }return $out;
  }
  public function scope(User $actor,int $project){
   $this->authorize($actor,$project);
-  $leadIds=app(CustomerProfile::class)->scope($actor,$project)->select('leads.id');
-  return CrmTicket::where('project_id',$project)->whereIn('lead_id',$leadIds)
+  $leadIds=[];
+  foreach(app(CustomerProfile::class)->scope($actor,$project)->lazyById(200) as $lead)if(LeadRecordAccess::allows($actor,$lead,'view'))$leadIds[]=(int)$lead->id;
+  return CrmTicket::where('project_id',$project)->whereIntegerInRaw('lead_id',$leadIds)
    ->when(!$this->manager($actor,$project),fn($q)=>$q->where(fn($x)=>$x->where('created_by',$actor->id)->orWhere('assigned_to',$actor->id)));
  }
  private function lead(User $actor,int $project,int $id): Lead {
@@ -48,7 +49,7 @@ final class Tickets {
   return $user;
  }
  public function row(CrmTicket $t): array {
-  return ['reference'=>$t->public_id,'lead_id'=>$t->lead_id,'customer'=>trim($t->lead->first_name.' '.$t->lead->last_name),'subject'=>$t->subject,'category'=>$t->category,'priority'=>$t->priority,'status'=>$t->status,'assignee'=>$t->assignee?->name,'department'=>$t->department,'due_date'=>$t->due_date?->toDateString(),'version'=>$t->version];
+  return ['reference'=>$t->public_id,'customer'=>trim($t->lead->first_name.' '.$t->lead->last_name),'subject'=>$t->subject,'category'=>$t->category,'priority'=>$t->priority,'status'=>$t->status,'assignee'=>$t->assignee?->name,'department'=>$t->department,'due_date'=>$t->due_date?->toDateString(),'version'=>$t->version];
  }
  public function rows(User $actor,int $project,array $input): array {
   $data=validator($input,['q'=>'nullable|string|max:120','status'=>['nullable',Rule::in(self::STATES)],'page'=>'nullable|integer|min:1','length'=>'nullable|integer|in:10,25,50,100'])->validate();
@@ -63,7 +64,7 @@ final class Tickets {
   $t=$this->scope($actor,$project)->with(['lead','assignee'])->where('public_id',$ref)->firstOrFail();
   $this->lead($actor,$project,(int)$t->lead_id);
   $history=array_map(function($event){unset($event['request_key'],$event['fingerprint'],$event['path']);return $event;},$t->history);
-  return $this->row($t)+['description'=>$t->description,'resolution'=>$t->resolution,'history'=>$history,'assigned_to'=>$t->assigned_to,'can_manage'=>$this->manager($actor,$project),'can_update'=>$actor->can('update lead')&&LeadRecordAccess::allows($actor,$t->lead,'update')];
+  return $this->row($t)+['description'=>$t->description,'resolution'=>$t->resolution,'history'=>$history,'can_manage'=>$this->manager($actor,$project),'can_update'=>$actor->can('update lead')&&LeadRecordAccess::allows($actor,$t->lead,'update')];
  }
  public static function customerNotes(array $history): array {
   return array_values(array_map(fn($e)=>['at'=>$e['at'],'body'=>$e['body']],array_filter($history,fn($e)=>($e['event']??null)==='note'&&($e['visibility']??null)==='customer')));
@@ -76,7 +77,7 @@ final class Tickets {
   $this->authorize($actor,$project);abort_unless($actor->can('update lead'),403);
   $d=$request->validate(['lead_id'=>'required|integer|min:1','assigned_to'=>'required|integer|min:1','category'=>['required',Rule::in(array_keys($this->categories()))],'priority'=>['required',Rule::in(self::PRIORITIES)],'subject'=>'required|string|max:255','description'=>'required|string|max:5000','due_date'=>'nullable|date_format:Y-m-d','request_key'=>'required|uuid']);
   return DB::transaction(function()use($actor,$project,$d){
-   $lead=$this->lead($actor,$project,(int)$d['lead_id']);$lead=Lead::where('project_id',$project)->lockForUpdate()->findOrFail($lead->id);LeadRecordAccess::require($actor,$lead,'update');
+   $lead=$this->lead($actor,$project,(int)$d['lead_id']);$lead=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($lead->id);LeadRecordAccess::require($actor,$lead,'update');
    $prior=CrmTicket::where('project_id',$project)->where('created_by',$actor->id)->where('request_key',$d['request_key'])->first();
    $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
    if($prior){abort_unless(($prior->history[0]['fingerprint']??null)===$fingerprint,409);return $prior;}
