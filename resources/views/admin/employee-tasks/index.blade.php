@@ -21,12 +21,14 @@
       @forelse($tasks as $task)
       <tr @if((string)request()->query('highlight_task') === (string)$task->id) style="background:#fff3cd;box-shadow:inset 4px 0 #d97706" @endif data-edit-url="{{ route('employee-tasks.update',$task) }}"
           data-status-url="{{ route('employee-tasks.status',$task) }}"
-          data-status="{{ $task->status }}">
+          data-status="{{ $task->status }}" data-timer-url="{{ route('employee-tasks.timer',$task) }}" data-timer-running="{{ $task->timer_started_at ? 1 : 0 }}" data-timer-actor="{{ (int)$task->timer_actor_id === (int)auth()->id() ? 1 : 0 }}">
         <td data-task-col="id">{{ $task->id }}</td>
         <td data-task-col="task" data-directory-value="{{ $task->title }} {{ $task->description }}">
           <strong>{{ $task->title }}</strong>
           <span class="bm-task-muted bm-task-preview">{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $task->description), 105) }}</span>
           @if($task->completion_note)<span class="bm-task-muted bm-task-preview text-danger">{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $task->completion_note), 100) }}</span>@endif
+          <span class="d-none" data-view-field="execution_history">{{ json_encode($task->execution_history ?? [], JSON_UNESCAPED_UNICODE) }}</span>
+          <span class="d-none" data-view-field="tracked_seconds">{{ (int)$task->tracked_seconds }}</span>
           <span class="d-none" data-view-field="completion_note">{{ $task->completion_note }}</span>
           <span class="d-none" data-field="title">{{ $task->title }}</span>
           <span class="d-none" data-field="description">{{ $task->description }}</span>
@@ -43,10 +45,11 @@
         <td data-task-col="created">{{ $task->creator?->name ?? '—' }}</td>
         <td data-task-col="actions">
           <div class="bm-task-action-source">
+              @if(!in_array($task->status,['completed','cancelled']) && ((int)$task->assigned_to===(int)auth()->id() || (int)$task->staffAssignee?->user_id===(int)auth()->id()))<button type="button" class="dropdown-item" data-task-timer><i class="fas fa-clock mr-2"></i> Work timer</button>@endif
               <button type="button" class="dropdown-item" data-task-view><i class="fas fa-eye mr-2"></i> View task</button>
-              @if($canUpdate)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
+              @if($canUpdate && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
               @if($canUpdate || ($task->assigned_to===auth()->id() || $task->staffAssignee?->user_id===auth()->id()))<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
-              @if($canDelete)
+              @if($canDelete && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at && empty($task->execution_history))
               <form action="{{ route('employee-tasks.destroy',$task) }}" method="POST">@csrf @method('DELETE')
                 <button type="button" class="dropdown-item text-danger" data-task-archive><i class="fas fa-trash-alt mr-2"></i> Archive task</button>
               </form>@endif
@@ -98,7 +101,15 @@
             <option value="{{ $value }}">{{ ucwords(str_replace('_',' ',$value)) }}</option>
           @endforeach
         </select></div>
-        <div class="form-group"><label>Completion / Rework note</label><textarea name="completion_note" class="form-control" rows="3" maxlength="2000" placeholder="Required for rework"></textarea></div>
+        <div class="form-group"><label>Completion / Rework note</label><textarea name="completion_note" class="form-control" rows="3" maxlength="2000" placeholder="Required for completion and rework"></textarea></div>
+        <div class="form-group"><label>Completion evidence reference</label><textarea name="proof" class="form-control" maxlength="2000" rows="2"></textarea></div>
+        <div class="form-group"><label>Delay reason (required for overdue completion)</label><textarea name="delay_reason" class="form-control" maxlength="2000" rows="2"></textarea></div>
+      </div>
+      <div data-editor-section="timer" hidden>
+        <input type="hidden" name="request_key" disabled>
+        <div class="form-group"><label>Timer action</label><select name="action" class="form-control" required disabled></select></div>
+        <div class="form-group" data-manual-time hidden><label>Minutes</label><input type="number" name="minutes" min="1" max="1440" class="form-control" disabled></div>
+        <div class="form-group" data-manual-time hidden><label>Manual time reason</label><textarea name="note" maxlength="1000" class="form-control" disabled></textarea></div>
       </div>
       <input type="hidden" name="status" value="new" data-create-task-status>
     </div>
@@ -117,6 +128,8 @@
     @endforeach
    </div>
    <div class="mb-3"><label>Full Description</label><div class="border rounded p-3 bm-task-view-text" data-detail="description"></div></div>
+   <div class="mb-3"><label>Recorded working time</label><div data-detail="tracked_seconds"></div></div>
+   <div class="mb-3"><label>Execution history</label><div class="border rounded p-2" data-detail="execution_history" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto"></div></div>
    <div><label>Completion / Rework Note</label><div class="border rounded p-3 bm-task-view-text" data-detail="completion_note"></div></div>
   </div>
   <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
@@ -126,5 +139,5 @@
 @push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=8">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=6"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=7"></script>
 @endpush
