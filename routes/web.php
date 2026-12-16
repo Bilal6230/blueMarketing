@@ -407,6 +407,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
         Route::get('crm/lead/assign/', 'assign')->middleware(['permission:read lead'])->name('crm.lead.assign');
         Route::get('crm/lead/work/', 'details')->middleware('permission:read lead')->name('lead.work');
+        Route::post('crm/lead/{id}/delivery','deliveryMove')->whereNumber('id')->middleware('permission:update lead')->name('crm.delivery.move');
         Route::post('crm/lead/{id}/commitments','commitmentStore')->whereNumber('id')->middleware('permission:create calllog')->name('crm.commitments.store');
         Route::post('crm/lead/{id}/commitments/{commitment}/close','commitmentClose')->whereNumber(['id','commitment'])->middleware('permission:create calllog')->name('crm.commitments.close');
         Route::post('work/lead', 'logUpdate')->middleware(['permission:create calllog'])->name('lead.work.store');
