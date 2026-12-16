@@ -21,6 +21,6 @@ final class CrmRecurringBillingController extends Controller
     {
         $d=$request->validate(['reference'=>'required|ulid','period'=>'required|integer|min:0|max:1200']);
         $created=$billing->prepare($request->user(),(int)getSelectedTown(),$d['reference'],(int)$d['period']);
-        return response()->json(['success'=>true,'message'=>$created?'Period prepared; invoice workflow unavailable. No financial posting.':'Period already prepared. No duplicate created.']);
+        return response()->json(['success'=>true,'message'=>$created?'Billing voucher processed. Check Billing History for posting or approval status.':'Existing billing voucher retained. If pending, complete finance approval before refreshing the period.']);
     }
 }
