@@ -361,6 +361,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     });
 
+    Route::get('crm/automation',[\App\Http\Controllers\CrmAutomationController::class,'index'])->middleware('permission:update setting')->name('crm.automation.index');
+    Route::post('crm/automation',[\App\Http\Controllers\CrmAutomationController::class,'store'])->middleware('permission:update setting')->name('crm.automation.store');
+    Route::post('crm/automation/test',[\App\Http\Controllers\CrmAutomationController::class,'preview'])->middleware('permission:update setting')->name('crm.automation.test');
     Route::get('crm/campaigns',[\App\Http\Controllers\CrmCampaignController::class,'index'])->middleware('permission:read lead')->name('crm.campaigns.index');
     Route::post('crm/campaigns',[\App\Http\Controllers\CrmCampaignController::class,'store'])->middleware('permission:update setting')->name('crm.campaigns.store');
     Route::get('crm/tickets',[\App\Http\Controllers\CrmTicketController::class,'index'])->middleware('permission:read lead')->name('crm.tickets.index');
