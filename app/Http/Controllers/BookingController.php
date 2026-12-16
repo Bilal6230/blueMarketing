@@ -4723,7 +4723,17 @@ class BookingController extends Controller
         $sv=JournalVoucher::query()->where('project_id',$projectId)
             ->where('type','SV')->where('reference','BOOKING-'.$booking->id)
             ->lockForUpdate()->first();
-        if($related->isEmpty()&&!$sv)return;
+        if($related->isEmpty()&&!$sv){
+            // An absent source header does not prove the booking was unpaid.
+            // Preserve even inactive orphan legs on the customer/plot account.
+            $relatedMapIds=ProjectHeadSubhead::query()->where('project_id',$projectId)
+                ->where('customer_id',$booking->customer_id)
+                ->where('plot_id',$booking->plot_id)->pluck('id');
+            if(Ledger::query()->whereIn('project_head_subheads_id',$relatedMapIds)->lockForUpdate()->get(['id'])->isNotEmpty()){
+                throw new \DomainException('Booking has linked ledger history. Use Booking Cancellation.');
+            }
+            return;
+        }
         if($related->count()!==1||!$sv||$related->first()->transaction_type!=='Bo'
             ||(int)$related->first()->is_active!==1
             ||(float)$related->first()->amount_out!==0.0

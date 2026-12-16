@@ -130,11 +130,15 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        $response = $this->callDeposit($this->depositPayload(1, [
-            'action' => 'extra_charge', 'charge_type_id' => 1,
-            'reference' => 'EC-NOMAP', 'payment_type' => 2,
-        ]));
-        $response->assertStatus(302)->assertSessionHasErrors('msg');
+        try {
+            $this->callDeposit($this->depositPayload(1, [
+                'action' => 'extra_charge', 'charge_type_id' => 1,
+                'reference' => 'EC-NOMAP', 'payment_type' => 2,
+            ]));
+            $this->fail('Unsupported immediate bank payment must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('payment_type',$e->errors());
+        }
         $this->assertSame(0, DB::table('customer_ledger')->count());
         $this->assertSame(0, DB::table('ledgers')->count());
     }
@@ -1107,11 +1111,11 @@ class VoucherClearanceFlowTest extends TestCase
         $response = app(BookingController::class)->store($request);
 
         $this->assertSame(302, $response->getStatusCode());
-        $this->assertFalse($session->has('errors'), $session->has('errors') ? $session->get('errors')->first() : '');
+        $this->assertTrue($session->has('errors'));
         $this->assertSame('/admin/booking/sale', $response->getTargetUrl());
         $this->assertStringNotContainsString('Credit account ID not found.', $response->getContent());
         $sessionState = json_encode($session->all(), JSON_THROW_ON_ERROR);
-        $this->assertStringContainsString('Unable to save the booking. Please try again or contact support.', $sessionState);
+        $this->assertStringContainsString('Booking could not be saved.', $sessionState);
         $this->assertStringNotContainsString('Credit account ID not found.', $sessionState);
         foreach ($before as $table => $count) {
             $this->assertSame($count, DB::table($table)->count(), "Unexpected partial write in {$table}.");
@@ -1121,7 +1125,7 @@ class VoucherClearanceFlowTest extends TestCase
 
         $this->assertSame('Error storing booking', $loggedError['message']);
         $this->assertInstanceOf(\Throwable::class, $loggedError['context']['exception']);
-        $this->assertSame('Credit account ID not found.', $loggedError['context']['exception']->getMessage());
+        $this->assertStringContainsString('Property Sales Account', $loggedError['context']['exception']->getMessage());
         $this->assertSame($this->user->id, $loggedError['context']['user_id']);
         $this->assertSame($this->project->id, $loggedError['context']['project_id']);
         $this->assertSame($this->customer->id, $loggedError['context']['customer_id']);
@@ -1135,11 +1139,14 @@ class VoucherClearanceFlowTest extends TestCase
             'id' => 123, 'name' => 'Total Sale', 'is_active' => 1,
             'create_by' => $this->user->id, 'created_at' => now(), 'updated_at' => now(),
         ]);
-        ProjectHeadSubhead::create([
+        $saleAccount=ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 16,
             'subhead_accounting_id' => 123,
         ]);
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values($this->project->id);
+        $mappings['booking.sales']=$saleAccount->id;
+        DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mappings)]);
         $request = Request::create('/admin/booking', 'POST', [
             'project_id' => $this->project->id,
             'customer_id' => $this->customer->id,
@@ -1295,6 +1302,7 @@ class VoucherClearanceFlowTest extends TestCase
             'id' => $ledger->id,
             'amount' => '2000',
             'detail' => 'Attempt to rewrite JV',
+            'edit_reason' => 'Regression: reject unrelated journal edit',
             'accounts_id' => $this->cashVoucherAccount->head_accounting_id,
             'subaccounts_id' => $this->cashVoucherAccount->subhead_accounting_id,
             'date' => '2026-05-18',
@@ -2761,6 +2769,11 @@ class VoucherClearanceFlowTest extends TestCase
                 'customer_id'=>null,'plot_id'=>null,
             ]);
         }
+        $receivableSub=DB::table('subhead_accountings')->insertGetId(['name'=>'Booking Receivable Group','is_active'=>1]);
+        $mapped['booking.receivable']=DB::table('project_head_subheads')->insertGetId([
+            'project_id'=>$this->project->id,'head_accounting_id'=>16,'subhead_accounting_id'=>$receivableSub,
+            'customer_id'=>null,'plot_id'=>null,
+        ]);
         DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mapped)]);
         Schema::create('project_cash_accounts', function (Blueprint $t): void {
             $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id'); $t->boolean('is_active')->default(true);

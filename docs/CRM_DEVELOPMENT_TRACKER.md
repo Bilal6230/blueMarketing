@@ -466,3 +466,7 @@ Owner run a9379fd1 shows schema gate and mapped extra charge tests passing, with
 
 ### ERP-R03 — third fixture correction
 Owner output at 7c660e3e: 108 passed, 81 failed (763 assertions), eight-project audit clean. Added current mandatory cash voucher form fields; nullable legacy ledger number fixture for typed nonnumeric source identifiers; configured project account mapping and cash account fixtures; booking identity, cheque purpose and labour source FK/archive fixture fields; missing typed JV request key now explicitly asserts 422 field error. Booking cash fixture now supplies distinct configured cash counterpart. No production schema or guards changed. Historical pilot assertions and verified bank-source lifecycle tests remain unresolved; runtime retest pending.
+
+
+### ERP-R03 — fourth repair batch
+Owner aacb53a8: 110 passed / 79 failed; eight-project audit clean. Fixed actual orphan-ledger archive gap before empty-source early return, retaining existing regression assertion. Test fixtures now include mapping timestamps, ledger update actor, booking receivable account group and scoped customer pivot, configured sales account on successful creation, current labour/stock grants, real stock approval revocation, and field-specific unsupported-payment validation. Updated safe error contract and edit reason input. No migration or database schema change outside isolated tests. Pilot expectations and verified bank-source lifecycle remain unresolved. Runtime retest pending.
