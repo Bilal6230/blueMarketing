@@ -72,6 +72,7 @@ class EmployeeTaskController extends Controller
     {
         abort_unless($this->canTask('create'),403);
         $data=$this->validated($request);
+        $data['status']='new';
         $repeat=$request->boolean('repeat_enabled');
         $repeatData=$repeat?$request->validate([
             'repeat_every'=>['required','integer','between:1,365'],
@@ -117,7 +118,13 @@ class EmployeeTaskController extends Controller
         $staff=EmployeeProfile::query()->where('project_id',(int)getSelectedTown())
             ->where('is_active',true)->findOrFail($data['employee_profile_id']);
         $data['assigned_to']=$staff->user_id;
-        $employeeTask->update($data);
+        unset($data['status']);
+        $employeeTask=DB::transaction(function()use($employeeTask,$data){
+            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_if(\App\Support\Crm\TaskEnforcement::finalized($task)||$task->timer_started_at,409,'Finalized or running tasks cannot be edited.');
+            $task->update($data);
+            return $task;
+        },3);
         if ($employeeTask->wasChanged(array_keys($data))) $this->syncTask($employeeTask,[$oldAssignee,$oldStaffUser]);
         if ($employeeTask->wasChanged(array_keys($data))) $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
         return $request->expectsJson()
@@ -129,14 +136,15 @@ class EmployeeTaskController extends Controller
         abort_unless($employeeTask->project_id==(int)getSelectedTown() && ($this->canTask('update') || ($this->canTask('read') && ($employeeTask->assigned_to===auth()->id()
             || $employeeTask->staffAssignee?->user_id===auth()->id()))),403);
         $allowed=$this->canTask('update')?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'];
-        $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>[Rule::requiredIf($request->input('status')==='rework'),'nullable','string','max:2000']]);
-        $previousStatus = $employeeTask->status;
-        $data['completed_at']=$data['status']==='completed'
-            ? ($employeeTask->completed_at ?? now()) : null;
-        $employeeTask->update($data);
-        if (!$employeeTask->wasChanged(array_keys($data))) {
-            return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task unchanged.']):back()->with('success','Task unchanged.');
-        }
+        $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>['nullable','string','max:2000'], 'proof'=>['nullable','string','max:2000'], 'delay_reason'=>['nullable','string','max:2000']]);
+        [$employeeTask,$previousStatus,$changed]=DB::transaction(function()use($employeeTask,$data){
+            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_unless($this->canTask('update')||($this->canTask('read')&&((int)$task->assigned_to===(int)auth()->id()||(int)$task->staffAssignee?->user_id===(int)auth()->id())),403);
+            $previous=$task->status;
+            $changed=\App\Support\Crm\TaskEnforcement::status($task,(int)auth()->id(),$this->canTask('update'),$data);
+            return [$task,$previous,$changed];
+        },3);
+        if (!$changed) return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task unchanged.']):back()->with('success','Task unchanged.');
         $this->syncTask($employeeTask);
         $statusText=str_replace('_',' ',$data['status']);
         if ($data['status']==='completed' && $previousStatus!=='completed') {
@@ -164,10 +172,28 @@ class EmployeeTaskController extends Controller
             ? response()->json(['success'=>true,'message'=>'Task status updated.'])
             : back()->with('success','Task status updated.');
     }
+    public function timer(Request $request,EmployeeTask $employeeTask)
+    {
+        $data=$request->validate(['action'=>'required|in:start,pause,stop,manual','request_key'=>'required|uuid',
+            'minutes'=>'required_if:action,manual|nullable|integer|min:1|max:1440','note'=>'required_if:action,manual|nullable|string|max:1000']);
+        $task=DB::transaction(function()use($employeeTask,$data){
+            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_unless($this->canTask('read')&&((int)$task->assigned_to===(int)auth()->id()||(int)$task->staffAssignee?->user_id===(int)auth()->id()),403);
+            \App\Support\Crm\TaskEnforcement::timer($task,(int)auth()->id(),$data);
+            return $task;
+        },3);
+        $this->syncTask($task);
+        return response()->json(['success'=>true,'message'=>'Task time updated.']);
+    }
+
     public function destroy(Request $request, EmployeeTask $employeeTask)
     {
         abort_unless($this->canTask('delete') && $employeeTask->project_id==(int)getSelectedTown(),403);
-        $employeeTask->delete();
+        DB::transaction(function()use($employeeTask){
+            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_if(\App\Support\Crm\TaskEnforcement::finalized($task)||$task->timer_started_at||!empty($task->execution_history),409,'Task execution history must be retained.');
+            $task->delete();
+        },3);
         $this->syncTask($employeeTask);
         return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task archived.']):back()->with('success','Task archived.');
     }
