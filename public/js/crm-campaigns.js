@@ -36,9 +36,21 @@ $(function(){
    stops.forEach(stop=>stop());render('campaign',r.campaigns);render('segment',r.segments);
   }).fail(function(){stops.forEach(stop=>stop());render('campaign',[]);render('segment',[]);$root.find('[data-directory-message]').text('Records unavailable or access denied.');}).always(()=>{loading=false;});
  }
+ // Reset native values before enhancing; never leave a hidden kind's widget active.
+ function destroySelects(){
+  $form.find('select').each(function(){if(this.tomselect)this.tomselect.destroy();});
+ }
+ $modal.on('shown.bs.modal.crmCampaignSelects',function(){
+  if($.financeVoucherFeedback&&window.TomSelect){
+   $.financeVoucherFeedback.enhanceSelects($form.find('select:visible'));
+   $form.find('select').each(function(){if(this.tomselect&&this.disabled)this.tomselect.disable();});
+  }
+ }).on('hide.bs.modal.crmCampaignSelects',function(){
+  $form.find('select').each(function(){if(this.tomselect)this.tomselect.close();});
+ });
  function open(kind,row){
   if(!canManage||busy||loading)return;
-  $form[0].reset();$.blueValidationFeedback.clear($form);
+  destroySelects();$form[0].reset();$.blueValidationFeedback.clear($form);
   $form.find('[name=kind]').val(kind);$form.find('[name=version]').val(row?.version||0);
   $form.find('[data-kind]').each(function(){const on=$(this).attr('data-kind')===kind;$(this).toggle(on).find(':input').prop('disabled',!on);});
   $form.find('[name=campaign_code],[name=segment_code]').prop('required',false);
