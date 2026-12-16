@@ -12,7 +12,7 @@ final class Automation
     public const TYPE='crm_automation_rule';
     public const RUN='crm_automation_execution';
     public const NOTICE='App\\Notifications\\CrmAutomationRecorded';
-    public const TRIGGERS=['lead_intake'=>'New lead','overdue'=>'Overdue follow-up','closed_won'=>'Closed Won','ticket_open'=>'Open ticket','ticket_overdue'=>'Overdue ticket'];
+    public const TRIGGERS=['lead_intake'=>'New lead','overdue'=>'Overdue follow-up','closed_won'=>'Closed Won','sla_breach'=>'SLA breach','approval_pending'=>'Pipeline approval pending','approval_decided'=>'Pipeline approval decided','delegation'=>'Delegation','commitment_due'=>'Payment commitment due','commitment_missed'=>'Payment commitment missed','ticket_open'=>'Open ticket','ticket_overdue'=>'Overdue ticket'];
     public const CONDITIONS=['any'=>'Any authorized record','source'=>'Lead source','business_type'=>'Business type','priority'=>'Lead priority'];
     public const RECIPIENTS=['owner'=>'Primary lead owner','ticket_assignee'=>'Assigned ticket employee'];
     public static function manages(User $actor,int $project): bool
@@ -32,7 +32,7 @@ final class Automation
     private function validated(array $input): array
     {
         $d=validator($input,[
-            'reference'=>'nullable|ulid','version'=>'required|integer|min:0','name'=>'required|string|max:120',
+            'reference'=>'required|ulid','version'=>'required|integer|min:0','name'=>'required|string|max:120',
             'enabled'=>'required|boolean','trigger'=>['required',Rule::in(array_keys(self::TRIGGERS))],
             'condition'=>['required',Rule::in(array_keys(self::CONDITIONS))],
             'condition_value'=>'nullable|string|max:100','recipient'=>['required',Rule::in(array_keys(self::RECIPIENTS))],
@@ -54,7 +54,13 @@ final class Automation
             DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
             abort_unless(self::manages($actor,$project),403);
             $ref=$d['reference']??null;
-            $row=$ref?$this->rules($project)->where('new_values->reference',$ref)->lockForUpdate()->firstOrFail():null;
+            $row=$this->rules($project)->where('new_values->reference',$ref)->lockForUpdate()->first();
+            abort_if(!$row&&(int)$d['version']!==0,404);
+            if($row&&(int)$d['version']===0){
+                $prior=$row->new_values;
+                abort_unless((int)$prior['actor_id']===(int)$actor->id&&(int)$prior['version']===1&&array_diff_key($prior,['version'=>true,'actor_id'=>true,'effective_at'=>true])===array_diff_key($d,['version'=>true]),409);
+                return;
+            }
             $old=$row?->new_values??[];
             abort_unless((int)($old['version']??0)===(int)$d['version'],409,'Rule changed. Reopen editor.');
             $value=$d;
@@ -86,13 +92,30 @@ final class Automation
         return match($v['trigger']){
             'lead_intake'=>$q->where('created_at','>=',$since),
             'overdue'=>$q->whereNotNull('follow_up')->where('follow_up','<',now())->where('follow_up','>=',$since),
-            'closed_won'=>$q->where('crm_stage',SalesPipeline::WON)->where('updated_at','>=',$since),
+            'closed_won','sla_breach','approval_pending','approval_decided','delegation','commitment_due','commitment_missed'=>$q->whereIn('id',$this->sourceRows($project,$v)->select('record_id')),
             'ticket_open','ticket_overdue'=>$q->whereIn('id',CrmTicket::where('project_id',$project)->whereIn('status',['open','reopened','in_progress'])->where('created_at','>=',$since)->when($v['trigger']==='ticket_overdue',fn($x)=>$x->whereDate('due_date','<',now()->toDateString()))->select('lead_id')),
+            default=>$q->whereRaw('1=0'),
+        };
+    }
+    private function sourceRows(int $project,array $v)
+    {
+        $since=\Carbon\Carbon::parse($v['effective_at']);
+        $q=PendingUpdate::where('new_values->project_id',$project);
+        return match($v['trigger']){
+            'closed_won'=>$q->where('table_name',SalesPipeline::REQUEST)->where('status','approved')->where('new_values->input->stage',SalesPipeline::WON)->where('updated_at','>=',$since),
+            'sla_breach'=>$q->where('table_name',LeadSla::TYPE)->where('status','pending')->where('new_values->due_at','>=',$since->timestamp)->where('new_values->due_at','<=',now()->timestamp),
+            'approval_pending'=>$q->where('table_name',SalesPipeline::REQUEST)->where('status','pending')->where('created_at','>=',$since),
+            'approval_decided'=>$q->where('table_name',SalesPipeline::REQUEST)->whereIn('status',['approved','rejected'])->whereNotNull('approved_by')->where('updated_at','>=',$since),
+            'delegation'=>$q->where('table_name',LeadDelegation::TYPE)->where('status','approved')->where('created_at','>=',$since),
+            'commitment_due','commitment_missed'=>$q->where('table_name',Commitments::TYPE)->where('status','pending')->where('new_values->due_at','>=',$since->timestamp)->where('new_values->due_at',$v['trigger']==='commitment_due'?'>=':'<',now()->timestamp)->when($v['trigger']==='commitment_due',fn($x)=>$x->where('new_values->due_at','<=',now()->addHour()->timestamp)),
             default=>$q->whereRaw('1=0'),
         };
     }
     private function events(Lead $lead,array $v): array
     {
+        if(in_array($v['trigger'],['closed_won','sla_breach','approval_pending','approval_decided','delegation','commitment_due','commitment_missed'],true)){
+            return $this->sourceRows((int)$lead->project_id,$v)->where('record_id',$lead->id)->get()->map(fn($row)=>['key'=>$v['trigger'].':'.$row->id,'recipient'=>(int)$lead->primary_owner_id])->all();
+        }
         if(!str_starts_with($v['trigger'],'ticket_')){
             $stamp=match($v['trigger']){'lead_intake'=>(string)$lead->created_at,'overdue'=>(string)$lead->follow_up,default=>(string)$lead->crm_pipeline_version};
             return [['key'=>$v['trigger'].':'.$lead->id.':'.$stamp,'recipient'=>(int)$lead->primary_owner_id]];
@@ -100,7 +123,7 @@ final class Automation
         return CrmTicket::where('project_id',$lead->project_id)->where('lead_id',$lead->id)
             ->whereIn('status',['open','reopened','in_progress'])->where('created_at','>=',\Carbon\Carbon::parse($v['effective_at']))
             ->when($v['trigger']==='ticket_overdue',fn($q)=>$q->whereDate('due_date','<',now()->toDateString()))
-            ->get()->map(fn($t)=>['key'=>$v['trigger'].':'.$t->public_id,'recipient'=>$v['recipient']==='owner'?(int)$lead->primary_owner_id:(int)$t->assigned_to])->all();
+            ->get()->map(fn($t)=>['key'=>$v['trigger'].':'.$t->public_id,'recipient'=>$v['recipient']==='owner'?(int)$lead->primary_owner_id:(int)$t->assigned_to,'ticket_ref'=>$t->public_id])->all();
     }
     public function preview(User $actor,int $project,array $input): array
     {
@@ -129,15 +152,18 @@ final class Automation
                         $count=0;
                         foreach($this->events($lead,$v) as $event){
                             $key=hash('sha256',$v['reference'].':'.$event['key']);
-                            if(PendingUpdate::where('table_name',self::RUN)->where('record_id',$lead->id)->where('new_values->key',$key)->exists())continue;
+                            $prior=PendingUpdate::where('table_name',self::RUN)->where('record_id',$lead->id)->where('new_values->key',$key)->lockForUpdate()->first();
+                            if($prior&&$prior->status==='approved')continue;
                             $user=User::find($event['recipient']);
                             $eligible=$user&&$user->can('read lead')&&LeadRecordAccess::allows($user,$lead,'view');
-                            $run=PendingUpdate::create(['table_name'=>self::RUN,'record_id'=>$lead->id,'submitted_by'=>$actor->id,'status'=>$eligible?'approved':'rejected','old_values'=>[],'new_values'=>['project_id'=>$project,'key'=>$key,'rule_ref'=>$v['reference'],'rule_name'=>$v['name'],'trigger'=>$v['trigger'],'recipient_id'=>$event['recipient'],'result'=>$eligible?'success':'error']]);
+                            $values=['table_name'=>self::RUN,'record_id'=>$lead->id,'submitted_by'=>$actor->id,'status'=>$eligible?'approved':'rejected','old_values'=>[],'new_values'=>['project_id'=>$project,'key'=>$key,'rule_ref'=>$v['reference'],'rule_name'=>$v['name'],'trigger'=>$v['trigger'],'recipient_id'=>$event['recipient'],'recipient_kind'=>$v['recipient'],'ticket_ref'=>$event['ticket_ref']??null,'result'=>$eligible?'success':'error']];
+                            if($prior){if(!$eligible)continue;$prior->update($values);$run=$prior;}else $run=PendingUpdate::create($values);
                             if(!$eligible)continue;
                             $id=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'crm-automation:'.$key.':'.$user->id);
                             DB::table('notifications')->insertOrIgnore(['id'=>$id,'type'=>self::NOTICE,'notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,'data'=>json_encode(['project_id'=>$project,'pending_id'=>$run->id,'title'=>'CRM automation','message'=>$v['template'],'priority'=>'medium'],JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
                             DB::afterCommit(fn()=>app(NotificationRealtime::class)->changed($user));++$count;
                         }
+                        if($count)app(NotificationRealtime::class)->campaignChanged($project);
                         return $count;
                     },3);
                 }
@@ -150,6 +176,8 @@ final class Automation
         $v=$run->new_values;
         if($run->table_name!==self::RUN||$run->status!=='approved'||(int)($v['project_id']??0)!==$project||(int)($v['recipient_id']??0)!==(int)$actor->id||!$actor->can('read lead'))return false;
         $lead=Lead::where('project_id',$project)->where('is_active',1)->find($run->record_id);
-        return $lead&&LeadRecordAccess::allows($actor,$lead,'view');
+        if(!$lead||!LeadRecordAccess::allows($actor,$lead,'view'))return false;
+        if(($v['recipient_kind']??'owner')==='owner')return (int)$lead->primary_owner_id===(int)$actor->id;
+        return CrmTicket::where('project_id',$project)->where('lead_id',$lead->id)->where('public_id',$v['ticket_ref']??'')->where('assigned_to',$actor->id)->exists();
     }
 }
