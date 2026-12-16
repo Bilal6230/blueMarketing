@@ -36,9 +36,16 @@ $(function(){
   $('#automation-condition-value').toggle(key!=='any');if($modal.hasClass('show'))enhance();
  }
  function recipient(){const $r=$form.find('[name=recipient]'),ticket=String($form.find('[name=trigger]').val()).startsWith('ticket_');if(!ticket){if($r[0].tomselect)$r[0].tomselect.setValue('owner');else $r.val('owner');}}
+ function newReference(){
+  const alphabet='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  let t=Date.now(),prefix='';
+  for(let i=0;i<10;i++){prefix=alphabet[t%32]+prefix;t=Math.floor(t/32);}
+  const bytes=window.crypto.getRandomValues(new Uint8Array(16));
+  return prefix+Array.from(bytes,b=>alphabet[b&31]).join('');
+ }
  function open(row){
   if(busy||loading)return;destroy();$form[0].reset();$.blueValidationFeedback.clear($form);$('#automation-test-result').empty();
-  $form.find('[name=reference]').val(row?.reference||'');$form.find('[name=version]').val(row?.version||0);
+  $form.find('[name=reference]').val(row?.reference||newReference());$form.find('[name=version]').val(row?.version||0);
   if(row)['name','trigger','condition','recipient','template'].forEach(k=>$form.find('[name='+k+']').val(row[k]));
   $form.find('[name=enabled]').val(row?.enabled?'1':'0');condition(row?.condition_value);recipient();$('#automation-title').text(row?'Edit Rule':'New Rule');$modal.modal('show');
  }
