@@ -17,7 +17,7 @@
 @endpush
 @section('content')
 <div class="content-wrapper bm-modern-accounts crm-dashboard-page">
-<div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM Dashboard</h1><div class="ml-auto"><a class="btn btn-outline-primary btn-sm" href="{{ route('crm.pipeline') }}">Sales Pipeline</a> <a class="btn btn-outline-primary btn-sm" href="{{ route('crm.lead.index') }}">Back to Leads</a></div></div></div>
+<div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM Dashboard</h1><div class="ml-auto"><a class="btn btn-outline-primary btn-sm" href="{{ route('crm.tickets.index') }}">Tickets</a> <a class="btn btn-outline-primary btn-sm" href="{{ route('crm.pipeline') }}">Sales Pipeline</a> <a class="btn btn-outline-primary btn-sm" href="{{ route('crm.lead.index') }}">Back to Leads</a></div></div></div>
 <section class="content"><div class="container-fluid"><div class="card bm-account-card" id="crm-dashboard" data-url="{{ route('crm.dashboard',[],false) }}">
 <ul class="nav nav-tabs px-2 pt-2 flex-shrink-0" role="tablist">
 <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#crm-leads-pane" role="tab" aria-selected="true">Lead Overview</a></li>
