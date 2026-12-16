@@ -112,12 +112,7 @@ final class DraftAdvance
 
     public function liability(Booking $booking): int
     {
-        $accounts=ProjectHeadSubhead::availableForPosting()->where('project_id',$booking->project_id)
-            ->whereNull('customer_id')->whereNull('plot_id')
-            ->whereHas('headAccounting',fn($q)=>$q->where('name','Other Payables'))
-            ->whereHas('subheadAccounting',fn($q)=>$q->where('name','Booking Advances'))->lockForUpdate()->get();
-        abort_unless($accounts->count()===1,409,'Configure one active Other Payables / Booking Advances account for this project.');
-        return (int)$accounts->first()->id;
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int)$booking->project_id,'booking.advance');
     }
 
     public function movement(Booking $booking,array $data,int $actor): array
@@ -154,12 +149,7 @@ final class DraftAdvance
             $bank=$banks->first();
             $cashId=(int)$instrument['account_mapping_id'];
         } else {
-        $cash=ProjectHeadSubhead::availableForPosting()->where('project_id',$booking->project_id)
-            ->whereNull('customer_id')->whereNull('plot_id')
-            ->whereHas('headAccounting',fn($q)=>$q->where('name','Cash & Bank'))
-            ->whereHas('subheadAccounting',fn($q)=>$q->where('name','Cash In Hand'))->lockForUpdate()->get();
-        abort_unless($cash->count()===1,409,'Configure one active Cash In Hand account.');
-        $cashId=(int)$cash->first()->id;
+        $cashId=app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($project,'booking.advance_cash');
         }
         $liability=$this->liability($booking);
         abort_if($cashId===$liability,409,'Bank and liability accounts must differ.');

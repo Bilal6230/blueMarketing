@@ -274,6 +274,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('setting/show', 'show')->middleware(['permission:read setting'])->name('setting.show');
         Route::put('setting', 'update')->middleware(['permission:update setting'])->name('setting.update');
         Route::post('setting/bank-account', 'saveProjectBankAccount')->middleware(['permission:update setting'])->name('setting.bank-account.save');
+        Route::post('setting/financial-account-mapping', 'saveFinancialAccountMapping')->middleware(['permission:update setting'])->name('setting.financial-account-mapping.save');
         Route::post('setting/cash-account', 'saveProjectCashAccount')->middleware(['permission:update setting'])->name('setting.cash-account.save');
         Route::get('setting/account/{type}/{id}', 'accountSettingsDetail')->where(['type'=>'bank|cash','id'=>'[0-9]+'])->middleware(['permission:update setting'])->name('setting.account.detail');
         Route::post('setting/account/{type}/{id}/status', 'changeProjectAccountStatus')->where(['type'=>'bank|cash','id'=>'[0-9]+'])->middleware(['permission:update setting'])->name('setting.account.status');

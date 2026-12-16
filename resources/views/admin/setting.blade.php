@@ -116,6 +116,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     <li class="nav-item"><a class="nav-link {{ $activeSettingsTab === 'information' ? 'active' : '' }}" href="#information" data-toggle="tab">Information &amp; Contact</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $attendanceTabActive ? 'active' : '' }}" href="#attendance-machine" data-toggle="tab">Attendance Machine</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $financeSettingsTabActive ? 'active' : '' }}" href="#bank-accounts" data-toggle="tab">Bank Accounts</a></li>
+                                    <li class="nav-item"><a class="nav-link {{ $financialMappingTabActive ? 'active' : '' }}" href="#financial-account-mapping" data-toggle="tab">Financial Account Mapping</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $voucherSettingsTabActive ? 'active' : '' }}" href="#voucher-settings" data-toggle="tab">Voucher Display</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $plotSettingsTabActive ? 'active' : '' }}" href="#plot-settings" data-toggle="tab">Plot Settings</a></li>
                                     @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
@@ -126,6 +127,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                             <div class="card-body">
                                 <div class="tab-content">
                                     @include('admin.finance.settings-voucher-display')
+                                    @include('admin.finance.settings-financial-mapping')
                                     <div class="tab-pane {{ $activeSettingsTab === 'information' ? 'active' : '' }}" id="information" data-settings-direct="1" style="position:relative">
                                         <div class="settings-s1-busy" aria-live="polite"><div class="settings-s1-busy-card"><div class="settings-s1-busy-preview"><i class="far fa-image fa-lg"></i></div><div><strong>Saving settings</strong><div class="text-muted">Updating information without reloading...</div></div></div></div>
                                         <form id="settings-information-form" novalidate data-ajax="off" class="settings-info-form" action="{{ route('setting.update') }}" method="POST" enctype="multipart/form-data">
