@@ -34,7 +34,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-030 | Delivery Kanban | CORE COMMITTED; 14 tests / 75 assertions combined PASS; client acceptance and remaining scope pending |
 | CRM-031 | Tasks/time | CORE COMMITTED; runtime and client acceptance pending |
 | CRM-032 | Role dashboards | CORE COMMITTED; runtime/client acceptance and widget configuration pending |
-| CRM-033 | Tickets | PENDING |
+| CRM-033 | Tickets | CORE COMMITTED; partial browser evidence; notifications/detail fix committed; acceptance pending |
 | CRM-034 | Campaigns/segments | PENDING |
 | CRM-035 | Automation | PENDING |
 | CRM-036 | Recurring billing | PENDING |
@@ -329,3 +329,20 @@ Owner screenshot confirms task timer start/stop history and 46 seconds recorded;
 - [ ] BT11 Switch selected ERP project and verify counts restricted to new authorized project; unauthorized project/API request denied.
 - [ ] BT12 Failed AJAX clears stale values; existing dashboard filters, pagination and recovery remain operational.
 All pending client verification. No browser PASS inferred; configurable widgets and full authorization regression outstanding.
+
+
+## CRM-033 ticket notification and detail performance correction
+Owner screenshot confirms one resolved ticket and readable details, reports slow detail modal and requests assignee and supervisor alerts. Detail/update now fetch indexed project/reference candidate first and authorize its individual lead; list only checks leads linked to candidate tickets rather than all CRM leads. Modal opens immediately with loading state, actions hidden until authorized detail returns. Existing notifications table reused: transactional deterministic per ticket/version/recipient rows, post-commit realtime invalidation, source/project/active user/lead/current assignee or supervisor checks at inbox read, no private note content in alert, direct ticket link opens detail. Supervisors use existing ticket manager gate (update lead + mayApprove), not a newly configurable ticket-specific permission; existing lead access required. Actor's own alerts suppressed. No new table/migration. Shared inbox uses existing CRM event sound. Actual latency and live Pusher delivery not measured; durable rows rely on existing inbox polling if signal unavailable. Existing CRM-033 attachment/general edit/directory parity and DB authorization/concurrency regression remain outstanding.
+
+### Client acceptance CRM-033 (pending)
+Path CRM > CRM Dashboard > Tickets. Use active assigned employee and authorized separate supervisor accounts in same selected project.
+- [ ] Create ticket via modal; assignee receives one notification; authorized supervisor receives one (excluding actor).
+- [ ] Employee updates status / adds note; supervisor receives alert; note content not in notification.
+- [ ] Reassign to another eligible employee; new assignee notified; old assignee without supervisor access cannot open notification source.
+- [ ] Click bell/floating inbox alert; exact ticket detail opens; mark read updates existing counters.
+- [ ] Retry identical create/update; no duplicate notification; failed validation/rollback produces no notification.
+- [ ] Revoked lead access, inactive employee, unauthorized project cannot read ticket or alert.
+- [ ] Click View; modal opens immediately with loading state; buttons only appear after authorized response. Compare network GET duration before/after; no full lead scan.
+- [ ] Failed detail request shows error, no stale ticket fields or mutation actions.
+- [ ] Existing create/status/reassignment/note modals preserve AJAX, confirmation, filters and pagination; verify no document reload.
+- [ ] Existing CRM dashboard tabs unchanged. Customer drafts not sent; WhatsApp HOLD unchanged.
