@@ -20,6 +20,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('crm:sla')->everyMinute()->withoutOverlapping(5)
             ->when(fn()=>config('crm_sla.enabled')===true);
         $schedule->command('crm:commitments')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('crm:automation')->everyMinute()->withoutOverlapping(5);
         $schedule->command('tasks:generate-recurring')->everyMinute()->withoutOverlapping(5);
         $schedule->command('whatsapp:schedule')->everyMinute()->withoutOverlapping(5)
             ->when(fn () => app()->environment('local', 'testing')
