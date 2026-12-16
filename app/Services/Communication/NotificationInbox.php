@@ -154,6 +154,14 @@ final class NotificationInbox
                 $module='crm';$event='lead.approved';$priority='medium';
                 $leadId=$receipt->new_values['lead_id']??null;
                 $url=$leadId?route('lead.work',['id'=>$leadId,'status'=>true],false):route('crm.whatsapp.review',[],false);
+            } elseif ($item->type === \App\Support\Crm\Commitments::NOTICE
+                && is_int($data['pending_id']??null)&&is_int($data['lead_id']??null)
+                && in_array($data['event']??null,['reminder','missed'],true)) {
+                $row=\App\Models\PendingUpdate::whereKey($data['pending_id'])->first();
+                $lead=\App\Models\Lead::whereKey($data['lead_id'])->where('project_id',$project)->first();
+                if(!$row||!$lead||!\App\Support\Crm\Commitments::mayRead($user,$row,$lead,$data['event']))continue;
+                $module='crm';$event='commitment.'.$data['event'];$priority=$data['event']==='missed'?'high':'medium';
+                $url=route('lead.work',['id'=>$lead->id,'status'=>1],false);
             } elseif ($item->type === \App\Support\Crm\LeadSla::NOTICE
                 && is_int($data['pending_id']??null)&&is_int($data['lead_id']??null)
                 && in_array($data['event']??null,['warning','breach'],true)) {
