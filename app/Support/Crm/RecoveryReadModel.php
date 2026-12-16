@@ -30,6 +30,26 @@ final class RecoveryReadModel
         });
     }
 
+    public function dashboard(User $actor,int $project): ?array
+    {
+        if (!self::permitted($actor) || !Schema::hasTable('bookings') || !Schema::hasTable('booking_details')) return null;
+        return DB::transaction(function()use($actor,$project){
+            $scope=app(CustomerProfile::class)->scope($actor,$project);
+            $scope->whereIn('leads.id',$this->query($project)->select('customer_id'));
+            $totals=$this->totals([]);
+            foreach($scope->lazyById(200) as $lead){
+                if (!LeadRecordAccess::allows($actor,$lead,'view')) continue;
+                foreach($this->query($project)->where('customer_id',$lead->id)->lazyById(200) as $booking){
+                    $part=$this->totals([$this->booking($booking)]);
+                    foreach(['overdue','due_today','upcoming','credit'] as $key)$totals[$key]=bcadd($totals[$key],$part[$key],2);
+                    foreach($totals['aging'] as $key=>$value)$totals['aging'][$key]=bcadd($value,$part['aging'][$key],2);
+                    $totals['review']+=$part['review'];$totals['count']+=$part['count'];
+                }
+            }
+            return $totals;
+        });
+    }
+
     public function query(int $project)
     {
         return Booking::query()->where('project_id',$project)->where('status','active')
