@@ -62,7 +62,7 @@ final class Campaigns
         foreach(array_unique(array_merge(array_keys($campaigns),array_keys($counts))) as $code){
             $row=$campaigns[$code]??['code'=>$code,'name'=>$catalog[$code]['label']??$code,'status'=>'unconfigured'];
             $row['leads']=$counts[$code]['leads']??0;$row['won']=$counts[$code]['won']??0;
-            if(!$manage)unset($row['budget'],$row['spend']);
+            if(!$manage)unset($row['budget'],$row['spend'],$row['manager_id'],$row['updated_by']);
             $rows[]=$row;
         }
         foreach($segments as $key=>&$segment)$segment['members']=$segmentCounts[$key]??0;
@@ -114,6 +114,7 @@ final class Campaigns
             $row=['name'=>$d['name'],'type'=>'crm_'.$kind,'category'=>'information','value'=>json_encode($value,JSON_THROW_ON_ERROR),'updated_at'=>now()];
             if($old)DB::table('settings')->where('id',$old->id)->update($row);
             else DB::table('settings')->insert($row+['key'=>$key,'created_at'=>now()]);
+            app(\App\Services\Communication\NotificationRealtime::class)->campaignChanged($project);
         },3);
     }
 }
