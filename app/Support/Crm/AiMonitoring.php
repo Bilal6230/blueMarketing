@@ -3,7 +3,8 @@ namespace App\Support\Crm;
 
 use App\Models\{User,Lead,Work,PendingUpdate};
 use App\Services\Communication\{LeadApprovalNotifications,NotificationRealtime};
-use Illuminate\Support\Facades\{DB,Http,Log};
+use Illuminate\Support\Facades\{DB,Log};
+use App\Services\Configuration\AiProvider;
 use Carbon\CarbonImmutable;
 
 final class AiMonitoring
@@ -71,12 +72,12 @@ final class AiMonitoring
     {
         abort_unless(self::allowed($actor,$project),403);
         abort_unless($from<=$to&&$from->diffInDays($to)<=366,422);
-        $counts=array_fill_keys(array_keys(self::FLAGS),0);$rows=[];$total=0;$activities=0;
+        $counts=array_fill_keys(array_keys(self::FLAGS),0);$rows=[];$total=0;$activities=0;$scopeIds=[];
         $scope=app(CustomerProfile::class)->scope($actor,$project)->where('created_at','<=',$to);
         foreach($scope->lazyById(100) as $lead){
             if(!LeadRecordAccess::allows($actor,$lead,'view'))continue;
             if(in_array($lead->crm_stage,[SalesPipeline::WON,SalesPipeline::LOST],true))continue;
-            ++$total;
+            ++$total;$scopeIds[]=(int)$lead->id;
             $work=Work::where('lead_id',$lead->id)->whereNotNull('activity_type')->whereBetween('activity_at',[$from,$to])->where('created_at','<=',$to);
             $n=(clone $work)->count();$activities+=$n;
             $flags=[];
@@ -90,7 +91,7 @@ final class AiMonitoring
                 $rows[]=['lead_id'=>(int)$lead->id,'reference'=>'Lead #'.$lead->id,'flag'=>$flag,'reason'=>self::FLAGS[$flag],'activities'=>$n];
             }
         }
-        return ['total'=>$total,'activities'=>$activities,'counts'=>$counts,'rows'=>$rows];
+        return ['total'=>$total,'activities'=>$activities,'counts'=>$counts,'rows'=>$rows,'scope_ids'=>$scopeIds];
     }
     /** Only aggregate counts leave this application. No notes, names, IDs or contact data. */
     private function summarize(array $evidence,bool $enabled): array
@@ -98,22 +99,16 @@ final class AiMonitoring
         if(!$evidence['total'])return ['state'=>'insufficient_evidence','summary'=>'No eligible authorized active leads in this review.'];
         $fallback='Review only: '.$evidence['total'].' eligible leads; '.$evidence['activities'].' structured activities; '.array_sum($evidence['counts']).' possible review flags. Flags may overlap and do not establish misconduct.';
         if(!$enabled)return ['state'=>'local_summary','summary'=>$fallback];
-        $key=config('services.crm_monitor.key');$model=config('services.crm_monitor.model');
-        if(!$key||!$model)return ['state'=>'provider_unconfigured','summary'=>$fallback];
         try{
-            $response=Http::withToken($key)->acceptJson()->connectTimeout(5)->timeout(20)->post('https://api.openai.com/v1/chat/completions',[
-                'model'=>$model,'messages'=>[
-                    ['role'=>'system','content'=>'Summarize the supplied aggregate review counts in at most 100 words. State that flags overlap and are not proof of misconduct. Do not rank, evaluate or recommend actions about employees. Do not invent facts.'],
-                    ['role'=>'user','content'=>json_encode(['eligible_leads'=>$evidence['total'],'activities'=>$evidence['activities'],'review_flags'=>$evidence['counts']],JSON_THROW_ON_ERROR)],
-                ],'max_completion_tokens'=>300,
-            ])->throw();
-            $value=$response->json('choices.0.message.content');
-            if(!is_string($value)||trim($value)===''||mb_strlen($value)>2000)throw new \DomainException('Invalid summary');
-            return ['state'=>'ai_summary','summary'=>$value];
+            $adapter=app(AiProvider::class);$profile=$adapter->configuration();
+            if(!$profile)return ['state'=>'provider_unconfigured','summary'=>$fallback];
+            $value=$adapter->complete($profile,['eligible_leads'=>$evidence['total'],'activities'=>$evidence['activities']]+$evidence['counts']);
+            return ['state'=>'ai_summary','summary'=>$value.' — Review only; flags can overlap and are not evidence of misconduct.'];
         }catch(\Throwable){
             return ['state'=>'provider_failed','summary'=>$fallback];
         }
     }
+
     public function listing(User $actor,int $project,array $input): array
     {
         abort_unless(self::allowed($actor,$project),403);
@@ -131,7 +126,7 @@ final class AiMonitoring
             if(count(array_unique($allowedIds))!==count($v['scope_ids']??[]))continue;
             $audit[]=array_intersect_key($v,array_flip(['frequency','from','to','state','summary']));
         }
-        return ['configuration'=>$config,'can_manage'=>self::manages($actor,$project),'summary'=>$this->summarize($e,false),'rows'=>array_map(function($r){$r['url']=route('lead.work',['id'=>$r['lead_id'],'status'=>1],false);unset($r['lead_id']);return $r;},$e['rows']),'audit'=>$audit];
+        return ['from'=>$from->toDateString(),'to'=>$to->toDateString(),'configuration'=>$config,'can_manage'=>self::manages($actor,$project),'summary'=>$this->summarize($e,false),'rows'=>array_map(function($r){$r['url']=route('lead.work',['id'=>$r['lead_id'],'status'=>1],false);unset($r['lead_id']);return $r;},$e['rows']),'audit'=>$audit];
     }
     public function scan(): array
     {
@@ -146,8 +141,7 @@ final class AiMonitoring
                     $locked=$this->configs($project)->whereKey($row->id)->lockForUpdate()->first();
                     if(!$locked||$locked->new_values!==$v||!self::manages($actor,$project))return false;
                     if(PendingUpdate::where('table_name',self::AUDIT)->where('record_id',$project)->where('new_values->key',$key)->exists())return false;
-                    $scopeIds=[];foreach(app(CustomerProfile::class)->scope($actor,$project)->where('created_at','<=',$to)->lazyById(100) as $lead)if(LeadRecordAccess::allows($actor,$lead,'view'))$scopeIds[]=(int)$lead->id;
-                    $e=$this->evidence($actor,$project,$from,$to);
+                    $e=$this->evidence($actor,$project,$from,$to);$scopeIds=$e['scope_ids'];
                     // Keep audit payload bounded; do not truncate scope and misrepresent totals.
                     if(count($scopeIds)>20000)throw new \DomainException('Review scope exceeds audit capacity');
                     $summary=$this->summarize($e,(bool)$v['provider']);
