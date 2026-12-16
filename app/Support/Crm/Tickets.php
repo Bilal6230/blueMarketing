@@ -87,7 +87,7 @@ final class Tickets {
    if($prior){abort_unless(($prior->history[0]['fingerprint']??null)===$fingerprint,409);return $prior;}
    $user=$this->assignee($actor,$lead,(int)$d['assigned_to']);
    $t=new CrmTicket($d+['public_id'=>(string)Str::ulid(),'project_id'=>$project,'created_by'=>$actor->id,'department'=>$user->department,'status'=>'open','history'=>[]]);
-   $this->append($t,['event'=>'created','actor_id'=>$actor->id,'assigned_to'=>$user->id,'fingerprint'=>$fingerprint]);$t->save();return $t;
+   $this->append($t,['event'=>'created','actor_id'=>$actor->id,'assigned_to'=>$user->id,'fingerprint'=>$fingerprint]);$t->save();app(TicketNotifications::class)->record($t,$lead,$actor,'created');return $t;
   },3);
  }
  public function change(User $actor,int $project,string $ref,Request $request): void {
@@ -109,7 +109,7 @@ final class Tickets {
     abort_unless($this->manager($actor,$project)&&$t->status!=='closed',403);
     $user=$this->assignee($actor,$lead,(int)$d['assigned_to']);$event+=['from'=>$t->assigned_to,'to'=>$user->id];$t->assigned_to=$user->id;$t->department=$user->department;
    }else{abort_if($t->status==='closed',422,'Reopen ticket first.');$event['visibility']=$d['visibility'];}
-   $this->append($t,$event);$t->version++;$t->save();
+   $this->append($t,$event);$t->version++;$t->save();app(TicketNotifications::class)->record($t,$lead,$actor,$d['action']);
   },3);
  }
 }
