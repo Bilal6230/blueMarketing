@@ -2,7 +2,7 @@
 <script>
 $(function(){
  const $pane=$('#crm-commitments'),$create=$('#crm-commitment-create-form'),$close=$('#crm-commitment-close-form');
- let busy=false;
+ let busy=false, refreshRequired=false;
  function enhance(){if($.blueActionMenu)$.blueActionMenu.enhance($pane.find('.blue-actions-cell'));}
  enhance();
  function refresh(){
@@ -22,7 +22,7 @@ $(function(){
  });
  $create.add($close).on('submit.crmCommitment',function(e){
   e.preventDefault();e.stopImmediatePropagation();
-  if(busy)return;
+  if(busy||refreshRequired)return;
   const $form=$(this),$button=$form.find(':submit'),creating=$form.is($create);
   if(!$.blueUiFeedback||!$.blueValidationFeedback||!$.blueUiFeedback.available()){
    if(!$form.find('.crm-feedback-unavailable').length)$form.find('.modal-body').prepend($('<div class="alert alert-danger crm-feedback-unavailable" role="alert">').text('Action feedback unavailable. Reload the page before saving.'));
@@ -30,7 +30,7 @@ $(function(){
   }
   if(!$.blueUiFeedback.validate($form))return;
   busy=true;$button.prop('disabled',true);
-  function release(){busy=false;$button.prop('disabled',false);}
+  function release(){busy=false;$button.prop('disabled',refreshRequired);}
   $.blueUiFeedback.confirm({title:creating?'Save commitment?':'Close commitment?',confirmText:creating?'Yes, Save':'Yes, Close'}).then(function(ok){
    if(!ok){release();return;}
    $.blueUiFeedback.processing();
@@ -39,7 +39,7 @@ $(function(){
      if(resp.success!==true){$.blueUiFeedback.notify('error','Commitment action was not confirmed.');release();return;}
      $form.closest('.modal').modal('hide');$form[0].reset();
      refresh().then(function(){$.blueUiFeedback.notify('success',resp.message);},function(){
-      if(creating)$button.prop('disabled',true);
+      refreshRequired=true;$pane.find('button').prop('disabled',true);
       $.blueUiFeedback.notify('warning','Saved successfully, but the list could not refresh. Reopen the page before creating another commitment.');
      }).always(release);
     }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Commitment could not be saved.');release();});
