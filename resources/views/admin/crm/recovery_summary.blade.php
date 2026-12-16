@@ -26,6 +26,17 @@
                 @endforeach</tbody>
             </table></div>
             @else<p class="small text-muted mb-0">Installment balances unavailable until source reconciliation.</p>@endif
+            @if(isset($row['confirmations']))
+            <h6 class="mt-3">Payment confirmation evidence</h6>
+            <p class="small text-muted">{{ $row['confirmations']['state'] }}. Current balance is not a historical receipt-time balance. No customer message is sent.</p>
+            @if($row['confirmations']['rows'])
+            <div class="table-responsive"><table class="table table-sm table-bordered table-striped">
+            <thead><tr><th>Receipt reference</th><th>Date</th><th>Confirmed amount</th><th>Current net balance</th><th>Delivery</th></tr></thead>
+            <tbody>@foreach($row['confirmations']['rows'] as $receipt)
+            <tr><td>{{ $receipt['reference'] }}</td><td>{{ $receipt['date'] }}</td><td>{{ $receipt['amount'] }}</td><td>{{ $receipt['current_balance'] }}</td><td>{{ $receipt['delivery'] }}</td></tr>
+            @endforeach</tbody></table></div>
+            @endif
+            @endif
         </details>
     @empty<p class="text-muted">No authorized active purchases for recovery.</p>@endforelse
 </section>
