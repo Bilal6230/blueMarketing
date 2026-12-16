@@ -390,6 +390,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::post('crm/delegations',[App\Http\Controllers\CrmDelegationController::class,'store'])->name('crm.delegations.store');
     Route::delete('crm/delegations/{id}',[App\Http\Controllers\CrmDelegationController::class,'destroy'])->whereNumber('id')->name('crm.delegations.destroy');
     Route::controller(App\Http\Controllers\LeadController::class)->group(function () {
+        Route::get('crm/dashboard/roles','roleDashboard')->middleware('permission:read lead')->name('crm.dashboard.roles');
         Route::get('crm/dashboard','crmDashboard')->middleware('permission:read lead')->name('crm.dashboard');
         Route::get('crm/pipeline/data','pipelineData')->middleware('permission:read lead')->name('crm.pipeline.data');
         Route::get('crm/pipeline','pipeline')->middleware('permission:read lead')->name('crm.pipeline');
