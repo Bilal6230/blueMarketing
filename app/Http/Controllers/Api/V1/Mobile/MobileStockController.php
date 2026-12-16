@@ -1100,7 +1100,7 @@ class MobileStockController extends BaseMobileController
 
     protected function resolveStockKhataPhsId(int $projectId, int $userId): int
     {
-        return $this->systemHeadSubheadAccountId($projectId, 'Stock', 'Stock Khata', true, $userId);
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId, 'stock.inventory');
     }
 
     protected function systemHeadSubheadAccountId(

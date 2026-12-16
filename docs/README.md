@@ -1,3 +1,6 @@
+## Financial mapping — mobile stock and booking amendment (2026-12-16)
+Mobile stock inventory posting now uses the same project `stock.inventory` mapping as web stock. Booking amendment broker validation uses the existing `booking.broker` head mapping only when selecting a changed non-null broker; unchanged historical brokers and explicit removal retain existing behavior. No new roles or schema; dynamic party accounts unchanged. Runtime verification pending.
+
 ## Dealer mapping regression fixture correction (2026-12-16)
 Updated isolated dealer test schema and fixtures to explicitly configure the group anchor, preserve account-count assertions and verify unconfigured creation fails without writes. No production fallback or permission bypass. Stock schema and UI contract failures remain separate; runtime rerun pending.
 
