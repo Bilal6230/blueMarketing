@@ -169,9 +169,14 @@ class MigrationCompatibilityTest extends TestCase
         DB::table('journal_voucher_details')->insert(['sentinel' => 'preserve-me']);
         DB::table('ledgers')->insert(['reference' => 'unrelated-finance-row']);
 
-        require_once base_path('database/migrations/2025_09_25_143458_create_commision_voucher_details_table.php');
-        $migration = new \CreateCommisionVoucherDetailsTable();
-        $migration->up();
+        // The current baseline uses MySQL-only DDL. Exercise its actual
+        // rollback against an isolated SQLite table of the same name.
+        $migration = require base_path('database/migrations/2025_09_25_143458_create_commision_voucher_details_table.php');
+        Schema::create('commision_voucher_details', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('commision_voucher_id');
+        });
+        DB::table('commision_voucher_details')->insert(['commision_voucher_id'=>1]);
 
         $this->assertTrue(Schema::hasTable('commision_voucher_details'));
         $migration->down();

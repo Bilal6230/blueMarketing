@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class ContractorDefinitionIsolationTest extends TestCase
@@ -44,8 +44,9 @@ class ContractorDefinitionIsolationTest extends TestCase
         try {
             (new ContractorController())->store($request);
             $this->fail('Duplicate contractor code was accepted.');
-        } catch (HttpException $exception) {
-            $this->assertSame(422, $exception->getStatusCode());
+        } catch (ValidationException $exception) {
+            $this->assertSame(422, $exception->status);
+            $this->assertArrayHasKey('code', $exception->errors());
         }
         $this->assertDatabaseCount('contractors', 1);
         $this->assertDatabaseHas('contractors', ['project_id' => 5, 'code' => 'CON-1', 'name' => 'Existing']);
@@ -58,8 +59,9 @@ class ContractorDefinitionIsolationTest extends TestCase
         try {
             (new ContractorController())->store($request);
             $this->fail('Foreign project account was accepted.');
-        } catch (HttpException $exception) {
-            $this->assertSame(422, $exception->getStatusCode());
+        } catch (ValidationException $exception) {
+            $this->assertSame(422, $exception->status);
+            $this->assertArrayHasKey('project_head_subhead_id', $exception->errors());
         }
         $this->assertDatabaseCount('contractors', 0);
     }

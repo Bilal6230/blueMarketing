@@ -446,3 +446,7 @@ Owner run dd5085fb: combined 232 PASS / 1 FAIL, 1235 assertions; finance approva
 
 ### CRM-041 — Full ERP regression repair batch 1
 Owner baseline f025d3da: CRM 233/233 (1254 assertions), full ERP 2051 passed, 401 failed, 1 warning, 1 skipped (16538 assertions), across 102 failing classes. Batch 1 corrects verified archived migration paths in test fixtures and lints all current migrations rather than requiring a historical fixed count. No production migrations or schema changes. Targeted rerun pending; retired v2 schema fixtures and other failures remain unresolved. Release remains blocked.
+
+
+### ERP-R01 follow-up
+Owner result f246e0e8: 115 passed, 3 failed, 816 assertions; eight-project posting audit clean. Contractor direct-controller tests now assert actual field-specific ValidationException and 422 status while preserving no-write checks. Commission rollback test loads current anonymous migration and tests actual down() using isolated SQLite fixture; MySQL-specific up() is not exercised by that test. No production code or schema changes. R01 rerun pending; R02 and release remain open.
