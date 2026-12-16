@@ -1,0 +1,74 @@
+(function($){
+'use strict';
+$(function(){
+ const $root=$('#crm-management');if(!$root.length)return;
+ $('body').addClass('bm-account-directory-page');
+ const dirs={},url=$root.attr('data-url'),$answer=$('#qa-answer'),$question=$('#qa-question');
+ let asking=false,writing=false,loading=false;
+ $root.find('[data-qa-directory]').each(function(){
+  const $card=$(this),kind=$card.attr('data-qa-directory');
+  dirs[kind]=$.blueMultiDirectory.mount($card,kind==='notes'?'Internal Accountability Notes':'Management Evidence',{markState:true,exports:kind!=='notes'});
+ });
+ function render(kind,rows){
+  if(!dirs[kind])return;
+  const $table=$('<table><tbody></tbody></table>');
+  rows.forEach(r=>{
+   const $tr=$('<tr>'),values=kind==='notes'?[r.reference,r.author,r.date,r.note]:[r.reference,r.value];
+   values.forEach(v=>$tr.append($('<td>').text(v??'—')));
+   const $link=$('<a class="btn btn-outline-primary btn-sm" aria-label="Open lead evidence" title="Open lead evidence">').attr('href',r.url).append($('<i class="fas fa-external-link-alt">'));
+   $tr.append($('<td>').append($link));$table.find('tbody').append($tr);
+  });
+  dirs[kind].replace($table);
+ }
+ function notes(silent){
+  if(loading)return $.Deferred().reject().promise();
+  loading=true;const $body=$root.find('[data-qa-directory=notes] tbody');
+  const stop=silent?()=>{}:$.blueTableSkeleton.begin($body,{rows:10,columns:5,directory:true});
+  return $.ajax({url,dataType:'json',headers:{Accept:'application/json'},cache:false}).done(r=>{stop();render('notes',r.notes);}).fail(()=>{stop();render('notes',[]);}).always(()=>{loading=false;});
+ }
+ function ready($form){
+  if(!$.blueUiFeedback||!$.blueUiFeedback.available()){$form.find('.qa-error').text('Action feedback unavailable. Reload before continuing.');return false;}
+  $form.find('.qa-error').empty();return $.blueUiFeedback.validate($form);
+ }
+ $question.on('submit',function(e){
+  e.preventDefault();e.stopImmediatePropagation();if(asking||writing||!ready($question))return;
+  asking=true;const $b=$question.find(':submit').prop('disabled',true);
+  const stop=$.blueTableSkeleton.begin($root.find('[data-qa-directory=evidence] tbody'),{rows:10,columns:3,directory:true});
+  $answer.text('Calculating authorized evidence…');
+  $.ajax({url:$question.attr('action'),method:'POST',data:$question.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(r=>{
+   stop();render('evidence',r.rows);
+   const scope=r.scope.from+' — '+r.scope.to;
+   $answer.text(r.label+': '+(r.value??'Unavailable')+(r.value!=null&&['conversion','target'].includes(r.metric)?'%':'')+' | '+scope+'\n'+r.definition+'\n'+(r.target!==null?'Recorded: '+r.actual+' / target: '+r.target+' | ':'')+(r.denominator!==null?'Won: '+r.actual+' / cohort: '+r.denominator+' | ':'')+r.message);
+  }).fail(x=>{stop();render('evidence',[]);$answer.text('Answer unavailable.');$.blueUiFeedback.failure($question,x,'Question could not be answered.');}).always(()=>{asking=false;$b.prop('disabled',false);});
+ });
+ $question.on('change','input,select',()=>{if(!asking){render('evidence',[]);$answer.text('Scope changed. Ask again for current evidence.');}});
+ const $note=$('#qa-note-editor'),$target=$('#qa-target-editor');
+ $note.on('show.bs.modal',function(){
+  const $f=$note.find('form');if(!$f.find('[name=request_key]').val()){
+   if(window.crypto&&window.crypto.randomUUID)$f.find('[name=request_key]').val(window.crypto.randomUUID());
+   else if(window.crypto&&window.crypto.getRandomValues){
+    const b=window.crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,n=>n.toString(16).padStart(2,'0')).join('');$f.find('[name=request_key]').val(h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20));
+   }
+  }
+ });
+ $note.add($target).find('form').on('submit',function(e){
+  e.preventDefault();e.stopImmediatePropagation();const $f=$(this),$modal=$f.closest('.modal');
+  if(writing||asking||!ready($f))return;
+  if($modal.is($note)&&!$f.find('[name=request_key]').val()){$f.find('.qa-error').text('Secure request ID unavailable.');return;}
+  writing=true;const $b=$f.find(':submit').prop('disabled',true),release=()=>{writing=false;$b.prop('disabled',false);};
+  $.blueUiFeedback.confirm({title:$modal.is($note)?'Save internal note?':'Save activity target?',confirmText:'Save'}).then(ok=>{
+   if(!ok){release();return;}
+   $.blueUiFeedback.processing();
+   $.ajax({url:$f.attr('action'),method:'POST',data:$f.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(r=>{
+    if(!r.success){$.blueUiFeedback.notify('error','Save not confirmed.');return;}
+    $modal.modal('hide');
+    if($modal.is($note)){$f.find('[name=request_key],[name=lead],[name=note]').val('');$f.find('[name="mentions[]"]').val([]);notes(false);}
+    else{render('evidence',[]);$answer.text('Target saved. Ask again to recalculate achievement.');}
+    $.blueUiFeedback.notify('success',r.message);
+   }).fail(x=>$.blueUiFeedback.failure($f,x,'Save failed.')).always(release);
+  },release);
+ });
+ if($.blueModuleSync)$.blueModuleSync.register('crm-management-notes',()=>notes(true),()=>!loading&&!asking&&!writing&&!$note.hasClass('show')&&!$target.hasClass('show'));
+ notes(false);
+});
+})(jQuery);

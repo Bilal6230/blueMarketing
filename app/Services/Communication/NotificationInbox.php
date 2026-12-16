@@ -136,6 +136,12 @@ final class NotificationInbox
                 $event='lead.'.$data['event'];
                 $priority=$data['event']==='rejected'?'high':'medium';
                 $url=route('crm.pipeline',[],false);
+            } elseif ($item->type === \App\Support\Crm\ManagementQuestions::NOTICE && is_int($data['pending_id']??null)) {
+                $row=\App\Models\PendingUpdate::whereKey($data['pending_id'])->first();
+                if(!$row || !\App\Support\Crm\ManagementQuestions::mayReadNote($user,$project,$row))continue;
+                if(!in_array((int)$user->id,$row->new_values['mentions']??[],true))continue;
+                $module='crm';$event='lead.approved';$priority='medium';
+                $url=route('crm.management.index',[],false);
             } elseif ($item->type === ObservationNotifications::TYPE
                 && is_int($data['pending_id']??null) && is_string($data['event']??null)) {
                 $row=\App\Models\PendingUpdate::whereKey($data['pending_id'])->where('table_name',\App\Support\Crm\ManagerObservation::TYPE)->where('record_id',$project)->first();

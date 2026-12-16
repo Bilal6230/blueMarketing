@@ -362,6 +362,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     });
 
     Route::post('crm/kpi-reports/target',[\App\Http\Controllers\CrmKpiReportController::class,'target'])->middleware('permission:update setting')->name('crm.kpi.target');
+    Route::get('crm/management',[\App\Http\Controllers\CrmManagementController::class,'index'])->middleware('permission:read lead')->name('crm.management.index');
+    Route::post('crm/management/answer',[\App\Http\Controllers\CrmManagementController::class,'answer'])->middleware(['permission:read lead','throttle:15,1'])->name('crm.management.answer');
+    Route::post('crm/management/target',[\App\Http\Controllers\CrmManagementController::class,'target'])->middleware(['permission:read lead','permission:update setting','throttle:10,1'])->name('crm.management.target');
+    Route::post('crm/management/note',[\App\Http\Controllers\CrmManagementController::class,'note'])->middleware(['permission:read lead','throttle:10,1'])->name('crm.management.note');
     Route::get('crm/ai-monitoring',[\App\Http\Controllers\CrmAiMonitoringController::class,'index'])->middleware('permission:read lead')->name('crm.monitor.index');
     Route::post('crm/ai-monitoring',[\App\Http\Controllers\CrmAiMonitoringController::class,'store'])->middleware(['permission:read lead','permission:update setting','throttle:10,1'])->name('crm.monitor.store');
     Route::get('crm/kpi-reports',[\App\Http\Controllers\CrmKpiReportController::class,'index'])->middleware('permission:read lead')->name('crm.kpi.index');
