@@ -29,6 +29,10 @@ final class TicketNotifications
     {
         abort_unless(DB::transactionLevel()>0,500);
         $project=(int)$ticket->project_id;
+        $owners=[(int)$ticket->created_by,(int)$ticket->assigned_to,(int)$actor->id];
+        $last=collect($ticket->history)->last();
+        if($action==='assign' && isset($last['from']))$owners[]=(int)$last['from'];
+        app(NotificationRealtime::class)->ticketChanged($project,array_values(array_unique($owners)));
         $title=match($action){
             'created'=>'New ticket assigned',
             'assign'=>'Ticket reassigned',
