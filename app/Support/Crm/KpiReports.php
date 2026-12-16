@@ -31,7 +31,9 @@ final class KpiReports
         $scope=app(CustomerProfile::class)->scope($actor,$project);
         foreach(['business'=>'crm_business_type','source'=>'crm_source','campaign'=>'crm_campaign'] as $filter=>$field)
             if(!empty($d[$filter]))$scope->where($field,$d[$filter]);
-        if($employee)$scope->where('primary_owner_id',$employee);
+        // Employee scope for lead cohorts is current primary ownership; activity attribution is independent.
+        $activityIds=[];
+        if($employee){foreach((clone $scope)->lazyById(200) as $l)if(LeadRecordAccess::allows($actor,$l,'view'))$activityIds[]=(int)$l->id;$scope->where('primary_owner_id',$employee);}
         $leads=[];$cohort=[];
         foreach($scope->lazyById(200) as $lead){
             if(!LeadRecordAccess::allows($actor,$lead,'view'))continue;
@@ -49,8 +51,8 @@ final class KpiReports
         $add('Sales','New lead cohort',count($cohort),'Created in selected range; current authorized active records.',array_values(array_map($leadRef,$cohort)));
         $add('Sales','Cohort won',count($won),'Current Closed Won within creation cohort.',array_values(array_map($leadRef,$won)));
         $add('Sales','Cohort lost',count($lost),'Current Closed Lost within creation cohort.',array_values(array_map($leadRef,$lost)));
-        $add('Sales','Conversion %',self::rate(count($won),count($cohort)),'Won / all leads in creation cohort × 100.');
-        $add('Sales','Closed win %',self::rate(count($won),count($won)+count($lost)),'Won / (won + lost) in creation cohort × 100.');
+        $add('Sales','Conversion %',self::rate(count($won),count($cohort)),'Won / all leads in creation cohort × 100.',array_values(array_map($leadRef,$cohort)));
+        $add('Sales','Closed win %',self::rate(count($won),count($won)+count($lost)),'Won / (won + lost) in creation cohort × 100.',array_values(array_map($leadRef,$won+$lost)));
         $closures=[];$seconds=0;$n=0;$reasons=[];
         foreach(PendingUpdate::where('table_name',SalesPipeline::REQUEST)->where('status','approved')->whereIntegerInRaw('record_id',$ids)->where('new_values->project_id',$project)->whereBetween('updated_at',[$start,$end])->lazyById(200) as $r){
             $v=$r->new_values['input']??[];$stage=$v['stage']??null;
@@ -60,7 +62,7 @@ final class KpiReports
             if($stage===SalesPipeline::LOST){$reason=trim((string)($v['reason']??''));$reasons[]=['reference'=>'Lead #'.$l->id,'label'=>'Recorded loss reason','value'=>$reason?:'Not recorded'];}
         }
         $add('Sales','Approved closures',count($closures),'Distinct leads with approved closing transition in selected range.',array_values($closures));
-        $add('Sales','Average closing days',$n?bcdiv((string)$seconds,(string)($n*86400),2):null,'Elapsed days from lead creation to recorded closure decision; excludes missing timestamps.');
+        $add('Sales','Average closing days',$n?bcdiv((string)$seconds,(string)($n*86400),2):null,'Elapsed days from lead creation to recorded closure decision; excludes missing timestamps.',array_values($closures));
         $add('Sales','Recorded loss reasons',count($reasons),'Approved lost decisions in range; see evidence.',$reasons);
         $sla=0;$onTime=0;$elapsed=0;$slaRows=[];
         foreach(PendingUpdate::where('table_name',LeadSla::TYPE)->where('status','approved')->where('new_values->project_id',$project)->whereIntegerInRaw('record_id',$ids)->lazyById(200) as $r){
@@ -71,16 +73,38 @@ final class KpiReports
             $slaRows[]=['reference'=>'Lead #'.$r->record_id,'label'=>$v['state']??'Unknown','value'=>bcdiv((string)($t-$a),'60',2)];
         }
         $add('Sales','Recorded first responses',$sla,'Completed SLA assignment cycles with response in date range.',$slaRows);
-        $add('Sales','Average first response minutes',$sla?bcdiv((string)$elapsed,(string)($sla*60),2):null,'Elapsed minutes; not business-hours duration.');
-        $add('Sales','On-time response %',self::rate($onTime,$sla),'On-time recorded responses / completed SLA response cycles.');
-        $activities=[];
-        foreach(Work::whereIntegerInRaw('lead_id',$ids)->whereNotNull('activity_type')->whereBetween('activity_at',[$start,$end])->when($employee,fn($q)=>$q->where('user_id',$employee))->when(!$manager,fn($q)=>$q->where('user_id',$actor->id))->lazyById(200) as $w){
-            $uid=(int)$w->user_id;$activities[$uid]['count']=($activities[$uid]['count']??0)+1;$activities[$uid]['leads'][(int)$w->lead_id]=true;
+        $add('Sales','Average first response minutes',$sla?bcdiv((string)$elapsed,(string)($sla*60),2):null,'Elapsed minutes; not business-hours duration.',$slaRows);
+        $add('Sales','On-time response %',self::rate($onTime,$sla),'On-time recorded responses / completed SLA response cycles.',$slaRows);
+        $activities=[];$contributors=[];
+        foreach(Work::whereIntegerInRaw('lead_id',$employee?$activityIds:$ids)->whereNotNull('activity_type')->whereBetween('activity_at',[$start,$end])->when($employee,fn($q)=>$q->where('user_id',$employee))->when(!$manager,fn($q)=>$q->where('user_id',$actor->id))->lazyById(200) as $w){
+            $uid=(int)$w->user_id;$activities[$uid]['count']=($activities[$uid]['count']??0)+1;$activities[$uid]['leads'][(int)$w->lead_id]=true;$contributors[(int)$w->lead_id][$uid]=true;
         }
         $activityRows=[];foreach($activities as $uid=>$v){$u=User::withTrashed()->where('project_id',$project)->find($uid);if(!$u)continue;$activityRows[]=['reference'=>$u->name,'label'=>count($v['leads']).' distinct leads','value'=>$v['count']];}
         $add('Employee','Structured activities',array_sum(array_column($activityRows,'value')),'Actual activity actor; one count per recorded structured activity.',$activityRows);
-        $add('Employee','Employee targets',null,'No verified individual target definition available.');
-        $add('Employee','Joint contribution credit',null,'Activities by actual actor are available; no approved shared revenue credit rule.');
+        $targetRows=[];$targetTotal=0;$actualTotal=0;
+        // Existing project settings store explicit period targets, never inferred quotas.
+        if(!$manager||$employee!==null){
+            $targetUsers=[$employee??(int)$actor->id];
+        }else{
+            $targetUsers=User::where('project_id',$project)->where('status_id',1)->pluck('id')->all();
+        }
+        if(empty($d['business'])&&empty($d['source'])&&empty($d['campaign'])){
+            foreach($targetUsers as $uid){
+                $key='crm.kpi.activity_target.'.$project.'.'.$uid.'.'.$from.'.'.$to;
+                $raw=DB::table('settings')->where('type','crm_kpi_target')->where('key',$key)->whereNull('deleted_at')->value('value');
+                if($raw===null||!preg_match('/^[0-9]{1,8}$/D',(string)$raw)||(int)$raw<1)continue;
+                $u=User::where('project_id',$project)->find($uid);if(!$u)continue;
+                $actual=(int)($activities[$uid]['count']??0);
+                $targetTotal+=(int)$raw;$actualTotal+=$actual;
+                $targetRows[]=['reference'=>$u->name,'label'=>'Target '.$raw.' / recorded '.$actual,'value'=>self::rate($actual,(int)$raw)];
+            }
+        }
+        $add('Employee','Activity target achievement %',$targetTotal?self::rate($actualTotal,$targetTotal):null,'Recorded structured activities / explicitly configured activity targets for exact date range; no target means unavailable.',$targetRows);
+        $joint=[];
+        if($manager&&$employee===null){
+            foreach($contributors as $id=>$actors)if(count($actors)>1)$joint[]=['reference'=>'Lead #'.$id,'label'=>'Distinct activity contributors','value'=>count($actors)];
+        }
+        $add('Employee','Jointly worked leads',$manager&&$employee===null?count($joint):null,'Distinct authorized leads with structured activity from multiple employees in the period; no inferred revenue split.',$joint);
         if($actor->can('read employee task')&&Schema::hasTable('employee_tasks')){
             $manageTasks=$actor->can('create employee task')||$actor->can('update employee task')||$actor->can('delete employee task')||$actor->hasRole('superadmin');
             $tasks=EmployeeTask::where('project_id',$project)->when(!$manageTasks,fn($q)=>$q->where(fn($x)=>$x->where('assigned_to',$actor->id)->orWhereHas('staffAssignee',fn($y)=>$y->where('user_id',$actor->id))));
@@ -128,7 +152,8 @@ final class KpiReports
                 $total=count(array_filter($cohort,fn($l)=>$l->crm_campaign===$c['code']));
                 $add('Marketing','CPL — '.$c['name'],$total?bcdiv($c['spend'],(string)$total,2):null,'Manually recorded full campaign spend / active creation cohort for matching campaign dates; excludes inactive leads.');
             }
-            $add('Marketing','CPA / ROAS',null,'No verified paid acquisition or revenue-to-campaign attribution.');
+            $add('Marketing','CPA',null,'Unavailable without verified paid-acquisition attribution; Closed Won alone is not acquisition evidence.');
+            $add('Marketing','ROAS',null,'Unavailable without verified ad-attributed revenue and spend.');
         }
         if(RecoveryReadModel::permitted($actor)&&Schema::hasTable('bookings')&&Schema::hasTable('booking_details')){
             $recovery=app(RecoveryReadModel::class);$totals=$recovery->totals([]);
@@ -140,13 +165,13 @@ final class KpiReports
             }
             foreach($totals['aging'] as $k=>$amount)$add('Recovery','Overdue '.$k.' days',$amount,'Current verified booking recovery projection.');
             $add('Recovery','Bookings requiring review',$totals['review'],'Excluded from verified aging.');
-            $promised='0.00';$count=0;
+            $promised='0.00';$count=0;$promiseRows=[];
             foreach(PendingUpdate::where('table_name',Commitments::TYPE)->where('new_values->project_id',$project)->whereIntegerInRaw('record_id',$ids)->lazyById(200) as $r){
                 $v=$r->new_values;$due=(int)($v['due_at']??0);if($due<$start->timestamp||$due>$end->timestamp||($v['state']??null)==='cancelled')continue;
-                $promised=bcadd($promised,$v['amount'],2);++$count;
+                $promised=bcadd($promised,$v['amount'],2);++$count;$promiseRows[]=['reference'=>'Lead #'.$r->record_id,'label'=>date('Y-m-d',$due),'value'=>$v['amount']];
             }
-            $add('Recovery','Promised amount',$promised,'Noncancelled commitments due in range; not payment evidence.');
-            $add('Recovery','Commitments due',$count,'Noncancelled promises due in range.');
+            $add('Recovery','Promised amount',$promised,'Noncancelled commitments due in range; not payment evidence.',$promiseRows);
+            $add('Recovery','Commitments due',$count,'Noncancelled promises due in range.',$promiseRows);
             $add('Recovery','Actual against promises',null,'No verified commitment-to-receipt allocation.');
         }
         return ['rows'=>$rows,'details'=>$details,'from'=>$from,'to'=>$to];
