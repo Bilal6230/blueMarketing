@@ -33,3 +33,9 @@ Artisan::command('crm:recurring-billing {--project=} {--preview}', function () {
     $this->info(json_encode($result,JSON_THROW_ON_ERROR));
     return $result['failed']>0?1:0;
 })->purpose('Process due recurring service bills; preview performs no writes');
+
+Artisan::command('crm:ai-monitoring', function () {
+    $result=app(\App\Support\Crm\AiMonitoring::class)->scan();
+    $this->info(json_encode($result,JSON_THROW_ON_ERROR));
+    return $result['failed']>0?1:0;
+})->purpose('Generate enabled CRM review summaries');
