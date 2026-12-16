@@ -56,13 +56,30 @@ final class Tickets {
   return ['reference'=>$t->public_id,'customer'=>trim($t->lead->first_name.' '.$t->lead->last_name),'subject'=>$t->subject,'category'=>$t->category,'priority'=>$t->priority,'status'=>$t->status,'assignee'=>$t->assignee?->name,'department'=>$t->department,'due_date'=>$t->due_date?->toDateString(),'version'=>$t->version];
  }
  public function rows(User $actor,int $project,array $input): array {
-  $data=validator($input,['q'=>'nullable|string|max:120','status'=>['nullable',Rule::in(self::STATES)],'page'=>'nullable|integer|min:1','length'=>'nullable|integer|in:10,25,50,100'])->validate();
+  $fields=['reference','customer','subject','category','priority','status','assignee','department','due_date'];
+  $data=validator($input,['q'=>'nullable|string|max:120','status'=>['nullable',Rule::in(self::STATES)],'page'=>'nullable|integer|min:1|max:100000','length'=>'nullable|integer|in:10,25,50,100','sort'=>['nullable',Rule::in($fields)],'dir'=>'nullable|in:asc,desc','filters'=>'nullable|json|max:12000'])->validate();
+  $filters=json_decode($data['filters']??'{}',true);
+  $rules=['filters'=>'array:'.implode(',',$fields)];
+  foreach($fields as $field)$rules['filters.'.$field]='nullable|string|max:255';
+  $filters=validator(['filters'=>$filters],$rules)->validate()['filters'];
   $q=$this->scope($actor,$project)->with(['lead','assignee']);
   if(!empty($data['q']))$q->where(fn($x)=>$x->where('subject','like','%'.$data['q'].'%')->orWhere('public_id','like','%'.$data['q'].'%'));
   if(!empty($data['status']))$q->where('status',$data['status']);
-  $p=$q->orderByDesc('id')->paginate($data['length']??25);
-  $rows=[];foreach($p as $t)if(LeadRecordAccess::allows($actor,$t->lead,'view'))$rows[]=$this->row($t);
-  return ['rows'=>$rows,'total'=>$p->total(),'page'=>$p->currentPage(),'length'=>$p->perPage()];
+  $rows=[];
+  foreach($q->lazyById(200,'crm_tickets.id','id') as $t){
+   if(!$t->lead||!LeadRecordAccess::allows($actor,$t->lead,'view'))continue;
+   $row=$this->row($t);
+   foreach($filters as $field=>$term){
+    $value=(string)($row[$field]??'');
+    if(in_array($field,['category','priority','status'],true))$value=ucfirst(str_replace('_',' ',$value));
+    if($term!==null&&$term!==''&&!str_contains(mb_strtolower($value),mb_strtolower($term)))continue 2;
+   }
+   $rows[]=$row;
+  }
+  $sort=$data['sort']??'reference';$direction=($data['dir']??'desc')==='asc'?1:-1;
+  usort($rows,fn($a,$b)=>$direction*(strnatcasecmp((string)($a[$sort]??''),(string)($b[$sort]??''))?:strcmp($a['reference'],$b['reference'])));
+  $total=count($rows);$length=(int)($data['length']??25);$page=min((int)($data['page']??1),max(1,(int)ceil($total/$length)));
+  return ['rows'=>array_slice($rows,($page-1)*$length,$length),'total'=>$total,'page'=>$page,'length'=>$length];
  }
  public function detail(User $actor,int $project,string $ref): array {
   $t=$this->candidates($actor,$project)->with(['lead','assignee'])->where('public_id',$ref)->firstOrFail();
