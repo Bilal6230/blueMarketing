@@ -4,7 +4,7 @@ namespace App\Support\Crm;
 use App\Models\{Lead,User,PendingUpdate,ProjectHeadSubhead};
 use App\Services\Finance\{FinanceWorkflowAccess,FinancialAccountMapping,OriginalJournalWorkflow,DailyVoucherApprovalWorkflow,PostedVoucherLedgerGate};
 use App\Services\Communication\{LeadApprovalNotifications,NotificationRealtime};
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB,Log};
 use Illuminate\Validation\Rule;
 use Carbon\CarbonImmutable;
 
@@ -110,6 +110,13 @@ final class RecurringBilling
         abort_unless(self::allowed($actor,$project,true),403);
         abort_unless($actor->can('finance sv create'),403);
         FinanceWorkflowAccess::authorize($project);
+        return $this->generate($actor,$project,$reference,$expectedPeriod);
+    }
+
+    private function generate(User $actor,int $project,string $reference,int $expectedPeriod): bool
+    {
+        abort_unless(self::allowed($actor,$project,true)&&$actor->can('finance sv create'),403);
+        \App\Services\Finance\FinanceConnectionGuard::assertAllowed();
         return DB::transaction(function()use($actor,$project,$reference,$expectedPeriod){
             DB::table('projects')->where('id',$project)->where('is_active',1)->lockForUpdate()->firstOrFail();
             $row=$this->schedules($project)->where('new_values->reference',$reference)->lockForUpdate()->firstOrFail();
@@ -117,7 +124,7 @@ final class RecurringBilling
             $lead=$this->lead($actor,$project,(int)$row->record_id,true);
             $lead=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($lead->id);
             LeadRecordAccess::require($actor,$lead,'update');
-            abort_unless(self::allowed($actor,$project,true),403);
+            abort_unless(self::allowed($actor,$project,true)&&$actor->can('finance sv create'),403);
             $existing=PendingUpdate::where('table_name',self::PERIOD)->where('record_id',$lead->id)->where('new_values->project_id',$project)->where('new_values->schedule_ref',$reference)->where('new_values->period',$expectedPeriod)->first();
             if($existing && isset($existing->new_values['voucher_id']))return $this->advancePosted($row,$existing,$project);
             if($existing)abort_unless(($existing->new_values['state']??null)==='awaiting_invoice_workflow',409);
@@ -180,6 +187,34 @@ final class RecurringBilling
         $v['next_period']++;$v['version']++;$schedule->update(['new_values'=>$v]);
         app(NotificationRealtime::class)->campaignChanged($project);
         return true;
+    }
+
+    /** CLI uses the persisted schedule operator, never a synthetic superadmin or session. */
+    public function scan(?int $project=null,bool $preview=false): array
+    {
+        $result=['due'=>0,'processed'=>0,'failed'=>0,'skipped'=>0];
+        $query=PendingUpdate::where('table_name',self::SCHEDULE)->where('status','approved');
+        if($project!==null)$query->where('new_values->project_id',$project);
+        foreach($query->lazyById(100) as $row){
+            try{
+                $v=$row->new_values;$pid=(int)$v['project_id'];$n=(int)$v['next_period'];
+                $actor=User::find($v['actor_id']??0);
+                if(!$actor||!self::allowed($actor,$pid,true)||!$actor->can('finance sv create')){++$result['skipped'];continue;}
+                $this->lead($actor,$pid,(int)$row->record_id,true);
+                if(self::due($v['start_date'],$v['frequency'],$n)>now('Asia/Karachi')->toDateString())continue;
+                $existing=PendingUpdate::where('table_name',self::PERIOD)->where('record_id',$row->record_id)
+                    ->where('new_values->project_id',$pid)->where('new_values->schedule_ref',$v['reference'])
+                    ->where('new_values->period',$n)->first();
+                if(($existing?->new_values['state']??null)==='rejected'){++$result['skipped'];continue;}
+                if($v['status']!=='active'&&!isset($existing->new_values['voucher_id']))continue;
+                ++$result['due'];
+                if(!$preview&&$this->generate($actor,$pid,$v['reference'],$n))++$result['processed'];
+            }catch(\Throwable $e){
+                ++$result['failed'];
+                Log::warning('Recurring billing schedule requires review.',['schedule_record'=>(int)$row->id,'error_type'=>get_class($e)]);
+            }
+        }
+        return $result;
     }
 
 }
