@@ -18,11 +18,17 @@ final class FinancialAccountMapping
             ->whereNull('customer_id')->whereNull('plot_id');
     }
 
+    public function values(int $project): array
+    {
+        if (!Schema::hasColumn('projects','financial_account_mappings')) return [];
+        $raw=DB::table('projects')->where('id',$project)->value('financial_account_mappings');
+        return $raw === null ? [] : json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+    }
+
     public function resolve(int $project,string $key): int
     {
         $label=self::LABELS[$key] ?? throw new \LogicException('Unknown financial account role.');
-        $id=Schema::hasTable('project_financial_account_mappings')
-            ? DB::table('project_financial_account_mappings')->where('project_id',$project)->where('account_key',$key)->value('account_mapping_id') : null;
+        $id=$this->values($project)[$key] ?? null;
         $account=$id ? $this->options($project)->whereKey($id)->lockForUpdate()->first() : null;
         abort_unless($account,409,"{$label} is not configured or is inactive. Go to System Settings > Financial Account Mapping > {$label}, link an active project account, then retry the transaction.");
         return (int)$account->id;

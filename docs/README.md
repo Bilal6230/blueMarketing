@@ -1,3 +1,6 @@
+## Owner correction — financial mapping storage (2026-12-16)
+No new table authorized. Store explicit financial role mappings in existing projects.financial_account_mappings JSON column. Supersede initial table migration before use; installations that already ran it must run the follow-up migration, which copies mappings and removes the obsolete table after conflict checks. No production migration run by agent. Sales and other roles, audit history, category checks and runtime acceptance remain pending.
+
 ## Financial account mapping — initial batch (2026-12-16)
 Explicit project mapping for draft advance liability and cash, Settings tab and missing configuration errors. No legacy fallback. Remaining: sales and other financial roles, category validation, audit history and runtime/browser verification. Not a complete finance fix.
 

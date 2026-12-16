@@ -138,11 +138,11 @@ class SettingController extends Controller
             }
         }
         $x['financialMappingTabActive'] = $requestedTab === 'financial-account-mapping';
-        $x['financialMappingReady'] = Schema::hasTable('project_financial_account_mappings');
+        $x['financialMappingReady'] = Schema::hasColumn('projects','financial_account_mappings');
         $x['financialMappingLabels'] = \App\Services\Finance\FinancialAccountMapping::LABELS;
         $allowed = $projectId > 0 && (auth()->user()->hasRole('superadmin') || (int)auth()->user()->project_id === $projectId);
         $x['financialMappingOptions'] = $allowed && $x['financialMappingReady'] ? app(\App\Services\Finance\FinancialAccountMapping::class)->options($projectId)->with(['headAccounting','subheadAccounting'])->get() : collect();
-        $x['financialMappingValues'] = $allowed && $x['financialMappingReady'] ? DB::table('project_financial_account_mappings')->where('project_id',$projectId)->pluck('account_mapping_id','account_key') : collect();
+        $x['financialMappingValues'] = $allowed && $x['financialMappingReady'] ? collect(app(\App\Services\Finance\FinancialAccountMapping::class)->values($projectId)) : collect();
         return view('admin.setting', $x);
     }
 
@@ -415,19 +415,22 @@ class SettingController extends Controller
     public function saveFinancialAccountMapping(Request $request)
     {
         $project=$this->s3ProjectId($request);
-        abort_unless(Schema::hasTable('project_financial_account_mappings'),409,'Financial account mapping migration is required.');
+        abort_unless(Schema::hasColumn('projects','financial_account_mappings'),409,'Financial account mapping migration is required.');
         $data=$request->validate(['account_key'=>'required|string|in:'.implode(',',array_keys(\App\Services\Finance\FinancialAccountMapping::LABELS)), 'account_mapping_id'=>'required|integer|min:1']);
         DB::transaction(function() use ($project,$data,$request) {
-            abort_unless(DB::table('projects')->where('id',$project)->lockForUpdate()->first(),404);
+            $projectRow=DB::table('projects')->where('id',$project)->lockForUpdate()->first();
+            abort_unless($projectRow,404);
             $account=app(\App\Services\Finance\FinancialAccountMapping::class)->options($project)->whereKey($data['account_mapping_id'])->lockForUpdate()->first();
             if (!$account) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select an active account belonging to this project.']);
-            $other=DB::table('project_financial_account_mappings')->where('project_id',$project)->where('account_key','<>',$data['account_key'])->where('account_mapping_id',$account->id)->exists();
+            $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values($project);
+            $other=collect($mappings)->except($data['account_key'])->contains(fn($id)=>(int)$id===(int)$account->id);
             if ($other) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Cash and advance liability accounts must differ.']);
-            $existing=DB::table('project_financial_account_mappings')->where('project_id',$project)->where('account_key',$data['account_key'])->first();
-            if ($existing && (int)$existing->account_mapping_id !== (int)$account->id && DB::table('booking_edit_audits')->where('project_id',$project)->whereIn('operation',['draft_receipt','draft_refund'])->exists()) {
+            $existing=$mappings[$data['account_key']] ?? null;
+            if ($existing && (int)$existing !== (int)$account->id && DB::table('booking_edit_audits')->where('project_id',$project)->whereIn('operation',['draft_receipt','draft_refund'])->exists()) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Existing advance transactions require reconciliation before changing this account.']);
             }
-            DB::table('project_financial_account_mappings')->updateOrInsert(['project_id'=>$project,'account_key'=>$data['account_key']],['account_mapping_id'=>$account->id,'updated_by'=>$request->user()->id,'updated_at'=>now(),'created_at'=>$existing->created_at ?? now()]);
+            $mappings[$data['account_key']]=(int)$account->id;
+            DB::table('projects')->where('id',$project)->update(['financial_account_mappings'=>json_encode($mappings,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
         },3);
         if ($request->expectsJson()) return response()->json(['message'=>'Financial account mapping saved.']);
         return redirect()->route('setting.index',['tab'=>'financial-account-mapping'])->with('success','Financial account mapping saved.');
