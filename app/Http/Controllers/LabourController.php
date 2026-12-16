@@ -243,12 +243,7 @@ class LabourController extends Controller
 
         try {
             $selected_project_id = getSelectedTown();
-            $head_sub_head = $contractor ? (int) $contractor->project_head_subhead_id : $this->systemHeadSubheadAccountId(
-                (int) $selected_project_id,
-                'Labour',
-                'Labour Party',
-                true // create if missing
-            );
+            $head_sub_head = $contractor ? (int) $contractor->project_head_subhead_id : app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int) $selected_project_id, 'labour.payable');
             if (!$head_sub_head) {
                 $project = Project::find($selected_project_id);
                 return response()->json([
@@ -1314,12 +1309,7 @@ class LabourController extends Controller
             try {
                 $headSubheadId = $contractor
                     ? (int) $contractor->project_head_subhead_id
-                    : $this->systemHeadSubheadAccountId(
-                    (int) $selectedProjectId,
-                    'Labour',
-                    'Labour Party',
-                    true
-                );
+                    : app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int) $selectedProjectId, 'labour.payable');
             } catch (\Throwable $th) {
                 $errorKey = 'missing_labour_subhead';
                 $log->warning('labour.createVoucher.warn', [
@@ -1642,50 +1632,7 @@ class LabourController extends Controller
 
         return self::$journalVoucherHasSiteIdColumn;
     }
-    private function systemHeadSubheadAccountId(int $projectId, string $headName, string $subheadName, bool $createIfMissing = false): int
-    {
-        $head = HeadAccounting::where('name', $headName)->first();
-        $subhead = SubheadAccounting::where('name', $subheadName)->first();
 
-        if (!$head && $createIfMissing) {
-            $head = HeadAccounting::create([
-                'name' => $headName,
-                'is_active' => 1,
-                'acct_type' => 0,
-                'create_by' => Auth::id(),
-            ]);
-        }
-        if (!$subhead && $createIfMissing) {
-            $subhead = SubheadAccounting::create([
-                'name' => $subheadName,
-                'is_active' => 1,
-                'create_by' => Auth::id(),
-            ]);
-        }
-
-        if (!$subhead) {
-            throw new \Exception("System subhead not found: {$subheadName}");
-        }
-        if (!$head || (int) $head->is_active !== 1 || (int) $subhead->is_active !== 1) {
-            throw new \DomainException('LABOUR_SYSTEM_ACCOUNT_INACTIVE');
-        }
-
-        $phs = ProjectHeadSubhead::firstOrCreate(
-            [
-                'project_id' => $projectId,
-                'head_accounting_id' => $head->id,
-                'subhead_accounting_id' => $subhead->id,
-                'plot_id' => null,
-                'customer_id' => null,
-            ]
-        );
-
-        if (!ProjectHeadSubhead::availableForPosting()->whereKey($phs->id)->exists()) {
-            throw new \DomainException('LABOUR_SYSTEM_ACCOUNT_INACTIVE');
-        }
-
-        return (int) $phs->id;
-    }
     public function updateRate(Request $request)
     {
         $selectedProjectId = (int) getSelectedTown();
@@ -1706,12 +1653,7 @@ class LabourController extends Controller
                 $applyFrom = Carbon::parse($request->apply_from_date)->startOfDay();
                 $today     = Carbon::today()->endOfDay();
 
-                $headSubheadId = $this->systemHeadSubheadAccountId(
-                    (int) $selectedProjectId,
-                    'Labour',
-                    'Labour Party',
-                    true
-                );
+                $headSubheadId = app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int) $selectedProjectId, 'labour.payable');
 
                 /**
                  * ❌ Block if Journal Voucher already exists

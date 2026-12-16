@@ -1,3 +1,6 @@
+## Financial mapping — labour, stock and dealer group (2026-12-16)
+Replaced direct labour account name lookup at all three controller call sites, both Stock Khata system calls, and dealer auto-created parent head name lookup with explicit project financial roles. Existing contractor, stock party and manually selected dealer accounts remain dynamic; dealer liability category checks retained. No database schema change. Runtime regression and wider workflow audit pending.
+
 ## Financial mapping integration fixture correction (2026-12-16)
 Owner reported six BookingFinancialLifecycleIntegrationTest failures due to unmapped accounts in isolated SQLite fixtures. Added the existing project JSON column to test schema and explicit fixture mapping IDs, plus missing-mapping rollback and renamed/cross-project mapping checks. No production fallback, schema or business logic changes. Runtime rerun pending.
 

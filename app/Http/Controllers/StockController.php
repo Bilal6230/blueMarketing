@@ -2191,7 +2191,7 @@ class StockController extends Controller
             throw new \DomainException('PROJECT_CONTEXT_MISSING');
         }
 
-        return $this->systemHeadSubheadAccountId($projectId, 'Stock', 'Stock Khata', true);
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId, 'stock.inventory');
     }
 
     private function postBillLedger(StockBill $bill, string $billType, int $totalMinor, string $billDate, array $lines): void
@@ -2211,7 +2211,7 @@ class StockController extends Controller
         }
 
         $partyProjectHeadSubheadId = $this->resolvePartyPhsId((int) $party->id);
-        $stockProjectHeadSubheadId = $this->systemHeadSubheadAccountId($projectId, 'Stock', 'Stock Khata', true);
+        $stockProjectHeadSubheadId = app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId, 'stock.inventory');
         $detail = $this->buildStockLedgerDetail([
             'kind' => 'BILL',
             'number' => $bill->bill_no,

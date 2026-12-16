@@ -54,12 +54,9 @@ final class DealerAccountService
         if($category->default_code===null){
             DB::table('account_types')->where('id',$cat)->whereNull('default_code')->update(['default_code'=>$this->liabilityCode()]);
         }
-        $heads=DB::table('head_accountings')->where('name','Dealers Commissions')->lockForUpdate()->get();
-        if($heads->count()>1)$this->fail('Duplicate dealer main heads require review.');
-        $head=$heads->first();
-        if($head && ($head->deleted_at!==null || (int)$head->is_active!==1))$this->fail('Dealer main head is inactive or archived.');
-        $headId=$head?(int)$head->id:DB::table('head_accountings')->insertGetId([
-            'name'=>'Dealers Commissions','acct_type'=>$cat,'is_active'=>1,'create_by'=>$actor,'created_at'=>now(),'updated_at'=>now()]);
+        $headId=app(\App\Services\Finance\FinancialAccountMapping::class)->head($project,'dealer.commission_group');
+        $head=DB::table('head_accountings')->where('id',$headId)->lockForUpdate()->first();
+        if(!$head || $head->deleted_at!==null || (int)$head->is_active!==1)$this->fail('Configured dealer main head is inactive or archived.');
         $type=DB::table('project_head_account_types')->where('project_id',$project)->where('head_accounting_id',$headId)->lockForUpdate()->first();
         if($type && (int)$type->account_type_id!==$cat)$this->fail('Dealer head has a different project category.');
         if(!$type){

@@ -20,12 +20,15 @@
  <div class="fam-shell">
   <div><h4 class="settings-section-title mb-1">Financial Account Mapping</h4><p class="text-muted mb-0">Link accounts used automatically by financial transactions for the selected project.</p></div>
   <div class="fam-card">
-   <div class="d-flex align-items-center justify-content-between p-3 border-bottom bg-light"><strong>Booking, Property Payments &amp; Extra Charges</strong><small id="fam-count" class="text-muted"></small></div>
+   <div class="d-flex align-items-center justify-content-between p-3 border-bottom bg-light"><strong>Financial Posting Accounts</strong><small id="fam-count" class="text-muted"></small></div>
    <div class="fam-scroll"><table><thead><tr><th>Account Purpose</th><th>Head Account</th><th>Sub Head Account</th><th>Status</th><th class="text-center">Action</th></tr></thead><tbody>
     @foreach($financialMappingLabels as $key=>$label)
      @php($linked=$financialMappingOptions->firstWhere('id',(int)$financialMappingValues->get($key)))
      <tr data-role="{{ $key }}" data-mapping="{{ $linked?->id ?? '' }}">
       <td><strong class="fam-label">{{ $label }}</strong><div class="text-muted small fam-help">{{ match($key) {
+'labour.payable'=>'Records direct labour wages payable when no contractor is selected.',
+'stock.inventory'=>'Records inventory value for stock transactions.',
+'dealer.commission_group'=>'Select an account under the liability Head used to create new dealer commission accounts.',
 'booking.advance'=>'Holds customer advances before booking approval.',
 'booking.advance_cash'=>'Used for automatic cash receipts and refunds in booking.',
 'booking.sales'=>'Records the total value of property sales.',
