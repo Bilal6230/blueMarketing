@@ -1,3 +1,6 @@
+## Financial mapping integration fixture correction (2026-12-16)
+Owner reported six BookingFinancialLifecycleIntegrationTest failures due to unmapped accounts in isolated SQLite fixtures. Added the existing project JSON column to test schema and explicit fixture mapping IDs, plus missing-mapping rollback and renamed/cross-project mapping checks. No production fallback, schema or business logic changes. Runtime rerun pending.
+
 ## Financial mapping — legacy booking and extra charges (2026-12-16)
 Added broker and previous buyer head anchors and four extra charge roles; legacy cash receipt validation uses configured project cash profiles. No new schema. Broker dropdown remains empty for new selections until mapped; existing selected broker retained. Remaining project-wide finance dependency audit and runtime acceptance pending.
 

@@ -24,6 +24,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         ] as $name) {
             Schema::create($name, function (Blueprint $t): void { $t->id(); });
         }
+        Schema::table('projects', function (Blueprint $t): void { $t->json('financial_account_mappings')->nullable(); });
         Schema::create('customer_ledger', function (Blueprint $t): void {
             $t->id(); $t->unsignedBigInteger('project_id'); $t->string('transaction_type'); $t->unsignedTinyInteger('payment_type');
             $t->unsignedBigInteger('type_id'); $t->date('date'); $t->unsignedBigInteger('customer_id')->nullable(); $t->unsignedBigInteger('plot_id')->nullable();
@@ -212,13 +213,49 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         DB::table('head_accountings')->where('id',20)->update(['name'=>'Cash & Bank']);
         DB::table('subhead_accountings')->where('id',20)->update(['name'=>'Cash In Hand']);
         DB::table('head_accountings')->insert([['id'=>16,'name'=>'Sales'],['id'=>30,'name'=>'Other Payables']]);
-        DB::table('subhead_accountings')->insert([['id'=>123,'name'=>'Total Sale'],['id'=>124,'name'=>'Buyer'],['id'=>125,'name'=>'Booking Advances']]);
+        DB::table('subhead_accountings')->insert([['id'=>123,'name'=>'Total Sale'],['id'=>124,'name'=>'Buyer'],['id'=>125,'name'=>'Booking Advances'],['id'=>128,'name'=>'Receivable Anchor']]);
         DB::table('project_head_subheads')->insert([
             ['id'=>103,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>123,'customer_id'=>null,'plot_id'=>null],
             ['id'=>104,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>124,'customer_id'=>8,'plot_id'=>9],
             ['id'=>105,'project_id'=>1,'head_accounting_id'=>30,'subhead_accounting_id'=>125,'customer_id'=>null,'plot_id'=>null],
+            ['id'=>108,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>128,'customer_id'=>null,'plot_id'=>null],
         ]);
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode([
+            'booking.advance'=>105, 'booking.advance_cash'=>102, 'booking.sales'=>103, 'booking.receivable'=>108,
+        ],JSON_THROW_ON_ERROR)]);
         return (new Booking)->forceFill(['id'=>1,'project_id'=>1,'customer_id'=>8,'plot_id'=>9,'total_price'=>'500.00','booking_date'=>'2026-12-01','status'=>'active','cancel_status'=>0,'lifecycle_status'=>'draft','draft_number'=>'DRF-1-00000001']);
+    }
+
+    public function test_missing_advance_mapping_blocks_posting_and_preserves_transaction(): void
+    {
+        $booking=$this->prepare();
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>null]);
+        try {
+            DB::transaction(fn()=>app(DraftAdvance::class)->movement($booking,$this->movement('missing-map','100.00'),7));
+            self::fail('Unconfigured advance was posted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+            self::assertStringContainsString('Financial Account Mapping',$e->getMessage());
+            self::assertStringContainsString('Cash Account for Booking Payments',$e->getMessage());
+        }
+        self::assertSame(0,DB::table('finance_posting_batches')->count());
+        self::assertSame(0,DB::table('customer_ledger')->count());
+    }
+
+    public function test_explicit_mapping_is_project_scoped_and_independent_of_account_names(): void
+    {
+        $this->prepare();
+        $resolver=app(\App\Services\Finance\FinancialAccountMapping::class);
+        DB::table('head_accountings')->where('id',30)->update(['name'=>'Renamed Liability']);
+        DB::table('subhead_accountings')->where('id',125)->update(['name'=>'Renamed Advance']);
+        self::assertSame(105,$resolver->resolve(1,'booking.advance'));
+        DB::table('projects')->where('id',2)->update(['financial_account_mappings'=>json_encode(['booking.advance'=>105],JSON_THROW_ON_ERROR)]);
+        try {
+            $resolver->resolve(2,'booking.advance');
+            self::fail('Foreign account mapping accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+        }
     }
 
     private function journal(string $reference,array $legs,?int $customerSource=null): array
@@ -927,6 +964,10 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             ['id'=>106,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>126],
             ['id'=>107,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>127],
         ]);
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values(1);
+        $mappings['booking.party_profit']=106;
+        $mappings['booking.resale_profit']=107;
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode($mappings,JSON_THROW_ON_ERROR)]);
         \Illuminate\Support\Facades\Auth::setUser((new \App\Models\User)->forceFill(['id'=>7]));
         $controller=app(\App\Http\Controllers\BookingController::class);
         $post=new \ReflectionMethod($controller,'postLifecycleResaleAllocation');
