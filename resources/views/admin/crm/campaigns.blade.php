@@ -46,9 +46,9 @@
 @foreach(['budget'=>'Budget','spend'=>'Actual spend','target'=>'Lead target'] as $key=>$label)<div class="form-group col-md-4" data-kind="campaign"><label>{{ $label }}</label><input name="{{ $key }}" class="form-control" inputmode="decimal" value="0" required></div>@endforeach
 <div class="form-group col-12" data-kind="campaign"><label>Audience description</label><textarea name="audience" maxlength="500" class="form-control"></textarea></div>
 @foreach(['crm_business_type'=>'business_type','crm_source'=>'source','crm_category'=>'category','crm_product'=>'product','crm_campaign'=>'campaign','crm_priority'=>'priority','crm_stage'=>'stage'] as $field=>$catalogKey)
-<div class="form-group col-md-6" data-kind="segment"><label>{{ ucwords(str_replace('_',' ',$catalogKey)) }}</label><select multiple data-ts-removable placeholder="Select one or more (optional)" data-criterion="{{ $field }}" class="form-control">@foreach($catalog[$catalogKey] as $code=>$option)<option value="{{ $code }}">{{ $option['label'] }}</option>@endforeach</select></div>
+<div class="form-group col-md-6" data-kind="segment"><label>{{ ucwords(str_replace('_',' ',$catalogKey)) }}</label><select data-criterion="{{ $field }}" class="form-control"><option value="">All</option>@foreach($catalog[$catalogKey] as $code=>$option)<option value="{{ $code }}">{{ $option['label'] }}</option>@endforeach</select></div>
 @endforeach
-<div class="form-group col-12" data-kind="segment"><label>Cities (comma separated)</label><input data-city class="form-control" maxlength="500"></div>
+<div class="form-group col-12" data-kind="segment"><label>City</label><input data-city class="form-control" maxlength="100"></div>
 <div class="form-group col-12" data-kind="segment"><label>Group tags (comma separated)</label><input name="tags" maxlength="500" class="form-control"><small class="text-muted">Tags label the saved segment; no customer data is changed.</small></div>
 </div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
 </form></div></div></div>
@@ -56,5 +56,5 @@
 @endsection
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/crm-campaigns.js') }}?v=2"></script>
+<script src="{{ asset('js/crm-campaigns.js') }}?v=3"></script>
 @endpush
