@@ -65,7 +65,8 @@ final class RecoveryReadModel
             'owner'=>$lead?(PrimaryLeadOwner::describe($lead)['name']??'Review required'):'Review required',
             'history_url'=>$purchase['history_url'],'rescheduled'=>false,'installments'=>[],
             'overdue'=>null,'due_today'=>null,'upcoming'=>null,'credit'=>null,'aging'=>null,
-            'evidence'=>$purchase['evidence']];
+            'evidence'=>$purchase['evidence'],
+            'confirmations'=>app(PaymentConfirmation::class)->forBooking($booking,$purchase)];
         if (!$purchase['active'] || $purchase['paid']===null || $purchase['outstanding']===null) return $row;
         if (bccomp($purchase['outstanding'],bcsub($purchase['sale'],$purchase['paid'],2),2)!==0) return $row;
         if ($booking->lifecycle_status!=='approved') {
