@@ -31,12 +31,12 @@ final class PurchaseSummary
         $state=$cancelled?'Cancelled':($booking->deleted_at!==null?'Archived':($active?'Active':'Inactive'));
         $row=['id'=>(int)$booking->id,'source'=>'booking','reference'=>$booking->final_booking_number??('Booking #'.$booking->id),
             'date'=>(string)$booking->booking_date,'plot_id'=>(int)$booking->plot_id,
-            'plot'=>$booking->plot()->where('project_id',$booking->project_id)->value('name')??('Plot #'.$booking->plot_id),
+            'plot'=>(Schema::hasTable('plots')?$booking->plot()->where('project_id',$booking->project_id)->value('name'):null)??('Plot #'.$booking->plot_id),
             'status'=>$state,'active'=>$active,'sale'=>bcadd((string)$booking->total_price,'0',2),
             'paid'=>null,'outstanding'=>null,'refund_remaining'=>null,'schedule_count'=>null,'scheduled'=>null,
             'payment_state'=>$financial?'Review required':'Restricted','evidence'=>null,
-            'history_url'=>$history&&$booking->deleted_at===null?route('booking.history',$booking->id,false):null,
-            'print_url'=>$print&&$booking->deleted_at===null?route('booking.documents.preview',['final',$booking->id],false):null];
+            'history_url'=>$financial&&$history&&$booking->deleted_at===null?route('booking.history',$booking->id,false):null,
+            'print_url'=>$financial&&$print&&$booking->deleted_at===null?route('booking.documents.preview',['final',$booking->id],false):null];
         if (Schema::hasTable('booking_details')) {
             $schedule=$booking->bookingDetails()->get(['amount']);
             $row['schedule_count']=$schedule->count();
