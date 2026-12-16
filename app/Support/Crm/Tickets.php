@@ -86,7 +86,7 @@ final class Tickets {
    $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
    if($prior){abort_unless(($prior->history[0]['fingerprint']??null)===$fingerprint,409);return $prior;}
    $user=$this->assignee($actor,$lead,(int)$d['assigned_to']);
-   $t=new CrmTicket($d+['public_id'=>(string)Str::ulid(),'project_id'=>$project,'created_by'=>$actor->id,'department'=>$user->department,'status'=>'open','history'=>[]]);
+   $t=new CrmTicket($d+['public_id'=>(string)Str::ulid(),'project_id'=>$project,'created_by'=>$actor->id,'department'=>$user->department,'status'=>'open','version'=>0,'history'=>[]]);
    $this->append($t,['event'=>'created','actor_id'=>$actor->id,'assigned_to'=>$user->id,'fingerprint'=>$fingerprint]);$t->save();app(TicketNotifications::class)->record($t,$lead,$actor,'created');return $t;
   },3);
  }
