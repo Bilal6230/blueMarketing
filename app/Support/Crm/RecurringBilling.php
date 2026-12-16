@@ -1,0 +1,129 @@
+<?php
+namespace App\Support\Crm;
+
+use App\Models\{Lead,User,PendingUpdate};
+use App\Services\Communication\{LeadApprovalNotifications,NotificationRealtime};
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Carbon\CarbonImmutable;
+
+final class RecurringBilling
+{
+    public const SCHEDULE='crm_recurring_billing_schedule';
+    public const PERIOD='crm_recurring_billing_period';
+    public const FREQUENCIES=['monthly'=>1,'quarterly'=>3,'yearly'=>12];
+
+    public static function due(string $start,string $frequency,int $period): string
+    {
+        if(!isset(self::FREQUENCIES[$frequency])||$period<0||$period>1200)throw new \InvalidArgumentException('Invalid billing period');
+        return CarbonImmutable::createFromFormat('!Y-m-d',$start,'Asia/Karachi')->addMonthsNoOverflow(self::FREQUENCIES[$frequency]*$period)->toDateString();
+    }
+
+    public static function allowed(User $actor,int $project,bool $write=false): bool
+    {
+        return LeadApprovalNotifications::projectAccess($actor,$project)&&$actor->can('read lead')&&$actor->can('read accounting')
+            &&(!$write||($actor->can('update setting')&&$actor->can('update lead')));
+    }
+
+    private function schedules(int $project)
+    {
+        return PendingUpdate::where('table_name',self::SCHEDULE)->where('status','approved')->where('new_values->project_id',$project);
+    }
+
+    private function lead(User $actor,int $project,int $id,bool $write=false): Lead
+    {
+        $lead=app(CustomerProfile::class)->scope($actor,$project)->findOrFail($id);
+        LeadRecordAccess::require($actor,$lead,$write?'update':'view');
+        return $lead;
+    }
+
+    public function save(User $actor,int $project,array $input): void
+    {
+        abort_unless(self::allowed($actor,$project,true),403);
+        $d=validator($input,[
+            'reference'=>'required|ulid','version'=>'required|integer|min:0','lead_id'=>'required|integer|min:1',
+            'service'=>'required|string|max:40','frequency'=>['required',Rule::in(array_keys(self::FREQUENCIES))],
+            'fee'=>['required','regex:/^\\d{1,14}(?:\\.\\d{1,2})?$/D'],'start_date'=>'required|date_format:Y-m-d',
+            'status'=>'required|in:active,paused,ended',
+        ])->validate();
+        abort_unless(bccomp($d['fee'],'0',2)>0,422,'Fee must be positive.');
+        $d['fee']=bcadd($d['fee'],'0',2);
+        $catalog=app(LeadCatalog::class)->all()['product'];
+        abort_unless(!empty($catalog[$d['service']]['active']),422,'Select an active service.');
+        DB::transaction(function()use($actor,$project,$d){
+            abort_unless(DB::table('projects')->where('id',$project)->lockForUpdate()->first(),404);
+            abort_unless(self::allowed($actor,$project,true),403);
+            $lead=$this->lead($actor,$project,(int)$d['lead_id'],true);
+            $lead=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($lead->id);
+            LeadRecordAccess::require($actor,$lead,'update');
+            abort_unless($lead->crm_business_type==='digital_agency',422,'Recurring service billing requires an agency customer.');
+            $row=$this->schedules($project)->where('new_values->reference',$d['reference'])->lockForUpdate()->first();
+            $old=$row?->new_values??[];
+            if($row&&(int)$d['version']===0){
+                foreach(['lead_id','service','frequency','fee','start_date','status'] as $key)abort_unless((string)($old[$key]??'')===(string)$d[$key],409);
+                abort_unless((int)$row->submitted_by===(int)$actor->id,403);
+                return;
+            }
+            abort_unless((int)($old['version']??0)===(int)$d['version'],409,'Schedule changed.');
+            if($row){
+                abort_unless((int)$row->record_id===(int)$lead->id,409);
+                foreach(['lead_id','service','frequency','start_date'] as $field)abort_unless((string)$old[$field]===(string)$d[$field],422,'Schedule identity and billing anchor are immutable.');
+                abort_if($old['status']==='ended'&&$d['status']!=='ended',422,'Ended schedule cannot resume.');
+            }
+            else {
+                abort_if($this->schedules($project)->where('record_id',$lead->id)->where('new_values->service',$d['service'])->where('new_values->status','<>','ended')->exists(),409,'An active or paused schedule already exists for this customer and service.');
+            }
+            $v=$d+['project_id'=>$project,'next_period'=>0];
+            $v['version']=(int)$d['version']+1;$v['next_period']=(int)($old['next_period']??0);$v['actor_id']=(int)$actor->id;
+            if($row)$row->update(['new_values'=>$v]);
+            else PendingUpdate::create(['table_name'=>self::SCHEDULE,'record_id'=>$lead->id,'status'=>'approved','submitted_by'=>$actor->id,'old_values'=>[],'new_values'=>$v]);
+            app(NotificationRealtime::class)->campaignChanged($project);
+        },3);
+    }
+
+    public function listing(User $actor,int $project): array
+    {
+        abort_unless(self::allowed($actor,$project),403);
+        $rows=[];$history=[];$authorized=[];
+        foreach($this->schedules($project)->orderByDesc('id')->cursor() as $row){
+            $lead=Lead::where('project_id',$project)->where('is_active',1)->find($row->record_id);
+            if(!$lead||!LeadRecordAccess::allows($actor,$lead,'view'))continue;
+            $v=$row->new_values;unset($v['actor_id'],$v['project_id']);
+            $authorized[$v['reference']]=true;
+            $v['customer']=trim($lead->first_name.' '.$lead->last_name);
+            $v['next_due']=self::due($v['start_date'],$v['frequency'],(int)$v['next_period']);
+            $v['can_edit']=self::allowed($actor,$project,true)&&LeadRecordAccess::allows($actor,$lead,'update');
+            $rows[]=$v;
+        }
+        foreach(PendingUpdate::where('table_name',self::PERIOD)->where('new_values->project_id',$project)->latest('id')->cursor() as $row){
+            $v=$row->new_values;if(!isset($authorized[$v['schedule_ref']??'']))continue;
+            $history[]=array_intersect_key($v,array_flip(['schedule_ref','service','period','due_date','fee','state']));
+        }
+        return ['schedules'=>$rows,'history'=>$history];
+    }
+
+    // Preparation only: this is deliberately not an invoice, receivable, payment or voucher.
+    public function prepare(User $actor,int $project,string $reference,int $expectedPeriod): bool
+    {
+        abort_unless(self::allowed($actor,$project,true),403);
+        return DB::transaction(function()use($actor,$project,$reference,$expectedPeriod){
+            $row=$this->schedules($project)->where('new_values->reference',$reference)->lockForUpdate()->firstOrFail();
+            $v=$row->new_values;
+            $lead=$this->lead($actor,$project,(int)$row->record_id,true);
+            $lead=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($lead->id);
+            LeadRecordAccess::require($actor,$lead,'update');
+            abort_unless(self::allowed($actor,$project,true),403);
+            $existing=PendingUpdate::where('table_name',self::PERIOD)->where('record_id',$lead->id)->where('new_values->project_id',$project)->where('new_values->schedule_ref',$reference)->where('new_values->period',$expectedPeriod)->first();
+            if($existing)return false;
+            abort_unless($v['status']==='active'&&(int)$v['next_period']===$expectedPeriod,409,'Schedule is inactive or changed.');
+            $due=self::due($v['start_date'],$v['frequency'],$expectedPeriod);
+            abort_unless($due<=now('Asia/Karachi')->toDateString(),422,'Billing period is not due.');
+            // Do not advance or fabricate an invoice when the approved service invoice adapter is unavailable.
+            PendingUpdate::create(['table_name'=>self::PERIOD,'record_id'=>$lead->id,'status'=>'pending','submitted_by'=>$actor->id,'old_values'=>[],
+                'new_values'=>['project_id'=>$project,'schedule_ref'=>$reference,'service'=>$v['service'],'period'=>$expectedPeriod,'due_date'=>$due,'fee'=>$v['fee'],'state'=>'awaiting_invoice_workflow']]);
+            $v['version']++;$row->update(['new_values'=>$v]);
+            app(NotificationRealtime::class)->campaignChanged($project);
+            return true;
+        },3);
+    }
+}
