@@ -5,15 +5,27 @@ $(function(){
  const $form=$('#crm-kpi-filter'),url=$root.attr('data-url'),dirs={};
  let data=null,loading=false,selected=null,applied=$form.serialize();
  $('body').addClass('bm-account-directory-page');
- if($.financeVoucherFeedback&&window.TomSelect)$.financeVoucherFeedback.enhanceSelects($form.find('select'));
+ let $popup=$();
+ function closeFilter(){$popup.remove();$popup=$();}
+ function serverFilter(key,$button){
+  closeFilter();if(loading)return;
+  const names=key==='date'?['from','to']:[key];
+  $popup=$('<div class="card p-3 shadow" role="dialog" aria-label="Report scope filter">').css({position:'fixed',zIndex:1060,width:260,top:$button[0].getBoundingClientRect().bottom,left:Math.max(8,Math.min($button[0].getBoundingClientRect().left,window.innerWidth-275))}).appendTo('body');
+  names.forEach(name=>{const $original=$form.find('[name='+name+']'),$control=$original.clone().val($original.val());$popup.append($('<label>').text(name==='from'?'From':name==='to'?'To':name),$control);});
+  const $apply=$('<button type="button" class="btn btn-primary btn-sm mt-2">Apply</button>'),$clear=$('<button type="button" class="btn btn-outline-secondary btn-sm mt-2">Clear</button>');
+  $popup.append($apply,$clear);$apply.on('click',()=>{if($popup.find(':input').toArray().some(x=>!x.checkValidity()))return;const f=$popup.find('[name=from]').val(),t=$popup.find('[name=to]').val();if(f&&t&&(f>t||(Date.parse(t)-Date.parse(f))/86400000>366)){if($.blueUiFeedback)$.blueUiFeedback.notify('warning','Invalid date range.');return;}names.forEach(n=>$form.find('[name='+n+']').val($popup.find('[name='+n+']').val()));closeFilter();applied=$form.serialize();selected=null;load(false);});
+  $clear.on('click',()=>{names.forEach(n=>{const $x=$form.find('[name='+n+']');$x.val(key==='date'?$x[0].defaultValue:'');});closeFilter();applied=$form.serialize();selected=null;load(false);});
+ }
+ $(document).on('click.crmKpiScope',e=>{if(!$(e.target).closest($popup).length&&!$(e.target).closest('[data-server-filter]').length)closeFilter();}).on('keydown.crmKpiScope',e=>{if(e.key==='Escape')closeFilter();});
+ function scopeLabel(n){return $form.find('[name='+n+'] option:selected').text()||'All';}
  $root.find('[data-kpi-directory]').each(function(){
   const $card=$(this),kind=$card.attr('data-kpi-directory');
-  dirs[kind]=$.blueMultiDirectory.mount($card,kind==='summary'?'CRM KPI Summary':'CRM KPI Evidence',{markState:true,onRender:()=>{if($.blueActionMenu)$.blueActionMenu.enhance($card.find('.blue-actions-cell'));}});
+  dirs[kind]=$.blueMultiDirectory.mount($card,kind==='summary'?'CRM KPI Summary':'CRM KPI Evidence',{markState:true,serverFilter:kind==='summary'?serverFilter:null,onRender:()=>{if($.blueActionMenu)$.blueActionMenu.enhance($card.find('.blue-actions-cell'));}});
  });
  function render(kind,rows){
   const $card=$root.find('[data-kpi-directory='+kind+']'),$wrap=$card.find('.bm-account-table-wrap'),top=$wrap.scrollTop(),left=$wrap.scrollLeft(),$source=$('<table><tbody></tbody></table>');
   rows.forEach(r=>{
-   const $tr=$('<tr>'),values=kind==='summary'?[r.group,r.metric,r.value,r.definition]:[r.reference,r.label,r.value];
+   const $tr=$('<tr>'),values=kind==='summary'?[data.from+' — '+data.to,scopeLabel('business'),scopeLabel('source'),scopeLabel('campaign'),scopeLabel('employee'),r.group,r.metric,r.value,r.definition]:[r.reference,r.label,r.value];
    values.forEach(v=>$tr.append($('<td>').text(v===null?'Unavailable':v??'—')));
    if(kind==='summary'){
     const $a=$('<td class="blue-actions-cell">');
@@ -45,7 +57,7 @@ $(function(){
  }
  $form.on('submit',function(e){e.preventDefault();if(loading)return;if(!this.checkValidity()){this.reportValidity();return;}applied=$form.serialize();selected=null;load(false);});
  $root.on('click','[data-evidence]',function(){const r=data?.rows.find(x=>x.key===$(this).attr('data-evidence'));if(!r)return;selected=r.metric;evidence();$root.find('a[href="#kpi-evidence"]').tab('show');});
- if($.blueModuleSync)$.blueModuleSync.register('crm-kpi',()=>load(true),()=>!loading&&!$form.find(':focus').length);
+ if($.blueModuleSync)$.blueModuleSync.register('crm-kpi',()=>load(true),()=>!loading&&!$popup.length);
  load(false);
 });
 })(jQuery);
