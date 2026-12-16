@@ -834,6 +834,7 @@ class LeadController extends Controller
                 ->where('e.lead_id',$x['data']->id)->where('d.lead_id',$x['data']->id)
                 ->orderByDesc('e.id')->get(['e.event_key','e.created_at','w.comment','e.work_id']);
         }
+        $x['purchaseSummary']=app(\App\Support\Crm\PurchaseSummary::class)->forLead($user,$project,(int)$lead->id);
         $x['crmProposals']=collect();
         $x['crmProposalEvents']=collect();
         if ($user->can('read booking proposal') && \Illuminate\Support\Facades\Schema::hasTable('booking_proposals') && \Illuminate\Support\Facades\Schema::hasTable('booking_proposal_events') && \App\Support\Crm\LeadRecordAccess::allows($user,$lead,'proposal')) {
@@ -846,7 +847,7 @@ class LeadController extends Controller
         $x['user'] = $user;
         $x['role'] = Role::get();
         $x['register_date'] = $lead->created_at;
-        return view('admin.crm.details', $x);
+        return response()->view('admin.crm.details', $x)->header('Cache-Control','private, no-store');
     }
 
     protected function leadDetailsQuery(User $user, int $project, array $input, bool $allStatuses)
