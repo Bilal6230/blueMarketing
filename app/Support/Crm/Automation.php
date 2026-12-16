@@ -58,7 +58,7 @@ final class Automation
             abort_if(!$row&&(int)$d['version']!==0,404);
             if($row&&(int)$d['version']===0){
                 $prior=$row->new_values;
-                abort_unless((int)$prior['actor_id']===(int)$actor->id&&(int)$prior['version']===1&&array_diff_key($prior,['version'=>true,'actor_id'=>true,'effective_at'=>true])===array_diff_key($d,['version'=>true]),409);
+                abort_unless((int)$prior['actor_id']===(int)$actor->id&&(int)$prior['version']===1&&array_diff_key($prior,['version'=>true,'actor_id'=>true,'effective_at'=>true])==array_diff_key($d,['version'=>true]),409);
                 return;
             }
             $old=$row?->new_values??[];
@@ -123,7 +123,7 @@ final class Automation
         return CrmTicket::where('project_id',$lead->project_id)->where('lead_id',$lead->id)
             ->whereIn('status',['open','reopened','in_progress'])->where('created_at','>=',\Carbon\Carbon::parse($v['effective_at']))
             ->when($v['trigger']==='ticket_overdue',fn($q)=>$q->whereDate('due_date','<',now()->toDateString()))
-            ->get()->map(fn($t)=>['key'=>$v['trigger'].':'.$t->public_id,'recipient'=>$v['recipient']==='owner'?(int)$lead->primary_owner_id:(int)$t->assigned_to,'ticket_ref'=>$t->public_id])->all();
+            ->lockForUpdate()->get()->map(fn($t)=>['key'=>$v['trigger'].':'.$t->public_id,'recipient'=>$v['recipient']==='owner'?(int)$lead->primary_owner_id:(int)$t->assigned_to,'ticket_ref'=>$t->public_id])->all();
     }
     public function preview(User $actor,int $project,array $input): array
     {
@@ -158,7 +158,7 @@ final class Automation
                             $eligible=$user&&$user->can('read lead')&&LeadRecordAccess::allows($user,$lead,'view');
                             $values=['table_name'=>self::RUN,'record_id'=>$lead->id,'submitted_by'=>$actor->id,'status'=>$eligible?'approved':'rejected','old_values'=>[],'new_values'=>['project_id'=>$project,'key'=>$key,'rule_ref'=>$v['reference'],'rule_name'=>$v['name'],'trigger'=>$v['trigger'],'recipient_id'=>$event['recipient'],'recipient_kind'=>$v['recipient'],'ticket_ref'=>$event['ticket_ref']??null,'result'=>$eligible?'success':'error']];
                             if($prior){if(!$eligible)continue;$prior->update($values);$run=$prior;}else $run=PendingUpdate::create($values);
-                            if(!$eligible)continue;
+                            if(!$eligible){app(NotificationRealtime::class)->campaignChanged($project);continue;}
                             $id=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'crm-automation:'.$key.':'.$user->id);
                             DB::table('notifications')->insertOrIgnore(['id'=>$id,'type'=>self::NOTICE,'notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,'data'=>json_encode(['project_id'=>$project,'pending_id'=>$run->id,'title'=>'CRM automation','message'=>$v['template'],'priority'=>'medium'],JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
                             DB::afterCommit(fn()=>app(NotificationRealtime::class)->changed($user));++$count;
