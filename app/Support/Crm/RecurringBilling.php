@@ -1,7 +1,8 @@
 <?php
 namespace App\Support\Crm;
 
-use App\Models\{Lead,User,PendingUpdate};
+use App\Models\{Lead,User,PendingUpdate,ProjectHeadSubhead};
+use App\Services\Finance\{FinanceWorkflowAccess,FinancialAccountMapping,OriginalJournalWorkflow,DailyVoucherApprovalWorkflow,PostedVoucherLedgerGate};
 use App\Services\Communication\{LeadApprovalNotifications,NotificationRealtime};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -97,16 +98,19 @@ final class RecurringBilling
         }
         foreach(PendingUpdate::where('table_name',self::PERIOD)->where('new_values->project_id',$project)->latest('id')->cursor() as $row){
             $v=$row->new_values;if(!isset($authorized[$v['schedule_ref']??'']))continue;
-            $history[]=array_intersect_key($v,array_flip(['schedule_ref','service','period','due_date','fee','state']));
+            $history[]=array_intersect_key($v,array_flip(['schedule_ref','service','period','due_date','fee','state','invoice_reference']));
         }
         return ['schedules'=>$rows,'history'=>$history];
     }
 
-    // Preparation only: this is deliberately not an invoice, receivable, payment or voucher.
+    // Create a service sales voucher through the existing finance workflow, never stock billing.
     public function prepare(User $actor,int $project,string $reference,int $expectedPeriod): bool
     {
         abort_unless(self::allowed($actor,$project,true),403);
+        abort_unless($actor->can('finance sv create'),403);
+        FinanceWorkflowAccess::authorize($project);
         return DB::transaction(function()use($actor,$project,$reference,$expectedPeriod){
+            DB::table('projects')->where('id',$project)->where('is_active',1)->lockForUpdate()->firstOrFail();
             $row=$this->schedules($project)->where('new_values->reference',$reference)->lockForUpdate()->firstOrFail();
             $v=$row->new_values;
             $lead=$this->lead($actor,$project,(int)$row->record_id,true);
@@ -114,16 +118,60 @@ final class RecurringBilling
             LeadRecordAccess::require($actor,$lead,'update');
             abort_unless(self::allowed($actor,$project,true),403);
             $existing=PendingUpdate::where('table_name',self::PERIOD)->where('record_id',$lead->id)->where('new_values->project_id',$project)->where('new_values->schedule_ref',$reference)->where('new_values->period',$expectedPeriod)->first();
-            if($existing)return false;
+            if($existing && isset($existing->new_values['voucher_id']))return $this->advancePosted($row,$existing,$project);
+            if($existing)abort_unless(($existing->new_values['state']??null)==='awaiting_invoice_workflow',409);
             abort_unless($v['status']==='active'&&(int)$v['next_period']===$expectedPeriod,409,'Schedule is inactive or changed.');
             $due=self::due($v['start_date'],$v['frequency'],$expectedPeriod);
             abort_unless($due<=now('Asia/Karachi')->toDateString(),422,'Billing period is not due.');
-            // Do not advance or fabricate an invoice when the approved service invoice adapter is unavailable.
-            PendingUpdate::create(['table_name'=>self::PERIOD,'record_id'=>$lead->id,'status'=>'pending','submitted_by'=>$actor->id,'old_values'=>[],
-                'new_values'=>['project_id'=>$project,'schedule_ref'=>$reference,'service'=>$v['service'],'period'=>$expectedPeriod,'due_date'=>$due,'fee'=>$v['fee'],'state'=>'awaiting_invoice_workflow']]);
+            $fee=$existing?->new_values['fee']??$v['fee'];
+            abort_unless(preg_match('/^\d{1,9}(?:\.\d{1,2})?$/D',$fee)&&bccomp($fee,'0',2)>0,422,'Fee exceeds supported sales voucher precision.');
+            $mapping=app(FinancialAccountMapping::class);
+            $head=$mapping->head($project,'service.receivable');
+            $income=$mapping->resolve($project,'service.income');
+            $receivables=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)->where('head_accounting_id',$head)
+                ->where('customer_id',$lead->id)->whereNull('plot_id')->lockForUpdate()->get();
+            abort_unless($receivables->count()===1,409,'Exactly one active customer service receivable account is required.');
+            $debit=$receivables->first();
+            $credit=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)->findOrFail($income);
+            abort_unless((int)$debit->id!==(int)$credit->id,409);
+            $key='crm_service_'.hash('sha256',$project.':'.$reference.':'.$expectedPeriod);
+            $invoiceRef='RB-'.$reference.'-'.($expectedPeriod+1);
+            $description='Recurring service: '.$v['service'];
+            $input=['date'=>$due,'reference'=>$invoiceRef,'description'=>$description,'accounts'=>[$debit->head_accounting_id,$credit->head_accounting_id],
+                'sub_accounts'=>[$debit->id,$credit->id],'debit'=>[$fee,'0.00'],'credit'=>['0.00',$fee],'line_description'=>[$description,$description]];
+            $workflow=app(OriginalJournalWorkflow::class);
+            $approval=(bool)app(DailyVoucherApprovalWorkflow::class)->policy($project,'SV');
+            $id=$approval?$workflow->createPendingSales($project,$key,$input,(int)$actor->id):$workflow->createAndPost($project,$key,$input,(int)$actor->id,'SV');
+            $payload=['project_id'=>$project,'schedule_ref'=>$reference,'service'=>$v['service'],'period'=>$expectedPeriod,'due_date'=>$due,'fee'=>$fee,'state'=>'awaiting_approval','voucher_id'=>$id,'invoice_reference'=>$invoiceRef,'receivable_account_id'=>(int)$debit->id,'income_account_id'=>(int)$credit->id];
+            if($existing){$existing->update(['new_values'=>$payload]);$period=$existing;}
+            else $period=PendingUpdate::create(['table_name'=>self::PERIOD,'record_id'=>$lead->id,'status'=>'pending','submitted_by'=>$actor->id,'old_values'=>[],'new_values'=>$payload]);
             $v['version']++;$row->update(['new_values'=>$v]);
+            $this->advancePosted($row,$period,$project);
             app(NotificationRealtime::class)->campaignChanged($project);
             return true;
         },3);
     }
+    private function advancePosted(PendingUpdate $schedule,PendingUpdate $period,int $project): bool
+    {
+        $v=$schedule->new_values;$p=$period->new_values;
+        if((int)$v['next_period']>(int)$p['period'])return false;
+        $batch=DB::table('finance_posting_journal_sources as s')->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
+            ->where('s.journal_voucher_id',$p['voucher_id'])->where('b.project_id',$project)->where('b.voucher_series','SV')->whereNull('b.reversal_of_batch_id')->first(['b.id']);
+        if(!$batch)return false;
+        abort_if(DB::table('finance_posting_batches')->where('project_id',$project)->where('reversal_of_batch_id',$batch->id)->exists(),409,'Reversed billing voucher requires finance review.');
+        PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
+        $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->get();
+        abort_unless($lines->count()===2,409,'Billing voucher posting does not reconcile.');
+        foreach([['receivable_account_id','debit','credit'],['income_account_id','credit','debit']] as [$account,$positive,$zero]){
+            $line=$lines->firstWhere('project_head_subhead_id',$p[$account]);
+            abort_unless($line&&bccomp((string)$line->$positive,$p['fee'],2)===0&&bccomp((string)$line->$zero,'0',2)===0,409,'Billing voucher posting does not reconcile.');
+        }
+        abort_unless((int)$v['next_period']===(int)$p['period'],409);
+        $p['state']='posted';$p['posting_batch_id']=(int)$batch->id;
+        $period->update(['status'=>'approved','new_values'=>$p]);
+        $v['next_period']++;$v['version']++;$schedule->update(['new_values'=>$v]);
+        app(NotificationRealtime::class)->campaignChanged($project);
+        return true;
+    }
+
 }
