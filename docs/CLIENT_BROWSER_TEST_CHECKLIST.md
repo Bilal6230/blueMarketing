@@ -781,3 +781,36 @@ Base: /api/v1/crm/integration/{project}/{adapter}; Accept: application/json, Aut
 - POST webhook: {"event_id":"a72f7862-51d1-4cf3-bebd-e48604d562f7","external_customer":"TEST-C001","kind":"lead","reference_id":123}. Acknowledges existing authorized reference, no CRM business or accounting mutation. Identical replay returns accepted/replay true; changed payload 409; missing reference 503 with durable retry_required. Retry exact event after fixing mapping/reference, not new UUID.
 - GET logs?after=0: own adapter/project event IDs, attempts, state, safe error code; no raw payload or PII. Revoke token or record access to stop reads.
 - Existing Meta/website signed capture remains independent. No outbound webhook delivery or live POS/ecommerce/distribution connector is shipped. PWA/mobile clients use HTTPS and existing authenticated mobile APIs; no offline caching of customer responses, no background retries of changed payloads, no service worker or mobile release change. Test real mobile/PWA integration separately.
+
+## CRM-041 — migration rehearsal detailed acceptance
+Developer-assisted checks on an isolated restored database only. Record build, backup hash, restore target identifier (no passwords), operator, time and actual evidence. Client statuses blank.
+
+| ID | Steps | Expected | Client status |
+|---|---|---|---|
+| CRM-041-BT01 | Developer creates encrypted backup using existing DBA tooling, verifies checksum and restores into separate isolated database; stop all writers | Restore succeeds; source remains untouched; same APP_KEY available securely | |
+| CRM-041-BT02 | On restored local/staging environment run migrate:status, migrate --pretend, existing crm:schema-preflight where supported; capture crm:rehearsal snapshot before any existing migration | Review all pending migration SQL; no new table authorized by CRM-041; baseline saved | |
+| CRM-041-BT03 | Only after approval of existing migrations, execute on isolated restore, then crm:rehearsal compare against baseline | Counts, IDs and protected fields match; any difference investigated, not ignored | |
+| CRM-041-BT04 | Open existing Lead SetUp, Work history, Customer 360, booking history, compare fixture IDs and recorded activity authors | Existing records and histories preserved | |
+| CRM-041-BT05 | Two sessions: ordinary employee and manager; attempt foreign project and revoked record reads | No unauthorized records; permitted actions unchanged | |
+| CRM-041-BT06 | Repeat CRM-040 API acceptance cases including same UUID replay, conflict, missing reference retry and token revocation | No duplicated event or finance change; access contract verified | |
+| CRM-041-BT07 | Run full isolated automated suite and compare any failures with documented prior baseline; run finance posting audit | No unexplained regression or posting imbalance | |
+| CRM-041-BT08 | Perform CRM-001–040 client checklist on staging, including mobile and provider sandbox only where approved | Record PASS/FAIL/BLOCKED independently; no live WhatsApp release | |
+| CRM-041-BT09 | Restore original backup to another isolated target and repeat baseline comparison | Rollback evidence matches; do not overwrite production | |
+| CRM-041-BT10 | Owner reviews backup/restore, differences, regression and deferred cases | Explicit approval required before CRM-042 deployment | |
+
+### Developer command sequence (isolated restore only)
+- Confirm configured DB target is isolated, stop writers, retain same APP_KEY, verify backup and restore externally.
+- php artisan migrate:status
+- php artisan migrate --pretend
+- php artisan crm:schema-preflight (local/testing only)
+- php artisan crm:rehearsal snapshot before.json --confirm-isolated
+- Review pending migrations; execute existing migrations ONLY on approved isolated restore if necessary.
+- php artisan crm:rehearsal compare before.json --confirm-isolated
+- php artisan finance:audit-posting-balances
+- php artisan test (phpunit.xml forces sqlite memory; clear configuration cache first).
+- Record complete output and compare against prior verified baseline; no blanket acceptance of failures.
+- Retain private evidence in storage/app/crm-rehearsal; do not commit it. This command does not create or verify backups or cover every database field. Never use production for rehearsal.
+
+### CRM-041 — migration rehearsal and regression (2026-12-16)
+CRM-040 owner terminal at d5b74d85: 49 tests / 267 assertions PASS, compiled Blade and PHP lint PASS, four API routes, eight-project posting integrity audit clean, synchronized branch. Authenticated replay/access and client acceptance remain pending.
+CRM-041 adds read-only crm:rehearsal snapshot/compare, keyed fingerprints of selected existing CRM, booking and finance reference fields, row counts and IDs, fail-closed schema/key mismatch, explicit isolation confirmation and private non-overwriting evidence files. No new database table, column or migration. Snapshot test uses disposable in-memory fixtures only. This is not a backup, complete database checksum, or proof of restored production data. Stop application traffic, scheduler, workers and external ingestion on the isolated restore before capturing/comparing; retain same APP_KEY privately; never run on production. Actual backup/restore, existing migration rehearsal, regression output, baseline comparison and client sign-off must be executed by owner; no automatic production migration or rollback. CRM-042 remains pending.

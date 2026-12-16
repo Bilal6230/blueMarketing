@@ -41,8 +41,8 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-037 | Reports | CORE COMMITTED; local validation, remaining KPI scope and client acceptance pending |
 | CRM-038 | AI monitoring | CORE COMMITTED; central AI integration; runtime/provider/client acceptance pending |
 | CRM-039 | Management Q&A | CORE COMMITTED; scoped integration, runtime and browser acceptance pending |
-| CRM-040 | Integration contract | CORE COMMITTED; runtime and replay/access acceptance pending |
-| CRM-041 | Migration/regression | PENDING |
+| CRM-040 | Integration contract | OWNER AUTOMATED PASS (49/267); replay/access and client acceptance pending |
+| CRM-041 | Migration/regression | TOOLING COMMITTED; isolated restore, full regression and owner acceptance pending |
 | CRM-042 | Release | PENDING |
 | CRM-043 | Optional client portal | HOLD (separate approval) |
 
@@ -426,3 +426,7 @@ Owner rejected persistent top report filters and native multi-select. Question a
 
 ### CRM-040 — integration reference contract (2026-12-16)
 Core implementation: dedicated explicit Sanctum project/adapter ability, existing project/lead permissions, operator-scoped customer mapping, paginated lead/activity/ticket/booking sale/recovery reference reads, authenticated inbound reference webhook, durable idempotent event receipts and safe retry logs in pending_updates. No migration, no finance mutation. Retry uses identical event UUID/payload. Existing capture/mobile routes unchanged. No live adapters, outbound webhook delivery, token management UI or offline PWA implementation; separately scoped. Tests added for guest access and digest; full DB replay/access integration and runtime tests pending. Client checklist updated with 42 milestone index, revised CRM-039 detailed cases and CRM-040 API steps. CRM-041/042 remain pending. Owner approved CRM-039 UI visually; no claim of full client acceptance.
+
+### CRM-041 — migration rehearsal and regression (2026-12-16)
+CRM-040 owner terminal at d5b74d85: 49 tests / 267 assertions PASS, compiled Blade and PHP lint PASS, four API routes, eight-project posting integrity audit clean, synchronized branch. Authenticated replay/access and client acceptance remain pending.
+CRM-041 adds read-only crm:rehearsal snapshot/compare, keyed fingerprints of selected existing CRM, booking and finance reference fields, row counts and IDs, fail-closed schema/key mismatch, explicit isolation confirmation and private non-overwriting evidence files. No new database table, column or migration. Snapshot test uses disposable in-memory fixtures only. This is not a backup, complete database checksum, or proof of restored production data. Stop application traffic, scheduler, workers and external ingestion on the isolated restore before capturing/comparing; retain same APP_KEY privately; never run on production. Actual backup/restore, existing migration rehearsal, regression output, baseline comparison and client sign-off must be executed by owner; no automatic production migration or rollback. CRM-042 remains pending.
