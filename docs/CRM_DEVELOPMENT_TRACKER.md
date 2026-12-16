@@ -369,3 +369,7 @@ Path CRM > CRM Dashboard > Campaigns & Segmentation. Existing campaign code must
 - [ ] BT11 Invalid save and rollback do not publish module invalidation; no accounting records or customer messages created.
 - [ ] BT12 Existing lead catalog and attribution continue to work; source labels and dates display correctly.
 All pending runtime/client verification. CRM-035 automation remains next independent milestone.
+
+
+### CRM-034 dropdown correction
+Owner screenshot showed native multi-select boxes with scroll arrows. Through e5ce19b0, campaign/segment editor uses existing financeVoucherFeedback.enhanceSelects Tom Select adapter on visible selects after modal shown, removable multi-selection chips, scoped single-control border/width/focus/invalid CSS, destroys previous widgets before native reset and saved-value population, closes dropdowns on hide. No backend/schema changes. Root PROJECT_UI_DESIGN_SYSTEM.md unavailable; AGENTS.md and existing CRM/finance reference used. Browser retest pending: New Segment searchable multi-select, individual chip removal, save/reopen selected values, New reset, Campaign single-select search, disabled edit code, switching editor kinds without duplicate controls, modal scrolling and validation feedback. Local JS/Blade checks not executed.
