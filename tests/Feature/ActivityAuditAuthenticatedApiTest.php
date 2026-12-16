@@ -170,15 +170,9 @@ final class ActivityAuditAuthenticatedApiTest extends TestCase
             'email' => 'real-crm-audit@example.test',
             'password' => 'unused-hash',
             'project_id' => 3,
+            'status_id' => 1,
         ]);
-        // Permission checks are isolated: the real API controller, Eloquent
-        // writes and middleware still execute end-to-end.
-        $actor = \Mockery::mock(User::class)->makePartial();
-        $actor->setRawAttributes($stored->getAttributes(), true);
-        $actor->exists = true;
-        $actor->shouldReceive('can')->with('create lead')->andReturn(true);
-        // Primary owner is reloaded from the database, so grant actual read
-        // access to the persisted owner rather than mocking the owner check.
+        // Use a real persisted actor and permissions throughout the API path.
         foreach (['roles','permissions'] as $name) {
             Schema::create($name, function (Blueprint $table): void {
                 $table->id(); $table->string('name'); $table->string('guard_name'); $table->timestamps(); $table->softDeletes();
@@ -195,12 +189,19 @@ final class ActivityAuditAuthenticatedApiTest extends TestCase
         Schema::create('role_has_permissions', function (Blueprint $table): void {
             $table->unsignedBigInteger('role_id'); $table->unsignedBigInteger('permission_id'); $table->softDeletes();
         });
-        $permission=\App\Models\Permission::create(['name'=>'read lead','guard_name'=>'web']);
-        DB::table('model_has_permissions')->insert(['permission_id'=>$permission->id,'model_id'=>$stored->id,'model_type'=>$stored->getMorphClass()]);
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
-        $actor->shouldReceive('hasRole')->with('superadmin')->andReturn(false);
+        foreach (['read lead','create lead'] as $name) {
+            $permission=\Spatie\Permission\Models\Permission::findOrCreate($name,'web');
+            $stored->givePermissionTo($permission);
+        }
+        $actor=$stored->fresh();
+        $this->assertSame(1,(int)$actor->status_id);
+        $this->assertTrue($actor->can('create lead'));
+        $this->assertTrue($actor->can('read lead'));
+        $this->assertTrue(\App\Services\Communication\LeadApprovalNotifications::projectAccess($actor,3));
         Sanctum::actingAs($actor);
 
+        $this->withoutExceptionHandling();
         $this->postJson('/api/v1/mobile/crm/actual-controller-probe', [
             'project_id' => 3,
             'first_name' => 'CRM',
