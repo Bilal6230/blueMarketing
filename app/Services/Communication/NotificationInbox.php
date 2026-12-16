@@ -154,6 +154,15 @@ final class NotificationInbox
                 $module='crm';$event='lead.approved';$priority='medium';
                 $leadId=$receipt->new_values['lead_id']??null;
                 $url=$leadId?route('lead.work',['id'=>$leadId,'status'=>true],false):route('crm.whatsapp.review',[],false);
+            } elseif ($item->type === \App\Support\Crm\TicketNotifications::TYPE
+                && is_string($data['reference']??null) && is_int($data['version']??null)
+                && in_array($data['event']??null,['created','assign','status','note'],true)) {
+                $ticket=\App\Models\CrmTicket::where('project_id',$project)->where('public_id',$data['reference'])->first();
+                $lead=$ticket?\App\Models\Lead::where('project_id',$project)->find($ticket->lead_id):null;
+                if(!$ticket||!$lead||$data['version']<0||$data['version']>$ticket->version
+                    ||!\App\Support\Crm\TicketNotifications::mayRead($user,$ticket,$lead))continue;
+                $module='crm';$event='lead.approved';$priority=in_array($ticket->priority,['low','medium','high','urgent'],true)?$ticket->priority:'medium';
+                $url=route('crm.tickets.index',[],false).'?ticket='.$ticket->public_id;
             } elseif ($item->type === \App\Support\Crm\Commitments::NOTICE
                 && is_int($data['pending_id']??null)&&is_int($data['lead_id']??null)
                 && in_array($data['event']??null,['reminder','missed'],true)) {
