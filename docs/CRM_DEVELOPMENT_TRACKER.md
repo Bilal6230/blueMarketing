@@ -33,7 +33,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-029 | Agency project | CORE COMMITTED; migration/lint/Blade PASS; client acceptance pending |
 | CRM-030 | Delivery Kanban | CORE COMMITTED; 14 tests / 75 assertions combined PASS; client acceptance and remaining scope pending |
 | CRM-031 | Tasks/time | CORE COMMITTED; runtime and client acceptance pending |
-| CRM-032 | Role dashboards | PENDING |
+| CRM-032 | Role dashboards | CORE COMMITTED; runtime/client acceptance and widget configuration pending |
 | CRM-033 | Tickets | PENDING |
 | CRM-034 | Campaigns/segments | PENDING |
 | CRM-035 | Automation | PENDING |
@@ -306,3 +306,26 @@ Path: Employee Management > Employee Tasks (admin/employee-tasks). Use local tes
 - [ ] BT14 Assigned employee/manager notification workflow and repeat-generated tasks still operate.
 - [ ] BT15 Cancel confirmation makes no mutation; successful save closes modal, refreshes existing table, preserves active filters/page without document reload; shared shake/sound and errors verified.
 All pending client acceptance; tests do not certify database concurrency or notification rollback. Next independent milestone CRM-032 role dashboards.
+
+
+## 2026-12-16 — CRM-031 feedback and CRM-032 role dashboards
+Owner screenshot confirms task timer start/stop history and 46 seconds recorded; owner says remaining UI looks fine, not full browser or terminal acceptance. Raw JSON history display corrected through 3fd0c17d: readable event names, Asia/Karachi dates, duration, actor ID fallback and selected notes/evidence; request UUIDs omitted from visible modal, existing stored data unchanged. CRM-032 core through deac04f8: role selector inside existing CRM dashboard, AJAX read-only authorized project metrics, Sales baseline, Creative/Media Buyer/Operations matched by normalized existing role/department names, Management for existing admin roles only. Lead record access, existing task scope and pipeline approval permissions applied; financial overview retains existing gate. No migration or new table. Two profile mapping tests added, not executed. Remaining: configurable widget preferences, independently administered dashboard grants, specialized creative/media KPIs, full HTTP/DB authorization and financial visibility tests, browser parity. Root UI design file unavailable. WhatsApp HOLD unchanged.
+
+### CRM-031 history fix browser acceptance (pending)
+- [ ] Employee Management > Employee Tasks > Actions > View Task: history displays readable event names, PKT date/time, actor and elapsed time; no raw JSON or request UUID visible.
+- [ ] Manual time reason, completion evidence, rework note and delay reason displayed as labeled text; HTML-like content remains plain text.
+
+### CRM-032 client browser acceptance (pending)
+- [ ] BT01 CRM > CRM Dashboard > Role dashboard: expand and load authorized counts.
+- [ ] BT02 Sales baseline displays authorized lead and Won/Lost counts; compare existing CRM dashboard unfiltered records.
+- [ ] BT03 Creative employee with read lead/task permissions and matching role or department sees Creative and own authorized task workload.
+- [ ] BT04 Media Buyer employee with matching role/department sees Media Buyer workload; no invented ad metrics.
+- [ ] BT05 Operations employee sees authorized task and agency delivery review/deadline counts.
+- [ ] BT06 Admin sees five profiles; ordinary employee with Management department alone cannot select Management.
+- [ ] BT07 Without read employee task, task widgets absent; no foreign assignee leakage for ordinary task reader.
+- [ ] BT08 Pending approvals count limited to eligible approver and authorized lead, excludes own submissions.
+- [ ] BT09 Without finance permissions, existing recovery financial totals remain unavailable.
+- [ ] BT10 Refresh and selector changes do not reload document or reset existing lead filters.
+- [ ] BT11 Switch selected ERP project and verify counts restricted to new authorized project; unauthorized project/API request denied.
+- [ ] BT12 Failed AJAX clears stale values; existing dashboard filters, pagination and recovery remain operational.
+All pending client verification. No browser PASS inferred; configurable widgets and full authorization regression outstanding.
