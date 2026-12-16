@@ -270,6 +270,7 @@
 @endsection
 
 @section('js')
+@include('admin.crm.commitment_script')
 @if(\App\Services\Communication\CrmEmail::mayRead(auth()->user(),$data))
 @include('admin.crm.email_script')
 @endif
@@ -440,6 +441,7 @@ $(function(){
 @endsection
 
 @section('modal')
+@include('admin.crm.commitment_modals')
 @include('admin.crm.delegation_modal')
 @if($user->can('lead search'))
 @include('admin.crm.access_request_modal')
