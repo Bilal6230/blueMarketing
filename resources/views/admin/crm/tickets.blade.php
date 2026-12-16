@@ -1,21 +1,22 @@
 @extends('admin.layouts.master')
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
 @endpush
 @section('content')
 <div class="content-wrapper bm-modern-accounts" id="crm-tickets-page" data-url="{{ route('crm.tickets.index',[],false) }}">
-<div class="content-header"><div class="container-fluid d-flex align-items-center"><h1>CRM Tickets</h1><div class="ml-auto"><a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm">CRM Dashboard</a>
-@if($canCreate)<button type="button" id="crm-ticket-new" class="btn btn-primary btn-sm">+ New Ticket</button>@endif</div></div></div>
+<div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM Tickets</h1><div class="ml-auto"><a href="{{ route('crm.dashboard') }}" class="btn btn-outline-primary btn-sm">CRM Dashboard</a>
+@if($canCreate)<button type="button" id="crm-ticket-new" class="btn btn-success btn-sm"><i class="fas fa-plus"></i> New Ticket</button>@endif</div></div></div>
 <section class="content"><div class="container-fluid"><div class="card bm-account-card">
 <div class="p-2 d-flex flex-wrap align-items-center" style="gap:8px"><input id="crm-ticket-search" class="form-control form-control-sm w-auto" placeholder="Subject or ticket reference" aria-label="Search tickets">
 <select id="crm-ticket-status" class="form-control form-control-sm w-auto" aria-label="Filter status"><option value="">All statuses</option>@foreach(\App\Support\Crm\Tickets::STATES as $state)<option value="{{ $state }}">{{ ucwords(str_replace('_',' ',$state)) }}</option>@endforeach</select>
 <button type="button" class="btn btn-outline-secondary btn-sm" id="crm-ticket-reset">Reset filters</button></div>
 <div id="crm-ticket-message" role="status" class="px-2 small text-muted"></div>
-<div class="table-responsive bm-account-table-wrap"><table class="table table-bordered bm-account-table"><thead><tr>@foreach(['Reference','Customer','Subject','Category','Priority','Status','Assigned employee','Department','Due date','Actions'] as $heading)<th>{{ $heading }}</th>@endforeach</tr></thead><tbody id="crm-ticket-rows"></tbody></table></div>
+<div class="table-responsive bm-account-table-wrap"><table class="table table-bordered bm-account-table"><thead><tr>@foreach(['reference'=>'Reference','customer'=>'Customer','subject'=>'Subject','category'=>'Category','priority'=>'Priority','status'=>'Status','assignee'=>'Assigned employee','department'=>'Department','due_date'=>'Due date','actions'=>'Actions'] as $key=>$heading)<th data-key="{{ $key }}"><span>{{ $heading }}</span>@if($key!=='actions')<button type="button" class="bm-account-col" aria-label="Sort or filter {{ $heading }}" aria-expanded="false"><i class="fas fa-caret-down"></i></button>@endif</th>@endforeach</tr></thead><tbody id="crm-ticket-rows">@include('admin.partials.table-skeleton-rows',['rowCount'=>10,'columnWidths'=>[90,80,90,65,55,55,85,65,70,40]])</tbody></table></div>
 <div class="bm-account-footer"><div class="bm-account-footer-left"><small id="crm-ticket-count"></small><select id="crm-ticket-length" aria-label="Rows per page">@foreach([10,25,50,100] as $size)<option value="{{ $size }}" @selected($size===25)>{{ $size }}</option>@endforeach</select></div><div id="crm-ticket-pages" class="bm-account-pages"></div></div>
 </div></div></section></div>
 @if($canCreate)
-<div class="modal fade" id="crm-ticket-create" tabindex="-1" aria-labelledby="crm-ticket-create-title"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+<div class="modal fade bm-user-modal" id="crm-ticket-create" tabindex="-1" aria-labelledby="crm-ticket-create-title"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
 <form method="POST" action="{{ route('crm.tickets.store') }}" data-ajax="off" novalidate>@csrf
 <div class="modal-header"><h5 class="modal-title" id="crm-ticket-create-title">New Ticket</h5><button class="close" type="button" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <div class="modal-body"><input name="request_key" type="hidden">
@@ -46,5 +47,5 @@
 </form></div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/crm-tickets.js') }}?v=2"></script>
+<script src="{{ asset('js/crm-tickets.js') }}?v=3"></script>
 @endpush
