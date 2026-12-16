@@ -41,6 +41,12 @@ final class ServiceIntegrations
     {
         $secret='required|string|max:8192';
         return [
+            'ai'=>[
+                'provider'=>['services.crm_ai.provider','required|in:'.implode(',',array_keys(AiProvider::PROVIDERS)),false],
+                'model'=>['services.crm_ai.model','required|regex:/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/D',false],
+                'api_key'=>['services.crm_ai.api_key',$secret,true],
+                'enabled'=>['services.crm_ai.enabled','required|in:0,1',false],
+            ],
             'smtp'=>[
                 'host'=>['mail.mailers.smtp.host','required|in:'.implode(',',self::SMTP_HOSTS),false],
                 'port'=>['mail.mailers.smtp.port','required|integer|in:465,587',false],
@@ -134,7 +140,12 @@ final class ServiceIntegrations
                 if(isset($profile['fixed_username']))$merged['username']=$profile['fixed_username'];
             }
         }
+        if($service==='ai'&&($old['provider']??null)!==($merged['provider']??null))$merged['api_key']=$input['api_key']??null;
         $v=validator($merged,$rules)->validate();
+        if($service==='ai'){
+            $v['enabled']=(string)$v['enabled'];
+            if(preg_match('/\\s/',$v['api_key']))throw ValidationException::withMessages(['api_key'=>'Whitespace is not allowed.']);
+        }
         foreach($v as $name=>$value){
             if(is_string($value)&&preg_match('/[\x00-\x1f\x7f]/',$value))
                 throw ValidationException::withMessages([$name=>'Invalid control characters.']);
@@ -191,6 +202,7 @@ final class ServiceIntegrations
             if(!$fields)continue;
             $v=$row->configuration;
             if(!is_array($v)||array_diff_key($fields,$v))throw new \RuntimeException('Service configuration unavailable.');
+            if($row->service==='ai')continue; // Resolve committed encrypted AI profile at call time, not boot.
             foreach($fields as $name=>[$path])config([$path=>$v[$name]]);
             if($row->service==='smtp'){
                 $mail=['transport'=>'smtp','scheme'=>(int)$v['port']===465?'smtps':'smtp','host'=>$v['host'],
@@ -210,11 +222,14 @@ final class ServiceIntegrations
         $row=ServiceIntegration::where('service',$service)->firstOrFail();
         abort_unless($row->revision===$revision,409,'Settings changed. Reload before testing.');
         $v=$this->validated($service,$row->configuration,$row->configuration);
-        if(!in_array($service,['smtp','pusher','whatsapp'],true))
+        if(!in_array($service,['smtp','pusher','whatsapp','ai'],true))
             return 'Configuration validated; live verification requires the existing login or webhook flow.';
         abort_unless(!app()->environment('testing'),403,'Network probes disabled during automated tests.');
         try{
-            if($service==='smtp'){
+            if($service==='ai'){
+                abort_unless($v['enabled']==='1',409,'Enable AI integration before testing.');
+                app(AiProvider::class)->complete($v,['eligible_leads'=>2,'activities'=>3]);
+            }elseif($service==='smtp'){
                 $transport=new \Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport($v['host'],(int)$v['port'],(int)$v['port']===465);
                 $transport->setRequireTls(true);$transport->setUsername($v['username']);$transport->setPassword($v['password']);
                 $transport->getStream()->setTimeout(10);
@@ -239,6 +254,6 @@ final class ServiceIntegrations
             $audit=$current->audit??[];$audit[]=['actor_id'=>(int)$actor->id,'revision'=>$revision,'event'=>'connection_test','at'=>now()->toIso8601String()];
             $current->update(['last_tested_at'=>now(),'audit'=>array_slice($audit,-100)]);
         });
-        return 'Connection test passed. No message was sent.';
+        return $service==='ai'?'AI test passed using synthetic aggregate counts.':'Connection test passed. No message was sent.';
     }
 }
