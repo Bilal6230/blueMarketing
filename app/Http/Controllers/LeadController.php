@@ -835,6 +835,7 @@ class LeadController extends Controller
                 ->orderByDesc('e.id')->get(['e.event_key','e.created_at','w.comment','e.work_id']);
         }
         $x['purchaseSummary']=app(\App\Support\Crm\PurchaseSummary::class)->forLead($user,$project,(int)$lead->id);
+        $x['recoverySummary']=app(\App\Support\Crm\RecoveryReadModel::class)->forLead($user,$project,(int)$lead->id);
         $x['crmProposals']=collect();
         $x['crmProposalEvents']=collect();
         if ($user->can('read booking proposal') && \Illuminate\Support\Facades\Schema::hasTable('booking_proposals') && \Illuminate\Support\Facades\Schema::hasTable('booking_proposal_events') && \App\Support\Crm\LeadRecordAccess::allows($user,$lead,'proposal')) {
