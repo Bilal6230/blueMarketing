@@ -168,6 +168,26 @@ final class NotificationRealtime
         else $publish();
     }
 
+    public function ticketChanged(int $project,array $owners): void
+    {
+        if ($this->configuration()===null || $project<=0) return;
+        $publish=function()use($project,$owners): void {
+            try {
+                $c=$this->configuration();if(!$c)return;
+                $channels=[];
+                foreach(User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user){
+                    if(!LeadApprovalNotifications::projectAccess($user,$project)||!$user->can('read lead'))continue;
+                    if(!in_array((int)$user->id,$owners,true)&&!app(\App\Support\Crm\Tickets::class)->manager($user,$project))continue;
+                    $channels[]=$this->channel($user,$c);
+                    if(count($channels)===100){$this->publishModule($c,$channels);$channels=[];}
+                }
+                if($channels)$this->publishModule($c,$channels);
+            }catch(\Throwable){Log::warning('Ticket realtime invalidation unavailable.');}
+        };
+        $connection=(new User)->getConnection();
+        if($connection->transactionLevel()>0)$connection->afterCommit($publish);else $publish();
+    }
+
     public function erpChanged(int $project,string $permission): void
     {
         if ($this->configuration()===null || !in_array($permission,['read booking','read booking proposal','read dealer agreement revision','read payroll','finance directory approve'],true)) return;
