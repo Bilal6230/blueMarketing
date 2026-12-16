@@ -67,6 +67,7 @@ final class RecoveryReadModel
             'overdue'=>null,'due_today'=>null,'upcoming'=>null,'credit'=>null,'aging'=>null,
             'evidence'=>$purchase['evidence']];
         if (!$purchase['active'] || $purchase['paid']===null || $purchase['outstanding']===null) return $row;
+        if (bccomp($purchase['outstanding'],bcsub($purchase['sale'],$purchase['paid'],2),2)!==0) return $row;
         if ($booking->lifecycle_status!=='approved') {
             // Legacy attribution cannot prove reversal custody. Do not age it as verified.
             $row['state']='Legacy attribution — review required';
