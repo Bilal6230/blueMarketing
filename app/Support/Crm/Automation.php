@@ -1,0 +1,155 @@
+<?php
+namespace App\Support\Crm;
+
+use App\Models\{Lead,User,PendingUpdate,CrmTicket};
+use App\Services\Communication\{LeadApprovalNotifications,NotificationRealtime};
+use Illuminate\Support\Facades\{DB,Schema,Log};
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
+
+final class Automation
+{
+    public const TYPE='crm_automation_rule';
+    public const RUN='crm_automation_execution';
+    public const NOTICE='App\\Notifications\\CrmAutomationRecorded';
+    public const TRIGGERS=['lead_intake'=>'New lead','overdue'=>'Overdue follow-up','closed_won'=>'Closed Won','ticket_open'=>'Open ticket','ticket_overdue'=>'Overdue ticket'];
+    public const CONDITIONS=['any'=>'Any authorized record','source'=>'Lead source','business_type'=>'Business type','priority'=>'Lead priority'];
+    public const RECIPIENTS=['owner'=>'Primary lead owner','ticket_assignee'=>'Assigned ticket employee'];
+    public static function manages(User $actor,int $project): bool
+    {
+        return $actor->can('read lead')&&$actor->can('update setting')&&LeadApprovalNotifications::projectAccess($actor,$project);
+    }
+    private function rules(int $project)
+    {
+        return PendingUpdate::where('table_name',self::TYPE)->where('record_id',$project)->where('status','approved');
+    }
+    public static function conditionMatches(array $record,string $condition,?string $value): bool
+    {
+        if($condition==='any')return true;
+        $field=match($condition){'source'=>'crm_source','business_type'=>'crm_business_type','priority'=>'crm_priority',default=>null};
+        return $field!==null&&$value!==null&&($record[$field]??null)===$value;
+    }
+    private function validated(array $input): array
+    {
+        $d=validator($input,[
+            'reference'=>'nullable|ulid','version'=>'required|integer|min:0','name'=>'required|string|max:120',
+            'enabled'=>'required|boolean','trigger'=>['required',Rule::in(array_keys(self::TRIGGERS))],
+            'condition'=>['required',Rule::in(array_keys(self::CONDITIONS))],
+            'condition_value'=>'nullable|string|max:100','recipient'=>['required',Rule::in(array_keys(self::RECIPIENTS))],
+            'template'=>'required|string|max:500','action'=>'required|in:internal_notification',
+        ])->validate();
+        $ticket=str_starts_with($d['trigger'],'ticket_');
+        abort_unless($ticket||$d['recipient']==='owner',422,'Ticket recipient requires a ticket trigger.');
+        if($d['condition']!=='any'){
+            $options=app(LeadCatalog::class)->all()[$d['condition']]??[];
+            abort_unless(isset($options[$d['condition_value']??'']),422,'Select a valid condition value.');
+        }else $d['condition_value']=null;
+        $d['enabled']=(bool)$d['enabled'];return $d;
+    }
+    public function save(User $actor,int $project,array $input): void
+    {
+        abort_unless(self::manages($actor,$project),403);
+        $d=$this->validated($input);
+        DB::transaction(function()use($actor,$project,$d){
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+            abort_unless(self::manages($actor,$project),403);
+            $ref=$d['reference']??null;
+            $row=$ref?$this->rules($project)->where('new_values->reference',$ref)->lockForUpdate()->firstOrFail():null;
+            $old=$row?->new_values??[];
+            abort_unless((int)($old['version']??0)===(int)$d['version'],409,'Rule changed. Reopen editor.');
+            $value=$d;
+            $value['reference']=$ref??(string)Str::ulid();
+            $value['version']=(int)$d['version']+1;
+            $value['actor_id']=(int)$actor->id;
+            // Never process historical events when a rule is first enabled or edited.
+            $value['effective_at']=now()->utc()->toIso8601String();
+            if($row)$row->update(['new_values'=>$value]);
+            else PendingUpdate::create(['table_name'=>self::TYPE,'record_id'=>$project,'status'=>'approved','submitted_by'=>$actor->id,'old_values'=>[],'new_values'=>$value]);
+            app(NotificationRealtime::class)->campaignChanged($project);
+        },3);
+    }
+    public function listing(User $actor,int $project): array
+    {
+        abort_unless(self::manages($actor,$project),403);
+        $rules=$this->rules($project)->orderByDesc('id')->get()->map(fn($r)=>array_diff_key($r->new_values,['actor_id'=>true]))->all();
+        $history=PendingUpdate::where('table_name',self::RUN)->where('new_values->project_id',$project)->latest('id')->limit(200)->get()->map(function($r)use($actor,$project){
+            $v=$r->new_values;$lead=Lead::where('project_id',$project)->find($r->record_id);
+            if(!$lead||!LeadRecordAccess::allows($actor,$lead,'view'))return null;
+            return ['rule'=>$v['rule_name'],'trigger'=>$v['trigger'],'result'=>$v['result'],'at'=>$r->created_at?->toIso8601String(),'message'=>$v['result']==='success'?'Internal notification recorded':'Recipient unavailable or unauthorized'];
+        })->filter()->values()->all();
+        return ['rules'=>$rules,'history'=>$history];
+    }
+    private function candidates(User $actor,int $project,array $v)
+    {
+        $q=app(CustomerProfile::class)->scope($actor,$project);
+        $since=\Carbon\Carbon::parse($v['effective_at']);
+        return match($v['trigger']){
+            'lead_intake'=>$q->where('created_at','>=',$since),
+            'overdue'=>$q->whereNotNull('follow_up')->where('follow_up','<',now())->where('follow_up','>=',$since),
+            'closed_won'=>$q->where('crm_stage',SalesPipeline::WON)->where('updated_at','>=',$since),
+            'ticket_open','ticket_overdue'=>$q->whereIn('id',CrmTicket::where('project_id',$project)->whereIn('status',['open','reopened','in_progress'])->where('created_at','>=',$since)->when($v['trigger']==='ticket_overdue',fn($x)=>$x->whereDate('due_date','<',now()->toDateString()))->select('lead_id')),
+            default=>$q->whereRaw('1=0'),
+        };
+    }
+    private function events(Lead $lead,array $v): array
+    {
+        if(!str_starts_with($v['trigger'],'ticket_')){
+            $stamp=match($v['trigger']){'lead_intake'=>(string)$lead->created_at,'overdue'=>(string)$lead->follow_up,default=>(string)$lead->crm_pipeline_version};
+            return [['key'=>$v['trigger'].':'.$lead->id.':'.$stamp,'recipient'=>(int)$lead->primary_owner_id]];
+        }
+        return CrmTicket::where('project_id',$lead->project_id)->where('lead_id',$lead->id)
+            ->whereIn('status',['open','reopened','in_progress'])->where('created_at','>=',\Carbon\Carbon::parse($v['effective_at']))
+            ->when($v['trigger']==='ticket_overdue',fn($q)=>$q->whereDate('due_date','<',now()->toDateString()))
+            ->get()->map(fn($t)=>['key'=>$v['trigger'].':'.$t->public_id,'recipient'=>$v['recipient']==='owner'?(int)$lead->primary_owner_id:(int)$t->assigned_to])->all();
+    }
+    public function preview(User $actor,int $project,array $input): array
+    {
+        abort_unless(self::manages($actor,$project),403);
+        $v=$this->validated($input);
+        $v['effective_at']=now()->subDay()->utc()->toIso8601String();
+        $count=0;
+        foreach($this->candidates($actor,$project,$v)->lazyById(200) as $lead)
+            if(LeadRecordAccess::allows($actor,$lead,'view')&&self::conditionMatches($lead->getAttributes(),$v['condition'],$v['condition_value']))$count+=count($this->events($lead,$v));
+        return ['matches'=>$count,'message'=>'Read-only test of matching events within the last 24 hours. No notification sent.'];
+    }
+    public function scan(): int
+    {
+        if(!Schema::hasTable('pending_updates')||!Schema::hasTable('notifications'))return 0;
+        $total=0;
+        foreach(PendingUpdate::where('table_name',self::TYPE)->where('status','approved')->lazyById(100) as $rule){
+            $v=$rule->new_values;$project=(int)$rule->record_id;$actor=User::find($v['actor_id']??0);
+            if(empty($v['enabled'])||!$actor||!self::manages($actor,$project))continue;
+            try{
+                foreach($this->candidates($actor,$project,$v)->lazyById(200) as $candidate){
+                    $total+=DB::transaction(function()use($rule,$v,$actor,$project,$candidate){
+                        $locked=$this->rules($project)->whereKey($rule->id)->lockForUpdate()->first();
+                        if(!$locked||$locked->new_values!==$v||!self::manages($actor,$project))return 0;
+                        $lead=$this->candidates($actor,$project,$v)->whereKey($candidate->id)->lockForUpdate()->first();
+                        if(!$lead||!LeadRecordAccess::allows($actor,$lead,'view')||!self::conditionMatches($lead->getAttributes(),$v['condition'],$v['condition_value']))return 0;
+                        $count=0;
+                        foreach($this->events($lead,$v) as $event){
+                            $key=hash('sha256',$v['reference'].':'.$event['key']);
+                            if(PendingUpdate::where('table_name',self::RUN)->where('record_id',$lead->id)->where('new_values->key',$key)->exists())continue;
+                            $user=User::find($event['recipient']);
+                            $eligible=$user&&$user->can('read lead')&&LeadRecordAccess::allows($user,$lead,'view');
+                            $run=PendingUpdate::create(['table_name'=>self::RUN,'record_id'=>$lead->id,'submitted_by'=>$actor->id,'status'=>$eligible?'approved':'rejected','old_values'=>[],'new_values'=>['project_id'=>$project,'key'=>$key,'rule_ref'=>$v['reference'],'rule_name'=>$v['name'],'trigger'=>$v['trigger'],'recipient_id'=>$event['recipient'],'result'=>$eligible?'success':'error']]);
+                            if(!$eligible)continue;
+                            $id=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'crm-automation:'.$key.':'.$user->id);
+                            DB::table('notifications')->insertOrIgnore(['id'=>$id,'type'=>self::NOTICE,'notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,'data'=>json_encode(['project_id'=>$project,'pending_id'=>$run->id,'title'=>'CRM automation','message'=>$v['template'],'priority'=>'medium'],JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
+                            DB::afterCommit(fn()=>app(NotificationRealtime::class)->changed($user));++$count;
+                        }
+                        return $count;
+                    },3);
+                }
+            }catch(\Throwable){Log::warning('CRM automation rule execution failed.');}
+        }
+        return $total;
+    }
+    public static function mayRead(User $actor,PendingUpdate $run,int $project): bool
+    {
+        $v=$run->new_values;
+        if($run->table_name!==self::RUN||$run->status!=='approved'||(int)($v['project_id']??0)!==$project||(int)($v['recipient_id']??0)!==(int)$actor->id||!$actor->can('read lead'))return false;
+        $lead=Lead::where('project_id',$project)->where('is_active',1)->find($run->record_id);
+        return $lead&&LeadRecordAccess::allows($actor,$lead,'view');
+    }
+}
