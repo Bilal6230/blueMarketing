@@ -164,6 +164,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::post('employee-tasks', [EmployeeTaskController::class, 'store'])->middleware('permission:create employee task')->name('employee-tasks.store');
     Route::put('employee-tasks/{employeeTask}', [EmployeeTaskController::class, 'update'])->middleware('permission:update employee task')->name('employee-tasks.update');
     Route::patch('employee-tasks/{employeeTask}/status', [EmployeeTaskController::class, 'status'])->middleware('permission:read employee task|update employee task')->name('employee-tasks.status');
+    Route::post('employee-tasks/{employeeTask}/timer', [EmployeeTaskController::class, 'timer'])->middleware('permission:read employee task')->name('employee-tasks.timer');
     Route::patch('employee-task-notifications/{notification}', [EmployeeTaskController::class, 'readNotification'])->middleware('permission:read employee task')->name('employee-tasks.notifications.read');
     Route::delete('employee-tasks/{employeeTask}', [EmployeeTaskController::class, 'destroy'])->middleware('permission:delete employee task')->name('employee-tasks.destroy');
     // Public website editor: same authentication and settings permission as the existing admin.
