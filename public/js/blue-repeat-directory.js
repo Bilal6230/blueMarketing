@@ -18,7 +18,21 @@ $(function(){
   $viewer.find('[data-detail=tracked_seconds]').text(Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+seconds%60+'s');
   var history=[];
   try{history=JSON.parse($row.find('[data-view-field=execution_history]').text()||'[]');}catch(e){}
-  $viewer.find('[data-detail=execution_history]').text(history.map(function(entry){return entry.at+' | Employee #'+entry.actor_id+' | '+entry.event+' | '+JSON.stringify(entry.details||{});}).join('\n')||'No recorded execution history.');
+  var $history=$viewer.find('[data-detail=execution_history]').empty();
+  var labels={timer_start:'Timer started',timer_pause:'Timer paused',timer_stop:'Timer stopped',timer_manual:'Manual time added',status:'Status changed'};
+  function duration(value){var n=Math.max(0,Number(value)||0);return Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s';}
+  function label(value){return String(value||'').replace(/_/g,' ').replace(/^./,function(c){return c.toUpperCase();});}
+  history.slice().reverse().forEach(function(entry){
+   var d=entry.details||{},date=new Date(entry.at),when=isNaN(date.getTime())?'Date unavailable':date.toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+   var $item=$('<div class="border-bottom pb-2 mb-2">').appendTo($history);
+   $('<strong>').text(labels[entry.event]||label(entry.event)).appendTo($item);
+   $('<small class="d-block text-muted">').text(when+' PKT · '+(entry.actor_name||'Employee #'+entry.actor_id)).appendTo($item);
+   function detail(name,value){if(value!==null&&value!==undefined&&value!=='')$('<div class="small mt-1">').append($('<strong>').text(name+': '),document.createTextNode(String(value))).appendTo($item);}
+   if(['timer_pause','timer_stop','timer_manual'].includes(entry.event))detail('Recorded time',duration(d.seconds));
+   if(entry.event==='timer_manual')detail('Reason',(d.input||{}).note);
+   if(entry.event==='status'){detail('Transition',label(d.from)+' → '+label(d.to));detail('Note',d.note);detail('Evidence',d.proof);detail('Delay reason',d.delay_reason);}
+  });
+  if(!history.length)$history.text('No recorded execution history.');
   $viewer.modal('show');
  }
  $root.on('click','[data-task-view]',function(){viewTask($(this).closest('tr'));});
