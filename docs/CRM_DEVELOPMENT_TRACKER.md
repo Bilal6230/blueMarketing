@@ -36,7 +36,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-032 | Role dashboards | CORE COMMITTED; runtime/client acceptance and widget configuration pending |
 | CRM-033 | Tickets | CORE COMMITTED; partial browser evidence; notifications/detail fix committed; acceptance pending |
 | CRM-034 | Campaigns/segments | CORE COMMITTED; local runtime and client acceptance pending |
-| CRM-035 | Automation | PENDING |
+| CRM-035 | Automation | CORE WIRED; local runtime, client acceptance and remaining triggers pending |
 | CRM-036 | Recurring billing | PENDING |
 | CRM-037 | Reports | PENDING |
 | CRM-038 | AI monitoring | PENDING |
@@ -376,3 +376,10 @@ Owner screenshot showed native multi-select boxes with scroll arrows. Through e5
 
 ### CRM-034 owner correction — single selection
 Owner rejected discretionary multi-select criteria. Through d94f937f, Business Type, Source, Category, Product, Campaign, Priority, Stage and City accept one value each; optional dropdowns retain All, existing searchable Tom Select retained. Group tags remain multiple as explicitly required. Server validates criteria arrays with max:1; existing stored multi-value segments retain their original membership and editor blocks silent narrowing, directing user to create a replacement. No migration or automatic data changes. Supersedes BT05 multiple-value-per-field expectation; multiple distinct fields still combine with AND. Browser retest pending: single selection, All, edit/reopen, multiple group tags, server rejection of multi-value criteria and legacy segment preservation. Runtime checks not executed.
+
+
+## CRM-035 — Automation integration
+Rule and history directories, controller, modal single-select editor, read-only test, scheduler command crm:automation, existing notification inbox and module sync wired. No migration/table. Existing PendingUpdate typed records hold rules/execution receipts. Internal notification only; rule defaults disabled, project/record authorization, version checks, deterministic execution identity, transaction and after-commit invalidation. Source-backed pipeline approval, delegation, SLA and commitment events plus new lead, overdue follow-up and ticket triggers (11 choices). Commitment due uses next-hour window. Existing commitments are not actual installment or payment evidence. Remaining: all 16 client scenarios not certified; repeat inquiry, routing, proposal, installment/payment/purchase and discontinue triggers, external templates/actions, durable scheduler exception history, full DB authorization/retry/rollback/concurrency tests. Two pure tests added; not run in connector environment. Root PROJECT_UI_DESIGN_SYSTEM.md unavailable; shared campaign directory pattern reused. WhatsApp HOLD unchanged. No production scheduler execution authorized.
+
+### Client browser acceptance (pending)
+Path CRM > CRM Dashboard > Automation. Use isolated local test records, active primary owner and authorized rule manager. BT01 Rules and Execution History separate tabs; BT02 New Rule modal and searchable single-select controls; BT03 save disabled rule via AJAX; BT04 Test Rule previews counts without writes or delivery; BT05 disabled rule no effect; BT06 enable rule and create matching new lead after enable; BT07 run php artisan crm:automation locally and check assigned owner inbox/history; BT08 repeat command and check no duplicate; BT09 nonmatching condition and revoked permission deny; BT10 same-project ticket recipient, reassignment revokes previous notice; BT11 two sessions history and rule refresh without document reload, preserve editing; BT12 export/filter/sort/pagination and validation feedback; BT13 stale edit rejected; BT14 no external message or financial posting. All pending. Do not mark CRM-035 fully accepted.
