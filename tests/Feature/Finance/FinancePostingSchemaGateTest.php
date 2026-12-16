@@ -66,7 +66,14 @@ final class FinancePostingSchemaGateTest extends TestCase
     public function test_controller_create_and_store_share_schema_gate(): void
     {
         $source = file_get_contents(app_path('Http/Controllers/JournalVoucherController.php'));
-        $this->assertSame(2, substr_count($source, 'FinancePostingSchemaGate::class'));
+        // Create, store and edit all use the same schema gate.
+        foreach (['create','store','update'] as $method) {
+            $start=strpos($source,'public function '.$method.'(');
+            $this->assertNotFalse($start);
+            $end=strpos($source,'public function ',$start+16);
+            $body=substr($source,$start,$end===false?null:$end-$start);
+            $this->assertStringContainsString('FinancePostingSchemaGate::class',$body);
+        }
         $this->assertStringContainsString("->mode() === 'typed'", $source);
         $this->assertStringContainsString('->isReady()', $source);
     }

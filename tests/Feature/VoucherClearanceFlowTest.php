@@ -382,7 +382,7 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertEquals(1250, $charge->fresh()->amount_in);
     }
 
-    public function test_extra_charge_deferred_payment_auto_creates_cash_account_without_manual_mapping(): void
+    public function test_extra_charge_deferred_payment_uses_configured_cash_account(): void
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
@@ -414,7 +414,7 @@ class VoucherClearanceFlowTest extends TestCase
             ->where('project_head_subheads_id', $cash->account_id)->count());
     }
 
-    public function test_extra_charge_auto_creates_project_accounts_and_reuses_income_account(): void
+    public function test_extra_charge_uses_configured_project_accounts_and_reuses_income_account(): void
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
@@ -2470,6 +2470,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->id();
             $table->string('project');
             $table->string('address')->nullable();
+            $table->json('financial_account_mappings')->nullable();
             $table->integer('is_active')->default(1);
             $table->integer('create_by')->nullable();
             $table->timestamps();
@@ -2580,6 +2581,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->date('passing_date')->nullable();
             $table->unsignedTinyInteger('passing_status')->nullable();
             $table->json('check_history')->nullable();
+            $table->string('cheque_purpose')->nullable();
             $table->date('date')->nullable();
             $table->string('transaction_type')->nullable();
             $table->decimal('amount_in', 12, 2)->default(0);
@@ -2747,6 +2749,17 @@ class VoucherClearanceFlowTest extends TestCase
             'customer_id' => $this->customer->id,
         ]);
 
+        // Configure existing account roles exactly as System Settings does.
+        DB::table('head_accountings')->insert(['id'=>30,'name'=>'Extra Charge','acct_type'=>1,'is_active'=>1]);
+        $mapped=[];
+        foreach (['receivable'=>'Extra Charge Receivable','income'=>'Extra Charge Income','cash'=>'Extra Charge Cash','bank'=>'Extra Charge Bank'] as $key=>$label) {
+            $sub=DB::table('subhead_accountings')->insertGetId(['name'=>$label,'is_active'=>1]);
+            $mapped['extra_charge.'.$key]=DB::table('project_head_subheads')->insertGetId([
+                'project_id'=>$this->project->id,'head_accounting_id'=>30,'subhead_accounting_id'=>$sub,
+                'customer_id'=>null,'plot_id'=>null,
+            ]);
+        }
+        DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mapped)]);
         $this->cashVoucherAccount = ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 10,
@@ -2779,6 +2792,8 @@ class VoucherClearanceFlowTest extends TestCase
     {
         return array_merge([
             'action' => 'deposit',
+            'booking_id' => Booking::where('project_id',$this->project->id)->where('plot_id',$this->plot->id)->value('id'),
+            'cheque_purpose' => $paymentType === 3 ? 'Test booking payment' : null,
             'customer_id' => $this->customer->id,
             'project_id' => $this->project->id,
             'plot_id' => $this->plot->id,
@@ -2872,6 +2887,8 @@ class VoucherClearanceFlowTest extends TestCase
             'detail' => 'General voucher detail',
             'accounts_id' => 10,
             'subaccounts_id' => 20,
+            'acct_type' => 1,
+            'cheque_purpose' => 'Test payment',
             'payment_type' => 1,
             'date' => '2026-05-17',
             'voucher' => 'CR-1',
@@ -2983,6 +3000,9 @@ class VoucherClearanceFlowTest extends TestCase
 
     private function callLedgerStore(array $payload, ?int $selectedProjectId = null): TestResponse
     {
+        // Supply the form's current account type and cheque purpose when the
+        // test is not explicitly testing their validation.
+        $payload += ['acct_type'=>1,'cheque_purpose'=>'Test voucher payment'];
         $request = Request::create('/admin/accounting/ledger/store', 'POST', $payload);
         $request->cookies->set('selected_action', (string) ($selectedProjectId ?? $this->project->id));
         $request->headers->set('Accept', 'application/json');

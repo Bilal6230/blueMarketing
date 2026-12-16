@@ -1,6 +1,7 @@
 <?php
 
-use App\Services\Finance\V2IsolatedConnectionGuard;
+use Illuminate\Support\Facades\DB;
+use App\Services\Finance\FinanceConnectionGuard;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -8,7 +9,13 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        V2IsolatedConnectionGuard::assertAllowed();
+        // Archived workflow fixture only: do not create legacy custody tables
+        // on the unified ERP database.
+        if (!app()->environment('testing') || DB::connection()->getDriverName() !== 'sqlite'
+            || DB::connection()->getDatabaseName() !== ':memory:') {
+            throw new RuntimeException('Archived workflow custody requires isolated SQLite test memory.');
+        }
+        FinanceConnectionGuard::assertAllowed();
         foreach (['projects', 'users', 'finance_posting_batches', 'customer_ledger', 'labour_ledgers', 'labour_attendances', 'journal_vouchers', 'bookings', 'charge_types'] as $table) {
             if (!Schema::hasTable($table)) { throw new RuntimeException('Original workflow source schema is missing.'); }
         }

@@ -75,7 +75,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         DB::table('project_head_subheads')->where('id', 201)->update(['subhead_accounting_id' => 100]);
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         $user = User::findOrFail(1);
-        foreach (['create jv', 'can approve'] as $name) {
+        foreach (['create jv', 'can approve', 'finance jv create', 'finance cv create', 'finance cv approve', 'finance cr approve', 'finance dr approve', 'finance ppr approve', 'finance ppr reject', 'finance extra-charge approve', 'finance ecp approve'] as $name) {
             $user->givePermissionTo(Permission::create(['name' => $name, 'guard_name' => 'web']));
         }
         $this->actingAs($user);
@@ -127,7 +127,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         DB::table('project_bank_accounts')->insert(['id' => 1, 'project_id' => 1, 'account_mapping_id' => 101,
             'bank_name' => 'Test Bank', 'account_title' => 'Project account', 'is_active' => 1]);
         $user = User::findOrFail(1);
-        foreach (['create voucher', 'pass cheque'] as $name) {
+        foreach (['create voucher', 'pass cheque', 'finance cr create', 'finance dr create', 'finance ppr create', 'finance extra-charge create', 'finance ecp create', 'finance cheque clear', 'finance online confirm'] as $name) {
             $user->givePermissionTo(Permission::create(['name' => $name, 'guard_name' => 'web']));
         }
         $this->actingAs($user);
@@ -607,9 +607,12 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
 
     public function test_jv_gate_and_missing_key_cannot_write_or_fall_back_to_legacy_ledger(): void
     {
-        Gate::define('finance-post', fn ($user) => false);
+        $user=User::findOrFail(1);
+        $user->revokePermissionTo('finance jv create');
+        $this->actingAs($user->fresh());
         $this->withCookie('selected_action', '1')->postJson(route('journal.voucher.store', [], false), $this->journal())->assertForbidden();
-        Gate::define('finance-post', fn ($user) => true);
+        $user->givePermissionTo('finance jv create');
+        $this->actingAs($user->fresh());
         $input = $this->journal(); unset($input['idempotency_key']);
         $this->withCookie('selected_action', '1')->postJson(route('journal.voucher.store', [], false), $input)->assertStatus(409);
         $this->assertDatabaseCount('journal_vouchers', 0);
@@ -619,7 +622,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     public function test_original_jv_reverse_route_preserves_source_and_balances_the_original_accounts(): void
     {
         $user = User::findOrFail(1);
-        $user->givePermissionTo(Permission::create(['name' => 'delete jv', 'guard_name' => 'web']));
+        $user->givePermissionTo(Permission::create(['name' => 'finance jv delete', 'guard_name' => 'web']));
         $this->actingAs($user);
         $this->withCookie('selected_action', '1')->post(route('journal.voucher.store', [], false), $this->journal())->assertRedirect();
         $id = DB::table('journal_vouchers')->value('id');
@@ -705,7 +708,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     public function test_commission_listing_actions_never_open_journal_with_the_same_numeric_id(): void
     {
         $user = User::findOrFail(1);
-        foreach (['edit jv', 'print jv'] as $name) {
+        foreach (['finance cv edit', 'finance cv print'] as $name) {
             $user->givePermissionTo(Permission::create(['name' => $name, 'guard_name' => 'web']));
         }
         $this->actingAs($user);
