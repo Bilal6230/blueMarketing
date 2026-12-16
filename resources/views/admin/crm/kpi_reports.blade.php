@@ -21,7 +21,7 @@
 <div id="crm-kpi-page" class="content-wrapper bm-modern-accounts bm-user-directory" data-url="{{ route('crm.kpi.index',[],false) }}">
 <div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM KPI Reports</h1><a class="btn btn-outline-primary btn-sm ml-auto" href="{{ route('crm.dashboard') }}">CRM Dashboard</a></div></div>
 <section class="content"><div class="container-fluid">
-<form id="crm-kpi-filter" class="card p-2 mb-2" novalidate><div class="row">
+<form id="crm-kpi-filter" class="d-none" novalidate><div class="row">
 <div class="col-md-2 form-group"><label>From</label><input type="date" name="from" class="form-control" value="{{ now()->startOfMonth()->toDateString() }}" required></div>
 <div class="col-md-2 form-group"><label>To</label><input type="date" name="to" class="form-control" value="{{ now()->toDateString() }}" required></div>
 @foreach(['business'=>'business_type','source'=>'source','campaign'=>'campaign'] as $key=>$kind)
@@ -31,15 +31,15 @@
 </div><div><button class="btn btn-primary btn-sm" type="submit">Apply date and scope</button></div></form>
 <ul class="nav nav-tabs"><li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#kpi-summary">KPI Summary</a></li><li class="nav-item"><a class="nav-link" data-toggle="tab" href="#kpi-evidence">Source Evidence</a></li></ul>
 <div class="tab-content campaign-tabs">
-@foreach(['summary'=>['Category','Metric','Value','Definition','Actions'],'evidence'=>['Reference','Description','Value']] as $kind=>$headings)
+@foreach(['summary'=>['Date Range','Business Type','Source','Campaign','Employee','Category','Metric','Value','Definition','Actions'],'evidence'=>['Reference','Description','Value']] as $kind=>$headings)
 <div id="kpi-{{ $kind }}" class="tab-pane {{ $kind==='summary'?'active':'' }}"><div class="card bm-account-card" data-kpi-directory="{{ $kind }}">
 <div class="p-2"><small data-directory-message class="text-muted">Loading authorized metrics…</small></div>
-<div class="table-responsive bm-account-table-wrap"><table class="table table-bordered bm-account-table"><thead><tr>@foreach($headings as $heading)<th @if($heading==='Actions') data-filter="none" @endif>{{ $heading }}</th>@endforeach</tr></thead><tbody>@include('admin.partials.table-skeleton-rows',['rowCount'=>10,'columnWidths'=>array_fill(0,count($headings),65)])</tbody></table></div>
+<div class="table-responsive bm-account-table-wrap"><table class="table table-bordered bm-account-table"><thead><tr>@foreach($headings as $heading)<th @if($kind==='summary' && in_array($heading,['Date Range','Business Type','Source','Campaign','Employee'])) data-filter="search" data-server-filter="{{ ['Date Range'=>'date','Business Type'=>'business','Source'=>'source','Campaign'=>'campaign','Employee'=>'employee'][$heading] }}" @elseif($heading==='Actions') data-filter="none" @endif>{{ $heading }}</th>@endforeach</tr></thead><tbody>@include('admin.partials.table-skeleton-rows',['rowCount'=>10,'columnWidths'=>array_fill(0,count($headings),65)])</tbody></table></div>
 </div></div>
 @endforeach
 </div></div></section></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/crm-kpi-reports.js') }}?v=1"></script>
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=4"></script>
+<script src="{{ asset('js/crm-kpi-reports.js') }}?v=2"></script>
 @endpush
