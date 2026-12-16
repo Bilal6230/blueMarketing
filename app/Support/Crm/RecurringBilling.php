@@ -157,7 +157,11 @@ final class RecurringBilling
         if((int)$v['next_period']>(int)$p['period'])return false;
         $batch=DB::table('finance_posting_journal_sources as s')->join('finance_posting_batches as b','b.id','=','s.posting_batch_id')
             ->where('s.journal_voucher_id',$p['voucher_id'])->where('b.project_id',$project)->where('b.voucher_series','SV')->whereNull('b.reversal_of_batch_id')->first(['b.id']);
-        if(!$batch)return false;
+        if(!$batch){
+            $status=DB::table('daily_voucher_approvals')->where('project_id',$project)->where('source_table','journal_vouchers')->where('source_id',$p['voucher_id'])->where('voucher_type','SV')->value('status');
+            if($status==='rejected'&&$p['state']!=='rejected'){$p['state']='rejected';$period->update(['new_values'=>$p]);app(NotificationRealtime::class)->campaignChanged($project);}
+            return false;
+        }
         abort_if(DB::table('finance_posting_batches')->where('project_id',$project)->where('reversal_of_batch_id',$batch->id)->exists(),409,'Reversed billing voucher requires finance review.');
         PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
         $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->get();
