@@ -112,6 +112,9 @@
                                     @if(($commitments ?? null)!==null)
                                     <li class="nav-item"><a class="nav-link" href="#crm-commitments" data-toggle="tab">Reminders &amp; Commitments</a></li>
                                     @endif
+                                    @if(($agencyProject ?? null)!==null)
+                                    <li class="nav-item"><a class="nav-link" href="#crm-agency" data-toggle="tab">Agency Project</a></li>
+                                    @endif
                                 </ul>
                             </div><!-- /.card-header -->
                             <div class="card-body">
@@ -252,6 +255,9 @@
                                     <div class="tab-pane" id="crm-commitments">
                                         @include('admin.crm.commitments')
                                     </div>
+                                    @endif
+                                    @if(($agencyProject ?? null)!==null)
+                                    <div class="tab-pane" id="crm-agency">@include('admin.crm.agency_project')</div>
                                     @endif
                                     <!-- /.tab-pane -->
                                 </div>
