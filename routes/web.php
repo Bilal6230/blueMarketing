@@ -267,8 +267,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     Route::get('filemanager', [FileManagerController::class, 'index'])->middleware(['permission:filemanager'])->name('filemanager');
 
     Route::get('setting/service-integrations',[\App\Http\Controllers\ServiceIntegrationController::class,'index'])->middleware('permission:read setting')->name('setting.service-integrations.index');
-    Route::post('setting/service-integrations/{key}',[\App\Http\Controllers\ServiceIntegrationController::class,'save'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound')->middleware(['permission:update setting','throttle:service-integration-save'])->name('setting.service-integrations.save');
-    Route::post('setting/service-integrations/{key}/test',[\App\Http\Controllers\ServiceIntegrationController::class,'test'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound')->middleware(['permission:update setting','throttle:service-integration-test'])->name('setting.service-integrations.test');
+    Route::post('setting/service-integrations/{key}',[\App\Http\Controllers\ServiceIntegrationController::class,'save'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai')->middleware(['permission:update setting','throttle:service-integration-save'])->name('setting.service-integrations.save');
+    Route::post('setting/service-integrations/{key}/test',[\App\Http\Controllers\ServiceIntegrationController::class,'test'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai')->middleware(['permission:update setting','throttle:service-integration-test'])->name('setting.service-integrations.test');
     Route::controller(SettingController::class)->group(function () {
         Route::get('setting', 'index')->middleware(['permission:read setting'])->name('setting.index');
         Route::post('setting', 'store')->middleware(['permission:create setting'])->name('setting.store');
@@ -362,6 +362,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     });
 
     Route::post('crm/kpi-reports/target',[\App\Http\Controllers\CrmKpiReportController::class,'target'])->middleware('permission:update setting')->name('crm.kpi.target');
+    Route::get('crm/ai-monitoring',[\App\Http\Controllers\CrmAiMonitoringController::class,'index'])->middleware('permission:read lead')->name('crm.monitor.index');
+    Route::post('crm/ai-monitoring',[\App\Http\Controllers\CrmAiMonitoringController::class,'store'])->middleware(['permission:read lead','permission:update setting','throttle:10,1'])->name('crm.monitor.store');
     Route::get('crm/kpi-reports',[\App\Http\Controllers\CrmKpiReportController::class,'index'])->middleware('permission:read lead')->name('crm.kpi.index');
     Route::get('crm/billing',[\App\Http\Controllers\CrmRecurringBillingController::class,'index'])->middleware(['permission:read lead','permission:read accounting'])->name('crm.billing.index');
     Route::post('crm/billing',[\App\Http\Controllers\CrmRecurringBillingController::class,'store'])->middleware(['permission:update setting','permission:read accounting'])->name('crm.billing.store');
