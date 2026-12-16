@@ -921,12 +921,14 @@ class LeadController extends Controller
     public function commitmentStore(Request $request,int $id)
     {
         app(\App\Support\Crm\Commitments::class)->create($request->user(),$this->authorizedProject($request,'create calllog'),$id,$request->all());
+        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Commitment recorded.']);
         return back()->with('success','Commitment recorded.');
     }
 
     public function commitmentClose(Request $request,int $id,int $commitment)
     {
         app(\App\Support\Crm\Commitments::class)->close($request->user(),$this->authorizedProject($request,'create calllog'),$id,$commitment,$request->all());
+        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Commitment closed.']);
         return back()->with('success','Commitment closed.');
     }
 
