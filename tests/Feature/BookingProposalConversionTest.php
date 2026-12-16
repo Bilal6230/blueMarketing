@@ -69,6 +69,10 @@ final class BookingProposalConversionTest extends TestCase
             $t->id();$t->integer('project_id');$t->boolean('is_active');$t->timestamps();$t->softDeletes();
             foreach(['first_name','last_name','father_name','nic_number','mobile_number','phone_number','home_address','office_address','email','whatsapp'] as $c)$t->string($c)->nullable();
         });
+        Schema::create('lead_user',function(Blueprint $t){
+            $t->unsignedBigInteger('lead_id');$t->unsignedBigInteger('user_id');
+            $t->string('crm_access_level')->nullable();$t->softDeletes();
+        });
         Schema::create('hold_plots',function(Blueprint $t){
             $t->id();$t->integer('plot_id');$t->integer('user_id');$t->integer('booking_id')->nullable()->unique();$t->text('reason')->nullable();$t->timestamps();$t->softDeletes();
         });
