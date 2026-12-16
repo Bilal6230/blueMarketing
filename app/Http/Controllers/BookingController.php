@@ -120,7 +120,7 @@ class BookingController extends Controller
         // Retrieve the joined data from project_head_subheads and subhead_accountings
         $brokers = ProjectHeadSubhead::availableForPosting()
             ->where('project_id', (int) getSelectedTown())
-            ->where('head_accounting_id', 6)
+            ->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->optionalHead((int)getSelectedTown(),'booking.broker') ?? 0)
             ->join('subhead_accountings', 'project_head_subheads.subhead_accounting_id', '=', 'subhead_accountings.id')
             ->get();
 
@@ -173,7 +173,10 @@ class BookingController extends Controller
         $brokers = ProjectHeadSubhead::query()
             ->with('subheadAccounting')
             ->where('project_id', $booking->project_id)
-            ->where('head_accounting_id', 6)
+            ->where(function($q) use ($booking){
+                $q->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->optionalHead((int)$booking->project_id,'booking.broker') ?? 0);
+                if ($booking->broker_id !== null) $q->orWhere('subhead_accounting_id',$booking->broker_id);
+            })
             ->where(function ($query) use ($booking): void {
                 $query->availableForPosting();
                 if ($booking->broker_id !== null) {
@@ -405,7 +408,7 @@ class BookingController extends Controller
         // Retrieve the joined data from project_head_subheads and subhead_accountings
         $brokers = ProjectHeadSubhead::availableForPosting()
             ->where('project_id', (int) getSelectedTown())
-            ->where('head_accounting_id', 6)
+            ->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->optionalHead((int)getSelectedTown(),'booking.broker') ?? 0)
             ->join('subhead_accountings', 'project_head_subheads.subhead_accounting_id', '=', 'subhead_accountings.id')
             ->get();
 
@@ -1574,16 +1577,7 @@ class BookingController extends Controller
      */
     private function attechCustomerToOldProjectSale(int $projectId, int $customerId, int $plotId): int
     {
-        $head = HeadAccounting::where('name', 'Old Project Sales')->first();
-
-        if (!$head) {
-            $head = HeadAccounting::create([
-                'name' => 'Old Project Sales',
-                'is_active' => 1,
-                'acct_type' => 0,
-                'create_by' => Auth::id(),
-            ]);
-        }
+        $headId = app(\App\Services\Finance\FinancialAccountMapping::class)->head($projectId,'booking.old_sale');
 
         $phs = ProjectHeadSubhead::updateOrCreate(
             // 🔹 Find record by these fields (DO NOT change them)
@@ -1594,7 +1588,7 @@ class BookingController extends Controller
             ],
             // 🔹 Only this field will be updated
             [
-                'head_accounting_id' => $head->id,
+                'head_accounting_id' => $headId,
             ]
         );
 
@@ -3644,7 +3638,7 @@ class BookingController extends Controller
                             $displayVoucherNumber = (int)$newPprNumber;
                         }
 
-                        $creditAccountId = ProjectHeadSubhead::availableForPosting()->where('head_accounting_id', 16)
+                        $creditAccountId = ProjectHeadSubhead::availableForPosting()->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$projectId,'booking.receivable'))
                             ->where('project_id', $projectId)
                             ->where('plot_id', $plotId)
                             ->where('customer_id', $customer_id)
@@ -3677,14 +3671,7 @@ class BookingController extends Controller
                                 throw new \DomainException('PPR_VERIFIED_PROJECT_BANK_COUNTER_REQUIRED');
                             }
                         }else{
-                            $cashAccount=ProjectHeadSubhead::availableForPosting()
-                                ->where('project_id',$projectId)->whereKey($counterAccountId)
-                                ->where(function($query){
-                                    $query->whereHas('headAccounting',
-                                        fn($head)=>$head->where('name','like','%cash%'))
-                                        ->orWhereHas('subheadAccounting',
-                                        fn($sub)=>$sub->where('name','like','%cash%'));
-                                })->exists();
+                            $cashAccount=DB::table('project_cash_accounts')->where('project_id',$projectId)->where('account_mapping_id',$counterAccountId)->where('is_active',1)->exists();
                             if(!$cashAccount){
                                 throw new \DomainException('PPR_CASH_COUNTER_ACCOUNT_REQUIRED');
                             }

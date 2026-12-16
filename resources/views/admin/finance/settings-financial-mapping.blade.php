@@ -20,7 +20,7 @@
  <div class="fam-shell">
   <div><h4 class="settings-section-title mb-1">Financial Account Mapping</h4><p class="text-muted mb-0">Link accounts used automatically by financial transactions for the selected project.</p></div>
   <div class="fam-card">
-   <div class="d-flex align-items-center justify-content-between p-3 border-bottom bg-light"><strong>Booking &amp; Property Payments</strong><small id="fam-count" class="text-muted"></small></div>
+   <div class="d-flex align-items-center justify-content-between p-3 border-bottom bg-light"><strong>Booking, Property Payments &amp; Extra Charges</strong><small id="fam-count" class="text-muted"></small></div>
    <div class="fam-scroll"><table><thead><tr><th>Account Purpose</th><th>Head Account</th><th>Sub Head Account</th><th>Status</th><th class="text-center">Action</th></tr></thead><tbody>
     @foreach($financialMappingLabels as $key=>$label)
      @php($linked=$financialMappingOptions->firstWhere('id',(int)$financialMappingValues->get($key)))
@@ -34,6 +34,12 @@
 'booking.resale_profit'=>'Records project profit from property resale.',
 'booking.party_profit'=>'Records profit due to the previous buyer.',
 'booking.transfer_fee'=>'Records property transfer fee income.',
+'booking.broker'=>'Select an account under the Head used for booking brokers.',
+'booking.old_sale'=>'Select an account under the Head used for previous buyers.',
+'extra_charge.receivable'=>'Template account for customer-specific additional charge receivables.',
+'extra_charge.income'=>'Records additional charge income.',
+'extra_charge.cash'=>'Used for cash settlement of additional charges.',
+'extra_charge.bank'=>'Used for bank settlement of additional charges.',
 default=>'Account used automatically for this operation.'
 } }}</div></td>
       <td class="fam-head">{{ $linked?->headAccounting?->name ?? '—' }}</td><td class="fam-sub">{{ $linked?->subheadAccounting?->name ?? '—' }}</td>

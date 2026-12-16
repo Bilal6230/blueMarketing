@@ -1,3 +1,6 @@
+## Financial mapping — legacy booking and extra charges (2026-12-16)
+Added broker and previous buyer head anchors and four extra charge roles; legacy cash receipt validation uses configured project cash profiles. No new schema. Broker dropdown remains empty for new selections until mapped; existing selected broker retained. Remaining project-wide finance dependency audit and runtime acceptance pending.
+
 ## Financial mapping — booking sales and adjustments (2026-12-16)
 Added explicit booking sales, receivable head anchor, deduction, resale/party profit and transfer fee roles. Original sale reconciliation uses original voucher account IDs rather than current settings; draft settlement uses the original customer mapping. Legacy receipt, broker and old-sale head paths and other modules still require audit/integration. No schema change. Runtime acceptance pending.
 
