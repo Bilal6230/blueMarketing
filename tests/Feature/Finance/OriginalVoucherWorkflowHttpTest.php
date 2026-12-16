@@ -19,7 +19,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::create('users', function (Blueprint $t): void {
             $t->id(); $t->integer('project_id'); $t->integer('status_id'); $t->timestamps();
         });
-        Schema::create('projects', function (Blueprint $t): void { $t->id(); $t->integer('is_active'); });
+        Schema::create('projects', function (Blueprint $t): void { $t->id(); $t->integer('is_active'); $t->json('financial_account_mappings')->nullable(); });
         foreach (['stock_entries', 'stock_bills', 'booking_vouchers', 'labour_ledgers'] as $name) {
             Schema::create($name, fn (Blueprint $t) => $t->id());
         }
@@ -32,9 +32,9 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::create('role_has_permissions', function (Blueprint $t): void { $t->unsignedBigInteger('role_id'); $t->unsignedBigInteger('permission_id'); $t->softDeletes(); });
         Schema::create('head_accountings', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->integer('acct_type'); $t->integer('is_active')->default(1); });
         Schema::create('subhead_accountings', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->integer('is_active')->default(1); });
-        Schema::create('project_head_subheads', function (Blueprint $t): void { $t->id(); $t->integer('project_id'); $t->integer('head_accounting_id'); $t->integer('subhead_accounting_id')->nullable(); });
+        Schema::create('project_head_subheads', function (Blueprint $t): void { $t->id(); $t->integer('project_id'); $t->integer('head_accounting_id'); $t->integer('subhead_accounting_id')->nullable(); $t->unsignedBigInteger('customer_id')->nullable(); $t->unsignedBigInteger('plot_id')->nullable(); });
         Schema::create('ledgers', function (Blueprint $t): void {
-            $t->id(); $t->string('type'); $t->integer('voucher_number'); $t->integer('project_head_subheads_id'); $t->integer('customer_ledger_id')->nullable();
+            $t->id(); $t->string('type'); $t->integer('voucher_number')->nullable(); $t->integer('project_head_subheads_id'); $t->integer('customer_ledger_id')->nullable();
             $t->integer('type_id')->nullable();
         });
         Schema::create('journal_vouchers', function (Blueprint $t): void {
@@ -83,6 +83,9 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         DB::table('project_head_subheads')->where('id', 102)->update(['subhead_accounting_id' => 200]);
         DB::table('project_head_subheads')->where('id', 201)->update(['subhead_accounting_id' => 100]);
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode([
+            'extra_charge.receivable'=>102,'extra_charge.income'=>101,'extra_charge.cash'=>101,'extra_charge.bank'=>101,'labour.payable'=>102,'stock.inventory'=>101,
+        ])]);
         $user = User::findOrFail(1);
         foreach (['create jv', 'can approve', 'finance jv create', 'finance cv create', 'finance cv approve', 'finance cr approve', 'finance dr approve', 'finance ppr approve', 'finance ppr reject', 'finance extra-charge approve', 'finance ecp approve'] as $name) {
             $user->givePermissionTo(Permission::create(['name' => $name, 'guard_name' => 'web']));
@@ -105,7 +108,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::create('bookings', fn (Blueprint $t) => $t->id());
         Schema::create('charge_types', fn (Blueprint $t) => $t->id());
         Schema::table('customer_ledger', function (Blueprint $t): void {
-            $t->string('reference')->nullable(); $t->text('description')->nullable();
+            $t->string('reference')->nullable(); $t->text('description')->nullable(); $t->string('cheque_purpose')->nullable();
             $t->integer('customer_id')->nullable(); $t->integer('plot_id')->nullable();
             $t->integer('payment_type')->default(1); $t->string('t_number')->nullable(); $t->integer('bank_id')->nullable();
             $t->unsignedBigInteger('custom_payment_method_id')->nullable();
@@ -133,6 +136,10 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         (require base_path('database/workflow_migrations/2026_10_31_000010_create_original_workflow_custody.php'))->up();
         (require base_path('database/old_migration/2026_11_05_000004_add_bank_account_to_settlement_events.php'))->up();
         (require base_path('database/finance_legacy_migrations/2026_11_05_000200_create_finance_bank_transfer_sources.php'))->up();
+        Schema::create('project_cash_accounts', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id'); $t->boolean('is_active')->default(true);
+        });
+        DB::table('project_cash_accounts')->insert(['project_id'=>1,'account_mapping_id'=>101,'is_active'=>1]);
         DB::table('project_bank_accounts')->insert(['id' => 1, 'project_id' => 1, 'account_mapping_id' => 101,
             'bank_name' => 'Test Bank', 'account_title' => 'Project account', 'is_active' => 1]);
         $user = User::findOrFail(1);
@@ -146,7 +153,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     {
         $input = ['request_key' => 'ORIGINAL-CASH-CREATION-001', 'voucher' => 'CR-1', 'voucher_number' => 'CR-1',
             'date' => '2026-10-31', 'amount' => '30.00', 'detail' => 'Original cash source', 'payment_type' => $paymentType,
-            'accounts_id' => 10, 'subaccounts_id' => 100];
+            'accounts_id' => 10, 'subaccounts_id' => 100, 'acct_type' => 1, 'counter_account_id' => 102, 'cheque_purpose' => 'Test payment'];
         if ($paymentType === 1) { $input['posting_lines'] = $this->approval()['posting_lines']; }
         else { $input += ['t_number' => 'CHEQUE-1', 'bank_id' => 1, 'passing_date' => '2026-11-01']; }
         return $input;
@@ -310,6 +317,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::table('labour_ledgers', function (Blueprint $t): void {
             $t->integer('project_id'); $t->integer('labour_id'); $t->decimal('amount', 15, 2);
             $t->date('date'); $t->unsignedBigInteger('contractor_id')->nullable(); $t->text('details'); $t->timestamps();
+            $t->foreignId('customer_ledger_id')->nullable()->constrained('customer_ledger')->restrictOnDelete(); $t->boolean('is_active')->default(true); $t->softDeletes();
         });
         DB::table('labours')->insert([['id' => 1, 'project_id' => 1], ['id' => 2, 'project_id' => 1], ['id' => 3, 'project_id' => 2]]);
     }
@@ -447,7 +455,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     private function depositInput(string $action = 'deposit', string $amount = '30.00'): array
     {
         return ['request_key' => 'BOOKING-SOURCE-CREATE-'.$action, 'action' => $action, 'date' => '2026-10-31',
-            'customer_id' => 11, 'plot_id' => 12, 'amount' => $amount, 'reference' => 'RECEIPT-'.$action,
+            'customer_id' => 11, 'plot_id' => 12, 'booking_id' => 13, 'counter_account_id' => 101, 'amount' => $amount, 'reference' => 'RECEIPT-'.$action,
             'detail' => 'Verified booking source', 'payment_type' => 1,
             'posting_lines' => [['account_id' => 101, 'debit' => $amount, 'credit' => '0'], ['account_id' => 102, 'debit' => '0', 'credit' => $amount]]];
     }
@@ -623,7 +631,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $user->givePermissionTo('finance jv create');
         $this->actingAs($user->fresh());
         $input = $this->journal(); unset($input['idempotency_key']);
-        $this->withCookie('selected_action', '1')->postJson(route('journal.voucher.store', [], false), $input)->assertStatus(409);
+        $this->withCookie('selected_action', '1')->postJson(route('journal.voucher.store', [], false), $input)->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
         $this->assertDatabaseCount('journal_vouchers', 0);
         $this->assertDatabaseCount('ledgers', 0);
     }

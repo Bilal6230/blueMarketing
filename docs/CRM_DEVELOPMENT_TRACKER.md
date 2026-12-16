@@ -462,3 +462,7 @@ Owner R02/R03 result: 93 passed, 110 failed, 590 assertions. All five baseline/m
 
 ### ERP-R03 — second fixture repair
 Owner run a9379fd1 shows schema gate and mapped extra charge tests passing, with further failures in historical workflow and clearance. Corrected archived settlement guard with testing-only SQLite memory restriction, added actual commission detail FK and ledger fields, permission pivot archive fields and approved financial metadata fixture, current booking delete input, canonical JV/PPR numbering assertions preserving orphan identities, and opposite account input in clearance fixture. No active migrations or production schema changes. Remaining lifecycle assertions and downstream workflow failures require retest; no release approval.
+
+
+### ERP-R03 — third fixture correction
+Owner output at 7c660e3e: 108 passed, 81 failed (763 assertions), eight-project audit clean. Added current mandatory cash voucher form fields; nullable legacy ledger number fixture for typed nonnumeric source identifiers; configured project account mapping and cash account fixtures; booking identity, cheque purpose and labour source FK/archive fixture fields; missing typed JV request key now explicitly asserts 422 field error. Booking cash fixture now supplies distinct configured cash counterpart. No production schema or guards changed. Historical pilot assertions and verified bank-source lifecycle tests remain unresolved; runtime retest pending.

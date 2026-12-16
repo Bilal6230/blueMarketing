@@ -2762,6 +2762,10 @@ class VoucherClearanceFlowTest extends TestCase
             ]);
         }
         DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mapped)]);
+        Schema::create('project_cash_accounts', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id'); $t->boolean('is_active')->default(true);
+        });
+        DB::table('project_cash_accounts')->insert(['project_id'=>$this->project->id,'account_mapping_id'=>$mapped['extra_charge.cash'],'is_active'=>1]);
         $this->cashVoucherAccount = ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 10,
@@ -2794,6 +2798,7 @@ class VoucherClearanceFlowTest extends TestCase
     {
         return array_merge([
             'action' => 'deposit',
+            'counter_account_id' => DB::table('project_cash_accounts')->where('project_id',$this->project->id)->value('account_mapping_id'),
             'booking_id' => Booking::where('project_id',$this->project->id)->where('plot_id',$this->plot->id)->value('id'),
             'cheque_purpose' => $paymentType === 3 ? 'Test booking payment' : null,
             'customer_id' => $this->customer->id,
