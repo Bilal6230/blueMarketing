@@ -1,3 +1,6 @@
+## Dealer mapping regression fixture correction (2026-12-16)
+Updated isolated dealer test schema and fixtures to explicitly configure the group anchor, preserve account-count assertions and verify unconfigured creation fails without writes. No production fallback or permission bypass. Stock schema and UI contract failures remain separate; runtime rerun pending.
+
 ## Financial mapping — labour, stock and dealer group (2026-12-16)
 Replaced direct labour account name lookup at all three controller call sites, both Stock Khata system calls, and dealer auto-created parent head name lookup with explicit project financial roles. Existing contractor, stock party and manually selected dealer accounts remain dynamic; dealer liability category checks retained. No database schema change. Runtime regression and wider workflow audit pending.
 

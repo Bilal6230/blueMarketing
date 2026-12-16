@@ -17,7 +17,8 @@ final class DealerDefinitionContractTest extends TestCase
             self::assertStringContainsString($key,$source);
         $service=file_get_contents(__DIR__.'/../../app/Services/Booking/DealerAccountService.php');
         self::assertStringContainsString('LIABILITIES & PAYABLES',$service);
-        self::assertStringContainsString('Dealers Commissions',$service);
+        self::assertStringContainsString('dealer.commission_group',$service);
+        self::assertStringNotContainsString("where('name','Dealers Commissions')",$service);
         self::assertStringContainsString("DefaultChartOfAccountsService::defaultCode('category', 'LIABILITIES & PAYABLES')",$service);
         self::assertStringContainsString("where('default_code',",$service);
         self::assertStringContainsString("whereNull('default_code')",$service);

@@ -20,7 +20,7 @@ final class DealerDefinitionIntegrationTest extends TestCase
         parent::setUp();
         self::assertSame(':memory:',DB::connection()->getDatabaseName());
         Schema::dropAllTables();
-        Schema::create('projects',function(Blueprint $t){$t->id();$t->boolean('is_active');$t->softDeletes();});
+        Schema::create('projects',function(Blueprint $t){$t->id();$t->boolean('is_active');$t->json('financial_account_mappings')->nullable();$t->softDeletes();});
         Schema::create('leads',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->boolean('is_active');$t->softDeletes();foreach(['first_name','last_name','mobile_number','phone_number','nic_number'] as $c)$t->string($c)->nullable();});
         Schema::create('account_types',function(Blueprint $t){$t->id();$t->string('name');$t->string('default_code')->nullable()->unique();$t->unsignedBigInteger('project_id')->nullable();$t->boolean('status');});
         foreach(['head_accountings','subhead_accountings'] as $table)Schema::create($table,function(Blueprint $t)use($table){$t->id();$t->string('name');$t->boolean('is_active');$t->unsignedBigInteger('create_by');if($table==='head_accountings')$t->unsignedBigInteger('acct_type')->nullable();$t->timestamps();$t->softDeletes();});
@@ -32,6 +32,14 @@ final class DealerDefinitionIntegrationTest extends TestCase
         DB::table('projects')->insert([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1]]);
         DB::table('leads')->insert([['id'=>11,'project_id'=>1,'is_active'=>1],['id'=>12,'project_id'=>1,'is_active'=>1],['id'=>21,'project_id'=>2,'is_active'=>1]]);
         DB::table('account_types')->insert(['id'=>9,'name'=>'Renamed Payables','default_code'=>DefaultChartOfAccountsService::defaultCode('category','LIABILITIES & PAYABLES'),'status'=>1]);
+    }
+
+    private function configureDealerGroup(int $project=1): void
+    {
+        $head=DB::table('head_accountings')->insertGetId(['name'=>'Configured Dealer Liabilities','acct_type'=>9,'is_active'=>1,'create_by'=>7]);
+        $sub=DB::table('subhead_accountings')->insertGetId(['name'=>'Group Anchor','is_active'=>1,'create_by'=>7]);
+        $account=DB::table('project_head_subheads')->insertGetId(['project_id'=>$project,'head_accounting_id'=>$head,'subhead_accounting_id'=>$sub]);
+        DB::table('projects')->where('id',$project)->update(['financial_account_mappings'=>json_encode(['dealer.commission_group'=>$account],JSON_THROW_ON_ERROR)]);
     }
 
     private function requestFor(array $data=[],int $project=1,int $actorProject=1): Request
@@ -53,21 +61,33 @@ final class DealerDefinitionIntegrationTest extends TestCase
     {
         (new DealerController())->store($this->requestFor($data),new DealerAccountService());
     }
+    public function test_unconfigured_dealer_group_does_not_create_accounts(): void
+    {
+        try { $this->store($this->input()); self::fail('Missing mapping accepted'); }
+        catch (HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+            self::assertStringContainsString('Financial Account Mapping',$e->getMessage());
+        }
+        self::assertSame(0,Dealer::count());
+        self::assertSame(0,DB::table('project_head_subheads')->count());
+    }
     public function test_new_dealer_uses_renamed_category_and_does_not_post_or_change_broker(): void
     {
+        $this->configureDealerGroup();
         DB::table('bookings')->insert(['id'=>1,'project_id'=>1,'broker_id'=>55]);
         $this->store($this->input());
         $dealer=Dealer::firstOrFail();
         self::assertSame('DLR-0000001',$dealer->code);
         self::assertSame(11,(int)$dealer->lead_id);
         self::assertSame(9,(int)DB::table('project_head_account_types')->value('account_type_id'));
-        self::assertSame('Dealers Commissions',DB::table('head_accountings')->value('name'));
-        self::assertSame('Dealer A',DB::table('subhead_accountings')->value('name'));
+        self::assertSame('Configured Dealer Liabilities',DB::table('head_accountings')->value('name'));
+        self::assertSame('Dealer A',DB::table('subhead_accountings')->where('id',DB::table('project_head_subheads')->where('id',$dealer->project_head_subhead_id)->value('subhead_accounting_id'))->value('name'));
         self::assertSame(55,(int)DB::table('bookings')->value('broker_id'));
         self::assertSame(0,DB::table('ledgers')->count());
     }
     public function test_uncoded_exact_global_category_is_reused_and_tagged(): void
     {
+        $this->configureDealerGroup();
         DB::table('account_types')->where('id',9)->update(['name'=>'LIABILITIES & PAYABLES','default_code'=>null]);
         $this->store($this->input());
         self::assertSame(1,DB::table('account_types')->count());
@@ -88,11 +108,12 @@ final class DealerDefinitionIntegrationTest extends TestCase
     }
     public function test_existing_mapping_is_reused_without_duplicate_accounts(): void
     {
+        $this->configureDealerGroup();
         $account=DB::transaction(fn()=>(new DealerAccountService())->resolve(1,['account_mode'=>'new','name'=>'Existing'],7));
         $this->store($this->input(['account_mode'=>'existing','account_id'=>$account]));
         self::assertSame($account,(int)Dealer::first()->project_head_subhead_id);
-        self::assertSame(1,DB::table('project_head_subheads')->count());
-        self::assertSame(1,DB::table('subhead_accountings')->count());
+        self::assertSame(2,DB::table('project_head_subheads')->count());
+        self::assertSame(2,DB::table('subhead_accountings')->count());
     }
     public function test_existing_non_liability_account_links_without_liability_category(): void
     {
@@ -111,6 +132,7 @@ final class DealerDefinitionIntegrationTest extends TestCase
     }
     public function test_existing_account_without_type_assignment_is_eligible(): void
     {
+        $this->configureDealerGroup();
         $account=DB::transaction(fn()=>(new DealerAccountService())->resolve(1,['account_mode'=>'new','name'=>'Existing'],7));
         DB::table('project_head_account_types')->delete();
         $this->store($this->input(['account_mode'=>'existing','account_id'=>$account]));
@@ -119,15 +141,17 @@ final class DealerDefinitionIntegrationTest extends TestCase
     }
     public function test_duplicate_phone_is_rejected_before_new_account(): void
     {
+        $this->configureDealerGroup();
         $this->store($this->input());
         try{$this->store($this->input(['lead_id'=>12,'phone'=>'+92 300 1234567','name'=>'Other']));self::fail('Duplicate accepted');}
         catch(ValidationException $e){self::assertArrayHasKey('phone',$e->errors());}
-        self::assertSame(1,Dealer::count());self::assertSame(1,DB::table('project_head_subheads')->count());
+        self::assertSame(1,Dealer::count());self::assertSame(2,DB::table('project_head_subheads')->count());
     }
     public function test_foreign_crm_and_foreign_account_are_rejected(): void
     {
         try{$this->store($this->input(['lead_id'=>21]));self::fail('Foreign lead accepted');}
         catch(ValidationException $e){self::assertArrayHasKey('lead_id',$e->errors());}
+        $this->configureDealerGroup(2);
         $account=DB::transaction(fn()=>(new DealerAccountService())->resolve(2,['account_mode'=>'new','name'=>'Foreign'],7));
         try{$this->store($this->input(['account_mode'=>'existing','account_id'=>$account]));self::fail('Foreign account accepted');}
         catch(ValidationException $e){self::assertArrayHasKey('account_id',$e->errors());}
@@ -143,6 +167,7 @@ final class DealerDefinitionIntegrationTest extends TestCase
     }
     public function test_status_and_edit_preserve_permanent_links(): void
     {
+        $this->configureDealerGroup();
         $this->store($this->input());$dealer=Dealer::first();
         $controller=new DealerController();
         $controller->update($this->requestFor($this->input(['name'=>'New name','lead_id'=>21,'account_id'=>999])),(int)$dealer->id,new DealerAccountService());
