@@ -14,6 +14,11 @@ $(function(){
    $viewer.find('[data-detail="'+key+'"]').text($row.find('[data-field="'+key+'"]').text()||'—');
   });
   $viewer.find('[data-detail="completion_note"]').text($row.find('[data-view-field="completion_note"]').text()||'—');
+  var seconds=Number($row.find('[data-view-field=tracked_seconds]').text()||0);
+  $viewer.find('[data-detail=tracked_seconds]').text(Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+seconds%60+'s');
+  var history=[];
+  try{history=JSON.parse($row.find('[data-view-field=execution_history]').text()||'[]');}catch(e){}
+  $viewer.find('[data-detail=execution_history]').text(history.map(function(entry){return entry.at+' | Employee #'+entry.actor_id+' | '+entry.event+' | '+JSON.stringify(entry.details||{});}).join('\n')||'No recorded execution history.');
   $viewer.modal('show');
  }
  $root.on('click','[data-task-view]',function(){viewTask($(this).closest('tr'));});
@@ -35,20 +40,29 @@ $(function(){
  document.body.classList.add('bm-task-viewport');
  function fit(){var footer=$('.main-footer').outerHeight()||38;$root.css('--bm-task-height',Math.max(300,window.innerHeight-$root[0].getBoundingClientRect().top-footer-10)+'px');}
  fit();$(window).on('resize.blueRepeat',fit);
- function open(row,status){
+ function open(row,status,timer){
   if(busy)return;
   $form[0].reset();$.blueValidationFeedback.clear($form);
-  $form.attr('action',row?$(row).attr(status?'data-status-url':'data-edit-url'):$root.attr('data-store-url'));
-  $form.find('[name=_method]').val(row?(status?'PATCH':'PUT'):'POST');
+  $form.attr('action',row?$(row).attr(timer?'data-timer-url':status?'data-status-url':'data-edit-url'):$root.attr('data-store-url'));
+  $form.find('[name=_method]').val(row?(timer?'POST':status?'PATCH':'PUT'):'POST');
   if(row)$(row).find('[data-field]').each(function(){var el=$form[0].elements.namedItem(this.dataset.field);if(el)el.value=this.textContent;});
-  var mode=status?'status':row?'edit':'create';
+  var mode=timer?'timer':status?'status':row?'edit':'create';
   $form.find('[data-editor-section]').each(function(){var visible=this.dataset.editorSection.split(' ').includes(mode);this.hidden=!visible;$(this).find(':input').prop('disabled',!visible);});
-  $form.find('[data-create-task-status]').prop('disabled',!!status).val(row?$(row).attr('data-status')||'new':'new');
+  $form.find('[data-create-task-status]').prop('disabled',!!status||!!timer).val(row?$(row).attr('data-status')||'new':'new');
   if(status)$form.find('[data-editor-section=status] [name=status]').val($(row).attr('data-status'));
+  if(timer){
+   if(!window.crypto||!window.crypto.randomUUID){$.blueUiFeedback.notify('error','Secure request identity unavailable.');return;}
+   $form.find('[name=request_key]').val(window.crypto.randomUUID());
+   var $select=$form.find('[name=action]').empty(),running=$(row).attr('data-timer-running')==='1';
+   var choices=running?($(row).attr('data-timer-actor')==='1'?['pause','stop']:[]):['start','manual'];
+   choices.forEach(function(value){$select.append($('<option>').val(value).text(value.charAt(0).toUpperCase()+value.slice(1)));});
+   if(!choices.length){$.blueUiFeedback.notify('warning','Timer belongs to another employee.');return;}
+   $select.trigger('change');
+  }
   $form.find('[name=repeat_enabled]').trigger('change');
-  $modal.find('[data-editor-title]').text(status?'Update Task Status':row?$root.attr('data-edit-label'):$root.attr('data-create-label'));$modal.modal('show');
+  $modal.find('[data-editor-title]').text(timer?'Task Work Timer':status?'Update Task Status':row?$root.attr('data-edit-label'):$root.attr('data-create-label'));$modal.modal('show');
  }
- $root.on('click','[data-task-add]',()=>open(null)).on('click','[data-task-edit]',function(){open($(this).closest('tr')[0]);}).on('click','[data-task-status]',function(){open($(this).closest('tr')[0],true);});
+ $root.on('click','[data-task-add]',()=>open(null)).on('click','[data-task-edit]',function(){open($(this).closest('tr')[0]);}).on('click','[data-task-status]',function(){open($(this).closest('tr')[0],true);}).on('click','[data-task-timer]',function(){open($(this).closest('tr')[0],false,true);});
  var refreshing=false,refreshSequence=0;
  function refresh(message,finish,silent=false){
   refreshing=true;
@@ -69,6 +83,7 @@ $(function(){
      &&!$root.find('input:focus,select:focus,textarea:focus').length);
  function save($source,$button,editing,payload){
   if(busy)return;
+  if(!$.blueUiFeedback||!$.blueValidationFeedback||!$.blueUiFeedback.available()){if(editing)$source.find('.bm-task-error').text('Action feedback unavailable. Reload before saving.');return;}
   if(editing){
    if(!$.blueUiFeedback.validate($source))return;
    var next=$source.find('[name=next_run_at]').val(),end=$source.find('[name=ends_at]').val(),errors={};
@@ -77,7 +92,9 @@ $(function(){
    var start=$source.find('[name=start_date]').val(),due=$source.find('[name=due_date]').val(),repeatEnd=$source.find('[name=repeat_ends_at]').val();
    if(start&&due&&due<start)errors.due_date=['Due date cannot precede start date.'];
    if(next&&repeatEnd&&repeatEnd<next)errors.repeat_ends_at=['End date cannot precede next assignment.'];
-   if($source.find('[data-editor-section=status] [name=status]:enabled').val()==='rework'&&!$.trim($source.find('[name=completion_note]').val()))errors.completion_note=['Enter a rework note.'];
+   var nextStatus=$source.find('[data-editor-section=status] [name=status]:enabled').val();
+   if(['rework','completed'].includes(nextStatus)&&!$.trim($source.find('[name=completion_note]').val()))errors.completion_note=['Enter a completion or rework note.'];
+   if(nextStatus==='completed'&&!$.trim($source.find('[name=proof]').val()))errors.proof=['Enter a work evidence reference.'];
    if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($source,errors);return;}
   }
   busy=true;$button.prop('disabled',true);
@@ -92,6 +109,7 @@ $(function(){
  }
  $form.on('submit',function(e){e.preventDefault();e.stopImmediatePropagation();save($form,$form.find('[type=submit]'),true);});
  $root.on('click','[data-task-toggle],[data-task-archive]',function(e){e.preventDefault();save($(),$(this),false,$(this).data('taskPayload'));});
+ $form.on('change','[name=action]',function(){var manual=$(this).val()==='manual'&&!this.disabled;$form.find('[data-manual-time]').prop('hidden',!manual).find(':input').prop('disabled',!manual).prop('required',manual);});
  $form.on('change','[name=repeat_enabled]',function(){var enabled=this.checked&&!this.disabled;$form.find('[data-task-repeat-fields]').prop('hidden',!enabled).find(':input').prop('disabled',!enabled);$form.find('[data-required-repeat]').prop('required',enabled);});
  $shell.removeClass('bm-task-initializing').attr('aria-busy','false');
 });
