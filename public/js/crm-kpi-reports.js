@@ -5,7 +5,16 @@ $(function(){
  const $form=$('#crm-kpi-filter'),url=$root.attr('data-url'),dirs={};
  let data=null,loading=false,selected=null,applied=$form.serialize();
  $('body').addClass('bm-account-directory-page');
- let $popup=$();
+ let $popup=$(),targetBusy=false;
+ const $target=$('#kpi-target-form'),$targetModal=$('#kpi-target-modal');
+ $targetModal.on('show.bs.modal',()=>{if(loading)return false;$target[0].reset();['from','to','employee'].forEach(k=>$target.find('[name='+k+']').val($form.find('[name='+k+']').val()));});
+ $target.on('submit',function(e){e.preventDefault();e.stopImmediatePropagation();if(targetBusy||loading||!this.checkValidity())return;
+  if(!$.blueUiFeedback||!$.blueUiFeedback.available()||!$.blueUiFeedback.validate($target))return;
+  targetBusy=true;const $b=$target.find(':submit').prop('disabled',true),release=()=>{targetBusy=false;$b.prop('disabled',false);};
+  $.blueUiFeedback.confirm({title:'Save or replace activity target?',confirmText:'Save'}).then(ok=>{if(!ok){release();return;}$.blueUiFeedback.processing();
+   $.ajax({url:$target.attr('action'),method:'POST',data:$target.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(r=>{$targetModal.modal('hide');load(false).then(()=>$.blueUiFeedback.notify('success',r.message),()=>$.blueUiFeedback.notify('warning','Saved; refresh failed.')).always(release);}).fail(x=>{$.blueUiFeedback.failure($target,x,'Target could not be saved.');release();});
+  },release);
+ });
  function closeFilter(){$popup.remove();$popup=$();}
  function serverFilter(key,$button){
   closeFilter();if(loading)return;
@@ -57,7 +66,7 @@ $(function(){
  }
  $form.on('submit',function(e){e.preventDefault();if(loading)return;if(!this.checkValidity()){this.reportValidity();return;}applied=$form.serialize();selected=null;load(false);});
  $root.on('click','[data-evidence]',function(){const r=data?.rows.find(x=>x.key===$(this).attr('data-evidence'));if(!r)return;selected=r.metric;evidence();$root.find('a[href="#kpi-evidence"]').tab('show');});
- if($.blueModuleSync)$.blueModuleSync.register('crm-kpi',()=>load(true),()=>!loading&&!$popup.length);
+ if($.blueModuleSync)$.blueModuleSync.register('crm-kpi',()=>load(true),()=>!loading&&!targetBusy&&!$popup.length&&!$targetModal.hasClass('show'));
  load(false);
 });
 })(jQuery);
