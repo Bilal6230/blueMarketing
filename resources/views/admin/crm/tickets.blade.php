@@ -46,5 +46,5 @@
 </form></div></div></div>
 @endsection
 @push('script')
-<script src="{{ asset('js/crm-tickets.js') }}?v=1"></script>
+<script src="{{ asset('js/crm-tickets.js') }}?v=2"></script>
 @endpush
