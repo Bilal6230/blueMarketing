@@ -14,20 +14,20 @@ $(function(){
  function render(kind,records){
   const $card=$root.find('[data-billing-directory='+kind+']'),$wrap=$card.find('.bm-account-table-wrap'),top=$wrap.scrollTop(),left=$wrap.scrollLeft(),$source=$('<table><tbody></tbody></table>');
   records.forEach(r=>{
-   const $tr=$('<tr>'),values=kind==='schedules'?[r.customer,service(r.service),pretty(r.frequency),r.fee,r.start_date,r.next_due,pretty(r.status)]:[service(r.service),Number(r.period)+1,r.due_date,r.fee,pretty(r.state)];
+   const $tr=$('<tr>'),values=kind==='schedules'?[r.customer,service(r.service),pretty(r.frequency),r.fee,r.start_date,r.next_due,pretty(r.status)]:[service(r.service),Number(r.period)+1,r.due_date,r.fee,r.invoice_reference,pretty(r.state)];
    values.forEach(v=>$tr.append($('<td>').text(v??'—')));
    if(kind==='schedules'){
     const $a=$('<td class="blue-actions-cell">');
     if(r.can_edit){
      $a.append($('<button type="button" class="btn btn-outline-primary btn-sm" data-blue-action-label="Edit" data-blue-action-type="edit">').attr('data-edit',r.reference).text('Edit'));
-     if(r.status==='active')$a.append($('<button type="button" class="btn btn-outline-primary btn-sm" data-blue-action-label="Prepare due period">').attr('data-prepare',r.reference).text('Prepare'));
+     if(r.status==='active')$a.append($('<button type="button" class="btn btn-outline-primary btn-sm" data-blue-action-label="Generate / refresh due period">').attr('data-prepare',r.reference).text('Generate / refresh'));
     }
     $tr.append($a);
    }
    $source.find('tbody').append($tr);
   });
   dirs[kind].replace($source);$wrap.scrollTop(top).scrollLeft(left);
-  $card.find('[data-directory-message]').text('Preparation only — invoice workflow unavailable; no financial posting.');
+  $card.find('[data-directory-message]').text('Due periods use Sales Voucher approval and posting. Payment allocation is not yet available.');
  }
  function load(silent){
   if(loading)return $.Deferred().reject().promise();loading=true;const stops=[];
