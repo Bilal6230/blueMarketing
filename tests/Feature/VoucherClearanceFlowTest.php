@@ -56,7 +56,10 @@ class VoucherClearanceFlowTest extends TestCase
         $this->withoutMiddleware();
         $this->createSchema();
         $this->seedBaseData();
-        (require base_path('database/old_migration/2022_03_19_102456_create_permission_tables.php'))->up();
+        // Load the named historical migration once, but build the permission
+        // schema on every fresh SQLite connection.
+        require_once base_path('database/old_migration/2022_03_19_102456_create_permission_tables.php');
+        (new \CreatePermissionTables())->up();
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         $this->actingAs($this->user);
     }

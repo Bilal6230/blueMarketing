@@ -478,3 +478,7 @@ Owner 05916af7: 120 passed, 69 failed, 926 assertions. Orphan booking deletion a
 
 ### ERP-R03 — sixth repair batch
 Owner ebcd8e20: 136 passed / 53 failed, 1004 assertions, eight-project audit clean. Corrected tampered-amount test to use authoritative source amount rather than the intentionally corrupted receipt; added existing permission migration to isolated clearance setup; stock source schema fixture and CR view/print permissions; retired pilot configuration test now checks unified writer without changing database name; JV rollback injection targets actual ledger writer. No active migration or production writer change. Runtime verification pending; remaining historic pilot HTTP and verified bank instrument tests not resolved.
+
+
+### ERP-R03 — permission fixture process repair
+Owner run 6cf9c272 terminated with exit 2 due to redeclaration of named CreatePermissionTables migration on the second clearance dataset. No complete suite count is available; schema gate 6 passed, JV rollback and unified configuration tests passed, eight-project audit clean. Load named class once and instantiate/run up on each fresh isolated SQLite database, consistent with MigrationCompatibilityTest. No runtime or production schema changes. Repeat complete targeted suite; remaining workflow failures are still open.
