@@ -15,7 +15,16 @@
 <div class="content-wrapper bm-modern-accounts crm-dashboard-page">
 <div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM Dashboard</h1><div class="ml-auto"><a class="btn btn-outline-primary btn-sm" href="{{ route('crm.pipeline') }}">Sales Pipeline</a> <a class="btn btn-outline-primary btn-sm" href="{{ route('crm.lead.index') }}">Back to Leads</a></div></div></div>
 <section class="content"><div class="container-fluid"><div class="card bm-account-card" id="crm-dashboard" data-url="{{ route('crm.dashboard',[],false) }}">
-<div class="crm-dashboard-top"><div class="crm-dashboard-metrics" role="group" aria-label="Dashboard counts">
+<div class="crm-dashboard-top">
+@if(($recoveryTotals ?? null)!==null)
+<details class="mb-2"><summary class="font-weight-bold">Recovery overview — authorized project bookings (unfiltered)</summary>
+<div class="d-flex flex-wrap small mt-1">
+@foreach(['overdue'=>'Overdue','due_today'=>'Due today','upcoming'=>'Upcoming','credit'=>'Excess receipts','review'=>'Review required'] as $key=>$label)
+<div class="mr-3 mb-1">{{ $label }}: <strong>{{ $recoveryTotals[$key] }}</strong></div>
+@endforeach
+</div><small class="text-muted">Oldest-due projection; review cases excluded. Refresh page for updated amounts. Use Recovery-linked leads and Open Work for drill-down.</small></details>
+@endif
+<div class="crm-dashboard-metrics" role="group" aria-label="Dashboard counts">
 @foreach(['all'=>'Total leads','new'=>'New status','won'=>'Converted (Closed Won)','lost'=>'Lost (Closed Lost)','due'=>'Due today','overdue'=>'Overdue','unscheduled'=>'Unscheduled','scheduled'=>'Scheduled','recovery'=>'Recovery-linked leads'] as $key=>$label)
 <button type="button" class="crm-dashboard-metric" data-metric="{{ $key }}" aria-pressed="false" disabled>{{ $label }}<strong>—</strong></button>
 @endforeach
