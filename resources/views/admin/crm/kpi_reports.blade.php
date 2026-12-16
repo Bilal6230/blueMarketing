@@ -19,7 +19,7 @@
 
 @section('content')
 <div id="crm-kpi-page" class="content-wrapper bm-modern-accounts bm-user-directory" data-url="{{ route('crm.kpi.index',[],false) }}">
-<div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM KPI Reports</h1><a class="btn btn-outline-primary btn-sm ml-auto" href="{{ route('crm.dashboard') }}">CRM Dashboard</a></div></div>
+<div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM KPI Reports</h1>@if($canTarget)<button type="button" class="btn btn-success btn-sm ml-auto mr-2" data-toggle="modal" data-target="#kpi-target-modal">Activity Target</button>@endif<a class="btn btn-outline-primary btn-sm {{ $canTarget?'':'ml-auto' }}" href="{{ route('crm.dashboard') }}">CRM Dashboard</a></div></div>
 <section class="content"><div class="container-fluid">
 <form id="crm-kpi-filter" class="d-none" novalidate><div class="row">
 <div class="col-md-2 form-group"><label>From</label><input type="date" name="from" class="form-control" value="{{ now()->startOfMonth()->toDateString() }}" required></div>
@@ -38,8 +38,20 @@
 </div></div>
 @endforeach
 </div></div></section></div>
+@if($canTarget)
+<div class="modal fade bm-user-modal" id="kpi-target-modal" tabindex="-1" aria-labelledby="kpi-target-title"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form id="kpi-target-form" action="{{ route('crm.kpi.target') }}" method="POST" data-ajax="off">@csrf
+<div class="modal-header"><h5 id="kpi-target-title" class="modal-title">Activity Target</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+<div class="modal-body">
+<div class="form-group"><label>Employee *</label><select name="employee" class="form-control" required><option value="">Select employee</option>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach</select></div>
+<div class="form-group"><label>From *</label><input type="date" name="from" class="form-control" required></div>
+<div class="form-group"><label>To *</label><input type="date" name="to" class="form-control" required></div>
+<div class="form-group"><label>Structured activity target *</label><input type="number" name="target" min="1" max="99999999" step="1" class="form-control" required><small class="text-muted">Saving replaces the target for this employee and exact period.</small></div>
+</div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+</form></div></div></div>
+@endif
 @endsection
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=4"></script>
-<script src="{{ asset('js/crm-kpi-reports.js') }}?v=2"></script>
+<script src="{{ asset('js/crm-kpi-reports.js') }}?v=3"></script>
 @endpush
