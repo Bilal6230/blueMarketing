@@ -22,14 +22,16 @@ $(function(){
   }).fail(function(_,status){if(n!==seq||status==='abort')return;stop();$body.empty();$('#crm-ticket-message').text('Tickets unavailable or access denied.');}).always(stop);
  }
  function detail(ref){
-  if(busy)return;busy=true;
+  if(busy)return;busy=true;current=null;
+  $('#crm-ticket-details').empty().append($('<div role="status" class="text-muted py-3">').text('Loading ticket details…'));
+  $('#crm-ticket-history').empty();$('#crm-ticket-note,#crm-ticket-assign,#crm-ticket-move').hide();$view.modal('show');
   $.ajax({url:url+'/'+encodeURIComponent(ref),dataType:'json',headers:{Accept:'application/json'},cache:false}).done(function(t){
    current=t;const $details=$('#crm-ticket-details').empty(),$history=$('#crm-ticket-history').empty();
    [['Reference',t.reference],['Customer',t.customer],['Subject',t.subject],['Details',t.description],['Priority',pretty(t.priority)],['Status',pretty(t.status)],['Assigned employee',t.assignee],['Department',t.department],['Due date',t.due_date],['Resolution',t.resolution]].forEach(([k,v])=>$details.append($('<div class="mb-2">').append($('<strong>').text(k+': '),document.createTextNode(String(v??'—')))));
    t.history.slice().reverse().forEach(e=>{const $item=$('<div class="border-bottom pb-2 mb-2">');$item.append($('<strong>').text(pretty(e.event)+(e.visibility?' — '+pretty(e.visibility):'')),$('<small class="d-block text-muted">').text((e.at||'')+' · Employee #'+e.actor_id));
     if(e.from!==undefined)$item.append($('<div>').text(pretty(e.from)+' → '+pretty(e.to)));if(e.body)$item.append($('<div>').text(e.body));$history.append($item);});
-   $('#crm-ticket-note').toggle(t.can_update&&t.status!=='closed');$('#crm-ticket-assign').toggle(t.can_update&&t.can_manage&&t.status!=='closed');$('#crm-ticket-move').toggle(t.can_update&&next(t).length>0);$view.modal('show');
-  }).fail(x=>$.blueUiFeedback.failure($(),x,'Ticket unavailable.')).always(()=>{busy=false;});
+   $('#crm-ticket-note').toggle(t.can_update&&t.status!=='closed');$('#crm-ticket-assign').toggle(t.can_update&&t.can_manage&&t.status!=='closed');$('#crm-ticket-move').toggle(t.can_update&&next(t).length>0); 
+  }).fail(x=>{$('#crm-ticket-details').text('Ticket unavailable or access denied.');$.blueUiFeedback.failure($(),x,'Ticket unavailable.');}).always(()=>{busy=false;});
  }
  function next(t){return ({open:['in_progress','resolved'],reopened:['in_progress','resolved'],in_progress:['resolved'],resolved:t.can_manage?['closed','reopened']:[],closed:t.can_manage?['reopened']:[]})[t.status]||[];}
  function change(action){
@@ -57,5 +59,6 @@ $(function(){
  $('#crm-ticket-search').on('input',()=>{clearTimeout(delay);delay=setTimeout(()=>{page=1;load();},250);});
  $('#crm-ticket-status').on('change',()=>{page=1;load();});$('#crm-ticket-length').on('change',function(){length=Number(this.value);page=1;load();});
  $('#crm-ticket-reset').on('click',()=>{$('#crm-ticket-search,#crm-ticket-status').val('');page=1;length=25;$('#crm-ticket-length').val('25');load();});load();
+ const initial=new URLSearchParams(location.search).get('ticket');if(initial&&/^[0-9A-HJKMNP-TV-Z]{26}$/.test(initial))detail(initial);
 });
 })(jQuery);
