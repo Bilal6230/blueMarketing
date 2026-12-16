@@ -31,7 +31,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-027 | Reminders/commitments | CORE COMMITTED; 9 tests / 53 assertions combined PASS; client acceptance pending |
 | CRM-028 | Payment confirmation | Read-only evidence committed; 12 tests / 60 assertions combined PASS; provider HOLD |
 | CRM-029 | Agency project | CORE COMMITTED; migration/lint/Blade PASS; client acceptance pending |
-| CRM-030 | Delivery Kanban | CORE COMMITTED; runtime/client acceptance and remaining scope pending |
+| CRM-030 | Delivery Kanban | CORE COMMITTED; 14 tests / 75 assertions combined PASS; client acceptance and remaining scope pending |
 | CRM-031 | Tasks/time | PENDING |
 | CRM-032 | Role dashboards | PENDING |
 | CRM-033 | Tickets | PENDING |
@@ -259,3 +259,27 @@ Owner confirmed CRM-029 migration, three PHP lints, Blade cache and synchronized
 - CRM-028: on verified paid booking compare amount/date/reference/current balance against original posted receipt; pending/reversed exclusion, refresh duplicate check, no posting, delivery HOLD.
 - CRM-029: configure active product/service, create Digital Agency lead, establish primary owner with active linked employee profile and task access, submit Closed-Won, independent authorized approver approves, verify exactly one agency project, three default onboarding tasks (or configured template), assigned employee inbox, timeline, no agency project for real estate, foreign lead denial; retry approval and verify no duplicates.
 - CRM-030: Start Work > Agency Project > Delivery Kanban; finish onboarding tasks in Employee Tasks; Move stage modal, required reason and valid next stage, cancel confirmation, save without reload, verify deadline/history, move through review/revision loop, unauthorized approval/completion denial, stale request rejection, repeat request idempotency, task completion gate, completed project cannot move. Verify no extra tasks or financial records, no inline mutation forms, shared validation feedback and responsive horizontal scrolling. Remaining subtasks/dependencies/attachments and project-wide board not available for testing yet.
+
+
+### CRM-030 terminal acceptance and detailed client checklist — 2026-12-16
+Owner supplied terminal evidence at 1093c5c5: 14 tests / 75 assertions PASS (2.77s), DeliveryKanban and LeadController lint PASS, Blade cache PASS, POST admin/crm/lead/{id}/delivery registered, diff check clean and synchronized branch. Stage tests are pure progression tests, not database authorization/concurrency certification. Owner requests each future milestone include detailed browser instructions in chat AND repository tracker; client executes deferred acceptance. No browser PASS inferred.
+Prerequisite: Digital Agency lead with approved Closed-Won and existing agency project. Path CRM > Lead Setup > Start Work > Agency Project > Delivery Kanban.
+- [ ] BT01 Agency Project tab displays board.
+- [ ] BT02 Eleven stages Brief through Completed visible.
+- [ ] BT03 Card appears in saved current stage.
+- [ ] BT04 Move Stage opens modal, no inline mutation form.
+- [ ] BT05 Empty reason produces shared validation feedback.
+- [ ] BT06 Cancel confirmation makes no change.
+- [ ] BT07 Incomplete onboarding tasks block Agreement.
+- [ ] BT08 Complete linked onboarding tasks in Employee Tasks; Agreement becomes eligible.
+- [ ] BT09 Valid move closes modal and updates card.
+- [ ] BT10 No document reload; active tab retained.
+- [ ] BT11 Valid deadline persists and displays; before-start deadline rejected.
+- [ ] BT12 Timeline shows transition and reason.
+- [ ] BT13 Internal/client review to Revision and back to Internal Review.
+- [ ] BT14 Unauthorized approval/completion denied server-side.
+- [ ] BT15 Identical request retry does not duplicate Work history; stale request rejected.
+- [ ] BT16 Completed project cannot move.
+- [ ] BT17 Moves create no duplicate tasks or financial entries.
+- [ ] BT18 Foreign project/lead access denied.
+All checklist items pending client verification. Project-wide multi-card board, subtasks, dependencies, attachments and database-level authorization/retry/rollback/concurrency coverage remain outstanding. Root UI design file unavailable; full visual parity pending. WhatsApp HOLD unchanged.
