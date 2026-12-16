@@ -112,6 +112,7 @@ final class SalesPipeline
                 abort_unless((int)$lead->crm_pipeline_version===(int)$data['version'] && !in_array($lead->crm_stage,[self::WON,self::LOST],true),409);
                 $this->validateStage($data);
                 $this->apply($lead,$data,$actor,$request);
+                if($data['stage']===self::WON) app(AgencyProjects::class)->provision($lead,$actor,$request);
             }
             $request->update(['status'=>$status,'approved_by'=>$actor->id]);
             app(LeadApprovalNotifications::class)->pipelineRecorded($request,$project,$status);
