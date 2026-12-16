@@ -85,7 +85,10 @@ final class KpiReports
             $manageTasks=$actor->can('create employee task')||$actor->can('update employee task')||$actor->can('delete employee task')||$actor->hasRole('superadmin');
             $tasks=EmployeeTask::where('project_id',$project)->when(!$manageTasks,fn($q)=>$q->where(fn($x)=>$x->where('assigned_to',$actor->id)->orWhereHas('staffAssignee',fn($y)=>$y->where('user_id',$actor->id))));
             if($employee)$tasks->where(fn($q)=>$q->where('assigned_to',$employee)->orWhereHas('staffAssignee',fn($y)=>$y->where('user_id',$employee)));
-            if(!empty($d['business'])||!empty($d['source'])||!empty($d['campaign']))$tasks->whereIn('agency_project_id',DB::table('agency_projects')->where('project_id',$project)->whereIntegerInRaw('lead_id',$ids)->select('id'));
+            if(!empty($d['business'])||!empty($d['source'])||!empty($d['campaign'])){
+                if(!Schema::hasTable('agency_projects')||!Schema::hasColumn('employee_tasks','agency_project_id'))$tasks->whereRaw('1=0');
+                else $tasks->whereIn('agency_project_id',DB::table('agency_projects')->where('project_id',$project)->whereIntegerInRaw('lead_id',$ids)->select('id'));
+            }
             $completed=(clone $tasks)->where('status','completed')->whereBetween('completed_at',[$start,$end]);
             $add('Operations','Tasks completed',(clone $completed)->count(),'Completed within selected dates; authorized task scope.');
             $add('Operations','Tasks currently overdue',(clone $tasks)->whereNotIn('status',['completed','cancelled'])->whereDate('due_date','<',now()->toDateString())->count(),'Current snapshot; date range does not apply.');
@@ -118,12 +121,12 @@ final class KpiReports
             $add('Finance','Receipts against selected invoices',$received,'Lifetime verified receipts against invoices due in range, not cash flow for range.');
             $add('Finance','Billing records requiring review',$review,'Unposted or unverified invoices excluded from verified totals.');
         }
-        if($actor->can('read accounting')&&app(Campaigns::class)->manage($actor,$project)){
+        if($actor->can('read accounting')&&app(Campaigns::class)->manage($actor,$project)&&$actor->hasRole('superadmin')){
             foreach(app(Campaigns::class)->data($actor,$project)['campaigns'] as $c){
                 if(!empty($d['campaign'])&&$c['code']!==$d['campaign'])continue;
                 if(!isset($c['spend'],$c['start_date'],$c['end_date'])||$c['start_date']!==$from||$c['end_date']!==$to||$employee||!empty($d['business'])||!empty($d['source']))continue;
                 $total=count(array_filter($cohort,fn($l)=>$l->crm_campaign===$c['code']));
-                $add('Marketing','CPL — '.$c['name'],$total?bcdiv($c['spend'],(string)$total,2):null,'Manually recorded full campaign spend / authorized creation cohort; may be incomplete with restricted scope.');
+                $add('Marketing','CPL — '.$c['name'],$total?bcdiv($c['spend'],(string)$total,2):null,'Manually recorded full campaign spend / active creation cohort for matching campaign dates; excludes inactive leads.');
             }
             $add('Marketing','CPA / ROAS',null,'No verified paid acquisition or revenue-to-campaign attribution.');
         }
