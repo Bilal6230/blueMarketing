@@ -458,3 +458,7 @@ R01 owner f6e91faf: contractor 3/12 and migration filter 9/55 pass; eight-projec
 
 ### ERP-R03 — first voucher regression repair
 Owner R02/R03 result: 93 passed, 110 failed, 590 assertions. All five baseline/model/connection classes passed. R03 fixes removed guard reference in archived workflow custody with strict SQLite memory/testing boundary; checks schema gate individually in create/store/update; supplies current granular permissions in original workflow test; seeds configured extra-charge accounts in isolated voucher fixture and supplies current required form fields. No active migrations, production tables or authorization rules changed. Remaining retired pilot assertions, booking lifecycle/sequence contracts and downstream workflow errors require runtime retest. Do not mark suite passed or release approved.
+
+
+### ERP-R03 — second fixture repair
+Owner run a9379fd1 shows schema gate and mapped extra charge tests passing, with further failures in historical workflow and clearance. Corrected archived settlement guard with testing-only SQLite memory restriction, added actual commission detail FK and ledger fields, permission pivot archive fields and approved financial metadata fixture, current booking delete input, canonical JV/PPR numbering assertions preserving orphan identities, and opposite account input in clearance fixture. No active migrations or production schema changes. Remaining lifecycle assertions and downstream workflow failures require retest; no release approval.

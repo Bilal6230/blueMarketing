@@ -27,9 +27,9 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             Schema::create($name, function (Blueprint $t): void { $t->id(); $t->string('name'); $t->string('guard_name'); $t->timestamps(); });
         }
         foreach (['model_has_permissions' => 'permission_id', 'model_has_roles' => 'role_id'] as $name => $key) {
-            Schema::create($name, function (Blueprint $t) use ($key): void { $t->unsignedBigInteger($key); $t->string('model_type'); $t->unsignedBigInteger('model_id'); });
+            Schema::create($name, function (Blueprint $t) use ($key): void { $t->unsignedBigInteger($key); $t->string('model_type'); $t->unsignedBigInteger('model_id'); $t->softDeletes(); });
         }
-        Schema::create('role_has_permissions', function (Blueprint $t): void { $t->unsignedBigInteger('role_id'); $t->unsignedBigInteger('permission_id'); });
+        Schema::create('role_has_permissions', function (Blueprint $t): void { $t->unsignedBigInteger('role_id'); $t->unsignedBigInteger('permission_id'); $t->softDeletes(); });
         Schema::create('head_accountings', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->integer('acct_type'); $t->integer('is_active')->default(1); });
         Schema::create('subhead_accountings', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->integer('is_active')->default(1); });
         Schema::create('project_head_subheads', function (Blueprint $t): void { $t->id(); $t->integer('project_id'); $t->integer('head_accounting_id'); $t->integer('subhead_accounting_id')->nullable(); });
@@ -50,6 +50,13 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
                 $t->unsignedBigInteger('created_by')->nullable(); $t->timestamps(); $t->softDeletes();
             });
         }
+        Schema::table('ledgers', function (Blueprint $t): void {
+            $t->foreignId('commision_voucher_detail_id')->nullable()->constrained('commision_voucher_details')->restrictOnDelete();
+            $t->decimal('amount_in',15,2)->default(0); $t->decimal('amount_out',15,2)->default(0);
+            $t->string('reference')->nullable(); $t->text('detail')->nullable(); $t->date('date')->nullable();
+            $t->string('status')->nullable(); $t->boolean('is_active')->default(true);
+            $t->unsignedBigInteger('create_by')->nullable(); $t->timestamps();
+        });
         Schema::create('commision_vouchers', function (Blueprint $t): void {
             $t->id(); $t->integer('project_id'); $t->string('voucher_number'); $t->date('date'); $t->string('status');
             $t->string('reference')->nullable(); $t->text('description')->nullable(); $t->integer('created_by')->nullable();
@@ -61,6 +68,8 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         });
         (require base_path('database/finance_legacy_migrations/2026_10_30_000100_create_finance_finance_posting_core.php'))->up();
         (require base_path('database/finance_legacy_migrations/2026_10_31_000110_create_finance_commission_detail_links.php'))->up();
+        (require base_path('database/old_migration/2026_10_27_000001_create_financial_source_identity_tables.php'))->up();
+        $this->assertSame('typed',app(\App\Services\Finance\FinancePostingSchemaGate::class)->mode());
         DB::table('projects')->insert([['id' => 1, 'is_active' => 1], ['id' => 2, 'is_active' => 1]]);
         DB::table('head_accountings')->insert([['id' => 10, 'name' => 'Cash', 'acct_type' => 1], ['id' => 20, 'name' => 'Party', 'acct_type' => 2]]);
         DB::table('subhead_accountings')->insert([['id' => 100, 'name' => 'Cash account'], ['id' => 200, 'name' => 'Party account']]);

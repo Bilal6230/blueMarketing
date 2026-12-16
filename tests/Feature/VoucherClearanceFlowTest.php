@@ -447,7 +447,7 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertSame(2, CustomerLedger::where('transaction_type', 'EC')->count());
     }
 
-    public function test_shared_journal_allocator_reserves_header_and_ledger_numbers(): void
+    public function test_shared_journal_allocator_uses_canonical_headers_not_orphan_ledger_numbers(): void
     {
         DB::transaction(function () {
             $allocator = app(\App\Services\Finance\ProjectVoucherAllocator::class);
@@ -471,7 +471,8 @@ class VoucherClearanceFlowTest extends TestCase
                 'amount_in' => 100, 'amount_out' => 0,
                 'date' => '2026-05-17',
             ]);
-            $this->assertSame(20, $allocator->nextJournal($this->project->id));
+            $this->assertSame(15, $allocator->nextJournal($this->project->id));
+            $this->assertSame(19,(int)Ledger::where('reference','SURVIVING-JV-LEDGER')->value('voucher_number'));
         });
     }
 
@@ -709,7 +710,7 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertSame(0, DB::table('ledgers')->count());
     }
 
-    public function test_shared_ppr_allocator_reserves_booking_voucher_and_orphan_source(): void
+    public function test_shared_ppr_allocator_uses_canonical_receipt_numbers_not_source_ids(): void
     {
         DB::transaction(function () {
             $allocator = app(\App\Services\Finance\ProjectVoucherAllocator::class);
@@ -734,7 +735,8 @@ class VoucherClearanceFlowTest extends TestCase
                 'amount_in' => 0,
                 'date' => '2026-05-17',
             ]);
-            $this->assertSame(27, $allocator->nextBookingReceipt($this->project->id));
+            $this->assertSame(18, $allocator->nextBookingReceipt($this->project->id));
+            $this->assertSame(26,(int)CustomerLedger::where('reference','ORPHAN-PPR-SOURCE')->value('type_id'));
         });
     }
 
@@ -945,7 +947,7 @@ class VoucherClearanceFlowTest extends TestCase
     public function test_booking_delete_unposted_source_preserves_plot_history_without_financial_rows(): void
     {
         $booking = Booking::where('project_id', $this->project->id)->firstOrFail();
-        $request = Request::create('/admin/booking/delete', 'POST', ['id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -968,7 +970,7 @@ class VoucherClearanceFlowTest extends TestCase
         $sourceCount = DB::table('customer_ledger')->count();
         $ledgerCount = DB::table('ledgers')->count();
 
-        $request = Request::create('/admin/booking/delete', 'POST', ['id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -984,7 +986,7 @@ class VoucherClearanceFlowTest extends TestCase
     public function test_booking_delete_rejects_foreign_project_booking(): void
     {
         $booking = Booking::where('project_id', $this->project->id)->firstOrFail();
-        $request = Request::create('/admin/booking/delete', 'POST', ['id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
         $request->cookies->set('selected_action', (string) $this->otherProject->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -1014,7 +1016,7 @@ class VoucherClearanceFlowTest extends TestCase
             'payment_type' => 1,
             'is_active' => 0,
         ]);
-        $request = Request::create('/admin/booking/delete', 'POST', ['id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -1039,7 +1041,7 @@ class VoucherClearanceFlowTest extends TestCase
             'date' => '2026-05-17',
             'is_active' => 0,
         ]);
-        $request = Request::create('/admin/booking/delete', 'POST', ['id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -3003,6 +3005,7 @@ class VoucherClearanceFlowTest extends TestCase
         // Supply the form's current account type and cheque purpose when the
         // test is not explicitly testing their validation.
         $payload += ['acct_type'=>1,'cheque_purpose'=>'Test voucher payment'];
+        $payload += ['counter_account_id'=>DB::table('project_head_subheads')->where('project_id',$this->project->id)->whereNull('customer_id')->whereNull('plot_id')->first()->id];
         $request = Request::create('/admin/accounting/ledger/store', 'POST', $payload);
         $request->cookies->set('selected_action', (string) ($selectedProjectId ?? $this->project->id));
         $request->headers->set('Accept', 'application/json');

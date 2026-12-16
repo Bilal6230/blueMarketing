@@ -1,6 +1,7 @@
 <?php
 
-use App\Services\Finance\V2IsolatedConnectionGuard;
+use Illuminate\Support\Facades\DB;
+use App\Services\Finance\FinanceConnectionGuard;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -8,7 +9,11 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        V2IsolatedConnectionGuard::assertAllowed();
+        if (!app()->environment('testing') || DB::connection()->getDriverName() !== 'sqlite'
+            || DB::connection()->getDatabaseName() !== ':memory:') {
+            throw new RuntimeException('Archived settlement fixture requires isolated SQLite test memory.');
+        }
+        FinanceConnectionGuard::assertAllowed();
         if (!Schema::hasTable('finance_bank_settlement_events') || !Schema::hasTable('project_bank_accounts')
             || Schema::hasColumn('finance_bank_settlement_events', 'bank_account_id')) {
             return;
