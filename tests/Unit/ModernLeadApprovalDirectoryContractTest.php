@@ -26,13 +26,17 @@ final class ModernLeadApprovalDirectoryContractTest extends TestCase
             'bm-modern-export-toolbar bm-export-placeholder',
             'bm-account-table-wrap',
             'id="bmAccountDirectory"',
-            'bm-cell-skeleton-row',
+            "@include('admin.partials.table-skeleton-rows'",
+            "'columnWidths'=>[45,80,90,80,75,55,45]",
             'bm-account-footer-placeholder',
             'modern-account-directory.js',
             'modern-lead-approvals.css',
         ] as $part) {
             self::assertStringContainsString($part, $view);
         }
+        $skeleton = $this->source('resources/views/admin/partials/table-skeleton-rows.blade.php');
+        self::assertStringContainsString('bm-cell-skeleton-row', $skeleton);
+        self::assertStringContainsString('bm-cell-skeleton', $skeleton);
         self::assertStringContainsString('thead th{position:sticky', $css);
         self::assertStringContainsString("kind==='lead-approvals'?'Lead Assignment Requests'", $shared);
         self::assertStringNotContainsString('window.location.reload()', $view);
@@ -72,8 +76,10 @@ final class ModernLeadApprovalDirectoryContractTest extends TestCase
             'btn-view-details',
             'lead-approval-payload-',
             'JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT',
-            'showActionPrompt(',
-            "dataType: 'json'",
+            '$.blueUiFeedback.confirm(',
+            'Swal.fire(',
+            'decision_reason:reason',
+            "dataType:'json'",
             'bm:account-refresh',
             'leadApprovalModalBody',
         ] as $part) {

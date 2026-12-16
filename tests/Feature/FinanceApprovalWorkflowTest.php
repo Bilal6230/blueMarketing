@@ -99,8 +99,8 @@ class FinanceApprovalWorkflowTest extends TestCase
 
         $exception = $this->callLeadApprove($pending->id, true);
 
-        $this->assertInstanceOf(HttpExceptionInterface::class, $exception);
-        $this->assertSame(404, $exception->getStatusCode());
+        // Direct controller calls bypass Laravel's HTTP exception renderer.
+        $this->assertInstanceOf(\Illuminate\Database\Eloquent\ModelNotFoundException::class, $exception);
         $this->assertSame('pending', $pending->fresh()->status);
     }
 
@@ -342,7 +342,7 @@ class FinanceApprovalWorkflowTest extends TestCase
             'new_values' => ['type_id' => 991],
             'status' => 'pending', 'submitted_by' => $this->admin->id,
         ]);
-        $request = Request::create('/admin/approve/1', 'POST', ['table' => 'ledgers']);
+        $request = Request::create('/admin/approve/1', 'POST', ['table' => 'ledgers'], ['selected_action'=>'1']);
         $session = app('session.store');
         $session->start();
         $session->setPreviousUrl('/admin/approvals/finance');
@@ -368,7 +368,7 @@ class FinanceApprovalWorkflowTest extends TestCase
             'status' => 'pending',
             'submitted_by' => $this->admin->id,
         ]);
-        $request = Request::create('/admin/reject/1', 'POST', ['table' => 'ledgers']);
+        $request = Request::create('/admin/reject/1', 'POST', ['table' => 'ledgers'], ['selected_action'=>'1']);
         $session = app('session.store');
         $session->start();
         $session->setPreviousUrl('/admin/approvals/finance');
@@ -382,7 +382,7 @@ class FinanceApprovalWorkflowTest extends TestCase
         $this->assertSame('Ledger 1', DB::table('ledgers')->where('id', 1)->value('detail'));
     }
 
-    public function test_legacy_generic_finance_rejection_requires_finance_read_permission(): void
+    public function test_legacy_generic_finance_rejection_requires_finance_directory_approval_permission(): void
     {
         $pending = PendingUpdate::create([
             'table_name' => 'ledgers',
@@ -392,7 +392,7 @@ class FinanceApprovalWorkflowTest extends TestCase
             'status' => 'pending',
             'submitted_by' => $this->admin->id,
         ]);
-        $request = Request::create('/admin/reject/1', 'POST', ['table' => 'ledgers']);
+        $request = Request::create('/admin/reject/1', 'POST', ['table' => 'ledgers'], ['selected_action'=>'1']);
         $this->app->instance('request', $request);
         Auth::setUser($this->makeFinanceUser(false, true));
 
@@ -407,7 +407,16 @@ class FinanceApprovalWorkflowTest extends TestCase
 
     protected function createSchema(): void
     {
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         Schema::dropAllTables();
+        Schema::create('projects', function (Blueprint $table) {
+            $table->id(); $table->string('project'); $table->boolean('is_active')->default(true); $table->softDeletes();
+        });
+        DB::table('projects')->insert(['id'=>1,'project'=>'Finance fixture','is_active'=>1]);
+        Schema::create('project_head_subheads', function (Blueprint $table) {
+            $table->id(); $table->unsignedBigInteger('project_id');
+        });
+        DB::table('project_head_subheads')->insert(['id'=>1,'project_id'=>1]);
 
         Schema::create('users', function (Blueprint $table) {
             $table->id();
@@ -451,6 +460,9 @@ class FinanceApprovalWorkflowTest extends TestCase
 
         Schema::create('ledgers', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('project_head_subheads_id')->default(1);
+            $table->unsignedBigInteger('customer_ledger_id')->nullable();
+            $table->string('type')->default('CR');
             $table->string('detail')->nullable();
             $table->integer('is_active')->default(1);
             $table->timestamps();
@@ -458,6 +470,7 @@ class FinanceApprovalWorkflowTest extends TestCase
 
         Schema::create('draft_ledgers', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('project_id')->default(1);
             $table->string('detail')->nullable();
             $table->integer('is_active')->default(1);
             $table->timestamps();
@@ -465,6 +478,8 @@ class FinanceApprovalWorkflowTest extends TestCase
 
         Schema::create('customer_ledger', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('project_id')->default(1);
+            $table->string('transaction_type')->default('CR');
             $table->string('description')->nullable();
             $table->integer('is_active')->default(1);
             $table->timestamps();
@@ -556,6 +571,7 @@ class FinanceApprovalWorkflowTest extends TestCase
 
     protected function callFinanceApprovalIndex(bool $canReadVoucher, bool $canDirectUpdate, bool $isSuperAdmin = false)
     {
+        $this->app->instance('request', Request::create('/admin/approvals/finance', 'GET', [], ['selected_action'=>'1']));
         Auth::setUser($this->makeFinanceUser($canReadVoucher, $canDirectUpdate, $isSuperAdmin));
 
         try {
@@ -567,7 +583,7 @@ class FinanceApprovalWorkflowTest extends TestCase
 
     protected function callFinanceApprove(int $pendingId, bool $canReadVoucher, bool $canDirectUpdate, bool $isSuperAdmin = false)
     {
-        $request = Request::create("/admin/approvals/finance/{$pendingId}/approve", 'POST');
+        $request = Request::create("/admin/approvals/finance/{$pendingId}/approve", 'POST', [], ['selected_action'=>'1']);
 
         $session = app('session.store');
         $session->start();
@@ -586,7 +602,7 @@ class FinanceApprovalWorkflowTest extends TestCase
 
     protected function callFinanceReject(int $pendingId, bool $canReadVoucher, bool $canDirectUpdate, bool $isSuperAdmin = false)
     {
-        $request = Request::create("/admin/approvals/finance/{$pendingId}/reject", 'POST');
+        $request = Request::create("/admin/approvals/finance/{$pendingId}/reject", 'POST', [], ['selected_action'=>'1']);
 
         $session = app('session.store');
         $session->start();
@@ -647,7 +663,17 @@ class FinanceApprovalWorkflowTest extends TestCase
         $mockUser = Mockery::mock($this->admin)->makePartial();
         $mockUser->shouldIgnoreMissing();
         $mockUser->setRelation('roles', new Collection([(object) ['name' => 'Admin']]));
+        $mockUser->project_id=1;
+        $mockUser->status_id=1;
+        $mockUser->deleted_at=null;
+        $mockUser->shouldReceive('hasRole')->with('superadmin')->andReturn(false);
         $mockUser->shouldReceive('can')->with('read voucher')->andReturn($canReadVoucher);
+        $mockUser->shouldReceive('can')->with('finance directory approve')->andReturn($canReadVoucher);
+        foreach (['cr','draft'] as $module) {
+            foreach (['approve','reject'] as $action) {
+                $mockUser->shouldReceive('can')->with('finance '.$module.' '.$action)->andReturn($canReadVoucher && ($canDirectUpdate || $isSuperAdmin));
+            }
+        }
         $mockUser->shouldReceive('can')->with('direct-update')->andReturn($canDirectUpdate);
         $mockUser->shouldReceive('hasRole')->with('super-admin')->andReturn($isSuperAdmin);
 
