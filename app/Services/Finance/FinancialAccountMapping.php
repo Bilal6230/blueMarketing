@@ -17,6 +17,8 @@ final class FinancialAccountMapping
         'extra_charge.income' => 'Extra Charges Income Account',
         'extra_charge.cash' => 'Extra Charges Cash Settlement Account',
         'extra_charge.bank' => 'Extra Charges Bank Settlement Account',
+        'service.receivable' => 'Service Customer Receivable Account Group',
+        'service.income' => 'Service Revenue Account',
         'booking.sales' => 'Property Sales Account',
         'booking.receivable' => 'Customer Booking Receivable Account',
         'booking.deduction' => 'Booking Cancellation Deduction Account',
