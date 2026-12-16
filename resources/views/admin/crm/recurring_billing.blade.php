@@ -24,7 +24,7 @@
 <section class="content"><div class="container-fluid">
 <ul class="nav nav-tabs" role="tablist"><li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#billing-schedules" role="tab">Schedules</a></li><li class="nav-item"><a class="nav-link" data-toggle="tab" href="#billing-history" role="tab">Billing History</a></li></ul>
 <div class="tab-content campaign-tabs">
-@foreach(['schedules'=>['Customer','Service','Frequency','Fee','Start date','Next due','Status','Actions'],'history'=>['Service','Period','Due date','Fee','Status']] as $kind=>$headings)
+@foreach(['schedules'=>['Customer','Service','Frequency','Fee','Start date','Next due','Status','Actions'],'history'=>['Service','Period','Due date','Fee','Invoice reference','Status']] as $kind=>$headings)
 <div class="tab-pane {{ $kind==='schedules'?'active':'' }}" id="billing-{{ $kind }}" role="tabpanel"><div class="card bm-account-card" data-billing-directory="{{ $kind }}">
 <div class="p-2 d-flex align-items-center"><small class="text-muted" data-directory-message>Loading authorized records…</small>@if($kind==='schedules'&&$canManage)<button type="button" class="btn btn-success btn-sm ml-auto" id="billing-new"><i class="fas fa-plus"></i> New Schedule</button>@endif</div>
 <div class="table-responsive bm-account-table-wrap"><table class="table table-bordered bm-account-table"><thead><tr>@foreach($headings as $heading)<th @if($heading==='Actions') data-filter="none" @endif>{{ $heading }}</th>@endforeach</tr></thead><tbody>@include('admin.partials.table-skeleton-rows',['rowCount'=>10,'columnWidths'=>array_fill(0,count($headings),65)])</tbody></table></div>
@@ -43,12 +43,12 @@
 <div class="form-group col-md-6"><label>Fee *</label><input name="fee" required inputmode="decimal" class="form-control"></div>
 <div class="form-group col-md-6"><label>Start date *</label><input name="start_date" required type="date" class="form-control"></div>
 <div class="form-group col-md-6"><label>Status</label><select name="status" class="form-control"><option value="paused">Paused</option><option value="active">Active</option><option value="ended">Ended</option></select></div>
-</div><small class="text-muted">Schedule preparation only. Invoice posting is unavailable. No receivable or payment is recorded here.</small><div class="text-danger" role="alert" id="billing-error"></div></div>
+</div><small class="text-muted">Due periods use the existing Sales Voucher approval and posting workflow. Configure service accounts in Financial Account Mapping first.</small><div class="text-danger" role="alert" id="billing-error"></div></div>
 <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
 </form></div></div></div>
 @endif
 @endsection
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/crm-recurring-billing.js') }}?v=1"></script>
+<script src="{{ asset('js/crm-recurring-billing.js') }}?v=2"></script>
 @endpush
