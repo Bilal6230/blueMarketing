@@ -55,9 +55,10 @@ final class BookingSalesAccountingResolver
         $data['voucher_found'] = $vouchers->count() === 1;
         $this->expectOne($vouchers->count(), 'ORIGINAL_VOUCHER_MISSING', 'ORIGINAL_VOUCHER_DUPLICATE', $reasons);
 
+        $originalAccounts = $vouchers->count() === 1 ? JournalVoucherDetail::where('journal_voucher_id',$vouchers->first()->id)->pluck('account_id') : collect();
         $customerPivots = ProjectHeadSubhead::query()
             ->where('project_id', $booking->project_id)
-            ->where('head_accounting_id', 16)
+            ->whereIn('id',$originalAccounts)
             ->where('plot_id', $booking->plot_id)
             ->where('customer_id', $booking->customer_id)
             ->when($booking->lifecycle_status === 'approved' && $vouchers->count() === 1,
@@ -69,8 +70,8 @@ final class BookingSalesAccountingResolver
 
         $totalSalePivots = ProjectHeadSubhead::query()
             ->where('project_id', $booking->project_id)
-            ->where('head_accounting_id', 16)
-            ->where('subhead_accounting_id', 123)
+            ->whereIn('id',$originalAccounts)
+            ->whereNull('plot_id')->whereNull('customer_id')
             ->get();
         $data['total_sale_pivot_count'] = $totalSalePivots->count();
         $data['total_sale_pivot_id'] = $totalSalePivots->count() === 1 ? $totalSalePivots->first()->id : null;

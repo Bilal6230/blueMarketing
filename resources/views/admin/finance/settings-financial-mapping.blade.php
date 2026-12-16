@@ -25,7 +25,17 @@
     @foreach($financialMappingLabels as $key=>$label)
      @php($linked=$financialMappingOptions->firstWhere('id',(int)$financialMappingValues->get($key)))
      <tr data-role="{{ $key }}" data-mapping="{{ $linked?->id ?? '' }}">
-      <td><strong class="fam-label">{{ $label }}</strong><div class="text-muted small fam-help">{{ $key === 'booking.advance' ? 'Holds customer advances before booking approval.' : 'Used for automatic cash receipts and refunds in booking.' }}</div></td>
+      <td><strong class="fam-label">{{ $label }}</strong><div class="text-muted small fam-help">{{ match($key) {
+'booking.advance'=>'Holds customer advances before booking approval.',
+'booking.advance_cash'=>'Used for automatic cash receipts and refunds in booking.',
+'booking.sales'=>'Records the total value of property sales.',
+'booking.receivable'=>'Select an account under the head used for customer-specific booking receivables.',
+'booking.deduction'=>'Records deductions charged during cancellation.',
+'booking.resale_profit'=>'Records project profit from property resale.',
+'booking.party_profit'=>'Records profit due to the previous buyer.',
+'booking.transfer_fee'=>'Records property transfer fee income.',
+default=>'Account used automatically for this operation.'
+} }}</div></td>
       <td class="fam-head">{{ $linked?->headAccounting?->name ?? '—' }}</td><td class="fam-sub">{{ $linked?->subheadAccounting?->name ?? '—' }}</td>
       <td><span class="fam-status badge badge-{{ $linked ? 'success' : 'warning' }}">{{ $linked ? 'Configured' : 'Not configured' }}</span></td>
       <td class="text-center"><button type="button" class="btn btn-sm btn-outline-primary fam-edit">{{ $linked ? 'Edit Account' : 'Link Account' }}</button></td>

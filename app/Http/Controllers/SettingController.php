@@ -424,9 +424,9 @@ class SettingController extends Controller
             if (!$account) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select an active account belonging to this project.']);
             $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values($project);
             $other=collect($mappings)->except($data['account_key'])->contains(fn($id)=>(int)$id===(int)$account->id);
-            if ($other) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Cash and advance liability accounts must differ.']);
+            if ($other) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select a distinct account for this financial purpose.']);
             $existing=$mappings[$data['account_key']] ?? null;
-            if ($existing && (int)$existing !== (int)$account->id && DB::table('booking_edit_audits')->where('project_id',$project)->whereIn('operation',['draft_receipt','draft_refund'])->exists()) {
+            if (in_array($data['account_key'],['booking.advance','booking.advance_cash'],true) && $existing && (int)$existing !== (int)$account->id && DB::table('booking_edit_audits')->where('project_id',$project)->whereIn('operation',['draft_receipt','draft_refund'])->exists()) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Existing advance transactions require reconciliation before changing this account.']);
             }
             $mappings[$data['account_key']]=(int)$account->id;

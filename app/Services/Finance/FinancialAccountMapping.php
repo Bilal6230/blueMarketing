@@ -8,6 +8,12 @@ use Illuminate\Support\Facades\Schema;
 final class FinancialAccountMapping
 {
     public const LABELS = [
+        'booking.sales' => 'Property Sales Account',
+        'booking.receivable' => 'Customer Booking Receivable Account',
+        'booking.deduction' => 'Booking Cancellation Deduction Account',
+        'booking.resale_profit' => 'Project Resale Profit Account',
+        'booking.party_profit' => 'Customer Resale Profit Account',
+        'booking.transfer_fee' => 'File Transfer Fee Income Account',
         'booking.advance' => 'Booking Advance Account',
         'booking.advance_cash' => 'Cash Account for Booking Payments',
     ];
@@ -23,6 +29,11 @@ final class FinancialAccountMapping
         if (!Schema::hasColumn('projects','financial_account_mappings')) return [];
         $raw=DB::table('projects')->where('id',$project)->value('financial_account_mappings');
         return $raw === null ? [] : json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+    }
+
+    public function head(int $project,string $key): int
+    {
+        return (int)$this->options($project)->whereKey($this->resolve($project,$key))->firstOrFail()->head_accounting_id;
     }
 
     public function resolve(int $project,string $key): int

@@ -667,11 +667,10 @@ class BookingController extends Controller
                 'create_by' => Auth::user()->id,
             ]);
 
-            abort_unless(HeadAccounting::whereKey(16)->where('is_active', 1)->exists(), 409,
-                'Booking cannot be posted because its sales head account is inactive.');
+            $receivableHead = app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable');
             $pivot = ProjectHeadSubhead::create([
                 'project_id' => $booking->project_id,
-                'head_accounting_id' => 16,
+                'head_accounting_id' => $receivableHead,
                 'subhead_accounting_id' => $subheadAccounting->id,
                 'plot_id' => $booking->plot_id,
                 'customer_id' => $booking->customer_id,
@@ -704,14 +703,7 @@ class BookingController extends Controller
             ]);
 
             // Ensure credit account exists
-            $creditAccountId = ProjectHeadSubhead::availableForPosting()->where('head_accounting_id', 16)
-                ->where('project_id', $booking->project_id)
-                ->where('subhead_accounting_id', 123)
-                ->value('id');
-
-            if (!$creditAccountId) {
-                throw new \Exception('Credit account ID not found.');
-            }
+            $creditAccountId = app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int)$booking->project_id,'booking.sales');
 
             // Create credit ledger entry
             $this->recordSalesVoucherEntry($salesVoucher, [
@@ -1017,31 +1009,12 @@ class BookingController extends Controller
     }
     private function ensureProjectSaleSystemAccountId(int $projectId, string $subheadName): int
     {
-        $userId = Auth::id();
-
-        $sub = SubheadAccounting::firstOrCreate(
-            ['name' => $subheadName],
-            [
-                'is_active' => 1,
-            ]
-        );
-
-        $head = HeadAccounting::whereKey(16)->first();
-        if (!$head || (int) $head->is_active !== 1 || (int) $sub->is_active !== 1) {
-            throw new \DomainException('BOOKING_SYSTEM_ACCOUNT_INACTIVE');
-        }
-        $phs = ProjectHeadSubhead::firstOrCreate(
-            [
-                'project_id' => $projectId,
-                'head_accounting_id' => 16,
-                'subhead_accounting_id' => $sub->id,
-                'plot_id' => null,
-                'customer_id' => null,
-            ],
-            []
-        );
-
-        return (int) $phs->id;
+        $key = match ($subheadName) {
+            'Party Profit' => 'booking.party_profit',
+            'Resale Profit' => 'booking.resale_profit',
+            default => throw new \LogicException('Unknown resale account role.'),
+        };
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId,$key);
     }
     private function postLifecycleResaleAllocation(Booking $booking, Booking $prior, int $saleAccount): void
     {
@@ -1321,7 +1294,7 @@ class BookingController extends Controller
                 // 4) Ensure NEW customer pivot exists (for ledger mapping)
                 $this->ensureCustomerAccountPivot(
                     (int) $booking->project_id,
-                    16,
+                    app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable'),
                     $booking->plot_id,
                     (int) $booking->customer_id,
                     '(' . $plotType . $plotName . ') ' . trim($customer->first_name . ' ' . $customer->last_name),
@@ -1627,41 +1600,9 @@ class BookingController extends Controller
 
         return (int) $phs->id;
     }
-    private function systemAccountIdBySubheadName(int $projectId, int $headId, string $subheadName, bool $createIfMissing = false): int
+    private function bookingSystemAccount(int $projectId, string $key): int
     {
-        $head = HeadAccounting::whereKey($headId)->first();
-        $subhead = SubheadAccounting::where('name', $subheadName)->first();
-
-        if (!$subhead && $createIfMissing) {
-            $subhead = SubheadAccounting::create([
-                'name' => $subheadName,
-                'is_active' => 1,
-                'create_by' => Auth::id(),
-            ]);
-        }
-
-        if (!$head || !$subhead) {
-            throw new \Exception("System subhead not found: {$subheadName}");
-        }
-        if ((int) $head->is_active !== 1 || (int) $subhead->is_active !== 1) {
-            throw new \DomainException('BOOKING_SYSTEM_ACCOUNT_INACTIVE');
-        }
-
-        $phs = ProjectHeadSubhead::firstOrCreate(
-            [
-                'project_id' => $projectId,
-                'head_accounting_id' => $headId,
-                'subhead_accounting_id' => $subhead->id,
-                'plot_id' => null,
-                'customer_id' => null,
-            ]
-        );
-
-        if (!ProjectHeadSubhead::availableForPosting()->whereKey($phs->id)->exists()) {
-            throw new \DomainException('BOOKING_SYSTEM_ACCOUNT_INACTIVE');
-        }
-
-        return (int) $phs->id;
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId,$key);
     }
 
     /**
@@ -1670,18 +1611,7 @@ class BookingController extends Controller
      */
     private function totalSaleAccountId(int $projectId): int
     {
-        $id = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
-            ->where('head_accounting_id', 16)
-            ->where('subhead_accounting_id', 123)
-            ->value('id');
-
-        if (!$id) {
-            // Optional: attempt lookup by name if you want:
-            // $id = $this->systemAccountIdBySubheadName($projectId, 16, 'Total Sale', false);
-            throw new \Exception('Total Sale account not found (expected subhead_accounting_id = 123).');
-        }
-
-        return (int) $id;
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId,'booking.sales');
     }
 
     /**
@@ -1753,7 +1683,7 @@ class BookingController extends Controller
 
         if (bccomp($profit, '0.00', 2) === 1) {
             // Party Profit must exist as per your seniors; we do NOT auto-create
-            $partyProfitPhsId = $this->systemAccountIdBySubheadName((int) $booking->project_id, 16, 'Party Profit', false);
+            $partyProfitPhsId = $this->bookingSystemAccount((int) $booking->project_id, 'booking.party_profit');
         }
 
 
@@ -1761,7 +1691,7 @@ class BookingController extends Controller
         $oldLead = Lead::findOrFail($oldCustomerId);
         $oldCustomerPivot = $this->ensureCustomerAccountPivot(
             (int) $booking->project_id,
-            16,
+            app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable'),
             $booking->plot_id,
             $oldCustomerId,
             '(' . $plotType . $plotName . ') ' . trim($oldLead->first_name . ' ' . $oldLead->last_name),
@@ -1773,7 +1703,7 @@ class BookingController extends Controller
         $newLead = Lead::findOrFail((int) $booking->customer_id);
         $newCustomerPivot = $this->ensureCustomerAccountPivot(
             (int) $booking->project_id,
-            16,
+            app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable'),
             $booking->plot_id,
             (int) $booking->customer_id,
             '(' . $plotType . $plotName . ') ' . trim($newLead->first_name . ' ' . $newLead->last_name),
@@ -2004,7 +1934,7 @@ class BookingController extends Controller
             ]);
 
             // Credit File Transfer Fee account (CR) (auto-create allowed)
-            $feeAccountId = $this->systemAccountIdBySubheadName((int) $booking->project_id, 16, 'File Transfer Fee', true);
+            $feeAccountId = $this->bookingSystemAccount((int) $booking->project_id, 'booking.transfer_fee');
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $feeAccountId,
                 'reference' => $booking->id,
@@ -5125,8 +5055,7 @@ class BookingController extends Controller
 
                 // Customer pivot (must exist)
                 $phsCustomer = ProjectHeadSubhead::where('project_id', $booking->project_id)
-                    ->when($refundSummary!==null,fn($q)=>$q->whereKey($refundSummary['original_customer_account_id']))
-                    ->where('head_accounting_id', 16)
+                    ->when($refundSummary!==null,fn($q)=>$q->whereKey($refundSummary['original_customer_account_id']),fn($q)=>$q->where('head_accounting_id',app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable')))
                     ->where('plot_id', $booking->plot_id)
                     ->where('customer_id', $booking->customer_id)
                     ->first();
@@ -5136,7 +5065,7 @@ class BookingController extends Controller
                 }
 
                 // System accounts under Project Sale (head=16)
-                $totalSaleId = $this->totalSaleAccountId((int) $booking->project_id);
+                $totalSaleId = $refundSummary!==null ? (int)$refundSummary['original_sale_account_id'] : $this->totalSaleAccountId((int) $booking->project_id);
                 if($refundSummary!==null)abort_unless((int)$totalSaleId===(int)$refundSummary['original_sale_account_id'] && (int)$phsCustomer->id===(int)$refundSummary['original_customer_account_id'],409,'Original sale account mapping changed.');
                 // Marker to avoid duplicates (optional but safe)
                 $marker = 'CANCEL#' . $booking->id;
@@ -5202,12 +5131,7 @@ class BookingController extends Controller
                 if (bccomp($adj, '0.00', 2) === 1 && $effect != 'none') {
                     if ($effect === 'charge_customer') {
                         // Fine: credit Deduction account (CR in) = fine
-                        $deductionAccId = $this->systemAccountIdBySubheadName(
-                            (int) $booking->project_id,
-                            16,
-                            'Deduction',
-                            true // create if missing
-                        );
+                        $deductionAccId = $this->bookingSystemAccount((int)$booking->project_id,'booking.deduction');
                         $this->recordSalesVoucherEntry($salesVoucher, [
                             'account_id' => $deductionAccId,
                             'reference' => $booking->id,
@@ -5221,12 +5145,7 @@ class BookingController extends Controller
                         ]);
                     } else {
                         // Profit: debit Party Profit (SV out) = profit
-                        $partyProfitAccId = $this->systemAccountIdBySubheadName(
-                            (int) $booking->project_id,
-                            16,
-                            'Party Profit',
-                            true // must exist
-                        );
+                        $partyProfitAccId = $this->bookingSystemAccount((int)$booking->project_id,'booking.party_profit');
                         $this->recordSalesVoucherEntry($salesVoucher, [
                             'account_id' => $partyProfitAccId,
                             'reference' => $booking->id,

@@ -1,3 +1,6 @@
+## Financial mapping — booking sales and adjustments (2026-12-16)
+Added explicit booking sales, receivable head anchor, deduction, resale/party profit and transfer fee roles. Original sale reconciliation uses original voucher account IDs rather than current settings; draft settlement uses the original customer mapping. Legacy receipt, broker and old-sale head paths and other modules still require audit/integration. No schema change. Runtime acceptance pending.
+
 ## Financial mapping UI correction (2026-12-16)
 Opted out of generic Settings form wrapper; explicit mapping directory and modal, separate bidirectional searchable Head/Sub Head pickers using existing Tom Select and feedback conventions. Final booking cash receipt/refund now use the same mapped cash role. No schema change. Other hardcoded roles and runtime/browser verification still pending.
 
