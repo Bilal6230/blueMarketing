@@ -482,3 +482,7 @@ Owner ebcd8e20: 136 passed / 53 failed, 1004 assertions, eight-project audit cle
 
 ### ERP-R03 — permission fixture process repair
 Owner run 6cf9c272 terminated with exit 2 due to redeclaration of named CreatePermissionTables migration on the second clearance dataset. No complete suite count is available; schema gate 6 passed, JV rollback and unified configuration tests passed, eight-project audit clean. Load named class once and instantiate/run up on each fresh isolated SQLite database, consistent with MigrationCompatibilityTest. No runtime or production schema changes. Repeat complete targeted suite; remaining workflow failures are still open.
+
+
+### ERP-R03 — seventh repair batch
+Owner 92332114 completed 189 tests: 127 passed, 62 failed, 937 assertions; audit clean across eight projects. Regression of 12 replay cases traced to wrong customer-ledger amount direction in previous test change. Verify each leg against original request amount instead; preserve unchanged-row assertions. Add missing facings fixture. Update original cash HTTP test source ID/display response paths to actual LedgerController output, assert duplicate submission rejection and unchanged source/legs; retired typed posting partial must not expose unused controls in unified mode. No production changes. Other pilot assertions, verified bank-source setup and safety contracts remain open. Retest pending.

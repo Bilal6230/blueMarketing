@@ -1737,8 +1737,8 @@ class VoucherClearanceFlowTest extends TestCase
         $before = $voucher->fresh()->getAttributes();
         $legs=Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get();
         $this->assertCount(2,$legs);
-        $this->assertEquals($source->amount_in,$legs->sum('amount_in'));
-        $this->assertEquals($source->amount_in,$legs->sum('amount_out'));
+        $this->assertEquals((float)$payload['amount'],$legs->sum('amount_in'));
+        $this->assertEquals((float)$payload['amount'],$legs->sum('amount_out'));
         $ledgerBefore=$legs->map->getAttributes()->all();
 
         $this->callDeposit($payload)->assertStatus(302)->assertSessionHasErrors('msg');
@@ -2522,6 +2522,11 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('facings', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+        });
+        DB::table('facings')->insert(['id'=>1,'name'=>'Fixture facing']);
         Schema::create('plots', function (Blueprint $table) {
             $table->id();
             $table->string('name');
