@@ -1,0 +1,73 @@
+<?php
+namespace App\Support\Crm;
+
+use App\Models\EmployeeTask;
+use Illuminate\Validation\ValidationException;
+
+final class TaskEnforcement
+{
+    public static function finalized(EmployeeTask $task): bool
+    {
+        return in_array($task->status,['completed','cancelled'],true);
+    }
+
+    public static function append(EmployeeTask $task,int $actor,string $event,array $details=[]): void
+    {
+        $history=$task->execution_history??[];
+        if(count($history)>=2000)throw ValidationException::withMessages(['status'=>'Task history capacity reached. Contact an administrator.']);
+        $history[]=['event'=>$event,'actor_id'=>$actor,'at'=>now()->utc()->toIso8601String(),'details'=>$details];
+        $task->execution_history=$history;
+    }
+
+    public static function status(EmployeeTask $task,int $actor,bool $manager,array $data): bool
+    {
+        $next=$data['status'];$previous=$task->status;
+        if($next===$previous)return false;
+        if(self::finalized($task) && !($previous==='completed'&&$next==='rework'&&$manager))
+            throw ValidationException::withMessages(['status'=>'Finalized tasks require manager rework.']);
+        if($task->timer_started_at!==null)
+            throw ValidationException::withMessages(['status'=>'Stop or pause the running timer first.']);
+        if(in_array($next,['completed','rework'],true)&&trim((string)($data['completion_note']??''))==='')
+            throw ValidationException::withMessages(['completion_note'=>'Enter a completion or rework note.']);
+        if($next==='completed'){
+            if(trim((string)($data['proof']??''))==='')
+                throw ValidationException::withMessages(['proof'=>'Enter a work evidence reference.']);
+            if($task->due_date && $task->due_date->toDateString()<now()->toDateString()&&trim((string)($data['delay_reason']??''))==='')
+                throw ValidationException::withMessages(['delay_reason'=>'Explain the delay.']);
+        }
+        self::append($task,$actor,'status',['from'=>$previous,'to'=>$next,'note'=>$data['completion_note']??null,'proof'=>$next==='completed'?($data['proof']??null):null,'delay_reason'=>$next==='completed'?($data['delay_reason']??null):null]);
+        $task->status=$next;$task->completion_note=$data['completion_note']??null;
+        $task->completed_at=$next==='completed'?now():null;
+        $task->save();
+        return true;
+    }
+
+    public static function timer(EmployeeTask $task,int $actor,array $data): bool
+    {
+        if(self::finalized($task))throw ValidationException::withMessages(['action'=>'Finalized task cannot be timed.']);
+        foreach($task->execution_history??[] as $entry){
+            if(($entry['details']['request_key']??null)===$data['request_key']){
+                abort_unless((int)$entry['actor_id']===$actor&&($entry['details']['input']??null)===$data,409,'Timer request changed.');
+                return false;
+            }
+        }
+        $action=$data['action'];$seconds=0;
+        if($action==='start'){
+            if($task->timer_started_at)throw ValidationException::withMessages(['action'=>'Timer already running.']);
+            $task->timer_started_at=now();$task->timer_actor_id=$actor;
+        }elseif(in_array($action,['pause','stop'],true)){
+            if(!$task->timer_started_at||(int)$task->timer_actor_id!==$actor)
+                throw ValidationException::withMessages(['action'=>'No running timer owned by you.']);
+            $seconds=now()->timestamp-$task->timer_started_at->timestamp;
+            if($seconds<0)throw ValidationException::withMessages(['action'=>'Invalid timer interval.']);
+            $task->timer_started_at=null;$task->timer_actor_id=null;
+        }else{
+            if($task->timer_started_at)throw ValidationException::withMessages(['action'=>'Stop the running timer before adding manual time.']);
+            $seconds=(int)$data['minutes']*60;
+        }
+        $task->tracked_seconds=(int)$task->tracked_seconds+$seconds;
+        self::append($task,$actor,'timer_'.$action,['seconds'=>$seconds,'request_key'=>$data['request_key'],'input'=>$data]);
+        $task->save();
+        return true;
+    }
+}
