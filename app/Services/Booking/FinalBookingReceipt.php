@@ -45,12 +45,7 @@ final class FinalBookingReceipt
             $bank=$banks->first();
             $cashId=(int)$instrument['account_mapping_id'];
         } else {
-        $cash=ProjectHeadSubhead::availableForPosting()->where('project_id',$booking->project_id)
-            ->whereNull('customer_id')->whereNull('plot_id')
-            ->whereHas('headAccounting',fn($q)=>$q->where('name','Cash & Bank'))
-            ->whereHas('subheadAccounting',fn($q)=>$q->where('name','Cash In Hand'))->lockForUpdate()->get();
-        abort_unless($cash->count()===1,409,'Configure one active Cash In Hand account.');
-        $cashId=(int)$cash->first()->id;
+        $cashId=app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int)$booking->project_id,'booking.advance_cash');
         }
         $liability=$accountId;
         abort_if($cashId===$liability,409,'Bank and liability accounts must differ.');

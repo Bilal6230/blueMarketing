@@ -1,3 +1,6 @@
+## Financial mapping UI correction (2026-12-16)
+Opted out of generic Settings form wrapper; explicit mapping directory and modal, separate bidirectional searchable Head/Sub Head pickers using existing Tom Select and feedback conventions. Final booking cash receipt/refund now use the same mapped cash role. No schema change. Other hardcoded roles and runtime/browser verification still pending.
+
 ## Owner correction — financial mapping storage (2026-12-16)
 No new table authorized. Store explicit financial role mappings in existing projects.financial_account_mappings JSON column. Supersede initial table migration before use; installations that already ran it must run the follow-up migration, which copies mappings and removes the obsolete table after conflict checks. No production migration run by agent. Sales and other roles, audit history, category checks and runtime acceptance remain pending.
 

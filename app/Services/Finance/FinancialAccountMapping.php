@@ -9,7 +9,7 @@ final class FinancialAccountMapping
 {
     public const LABELS = [
         'booking.advance' => 'Booking Advance Account',
-        'booking.advance_cash' => 'Cash Account for Booking Advances',
+        'booking.advance_cash' => 'Cash Account for Booking Payments',
     ];
 
     public function options(int $project)
