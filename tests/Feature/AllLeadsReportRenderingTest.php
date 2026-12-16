@@ -138,7 +138,10 @@ class AllLeadsReportRenderingTest extends TestCase
         $blade = file_get_contents(resource_path('views/admin/reports/admin_lead.blade.php'));
 
         $this->assertStringContainsString('new URLSearchParams()', $blade);
-        $this->assertStringContainsString('const filter = $("#filter").val()', $blade);
+        $this->assertStringContainsString("next.set('filter',\$mode.val())", $blade);
+        $this->assertStringContainsString("next.set('user',\$user.val())", $blade);
+        $this->assertStringContainsString('location.href=reportUrl', $blade);
+        $this->assertStringContainsString('$mode.val(selectedMode)', $blade);
         $this->assertStringContainsString("route('report.lead.index')", $blade);
         $this->assertStringNotContainsString('window.location.origin+"/admin/report/leads?"', $blade);
     }
@@ -166,17 +169,21 @@ class AllLeadsReportRenderingTest extends TestCase
         $response->assertOk();
         $html = $response->getContent();
 
-        $this->assertMatchesRegularExpression(
-            '/<option value="' . preg_quote($selectedValue, '/') . '"\s+selected>/',
-            $html
-        );
-        $this->assertMatchesRegularExpression('/<option value="9" selected>Selected User<\/option>/', $html);
+        // The scope popover builds its selects at runtime; verify the actual
+        // server-provided state and summary rather than retired static options.
+        $this->assertStringContainsString('const selectedMode='.json_encode($selectedValue).';', $html);
+        $this->assertStringContainsString('$mode.val(selectedMode);', $html);
+        $this->assertStringContainsString('$user.val("9");', $html);
+        $this->assertStringContainsString('{"id":"9","label":"Selected User (#9)"}', $html);
+        $labels=['all'=>'All leads','schedule'=>'Schedule now','today'=>'Added today'];
+        $response->assertSee($labels[$selectedValue].' · Selected User');
+
     }
 
     public static function selectedFilterProvider(): array
     {
         return [
-            'no filter' => [null, ''],
+            'no filter' => [null, 'all'],
             'all leads' => ['all', 'all'],
             'scheduled leads' => ['schedule', 'schedule'],
             'today leads' => ['today', 'today'],

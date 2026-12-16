@@ -41,7 +41,7 @@ class AssignmentArchiveIntegrityTest extends TestCase
             $t->foreignId('permission_id')->constrained('permissions');
             $t->primary(['role_id', 'permission_id']);
         });
-        $migration = require base_path('database/migrations/2026_10_31_000020_add_assignment_archives.php');
+        $migration = require base_path('database/old_migration/2026_10_31_000020_add_assignment_archives.php');
         $migration->up();
         $migration->up();
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();

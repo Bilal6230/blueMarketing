@@ -605,7 +605,17 @@ class FinanceApprovalWorkflowTest extends TestCase
 
     protected function callLeadApprove(int $pendingId, bool $authorized)
     {
-        $request = Request::create("/admin/approvals/leads/{$pendingId}/approve", 'POST');
+        // Exercise the real current project gate; finance-only pending rows
+        // must still be rejected by the lead domain even for an eligible actor.
+        if (!Schema::hasTable('projects')) {
+            Schema::create('projects', function (Blueprint $table) {
+                $table->id();
+                $table->boolean('is_active')->default(true);
+                $table->softDeletes();
+            });
+            DB::table('projects')->insert(['id'=>1,'is_active'=>1]);
+        }
+        $request = Request::create("/admin/approvals/leads/{$pendingId}/approve", 'POST', [], ['selected_action'=>'1']);
 
         $session = app('session.store');
         $session->start();
@@ -617,6 +627,10 @@ class FinanceApprovalWorkflowTest extends TestCase
         $mockUser = Mockery::mock($this->admin)->makePartial();
         $mockUser->shouldIgnoreMissing();
         $mockUser->setRelation('roles', new Collection([(object) ['name' => 'Admin']]));
+        $mockUser->project_id=1;
+        $mockUser->status_id=1;
+        $mockUser->deleted_at=null;
+        $mockUser->shouldReceive('hasRole')->with('superadmin')->andReturn(false);
         $mockUser->shouldReceive('can')->with('update lead')->andReturn($authorized);
         $mockUser->shouldReceive('hasAnyRole')->with(['admin', 'superadmin', 'super-admin'])->andReturn($authorized);
         Auth::setUser($mockUser);

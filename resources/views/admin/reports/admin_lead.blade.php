@@ -119,14 +119,14 @@
             scopeWidget.$sort.hide();
             const reportUrl=@json(route('report.lead.index'));
             const users=@json($users->map(fn($u)=>['id'=>(string)$u->id,'label'=>$u->name.' (#'.$u->id.')'])->values());
+            const selectedMode=@json($filter['type'] ?? 'all');
             const modes=[{id:'all',label:'All leads'},{id:'schedule',label:'Schedule now'},{id:'today',label:'Added today'}];
             $('#crmReportScope').on('click',function(e){
                 e.stopPropagation();
-                const params=new URLSearchParams(location.search);
                 scopeWidget.$control.empty();
                 const $mode=$('<select>',{class:'form-control form-control-sm mb-2','aria-label':'Report scope'});
                 modes.forEach(m=>$mode.append($('<option>',{value:m.id,text:m.label})));
-                $mode.val(params.get('filter')||'all');
+                $mode.val(selectedMode);
                 const $user=$('<select>',{class:'form-control form-control-sm mb-2','aria-label':'Report user'});
                 $user.append($('<option>',{value:'',text:'Default user scope'}));
                 users.forEach(u=>$user.append($('<option>',{value:u.id,text:u.label})));
