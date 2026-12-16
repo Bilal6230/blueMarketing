@@ -56,6 +56,8 @@ class VoucherClearanceFlowTest extends TestCase
         $this->withoutMiddleware();
         $this->createSchema();
         $this->seedBaseData();
+        (require base_path('database/old_migration/2022_03_19_102456_create_permission_tables.php'))->up();
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         $this->actingAs($this->user);
     }
 
@@ -1732,8 +1734,8 @@ class VoucherClearanceFlowTest extends TestCase
         $before = $voucher->fresh()->getAttributes();
         $legs=Ledger::where('customer_ledger_id',$source->id)->orderBy('id')->get();
         $this->assertCount(2,$legs);
-        $this->assertEquals($voucher->amount,$legs->sum('amount_in'));
-        $this->assertEquals($voucher->amount,$legs->sum('amount_out'));
+        $this->assertEquals($source->amount_in,$legs->sum('amount_in'));
+        $this->assertEquals($source->amount_in,$legs->sum('amount_out'));
         $ledgerBefore=$legs->map->getAttributes()->all();
 
         $this->callDeposit($payload)->assertStatus(302)->assertSessionHasErrors('msg');

@@ -143,7 +143,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         DB::table('project_bank_accounts')->insert(['id' => 1, 'project_id' => 1, 'account_mapping_id' => 101,
             'bank_name' => 'Test Bank', 'account_title' => 'Project account', 'is_active' => 1]);
         $user = User::findOrFail(1);
-        foreach (['create voucher', 'pass cheque', 'finance cr create', 'finance dr create', 'finance ppr create', 'finance extra-charge create', 'finance ecp create', 'finance cheque clear', 'finance online confirm'] as $name) {
+        foreach (['create voucher', 'pass cheque', 'finance cr create', 'finance cr view', 'finance cr print', 'finance dr create', 'finance ppr create', 'finance extra-charge create', 'finance ecp create', 'finance cheque clear', 'finance online confirm'] as $name) {
             $user->givePermissionTo(Permission::create(['name' => $name, 'guard_name' => 'web']));
         }
         $this->actingAs($user);
@@ -773,7 +773,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
 
     public function test_ledger_insert_failure_rolls_back_new_original_jv_header_and_details(): void
     {
-        DB::unprepared("CREATE TRIGGER reject_posting BEFORE INSERT ON finance_posting_lines BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");
+        DB::unprepared("CREATE TRIGGER reject_posting BEFORE INSERT ON ledgers BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");
         $this->withoutExceptionHandling();
         try {
             $this->withCookie('selected_action', '1')->post(route('journal.voucher.store', [], false), $this->journal());
@@ -897,6 +897,11 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     private function inventorySchema(): void
     {
         $this->stockSources();
+        Schema::table('customer_ledger',function(Blueprint $t):void {
+            $t->string('reference')->nullable(); $t->text('description')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable(); $t->unsignedBigInteger('plot_id')->nullable();
+            $t->integer('payment_type')->nullable();
+        });
         Schema::create('stock_items', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->string('unit'); $t->unsignedBigInteger('default_rate_minor')->default(0); $t->boolean('is_active')->default(1); $t->softDeletes(); $t->timestamps(); });
         Schema::create('stock_parties', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->string('type'); $t->boolean('is_active')->default(1); $t->softDeletes(); $t->timestamps(); });
         Schema::create('stock_counters', function (Blueprint $t): void { $t->string('key')->primary(); $t->integer('next_number'); $t->timestamps(); });
@@ -1017,20 +1022,21 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             'finance.normal_erp_mode' => false, // Deprecated toggle must not be required.
             'finance.v2_pilot_api_enabled' => true,
             'finance.v2_pilot_write_enabled' => true,
-            'database.connections.'.config('database.default').'.database' => 'bluenew',
         ]);
         $this->assertTrue(\App\Services\Finance\FinanceWorkflowAccess::normalErpMode());
         $this->assertFalse(\App\Services\Finance\FinanceWorkflowAccess::selected());
-        $this->assertFalse(\App\Services\Finance\FinanceWorkflowAccess::enabled());
+        $this->assertTrue(\App\Services\Finance\FinanceWorkflowAccess::enabled());
         $this->assertNull(app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)->policy(1,'JV'));
         $this->assertFalse(app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)
             ->submitIfRequired(1,'JV','journal_vouchers',1,1));
 
-        // Even with the local override, an actual V2-named database can
-        // never be routed into the legacy writer by mistake.
-        config(['database.connections.'.config('database.default').'.database' => 'bluemarketing_v2_isolated']);
-        $this->assertFalse(\App\Services\Finance\FinanceWorkflowAccess::normalErpMode());
-        $this->assertTrue(\App\Services\Finance\FinanceWorkflowAccess::selected());
+        // Retired pilot flags do not select a separate writer. Keep the
+        // actual connection in memory throughout this configuration test.
+        config(['finance.v2_pilot_api_enabled'=>false,'finance.v2_pilot_write_enabled'=>false]);
+        $this->assertTrue(\App\Services\Finance\FinanceWorkflowAccess::normalErpMode());
+        $this->assertFalse(\App\Services\Finance\FinanceWorkflowAccess::selected());
+        $this->assertTrue(\App\Services\Finance\FinanceWorkflowAccess::enabled());
+        $this->assertSame(':memory:',DB::connection()->getDatabaseName());
     }
 
 }

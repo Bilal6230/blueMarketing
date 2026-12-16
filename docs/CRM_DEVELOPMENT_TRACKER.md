@@ -474,3 +474,7 @@ Owner aacb53a8: 110 passed / 79 failed; eight-project audit clean. Fixed actual 
 
 ### ERP-R03 — fifth repair batch
 Owner 05916af7: 120 passed, 69 failed, 926 assertions. Orphan booking deletion and cash PPR now pass; finance audit clean across eight projects. Corrected cash PPR replay assertions to snapshot both balanced legs and verify unchanged rows after rejected tampering, including duplicate/inactive cases. Configured Labour payable role, checked field-specific Extra Charge rejection, read actual session error bag, corrected booking voucher update actor and nullable deferred-charge payment field in isolated fixtures, and distinct stock party account. No production schema or writer changes. Legacy pilot HTTP contract, verified bank PPR fixtures, and remaining booking/stock cases still open; retest pending.
+
+
+### ERP-R03 — sixth repair batch
+Owner ebcd8e20: 136 passed / 53 failed, 1004 assertions, eight-project audit clean. Corrected tampered-amount test to use authoritative source amount rather than the intentionally corrupted receipt; added existing permission migration to isolated clearance setup; stock source schema fixture and CR view/print permissions; retired pilot configuration test now checks unified writer without changing database name; JV rollback injection targets actual ledger writer. No active migration or production writer change. Runtime verification pending; remaining historic pilot HTTP and verified bank instrument tests not resolved.
