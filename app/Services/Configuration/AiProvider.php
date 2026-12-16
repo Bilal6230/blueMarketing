@@ -1,0 +1,49 @@
+<?php
+namespace App\Services\Configuration;
+
+use App\Models\ServiceIntegration;
+use Illuminate\Support\Facades\Http;
+
+final class AiProvider
+{
+    public const PROVIDERS=['openai'=>'OpenAI / ChatGPT','anthropic'=>'Anthropic / Claude','gemini'=>'Google Gemini','deepseek'=>'DeepSeek','mistral'=>'Mistral AI','groq'=>'Groq','xai'=>'xAI / Grok'];
+
+    public function configuration(): ?array
+    {
+        if(!ServiceIntegrations::ready())return null;
+        $v=ServiceIntegration::where('service','ai')->first()?->configuration;
+        return is_array($v)&&($v['enabled']??'0')==='1'?$v:null;
+    }
+
+    /** Fixed destinations only. Never accept endpoint URLs or raw CRM records. */
+    public function complete(array $v,array $counts): string
+    {
+        $provider=$v['provider']??'';$model=$v['model']??'';$key=$v['api_key']??'';
+        if(!isset(self::PROVIDERS[$provider])||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/D',$model)||!is_string($key)||$key==='')throw new \DomainException('AI configuration unavailable');
+        $instruction='Summarize these aggregate operational counts in at most 100 words. Flags may overlap and are not proof of misconduct. Do not rank employees, recommend personnel actions, or invent facts.';
+        $safe=[];
+        foreach(['eligible_leads','activities','inactivity','overdue','unanswered','repeated'] as $field)$safe[$field]=max(0,(int)($counts[$field]??0));
+        $prompt=json_encode($safe,JSON_THROW_ON_ERROR);
+        $http=Http::acceptJson()->connectTimeout(5)->timeout(20)->withoutRedirecting();
+        if($provider==='anthropic'){
+            $response=$http->withHeaders(['x-api-key'=>$key,'anthropic-version'=>'2023-06-01'])->post('https://api.anthropic.com/v1/messages',['model'=>$model,'max_tokens'=>400,'system'=>$instruction,'messages'=>[['role'=>'user','content'=>$prompt]]]);
+            $answer=$response->throw()->json('content.0.text');
+        }elseif($provider==='gemini'){
+            $response=$http->withHeaders(['x-goog-api-key'=>$key])->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent',['systemInstruction'=>['parts'=>[['text'=>$instruction]]],'contents'=>[['parts'=>[['text'=>$prompt]]]],'generationConfig'=>['maxOutputTokens'=>512]]);
+            $answer=$response->throw()->json('candidates.0.content.parts.0.text');
+        }else{
+            $url=match($provider){
+                'openai'=>'https://api.openai.com/v1/chat/completions',
+                'deepseek'=>'https://api.deepseek.com/chat/completions',
+                'mistral'=>'https://api.mistral.ai/v1/chat/completions',
+                'groq'=>'https://api.groq.com/openai/v1/chat/completions',
+                'xai'=>'https://api.x.ai/v1/chat/completions',
+            };
+            $body=['model'=>$model,'messages'=>[['role'=>'system','content'=>$instruction],['role'=>'user','content'=>$prompt]]];
+            $body[$provider==='openai'?'max_completion_tokens':'max_tokens']=512;
+            $answer=$http->withToken($key)->post($url,$body)->throw()->json('choices.0.message.content');
+        }
+        if(!is_string($answer)||trim($answer)===''||mb_strlen($answer)>2000)throw new \DomainException('AI response unavailable');
+        return trim($answer);
+    }
+}
