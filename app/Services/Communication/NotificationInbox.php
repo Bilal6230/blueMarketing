@@ -163,6 +163,11 @@ final class NotificationInbox
                     ||!\App\Support\Crm\TicketNotifications::mayRead($user,$ticket,$lead))continue;
                 $module='crm';$event='lead.approved';$priority=in_array($ticket->priority,['low','medium','high','urgent'],true)?$ticket->priority:'medium';
                 $url=route('crm.tickets.index',[],false).'?ticket='.$ticket->public_id;
+            } elseif ($item->type === \App\Support\Crm\Automation::NOTICE && is_int($data['pending_id']??null)) {
+                $run=\App\Models\PendingUpdate::find($data['pending_id']);
+                if(!$run||!\App\Support\Crm\Automation::mayRead($user,$run,$project))continue;
+                $module='crm';$event='lead.approved';$priority='medium';
+                $url=route('lead.work',['id'=>$run->record_id,'status'=>1],false);
             } elseif ($item->type === \App\Support\Crm\Commitments::NOTICE
                 && is_int($data['pending_id']??null)&&is_int($data['lead_id']??null)
                 && in_array($data['event']??null,['reminder','missed'],true)) {
