@@ -42,6 +42,7 @@ function mount(card,title,options){
  $headers.each(function(i){var $h=$(this),label=$.trim($h.text()),kind=$.financeVoucherComponents.filterKind(label,$h.attr('data-filter'));if(kind==='none')return;
  var $b=$('<button>',{type:'button',class:'bm-account-col','aria-label':'Filter '+label}).append($('<i>',{class:'fas fa-caret-down'}));$h.append($b);
  $b.on('click',function(e){e.stopPropagation();if(active===i){close();return;}active=i;widget.setTitle(label);
+ if(options.serverFilter&&$h.attr('data-server-filter')){close();options.serverFilter($h.attr('data-server-filter'),$b);return;}
  if(kind==='choices'){var values=$.financeVoucherComponents.choiceValues(rows,r=>value(r,i));if(options.choiceValues)values=$.financeVoucherComponents.choiceValues(values.concat(options.choiceValues(i)||[]),v=>v);var selected=Array.isArray(filters[i])?filters[i]:values;values=$.financeVoucherComponents.choiceValues(values.concat(selected),v=>v);widget.choices(values,selected,next=>{if(next.length===values.length&&!((options.explicitChoices||[]).includes(i)))delete filters[i];else filters[i]=next;page=1;render();});}
  else if(kind==='date')widget.dates(dates[i]||{},(key,v)=>{dates[i]=dates[i]||{};dates[i][key]=v;page=1;render();});
  else widget.search(filters[i]||'',v=>{if(v)filters[i]=v;else delete filters[i];page=1;render();});
