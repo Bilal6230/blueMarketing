@@ -48,7 +48,12 @@ class SalesVoucherApprovalIntegrationContractTest extends TestCase
         self::assertStringNotContainsString("'created_by'=>",$detailInsert);
 
         $approval=$this->source('app/Services/Finance/DailyVoucherApprovalWorkflow.php');
-        self::assertStringContainsString("\$type !== 'SV' && FinanceWorkflowAccess::normalErpMode()",$approval);
+        // Unified ERP mode applies configured approval policies to every series.
+        $policy=substr($approval,strpos($approval,'public function policy('),strpos($approval,'public function submitIfRequired(')-strpos($approval,'public function policy('));
+        self::assertStringContainsString("where('voucher_type', \$type)",$policy);
+        self::assertStringContainsString("where('approval_required', true)",$policy);
+        self::assertStringNotContainsString('normalErpMode()',$policy);
+        self::assertStringNotContainsString("postSalesVoucher(",$policy);
         self::assertStringContainsString("if (\$approval->source_table === 'journal_vouchers' && \$approval->voucher_type === 'SV')",$approval);
         self::assertStringContainsString('postSalesVoucher(',$approval);
         self::assertStringContainsString("['status'=>\$active?'approved':'rejected'",$approval);
