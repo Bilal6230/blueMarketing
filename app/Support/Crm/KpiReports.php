@@ -156,14 +156,23 @@ final class KpiReports
             $add('Marketing','ROAS',null,'Unavailable without verified ad-attributed revenue and spend.');
         }
         if(RecoveryReadModel::permitted($actor)&&Schema::hasTable('bookings')&&Schema::hasTable('booking_details')){
-            $recovery=app(RecoveryReadModel::class);$totals=$recovery->totals([]);
+            $recovery=app(RecoveryReadModel::class);$totals=$recovery->totals([]);$actual='0.00';$receiptRows=[];$seen=[];$receiptReview=0;$agingRows=[];
             foreach($recovery->query($project)->whereIntegerInRaw('customer_id',$ids)->lazyById(100) as $b){
-                $part=$recovery->totals([$recovery->booking($b)]);
+                $booking=$recovery->booking($b);$part=$recovery->totals([$booking]);
+                foreach($booking['aging']??[] as $bucket=>$amount)if(bccomp($amount,'0',2)>0)$agingRows[$bucket][]=['reference'=>$booking['reference'],'label'=>'Current overdue bucket '.$bucket,'value'=>$amount];
+                $confirmation=$booking['confirmations']??[];
+                if(!str_starts_with($confirmation['state']??'','Verified receipts')){++$receiptReview;}
+                else foreach($confirmation['rows'] as $receipt){
+                    $date=substr($receipt['date'],0,10);
+                    if($date<$from||$date>$to||isset($seen[$receipt['id']]))continue;
+                    $seen[$receipt['id']]=true;$actual=bcadd($actual,$receipt['amount'],2);
+                    $receiptRows[]=['reference'=>$receipt['reference'],'label'=>$date,'value'=>$receipt['amount']];
+                }
                 foreach(['overdue','due_today','upcoming','credit'] as $k)$totals[$k]=bcadd($totals[$k],$part[$k],2);
                 foreach($part['aging'] as $k=>$amount)$totals['aging'][$k]=bcadd($totals['aging'][$k],$amount,2);
                 $totals['review']+=$part['review'];
             }
-            foreach($totals['aging'] as $k=>$amount)$add('Recovery','Overdue '.$k.' days',$amount,'Current verified booking recovery projection.');
+            foreach($totals['aging'] as $k=>$amount)$add('Recovery','Overdue '.$k.' days',$amount,'Current verified booking recovery projection.',$agingRows[$k]??[]);
             $add('Recovery','Bookings requiring review',$totals['review'],'Excluded from verified aging.');
             $promised='0.00';$count=0;$promiseRows=[];
             foreach(PendingUpdate::where('table_name',Commitments::TYPE)->where('new_values->project_id',$project)->whereIntegerInRaw('record_id',$ids)->lazyById(200) as $r){
@@ -172,7 +181,10 @@ final class KpiReports
             }
             $add('Recovery','Promised amount',$promised,'Noncancelled commitments due in range; not payment evidence.',$promiseRows);
             $add('Recovery','Commitments due',$count,'Noncancelled promises due in range.',$promiseRows);
-            $add('Recovery','Actual against promises',null,'No verified commitment-to-receipt allocation.');
+            $add('Recovery','Actual verified booking receipts',$receiptReview?null:$actual,'Receipts dated in the same selected period and authorized customer scope; not individual promise settlement. Unavailable if receipt evidence requires review.',$receiptRows);
+            $add('Recovery','Period receipts versus promises %',!$receiptReview&&bccomp($promised,'0',2)>0?bcdiv(bcmul($actual,'100',4),$promised,2):null,'Period-level comparison only: verified booking receipts / noncancelled promises due. No inferred individual allocation.',$receiptRows);
+            $add('Recovery','Receipt evidence requiring review',$receiptReview,'Bookings with incomplete receipt reconciliation.');
+            $add('Recovery','Actual against individual promises',null,'Unavailable: existing commitment records have no explicit verified receipt allocation.');
         }
         return ['rows'=>$rows,'details'=>$details,'from'=>$from,'to'=>$to];
     }
