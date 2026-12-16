@@ -103,6 +103,9 @@
                                     @if($user->can('read booking proposal') && \App\Support\Crm\LeadRecordAccess::allows($user,$data,'proposal'))
                                     <li class="nav-item"><a class="nav-link" href="#settings" data-toggle="tab">Proposal</a></li>
                                     @endif
+                                    @if(($purchaseSummary ?? null) !== null)
+                                    <li class="nav-item"><a class="nav-link" href="#crm-purchases" data-toggle="tab">Purchase Summary</a></li>
+                                    @endif
                                 </ul>
                             </div><!-- /.card-header -->
                             <div class="card-body">
@@ -110,7 +113,6 @@
 
                                     <!-- /.tab-pane -->
                                     <div class="tab-pane active" id="timeline">
-                                        @include('admin.crm.purchase_summary',['summary'=>$purchaseSummary ?? null])
                                         @php($crmCalls=$data->comments->where('activity_type','call'))
                                         <div class="border rounded p-2 mb-3 small"><strong>Recorded call summary:</strong> {{ $crmCalls->count() }} structured calls · {{ $crmCalls->sum('call_duration') }} seconds total
                                         @if($crmCalls->isNotEmpty()) · Latest recorded call: {{ $crmCalls->sortByDesc('activity_at')->first()->activity_at }} @endif
@@ -228,6 +230,11 @@
                                             <tr><td>{{ $proposal->number() }}</td><td>{{ $proposal->snapshot['plot']['name'] ?? '—' }}</td><td>{{ $proposal->valid_until?->toDateString() }}</td><td>{{ $proposal->total_price }}</td><td>{{ ucfirst(\App\Services\Booking\ProposalLifecycle::status($proposal)) }}</td><td>@can('print booking proposal')<a target="_blank" rel="noopener" href="{{ route('booking.documents.preview',['proposal',$proposal->id]) }}">Print / PDF</a>@endcan</td></tr>
                                             @empty<tr><td colspan="6" class="text-muted">No proposals recorded.</td></tr>@endforelse</tbody>
                                         </table></div>
+                                    </div>
+                                    @endif
+                                    @if(($purchaseSummary ?? null) !== null)
+                                    <div class="tab-pane" id="crm-purchases">
+                                        @include('admin.crm.purchase_summary',['summary'=>$purchaseSummary])
                                     </div>
                                     @endif
                                     <!-- /.tab-pane -->
