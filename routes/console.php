@@ -21,3 +21,7 @@ Artisan::command('inspire', function () {
 Artisan::command('crm:commitments', function () {
     $this->info('Commitment events recorded: '.app(\App\Support\Crm\Commitments::class)->scan());
 })->purpose('Record durable internal CRM commitment reminders');
+
+Artisan::command('crm:automation', function () {
+    $this->info('Automation notifications recorded: '.app(\App\Support\Crm\Automation::class)->scan());
+})->purpose('Execute enabled internal CRM automation rules');
