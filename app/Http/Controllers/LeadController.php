@@ -835,6 +835,7 @@ class LeadController extends Controller
                 ->orderByDesc('e.id')->get(['e.event_key','e.created_at','w.comment','e.work_id']);
         }
         $x['purchaseSummary']=app(\App\Support\Crm\PurchaseSummary::class)->forLead($user,$project,(int)$lead->id);
+        $x['agencyProject']=app(\App\Support\Crm\AgencyProjects::class)->listing($user,$lead);
         $x['commitments']=app(\App\Support\Crm\Commitments::class)->listing($user,$lead);
         $x['recoverySummary']=app(\App\Support\Crm\RecoveryReadModel::class)->forLead($user,$project,(int)$lead->id);
         $x['crmProposals']=collect();
