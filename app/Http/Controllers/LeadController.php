@@ -887,7 +887,7 @@ class LeadController extends Controller
     public function crmDashboard(Request $request)
     {
         $project=$this->authorizedProject($request,'read lead');
-        if (!$request->expectsJson()) return view('admin.crm.dashboard',['title'=>'CRM Dashboard']);
+        if (!$request->expectsJson()) return response()->view('admin.crm.dashboard',['title'=>'CRM Dashboard','recoveryTotals'=>app(\App\Support\Crm\RecoveryReadModel::class)->dashboard($request->user(),$project)])->header('Cache-Control','private, no-store');
         return response()->json(app(\App\Support\Crm\CrmDashboard::class)->data($request->user(),$project,$request->all()))
             ->header('Cache-Control','private, no-store');
     }
