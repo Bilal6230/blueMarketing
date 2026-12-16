@@ -50,6 +50,7 @@ $(function(){
  });
  function open(kind,row){
   if(!canManage||busy||loading)return;
+  if(kind==='segment'&&row&&Object.values(row.criteria||{}).some(v=>Array.isArray(v)&&v.length>1)){ $.blueUiFeedback.notify('warning','This existing segment contains multiple criteria values. Create a replacement segment using single selections; the existing segment has not been changed.');return; }
   destroySelects();$form[0].reset();$.blueValidationFeedback.clear($form);
   $form.find('[name=kind]').val(kind);$form.find('[name=version]').val(row?.version||0);
   $form.find('[data-kind]').each(function(){const on=$(this).attr('data-kind')===kind;$(this).toggle(on).find(':input').prop('disabled',!on);});
@@ -61,8 +62,8 @@ $(function(){
    $code.val(row.code);
    ['name','platform','source','manager_id','status','start_date','end_date','budget','spend','target','audience'].forEach(k=>{if(row[k]!=null&&row[k]!=='unconfigured')$form.find('[name='+k+']').val(row[k]);});
    if(kind==='segment'){
-    $form.find('[data-criterion]').each(function(){$(this).val((row.criteria||{})[$(this).attr('data-criterion')]||[]);});
-    $form.find('[data-city]').val((row.criteria?.city||[]).join(', '));$form.find('[name=tags]').val((row.tags||[]).join(', '));
+    $form.find('[data-criterion]').each(function(){$(this).val(((row.criteria||{})[$(this).attr('data-criterion')]||[])[0]||'');});
+    $form.find('[data-city]').val((row.criteria?.city||[])[0]||'');$form.find('[name=tags]').val((row.tags||[]).join(', '));
    }
   }
   $('#crm-campaign-title').text((row?'Edit ':'New ')+(kind==='campaign'?'Campaign':'Segment'));$modal.modal('show');
@@ -76,8 +77,8 @@ $(function(){
   const kind=$form.find('[name=kind]').val(),data=$form.serializeArray().filter(x=>!['campaign_code','segment_code'].includes(x.name));
   data.push({name:'code',value:$form.find('[name='+kind+'_code]').val()});
   if(kind==='segment'){
-   const criteria={};$form.find('[data-criterion]').each(function(){const v=$(this).val()||[];if(v.length)criteria[$(this).attr('data-criterion')]=v;});
-   const cities=$form.find('[data-city]').val().split(',').map(x=>x.trim()).filter(Boolean);if(cities.length)criteria.city=cities;
+   const criteria={};$form.find('[data-criterion]').each(function(){const v=$(this).val();if(v)criteria[$(this).attr('data-criterion')]=[v];});
+   const city=$form.find('[data-city]').val().trim();if(city)criteria.city=[city];
    data.push({name:'criteria',value:JSON.stringify(criteria)});
   }
   busy=true;const $button=$form.find(':submit').prop('disabled',true),release=()=>{busy=false;$button.prop('disabled',false);};
