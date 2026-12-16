@@ -41,7 +41,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-037 | Reports | CORE COMMITTED; local validation, remaining KPI scope and client acceptance pending |
 | CRM-038 | AI monitoring | CORE COMMITTED; central AI integration; runtime/provider/client acceptance pending |
 | CRM-039 | Management Q&A | CORE COMMITTED; scoped integration, runtime and browser acceptance pending |
-| CRM-040 | Integration contract | PENDING |
+| CRM-040 | Integration contract | CORE COMMITTED; runtime and replay/access acceptance pending |
 | CRM-041 | Migration/regression | PENDING |
 | CRM-042 | Release | PENDING |
 | CRM-043 | Optional client portal | HOLD (separate approval) |
@@ -422,3 +422,7 @@ Owner terminal at 718364e5: 44 tests / 238 assertions PASS, PHP/JS lint, Blade c
 
 ### CRM-039 — compact reporting UI (2026-12-16)
 Owner rejected persistent top report filters and native multi-select. Question and report scope moved into same-page Ask a question modal; main card now has one-line result/scope summary, separate answer details modal and existing full-height directory with heading filters, exports and pagination. Searchable Bootstrap4 Select2 (existing local dependency) for scope and mentions, chip selection, multiline note height, modal-scoped dropdowns, AJAX success closes query modal; cancel retains last applied evidence. No backend/schema changes. Browser acceptance pending: no permanent top filters, internal table scrolling, searchable fields and multi-mention, cancel/reopen, ask success/error and scope summary, notes and targets regression. Permanent UI rule: report-wide parameters not represented by table columns belong in a compact report/query modal; actual table filters remain in column headings; never reserve persistent top panel space for report inputs.
+
+
+### CRM-040 — integration reference contract (2026-12-16)
+Core implementation: dedicated explicit Sanctum project/adapter ability, existing project/lead permissions, operator-scoped customer mapping, paginated lead/activity/ticket/booking sale/recovery reference reads, authenticated inbound reference webhook, durable idempotent event receipts and safe retry logs in pending_updates. No migration, no finance mutation. Retry uses identical event UUID/payload. Existing capture/mobile routes unchanged. No live adapters, outbound webhook delivery, token management UI or offline PWA implementation; separately scoped. Tests added for guest access and digest; full DB replay/access integration and runtime tests pending. Client checklist updated with 42 milestone index, revised CRM-039 detailed cases and CRM-040 API steps. CRM-041/042 remain pending. Owner approved CRM-039 UI visually; no claim of full client acceptance.

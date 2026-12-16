@@ -209,3 +209,13 @@ Route::get('/test', function () {
                 ->where('kind', 'journal|commission');
         });
 }
+
+
+// CRM-040: dedicated explicitly scoped Sanctum tokens, no session or wildcard access.
+Route::middleware(['auth:sanctum','throttle:30,1'])->prefix('v1/crm/integration/{project}/{adapter}')
+    ->where(['project'=>'[0-9]+','adapter'=>'pos|ecommerce|distribution'])->group(function(){
+        Route::post('customers',[\App\Http\Controllers\Api\CrmIntegrationController::class,'map'])->name('api.crm.integration.map');
+        Route::get('references',[\App\Http\Controllers\Api\CrmIntegrationController::class,'references'])->name('api.crm.integration.references');
+        Route::post('webhook',[\App\Http\Controllers\Api\CrmIntegrationController::class,'webhook'])->name('api.crm.integration.webhook');
+        Route::get('logs',[\App\Http\Controllers\Api\CrmIntegrationController::class,'logs'])->name('api.crm.integration.logs');
+    });
