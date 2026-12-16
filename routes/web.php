@@ -361,6 +361,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     });
 
+    Route::get('crm/kpi-reports',[\App\Http\Controllers\CrmKpiReportController::class,'index'])->middleware('permission:read lead')->name('crm.kpi.index');
     Route::get('crm/billing',[\App\Http\Controllers\CrmRecurringBillingController::class,'index'])->middleware(['permission:read lead','permission:read accounting'])->name('crm.billing.index');
     Route::post('crm/billing',[\App\Http\Controllers\CrmRecurringBillingController::class,'store'])->middleware(['permission:update setting','permission:read accounting'])->name('crm.billing.store');
     Route::post('crm/billing/prepare',[\App\Http\Controllers\CrmRecurringBillingController::class,'prepare'])->middleware(['permission:update setting','permission:read accounting'])->name('crm.billing.prepare');
