@@ -37,7 +37,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-033 | Tickets | CORE COMMITTED; partial browser evidence; notifications/detail fix committed; acceptance pending |
 | CRM-034 | Campaigns/segments | CORE COMMITTED; local runtime and client acceptance pending |
 | CRM-035 | Automation | CORE WIRED; local runtime, client acceptance and remaining triggers pending |
-| CRM-036 | Recurring billing | PENDING |
+| CRM-036 | Recurring billing | SCHEDULE/PREPARATION COMMITTED; invoice integration blocked; acceptance pending |
 | CRM-037 | Reports | PENDING |
 | CRM-038 | AI monitoring | PENDING |
 | CRM-039 | Management Q&A | PENDING |
@@ -386,3 +386,8 @@ Path CRM > CRM Dashboard > Automation. Use isolated local test records, active p
 
 ### CRM-035 owner runtime evidence
 Owner screenshot shows saved enabled New lead rule named Data Operator with Real Estate condition and primary owner recipient. Three manual crm:automation invocations returned 0 notifications. Command invocation succeeded; matching event, notification delivery, execution dedupe and full client acceptance are not established. Owner delegates outstanding browser checklist to client. Preserve existing pending scenarios and do not mark PASS.
+
+
+### CRM-036 — Recurring Billing checkpoint (2026-12-16)
+Schedule and non-posting period preparation implemented through 4d042553 on upgrade/laravel-framework. Existing pending_updates records reused; no migration. Monthly/quarterly/yearly dates anchored to original start date (no month-end drift), positive decimal fee, active/paused/ended, project and lead access plus accounting permission, version checks, locked preparation and duplicate period prevention. Shared directory, separate Schedules/Billing History tabs, modal AJAX, private module synchronization. Existing stock bill workflow creates inventory movements and is unsuitable for agency service invoices. No verified general service invoice posting adapter identified. Period preparation explicitly awaits invoice workflow, does not advance schedule or create invoice, payment, voucher or ledger. Automatic invoice generation, verified payment linkage and partial payment reconciliation remain blocked; do not mark CRM-036 complete. Three date tests added, not executed locally; DB authorization, retries and rollback tests pending. Root PROJECT_UI_DESIGN_SYSTEM.md unavailable; existing shared directory pattern and AGENTS.md used. CRM-035 owner evidence: three scans returned zero notifications; delivery/client acceptance pending. WhatsApp HOLD unchanged.
+Client browser checklist (pending): CRM > CRM Dashboard > Recurring Billing. BT01 separate tabs/shared toolbar/filters/pagination; BT02 create schedule for authorized agency lead with active service, monthly, positive fee, start date and paused status; BT03 edit fee/status, immutable identity/start/frequency; BT04 validate negative/zero fee, unauthorized lead and duplicate active schedule; BT05 active due period preparation creates one awaiting-invoice-workflow row; BT06 repeat preparation returns already prepared, no duplicate; BT07 future or paused period rejected; BT08 quarterly/yearly dates and month-end anchor; BT09 unauthorized project/finance access denied; BT10 two sessions AJAX refresh, no document reload, editing retained; BT11 verify no invoice/ledger/stock/payment records created and next due remains unchanged; BT12 stale edit rejected and rollback tested. Invoice generation/payment/partial payment tests remain blocked, not waived.
