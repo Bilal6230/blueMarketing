@@ -32,7 +32,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-028 | Payment confirmation | Read-only evidence committed; 12 tests / 60 assertions combined PASS; provider HOLD |
 | CRM-029 | Agency project | CORE COMMITTED; migration/lint/Blade PASS; client acceptance pending |
 | CRM-030 | Delivery Kanban | CORE COMMITTED; 14 tests / 75 assertions combined PASS; client acceptance and remaining scope pending |
-| CRM-031 | Tasks/time | PENDING |
+| CRM-031 | Tasks/time | CORE COMMITTED; runtime and client acceptance pending |
 | CRM-032 | Role dashboards | PENDING |
 | CRM-033 | Tickets | PENDING |
 | CRM-034 | Campaigns/segments | PENDING |
@@ -283,3 +283,26 @@ Prerequisite: Digital Agency lead with approved Closed-Won and existing agency p
 - [ ] BT17 Moves create no duplicate tasks or financial entries.
 - [ ] BT18 Foreign project/lead access denied.
 All checklist items pending client verification. Project-wide multi-card board, subtasks, dependencies, attachments and database-level authorization/retry/rollback/concurrency coverage remain outstanding. Root UI design file unavailable; full visual parity pending. WhatsApp HOLD unchanged.
+
+
+## 2026-12-16 — CRM-031 Task Enforcement
+Core through 14619da4: no new table; additive employee_tasks execution_history JSON, timer_started_at, timer_actor_id, tracked_seconds. Existing status/editor/notification workflow extended; server row locks for status/timer/edit/archive, completion note and evidence reference required, overdue delay reason, manager rework, finalized edits and archive restricted, actor/time history, timer start/pause/stop/manual with request UUID and manual reason. Existing agency linkage retained, no additional lead/ticket/customer linkage. Existing shared directory and modal AJAX retained. Four focused service validation tests added; runtime unexecuted. Evidence is text reference, not verified attachment. JSON history bounded at 2000 events; cross-task timer overlap, recovery from inactive timer owner, durable notification rollback/retry, concurrency and full HTTP authorization tests remain outstanding. No new dependencies. Root UI design file absent; AGENTS and existing task directory used; client visual/audio acceptance pending. WhatsApp HOLD unchanged.
+
+### CRM-031 client browser checklist (pending)
+Path: Employee Management > Employee Tasks (admin/employee-tasks). Use local test task with active assigned employee, manager and unrelated employee accounts.
+- [ ] BT01 New Task modal creates new status only; direct create/edit cannot bypass status enforcement.
+- [ ] BT02 Update status modal: empty completion note rejected with shared field feedback.
+- [ ] BT03 Completion without evidence reference rejected.
+- [ ] BT04 Overdue task completion without delay reason rejected; due today not overdue.
+- [ ] BT05 Work timer modal Start saves via AJAX; second start rejected.
+- [ ] BT06 Pause records elapsed seconds; start again then Stop records additional time.
+- [ ] BT07 Manual minutes and reason required; zero/negative/out-of-range rejected.
+- [ ] BT08 Retry identical timer UUID does not add time twice; altered retry rejected.
+- [ ] BT09 Running timer prevents completion and editing.
+- [ ] BT10 Complete with valid evidence; View Task shows total time, actor, timestamp and evidence history.
+- [ ] BT11 Duplicate completion does not emit another completion notification.
+- [ ] BT12 Finalized edit/archive denied; manager Rework with note preserves previous history.
+- [ ] BT13 Ordinary employee cannot rework finalized task or operate another employee's timer; foreign project denied.
+- [ ] BT14 Assigned employee/manager notification workflow and repeat-generated tasks still operate.
+- [ ] BT15 Cancel confirmation makes no mutation; successful save closes modal, refreshes existing table, preserves active filters/page without document reload; shared shake/sound and errors verified.
+All pending client acceptance; tests do not certify database concurrency or notification rollback. Next independent milestone CRM-032 role dashboards.
