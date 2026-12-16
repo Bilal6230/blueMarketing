@@ -12,7 +12,7 @@ class EmployeeTask extends Model
 
     protected $fillable = ['project_id','assigned_to','employee_profile_id','created_by','title','description','priority','status',
         'start_date','due_date','completed_at','completion_note','recurrence_id','scheduled_for'];
-    protected $casts = ['start_date'=>'date','due_date'=>'date','completed_at'=>'datetime','scheduled_for'=>'datetime'];
+    protected $casts = ['start_date'=>'date','due_date'=>'date','completed_at'=>'datetime','scheduled_for'=>'datetime','execution_history'=>'array','timer_started_at'=>'datetime'];
     public function staffAssignee() { return $this->belongsTo(EmployeeProfile::class,'employee_profile_id'); }
     public function assignee() { return $this->belongsTo(User::class, 'assigned_to')->withTrashed(); }
     public function creator() { return $this->belongsTo(User::class, 'created_by')->withTrashed(); }
