@@ -16,6 +16,7 @@
 <div class="content-header"><div class="container-fluid d-flex align-items-center"><h1 class="m-0">CRM Dashboard</h1><div class="ml-auto"><a class="btn btn-outline-primary btn-sm" href="{{ route('crm.pipeline') }}">Sales Pipeline</a> <a class="btn btn-outline-primary btn-sm" href="{{ route('crm.lead.index') }}">Back to Leads</a></div></div></div>
 <section class="content"><div class="container-fluid"><div class="card bm-account-card" id="crm-dashboard" data-url="{{ route('crm.dashboard',[],false) }}">
 <div class="crm-dashboard-top">
+@include('admin.crm.role_dashboard')
 @if(($recoveryTotals ?? null)!==null)
 <details class="mb-2"><summary class="font-weight-bold">Recovery overview — authorized project bookings (unfiltered)</summary>
 <div class="d-flex flex-wrap small mt-1">
@@ -39,5 +40,6 @@
 </div></div></section></div>
 @endsection
 @push('script')
+<script src="{{ asset('js/crm-role-dashboard.js') }}?v=1"></script>
 <script src="{{ asset('js/crm-dashboard.js') }}?v=2"></script>
 @endpush
