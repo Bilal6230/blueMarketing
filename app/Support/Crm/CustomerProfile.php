@@ -147,14 +147,8 @@ final class CustomerProfile
             if ($tab==='purchases') return $this->page($base,$query->toBase()->select('id','customer_id','plot_id','booking_date','total_price','status','cancel_status'),$page,'id',null,$options);
             $query->where('status','active')->where('cancel_status','0')->whereNull('cancel_posted_at');
             $result=$this->page($base,$query,$page,'id',function($booking){
-                $row=['id'=>$booking->id,'customer_id'=>$booking->customer_id,'plot_id'=>$booking->plot_id,
-                    'sale'=>(string)$booking->total_price,'received'=>null,'outstanding'=>null,'state'=>'Verified'];
-                try {
-                    $paid=app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
-                    $net=bcsub((string)$booking->total_price,$paid,2);
-                    $row['received']=$paid;$row['outstanding']=bccomp($net,'0',2)>0?$net:'0.00';
-                } catch (\DomainException) {$row['state']='Attribution requires review';}
-                return $row;
+                $row=app(RecoveryReadModel::class)->booking($booking);
+                return array_intersect_key($row,array_flip(['id','customer_id','plot_id','sale','received','outstanding','state']));
             },$options);
             return $result;
         }
