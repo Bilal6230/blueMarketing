@@ -25,3 +25,11 @@ Artisan::command('crm:commitments', function () {
 Artisan::command('crm:automation', function () {
     $this->info('Automation notifications recorded: '.app(\App\Support\Crm\Automation::class)->scan());
 })->purpose('Execute enabled internal CRM automation rules');
+
+Artisan::command('crm:recurring-billing {--project=} {--preview}', function () {
+    $raw=$this->option('project');
+    if($raw!==null && !preg_match('/^[1-9][0-9]*$/D',(string)$raw)){ $this->error('Invalid project.');return 1; }
+    $result=app(\App\Support\Crm\RecurringBilling::class)->scan($raw===null?null:(int)$raw,(bool)$this->option('preview'));
+    $this->info(json_encode($result,JSON_THROW_ON_ERROR));
+    return $result['failed']>0?1:0;
+})->purpose('Process due recurring service bills; preview performs no writes');
