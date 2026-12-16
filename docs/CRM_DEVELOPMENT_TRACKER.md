@@ -35,7 +35,7 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-031 | Tasks/time | CORE COMMITTED; runtime and client acceptance pending |
 | CRM-032 | Role dashboards | CORE COMMITTED; runtime/client acceptance and widget configuration pending |
 | CRM-033 | Tickets | CORE COMMITTED; partial browser evidence; notifications/detail fix committed; acceptance pending |
-| CRM-034 | Campaigns/segments | PENDING |
+| CRM-034 | Campaigns/segments | CORE COMMITTED; local runtime and client acceptance pending |
 | CRM-035 | Automation | PENDING |
 | CRM-036 | Recurring billing | PENDING |
 | CRM-037 | Reports | PENDING |
@@ -349,3 +349,23 @@ Path CRM > CRM Dashboard > Tickets. Use active assigned employee and authorized 
 
 ## CRM-033 — directory compliance and live synchronization (2026-12-16)
 Owner terminal evidence at fe5947ea: 28 tests / 189 assertions PASS; PHP lint, JS syntax and Blade cache PASS; clean synchronized branch. This validates previous batch only. Owner screenshots show two sessions with differing ticket lists; requested shared directory parity and automatic assignment/status refresh. Through 979a4020: shared export/visibility toolbar, server-scoped text heading filters/sort across entire authorized result before pagination, initial cell skeleton, modal CSS, silent AJAX refresh with page/filter/scroll retention, existing blueModuleSync registration, private post-commit module invalidation for creator/current and former assignee/actor/eligible supervisors. Existing inbox retained. No schema change. Root PROJECT_UI_DESIGN_SYSTEM.md unavailable (404); AGENTS.md and /admin/user reference used. Pending client checks: all export formats and filtered full-result export; visibility; heading filter/sort/clear; modal geometry and validation sound/shake; two sessions assignment/status/note/reassignment and open detail refresh; old assignee revocation; no reload; edit deferral; reconnect/fallback; rollback/no duplicate signals. New changes not runtime tested. Text heading filters are not full semantic multiselect/date parity. Attachments, general edit, dedicated monitoring permission and ticket-specific integration/concurrency tests remain pending.
+
+
+## CRM-033 owner feedback and CRM-034 campaigns/segmentation
+Owner reported CRM-033 directory/realtime correction working fine after fe293955; record owner browser feedback, not individual security/export test certification. CRM-034 core through 51ae0a17: project-scoped campaign and segment configuration in existing settings, existing campaign codes and lead attribution reused, no migration/table. Campaign platform/source/manager/dates/status/target/audience and manually recorded decimal budget/spend; spend visible to update setting + read lead users only. Authorized lead and Closed-Won counts, dynamic saved criteria using AND across fields and OR within field, group labels/tags, optimistic configuration version, project lock, shared directory exports/filter/sort/pagination, modal AJAX, post-commit private module invalidation and existing sync fallback. One pure segmentation test added, not run locally. No customer dispatch or financial posting. Remaining: actual per-customer tags, loyalty criteria, campaign manager durable assignment notifications, approved conversion evidence beyond current stage, lead-level drilldown and dedicated authorization/concurrency tests; no ROI claim. Root PROJECT_UI_DESIGN_SYSTEM.md unavailable; AGENTS and user directory reference used.
+
+### CRM-034 browser acceptance (pending)
+Path CRM > CRM Dashboard > Campaigns & Segmentation. Existing campaign code must first exist in CRM catalog.
+- [ ] BT01 Separate Campaigns and Segmentation tabs; existing dashboard tabs unchanged.
+- [ ] BT02 New Campaign modal, choose existing code, enter platform/source/manager, dates, budget/spend and target; save via AJAX.
+- [ ] BT03 Edit campaign status and amounts; reject negative values and end before start; stale version rejected.
+- [ ] BT04 Link authorized lead using existing campaign field; linked count and Closed-Won count match current authorized records.
+- [ ] BT05 New Segment with multiple business/source/city criteria; OR within field and AND across fields; zero-match group valid.
+- [ ] BT06 Edit segment criteria and multiple group labels; live membership changes without rewriting lead records.
+- [ ] BT07 Copy/CSV/Excel/PDF/Print, visibility, heading filters and sort, full filtered result exports, pagination and fixed footer.
+- [ ] BT08 Separate sessions: campaign edit updates authorized open page through module sync; no document reload; fallback works.
+- [ ] BT09 Editing input retained while remote update arrives; stale save rejected, no duplicate configuration.
+- [ ] BT10 Read-only CRM user cannot mutate settings or receive budget/spend fields; foreign project denied.
+- [ ] BT11 Invalid save and rollback do not publish module invalidation; no accounting records or customer messages created.
+- [ ] BT12 Existing lead catalog and attribution continue to work; source labels and dates display correctly.
+All pending runtime/client verification. CRM-035 automation remains next independent milestone.
