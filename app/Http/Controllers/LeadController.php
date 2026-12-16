@@ -835,6 +835,7 @@ class LeadController extends Controller
                 ->orderByDesc('e.id')->get(['e.event_key','e.created_at','w.comment','e.work_id']);
         }
         $x['purchaseSummary']=app(\App\Support\Crm\PurchaseSummary::class)->forLead($user,$project,(int)$lead->id);
+        $x['commitments']=app(\App\Support\Crm\Commitments::class)->listing($user,$lead);
         $x['recoverySummary']=app(\App\Support\Crm\RecoveryReadModel::class)->forLead($user,$project,(int)$lead->id);
         $x['crmProposals']=collect();
         $x['crmProposalEvents']=collect();
@@ -915,6 +916,18 @@ class LeadController extends Controller
     public function pipelineDecision(Request $request,int $id,int $pending)
     {
         return response()->json(app(\App\Support\Crm\SalesPipeline::class)->decide($request->user(),$this->authorizedProject($request,'update lead'),$id,$pending,$request->validate(['decision'=>'required|in:approve,reject'])['decision']));
+    }
+
+    public function commitmentStore(Request $request,int $id)
+    {
+        app(\App\Support\Crm\Commitments::class)->create($request->user(),$this->authorizedProject($request,'create calllog'),$id,$request->all());
+        return back()->with('success','Commitment recorded.');
+    }
+
+    public function commitmentClose(Request $request,int $id,int $commitment)
+    {
+        app(\App\Support\Crm\Commitments::class)->close($request->user(),$this->authorizedProject($request,'create calllog'),$id,$commitment,$request->all());
+        return back()->with('success','Commitment closed.');
     }
 
     public function logUpdate(Request $request)
