@@ -28,10 +28,10 @@ Read CRM_DEVELOPMENT_ROADMAP.md and CRM_CHAT_SESSION.md. Update this file on eve
 | CRM-024 | Proposals/calls | OWNER BROWSER PASS (real-estate; terminal evidence and generic line-item gap pending) |
 | CRM-025 | Purchase summary | OWNER PASS (booking scope; 20 tests / 223 assertions; browser PASS) |
 | CRM-026 | Recovery read model | IMPLEMENTED (read-only projection; owner verification pending) |
-| CRM-027 | Reminders/commitments | PENDING |
-| CRM-028 | Payment confirmation | HOLD (provider scope) |
-| CRM-029 | Agency project | PENDING |
-| CRM-030 | Delivery Kanban | PENDING |
+| CRM-027 | Reminders/commitments | CORE COMMITTED; 9 tests / 53 assertions combined PASS; client acceptance pending |
+| CRM-028 | Payment confirmation | Read-only evidence committed; 12 tests / 60 assertions combined PASS; provider HOLD |
+| CRM-029 | Agency project | CORE COMMITTED; migration/lint/Blade PASS; client acceptance pending |
+| CRM-030 | Delivery Kanban | CORE COMMITTED; runtime/client acceptance and remaining scope pending |
 | CRM-031 | Tasks/time | PENDING |
 | CRM-032 | Role dashboards | PENDING |
 | CRM-033 | Tickets | PENDING |
@@ -249,3 +249,13 @@ Owner reports all CRM-024 browser tests PASS; no terminal output supplied in thi
 
 ## CRM-026 — Recovery read model (2026-12-16)
 Owner confirmed CRM-025 browser PASS and 20 tests / 223 assertions PASS at c243726e; separate Purchase Summary tab approved. CRM-026 implementation through c6c22fce: separate Recovery tab, current schedule from BookingDetail, verified booking-level payment evidence via PurchaseSummary, explicit oldest-due-first read-only projection (not persisted allocation), exact decimal partial/paid/unpaid, due today/upcoming/overdue and aging, excess receipts, original history links, primary owner and schedule amendment marker. CRM Dashboard has unfiltered authorized recovery overview and existing Recovery-linked lead drill-down; Customer 360 recovery uses same projection source for booking totals. Cancelled/archived/draft excluded from collection; legacy or ambiguous evidence and schedule mismatch require review, not counted in aging. Existing reversal/refund custody checks reused, no financial posting or migration. New focused allocation tests added; runtime/browser and actual finalized receipt/refund integration verification pending. Dashboard overview requires page refresh and is independent of dashboard lead filters. Oldest-due policy is an illustrative projection pending owner approval, not proof of actual installment allocation. Existing schedule amendment protection unchanged. Root PROJECT_UI_DESIGN_SYSTEM.md unavailable; existing Blade tabs/dashboard reused. Generic sales and loyalty gaps remain. CRM-027 next after verification; WhatsApp HOLD unchanged.
+
+
+## 2026-12-16 — CRM-029/030 and deferred client acceptance
+Owner confirmed CRM-029 migration, three PHP lints, Blade cache and synchronized clean branch at 5f42639c; browser acceptance explicitly delegated to client, not waived. CRM-028 project 3 read-only search found no verified paid booking, populated confirmation acceptance pending. CRM-030 core through aedc7be7: existing agency project status, due date, task links and Work history reused; no migration/table. Stage progression and revision loop, scoped lead/project locks, optimistic version and request key, approval permissions, linked task completion gates, Bootstrap modal, jQuery AJAX and shared feedback. Added two pure stage progression tests; runtime not executed. Remaining: project-wide multi-card board, independent task/subtask/dependency management, private attachments, stronger version granularity, database authorization/retry/rollback/concurrency regression, full UI parity. Do not mark complete. WhatsApp HOLD unchanged.
+
+### Client browser acceptance (pending; owner delegated)
+- CRM-027: modal create/close, required field validation and shared sound/shake, cancellation, no reload, timeline/list refresh, owner notification, duplicate scan, overdue, authorization, unchanged financial balance.
+- CRM-028: on verified paid booking compare amount/date/reference/current balance against original posted receipt; pending/reversed exclusion, refresh duplicate check, no posting, delivery HOLD.
+- CRM-029: configure active product/service, create Digital Agency lead, establish primary owner with active linked employee profile and task access, submit Closed-Won, independent authorized approver approves, verify exactly one agency project, three default onboarding tasks (or configured template), assigned employee inbox, timeline, no agency project for real estate, foreign lead denial; retry approval and verify no duplicates.
+- CRM-030: Start Work > Agency Project > Delivery Kanban; finish onboarding tasks in Employee Tasks; Move stage modal, required reason and valid next stage, cancel confirmation, save without reload, verify deadline/history, move through review/revision loop, unauthorized approval/completion denial, stale request rejection, repeat request idempotency, task completion gate, completed project cannot move. Verify no extra tasks or financial records, no inline mutation forms, shared validation feedback and responsive horizontal scrolling. Remaining subtasks/dependencies/attachments and project-wide board not available for testing yet.
