@@ -44,7 +44,7 @@ final class RecurringBilling
         $d=validator($input,[
             'reference'=>'required|ulid','version'=>'required|integer|min:0','lead_id'=>'required|integer|min:1',
             'service'=>'required|string|max:40','frequency'=>['required',Rule::in(array_keys(self::FREQUENCIES))],
-            'fee'=>['required','regex:/^\\d{1,14}(?:\\.\\d{1,2})?$/D'],'start_date'=>'required|date_format:Y-m-d',
+            'fee'=>['required','regex:/^\\d{1,9}(?:\\.\\d{1,2})?$/D'],'start_date'=>'required|date_format:Y-m-d',
             'status'=>'required|in:active,paused,ended',
         ])->validate();
         abort_unless(bccomp($d['fee'],'0',2)>0,422,'Fee must be positive.');
@@ -94,6 +94,7 @@ final class RecurringBilling
             $v['customer']=trim($lead->first_name.' '.$lead->last_name);
             $v['next_due']=self::due($v['start_date'],$v['frequency'],(int)$v['next_period']);
             $v['can_edit']=self::allowed($actor,$project,true)&&LeadRecordAccess::allows($actor,$lead,'update');
+            $v['can_generate']=$v['can_edit']&&$actor->can('finance sv create');
             $rows[]=$v;
         }
         foreach(PendingUpdate::where('table_name',self::PERIOD)->where('new_values->project_id',$project)->latest('id')->cursor() as $row){
@@ -163,14 +164,17 @@ final class RecurringBilling
             return false;
         }
         abort_if(DB::table('finance_posting_batches')->where('project_id',$project)->where('reversal_of_batch_id',$batch->id)->exists(),409,'Reversed billing voucher requires finance review.');
+        $header=DB::table('journal_vouchers')->where('project_id',$project)->where('id',$p['voucher_id'])->where('type','SV')->whereNull('deleted_at')->first();
+        abort_unless($header&&(string)$header->reference===$p['invoice_reference']&&(string)$header->date===$p['due_date']&&bccomp((string)$header->total_debit,$p['fee'],2)===0&&bccomp((string)$header->total_credit,$p['fee'],2)===0,409,'Billing voucher identity does not reconcile.');
         PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
         $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->get();
         abort_unless($lines->count()===2,409,'Billing voucher posting does not reconcile.');
         foreach([['receivable_account_id','debit','credit'],['income_account_id','credit','debit']] as [$account,$positive,$zero]){
             $line=$lines->firstWhere('project_head_subhead_id',$p[$account]);
-            abort_unless($line&&bccomp((string)$line->$positive,$p['fee'],2)===0&&bccomp((string)$line->$zero,'0',2)===0,409,'Billing voucher posting does not reconcile.');
+            abort_unless($line&&(int)($line->is_active??1)===1&&bccomp((string)$line->$positive,$p['fee'],2)===0&&bccomp((string)$line->$zero,'0',2)===0,409,'Billing voucher posting does not reconcile.');
         }
         abort_unless((int)$v['next_period']===(int)$p['period'],409);
+        abort_unless((int)$v['next_period']<1200,409,'Maximum billing period reached.');
         $p['state']='posted';$p['posting_batch_id']=(int)$batch->id;
         $period->update(['status'=>'approved','new_values'=>$p]);
         $v['next_period']++;$v['version']++;$schedule->update(['new_values'=>$v]);
