@@ -174,7 +174,17 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         DB::table('finance_bank_voucher_allocations')->insert(['project_id'=>1,'source_method'=>'cheque','source_id'=>82,'voucher_type'=>'CR','voucher_id'=>999,'bank_account_id'=>1,'amount'=>10,'allocated_by'=>7,'allocated_at'=>now()]);
         self::assertSame([77],array_map(fn($row)=>(int)$row['id'],\App\Services\Booking\PendingDraftInstrument::candidates(1,'cheque')));
         $data=['method'=>'cheque','instrument_id'=>77,'action'=>'link','reason'=>'Reserve'];
-        DB::transaction(fn()=>\App\Services\Booking\PendingDraftInstrument::change($booking,$data,7));
+        try {
+            DB::transaction(fn()=>\App\Services\Booking\PendingDraftInstrument::change($booking,$data,7));
+            self::fail('New draft reservation accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+        }
+        self::assertSame([],\App\Services\Booking\PendingDraftInstrument::open(1));
+        // Seed a historical reservation to verify its release remains available.
+        \App\Models\BookingEditAudit::create(['booking_id'=>1,'project_id'=>1,'user_id'=>7,'operation'=>'draft_bank_link',
+            'reason'=>'Historical reservation','old_values'=>null,'new_values'=>['method'=>'cheque','instrument_id'=>77,'status'=>'received'],
+            'old_total'=>500,'new_total'=>500,'delta'=>0]);
         self::assertSame([],\App\Services\Booking\PendingDraftInstrument::candidates(1,'cheque'));
         self::assertSame('received',\App\Services\Booking\PendingDraftInstrument::describeOpen(1)['cheque:77']['current_status']);
         DB::table('finance_cheque_intakes')->where('id',77)->update(['status'=>'deposited']);
@@ -187,24 +197,24 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame('0.00',app(DraftAdvance::class)->balance($booking));
     }
 
-    public function test_reserved_cheque_converts_once_to_verified_advance(): void
+    public function test_cleared_cheque_cannot_create_draft_advance(): void
     {
         $booking=$this->prepare();$this->bankSchema();
         DB::table('finance_cheque_intakes')->insert(['id'=>77,'project_id'=>1,'status'=>'received','direction'=>'in','account_mapping_id'=>101,'cheque_number'=>'CHQ-77','amount'=>100]);
-        $reservation=['method'=>'cheque','instrument_id'=>77,'action'=>'link','reason'=>'Reserve incoming cheque'];
-        DB::transaction(fn()=>\App\Services\Booking\PendingDraftInstrument::change($booking,$reservation,7));
         DB::table('finance_cheque_intakes')->where('id',77)->update(['status'=>'cleared']);
-        DB::table('finance_cheque_intake_actions')->insert(['project_id'=>1,'cheque_intake_id'=>77,'action'=>'cleared','verification_confirmed_at'=>now(),'action_date'=>'2026-12-01']);
         $input=array_replace($this->movement('bank-advance-1','100.00'),['method'=>'cheque','instrument_id'=>77]);
         $advance=app(DraftAdvance::class);
-        $result=DB::transaction(fn()=>$advance->movement($booking,$input,7));
-        self::assertSame('100.00',$result['balance']);
-        self::assertSame([],\App\Services\Booking\PendingDraftInstrument::open(1));
-        self::assertTrue(DB::transaction(fn()=>$advance->movement($booking,$input,7))['replayed']);
-        self::assertSame(1,DB::table('finance_bank_voucher_allocations')->count());
-        self::assertSame(1,DB::table('finance_bank_settlement_events')->count());
-        self::assertSame(1,DB::table('finance_posting_batches')->count());
-        self::assertSame(2,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
+        try {
+            DB::transaction(fn()=>$advance->movement($booking,$input,7));
+            self::fail('Draft cheque receipt was posted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+        }
+        self::assertSame('0.00',$advance->balance($booking));
+        self::assertSame(0,DB::table('finance_bank_voucher_allocations')->count());
+        self::assertSame(0,DB::table('finance_bank_settlement_events')->count());
+        self::assertSame(0,DB::table('finance_posting_batches')->count());
+        self::assertSame(0,DB::table('customer_ledger')->count());
     }
 
     private function prepare(): Booking
@@ -226,7 +236,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         return (new Booking)->forceFill(['id'=>1,'project_id'=>1,'customer_id'=>8,'plot_id'=>9,'total_price'=>'500.00','booking_date'=>'2026-12-01','status'=>'active','cancel_status'=>0,'lifecycle_status'=>'draft','draft_number'=>'DRF-1-00000001']);
     }
 
-    public function test_missing_advance_mapping_blocks_posting_and_preserves_transaction(): void
+    public function test_draft_receipt_is_blocked_without_advance_mapping(): void
     {
         $booking=$this->prepare();
         DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>null]);
@@ -235,8 +245,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::fail('Unconfigured advance was posted.');
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             self::assertSame(409,$e->getStatusCode());
-            self::assertStringContainsString('Financial Account Mapping',$e->getMessage());
-            self::assertStringContainsString('Cash Account for Booking Payments',$e->getMessage());
+            self::assertStringContainsString('Draft bookings only schedule payments',$e->getMessage());
         }
         self::assertSame(0,DB::table('finance_posting_batches')->count());
         self::assertSame(0,DB::table('customer_ledger')->count());
@@ -280,47 +289,52 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         return ['kind'=>'receipt','amount'=>$amount,'date'=>'2026-12-01','method'=>'cash','request_key'=>$key,'reason'=>'Integration test'];
     }
 
-    public function test_cash_advance_sale_settlement_installment_cancellation_and_refund(): void
+    public function test_schedule_only_draft_sale_installment_cancellation_and_refund(): void
     {
         $booking=$this->prepare();
         $advance=app(DraftAdvance::class);
-        $input=$this->movement('advance-1','100.00');
-        $receipt=DB::transaction(fn()=>$advance->movement($booking,$input,7));
-        self::assertSame('100.00',$receipt['balance']);
-        self::assertTrue(DB::transaction(fn()=>$advance->movement($booking,$input,7))['replayed']);
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode(['booking.sales'=>103,'booking.receivable'=>108])]);
+        try {
+            DB::transaction(fn()=>$advance->movement($booking,$this->movement('advance-1','100.00'),7));
+            self::fail('Draft cash receipt was posted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            self::assertSame(409,$e->getStatusCode());
+        }
+        self::assertSame(0,DB::table('finance_posting_batches')->count());
+        self::assertSame(0,DB::table('customer_ledger')->count());
         $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001']);
         $source=$this->source('Bo','sale',500,0);
         [$saleId]=$this->journal('BOOKING-1',[[104,500,0],[103,0,500]],$source);
         DB::transaction(fn()=>$advance->settle($booking,7));
-        self::assertSame('100.00',app(BookingPaidAmountResolver::class)->resolve($booking)['paid_to_date']);
+        self::assertSame('0.00',app(BookingPaidAmountResolver::class)->resolve($booking)['paid_to_date']);
         $installment=$this->movement('installment-1','50.00');
         $final=app(FinalBookingReceipt::class);
-        self::assertSame('150.00',DB::transaction(fn()=>$final->post($booking,$installment,7))['paid']);
+        self::assertSame('50.00',DB::transaction(fn()=>$final->post($booking,$installment,7))['paid']);
         self::assertTrue(DB::transaction(fn()=>$final->post($booking,$installment,7))['replayed']);
         $paid=app(BookingPaidAmountResolver::class)->resolve($booking);
         $credit=$this->source('CR','DA-CANCEL-1',0,500);
         [$cancelId,$batch]=$this->journal('CANCEL-1-RE_SALE',[[103,500,0],[104,0,500]],$credit);
-        $booking->forceFill(['cancel_status'=>1,'cancel_net_amount'=>'150.00','cancel_posted_at'=>'2026-12-01']);
+        $booking->forceFill(['cancel_status'=>1,'cancel_net_amount'=>'50.00','cancel_posted_at'=>'2026-12-01']);
         \App\Models\BookingEditAudit::create(['booking_id'=>1,'project_id'=>1,'user_id'=>7,'operation'=>'final_cancellation',
-            'old_values'=>[],'new_values'=>['sale'=>'500.00','paid'=>'150.00','effect'=>'none','adjustment'=>'0.00','refund_payable'=>'150.00',
+            'old_values'=>[],'new_values'=>['sale'=>'500.00','paid'=>'50.00','effect'=>'none','adjustment'=>'0.00','refund_payable'=>'50.00',
             'customer_account_id'=>104,'sale_account_id'=>103,'original_journal_id'=>$saleId,'journal_id'=>$cancelId,'batch_id'=>$batch,
             'customer_credit_source_id'=>$credit,'receipt_ids'=>$paid['counted_receipt_ids']],
             'old_total'=>500,'new_total'=>0,'delta'=>-500]);
         $refund=app(FinalBookingRefund::class);
-        $input=$this->movement('refund-1','150.00');
+        $input=$this->movement('refund-1','50.00');
         self::assertSame('0.00',DB::transaction(fn()=>$refund->refund($booking,$input,7))['remaining']);
         self::assertTrue(DB::transaction(fn()=>$refund->refund($booking,$input,7))['replayed']);
         $history=app(\App\Services\Booking\BookingHistoryReport::class)->detail($booking);
-        self::assertSame('150.00',$history['summary']['paid']);
-        self::assertSame('150.00',$history['summary']['payable']);
-        self::assertSame('150.00',$history['summary']['refunded']);
+        self::assertSame('50.00',$history['summary']['paid']);
+        self::assertSame('50.00',$history['summary']['payable']);
+        self::assertSame('50.00',$history['summary']['refunded']);
         self::assertSame('0.00',$history['summary']['remaining']);
         self::assertNull($history['summary']['outstanding']);
         self::assertNull($history['summary']['warning']);
-        self::assertCount(2,array_filter($history['events'],fn($row)=>$row['type']==='Counted plot receipt'));
+        self::assertCount(1,array_filter($history['events'],fn($row)=>$row['type']==='Counted plot receipt'));
         self::assertTrue(collect($history['events'])->contains(fn($row)=>$row['type']==='Final refund'));
-        self::assertSame(6,DB::table('finance_posting_batches')->count());
-        self::assertSame(12,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
+        self::assertSame(4,DB::table('finance_posting_batches')->count());
+        self::assertSame(8,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
         foreach([102,103,104,105] as $account){
             $rows=DB::table('ledgers')->where('project_head_subheads_id',$account);
             self::assertSame('0.00',bcsub((string)$rows->sum('amount_in'),(string)$rows->sum('amount_out'),2));
