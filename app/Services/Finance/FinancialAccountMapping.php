@@ -25,9 +25,26 @@ final class FinancialAccountMapping
         'booking.resale_profit' => 'Project Resale Profit Account',
         'booking.party_profit' => 'Customer Resale Profit Account',
         'booking.transfer_fee' => 'File Transfer Fee Income Account',
-        'booking.advance' => 'Booking Advance Account',
-        'booking.advance_cash' => 'Cash Account for Booking Payments',
     ];
+
+    // Old posted advances retain their account IDs for historical reconciliation only.
+    private const RETIRED_LABELS = [
+        'booking.advance' => 'Historical Booking Advance Account',
+        'booking.advance_cash' => 'Historical Booking Cash Account',
+    ];
+
+    public function bookingCash(int $project, ?int $selected = null): int
+    {
+        $ids=DB::table('project_cash_accounts')->where('project_id',$project)
+            ->where('is_active',1)->pluck('account_mapping_id');
+        $accounts=$this->options($project)->whereIn('id',$ids)->lockForUpdate()->pluck('id');
+        if($selected!==null){
+            abort_unless($accounts->contains($selected),422,'Select an active project cash account.');
+            return $selected;
+        }
+        abort_unless($accounts->count()===1,409,'Configure one active Project Cash Account or select the cash account for this payment.');
+        return (int)$accounts->first();
+    }
 
     public function options(int $project)
     {
@@ -55,7 +72,7 @@ final class FinancialAccountMapping
 
     public function resolve(int $project,string $key): int
     {
-        $label=self::LABELS[$key] ?? throw new \LogicException('Unknown financial account role.');
+        $label=self::LABELS[$key] ?? self::RETIRED_LABELS[$key] ?? throw new \LogicException('Unknown financial account role.');
         $id=$this->values($project)[$key] ?? null;
         $account=$id ? $this->options($project)->whereKey($id)->lockForUpdate()->first() : null;
         abort_unless($account,409,"{$label} is not configured or is inactive. Go to System Settings > Financial Account Mapping > {$label}, link an active project account, then retry the transaction.");
