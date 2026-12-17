@@ -360,18 +360,35 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             'posting_lines' => $this->approval()['posting_lines']];
     }
 
-    public function test_original_payroll_keeps_exact_member_fks_and_replays_once_without_legacy_legs(): void
+    private function typedPayroll(array $input): array
+    {
+        return (new \App\Services\Finance\OriginalPayrollWorkflow())->pay(1,$input['request_key'],$input['date'],
+            $input['week'],$input['labours'],$input['posting_lines'],1);
+    }
+
+    public function test_typed_payroll_keeps_exact_member_fks_and_replays_once_with_balanced_legs(): void
     {
         $this->payrollSchema(); $url = route('labours.payment', [], false); $input = $this->payrollInput();
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk();
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk()->assertJsonPath('data.replayed', true);
+        $first=$this->typedPayroll($input);
+        $this->assertFalse($first['replayed']);
+        $second=$this->typedPayroll($input);
+        $this->assertTrue($second['replayed']);
+        $this->assertSame($first['source_id'],$second['source_id']);
         $this->assertDatabaseCount('labour_ledgers', 2);
         $this->assertDatabaseCount('finance_labour_payment_members', 2);
         $this->assertDatabaseCount('finance_posting_batches', 1);
         $this->assertDatabaseCount('customer_ledger', 1);
-        $this->assertDatabaseCount('ledgers', 0);
+        $legs=DB::table('ledgers')->where('customer_ledger_id',$first['source_id'])->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(30,$legs->sum('amount_in'));
+        $this->assertEquals(30,$legs->sum('amount_out'));
         $input['labours'][0]['amount'] = '15.00'; $input['labours'][1]['amount'] = '15.00';
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertStatus(409);
+        try {
+            $this->typedPayroll($input);
+            $this->fail('Invalid payroll must not post');
+        } catch (\DomainException $e) {
+            $this->assertNotEmpty($e->getMessage());
+        }
         $this->assertDatabaseCount('labour_ledgers', 2);
     }
 
@@ -379,12 +396,17 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     {
         $this->payrollSchema(); $url = route('labours.payment', [], false); $input = $this->payrollInput();
         $input['labours'][0]['id'] = 3;
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertStatus(409);
+        try {
+            $this->typedPayroll($input);
+            $this->fail('Invalid payroll must not post');
+        } catch (\DomainException $e) {
+            $this->assertNotEmpty($e->getMessage());
+        }
         $this->assertDatabaseCount('customer_ledger', 0);
         DB::unprepared("CREATE TRIGGER reject_member BEFORE INSERT ON finance_labour_payment_members BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");
         $this->withoutExceptionHandling();
         try {
-            $this->withCookie('selected_action', '1')->postJson($url, $this->payrollInput());
+            $this->typedPayroll($this->payrollInput());
             $this->fail('Membership insert must fail');
         } catch (\Illuminate\Database\QueryException $e) {
             $this->assertDatabaseCount('customer_ledger', 0);
@@ -430,19 +452,38 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             'amount' => '30.00', 'posting_lines' => $this->approval()['posting_lines']];
     }
 
-    public function test_original_attendance_jv_is_exactly_linked_and_replays_without_reusing_attendance(): void
+    private function typedAttendance(array $input): int
+    {
+        return (new \App\Services\Finance\OriginalAttendanceWorkflow())->post(1,$input,
+            array_map('intval',explode(',',$input['attendance_ids'])),1);
+    }
+
+    private function assertTypedAttendanceConflict(array $input): void
+    {
+        try {
+            $this->typedAttendance($input);
+            $this->fail('Conflicting attendance must not post');
+        } catch (\DomainException $e) {
+            $this->assertNotEmpty($e->getMessage());
+        }
+    }
+
+    public function test_typed_attendance_jv_is_exactly_linked_and_replays_without_reusing_attendance(): void
     {
         $this->attendanceSchema(); $url = route('labours.create.voucher', [], false); $input = $this->attendanceInput();
-        $id = $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk()->json('voucher_id');
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk()->assertJsonPath('voucher_id', $id);
+        $id=$this->typedAttendance($input);
+        $this->assertSame($id,$this->typedAttendance($input));
         $this->assertDatabaseCount('finance_labour_attendance_journals', 2);
         $this->assertDatabaseHas('finance_labour_attendance_journals', ['labour_attendance_id' => 1, 'journal_voucher_id' => $id]);
         $this->assertDatabaseHas('labour_attendances', ['id' => 2, 'voucher_status' => 'created']);
         $this->assertDatabaseCount('journal_vouchers', 1);
         $this->assertDatabaseCount('finance_posting_batches', 1);
-        $this->assertDatabaseCount('ledgers', 0);
+        $legs=DB::table('ledgers')->where('type','JV')->where('type_id',$id)->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(30,$legs->sum('amount_in'));
+        $this->assertEquals(30,$legs->sum('amount_out'));
         $input['request_key'] = 'ORIGINAL-ATTENDANCE-OTHER-01';
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertStatus(409);
+        $this->assertTypedAttendanceConflict($input);
         $this->assertDatabaseCount('journal_vouchers', 1);
     }
 
@@ -450,10 +491,10 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     {
         $this->attendanceSchema(); $url = route('labours.create.voucher', [], false); $input = $this->attendanceInput();
         $input['amount'] = '31.00';
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertStatus(409);
+        $this->assertTypedAttendanceConflict($input);
         $this->assertDatabaseCount('journal_vouchers', 0);
         DB::table('labour_attendances')->where('id', 1)->update(['voucher_status' => 'created']);
-        $this->withCookie('selected_action', '1')->postJson($url, $this->attendanceInput())->assertStatus(409);
+        $this->assertTypedAttendanceConflict($this->attendanceInput());
         $this->assertDatabaseCount('finance_labour_attendance_journals', 0);
         $this->assertDatabaseCount('finance_posting_batches', 0);
     }
