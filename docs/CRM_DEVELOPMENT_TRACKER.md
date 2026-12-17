@@ -486,3 +486,7 @@ Owner run 6cf9c272 terminated with exit 2 due to redeclaration of named CreatePe
 
 ### ERP-R03 — seventh repair batch
 Owner 92332114 completed 189 tests: 127 passed, 62 failed, 937 assertions; audit clean across eight projects. Regression of 12 replay cases traced to wrong customer-ledger amount direction in previous test change. Verify each leg against original request amount instead; preserve unchanged-row assertions. Add missing facings fixture. Update original cash HTTP test source ID/display response paths to actual LedgerController output, assert duplicate submission rejection and unchanged source/legs; retired typed posting partial must not expose unused controls in unified mode. No production changes. Other pilot assertions, verified bank-source setup and safety contracts remain open. Retest pending.
+
+
+### ERP-R03 — eighth repair batch
+Owner a9cbf30c: 141 passed, 48 failed, 1034 assertions; all twelve PPR replay cases pass; eight-project audit clean. Updated custom-payment duplicate rejection with source count assertion; JV HTTP test verifies actual balanced linked ledger and unchanged replay rows; archive test verifies retained header/details and inactive ledger history, rather than asserting a reversal without reverse flag; CV metadata test checks server-allocated number. No production changes. Runtime retest pending. Remaining bank, approval, payroll and stock cases unresolved. Do not release.

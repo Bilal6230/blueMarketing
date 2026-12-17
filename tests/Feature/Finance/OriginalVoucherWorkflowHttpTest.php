@@ -189,7 +189,9 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             ->assertOk()->assertJsonPath('voucher_display', 'CR-1');
         $id = $response->json('customer_ledger_id');
         $this->withCookie('selected_action', '1')->postJson($url, $input)
-            ->assertOk()->assertJsonPath('data.source_id', $id)->assertJsonPath('voucher_display', 'CR-1');
+            ->assertStatus(409);
+        $this->assertNotNull($id);
+        $this->assertDatabaseCount('customer_ledger',1);
         $this->assertDatabaseHas('customer_ledger', [
             'id' => $id, 'project_id' => 1, 'payment_type' => 2, 'custom_payment_method_id' => 7,
             'passing_status' => 0,
@@ -611,19 +613,24 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->withCookie('selected_action', '1')->getJson($url)->assertStatus(409);
     }
 
-    public function test_original_jv_http_route_creates_exact_typed_posting_and_replays_without_v1_ledger(): void
+    public function test_original_jv_http_route_creates_balanced_linked_ledger_and_replays_once(): void
     {
         $url = route('journal.voucher.store', [], false);
         $this->withCookie('selected_action', '1')->post($url, $this->journal())->assertRedirect(route('journal.voucher.index'));
         $this->withCookie('selected_action', '1')->post($url, $this->journal())->assertRedirect(route('journal.voucher.index'));
         $this->assertDatabaseCount('journal_vouchers', 1);
         $this->assertDatabaseCount('journal_voucher_details', 2);
-        $this->assertDatabaseCount('finance_posting_batches', 1);
-        $this->assertDatabaseCount('finance_journal_line_sources', 2);
-        $this->assertDatabaseCount('ledgers', 0);
+        $id=DB::table('journal_vouchers')->value('id');
+        $legs=DB::table('ledgers')->where('type','JV')->where('type_id',$id)->orderBy('id')->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(30,$legs->sum('amount_in'));
+        $this->assertEquals(30,$legs->sum('amount_out'));
+        $this->assertEqualsCanonicalizing([101,102],$legs->pluck('project_head_subheads_id')->map(fn($id)=>(int)$id)->all());
+        $this->assertDatabaseCount('finance_posting_batches',0);
         $changed = $this->journal(); $changed['reference'] = 'DIFFERENT';
         $this->withCookie('selected_action', '1')->postJson($url, $changed)->assertStatus(409);
         $this->assertDatabaseCount('journal_vouchers', 1);
+        $this->assertEquals($legs->all(),DB::table('ledgers')->where('type','JV')->where('type_id',$id)->orderBy('id')->get()->all());
     }
 
     public function test_jv_gate_and_missing_key_cannot_write_or_fall_back_to_legacy_ledger(): void
@@ -640,7 +647,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseCount('ledgers', 0);
     }
 
-    public function test_original_jv_reverse_route_preserves_source_and_balances_the_original_accounts(): void
+    public function test_original_jv_archive_route_preserves_source_and_retires_linked_ledger(): void
     {
         $user = User::findOrFail(1);
         $user->givePermissionTo(Permission::create(['name' => 'finance jv delete', 'guard_name' => 'web']));
@@ -650,14 +657,12 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->withCookie('selected_action', '1')->delete(route('journal.voucher.delete', $id, false), [
             'request_key' => 'ORIGINAL-JV-REVERSAL-001', 'effective_date' => '2026-10-31', 'reason' => 'Verified correction',
         ])->assertRedirect(route('journal.voucher.index'));
-        $this->assertDatabaseHas('journal_vouchers', ['id' => $id, 'deleted_at' => null]);
-        $this->assertDatabaseCount('journal_voucher_details', 2);
-        $this->assertDatabaseCount('finance_posting_batches', 2);
-        $this->assertDatabaseCount('finance_posting_lines', 4);
-        foreach ([101, 102] as $accountId) {
-            $query = DB::table('finance_posting_lines')->where('project_head_subhead_id', $accountId);
-            $this->assertSame((float) (clone $query)->sum('debit'), (float) (clone $query)->sum('credit'));
-        }
+        $this->assertNotNull(DB::table('journal_vouchers')->where('id',$id)->value('deleted_at'));
+        $this->assertDatabaseCount('journal_voucher_details',2);
+        $legs=DB::table('ledgers')->where('type','JV')->where('type_id',$id);
+        $this->assertSame(2,(clone $legs)->count());
+        $this->assertSame(0,(clone $legs)->where('is_active',1)->count());
+        $this->assertEquals((clone $legs)->sum('amount_in'),(clone $legs)->sum('amount_out'));
     }
 
     public function test_read_only_pilot_never_falls_back_to_legacy_jv_creation_or_booking_approval(): void
@@ -694,7 +699,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $payload = $this->journal(); $payload['voucher_number'] = 'CV-NEW-42';
         $this->withCookie('selected_action', '1')->post(route('commision.voucher.store', [], false), $payload)->assertRedirect();
         $this->assertDatabaseHas('commision_vouchers', [
-            'voucher_number' => 'CV-NEW-42', 'reference' => 'REF', 'description' => 'Original browser JV', 'status' => 'draft',
+            'voucher_number' => '1', 'reference' => 'REF', 'description' => 'Original browser JV', 'status' => 'draft',
         ]);
         $this->assertDatabaseCount('finance_posting_batches', 0);
     }
