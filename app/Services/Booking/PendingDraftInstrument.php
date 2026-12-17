@@ -75,6 +75,7 @@ final class PendingDraftInstrument
         $instrument=DB::table($table)->where('project_id',$project)->where('id',$id)->lockForUpdate()->first();
         abort_unless($instrument,404);
         if($data['action']==='link'){
+            abort(409,'Draft bookings only schedule payments. New bank instrument reservations are disabled.');
             abort_unless(in_array($booking->lifecycle_status,['draft','returned'],true) && !$previous,409,'Instrument already attributed or draft not editable.');
             abort_unless($method==='online'?($instrument->type==='receipt' && $instrument->status==='pending'):($instrument->direction==='in' && in_array($instrument->status,['received','deposited'],true)),409,'Select an incoming pending instrument.');
             abort_if(DB::table('finance_bank_voucher_allocations')->where('project_id',$project)->where('source_method',$method)->where('source_id',$id)->exists(),409,'Instrument already allocated.');
