@@ -2128,11 +2128,11 @@ class VoucherClearanceFlowTest extends TestCase
         return ['cash' => [1], 'online' => [2], 'cheque' => [3]];
     }
 
-    public function test_ppr_update_preserves_voucher_number_and_updates_compact_detail(): void
+    public function test_verified_ppr_rejects_legacy_bank_correction_without_mutating_allocation(): void
     {
-        $mockUser = Mockery::mock($this->user)->makePartial();
-        $mockUser->shouldReceive('cannot')->with('direct-update')->andReturnFalse();
-        Auth::setUser($mockUser);
+        $permission = \App\Models\Permission::create(['name'=>'finance ppr edit','guard_name'=>'web']);
+        $this->user->givePermissionTo($permission);
+        $this->actingAs($this->user);
 
         $this->callDeposit($this->depositPayload(2, [
             'reference' => 'UPD-001',
@@ -2143,8 +2143,17 @@ class VoucherClearanceFlowTest extends TestCase
         $customerLedger = CustomerLedger::where('transaction_type', 'PPR')->firstOrFail();
         $ledger = Ledger::where('customer_ledger_id', $customerLedger->id)->where('type', 'PPR')->firstOrFail();
         $bookingVoucher = BookingVoucher::where('customer_ledger_id', $customerLedger->id)->firstOrFail();
-        $originalLedgerVoucherNumber = (int) $ledger->voucher_number;
-        $originalBookingVoucherNumber = (int) $bookingVoucher->voucher_number;
+        // The isolated schema must include the approval lookup used by the legacy editor.
+        Schema::create('daily_voucher_approvals', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->string('source_table');
+            $t->unsignedBigInteger('source_id'); $t->string('status');
+        });
+        $sourceBefore = $customerLedger->getAttributes();
+        $voucherBefore = $bookingVoucher->getAttributes();
+        $legsBefore = DB::table('ledgers')->orderBy('id')->get()->toArray();
+        $allocationBefore = DB::table('finance_bank_voucher_allocations')->get()->toArray();
+        $this->assertCount(2, $legsBefore);
+        $this->assertCount(1, $allocationBefore);
 
         $response = $this->callUpdateCashIn($customerLedger->id, [
             'reference' => 'UPD-001',
@@ -2158,28 +2167,13 @@ class VoucherClearanceFlowTest extends TestCase
             'passing_date' => '2026-05-20',
         ]);
 
-        $response->assertStatus(302);
-        $this->assertFalse($this->app['session.store']->has('errors'), $this->app['session.store']->has('errors') ? $this->app['session.store']->get('errors')->first() : '');
-
-        $customerLedger->refresh();
-        $ledger->refresh();
-        $bookingVoucher->refresh();
-
-        $this->assertSame($originalLedgerVoucherNumber, (int) $ledger->voucher_number);
-        $this->assertSame(1, Ledger::where('customer_ledger_id', $customerLedger->id)->where('type', 'PPR')->count());
-        $this->assertStringContainsString('PPR |', $ledger->detail);
-        $this->assertStringContainsString('Method: Online', $ledger->detail);
-        $this->assertStringContainsString('Txn: TXN-INIT', $ledger->detail);
-        $correctedSource = CustomerLedger::where('transaction_type', 'PPR')->where('reference', 'like', 'UPD-001-CORR-%')->firstOrFail();
-        $correctedLedger = Ledger::where('customer_ledger_id', $correctedSource->id)->where('type', 'PPR')->firstOrFail();
-        $this->assertNotSame($originalBookingVoucherNumber, (int) $bookingVoucher->voucher_number);
-        $this->assertSame((int) $correctedSource->type_id, (int) $bookingVoucher->voucher_number);
-        $this->assertSame(3, (int) $correctedSource->payment_type);
-        $this->assertStringContainsString('Method: Cheque', $correctedLedger->detail);
-        $this->assertStringContainsString('Chq: CHQ-12345', $correctedLedger->detail);
-        $this->assertStringContainsString('Note: Updated note', $correctedLedger->detail);
-        $this->assertSame((int) $correctedSource->id, (int) $bookingVoucher->customer_ledger_id);
-        $this->assertSame((int) $correctedLedger->id, (int) $bookingVoucher->ledger_id);
+        $response->assertStatus(302)->assertSessionHasErrors('msg');
+        $this->assertStringContainsString('Verified bank allocation blocks legacy edit', $this->app['session.store']->get('errors')->first('msg'));
+        $this->assertSame($sourceBefore, $customerLedger->fresh()->getAttributes());
+        $this->assertSame($voucherBefore, $bookingVoucher->fresh()->getAttributes());
+        $this->assertEquals($legsBefore, DB::table('ledgers')->orderBy('id')->get()->toArray());
+        $this->assertEquals($allocationBefore, DB::table('finance_bank_voucher_allocations')->get()->toArray());
+        $this->assertDatabaseCount('customer_ledger', 1);
     }
 
     public function test_ppr_create_ignores_forged_project_id_and_uses_selected_town(): void
