@@ -1,13 +1,13 @@
 @php
     $linked=$pendingByDraft->get($draft->id,collect());
-    $canLink=in_array($draft->lifecycle_status,['draft','returned'],true);
+    $canLink=false;
     $canRelease=in_array($draft->lifecycle_status,['draft','returned','rejected'],true);
 @endphp
 <div class="modal fade draft-bank-modal" id="draft-bank-{{ $draft->id }}" tabindex="-1" role="dialog" aria-labelledby="draft-bank-title-{{ $draft->id }}">
 <div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title" id="draft-bank-title-{{ $draft->id }}">Pending Bank Instruments — {{ $draft->draft_number }}</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <div class="modal-body">
-<p class="small text-muted">Linking reserves an incoming instrument for this draft only. It does not create a voucher or count as an advance. Confirm online transactions or clear cheques in Bank Management, then use Advance Payments to post the verified amount.</p>
+<p class="small text-muted">Historical reservations only. Release existing reservations before final approval; new draft payment reservations are disabled.</p>
 @if($canLink)
 <form method="POST" novalidate action="{{ route('booking.drafts.bank-attribution',$draft->id) }}" class="draft-bank-form">
 @csrf
@@ -24,7 +24,7 @@
 <h6 class="mt-3">Linked instruments ({{ $linked->count() }})</h6>
 <div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Method</th><th>Reference</th><th>Amount</th><th>Current bank status</th><th>Next step</th></tr></thead><tbody>
 @forelse($linked as $item)
-<tr><td>{{ ucfirst($item['method']) }}</td><td>{{ $item['reference'] }}</td><td>{{ $item['amount']??'Unavailable' }}</td><td>{{ ucfirst($item['current_status']) }}</td><td>{{ in_array($item['current_status'],['confirmed','cleared'],true)?'Post through Advance Payments':($item['current_status']==='missing'?'Reconciliation required':'Resolve in Bank Management or release') }}</td></tr>
+<tr><td>{{ ucfirst($item['method']) }}</td><td>{{ $item['reference'] }}</td><td>{{ $item['amount']??'Unavailable' }}</td><td>{{ ucfirst($item['current_status']) }}</td><td>{{ in_array($item['current_status'],['confirmed','cleared'],true)?'Release reservation and process after approval':($item['current_status']==='missing'?'Reconciliation required':'Resolve in Bank Management or release') }}</td></tr>
 @empty<tr><td colspan="5" class="text-center text-muted">No linked instruments.</td></tr>@endforelse
 </tbody></table></div>
 @if($canRelease && $linked->isNotEmpty())
