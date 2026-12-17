@@ -226,7 +226,7 @@ class LeadController extends Controller
             'crmCatalog' => app(LeadCatalog::class)->all(),
             'title' => 'Lead SetUp', 'data' => $data, 'total' => $total,
             'page' => $page, 'length' => $length,
-            'role' => Role::get(), 'users' => User::query()->where('status_id',1)->where('project_id',$project)->orderBy('name')->get(),
+            'role' => Role::get(), 'users' => User::query()->where('status_id',1)->where('project_id',$projectId)->orderBy('name')->get(),
             'power' => $actor->roles[0]->name,
         ]);
     }
