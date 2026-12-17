@@ -34,6 +34,13 @@ final class BookingProposalDirectoryTest extends TestCase
         Schema::create('model_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('permission_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
         Schema::create('model_has_roles',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->string('model_type');$t->unsignedBigInteger('model_id');});
         Schema::create('role_has_permissions',function(Blueprint $t){$t->unsignedBigInteger('role_id');$t->unsignedBigInteger('permission_id');});
+        Schema::create('leads',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->boolean('is_active')->default(true);$t->timestamps();$t->softDeletes();
+        });
+        Schema::create('lead_user',function(Blueprint $t){
+            $t->unsignedBigInteger('lead_id');$t->unsignedBigInteger('user_id');$t->string('crm_access_level')->nullable();$t->softDeletes();
+        });
+        DB::table('leads')->insert([['id'=>1,'project_id'=>10],['id'=>2,'project_id'=>20]]);
         Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->boolean('is_active');$t->boolean('sold');$t->softDeletes();});
         Schema::create('hold_plots',function(Blueprint $t){$t->id();$t->integer('plot_id');$t->softDeletes();});
         Schema::create('bookings',function(Blueprint $t){
@@ -50,7 +57,7 @@ final class BookingProposalDirectoryTest extends TestCase
         });
         (require database_path('migrations/2026_12_05_210000_create_booking_proposal_events_table.php'))->up();
         foreach([10,20] as $project) DB::table('booking_proposals')->insert([
-            'id'=>$project,'project_id'=>$project,'customer_id'=>1,'plot_id'=>1,'status'=>'draft',
+            'id'=>$project,'project_id'=>$project,'customer_id'=>$project===10?1:2,'plot_id'=>1,'status'=>'draft',
             'valid_until'=>'2027-01-01','total_price'=>'200.00','created_by'=>1,
             'snapshot'=>json_encode(['buyer'=>['name'=>'Buyer '.$project],'plot'=>['name'=>'Plot '.$project],'availability_at_creation'=>true]),
             'created_at'=>now(),'updated_at'=>now()
@@ -122,15 +129,16 @@ final class BookingProposalDirectoryTest extends TestCase
         ]);
     }
 
-    public function test_issue_accept_and_reject_invalid_repeat(): void
+    public function test_issue_reject_and_block_accept_without_conversion_authority(): void
     {
         $this->actor(true,['update booking proposal','accept booking proposal']);
         $this->withCookie('selected_action','10')->withCredentials();
         DB::table('booking_proposals')->where('id',10)->update(['valid_until'=>now()->addDays(7)->toDateString()]);
         $this->transitionProposal(10,'issue')->assertOk();
-        $this->transitionProposal(10,'accept')->assertOk();
         $this->transitionProposal(10,'accept')->assertConflict();
-        $this->assertDatabaseHas('booking_proposals',['id'=>10,'status'=>'accepted']);
+        $this->transitionProposal(10,'reject')->assertOk();
+        $this->transitionProposal(10,'reject')->assertConflict();
+        $this->assertDatabaseHas('booking_proposals',['id'=>10,'status'=>'rejected']);
         $this->assertDatabaseCount('booking_proposal_events',2);
         $this->assertDatabaseCount('bookings',1);
     }
