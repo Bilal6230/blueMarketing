@@ -1040,7 +1040,8 @@ class MobileStockController extends BaseMobileController
         if (!$customerLedger) {
             $customerLedger = CustomerLedger::create([
                 'transaction_type' => $ledgerType,
-                'type_id' => get_new_typeID($ledgerType),
+                'type_id' => app(\App\Services\Finance\ProjectVoucherAllocator::class)
+                    ->nextSourceId($projectId, $ledgerType),
                 'reference' => $reference,
                 'project_id' => $projectId,
                 'customer_id' => null,
@@ -1058,7 +1059,8 @@ class MobileStockController extends BaseMobileController
             );
         }
 
-        $voucherNumber = getVocuherNumber($ledgerType);
+        $voucherNumber = app(\App\Services\Finance\ProjectVoucherAllocator::class)
+            ->next($projectId, $ledgerType);
         $typeId = app(\App\Services\Finance\ProjectVoucherAllocator::class)
             ->nextLedgerId($projectId, $ledgerType);
 
