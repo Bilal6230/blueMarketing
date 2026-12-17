@@ -470,34 +470,46 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     public function test_original_booking_receipt_creation_has_one_source_and_one_receipt_on_retry(): void
     {
         $this->bookingDepositSchema(); $url = route('booking.customer.deposit', [], false); $input = $this->depositInput();
-        foreach ([1, 2] as $_) { $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk(); }
+        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk();
+        $source = DB::table('customer_ledger')->where('transaction_type','PPR')->first();
+        $this->assertNotNull($source);
+        $voucher = DB::table('booking_vouchers')->where('customer_ledger_id',$source->id)->first();
+        $this->assertNotNull($voucher);
+        $this->assertSame(13,(int)$voucher->booking_id);
+        $this->assertSame(0,(int)$voucher->is_approve);
+        $legs = DB::table('ledgers')->where('customer_ledger_id',$source->id)->orderBy('id')->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(30,$legs->sum('amount_in'));
+        $this->assertEquals(30,$legs->sum('amount_out'));
+        $this->assertTrue($legs->contains(fn($leg)=>(int)$leg->id===(int)$voucher->ledger_id && (int)$leg->project_head_subheads_id===103));
+        $this->assertDatabaseHas('project_voucher_display_numbers', [
+            'project_id' => 1, 'source_kind' => 'customer_ledger', 'source_id' => $source->id,
+            'series' => 'PPR', 'financial_year' => 2026, 'display_number' => 'PPR-1',
+        ]);
+        $input['request_key'] = 'BOOKING-DUPLICATE-REFERENCE-01';
+        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk();
         $this->assertDatabaseCount('customer_ledger', 1);
         $this->assertDatabaseCount('booking_vouchers', 1);
-        $this->assertDatabaseHas('booking_vouchers', ['booking_id' => 13, 'customer_ledger_id' => 1, 'ledger_id' => null, 'is_approve' => 1]);
-        $this->assertDatabaseHas('project_voucher_display_numbers', [
-            'project_id' => 1, 'source_kind' => 'customer_ledger', 'source_id' => 1,
-            'series' => 'PPR', 'financial_year' => 2026, 'display_number' => 'PPR-2026-0001',
-        ]);
         $this->assertDatabaseCount('project_voucher_display_numbers', 1);
-        $this->assertDatabaseCount('finance_posting_batches', 1);
-        $input['request_key'] = 'BOOKING-DUPLICATE-REFERENCE-01';
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertStatus(409);
-        $this->assertDatabaseCount('ledgers', 0);
+        $this->assertDatabaseCount('finance_posting_batches', 0);
+        $this->assertEquals($legs->toArray(),DB::table('ledgers')->orderBy('id')->get()->toArray());
+        $input['amount']='31.00';
+        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertRedirect()->assertSessionHasErrors('msg');
+        $this->assertDatabaseCount('customer_ledger', 1);
+        $this->assertEquals($legs->toArray(),DB::table('ledgers')->orderBy('id')->get()->toArray());
     }
 
-    public function test_booking_bank_receipt_keeps_receipt_unapproved_until_atomic_clearance(): void
+    public function test_booking_bank_receipt_rejects_unverified_instrument_without_posting(): void
     {
         $this->bookingDepositSchema(); $input = $this->depositInput(); $input['payment_type'] = 2;
         $input += ['t_number' => 'BOOKING-CHEQUE', 'bank_id' => 1, 'passing_date' => '2026-11-01']; unset($input['posting_lines']);
-        $id = $this->withCookie('selected_action', '1')->postJson(route('booking.customer.deposit', [], false), $input)->assertOk()->json('data.source_id');
-        $this->assertDatabaseHas('booking_vouchers', ['customer_ledger_id' => $id, 'is_approve' => 0, 't_number' => 'BOOKING-CHEQUE']);
-        $this->withCookie('selected_action', '1')->postJson(route('finance.voucher.pending_bank_payments.status', ['customerLedger' => $id], false), [
-            'request_key' => 'BOOKING-BANK-CLEARANCE-01', 'passing_status' => 1, 'bank_post_at' => '2026-11-02', 'note' => 'Verified statement',
-            'bank_account_id' => 1,
-            'posting_lines' => $this->approval()['posting_lines'],
-        ])->assertOk();
-        $this->assertDatabaseHas('booking_vouchers', ['customer_ledger_id' => $id, 'is_approve' => 1]);
-        $this->assertDatabaseHas('finance_posting_batches', ['effective_date' => '2026-11-02']);
+        $this->withCookie('selected_action', '1')->postJson(route('booking.customer.deposit', [], false), $input)
+            ->assertRedirect()->assertSessionHasErrors('msg');
+        $this->assertStringContainsString('PPR_VERIFIED_BANK_SOURCE_REQUIRED',session('errors')->first('msg'));
+        $this->assertDatabaseCount('customer_ledger',0);
+        $this->assertDatabaseCount('booking_vouchers',0);
+        $this->assertDatabaseCount('ledgers',0);
+        $this->assertDatabaseCount('finance_posting_batches',0);
     }
 
     public function test_extra_charge_and_payment_use_real_fks_and_prevent_overpayment(): void
