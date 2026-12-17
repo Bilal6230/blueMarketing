@@ -1080,6 +1080,7 @@ class VoucherClearanceFlowTest extends TestCase
 
     public function test_failed_booking_create_rolls_back_all_partial_writes_and_hides_exception(): void
     {
+        config(['booking.lifecycle_enabled'=>false]);
         $loggedError = null;
         Log::shouldReceive('error')->once()->andReturnUsing(function (string $message, array $context) use (&$loggedError): void {
             $loggedError = compact('message', 'context');
@@ -1140,6 +1141,7 @@ class VoucherClearanceFlowTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('canonicalBookingStatuses')]
     public function test_successful_booking_create_redirects_to_booking_list(string $status): void
     {
+        config(['booking.lifecycle_enabled'=>false]);
         DB::table('subhead_accountings')->insert([
             'id' => 123, 'name' => 'Total Sale', 'is_active' => 1,
             'create_by' => $this->user->id, 'created_at' => now(), 'updated_at' => now(),
@@ -2841,7 +2843,7 @@ class VoucherClearanceFlowTest extends TestCase
 
     private function depositPayload(int $paymentType, array $overrides = []): array
     {
-        return array_merge([
+        $payload = array_merge([
             'action' => 'deposit',
             'counter_account_id' => DB::table('project_cash_accounts')->where('project_id',$this->project->id)->value('account_mapping_id'),
             'booking_id' => Booking::where('project_id',$this->project->id)->where('plot_id',$this->plot->id)->value('id'),
@@ -2858,6 +2860,82 @@ class VoucherClearanceFlowTest extends TestCase
             'bank_id' => $paymentType === 1 ? null : 1,
             'passing_date' => $paymentType === 1 ? null : '2026-05-18',
         ], $overrides);
+        if (in_array($paymentType,[2,3],true) && $payload['action']==='deposit') {
+            $this->seedVerifiedReceiptInstrument($paymentType);
+            $payload += ['passed_source_method'=>$paymentType===2?'online':'cheque','passed_source_id'=>1];
+        }
+        return $payload;
+    }
+
+    private function seedVerifiedReceiptInstrument(int $paymentType): void
+    {
+        // Isolated fixtures reflect the current custody contract; never create
+        // verification evidence as a side effect of a voucher request.
+        if (!Schema::hasTable('finance_bank_voucher_allocations')) {
+            Schema::create('finance_bank_voucher_allocations',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('project_id'); $t->string('source_method');
+                $t->unsignedBigInteger('source_id'); $t->string('voucher_type');
+                $t->unsignedBigInteger('voucher_id'); $t->decimal('amount',18,2);
+                $t->unsignedBigInteger('bank_account_id')->nullable();
+                $t->unsignedBigInteger('allocated_by'); $t->timestamp('allocated_at'); $t->timestamps();
+                $t->unique(['project_id','voucher_type','voucher_id']);
+            });
+            Schema::create('finance_bank_voucher_allocation_releases',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('allocation_id')->unique();
+            });
+            Schema::create('finance_online_intakes',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('project_id'); $t->string('status');
+                $t->string('type'); $t->string('reference'); $t->decimal('amount',18,2);
+                $t->unsignedBigInteger('account_mapping_id'); $t->string('sending_bank')->nullable();
+                $t->string('receiving_bank')->nullable(); $t->date('transaction_date'); $t->text('purpose')->nullable();
+            });
+            Schema::create('finance_online_confirmation_events',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('online_intake_id');
+                $t->string('from_status'); $t->string('to_status'); $t->string('transaction_type');
+                $t->decimal('original_amount',18,2); $t->date('verification_date');
+            });
+            Schema::create('finance_online_voucher_claims',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('online_intake_id');
+            });
+            Schema::create('finance_cheque_intakes',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('project_id'); $t->string('status');
+                $t->string('direction'); $t->string('cheque_number'); $t->decimal('amount',18,2);
+                $t->unsignedBigInteger('account_mapping_id'); $t->string('bank_name');
+                $t->string('cheque_title')->nullable(); $t->date('cheque_date'); $t->text('purpose')->nullable();
+            });
+            Schema::create('finance_cheque_intake_actions',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('cheque_intake_id');
+                $t->string('action'); $t->date('action_date'); $t->timestamp('verification_confirmed_at')->nullable();
+                $t->string('bank_name')->nullable();
+            });
+            Schema::create('finance_cheque_voucher_claims',function(Blueprint $t){
+                $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('cheque_intake_id');
+            });
+        }
+        $project=$this->project->id;
+        $mapping=app(\App\Services\Finance\FinancialAccountMapping::class)->values($project)['extra_charge.bank'];
+        if($paymentType===2 && !DB::table('finance_online_intakes')->where('id',1)->exists()){
+            DB::table('finance_online_intakes')->insert([
+                'id'=>1,'project_id'=>$project,'status'=>'confirmed','type'=>'receipt',
+                'reference'=>'TXN-001','amount'=>'1250.00','account_mapping_id'=>$mapping,
+                'sending_bank'=>'Fixture bank','receiving_bank'=>'Bank Alfalah','transaction_date'=>'2026-05-17',
+            ]);
+            DB::table('finance_online_confirmation_events')->insert([
+                'project_id'=>$project,'online_intake_id'=>1,'from_status'=>'pending','to_status'=>'confirmed',
+                'transaction_type'=>'receipt','original_amount'=>'1250.00','verification_date'=>'2026-05-18',
+            ]);
+        }
+        if($paymentType===3 && !DB::table('finance_cheque_intakes')->where('id',1)->exists()){
+            DB::table('finance_cheque_intakes')->insert([
+                'id'=>1,'project_id'=>$project,'status'=>'cleared','direction'=>'in',
+                'cheque_number'=>'TXN-001','amount'=>'1250.00','account_mapping_id'=>$mapping,
+                'bank_name'=>'Bank Alfalah','cheque_date'=>'2026-05-17',
+            ]);
+            DB::table('finance_cheque_intake_actions')->insert([
+                'project_id'=>$project,'cheque_intake_id'=>1,'action'=>'cleared','action_date'=>'2026-05-18',
+                'verification_confirmed_at'=>'2026-05-18 10:00:00','bank_name'=>'Bank Alfalah',
+            ]);
+        }
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('manualCashSourceReplayTypes')]
