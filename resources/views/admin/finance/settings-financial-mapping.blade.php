@@ -11,6 +11,7 @@
 #fam-modal .ts-control{min-height:38px;border:1px solid #b6c9da;border-radius:6px}
 #fam-modal select.tomselected{display:none!important}
 .fam-dropdown{z-index:1100!important}
+#financial-account-mapping tr.fam-target td{background:#fff2cc;border-top:2px solid #d69e26;border-bottom:2px solid #d69e26}
 </style>
 @if(!$financialMappingReady)
  <div class="alert alert-warning">Financial account mapping migration is required.</div>
@@ -67,5 +68,5 @@ default=>'Account used automatically for this operation.'
 @endif
 </div>
 @push('script')
-<script src="{{ asset('js/settings-financial-mapping.js') }}?v=1"></script>
+<script src="{{ asset('js/settings-financial-mapping.js') }}?v=2"></script>
 @endpush
