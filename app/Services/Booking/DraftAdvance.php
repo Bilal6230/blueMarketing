@@ -120,6 +120,7 @@ final class DraftAdvance
         if(DB::transactionLevel()<1)throw new \LogicException('Advance requires locked booking transaction.');
         abort_unless(in_array($data['kind'],['receipt','refund'],true),422,'Invalid advance movement.');
         $receipt=$data['kind']==='receipt';
+        abort_if($receipt,409,'Draft bookings only schedule payments. Receive actual payments after final approval.');
         abort_unless(in_array($booking->lifecycle_status,$receipt?['draft','returned']:['draft','returned','rejected'],true),409,'Advance action not allowed in this status.');
         $amount=OriginalCustomerWorkflow::money($data['amount']);
         abort_if($amount==='0.00',422,'Amount must be positive.');
