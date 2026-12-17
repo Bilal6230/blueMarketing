@@ -18,7 +18,10 @@ final class CrossProjectVoucherRegressionContractTest extends TestCase
         $access = file_get_contents(base_path('app/Services/Finance/FinanceWorkflowAccess.php'));
         self::assertSame(2, substr_count($access, '(int) getSelectedTown() === $projectId'));
         self::assertStringContainsString('FinanceActionPermission::forRequest(request())', $access);
-        self::assertSame(2, substr_count($access, 'where(\'id\', $projectId)->where(\'is_active\', 1)'));
+        self::assertStringContainsString('public static function authorizeMobile(int $projectId)', $access);
+        self::assertStringContainsString("(int) \$user->project_id === \$projectId", $access);
+        self::assertStringContainsString("self::authorizeAction(\$user, 'finance-post')", $access);
+        self::assertSame(3, substr_count($access, 'where(\'id\', $projectId)->where(\'is_active\', 1)'));
     }
 
     public function test_modern_ppr_register_includes_original_booking_receipts_without_reposting(): void
