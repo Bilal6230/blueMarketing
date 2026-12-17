@@ -42,11 +42,29 @@ function validate($form){
  if($.blueValidationFeedback.validate($form))return true;
  notify('error','Please correct the highlighted fields.','Validation failed');return false;
 }
+function mappingFailure(xhr){
+ if(!xhr||xhr.status!==409||typeof xhr.getResponseHeader!=='function')return null;
+ var raw=xhr.getResponseHeader('X-Blue-Mapping-Settings');
+ if(!raw)return null;
+ var url;
+ try{url=new URL(raw,window.location.origin);}catch(_){return null;}
+ if(url.origin!==window.location.origin||url.searchParams.get('tab')!=='financial-account-mapping'||!url.searchParams.has('mapping'))return null;
+ var text=String((xhr.responseJSON||{}).message||'Financial account mapping is required.');
+ if(!available()){
+  var $item=$('<div>',{'class':'alert alert-danger',role:'alert'}).text(text+' ');
+  $item.append($('<a>',{href:url.href,text:'Go to Settings','class':'btn btn-sm btn-primary'}));$('body').append($item);
+  return Promise.resolve();
+ }
+ return window.Swal.fire({icon:'error',text:text,heightAuto:false,showCancelButton:true,confirmButtonText:'Go to Settings',cancelButtonText:'Close',focusCancel:true}).then(function(result){
+  if(result.isConfirmed)window.top.location.href=url.href;
+ });
+}
 function failure($form,xhr,message){
+ var recovery=mappingFailure(xhr);if(recovery)return recovery;
  var data=xhr&&xhr.responseJSON||{};
  if($.blueValidationFeedback)$.blueValidationFeedback.showErrors($form,data.errors||{});
  var safe=$.financeVoucherFeedback?$.financeVoucherFeedback.error(xhr,message):message;
  return notify('error',safe||'Unable to complete the action.',xhr&&xhr.status===422?'Validation failed':undefined);
 }
-$.blueUiFeedback={available,notify,confirm,processing,prompt,validate,failure};
+$.blueUiFeedback={available,notify,confirm,processing,prompt,validate,failure,mappingFailure};
 })(jQuery);
