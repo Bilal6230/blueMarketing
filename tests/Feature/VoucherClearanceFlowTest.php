@@ -1768,13 +1768,18 @@ class VoucherClearanceFlowTest extends TestCase
         $voucher->update($changes);
         $before = $voucher->fresh()->getAttributes();
         $ledgerBefore = $ledger->fresh()->getAttributes();
+        $allLegsBefore = Ledger::where('customer_ledger_id', $source->id)->orderBy('id')->get()->map->getAttributes()->all();
+        $this->assertCount(2, $allLegsBefore);
+        $allocationsBefore = DB::table('finance_bank_voucher_allocations')->where('voucher_type','PPR')->where('voucher_id',$source->id)->get()->toArray();
+        $this->assertCount(1, $allocationsBefore);
 
         $this->callDeposit($payload)->assertStatus(302)->assertSessionHasErrors('msg');
 
         $this->assertSame($before, $voucher->fresh()->getAttributes());
         $this->assertSame($ledgerBefore, $ledger->fresh()->getAttributes());
         $this->assertSame(1, BookingVoucher::where('customer_ledger_id', $source->id)->count());
-        $this->assertSame(1, Ledger::where('customer_ledger_id', $source->id)->count());
+        $this->assertSame($allLegsBefore, Ledger::where('customer_ledger_id', $source->id)->orderBy('id')->get()->map->getAttributes()->all());
+        $this->assertEquals($allocationsBefore, DB::table('finance_bank_voucher_allocations')->where('voucher_type','PPR')->where('voucher_id',$source->id)->get()->toArray());
     }
 
     public static function pprBankInstrumentDrift(): array
@@ -2148,6 +2153,7 @@ class VoucherClearanceFlowTest extends TestCase
             'description' => 'Updated note',
             'payment_type' => 3,
             't_number' => 'CHQ-12345',
+            'cheque_purpose' => 'Corrected booking installment',
             'bank_id' => 1,
             'passing_date' => '2026-05-20',
         ]);
