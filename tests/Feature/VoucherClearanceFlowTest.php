@@ -1078,13 +1078,9 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertNull($customerLedger->passing_status);
     }
 
-    public function test_failed_booking_create_rolls_back_all_partial_writes_and_hides_exception(): void
+    public function test_missing_booking_sales_mapping_rolls_back_all_partial_writes_and_returns_conflict(): void
     {
         config(['booking.lifecycle_enabled'=>false]);
-        $loggedError = null;
-        Log::shouldReceive('error')->once()->andReturnUsing(function (string $message, array $context) use (&$loggedError): void {
-            $loggedError = compact('message', 'context');
-        });
         $before = [
             'bookings' => DB::table('bookings')->count(),
             'customer_ledger' => DB::table('customer_ledger')->count(),
@@ -1114,28 +1110,20 @@ class VoucherClearanceFlowTest extends TestCase
         $request->setLaravelSession($session);
         $this->app->instance('request', $request);
 
-        $response = app(BookingController::class)->store($request);
-
-        $this->assertSame(302, $response->getStatusCode());
-        $this->assertTrue($session->has('errors'));
-        $this->assertSame('/admin/booking/sale', $response->getTargetUrl());
-        $this->assertStringNotContainsString('Credit account ID not found.', $response->getContent());
-        $sessionState = implode(' ', $session->get('errors')->getBag('default')->all());
-        $this->assertStringContainsString('Booking could not be saved.', $sessionState);
-        $this->assertStringNotContainsString('Credit account ID not found.', $sessionState);
+        try {
+            app(BookingController::class)->store($request);
+            $this->fail('Missing Property Sales Account must reject the booking.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+            $this->assertStringContainsString('Property Sales Account', $exception->getMessage());
+            $this->assertStringNotContainsString('SQLSTATE', $exception->getMessage());
+        }
         foreach ($before as $table => $count) {
             $this->assertSame($count, DB::table($table)->count(), "Unexpected partial write in {$table}.");
         }
         $this->assertSame(0, (int) $this->plot->fresh()->sold);
         $this->assertSame(0, DB::transactionLevel());
 
-        $this->assertSame('Error storing booking', $loggedError['message']);
-        $this->assertInstanceOf(\Throwable::class, $loggedError['context']['exception']);
-        $this->assertStringContainsString('Property Sales Account', $loggedError['context']['exception']->getMessage());
-        $this->assertSame($this->user->id, $loggedError['context']['user_id']);
-        $this->assertSame($this->project->id, $loggedError['context']['project_id']);
-        $this->assertSame($this->customer->id, $loggedError['context']['customer_id']);
-        $this->assertSame((string) $this->plot->id, $loggedError['context']['plot_id']);
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('canonicalBookingStatuses')]
