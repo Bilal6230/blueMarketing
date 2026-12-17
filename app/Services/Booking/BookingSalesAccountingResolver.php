@@ -158,7 +158,10 @@ final class BookingSalesAccountingResolver
             $reasons[] = 'VOUCHER_UNBALANCED';
         }
 
-        if (!$customerLedgerLine || !$customerLedgerLine->customer_ledger_id) {
+        if ($conventional && $customerLedgerLine && $totalSaleLedgerLine && !$customerLedgerLine->customer_ledger_id && !$totalSaleLedgerLine->customer_ledger_id) {
+            // Approved SV-only sales have no separate customer ledger source.
+            $data['customer_ledger_total'] = $data['customer_sv_ledger_total'];
+        } elseif (!$customerLedgerLine || !$customerLedgerLine->customer_ledger_id) {
             $reasons[] = 'INITIAL_CUSTOMER_LEDGER_INVALID';
         } else {
             $customerLedger = CustomerLedger::find($customerLedgerLine->customer_ledger_id);
