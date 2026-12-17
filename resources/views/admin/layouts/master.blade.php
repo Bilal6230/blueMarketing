@@ -275,7 +275,7 @@
     <script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script>
     <script src="{{ asset('js/blue-table-skeleton.js') }}?v=3"></script>
     <script src="{{ asset('js/blue-validation-feedback.js') }}?v=8"></script>
-    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=4"></script>
+    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=5"></script>
     <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=14"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
