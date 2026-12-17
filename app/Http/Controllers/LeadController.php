@@ -516,7 +516,7 @@ class LeadController extends Controller
         $project = $this->authorizedProject($request, 'create lead');
         if ($failure = $this->crmProfileSchemaFailure($request)) return $failure;
         // Ordinary employees cannot choose a monitoring assignee; default to the authenticated creator.
-        if (!$actor->hasRole('superadmin')) $request->merge(['follow_id'=>(int)$actor->id]);
+        if (!$actor->hasRole('superadmin') && !$this->mayAssign($actor)) $request->merge(['follow_id'=>(int)$actor->id]);
         $validator = Validator::make($request->all(), [
             'intake_key'=>['nullable','uuid'],
             'first_name' => ['required', 'string', 'max:25'],
@@ -706,7 +706,7 @@ class LeadController extends Controller
             \App\Support\Crm\LeadRecordAccess::require($actor,$result,'update');
             abort_unless((int)$result->is_active===1 && (int)$data['is_active']===1,409,'Use discontinue approval or reopen.');
             // Ordinary edits must not overwrite the existing monitoring assignment.
-            if (!$actor->hasRole('superadmin')) $data['follow_id']=$result->follow_id;
+            if (!$actor->hasRole('superadmin') && !$this->mayAssign($actor)) $data['follow_id']=$result->follow_id;
             elseif ((int)$data['follow_id']!==(int)$result->follow_id) {
                 $monitor=User::find((int)$data['follow_id']);
                 if (!$monitor || !LeadApprovalNotifications::projectAccess($monitor,$project)) throw \Illuminate\Validation\ValidationException::withMessages(['follow_id'=>'Select an active monitoring employee authorized for this project.']);
