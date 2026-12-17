@@ -928,13 +928,22 @@ class JournalVoucherController extends Controller
                 ];
             }
             $hash = hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR));
-            $posting = app(\App\Services\Finance\DurableFinancialRequest::class)->execute(
-                'journal_voucher', (int) $selectedProjectId, $requestKey, $hash, $post
-            );
-            $savedVoucherId = (int) $posting['voucher_id'];
-            if ($posting['replayed']) {
-                app(\App\Services\Finance\JournalVoucherReplayIntegrity::class)
-                    ->assertIntact((int) $selectedProjectId, (int) $posting['voucher_id']);
+            try {
+                $posting = app(\App\Services\Finance\DurableFinancialRequest::class)->execute(
+                    'journal_voucher', (int) $selectedProjectId, $requestKey, $hash, $post
+                );
+                $savedVoucherId = (int) $posting['voucher_id'];
+                if ($posting['replayed']) {
+                    app(\App\Services\Finance\JournalVoucherReplayIntegrity::class)
+                        ->assertIntact((int) $selectedProjectId, (int) $posting['voucher_id']);
+                }
+            } catch (\DomainException $e) {
+                // The durable writer has rolled back. A conflicting financial
+                // request is not a server failure and must never be retried as new.
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json(['status'=>'error','message'=>'Journal request conflicts with existing financial history.'],409);
+                }
+                return back()->withInput()->withErrors(['voucher'=>'Journal request conflicts with existing financial history.']);
             }
         } else {
             $savedVoucherId = (int) DB::transaction($post);

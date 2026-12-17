@@ -490,3 +490,7 @@ Owner 92332114 completed 189 tests: 127 passed, 62 failed, 937 assertions; audit
 
 ### ERP-R03 — eighth repair batch
 Owner a9cbf30c: 141 passed, 48 failed, 1034 assertions; all twelve PPR replay cases pass; eight-project audit clean. Updated custom-payment duplicate rejection with source count assertion; JV HTTP test verifies actual balanced linked ledger and unchanged replay rows; archive test verifies retained header/details and inactive ledger history, rather than asserting a reversal without reverse flag; CV metadata test checks server-allocated number. No production changes. Runtime retest pending. Remaining bank, approval, payroll and stock cases unresolved. Do not release.
+
+
+### ERP-R03 — ninth repair batch
+Owner run 1e208347: 144 passed, 45 failed, 1049 assertions; eight-project read-only finance audit clean. Confirmed JV idempotency conflict was an uncaught DomainException (HTTP 500). Handle domain conflicts after durable transaction rollback as HTTP 409 or browser validation error; retain replay integrity and no-mutation assertions. Added existing buyer snapshot/agreement fields to isolated booking fixture. Stock approval regression now verifies four mirrored ledger legs and nonzero balanced totals alongside existing typed source and batch checks. No active schema changes, no test skips. Remaining verified instrument, approval, payroll and legacy workflow regressions still open; runtime retest pending. CRM-042 remains HOLD.

@@ -373,3 +373,7 @@ Owner output at 2ab30463: report 8/42, archives 7/43, rehearsal 2/8 pass; combin
 
 ### CRM-041 — remaining mobile audit fixture correction (2026-12-16)
 Owner run dd5085fb: combined 232 PASS / 1 FAIL, 1235 assertions; finance approvals 18/106, lead approvals 9/63, modern UI 3/56, rehearsal 2/8 pass; eight-project posting audit clean. Remaining 403: newly created Eloquent user was not refreshed after database default status assignment; mocked raw attributes lacked active status. Explicitly assign active status, use fresh persisted actor with real create/read permissions and assert project access before invoking real API middleware/controller; disable exception rendering in this success-path test to expose underlying failures. No production changes or migrations. Local rerun pending.
+
+
+### ERP-R03 — ninth repair batch
+Owner run 1e208347: 144 passed, 45 failed, 1049 assertions; eight-project read-only finance audit clean. Confirmed JV idempotency conflict was an uncaught DomainException (HTTP 500). Handle domain conflicts after durable transaction rollback as HTTP 409 or browser validation error; retain replay integrity and no-mutation assertions. Added existing buyer snapshot/agreement fields to isolated booking fixture. Stock approval regression now verifies four mirrored ledger legs and nonzero balanced totals alongside existing typed source and batch checks. No active schema changes, no test skips. Remaining verified instrument, approval, payroll and legacy workflow regressions still open; runtime retest pending. CRM-042 remains HOLD.

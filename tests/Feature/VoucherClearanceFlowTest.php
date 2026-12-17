@@ -2603,6 +2603,8 @@ class VoucherClearanceFlowTest extends TestCase
             $table->unsignedBigInteger('user_id');
             $table->enum('cancel_status', ['0', '1'])->default('0');
             $table->longText('reason')->nullable();
+            $table->json('buyer_snapshot')->nullable();
+            $table->json('agreement_details')->nullable();
             $table->softDeletes();
             $table->timestamps();
         });

@@ -990,7 +990,10 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseCount('finance_posting_batches', 2);
         $this->assertDatabaseHas('finance_posting_stock_entry_sources', ['stock_entry_id' => 70]);
         $this->assertDatabaseHas('finance_posting_stock_bill_sources', ['stock_bill_id' => 80]);
-        $this->assertDatabaseCount('ledgers', 0);
+        $legs=DB::table('ledgers')->orderBy('id')->get();
+        $this->assertCount(4,$legs);
+        $this->assertEquals($legs->sum('amount_in'),$legs->sum('amount_out'));
+        $this->assertGreaterThan(0,$legs->sum('amount_in'));
     }
 
     public function test_failed_stock_post_rolls_back_source_approval_and_gate_remains_mandatory(): void
