@@ -301,7 +301,9 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
 
     public function test_original_cash_out_clearance_settles_existing_receipt_instead_of_creating_a_second_source(): void
     {
-        $this->workflowSchema(); $url = route('ledger.store', [], false);
+        $this->workflowSchema();
+        Schema::table('booking_vouchers',fn(Blueprint $t)=>$t->unsignedBigInteger('customer_ledger_id')->nullable());
+        $url = route('ledger.store', [], false);
         $id = $this->withCookie('selected_action', '1')->postJson($url, $this->cashInput(2))->assertOk()->json('customer_ledger_id');
         $input = $this->cashInput(2); $input['voucher'] = $input['voucher_number'] = 'CP-1';
         $input['selected_pending_payment_id'] = $id;
@@ -521,6 +523,11 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         DB::table('project_head_subheads')->insert(['id'=>103,'project_id'=>1,'head_accounting_id'=>20,'subhead_accounting_id'=>200,'customer_id'=>11,'plot_id'=>12]);
         DB::table('bookings')->insert(['id' => 13, 'project_id' => 1, 'customer_id' => 11, 'plot_id' => 12, 'status' => 'active', 'cancel_status' => '0']);
         DB::table('charge_types')->insert(['id' => 5]);
+        DB::table('subhead_accountings')->insert(['id'=>300,'name'=>'Extra charge income']);
+        DB::table('project_head_subheads')->insert(['id'=>104,'project_id'=>1,'head_accounting_id'=>20,'subhead_accounting_id'=>300]);
+        $mappings=json_decode(DB::table('projects')->where('id',1)->value('financial_account_mappings'),true);
+        $mappings['extra_charge.income']=104;
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode($mappings)]);
         $user = User::findOrFail(1);
         $user->givePermissionTo(Permission::create(['name' => 'create plot', 'guard_name' => 'web']));
         $this->actingAs($user);
@@ -643,63 +650,64 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertStringNotContainsString('data-original-posting-fields', view('admin.finance.voucher.typed_posting_fields')->render());
     }
 
-    public function test_original_ledger_and_group_reports_show_typed_source_without_legacy_union(): void
+    public function test_normal_erp_ledger_and_group_reports_include_each_physical_leg_once(): void
     {
         $this->reportSchema();
-        $id = $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $this->cashInput())->assertOk()->json('data.source_id');
-        DB::table('ledgers')->insert(['type' => 'JV', 'voucher_number' => 999, 'project_head_subheads_id' => 101]);
-        config(['finance.v2_pilot_write_enabled' => false]);
-        $response = $this->withCookie('selected_action', '1')->getJson(route('fetch-data-url', [], false).'?draw=1&length=100')
-            ->assertOk()->assertJsonPath('scope', 'typed_v2_postings_only')->assertJsonCount(2, 'data');
-        $this->assertStringStartsWith('V2-', $response->json('data.0.id'));
-        $this->assertEquals($id, $response->json('data.0.source_id'));
-        $this->assertSame('cash', $response->json('data.0.source_kind'));
-        $this->assertSame('30.00', $response->json('data.0.amount_in'));
-        $this->withCookie('selected_action', '1')->postJson(route('fetch-data_by_party', [], false), ['length' => 100])
-            ->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.total_amount_in', '30.00');
-        $this->withCookie('selected_action', '1')->postJson(route('fetch_data_by_head', [], false), ['account_type' => 'account', 'length' => 100])
-            ->assertOk()->assertJsonCount(2, 'data');
-        $this->withCookie('selected_action', '2')->getJson(route('fetch-data-url', [], false))->assertForbidden();
+        $id=$this->withCookie('selected_action','1')->postJson(route('ledger.store',[],false),$this->cashInput())->assertOk()->json('customer_ledger_id');
+        $this->assertNotNull($id);
+        $ids=DB::table('ledgers')->where('customer_ledger_id',$id)->pluck('id')->all();
+        $other=DB::table('ledgers')->insertGetId(['type'=>'JV','voucher_number'=>999,'project_head_subheads_id'=>101,'date'=>'2026-10-31']);
+        DB::table('ledgers')->insert(['type'=>'JV','voucher_number'=>998,'project_head_subheads_id'=>201,'date'=>'2026-10-31']);
+        $response=$this->withCookie('selected_action','1')->getJson(route('fetch-data-url',[],false).'?draw=1&length=100')
+            ->assertOk()->assertJsonPath('scope','normal_erp_unified')->assertJsonCount(3,'data');
+        $rows=collect($response->json('data'));
+        $this->assertEqualsCanonicalizing(array_merge($ids,[$other]),$rows->pluck('id')->all());
+        $this->assertEquals(30,$rows->sum('amount_in'));
+        $this->assertEquals(30,$rows->sum('amount_out'));
+        foreach ([['fetch-data_by_party',[]],['fetch_data_by_head',['account_type'=>'account']]] as [$route,$input]) {
+            $group=$this->withCookie('selected_action','1')->postJson(route($route,[],false),$input+['length'=>100])->assertOk()->assertJsonCount(2,'data');
+            $this->assertEquals(30,collect($group->json('data'))->sum('total_amount_in'));
+            $this->assertEquals(30,collect($group->json('data'))->sum('total_amount_out'));
+        }
     }
 
     public function test_cash_list_counts_documents_once_and_print_uses_project_scoped_source_identity(): void
     {
         $this->reportSchema();
-        $user = User::findOrFail(1);
-        $user->givePermissionTo(Permission::create(['name' => 'read voucher', 'guard_name' => 'web']));
-        $this->actingAs($user);
-        $input = $this->cashInput(); $input['detail'] = '<script>alert(1)</script>';
-        $id = $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $input)->assertOk()->json('data.source_id');
-        config(['finance.v2_pilot_write_enabled' => false]);
-        $url = route('voucher.cash_in.data', [], false);
-        $response = $this->withCookie('selected_action', '1')->getJson($url.'?length=-1')->assertOk()
-            ->assertJsonPath('recordsTotal', 1)->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', 'SRC-'.$id)
-            ->assertJsonPath('data.0.voucher_number', 'CR-1')
-            ->assertJsonPath('data.0.amount', '30.00')->assertJsonPath('data.0.detail', '&lt;script&gt;alert(1)&lt;/script&gt;');
-        $print = route('finance.voucher.source.print', ['customerLedger' => $id], false);
-        $this->assertStringEndsWith($print, $response->json('data.0.print_url'));
-        $this->withCookie('selected_action', '1')->get($print)->assertOk()
-            ->assertSee('CR-1')->assertSee('<script>alert(1)</script>');
-        $this->withCookie('selected_action', '2')->getJson($print)->assertForbidden();
-        $batch = (int) DB::table('finance_posting_batches')->value('id');
-        (new \App\Services\Finance\PostingGateway())->reversePostedBatch(1, $batch, 'CASH-REPORT-REVERSAL-001', '2026-11-02', 'Verified correction', 1);
-        $this->withCookie('selected_action', '1')->getJson($url)->assertOk()->assertJsonPath('data.0.amount', '0.00')
-            ->assertJsonPath('data.0.status', 'Reversed')->assertJsonCount(1, 'data');
-        $this->withCookie('selected_action', '1')->getJson($url.'?date_from=2026-11-01&date_to=2026-11-03')
-            ->assertOk()->assertJsonPath('data.0.amount', '-30.00');
-        DB::table('finance_posting_cash_sources')->delete();
-        $this->withCookie('selected_action', '1')->getJson($url)->assertStatus(409);
+        Schema::create('pending_updates',function(Blueprint $t):void {
+            $t->id(); $t->string('table_name'); $t->unsignedBigInteger('record_id'); $t->string('status');
+            $t->text('old_values')->nullable(); $t->text('new_values')->nullable(); $t->unsignedBigInteger('submitted_by')->nullable(); $t->timestamps();
+        });
+        $input=$this->cashInput(); $input['detail']='<script>alert(1)</script>';
+        $result=(new \App\Services\Finance\OriginalCustomerWorkflow())->create(1,'CR',$input['request_key'],
+            \App\Services\Finance\OriginalVoucherInput::source($input),$input['posting_lines'],1);
+        $id=$result['source_id'];
+        $url=route('voucher.cash_in.data',[],false).'?series=CR&length=100';
+        $response=$this->withCookie('selected_action','1')->getJson($url)->assertOk()
+            ->assertJsonPath('recordsTotal',1)->assertJsonCount(1,'data')->assertJsonPath('data.0.voucher_number','CR-1');
+        $this->assertContains($response->json('data.0.id'),DB::table('ledgers')->where('customer_ledger_id',$id)->pluck('id')->all());
+        $print=route('finance.voucher.source.print',['customerLedger'=>$id],false);
+        $this->withCookie('selected_action','1')->get($print)->assertOk()->assertSee('CR-1')->assertSee('<script>alert(1)</script>');
+        $this->withCookie('selected_action','2')->getJson($print)->assertForbidden();
     }
 
     public function test_original_ledger_report_validates_range_and_refuses_missing_typed_source(): void
     {
         $this->reportSchema();
-        $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $this->cashInput())->assertOk();
-        $url = route('fetch-data-url', [], false);
-        $this->withCookie('selected_action', '1')->getJson($url.'?end_date=2026-10-30')->assertOk()->assertJsonCount(0, 'data');
-        $this->withCookie('selected_action', '1')->getJson($url.'?start_date=2026-11-01&end_date=2026-10-01')->assertStatus(422);
-        DB::table('finance_posting_cash_sources')->delete();
-        $this->withCookie('selected_action', '1')->getJson($url)->assertStatus(409);
+        $input=$this->cashInput();
+        $result=(new \App\Services\Finance\OriginalCustomerWorkflow())->create(1,'CR',$input['request_key'],
+            \App\Services\Finance\OriginalVoucherInput::source($input),$input['posting_lines'],1);
+        $url=route('fetch-data-url',[],false);
+        $this->withCookie('selected_action','1')->getJson($url.'?end_date=2026-10-30')->assertOk()->assertJsonCount(0,'data');
+        $this->withCookie('selected_action','1')->getJson($url.'?start_date=2026-11-01&end_date=2026-10-01')->assertStatus(422);
+        $this->withCookie('selected_action','1')->getJson($url)->assertOk()->assertJsonCount(2,'data');
+        DB::table('finance_posting_cash_sources')->where('posting_batch_id',$result['posting_batch_id'])->delete();
+        try {
+            (new \App\Services\Finance\OriginalLedgerReport())->rows(1,null,null);
+            $this->fail('Missing typed custody must not be reported as valid');
+        } catch (\DomainException $e) {
+            $this->assertNotEmpty($e->getMessage());
+        }
     }
 
     public function test_original_jv_http_route_creates_balanced_linked_ledger_and_replays_once(): void
@@ -798,14 +806,16 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseCount('finance_posting_batches', 0);
     }
 
-    public function test_commission_form_number_is_normalized_once_and_duplicate_draft_is_refused(): void
+    public function test_commission_form_preview_cannot_override_canonical_number_allocation(): void
     {
         $payload = $this->journal(); $payload['voucher_number'] = 'CV-0000042';
         $url = route('commision.voucher.store', [], false);
         $this->withCookie('selected_action', '1')->post($url, $payload)->assertRedirect();
-        $this->assertDatabaseHas('commision_vouchers', ['voucher_number' => '42', 'status' => 'draft']);
-        $this->withCookie('selected_action', '1')->postJson($url, $payload)->assertStatus(422);
-        $this->assertDatabaseCount('commision_vouchers', 1);
+        $this->assertDatabaseHas('commision_vouchers', ['voucher_number' => '1', 'status' => 'draft']);
+        $this->withCookie('selected_action', '1')->postJson($url, $payload)->assertCreated();
+        $this->assertDatabaseHas('commision_vouchers',['voucher_number'=>'2','status'=>'draft']);
+        $this->assertDatabaseCount('commision_vouchers', 2);
+        $this->assertDatabaseCount('finance_posting_batches',0);
     }
 
     public function test_commission_number_preview_preserves_archived_numbers_and_prints_correct_source_kind(): void
@@ -1035,7 +1045,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         DB::table('stock_project_item_definitions')->insert(['project_id' => 1, 'item_id' => 1, 'name' => 'Cement', 'unit' => 'bag', 'default_rate_minor' => 0, 'is_active' => 1]);
     }
 
-    public function test_original_stock_create_keeps_inventory_pending_then_explicit_approval_posts_finance(): void
+    public function test_normal_stock_create_posts_balanced_legs_and_refuses_second_posting(): void
     {
         $this->inventorySchema();
         $data = ['date' => '2026-10-31', 'party_id' => 1, 'flow' => 'IN', 'lines' => [['item_id' => 1, 'qty' => '1.000', 'rate' => 3000]]];
@@ -1043,12 +1053,15 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             ->assertOk()->assertJsonPath('message', 'Entry saved.')->json('data.id');
         $this->assertDatabaseCount('stock_movements', 1);
         $this->assertDatabaseCount('finance_posting_batches', 0);
-        $this->assertDatabaseCount('ledgers', 0);
+        $legs=DB::table('ledgers')->where('reference','STOCK-ENTRY:'.$id)->orderBy('id')->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(3000,$legs->sum('amount_in'));
+        $this->assertEquals(3000,$legs->sum('amount_out'));
         $payload = ['request_key' => 'ORIGINAL-STOCK-CREATED-001', 'evidence_reference' => 'OWNER-DOC-CREATED-2026', 'posting_lines' => $this->approval()['posting_lines']];
         $this->assertSame('2026-10-31', (new \App\Services\Finance\StockSourceSnapshot())->read('stock_entry', $id, 1)['date']);
-        $this->withCookie('selected_action', '1')->postJson(route('stocks.finance.approve', ['kind' => 'stock_entry', 'id' => $id], false), $payload)->assertOk();
-        $this->assertDatabaseHas('finance_posting_stock_entry_sources', ['stock_entry_id' => $id]);
-        $this->assertDatabaseCount('finance_posting_batches', 1);
+        $this->withCookie('selected_action', '1')->postJson(route('stocks.finance.approve', ['kind' => 'stock_entry', 'id' => $id], false), $payload)->assertStatus(409);
+        $this->assertDatabaseCount('finance_posting_batches',0);
+        $this->assertEquals($legs->all(),DB::table('ledgers')->where('reference','STOCK-ENTRY:'.$id)->orderBy('id')->get()->all());
     }
 
     public function test_original_stock_create_cannot_use_archived_item_or_party(): void
