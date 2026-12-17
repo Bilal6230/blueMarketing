@@ -31,6 +31,18 @@ $(function(){
   $('#fam-help').text($row.find('.fam-help').text());
   setHead(a?a.head:'');populate(a?a.head:'',a?a.value:'');$modal.modal('show');
  });
+ var query=new URLSearchParams(window.location.search);
+ if(query.get('tab')==='financial-account-mapping'&&query.has('mapping')){
+  var key=query.get('mapping');
+  var $target=$root.find('tr[data-role]').filter(function(){return $(this).attr('data-role')===key;}).first();
+  if($target.length){
+   $target.addClass('fam-target').attr('tabindex','-1');
+   $target[0].scrollIntoView({block:'center'});
+   $target.find('.fam-edit').trigger('click');
+   query.delete('mapping');
+   window.history.replaceState(null,'',window.location.pathname+(query.toString()?'?'+query.toString():'')+window.location.hash);
+  }
+ }
  $form.on('submit',function(e){
   e.preventDefault();e.stopImmediatePropagation();
   if(busy||!$.blueUiFeedback.validate($form))return;
