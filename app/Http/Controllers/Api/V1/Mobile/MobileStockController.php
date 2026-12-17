@@ -40,7 +40,7 @@ class MobileStockController extends BaseMobileController
     public function approveFinance(Request $request, string $kind, int $sourceId): JsonResponse
     {
         $projectId = (int) $this->resolveStockProjectId($request, $request->user(), true);
-        \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
+        \App\Services\Finance\FinanceWorkflowAccess::authorizeMobile($projectId);
         $data = $request->validate([
             'request_key' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,128}$/D'],
             'evidence_reference' => ['required', 'string', 'min:12', 'max:128'],
