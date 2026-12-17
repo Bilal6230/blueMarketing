@@ -28,10 +28,10 @@ final class FinancialSourceOwnership
         }
         $source = CustomerLedger::query()->whereKey($sourceId)->first();
         $account = ProjectHeadSubhead::query()->whereKey($accountId)->first();
-        // CP clearance deliberately points to its originating CR/PPR
+        // Historical CP and current DR clearance deliberately point to its originating CR/PPR
         // receipt. Preserve this established cross-series relationship only
         // for a canonical, source-ID-bound clearance reference.
-        $isReceiptClearance = $type === 'CP' && $source &&
+        $isReceiptClearance = in_array($type, ['CP', 'DR'], true) && $source &&
             in_array((string) $source->transaction_type, ['CR', 'PPR'], true) &&
             (string) ($leg['reference'] ?? '') === 'CASH_OUT_CLEARANCE#' . $sourceId;
         // Approval-controlled revisions create an INACTIVE replacement source
