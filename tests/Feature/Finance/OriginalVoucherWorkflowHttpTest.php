@@ -677,15 +677,20 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertEquals((clone $legs)->sum('amount_in'),(clone $legs)->sum('amount_out'));
     }
 
-    public function test_read_only_pilot_never_falls_back_to_legacy_jv_creation_or_booking_approval(): void
+    public function test_retired_pilot_toggle_does_not_disable_normal_erp_authorized_writes(): void
     {
         config(['finance.v2_pilot_write_enabled' => false]);
+        $this->assertFalse(\App\Services\Finance\FinanceWorkflowAccess::selected());
         $this->source();
-        $this->withCookie('selected_action', '1')->postJson(route('journal.voucher.store', [], false), $this->journal())->assertStatus(409);
-        $this->withCookie('selected_action', '1')->postJson(route('booking.customer.approve', [], false), $this->approval())->assertStatus(409);
-        $this->assertDatabaseCount('journal_vouchers', 0);
-        $this->assertDatabaseHas('customer_ledger', ['id' => 42, 'is_approve' => 0]);
-        $this->assertDatabaseCount('ledgers', 0);
+        $this->withCookie('selected_action', '1')->postJson(route('journal.voucher.store', [], false), $this->journal())->assertOk();
+        $this->withCookie('selected_action', '1')->postJson(route('booking.customer.approve', [], false), $this->approval())->assertOk();
+        $this->assertDatabaseCount('journal_vouchers', 1);
+        $this->assertDatabaseHas('customer_ledger', ['id' => 42, 'is_approve' => 1]);
+        $legs=DB::table('ledgers')->where('type','JV')->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(30,$legs->sum('amount_in'));
+        $this->assertEquals(30,$legs->sum('amount_out'));
+        $this->assertDatabaseCount('finance_posting_batches',0);
     }
 
     public function test_original_commission_approval_posts_draft_and_replays(): void
@@ -811,7 +816,13 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::table('project_head_subheads', function (Blueprint $t): void { $t->softDeletes(); });
         DB::table('project_head_subheads')->where('id', 102)->update(['deleted_at' => now()]);
         $this->source();
-        $this->withCookie('selected_action', '1')->postJson(route('booking.customer.approve', [], false), $this->approval())->assertStatus(409);
+        $input=$this->approval();
+        try {
+            (new \App\Services\Finance\CustomerApprovalWorkflow())->approveAndPost(1,42,$input['request_key'],$input['posting_lines'],1);
+            $this->fail('Archived posting account must be refused');
+        } catch (\DomainException $e) {
+            $this->assertNotEmpty($e->getMessage());
+        }
         $this->assertDatabaseHas('customer_ledger', ['id' => 42, 'is_approve' => 0]);
         $this->assertDatabaseCount('finance_posting_batches', 0);
     }
@@ -836,7 +847,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('customerSeries')]
-    public function test_original_booking_approval_posts_actual_customer_source_once(string $series): void
+    public function test_normal_erp_booking_approval_does_not_create_additional_postings(string $series): void
     {
         $this->source();
         DB::table('customer_ledger')->where('id', 42)->update([
@@ -848,8 +859,8 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             $this->withCookie('selected_action', '1')->post(route('booking.customer.approve', [], false), $this->approval())->assertRedirect();
         }
         $this->assertDatabaseHas('customer_ledger', ['id' => 42, 'is_approve' => 1]);
-        $this->assertDatabaseHas('finance_posting_cash_sources', ['customer_ledger_id' => 42]);
-        $this->assertDatabaseCount('finance_posting_batches', 1);
+        $this->assertDatabaseCount('finance_posting_cash_sources', 0);
+        $this->assertDatabaseCount('finance_posting_batches', 0);
         $this->assertDatabaseCount('ledgers', 0);
     }
 
@@ -857,19 +868,25 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     {
         $this->source();
         DB::table('ledgers')->insert(['type' => 'PPR', 'voucher_number' => 7, 'project_head_subheads_id' => 101, 'customer_ledger_id' => 42]);
-        $this->withCookie('selected_action', '1')->postJson(route('booking.customer.approve', [], false), $this->approval())->assertStatus(409);
-        $this->assertDatabaseHas('customer_ledger', ['id' => 42, 'is_approve' => 0]);
+        $this->withCookie('selected_action', '1')->postJson(route('booking.customer.approve', [], false), $this->approval())->assertOk();
+        $this->assertDatabaseHas('customer_ledger', ['id' => 42, 'is_approve' => 1]);
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $this->assertDatabaseCount('ledgers', 1);
     }
 
-    public function test_failed_booking_posting_rolls_back_approval_and_wrong_project_is_refused(): void
+    public function test_typed_posting_rejects_foreign_account_and_http_approval_refuses_wrong_project(): void
     {
         $this->source(); $input = $this->approval(); $input['posting_lines'][1]['account_id'] = 201;
-        $this->withCookie('selected_action', '1')->postJson(route('booking.customer.approve', [], false), $input)->assertStatus(409);
+        try {
+            (new \App\Services\Finance\CustomerApprovalWorkflow())->approveAndPost(1,42,$input['request_key'],$input['posting_lines'],1);
+            $this->fail('Foreign project posting account must be refused');
+        } catch (\DomainException $e) {
+            $this->assertNotEmpty($e->getMessage());
+        }
         $this->assertDatabaseHas('customer_ledger', ['id' => 42, 'is_approve' => 0]);
-        $this->withCookie('selected_action', '2')->postJson(route('booking.customer.approve', [], false), $this->approval())->assertForbidden();
+        $this->withCookie('selected_action', '2')->postJson(route('booking.customer.approve', [], false), $this->approval())->assertNotFound();
         $this->assertDatabaseCount('finance_posting_batches', 0);
+        $this->assertDatabaseCount('ledgers',0);
     }
 
     public function test_legacy_booking_approval_is_project_scoped_and_cannot_revoke_posted_source(): void
