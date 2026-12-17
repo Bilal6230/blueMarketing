@@ -1,7 +1,7 @@
 @php
 $advance=$draftReviewBalances[$draft->id];
 $history=$draftAdvanceHistory->get($draft->id,collect());
-$canReceive=in_array($draft->lifecycle_status,['draft','returned'],true) && auth()->user()->can('finance cr create');
+$canReceive=false;
 $canRefund=in_array($draft->lifecycle_status,['draft','returned','rejected'],true) && auth()->user()->can('finance dr create');
 $remaining=$advance['amount']===null?'0.00':bcsub((string)$draft->total_price,$advance['amount'],2);
 @endphp
@@ -15,7 +15,7 @@ $remaining=$advance['amount']===null?'0.00':bcsub((string)$draft->total_price,$a
 @endforeach
 </div>
 @if($advance['error'])<div class="alert alert-warning">{{ $advance['error'] }}</div>@endif
-@if(!$advance['error'] && ($canReceive||$canRefund))
+@if(!$advance['error'] && ($canRefund && bccomp($advance['amount'],'0',2)>0))
 <form method="POST" novalidate action="{{ route('booking.drafts.advance',$draft->id) }}" class="draft-advance-form" data-booking-id="{{ $draft->id }}" data-receipt-limit="{{ $remaining }}" data-refund-limit="{{ $advance['amount'] }}">
 @csrf
 <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
