@@ -75,7 +75,22 @@ final class FinancialAccountMapping
         $label=self::LABELS[$key] ?? self::RETIRED_LABELS[$key] ?? throw new \LogicException('Unknown financial account role.');
         $id=$this->values($project)[$key] ?? null;
         $account=$id ? $this->options($project)->whereKey($id)->lockForUpdate()->first() : null;
-        abort_unless($account,409,"{$label} is not configured or is inactive. Go to System Settings > Financial Account Mapping > {$label}, link an active project account, then retry the transaction.");
+        if (!$account) {
+            $user=auth()->user();
+            $canManage=isset(self::LABELS[$key]) && $user && $user->hasAnyRole(['admin','superadmin'])
+                && $user->can('read setting') && $user->can('update setting')
+                && (int)getSelectedTown()===$project
+                && ($user->hasRole('superadmin') || (int)$user->project_id===$project);
+            $message="{$label} is not configured or is inactive.";
+            $headers=[];
+            if($canManage){
+                $message.=" Go to System Settings > Financial Account Mapping > {$label}, link an active project account, then retry the transaction.";
+                $headers['X-Blue-Mapping-Settings']=route('setting.index',['tab'=>'financial-account-mapping','mapping'=>$key],false);
+            }else{
+                $message.=' Contact Administration to configure this account.';
+            }
+            throw new \\Symfony\\Component\\HttpKernel\\Exception\\HttpException(409,$message,null,$headers);
+        }
         return (int)$account->id;
     }
 }
