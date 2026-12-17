@@ -89,13 +89,15 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringNotContainsString('4.6rem', $css);
     }
 
-    public function test_navbar_click_opens_first_authorized_page_in_a_resizing_sidebar(): void
+    public function test_navbar_click_toggles_sidebar_without_redirecting_to_first_page(): void
     {
         $script = file_get_contents(public_path('js/bm-capsule-navigation.js'));
         $css = file_get_contents(public_path('css/bm-capsule-navigation.css'));
         $this->assertStringContainsString("'Daily Entries','Reports','CRM','Plot Management','Employee Management','Definition','Administration'", $script);
-        $this->assertStringContainsString('firstLink(index)', $script);
-        $this->assertStringContainsString('location.assign(url)', $script);
+        $this->assertStringNotContainsString('firstLink(index)', $script);
+        $this->assertStringNotContainsString('location.assign(url)', $script);
+        $this->assertStringContainsString('open(index);', $script);
+        $this->assertStringContainsString("pane.addEventListener('click'", $script);
         $this->assertStringContainsString("sessionStorage.setItem(stateKey,menu.title)", $script);
         $this->assertStringContainsString("if (pinned === index)", $script);
         $this->assertStringContainsString("if (isDashboard) sessionStorage.removeItem(stateKey)", $script);
@@ -151,7 +153,7 @@ class CapsuleNavigationContractTest extends TestCase
         $this->assertStringContainsString('pinned = index', $script);
         $this->assertStringContainsString("pinned = -1", $script);
         $this->assertStringContainsString("sessionStorage.removeItem(stateKey)", $script);
-        $this->assertStringContainsString("firstLink(index)", $script);
+        $this->assertStringNotContainsString("firstLink(index)", $script);
         $this->assertStringContainsString("Escape", $script);
         $this->assertStringContainsString('backdrop-filter:blur', $css);
         $this->assertStringContainsString('prefers-reduced-motion', $css);
