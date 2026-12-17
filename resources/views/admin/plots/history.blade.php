@@ -7,7 +7,7 @@
             <h4>Plot Booking History - {{ $plot->name }}</h4>
         </div>
         <div class="card-body">
-            @if(app()->environment('local','testing') && (int)getSelectedTown()===(int)$plot->project_id)
+            @if(config('correspondence.enabled') && (int)getSelectedTown()===(int)$plot->project_id)
                 @if(auth()->user()->can('correspondence notice history') && auth()->user()->can('correspondence notice view'))
                     @can('view booking report')
                         <a class="btn btn-outline-primary mb-3" href="{{ route('correspondence.notices.plotHistory',$plot->id) }}">Notice History</a>
