@@ -2669,6 +2669,7 @@ class VoucherClearanceFlowTest extends TestCase
 
         Schema::create('ledgers', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('journal_voucher_detail_id')->nullable()->constrained('journal_voucher_details')->restrictOnDelete();
             $table->string('type')->nullable();
             $table->integer('type_id')->nullable();
             $table->unsignedBigInteger('project_head_subheads_id')->nullable();
