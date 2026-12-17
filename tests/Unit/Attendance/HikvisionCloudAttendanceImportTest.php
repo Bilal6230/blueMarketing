@@ -93,8 +93,8 @@ final class HikvisionCloudAttendanceImportTest extends TestCase
         self::assertStringContainsString('int $afterId = 0, int $batchSize = 400', $importer);
         self::assertStringContainsString("->where('id', '>', $".'afterId)', $importer);
         self::assertStringContainsString('->limit($batchSize + 1)', $importer);
-        self::assertStringContainsString("'next_cursor' => $nextId", $importer);
-        self::assertStringContainsString("'has_more' => $hasMore", $importer);
+        self::assertStringContainsString("'next_cursor' => \$nextId", $importer);
+        self::assertStringContainsString("'has_more' => \$hasMore", $importer);
         self::assertStringContainsString('insertOrIgnore', $importer);
         self::assertStringContainsString('if ($manual)', $importer);
         self::assertStringNotContainsString('More than 5000 cloud receipts', $importer);
