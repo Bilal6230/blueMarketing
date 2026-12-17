@@ -122,7 +122,7 @@ final class FinalBookingRefund
             $bank=$banks->first();
             $cashId=(int)$instrument['account_mapping_id'];
         } else {
-        $cashId=app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int)$booking->project_id,'booking.advance_cash');
+        $cashId=app(\App\Services\Finance\FinancialAccountMapping::class)->bookingCash((int)$booking->project_id,isset($data['cash_account_id'])?(int)$data['cash_account_id']:null);
         }
         $liability=$accountId;
         abort_if($cashId===$liability,409,'Bank and liability accounts must differ.');
