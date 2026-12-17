@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{DB,Storage};
 use Illuminate\Validation\ValidationException;
 final class CorrespondencePrintController extends Controller {
  private function project():int {
-  abort_unless(app()->environment('local','testing'),404);
+  abort_unless(config('correspondence.enabled'),404);
   $id=(int)getSelectedTown();abort_unless($id>0&&\App\Models\Project::query()->whereKey($id)->where('is_active',1)->exists(),403);
   abort_unless(auth()->user()->hasRole('superadmin')||(int)auth()->user()->project_id===$id,403);return $id;
  }
@@ -22,7 +22,7 @@ final class CorrespondencePrintController extends Controller {
    return [$layout,PrintLayout::html($layout,$docs),$token];
   }catch(\InvalidArgumentException $e){throw ValidationException::withMessages(['layout'=>$e->getMessage()]);}
  }
- public function preview(Request $r){$project=$this->project();try{[$layout,$html]=$this->build($r,$project);return response()->json(['html'=>$html]);}catch(\RuntimeException $e){return response()->json(['message'=>'Preview renderer unavailable. Check local Python/QR configuration.'],503);}}
+ public function preview(Request $r){$project=$this->project();try{[$layout,$html]=$this->build($r,$project);return response()->json(['html'=>$html]);}catch(\RuntimeException $e){return response()->json(['message'=>'Preview renderer unavailable. Check server Python/QR configuration.'],503);}}
  public function generate(Request $r,PdfRenderer $renderer){
   $project=$this->project();
   try{[$layout,$html,$token]=$this->build($r,$project);$pdf=$renderer->render($html);$id=PrintSnapshot::save($project,$pdf,$layout,$html,'sample');
@@ -46,7 +46,7 @@ final class CorrespondencePrintController extends Controller {
   usort($rows,fn($a,$b)=>strcmp((string)$a['date'],(string)$b['date']));
   return view('admin.reports.bookings.customer_recovery_by_details',['title'=>'Customer Payment Report','today'=>now()->format('d-m-Y'),'data'=>$booking,'customer_ledger_record'=>$rows]);
  }
- public function verify(string $token){abort_unless(app()->environment('local','testing'),404);abort_unless(preg_match('/^[a-f0-9]{64}$/D',$token),404);$disk=Storage::disk('local');$key='correspondence/test-verification/'.PrintQr::digest($token).'.json';$exists=false;
+ public function verify(string $token){abort_unless(config('correspondence.enabled'),404);abort_unless(preg_match('/^[a-f0-9]{64}$/D',$token),404);$disk=Storage::disk('local');$key='correspondence/test-verification/'.PrintQr::digest($token).'.json';$exists=false;
   if($disk->exists($key)){try{$record=json_decode($disk->get($key),true,512,JSON_THROW_ON_ERROR);$exists=($record['sample']??false)===true&&hash_equals($record['sha256'],hash('sha256',PrintSnapshot::read((int)$record['project'],$record['snapshot'])));}catch(\Throwable $e){$exists=false;}}
   return response($exists?'VALID TEST QR — SAMPLE ONLY — NO OFFICIAL LETTER ISSUED':'Unrecognized or unissued test QR', $exists?200:404,['Content-Type'=>'text/plain; charset=UTF-8','Cache-Control'=>'no-store']);}
 }
