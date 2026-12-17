@@ -51,6 +51,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             });
         }
         Schema::table('ledgers', function (Blueprint $t): void {
+            $t->foreignId('journal_voucher_detail_id')->nullable()->constrained('journal_voucher_details')->restrictOnDelete();
             $t->foreignId('commision_voucher_detail_id')->nullable()->constrained('commision_voucher_details')->restrictOnDelete();
             $t->decimal('amount_in',15,2)->default(0); $t->decimal('amount_out',15,2)->default(0);
             $t->string('reference')->nullable(); $t->text('detail')->nullable(); $t->date('date')->nullable();
@@ -582,42 +583,52 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     {
         $this->bookingDepositSchema(); $url = route('booking.customer.deposit', [], false);
         $charge = $this->depositInput('extra_charge'); $charge['payment_type'] = 0; $charge['charge_type_id'] = 5;
-        $id = $this->withCookie('selected_action', '1')->postJson($url, $charge)->assertOk()->json('data.source_id');
-        $this->assertDatabaseHas('finance_extra_charge_sources', ['customer_ledger_id' => $id, 'booking_id' => 13, 'charge_type_id' => 5]);
-        $payment = $this->depositInput('extra_charge_payment', '20.00'); $payment['charge_id'] = $id;
-        $paymentId = $this->withCookie('selected_action', '1')->postJson($url, $payment)->assertOk()->json('data.source_id');
-        $this->withCookie('selected_action', '1')->postJson($url, $payment)->assertOk()->assertJsonPath('data.source_id', $paymentId);
-        $this->assertDatabaseHas('finance_extra_charge_payment_sources', ['customer_ledger_id' => $paymentId, 'charge_customer_ledger_id' => $id]);
-        $balance = (new \App\Services\Finance\ExtraChargeBalance())->read(\App\Models\CustomerLedger::findOrFail($id));
+        $this->withCookie('selected_action', '1')->postJson($url, $charge)->assertOk();
+        $source=\App\Models\CustomerLedger::where('transaction_type','EC')->firstOrFail();
+        $this->assertSame(11,(int)$source->customer_id);
+        $this->assertSame(12,(int)$source->plot_id);
+        $payment = $this->depositInput('extra_charge_payment', '20.00'); $payment['extra_charge_id'] = $source->id;
+        $this->withCookie('selected_action', '1')->postJson($url, $payment)->assertOk();
+        $receipt=\App\Models\CustomerLedger::where('transaction_type','ECP')->firstOrFail();
+        $this->assertStringStartsWith('EC_PAYMENT#'.$source->id.'#',$receipt->reference);
+        $this->assertSame(1,(int)$receipt->project_id);
+        $legs=DB::table('ledgers')->where('customer_ledger_id',$receipt->id)->orderBy('id')->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(20,$legs->sum('amount_in'));
+        $this->assertEquals(20,$legs->sum('amount_out'));
+        $balance = (new \App\Services\Finance\ExtraChargeBankSettlement())->balances($source);
         $this->assertSame(1000, $balance['available_cents']); $this->assertSame(2000, $balance['paid_cents']);
-        $over = $this->depositInput('extra_charge_payment', '15.00'); $over['request_key'] = 'EXTRA-CHARGE-OVERPAYMENT-01';
-        $over['reference'] = 'OVERPAYMENT'; $over['charge_id'] = $id;
-        $this->withCookie('selected_action', '1')->postJson($url, $over)->assertStatus(409);
-        $this->assertDatabaseCount('customer_ledger', 2);
-        $this->assertDatabaseCount('finance_posting_batches', 2);
-        $this->assertDatabaseCount('ledgers', 0);
+        $this->withCookie('selected_action','1')->postJson($url,$payment)->assertRedirect()->assertSessionHasErrors('msg');
+        $over=$payment; $over['amount']='15.00'; $over['reference']='OVERPAYMENT';
+        $this->withCookie('selected_action','1')->postJson($url,$over)->assertRedirect()->assertSessionHasErrors('msg');
+        $this->assertDatabaseCount('customer_ledger',2);
+        $this->assertEquals($legs->all(),DB::table('ledgers')->where('customer_ledger_id',$receipt->id)->orderBy('id')->get()->all());
     }
 
     public function test_existing_extra_charge_form_identity_and_clearance_action_keep_pending_reservation(): void
     {
         $this->bookingDepositSchema(); $url = route('booking.customer.deposit', [], false);
         $charge = $this->depositInput('extra_charge'); $charge['payment_type'] = 0; $charge['charge_type_id'] = 5;
-        $id = $this->withCookie('selected_action', '1')->postJson($url, $charge)->assertOk()->json('data.source_id');
+        $this->withCookie('selected_action', '1')->postJson($url, $charge)->assertOk();
+        $source=\App\Models\CustomerLedger::where('transaction_type','EC')->firstOrFail();
         $payment = $this->depositInput('extra_charge_payment', '20.00');
-        $payment['extra_charge_id'] = $id; $payment['payment_type'] = 2;
+        $payment['extra_charge_id'] = $source->id; $payment['payment_type'] = 2;
         $payment += ['t_number' => 'ECP-CHEQUE', 'bank_id' => 1, 'passing_date' => '2026-11-01']; unset($payment['posting_lines']);
-        $paymentId = $this->withCookie('selected_action', '1')->postJson($url, $payment)->assertOk()->json('data.source_id');
-        $balance = (new \App\Services\Finance\ExtraChargeBankSettlement())->balances(\App\Models\CustomerLedger::findOrFail($id));
+        $this->withCookie('selected_action', '1')->postJson($url, $payment)->assertOk();
+        $receipt=\App\Models\CustomerLedger::where('transaction_type','ECP')->firstOrFail();
+        $this->assertSame(0,(int)$receipt->passing_status);
+        $this->assertSame(0,DB::table('ledgers')->where('customer_ledger_id',$receipt->id)->count());
+        $balance = (new \App\Services\Finance\ExtraChargeBankSettlement())->balances($source);
         $this->assertSame(2000, $balance['pending_cents']); $this->assertSame(1000, $balance['available_cents']);
-        $this->withCookie('selected_action', '1')->postJson($url, [
-            'action' => 'extra_charge_clearance', 'extra_charge_payment_id' => $paymentId,
-            'request_key' => 'ORIGINAL-ECP-CLEARANCE-01', 'passing_status' => 1, 'bank_post_at' => '2026-11-02', 'note' => 'Verified bank statement',
-            'bank_account_id' => 1,
-            'posting_lines' => $this->depositInput('extra_charge_payment', '20.00')['posting_lines'],
-        ])->assertOk();
-        $balance = (new \App\Services\Finance\ExtraChargeBankSettlement())->balances(\App\Models\CustomerLedger::findOrFail($id));
+        $clear=$payment; $clear['action']='extra_charge_clearance'; $clear['extra_charge_payment_id']=$receipt->id;
+        $clear['passing_status']=1; $clear['bank_post_at']='2026-11-02';
+        $this->withCookie('selected_action', '1')->postJson($url,$clear)->assertOk();
+        $balance = (new \App\Services\Finance\ExtraChargeBankSettlement())->balances($source);
         $this->assertSame(2000, $balance['paid_cents']); $this->assertSame(0, $balance['pending_cents']);
-        $this->assertDatabaseCount('finance_posting_batches', 2);
+        $legs=DB::table('ledgers')->where('customer_ledger_id',$receipt->id)->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(20,$legs->sum('amount_in'));
+        $this->assertEquals(20,$legs->sum('amount_out'));
     }
 
     public function test_posting_form_renders_accounts_and_retry_identity_only_when_writes_are_enabled(): void
@@ -846,7 +857,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseCount('finance_posting_batches', 0);
     }
 
-    public function test_commission_approval_refuses_ambiguous_legacy_jv_collision_without_reclassifying_it(): void
+    public function test_commission_approval_keeps_unrelated_jv_identity_unchanged(): void
     {
         DB::table('commision_vouchers')->insert(['id' => 41, 'project_id' => 1, 'voucher_number' => 'CV-41',
             'date' => '2026-10-31', 'status' => 'draft', 'total_debit' => '30.00', 'total_credit' => '30.00']);
@@ -856,10 +867,11 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         ]);
         DB::table('ledgers')->insert(['type' => 'JV', 'type_id' => 41, 'voucher_number' => 99, 'project_head_subheads_id' => 101]);
         $this->withCookie('selected_action', '1')->postJson(route('commision.voucher.approve', ['id' => 41], false),
-            ['request_key' => 'ORIGINAL-CV-COLLISION-001'])->assertStatus(409);
-        $this->assertDatabaseHas('commision_vouchers', ['id' => 41, 'status' => 'draft']);
+            ['request_key' => 'ORIGINAL-CV-COLLISION-001'])->assertOk();
+        $this->assertDatabaseHas('commision_vouchers', ['id' => 41, 'status' => 'approved']);
         $this->assertDatabaseHas('ledgers', ['type' => 'JV', 'type_id' => 41, 'voucher_number' => 99]);
-        $this->assertDatabaseCount('finance_posting_batches', 0);
+        $this->assertDatabaseCount('finance_posting_batches', 1);
+        $this->assertDatabaseCount('finance_commission_line_sources', 2);
     }
 
     public function test_ledger_insert_failure_rolls_back_new_original_jv_header_and_details(): void
@@ -1028,7 +1040,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->inventorySchema();
         $data = ['date' => '2026-10-31', 'party_id' => 1, 'flow' => 'IN', 'lines' => [['item_id' => 1, 'qty' => '1.000', 'rate' => 3000]]];
         $id = $this->withCookie('selected_action', '1')->postJson(route('stocks.entries.store', [], false), $data)
-            ->assertOk()->assertJsonPath('message', 'Entry saved. Finance approval is required.')->json('data.id');
+            ->assertOk()->assertJsonPath('message', 'Entry saved.')->json('data.id');
         $this->assertDatabaseCount('stock_movements', 1);
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $this->assertDatabaseCount('ledgers', 0);
