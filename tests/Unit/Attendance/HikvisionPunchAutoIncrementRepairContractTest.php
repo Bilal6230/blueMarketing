@@ -42,7 +42,7 @@ final class HikvisionPunchAutoIncrementRepairContractTest extends TestCase
         self::assertStringContainsString('$punch = new Punch([', $writer);
         self::assertStringContainsString('$punch->save();', $writer);
         self::assertStringContainsString("DB::transaction(function () use (", $writer);
-        self::assertStringContainsString("'employee_profile_id' => $profileId", $writer);
+        self::assertStringContainsString("'employee_profile_id' => \$profileId", $writer);
         self::assertStringContainsString("'post_by' => null", $writer);
         self::assertStringNotContainsString("'id' => 0", $writer);
     }
