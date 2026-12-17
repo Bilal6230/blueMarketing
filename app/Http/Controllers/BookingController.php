@@ -639,8 +639,8 @@ class BookingController extends Controller
             // Fetch plot and customer details
             $plotName = $plot->name;
 
-            // Create customer ledger entry
-            $customerLedger = DB::transaction(function () use ($booking, $plotType, $plotName): CustomerLedger {
+            // Historical non-lifecycle sales retain their legacy source; approved drafts use only SV.
+            $customerLedger = $booking->lifecycle_status==='approved' ? null : DB::transaction(function () use ($booking, $plotType, $plotName): CustomerLedger {
                 $source = CustomerLedger::create([
                     'customer_id' => $booking->customer_id,
                     'transaction_type' => 'Bo',
@@ -695,7 +695,7 @@ class BookingController extends Controller
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $pivot->id,
                 'reference' => $booking->id,
-                'customer_ledger_id' => $customerLedger->id,
+                'customer_ledger_id' => $customerLedger?->id,
                 'amount_in' => $booking->lifecycle_status==='approved'?$booking->total_price:0,
                 'amount_out' => $booking->lifecycle_status==='approved'?0:$booking->total_price,
                 'date' => $booking->booking_date,
@@ -712,7 +712,7 @@ class BookingController extends Controller
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $creditAccountId,
                 'reference' => $booking->id,
-                'customer_ledger_id' => $customerLedger->id,
+                'customer_ledger_id' => $customerLedger?->id,
                 'amount_in' => $booking->lifecycle_status==='approved'?0:$booking->total_price,
                 'amount_out' => $booking->lifecycle_status==='approved'?$booking->total_price:0,
                 'date' => $booking->booking_date,
@@ -727,7 +727,7 @@ class BookingController extends Controller
                 $resolved=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
                 abort_unless($resolved->isStructurallyValid() && $resolved->amountsConsistent,409,'Approved sale failed accounting reconciliation.');
                 \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>Auth::id(),
-                    'operation'=>'final_sale_posted','new_values'=>['journal_id'=>$salesVoucher->id,'batch_id'=>$batch,'customer_source_id'=>$customerLedger->id,'customer_account_id'=>$pivot->id,'prior_booking_id'=>$priorSale?->id,'prior_sale_amount'=>$priorSale?->total_price],
+                    'operation'=>'final_sale_posted','new_values'=>['journal_id'=>$salesVoucher->id,'batch_id'=>$batch,'customer_source_id'=>$customerLedger?->id,'customer_account_id'=>$pivot->id,'prior_booking_id'=>$priorSale?->id,'prior_sale_amount'=>$priorSale?->total_price],
                     'old_total'=>'0.00','new_total'=>$booking->total_price,'delta'=>$booking->total_price,'journal_voucher_id'=>$salesVoucher->id]);
                 if($priorSale) $this->postLifecycleResaleAllocation($booking,$priorSale,(int)$creditAccountId);
             }else $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
