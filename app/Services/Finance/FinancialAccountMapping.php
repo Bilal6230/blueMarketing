@@ -89,7 +89,7 @@ final class FinancialAccountMapping
             }else{
                 $message.=' Contact Administration to configure this account.';
             }
-            throw new \\Symfony\\Component\\HttpKernel\\Exception\\HttpException(409,$message,null,$headers);
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(409,$message,null,$headers);
         }
         return (int)$account->id;
     }
