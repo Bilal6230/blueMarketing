@@ -202,7 +202,8 @@ final class BookingProposalConversionTest extends TestCase
         self::assertSame('Version one commercial terms',$proposal->fresh()->snapshot['proposal_terms']);
         DB::table('leads')->where('id',1)->update(['father_name'=>'Changed after acceptance']);
         DB::table('project_charge_revisions')->update(['corner_charge_percent'=>20]);
-        $this->convert($id)->assertCreated();
+        $this->assertDatabaseHas('booking_proposals',['id'=>$id,'status'=>'converted']);
+        $this->convert($id)->assertConflict();
         $booking=\App\Models\Booking::lifecycleQuery()->findOrFail($proposal->fresh()->converted_booking_id);
         self::assertSame('Test Father',$booking->buyer_snapshot['father_name']);
         self::assertSame('Test Address',$booking->buyer_snapshot['address']);
