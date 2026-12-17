@@ -688,7 +688,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertContains($response->json('data.0.id'),DB::table('ledgers')->where('customer_ledger_id',$id)->pluck('id')->all());
         $print=route('finance.voucher.source.print',['customerLedger'=>$id],false);
         $this->withCookie('selected_action','1')->get($print)->assertOk()->assertSee('CR-1')->assertSee('<script>alert(1)</script>');
-        $this->withCookie('selected_action','2')->getJson($print)->assertForbidden();
+        $this->withCookie('selected_action','2')->getJson($print)->assertNotFound();
     }
 
     public function test_original_ledger_report_validates_range_and_refuses_missing_typed_source(): void
@@ -1055,8 +1055,8 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $legs=DB::table('ledgers')->where('reference','STOCK-ENTRY:'.$id)->orderBy('id')->get();
         $this->assertCount(2,$legs);
-        $this->assertEquals(3000,$legs->sum('amount_in'));
-        $this->assertEquals(3000,$legs->sum('amount_out'));
+        $this->assertEquals(30,$legs->sum('amount_in'));
+        $this->assertEquals(30,$legs->sum('amount_out'));
         $payload = ['request_key' => 'ORIGINAL-STOCK-CREATED-001', 'evidence_reference' => 'OWNER-DOC-CREATED-2026', 'posting_lines' => $this->approval()['posting_lines']];
         $this->assertSame('2026-10-31', (new \App\Services\Finance\StockSourceSnapshot())->read('stock_entry', $id, 1)['date']);
         $this->withCookie('selected_action', '1')->postJson(route('stocks.finance.approve', ['kind' => 'stock_entry', 'id' => $id], false), $payload)->assertStatus(409);
@@ -1077,7 +1077,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseCount('stock_movements', 0);
     }
 
-    public function test_original_mobile_stock_create_and_approval_share_typed_flow_without_legacy_posting(): void
+    public function test_mobile_stock_create_uses_project_mapping_and_refuses_duplicate_finance_posting(): void
     {
         $this->inventorySchema();
         Schema::table('projects', function (Blueprint $t): void { $t->string('project')->default('Synthetic project'); });
@@ -1085,16 +1085,24 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $user->givePermissionTo(Permission::create(['name' => 'create stock', 'guard_name' => 'web']));
         $this->actingAs($user, 'sanctum');
         $data = ['project_id' => 1, 'date' => '2026-10-31', 'party_id' => 1, 'lines' => [['item_id' => 1, 'qty' => '1.000', 'rate' => 3000]]];
-        $id = $this->postJson('/api/v1/mobile/stock/entries/in', $data)->assertOk()->json('data.id');
+        $response=$this->postJson('/api/v1/mobile/stock/entries/in', $data);
+        $this->assertSame(200,$response->getStatusCode(),$response->getContent());
+        $id=$response->json('data.id');
+        $this->assertNotNull($id);
         $this->assertDatabaseCount('stock_movements', 1);
-        $this->assertDatabaseCount('ledgers', 0);
+        $this->assertDatabaseHas('stock_movements',['project_id'=>1,'source_id'=>$id,'rate_minor'=>3000,'amount_minor'=>3000]);
         $this->assertDatabaseCount('finance_posting_batches', 0);
+        $legs=DB::table('ledgers')->where('reference','STOCK-ENTRY:'.$id)->orderBy('id')->get();
+        $this->assertCount(2,$legs);
+        $this->assertEquals(30,$legs->sum('amount_in'));
+        $this->assertEquals(30,$legs->sum('amount_out'));
+        $this->assertDatabaseHas('ledgers',['reference'=>'STOCK-ENTRY:'.$id,'project_head_subheads_id'=>101,'amount_in'=>30,'amount_out'=>0]);
+        $this->assertDatabaseHas('ledgers',['reference'=>'STOCK-ENTRY:'.$id,'project_head_subheads_id'=>102,'amount_in'=>0,'amount_out'=>30]);
         $payload = ['project_id' => 1, 'request_key' => 'MOBILE-STOCK-APPROVAL-001',
             'evidence_reference' => 'OWNER-MOBILE-DOC-2026', 'posting_lines' => $this->approval()['posting_lines']];
-        $this->postJson('/api/v1/mobile/stock/finance/stock_entry/'.$id.'/approve', $payload)->assertOk();
-        $this->assertDatabaseHas('finance_posting_stock_entry_sources', ['stock_entry_id' => $id]);
-        $this->assertDatabaseCount('finance_posting_batches', 1);
-        $this->assertDatabaseCount('ledgers', 0);
+        $this->postJson('/api/v1/mobile/stock/finance/stock_entry/'.$id.'/approve', $payload)->assertStatus(409);
+        $this->assertDatabaseCount('finance_posting_batches',0);
+        $this->assertEquals($legs->all(),DB::table('ledgers')->where('reference','STOCK-ENTRY:'.$id)->orderBy('id')->get()->all());
     }
 
     public function test_original_stock_entry_and_bill_approval_post_exact_source_and_replay(): void
