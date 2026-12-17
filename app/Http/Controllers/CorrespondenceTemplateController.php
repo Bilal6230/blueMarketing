@@ -7,7 +7,7 @@ use Illuminate\Validation\ValidationException;
 final class CorrespondenceTemplateController extends Controller
 {
  private function project():int {
-  abort_unless(app()->environment('local','testing'),404);
+  abort_unless(config('correspondence.enabled'),404);
   $id=(int)getSelectedTown();abort_unless($id>0&&\App\Models\Project::query()->whereKey($id)->where('is_active',1)->exists(),403);
   abort_unless(auth()->user()->hasRole('superadmin')||(int)auth()->user()->project_id===$id,403);return $id;
  }
