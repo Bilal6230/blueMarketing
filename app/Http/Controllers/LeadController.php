@@ -226,7 +226,7 @@ class LeadController extends Controller
             'crmCatalog' => app(LeadCatalog::class)->all(),
             'title' => 'Lead SetUp', 'data' => $data, 'total' => $total,
             'page' => $page, 'length' => $length,
-            'role' => Role::get(), 'users' => User::get(),
+            'role' => Role::get(), 'users' => User::query()->where('status_id',1)->where('project_id',$project)->orderBy('name')->get(),
             'power' => $actor->roles[0]->name,
         ]);
     }
@@ -515,6 +515,8 @@ class LeadController extends Controller
         $actor = $request->user();
         $project = $this->authorizedProject($request, 'create lead');
         if ($failure = $this->crmProfileSchemaFailure($request)) return $failure;
+        // Ordinary employees cannot choose a monitoring assignee; default to the authenticated creator.
+        if (!$actor->hasRole('superadmin')) $request->merge(['follow_id'=>(int)$actor->id]);
         $validator = Validator::make($request->all(), [
             'intake_key'=>['nullable','uuid'],
             'first_name' => ['required', 'string', 'max:25'],
@@ -703,6 +705,12 @@ class LeadController extends Controller
             $result = $this->accessibleLeadQuery($actor, $project)->lockForUpdate()->findOrFail($id);
             \App\Support\Crm\LeadRecordAccess::require($actor,$result,'update');
             abort_unless((int)$result->is_active===1 && (int)$data['is_active']===1,409,'Use discontinue approval or reopen.');
+            // Ordinary edits must not overwrite the existing monitoring assignment.
+            if (!$actor->hasRole('superadmin')) $data['follow_id']=$result->follow_id;
+            elseif ((int)$data['follow_id']!==(int)$result->follow_id) {
+                $monitor=User::find((int)$data['follow_id']);
+                if (!$monitor || !LeadApprovalNotifications::projectAccess($monitor,$project)) throw \Illuminate\Validation\ValidationException::withMessages(['follow_id'=>'Select an active monitoring employee authorized for this project.']);
+            }
             app(LeadCatalog::class)->validateChanges($crmFields,$result);
             app(\App\Support\Crm\IntakeWorkflow::class)->validateIdentityEdit($result,$data);
             $roleIds = array_map('intval', $request->input('assign_id'));
