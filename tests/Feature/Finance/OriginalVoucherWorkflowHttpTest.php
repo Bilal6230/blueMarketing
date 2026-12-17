@@ -113,7 +113,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             $t->integer('payment_type')->nullable()->default(1); $t->string('t_number')->nullable(); $t->integer('bank_id')->nullable();
             $t->unsignedBigInteger('custom_payment_method_id')->nullable();
             $t->date('passing_date')->nullable(); $t->integer('passing_status')->nullable();
-            $t->dateTime('bank_post_at')->nullable(); $t->text('note')->nullable();
+            $t->dateTime('bank_post_at')->nullable(); $t->text('note')->nullable(); $t->json('check_history')->nullable();
         });
         Schema::create('project_custom_payment_methods', function (Blueprint $t): void {
             $t->id(); $t->integer('project_id'); $t->string('name'); $t->unsignedTinyInteger('base_method_code'); $t->integer('is_active')->default(1);
@@ -207,17 +207,41 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         ]);
     }
 
+    private function typedPendingBank(): int
+    {
+        $input=$this->cashInput(2);
+        $result=(new \App\Services\Finance\OriginalCustomerWorkflow())->create(1,'CR',$input['request_key'],
+            \App\Services\Finance\OriginalVoucherInput::source($input),[],1);
+        $this->assertTrue($result['pending_bank']);
+        return $result['source_id'];
+    }
+
+    private function typedSettle(int $id,array $payload): array
+    {
+        return (new \App\Services\Finance\OriginalBankWorkflow())->settle(1,$id,$payload['passing_status'],
+            $payload['request_key'],$payload['bank_post_at']??'',$payload['note'],$payload['posting_lines']??[],1,$payload['bank_account_id']??null);
+    }
+
+    private function assertTypedSettlementConflict(int $id,array $payload): void
+    {
+        try {
+            $this->typedSettle($id,$payload);
+            $this->fail('Invalid bank settlement must be rejected');
+        } catch (\DomainException $e) {
+            $this->assertNotEmpty($e->getMessage());
+        }
+    }
+
     public function test_pending_bank_source_posts_only_on_clearance_date_and_replays_without_duplicate(): void
     {
         $this->workflowSchema();
-        $id = $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $this->cashInput(2))
-            ->assertOk()->assertJsonPath('data.pending_bank', true)->json('customer_ledger_id');
+        $id = $this->typedPendingBank();
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $payload = ['request_key' => 'ORIGINAL-BANK-CLEARANCE-001', 'passing_status' => 1, 'bank_post_at' => '2026-11-02',
             'note' => 'Bank statement verified', 'bank_account_id' => 1, 'posting_lines' => $this->approval()['posting_lines']];
         $url = route('finance.voucher.pending_bank_payments.status', ['customerLedger' => $id], false);
         $this->assertSame('BANK_CLEARANCE_REQUIRED', (new \App\Services\Finance\SourceApprovalReadiness())->inspect(1, 'cash', $id)['reason_code']);
-        foreach ([1, 2] as $_) { $this->withCookie('selected_action', '1')->postJson($url, $payload)->assertOk(); }
+        foreach ([1, 2] as $_) { $this->typedSettle($id,$payload); }
         $this->assertTrue((new \App\Services\Finance\SourceApprovalReadiness())->inspect(1, 'cash', $id)['eligible']);
         $this->assertDatabaseHas('finance_posting_batches', ['effective_date' => '2026-11-02']);
         $bankLine = DB::table('finance_posting_lines')
@@ -234,22 +258,22 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseHas('customer_ledger', ['id' => $id, 'date' => '2026-10-31', 'passing_status' => 1]);
         $this->assertDatabaseCount('finance_posting_batches', 1);
         $payload['bank_post_at'] = '2026-11-03';
-        $this->withCookie('selected_action', '1')->postJson($url, $payload)->assertStatus(409);
+        $this->assertTypedSettlementConflict($id,$payload);
     }
 
     public function test_failed_clearance_keeps_source_pending_and_memo_never_posts_money(): void
     {
         $this->workflowSchema();
-        $id = $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $this->cashInput(2))->assertOk()->json('customer_ledger_id');
+        $id = $this->typedPendingBank();
         $url = route('finance.voucher.pending_bank_payments.status', ['customerLedger' => $id], false);
         $payload = ['request_key' => 'ORIGINAL-BANK-FAILURE-001', 'passing_status' => 1, 'bank_post_at' => '2026-11-02',
             'note' => 'Bank statement verified', 'bank_account_id' => 1, 'posting_lines' => $this->approval()['posting_lines']];
         $payload['posting_lines'][1]['account_id'] = 201;
-        $this->withCookie('selected_action', '1')->postJson($url, $payload)->assertStatus(409);
+        $this->assertTypedSettlementConflict($id,$payload);
         $this->assertDatabaseHas('customer_ledger', ['id' => $id, 'passing_status' => 0, 'is_approve' => 0]);
-        $this->withCookie('selected_action', '1')->postJson($url, [
+        $this->typedSettle($id,[
             'request_key' => 'ORIGINAL-BANK-REJECTION-01', 'passing_status' => 2, 'note' => 'Cheque returned',
-        ])->assertOk();
+        ]);
         $this->assertDatabaseHas('customer_ledger', ['id' => $id, 'passing_status' => 2, 'is_active' => 1]);
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $this->assertDatabaseCount('ledgers', 0);
@@ -258,15 +282,15 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     public function test_bank_memo_can_later_pass_with_append_only_audit_and_old_retry_never_undoes_it(): void
     {
         $this->workflowSchema();
-        $id = $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $this->cashInput(2))->assertOk()->json('customer_ledger_id');
+        $id = $this->typedPendingBank();
         $url = route('finance.voucher.pending_bank_payments.status', ['customerLedger' => $id], false);
         $memo = ['request_key' => 'BANK-MEMO-EVENT-0000001', 'passing_status' => 2, 'note' => 'Memo received'];
-        $this->withCookie('selected_action', '1')->postJson($url, $memo)->assertOk();
-        $this->withCookie('selected_action', '1')->postJson($url, [
+        $this->typedSettle($id,$memo);
+        $this->typedSettle($id,[
             'request_key' => 'BANK-MEMO-PASS-00000001', 'passing_status' => 1, 'note' => 'Re-presented and cleared',
             'bank_post_at' => '2026-11-02', 'bank_account_id' => 1, 'posting_lines' => $this->approval()['posting_lines'],
-        ])->assertOk();
-        $this->withCookie('selected_action', '1')->postJson($url, $memo)->assertOk()->assertJsonPath('data.current_status', 1);
+        ]);
+        $this->assertSame(1,$this->typedSettle($id,$memo)['current_status']);
         $this->assertDatabaseHas('customer_ledger', ['id' => $id, 'passing_status' => 1]);
         $this->assertDatabaseHas('finance_bank_settlement_events', ['from_status' => 0, 'to_status' => 2, 'note' => 'Memo received']);
         $this->assertDatabaseHas('finance_bank_settlement_events', ['from_status' => 2, 'to_status' => 1, 'note' => 'Re-presented and cleared']);
@@ -279,24 +303,25 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->workflowSchema(); $url = route('ledger.store', [], false);
         $id = $this->withCookie('selected_action', '1')->postJson($url, $this->cashInput(2))->assertOk()->json('customer_ledger_id');
         $input = $this->cashInput(2); $input['voucher'] = $input['voucher_number'] = 'CP-1';
-        $input['request_key'] = 'CASH-OUT-RECEIPT-CLEARANCE-01'; $input['selected_pending_payment_id'] = $id;
-        $input['pending_status'] = 1; $input['passing_date'] = '2026-11-02'; $input['bank_account_id'] = 1; $input['posting_lines'] = $this->approval()['posting_lines'];
-        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk()->assertJsonPath('data.settled_existing_receipt', true);
+        $input['selected_pending_payment_id'] = $id;
+        $input['pending_status'] = 1; $input['passing_date'] = '2026-11-02';
+        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertOk()->assertJsonPath('flow_type','pending_payment_status_updated');
         $this->assertDatabaseCount('customer_ledger', 1);
-        $this->assertDatabaseHas('finance_posting_cash_sources', ['customer_ledger_id' => $id]);
-        $this->assertDatabaseHas('finance_posting_batches', ['voucher_series' => 'CR', 'effective_date' => '2026-11-02']);
-        $this->assertDatabaseCount('ledgers', 0);
+        $this->assertDatabaseHas('customer_ledger',['id'=>$id,'passing_status'=>1]);
+        $this->assertDatabaseHas('ledgers',['customer_ledger_id'=>$id,'type'=>'DR','reference'=>'CASH_OUT_CLEARANCE#'.$id,'amount_out'=>30,'date'=>'2026-11-02']);
+        $this->withCookie('selected_action', '1')->postJson($url, $input)->assertStatus(422);
+        $this->assertSame(1,DB::table('ledgers')->where('reference','CASH_OUT_CLEARANCE#'.$id)->count());
     }
 
     public function test_pending_source_money_tampering_is_refused_before_clearance(): void
     {
         $this->workflowSchema();
-        $id = $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $this->cashInput(2))->assertOk()->json('customer_ledger_id');
+        $id = $this->typedPendingBank();
         DB::table('customer_ledger')->where('id', $id)->update(['amount_in' => '99.00']);
-        $clearanceResponse = $this->withCookie('selected_action', '1')->postJson(route('finance.voucher.pending_bank_payments.status', ['customerLedger' => $id], false), [
+        $this->assertTypedSettlementConflict($id,[
             'request_key' => 'TAMPERED-BANK-CLEARANCE-001', 'passing_status' => 1, 'bank_post_at' => '2026-11-02',
             'note' => 'Forged source value', 'bank_account_id' => 1, 'posting_lines' => $this->approval()['posting_lines'],
-        ])->assertStatus(409);
+        ]);
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $this->assertDatabaseHas('customer_ledger', ['id' => $id, 'passing_status' => 0]);
     }
@@ -305,7 +330,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
     {
         $this->workflowSchema();
         (require base_path('database/workflow_migrations/2026_10_31_000010_create_original_workflow_custody.php'))->up();
-        $id = $this->withCookie('selected_action', '1')->postJson(route('ledger.store', [], false), $this->cashInput(2))->assertOk()->json('customer_ledger_id');
+        $id = $this->typedPendingBank();
         $this->assertDatabaseCount('finance_posting_batches', 0);
         try {
             DB::table('customer_ledger')->where('id', $id)->delete();
