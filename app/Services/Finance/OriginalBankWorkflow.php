@@ -48,8 +48,29 @@ final class OriginalBankWorkflow
                 || !$custody || !hash_equals($custody->source_sha256, OriginalCustomerWorkflow::fingerprint($source))) {
                 throw new \DomainException('V2_BANK_SOURCE_NOT_VERIFIED');
             }
-            if (DB::table('ledgers')->where('customer_ledger_id', $id)->exists()) {
-                throw new \DomainException('V2_BANK_LEGACY_POSTING_EXISTS');
+            // A settled typed source owns mirrored general-ledger legs. Only
+            // accept those exact, already-linked legs; unrelated legacy rows
+            // must still prevent settlement or replay.
+            $ledgerIds = DB::table('ledgers')->where('customer_ledger_id', $id)
+                ->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($v) => (int) $v)->all();
+            if ($ledgerIds !== []) {
+                $settled = DB::table('finance_bank_settlement_events')
+                    ->where('project_id', $projectId)->where('customer_ledger_id', $id)
+                    ->where('to_status', 1)->whereNotNull('posting_batch_id')->get();
+                if ($settled->count() !== 1 || (int) $source->passing_status !== 1) {
+                    throw new \DomainException('V2_BANK_LEGACY_POSTING_EXISTS');
+                }
+                $batchId = (int) $settled->first()->posting_batch_id;
+                if (!DB::table('finance_posting_cash_sources')->where('posting_batch_id', $batchId)
+                    ->where('customer_ledger_id', $id)->exists()) {
+                    throw new \DomainException('V2_BANK_LEGACY_POSTING_EXISTS');
+                }
+                $linkedIds = DB::table('finance_posting_lines')->where('posting_batch_id', $batchId)
+                    ->orderBy('legacy_ledger_id')->pluck('legacy_ledger_id')->map(fn ($v) => (int) $v)->all();
+                if ($ledgerIds !== $linkedIds) {
+                    throw new \DomainException('V2_BANK_LEGACY_POSTING_EXISTS');
+                }
+                PostedVoucherLedgerGate::assertLinked($projectId, $batchId);
             }
             if ($status === 1) {
                 $bank = DB::table('project_bank_accounts')->where('id', $bankAccountId)
