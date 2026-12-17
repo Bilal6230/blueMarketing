@@ -1220,7 +1220,7 @@ class VoucherClearanceFlowTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('pendingReceiptPaymentTypesProvider')]
-    public function test_ppr_pending_bank_received_payment_creates_ledger_immediately(int $paymentType): void
+    public function test_ppr_verified_bank_received_payment_creates_ledger_immediately(int $paymentType): void
     {
         $response = $this->callDeposit($this->depositPayload($paymentType, [
             'detail' => 'Installment payment',
@@ -1233,7 +1233,8 @@ class VoucherClearanceFlowTest extends TestCase
         $bookingVoucher = BookingVoucher::where('customer_ledger_id', $customerLedger->id)->first();
 
         $this->assertNotNull($ledger);
-        $this->assertSame(0, (int) $customerLedger->passing_status);
+        $this->assertSame(1, (int) $customerLedger->passing_status);
+        $this->assertDatabaseHas('finance_bank_voucher_allocations', ['project_id'=>$this->project->id,'voucher_type'=>'PPR','voucher_id'=>$customerLedger->id,'source_id'=>1,'source_method'=>$paymentType===2?'online':'cheque','amount'=>1250]);
         $this->assertSame($ledger->id, $bookingVoucher->ledger_id);
         $this->assertStringContainsString('PPR |', $ledger->detail);
         $this->assertStringContainsString('Plot R-101', $ledger->detail);
@@ -2814,6 +2815,11 @@ class VoucherClearanceFlowTest extends TestCase
             $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id'); $t->boolean('is_active')->default(true);
         });
         DB::table('project_cash_accounts')->insert(['project_id'=>$this->project->id,'account_mapping_id'=>$mapped['extra_charge.cash'],'is_active'=>1]);
+        Schema::create('project_bank_accounts', function (Blueprint $t): void {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id');
+            $t->string('bank_name'); $t->string('account_title'); $t->boolean('is_active')->default(true);
+        });
+        DB::table('project_bank_accounts')->insert(['id'=>1,'project_id'=>$this->project->id,'account_mapping_id'=>$mapped['extra_charge.bank'],'bank_name'=>'Bank Alfalah','account_title'=>'Fixture bank','is_active'=>1]);
         $this->cashVoucherAccount = ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 10,
@@ -2846,7 +2852,7 @@ class VoucherClearanceFlowTest extends TestCase
     {
         $payload = array_merge([
             'action' => 'deposit',
-            'counter_account_id' => DB::table('project_cash_accounts')->where('project_id',$this->project->id)->value('account_mapping_id'),
+            'counter_account_id' => DB::table(in_array($paymentType,[2,3],true) && ($overrides['action']??'deposit')==='deposit' ? 'project_bank_accounts' : 'project_cash_accounts')->where('project_id',$this->project->id)->value('account_mapping_id'),
             'booking_id' => Booking::where('project_id',$this->project->id)->where('plot_id',$this->plot->id)->value('id'),
             'cheque_purpose' => $paymentType === 3 ? 'Test booking payment' : null,
             'customer_id' => $this->customer->id,
@@ -2862,13 +2868,13 @@ class VoucherClearanceFlowTest extends TestCase
             'passing_date' => $paymentType === 1 ? null : '2026-05-18',
         ], $overrides);
         if (in_array($paymentType,[2,3],true) && $payload['action']==='deposit') {
-            $this->seedVerifiedReceiptInstrument($paymentType);
+            $this->seedVerifiedReceiptInstrument($paymentType, (string)$payload['t_number']);
             $payload += ['passed_source_method'=>$paymentType===2?'online':'cheque','passed_source_id'=>1];
         }
         return $payload;
     }
 
-    private function seedVerifiedReceiptInstrument(int $paymentType): void
+    private function seedVerifiedReceiptInstrument(int $paymentType, string $number): void
     {
         // Isolated fixtures reflect the current custody contract; never create
         // verification evidence as a side effect of a voucher request.
@@ -2918,7 +2924,7 @@ class VoucherClearanceFlowTest extends TestCase
         if($paymentType===2 && !DB::table('finance_online_intakes')->where('id',1)->exists()){
             DB::table('finance_online_intakes')->insert([
                 'id'=>1,'project_id'=>$project,'status'=>'confirmed','type'=>'receipt',
-                'reference'=>'TXN-001','amount'=>'1250.00','account_mapping_id'=>$mapping,
+                'reference'=>$number,'amount'=>'1250.00','account_mapping_id'=>$mapping,
                 'sending_bank'=>'Fixture bank','receiving_bank'=>'Bank Alfalah','transaction_date'=>'2026-05-17',
             ]);
             DB::table('finance_online_confirmation_events')->insert([
@@ -2929,7 +2935,7 @@ class VoucherClearanceFlowTest extends TestCase
         if($paymentType===3 && !DB::table('finance_cheque_intakes')->where('id',1)->exists()){
             DB::table('finance_cheque_intakes')->insert([
                 'id'=>1,'project_id'=>$project,'status'=>'cleared','direction'=>'in',
-                'cheque_number'=>'TXN-001','amount'=>'1250.00','account_mapping_id'=>$mapping,
+                'cheque_number'=>$number,'amount'=>'1250.00','account_mapping_id'=>$mapping,
                 'bank_name'=>'Bank Alfalah','cheque_date'=>'2026-05-17',
             ]);
             DB::table('finance_cheque_intake_actions')->insert([
