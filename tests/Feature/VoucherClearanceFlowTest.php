@@ -1445,7 +1445,7 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertNotContains($pending->id, $pendingIdsAfterReturn);
     }
 
-    public function test_passing_a_pending_payment_creates_one_cp_ledger_only_once(): void
+    public function test_passing_a_pending_payment_creates_one_dr_ledger_only_once(): void
     {
         $pending = $this->createPendingReceipt('CR', 3, $this->project->id, 2200, [
             'voucher_number' => 1,
@@ -1479,7 +1479,7 @@ class VoucherClearanceFlowTest extends TestCase
 
         $this->assertDatabaseHas('ledgers', [
             'customer_ledger_id' => $pending->id,
-            'type' => 'CP',
+            'type' => 'DR',
             'reference' => 'CASH_OUT_CLEARANCE#' . $pending->id,
             'project_head_subheads_id' => $this->cashVoucherAccount->id,
         ]);
@@ -1487,8 +1487,8 @@ class VoucherClearanceFlowTest extends TestCase
             'customer_ledger_id' => $pending->id,
             'type' => 'BR',
         ]);
-        $this->assertSame(1, Ledger::where('customer_ledger_id', $pending->id)->where('type', 'CP')->where('reference', 'CASH_OUT_CLEARANCE#' . $pending->id)->count());
-        $clearanceLedger = Ledger::where('customer_ledger_id', $pending->id)->where('type', 'CP')->where('reference', 'CASH_OUT_CLEARANCE#' . $pending->id)->first();
+        $this->assertSame(1, Ledger::where('customer_ledger_id', $pending->id)->where('type', 'DR')->where('reference', 'CASH_OUT_CLEARANCE#' . $pending->id)->count());
+        $clearanceLedger = Ledger::where('customer_ledger_id', $pending->id)->where('type', 'DR')->where('reference', 'CASH_OUT_CLEARANCE#' . $pending->id)->first();
         $this->assertNotNull($clearanceLedger);
         $this->assertStringContainsString('CP Clear', $clearanceLedger->detail);
         $this->assertStringContainsString('Src: CR-1', $clearanceLedger->detail);
@@ -1509,10 +1509,10 @@ class VoucherClearanceFlowTest extends TestCase
                 'error_key' => 'pending_payment_invalid_state',
             ]);
 
-        $this->assertSame(1, Ledger::where('customer_ledger_id', $pending->id)->where('type', 'CP')->where('reference', 'CASH_OUT_CLEARANCE#' . $pending->id)->count());
+        $this->assertSame(1, Ledger::where('customer_ledger_id', $pending->id)->where('type', 'DR')->where('reference', 'CASH_OUT_CLEARANCE#' . $pending->id)->count());
     }
 
-    public function test_cash_out_pending_clearance_cp_detail_for_original_ppr_contains_expected_narration(): void
+    public function test_cash_out_pending_clearance_dr_detail_for_original_ppr_contains_expected_narration(): void
     {
         $pending = $this->createPendingReceipt('PPR', 2, $this->project->id, 1800, [
             'reference' => '006230',
@@ -1542,7 +1542,7 @@ class VoucherClearanceFlowTest extends TestCase
             ]);
 
         $clearanceLedger = Ledger::where('customer_ledger_id', $pending->id)
-            ->where('type', 'CP')
+            ->where('type', 'DR')
             ->where('reference', 'CASH_OUT_CLEARANCE#' . $pending->id)
             ->first();
 
