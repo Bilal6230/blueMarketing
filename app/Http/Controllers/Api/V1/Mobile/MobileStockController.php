@@ -806,7 +806,7 @@ class MobileStockController extends BaseMobileController
 
     protected function minorToMoney(int $amountMinor): string
     {
-        return number_format($amountMinor, 2, '.', '');
+        return number_format($amountMinor / 100, 2, '.', '');
     }
 
     protected function calculateAmountMinor(int $qtyInt, int $rateMinor): int
@@ -1089,13 +1089,20 @@ class MobileStockController extends BaseMobileController
             throw new \DomainException('PARTY_ACCOUNT_MAPPING_MISSING');
         }
 
-        $partyHead = trim((string) $party->head_account);
-        $partySubhead = trim((string) $party->sub_head_account);
-        if ($partyHead === '' || $partySubhead === '') {
+        // Use the same project-scoped mapping already locked and validated
+        // by storeStockEntry; legacy global party fields cannot override it.
+        $mappedId = DB::table('stock_party_project_accounts')
+            ->where('project_id', $projectId)->where('stock_party_id', $partyId)
+            ->lockForUpdate()->value('project_head_subhead_id');
+        if ($mappedId === null) {
             throw new \DomainException('PARTY_ACCOUNT_MAPPING_MISSING');
         }
-
-        return $this->systemHeadSubheadAccountId($projectId, $partyHead, $partySubhead, true, $userId);
+        $account = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
+            ->whereKey((int) $mappedId)->lockForUpdate()->first();
+        if (!$account) {
+            throw new \DomainException('PARTY_ACCOUNT_MAPPING_INACTIVE');
+        }
+        return (int) $account->id;
     }
 
     protected function resolveStockKhataPhsId(int $projectId, int $userId): int
