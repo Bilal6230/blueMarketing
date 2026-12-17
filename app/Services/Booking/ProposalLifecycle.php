@@ -29,7 +29,7 @@ final class ProposalLifecycle
             if(in_array($status,['issued','rejected','expired'],true) && $actor->can('create booking proposal'))$actions['revise']='Create revision';
         }
         if($status==='issued' && $actor->can('accept booking proposal')){
-            $actions['accept']='Record acceptance';
+            if(ProposalConversion::allowed($actor))$actions['accept']='Accept and create draft';
             $actions['reject']='Record rejection';
         }
         return $actions;
@@ -76,6 +76,13 @@ final class ProposalLifecycle
                 'related_proposal_id'=>$action==='revise'?$result->id:null,'created_at'=>now(),
             ]);
             app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('proposal',$project,(int)$eventId);
+            if($action==='accept'){
+                app(ProposalConversion::class)->convert($project,$proposal->id,[
+                    'expected_version'=>ProposalWriter::version($proposal),
+                    'reason'=>$data['reason'],
+                ],$actor);
+                $result=$proposal->fresh();
+            }
             return $result;
         },3);
     }
