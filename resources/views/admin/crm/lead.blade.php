@@ -692,7 +692,7 @@
                                 value="{{ Auth::user()->id }}" hidden="true">
                             <input type="text" id="create_follow_id"
                                 class="form-control @error('follow_id') is-invalid @enderror" name="follow_id"
-                                value="1" hidden="true">
+                                value="{{ Auth::id() }}" hidden="true">
                         @endif
 
                         
@@ -1090,7 +1090,7 @@
                                 value="{{ Auth::user()->id }}" hidden="true">
                             <input type="text" id="edit_follow_id_hidden"
                                 class="form-control @error('follow_id') is-invalid @enderror" name="follow_id"
-                                value="1" hidden="true">
+                                value="{{ Auth::id() }}" hidden="true">
                         @endif
 
                         
