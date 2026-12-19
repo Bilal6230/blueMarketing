@@ -887,6 +887,12 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('booking/proposals/{id}', 'show')->whereNumber('id')->name('booking.proposals.show');
     });
 
+    Route::middleware('permission:update booking')->prefix('booking/custom-fields')->group(function(){
+        Route::post('/',[\App\Http\Controllers\BookingCustomFieldController::class,'store'])->name('booking.custom.store');
+        Route::put('/{id}',[\App\Http\Controllers\BookingCustomFieldController::class,'update'])->name('booking.custom.update');
+        Route::delete('/{id}',[\App\Http\Controllers\BookingCustomFieldController::class,'destroy'])->name('booking.custom.destroy');
+        Route::post('/value/{id}/{field}',[\App\Http\Controllers\BookingCustomFieldController::class,'value'])->name('booking.custom.value');
+    });
     Route::controller(App\Http\Controllers\BookingController::class)->group(function () {
         Route::post('booking/cancel/{id}', 'cancel')->middleware(['permission:update booking'])->name('booking.cancel');
         Route::get('booking/plot', 'index')->middleware(['permission:read booking'])->name('booking.plot.index');

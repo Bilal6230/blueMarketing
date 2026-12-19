@@ -269,6 +269,11 @@ class BookingController extends Controller
                     app(\App\Services\Booking\BookingAgreementFields::class)->capture($record,$lead,$request->all(),$request->user(),false);
                     $result['changed']=true;
                 }
+                if($request->has('custom_fields')){
+                    abort_unless(Auth::user()->can('update booking'),403);
+                    \App\Services\Booking\CustomFields::save(Booking::where('project_id',$projectId)->lockForUpdate()->findOrFail($id),(array)$request->input('custom_fields'),(int)Auth::id());
+                    $result['changed']=true;
+                }
                 if($request->boolean('replace_payment_schedule')){
                     abort_unless(Auth::user()->can('update booking'),403);
                     $request->validate(['payment_schedule'=>'required|array','expected_schedule_version'=>'required|string|size:64','schedule_reason'=>'required|string|max:500']);
@@ -551,6 +556,7 @@ class BookingController extends Controller
                     'user_id' => Auth::id(),
                 ]);
 
+            \App\Services\Booking\CustomFields::save($booking,(array)$request->input('custom_fields',[]),(int)Auth::id(),true);
             app(\App\Services\Booking\BookingAgreementFields::class)->capture($booking,$customer,$request->all(),$request->user(),true);
 
             if($request->has('payment_schedule')){

@@ -143,7 +143,8 @@
 @include('admin.booking.agreement-fields')
 </div>
 @if ($canUpdateBroker || $pricingEnabled)<div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">Save Changes</button></div>@endif
-            </form>
+            @include('admin.booking.partials.custom-fields-form')
+</form>
         </div></section>
     </div>
 @endsection

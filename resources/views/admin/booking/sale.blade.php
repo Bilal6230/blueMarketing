@@ -187,7 +187,8 @@
 <div class="d-flex justify-content-end mb-2"><button type="submit" class="btn btn-primary">{{ config('booking.lifecycle_enabled', false) ? 'Save Draft Booking' : 'Submit' }}</button></div>
                 </div><!-- /.container-fluid -->
             </section><!-- /.content -->
-        </form>
+        @include('admin.booking.partials.custom-fields-form')
+</form>
     </div><!-- /.content-wrapper -->
 @endsection
 

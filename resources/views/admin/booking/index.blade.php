@@ -204,7 +204,12 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                         @endfor
                     </div>
                                 <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table">
-                                    <thead>
+                                    @php
+$customColumnsAll=\App\Services\Booking\CustomFields::fields((int)getSelectedTown());
+$customColumns=$customColumnsAll->filter(fn($f)=>!empty($f->settings['list']));
+$customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all());
+@endphp
+<thead>
                                         <tr>
                                             <th>#</th>
                                             <th>Date</th>
@@ -215,6 +220,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                             <th>Sale Amount</th>
                                             <th class="text-center">Booking Status</th>
                                             <th>Plot Status</th>
+                                            @foreach($customColumns as $cf)<th>{{ $cf->name }}</th>@endforeach
                                             @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
                                                 <th>Action</th>
                                             @endcanany
@@ -269,6 +275,15 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                                                 </td>
                                                 <td class="text-center"><span class="bm-booking-status badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':($bookingStatus==='File transferred'?'badge-info':'badge-secondary')) }}">@if(str_contains($bookingStatus,' — ')){{ str($bookingStatus)->before(' — ') }}<span class="d-block">{{ str($bookingStatus)->after(' — ') }}</span>@else{{ $bookingStatus }}@endif</span></td>
                                                 <td><span class="badge {{ $plotStatus==='Available'?'badge-success':($plotStatus==='On Hold'?'badge-warning':'badge-secondary') }}">{{ $plotStatus }}</span></td>
+                                                @foreach($customColumns as $cf)
+                                                @php $cfValue=$customValues->get($i->id,collect())->get($cf->id)->value??''; @endphp
+                                                <td data-search="{{ $cf->type==='password'?'':$cfValue }}">
+                                                @if($cf->type==='password'){{ $cfValue?'••••••':'' }}
+                                                @elseif(!$cancelled && auth()->user()->can('update booking') && !empty($cf->settings['inline']) && in_array($cf->type,['select','radio','toggle','checkbox','multi_select']))
+                                                <div class="bm-custom-inline" data-url="{{ route('booking.custom.value',[$i->id,$cf->id]) }}">@include('admin.booking.partials.custom-field-input',['cfName'=>'value'])</div>
+                                                @else {{ $cfValue }} @endif
+                                                </td>
+                                                @endforeach
                                                 @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
                                                     <td>
                                                         <div class="btn-group">
@@ -342,7 +357,8 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 @endsection
 
 @section('modal')
-    <div class="modal fade" id="bmBookingHistoryModal" tabindex="-1" role="dialog" aria-labelledby="bmBookingHistoryTitle">
+    @include('admin.booking.partials.custom-columns-modal')
+<div class="modal fade" id="bmBookingHistoryModal" tabindex="-1" role="dialog" aria-labelledby="bmBookingHistoryTitle">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
             <div class="modal-header"><h5 class="modal-title" id="bmBookingHistoryTitle">Booking History</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
             <div class="modal-body"><p class="text-muted small">Read-only recorded booking details. Current plot availability may differ from the historical booking.</p><div class="row" id="bmBookingHistoryFields"></div><div id="bmBookingFinancialHistory" hidden><hr><h6>Financial summary</h6><div class="row" id="bmHistorySummary"></div><p id="bmHistoryWarning" class="text-warning small" role="status"></p><h6>Transaction and activity history</h6><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>Date</th><th>Activity</th><th>Reference</th><th>Amount</th><th>Remarks</th></tr></thead><tbody id="bmHistoryEvents"></tbody></table></div></div></div>
@@ -637,6 +653,15 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             $visibilityButton.attr('aria-expanded','true');
         });
         $('#bmBookingExports').prepend($visibilityButton);
+        @can('update booking')
+        $('#bmBookingExports').prepend($('<button>',{type:'button',class:'bm-booking-columns-btn',text:'+ Add Column','data-toggle':'modal','data-target':'#bookingCustomColumns'}));
+        $(document).on('change','.bm-custom-inline select,.bm-custom-inline input[type=checkbox]',function(){
+            const el=$(this), value=el.is(':checkbox')?(el.is(':checked')?'1':'0'):el.val();
+            el.prop('disabled',true);
+            $.ajax({url:el.closest('.bm-custom-inline').data('url'),method:'POST',data:{_token:@json(csrf_token()),value:value},headers:{Accept:'application/json'}})
+            .done(()=>location.reload()).fail(xhr=>{alert(xhr.responseJSON?.message||'Unable to save custom value');location.reload();});
+        });
+        @endcan
         $(document).on('mousedown.bmBookingVisibility',function(e){
             if(!$(e.target).closest('#bmBookingColumns,.bm-booking-visibility-menu').length){
                 $visibilityMenu.hide();$visibilityButton.attr('aria-expanded','false');
