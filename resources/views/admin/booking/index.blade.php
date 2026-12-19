@@ -220,7 +220,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                             <th>Sale Amount</th>
                                             <th class="text-center">Booking Status</th>
                                             <th>Plot Status</th>
-                                            @foreach($customColumns as $cf)<th>{{ $cf->name }}</th>@endforeach
+                                            @foreach($customColumns as $cf)<th data-custom-kind="{{ in_array($cf->type,['select','radio','toggle','checkbox','multi_select'])?'choices':'text' }}">{{ $cf->name }}</th>@endforeach
                                             @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
                                                 <th>Action</th>
                                             @endcanany
@@ -611,7 +611,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
 
     $(function () {
         if (!$.fn.DataTable || !$('#bmBookingTable').length) return;
-        const table = $('#bmBookingTable').DataTable({
+        const tableOptions = {
             dom: 't', autoWidth: false, responsive: false, pageLength: 25, lengthChange: false,
             order: [[1, 'desc']], deferRender: true,
             buttons: [
@@ -620,7 +620,8 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                 {extend:'print',text:'Print',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}}
             ],
             language: {emptyTable:'No bookings found',zeroRecords:'No matching bookings found'}
-        });
+        };
+        let table = $('#bmBookingTable').DataTable(tableOptions);
         table.buttons().container().appendTo('#bmBookingExports');
         // Column Visibility follows Users: one clear checkbox menu, without DataTables' clipped floating collection.
         const $visibilityButton=$('<button>',{type:'button',id:'bmBookingColumns',
@@ -629,8 +630,10 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         const $visibilityMenu=$('<div>',{'class':'bm-booking-visibility-menu',
             role:'dialog','aria-label':'Column Visibility'}).hide().appendTo('body');
         const $columnMenuTitle=$('<strong>',{text:'Visible columns'}).appendTo($visibilityMenu);
+        function rebuildVisibility(){
+        $visibilityMenu.children('label').remove();
         table.columns().every(function(i){
-            if(i===table.columns().count()-1)return;
+            if($(this.header()).text().trim()==='Action')return;
             const column=this;
             const title=$(column.header()).clone().children('button').remove().end().text().trim()||('Column '+(i+1));
             const $check=$('<input>',{type:'checkbox',checked:column.visible(),'data-index':i});
@@ -644,6 +647,8 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             $visibilityMenu.append($('<label>',{'class':'bm-booking-visibility-option'})
                 .append($check,$('<span>',{text:title})));
         });
+        }
+        rebuildVisibility();
         $visibilityButton.on('click',function(event){
             event.preventDefault();event.stopPropagation();
             if($visibilityMenu.is(':visible')){$visibilityMenu.hide();$visibilityButton.attr('aria-expanded','false');return;}
@@ -659,7 +664,22 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             const el=$(this), value=el.is(':checkbox')?(el.is(':checked')?'1':'0'):el.val();
             el.prop('disabled',true);
             $.ajax({url:el.closest('.bm-custom-inline').data('url'),method:'POST',data:{_token:@json(csrf_token()),value:value},headers:{Accept:'application/json'}})
-            .done(()=>location.reload()).fail(xhr=>{alert(xhr.responseJSON?.message||'Unable to save custom value');location.reload();});
+            .done(result=>{$.blueUiFeedback.notify('success',result.message);refreshBookingRows();})
+            .fail(xhr=>{$.blueUiFeedback.failure(el.closest('.bm-custom-inline'),xhr,xhr.responseJSON?.message||'Unable to save custom value');refreshBookingRows();})
+            .always(()=>el.prop('disabled',false));
+        });
+        $(document).on('submit','#bookingCustomColumns form',function(e){
+            e.preventDefault();
+            const form=$(this),button=form.find(':submit'),deleting=form.find('[name=_method]').val()==='DELETE';
+            if(form.data('saving')||(!deleting&&!$.blueUiFeedback.validate(form)))return;
+            form.data('saving',true);button.prop('disabled',true);
+            const finish=()=>{form.removeData('saving');button.prop('disabled',false);};
+            const send=()=>$.ajax({url:form.attr('action'),method:'POST',data:form.serialize(),headers:{Accept:'application/json'}})
+                .done(result=>{$.blueUiFeedback.notify('success',result.message);refreshBookingRows(true);})
+                .fail(xhr=>$.blueUiFeedback.failure(form,xhr,xhr.responseJSON?.message||'Unable to save column.'))
+                .always(finish);
+            if(deleting)$.blueUiFeedback.confirm({title:'Delete custom column?',text:'Existing values will be retained.',confirmText:'Yes, Delete'}).then(ok=>ok?send():finish(),finish);
+            else send();
         });
         @endcan
         $(document).on('mousedown.bmBookingVisibility',function(e){
@@ -736,22 +756,36 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             $('#bmBookingEditorFrame').removeAttr('src').css('height','440px');
             $('#bmBookingModalSkeleton').prop('hidden',true);
         });
-        function refreshBookingRows(){
+        function refreshBookingRows(rebuild){
             const $scroll=$('#bmBookingScroll');
             $scroll.attr('aria-busy','true');
             $('#bmBookingTableSkeleton').prop('hidden',false);
             if($.blueActionMenu)$.blueActionMenu.close();
             $.ajax({url:window.location.href,method:'GET',dataType:'html'})
                 .done(function(html){
-                    const fresh=$('<div>').append($.parseHTML(html,document,true));
+                    const fresh=$('<div>').append($.parseHTML(html,document,false));
                     if(!fresh.find('#bmBookingTable').length){
                         $.blueUiFeedback.notify('error','Could not refresh bookings. Please refresh manually.');
                         return;
                     }
                     const $newRows=fresh.find('#bmBookingTable tbody tr');
-                    table.clear();
-                    if($newRows.length)table.rows.add($newRows);
-                    table.page('first').draw();
+                    if(rebuild===true){
+                        const freshTable=fresh.find('#bmBookingTable');
+                        table.buttons().destroy();
+                        table.destroy();
+                        $('#bmBookingTable').replaceWith(freshTable);
+                        table=$('#bmBookingTable').DataTable(tableOptions);
+                        table.buttons().container().appendTo('#bmBookingExports');
+                        rebuildVisibility();
+                        attachBookingFilters();
+                        table.on('draw',onBookingDraw);
+                        onBookingDraw();
+                        $('#bookingCustomColumns .modal-body').html(fresh.find('#bookingCustomColumns .modal-body').html());
+                    }else{
+                        table.clear();
+                        if($newRows.length)table.rows.add($newRows);
+                        table.page('first').draw();
+                    }
                     const $summary=fresh.find('.bm-booking-summary-amount').first();
                     if($summary.length)$('.bm-booking-summary-amount').text($summary.text());
                 }).fail(function(){
@@ -823,7 +857,13 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             if($.blueActionMenu)$.blueActionMenu.enhance($('#bmBookingTable tbody td.blue-actions-cell'));
         }
         // Use the shared heading renderer with explicit booking column semantics.
-        $.financeVoucherComponents.attachDataTableHeadingFilters($('#bmBookingTable'),{kinds:['none','date','choices','choices','choices','text','text','choices','choices','none']});
+        function attachBookingFilters(){
+            const kinds=['none','date','choices','choices','choices','text','text','choices','choices'];
+            $('#bmBookingTable thead th[data-custom-kind]').each(function(){kinds.push($(this).data('custom-kind'));});
+            kinds.push('none');
+            $.financeVoucherComponents.attachDataTableHeadingFilters($('#bmBookingTable'),{kinds:kinds});
+        }
+        attachBookingFilters();
         $('#bmBookingScroll').on('scroll',function(){if($.blueActionMenu)$.blueActionMenu.close();});
         function syncBookingHeight(){
             const root=document.getElementById('bmBookingDirectory');
@@ -837,7 +877,8 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         syncBookingHeight();
         $(window).on('resize.bmBooking',syncBookingHeight);
         enhanceBookingActions();
-        table.on('draw',function(){renderFooter();enhanceBookingActions();if($.blueActionMenu)$.blueActionMenu.close();});
+        function onBookingDraw(){renderFooter();enhanceBookingActions();if($.blueActionMenu)$.blueActionMenu.close();}
+        table.on('draw',onBookingDraw);
         $('#bmBookingLength').on('change',function(){table.page.len(Number(this.value)).draw()});
         $('#bmBookingReset').on('click',function(){
             bookingDateStart='';bookingDateEnd='';

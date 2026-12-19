@@ -22,9 +22,9 @@ final class BookingCustomFieldController extends Controller {
  $data=['name'=>$d['name'],'type'=>$d['type'],'settings'=>json_encode($s),'position'=>$d['position']??0,'updated_at'=>now()];
  if($id){$old=(clone $q)->where('id',$id)->firstOrFail();abort_if($old->type!==$d['type']&&DB::table('booking_custom_field_values')->where('field_id',$id)->exists(),422,'Cannot change the type of a field containing values.');$q->where('id',$id)->update($data);}
  else DB::table('booking_custom_fields')->insert($data+['project_id'=>$p,'created_at'=>now()]);
- });return back()->with('success','Custom column saved.');
+ });return $r->expectsJson()?response()->json(['success'=>true,'message'=>'Custom column saved.']):back()->with('success','Custom column saved.');
  }
- public function destroy(int $id){DB::table('booking_custom_fields')->where('project_id',(int)getSelectedTown())->where('id',$id)->whereNull('deleted_at')->update(['deleted_at'=>now()]);return back();}
+ public function destroy(Request $r,int $id){DB::table('booking_custom_fields')->where('project_id',(int)getSelectedTown())->where('id',$id)->whereNull('deleted_at')->update(['deleted_at'=>now()]);return $r->expectsJson()?response()->json(['success'=>true,'message'=>'Custom column deleted.']):back();}
  public function value(Request $r,int $id,int $field){
  $p=(int)getSelectedTown();
  DB::transaction(function()use($r,$id,$field,$p){
@@ -32,6 +32,6 @@ final class BookingCustomFieldController extends Controller {
  $b=Booking::where('project_id',$p)->where('cancel_status','0')->lockForUpdate()->findOrFail($id);
  $f=CustomFields::fields($p)->firstWhere('id',$field);abort_unless($f&&!empty($f->settings['inline'])&&!empty($f->settings['list'])&&$f->type!=='password',403);
  CustomFields::save($b,[$field=>$r->input('value')],(int)$r->user()->id);
- });return response()->json(['success'=>true]);
+ });return response()->json(['success'=>true,'message'=>'Custom value saved.']);
  }
 }
