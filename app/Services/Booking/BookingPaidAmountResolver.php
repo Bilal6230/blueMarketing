@@ -10,8 +10,10 @@ use Carbon\Carbon;
 
 final class BookingPaidAmountResolver
 {
-    public function resolve(Booking $booking, bool $lock = false): array
+    public function resolve(Booking $booking, bool $lock = false, bool $recovery = false): array
     {
+        $history = $recovery && $booking->lifecycle_status === 'approved'
+            ? BookingTransferRecoveryHistory::resolve($booking) : null;
         $links = BookingVoucher::query()
             ->where('booking_id', $booking->id)
             ->where('voucher_series', 'PPR')
@@ -53,7 +55,7 @@ final class BookingPaidAmountResolver
             if (!$receipt || (string) $receipt->transaction_type !== 'PPR'
                 || (int) $receipt->project_id !== (int) $booking->project_id
                 || (int) $receipt->plot_id !== (int) $booking->plot_id
-                || (int) $receipt->customer_id !== (int) $booking->customer_id) {
+                || !in_array((int) $receipt->customer_id, $history['customers'] ?? [(int) $booking->customer_id], true)) {
                 throw new DomainException('PAYMENT_ATTRIBUTION_REQUIRED');
             }
             if ((int) $receipt->is_active !== 1) {
@@ -66,7 +68,7 @@ final class BookingPaidAmountResolver
             }
 
             if($booking->lifecycle_status==='approved' && ((int)$receipt->payment_type===1 || (int)$receipt->passing_status===1)){
-                $this->assertFinalReceipt($booking,$link,$receipt);
+                $this->assertFinalReceipt($booking,$link,$receipt,$history);
 
             }
             $status = $receipt->passing_status;
@@ -89,7 +91,7 @@ final class BookingPaidAmountResolver
 
         return $result;
     }
-    private function assertFinalReceipt(Booking $booking, BookingVoucher $link, CustomerLedger $receipt): void
+    private function assertFinalReceipt(Booking $booking, BookingVoucher $link, CustomerLedger $receipt, ?array $history = null): void
     {
         $db = \Illuminate\Support\Facades\DB::class;
         $money = \App\Services\Finance\OriginalCustomerWorkflow::class;
@@ -97,7 +99,7 @@ final class BookingPaidAmountResolver
         $project = (int) $booking->project_id;
         $amount = $money::money($receipt->amount_out);
         if ($amount === '0.00' || $money::money($receipt->amount_in) !== '0.00'
-            || (int) $link->project_id !== $project || (int) $link->customer_id !== (int) $booking->customer_id
+            || (int) $link->project_id !== $project || (int) $link->customer_id !== (int) $receipt->customer_id
             || (int) $link->plot_id !== (int) $booking->plot_id || (int) $link->is_active !== 1
             || $money::money($link->amount) !== $amount || !$link->ledger_id) {
             $fail();
@@ -108,15 +110,18 @@ final class BookingPaidAmountResolver
         $batch = $db::table('finance_posting_batches')->where('id', $batches->first())->where('project_id', $project)->first();
         if (!$batch || !$batch->posted_at || ($batch->archived_at ?? null) !== null || $batch->reversal_of_batch_id !== null
             || $db::table('finance_posting_batches')->where('reversal_of_batch_id', $batch->id)->exists()) $fail();
-        $sale = app(BookingSalesAccountingResolver::class)->resolve($booking);
+        $sale = app(BookingSalesAccountingResolver::class)->resolve($history['original'] ?? $booking);
         if (!$sale->isStructurallyValid() || !$sale->amountsConsistent) $fail();
         $accounts = collect([$sale->data['customer_pivot_id']]);
-        if ($accounts->count() !== 1) $fail();
+        if ($history !== null) {
+            $accounts = collect($history['pivots'][(int) $receipt->customer_id] ?? [])->unique();
+        }
+        if ($accounts->isEmpty()) $fail();
         $lines = $db::table('finance_posting_lines')->where('posting_batch_id', $batch->id)->where('is_active', 1)->get();
-        if ($lines->count() !== 2 || !$lines->contains(fn ($line) => (int) $line->project_head_subhead_id === (int) $accounts->first()
+        if ($lines->count() !== 2 || !$lines->contains(fn ($line) => $accounts->contains((int) $line->project_head_subhead_id)
             && (int) $line->legacy_ledger_id === (int) $link->ledger_id
             && $money::money($line->debit) === '0.00' && $money::money($line->credit) === $amount)
-            || !$lines->contains(fn ($line) => (int) $line->project_head_subhead_id !== (int) $accounts->first()
+            || !$lines->contains(fn ($line) => !$accounts->contains((int) $line->project_head_subhead_id)
             && $money::money($line->debit) === $amount && $money::money($line->credit) === '0.00')) $fail();
         \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project, (int) $batch->id);
     }

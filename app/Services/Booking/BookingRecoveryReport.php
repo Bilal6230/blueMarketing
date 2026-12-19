@@ -16,16 +16,17 @@ final class BookingRecoveryReport
     {
         if($booking->lifecycle_status!==null && $booking->lifecycle_status!=='approved')return collect();
         $query=CustomerLedger::query()->where('project_id',$booking->project_id)
-            ->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)
+            ->where('plot_id',$booking->plot_id)
             ->where('transaction_type','PPR')->where('is_active',1)
             ->where(function($q){
                 $q->where(fn($cash)=>$cash->where('payment_type',1)->whereNull('passing_status'))
                     ->orWhere(fn($bank)=>$bank->whereIn('payment_type',[2,3])->where('passing_status',1));
             });
         if($booking->lifecycle_status==='approved'){
-            $ids=app(BookingPaidAmountResolver::class)->resolve($booking)['counted_receipt_ids'];
+            $ids=app(BookingPaidAmountResolver::class)->resolve($booking, false, true)['counted_receipt_ids'];
             return $query->whereIn('id',$ids)->orderBy('date')->orderBy('id')->get();
         }
+        $query->where('customer_id',$booking->customer_id);
         $unique=Booking::lifecycleQuery()->withTrashed()->when(Schema::hasColumn('bookings','lifecycle_status'),fn($query)=>$query->where(function($q){$q->whereNull('lifecycle_status')->orWhere('lifecycle_status','approved');}))->where('project_id',$booking->project_id)->where('customer_id',$booking->customer_id)
             ->where('plot_id',$booking->plot_id)->count()===1;
         if(Schema::hasTable('booking_vouchers')){
