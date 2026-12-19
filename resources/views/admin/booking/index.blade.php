@@ -660,14 +660,40 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         $('#bmBookingExports').prepend($visibilityButton);
         @can('update booking')
         $('#bmBookingExports').prepend($('<button>',{type:'button',class:'bm-booking-columns-btn',text:'+ Add Column','data-toggle':'modal','data-target':'#bookingCustomColumns'}));
-        function syncCustomOptions(form){
-            const choice=['select','radio','multi_select'].includes(form.find('[name=type]').val());
+        function syncCustomOptions(form, suppliedDefault){
+            const type=form.find('[name=type]').val(),choice=['select','radio','multi_select'].includes(type);
+            const placeholder=['text','textarea','number','decimal','email','tel','password','url','currency','percentage'].includes(type);
+            const hasDefault=!['password','multi_select'].includes(type);
+            const inline=['select','radio','multi_select','checkbox','toggle'].includes(type)&&form.find('[name=list]').is(':checked');
+            const previous=suppliedDefault===undefined?form.find('[name=default]').val():suppliedDefault;
             form.find('.bm-custom-options').prop('hidden',!choice);
             form.find('[name=options]').prop('required',choice).prop('disabled',!choice);
+            form.find('.bm-custom-placeholder').prop('hidden',!placeholder);
+            form.find('[name=placeholder]').prop('disabled',!placeholder);
+            form.find('.bm-custom-default').prop('hidden',!hasDefault);
+            form.find('.bm-custom-setting-inline').prop('hidden',!inline);
+            form.find('[name=inline]').prop('disabled',!inline);
+            let control;
+            if(['select','radio','checkbox','toggle'].includes(type)){
+                control=$('<select>',{class:'form-control',name:'default'}).append($('<option>',{value:'',text:'No default'}));
+                const options=['checkbox','toggle'].includes(type)?['0','1']:String(form.find('[name=options]').val()||'').split(',').map(v=>v.trim()).filter(Boolean);
+                [...new Set(options)].forEach(v=>control.append($('<option>',{value:v,text:['checkbox','toggle'].includes(type)?(v==='1'?'On':'Off'):v})));
+            }else if(type==='textarea'){
+                control=$('<textarea>',{class:'form-control',name:'default',rows:2});
+            }else{
+                const inputType=['decimal','currency','percentage'].includes(type)?'number':type==='password'||type==='multi_select'?'text':type;
+                control=$('<input>',{class:'form-control',name:'default',type:inputType});
+                if(inputType==='number')control.attr('step',type==='number'?'1':'any');
+            }
+            control.prop('disabled',!hasDefault);
+            if(hasDefault&&previous!=null)control.val(previous);
+            form.find('.bm-custom-default-control').empty().append(control);
         }
-        $(document).on('change','#bmCustomDefinitionForm [name=type]',function(){syncCustomOptions($(this).closest('form'));});
+        $(document).on('change','#bmCustomDefinitionForm [name=type]',function(){syncCustomOptions($(this).closest('form'),'');});
+        $(document).on('input change','#bmCustomDefinitionForm [name=options],#bmCustomDefinitionForm [name=list]',function(){syncCustomOptions($(this).closest('form'));});
+        $(document).on('shown.bs.modal','#bookingCustomColumns',function(){syncCustomOptions($('#bmCustomDefinitionForm'));});
         $(document).on('click','.bm-custom-reset',function(){
-            const form=$('#bmCustomDefinitionForm');form[0].reset();form.attr('action',form.data('create-url'));form.find('[name=_method]').val('POST');form.find('.bm-custom-save').text('Add Column');form.find('.is-invalid').removeClass('is-invalid');form.find('.invalid-feedback').remove();syncCustomOptions(form);
+            const form=$('#bmCustomDefinitionForm');form[0].reset();form.attr('action',form.data('create-url'));form.find('[name=_method]').val('POST');form.find('.bm-custom-save').text('Add Column');form.find('.is-invalid').removeClass('is-invalid');form.find('.invalid-feedback').remove();syncCustomOptions(form,'');
         });
         $(document).on('click','.bm-custom-edit',function(){
             const d=JSON.parse($(this).attr('data-definition')),form=$('#bmCustomDefinitionForm');
@@ -676,7 +702,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             ['placeholder','default'].forEach(k=>form.find('[name='+k+']').val(d.settings[k]||''));
             form.find('[name=options]').val((d.settings.options||[]).join(', '));
             ['required','list','create','edit','inline'].forEach(k=>form.find('[name='+k+']').prop('checked',!!d.settings[k]));
-            form.find('.bm-custom-save').text('Update Column');syncCustomOptions(form);form.find('[name=name]').focus();
+            form.find('.bm-custom-save').text('Update Column');syncCustomOptions(form,d.settings.default??'');form.find('[name=name]').focus();
         });
         $(document).on('change','.bm-custom-inline select,.bm-custom-inline input[type=checkbox]',function(){
             const el=$(this), value=el.is(':checkbox')?(el.is(':checked')?'1':'0'):el.val();
@@ -801,6 +827,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                         table.on('draw',onBookingDraw);
                         onBookingDraw();
                         $('#bookingCustomColumns .modal-body').html(fresh.find('#bookingCustomColumns .modal-body').html());
+                        syncCustomOptions($('#bmCustomDefinitionForm'),'');
                     }else{
                         table.clear();
                         if($newRows.length)table.rows.add($newRows);

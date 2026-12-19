@@ -10,6 +10,9 @@ final class BookingCustomFieldsUiContractTest extends TestCase {
  $this->assertStringContainsString('refreshBookingRows(true)',$view);
  $this->assertStringContainsString('$.blueUiFeedback.confirm',$view);
  $this->assertStringContainsString('Saved Columns',$modal);
+ $this->assertStringContainsString('modal-dialog-centered modal-dialog-scrollable',$modal);
+ $this->assertStringContainsString('bm-custom-default-control',$modal);
+ $this->assertStringContainsString('function syncCustomOptions(form, suppliedDefault)',$view);
  $this->assertStringContainsString('bm-custom-edit',$modal);
  $this->assertStringContainsString('Add custom column?',$view);
  $this->assertStringContainsString('Update custom value?',$view);
