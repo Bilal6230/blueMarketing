@@ -11,9 +11,9 @@
 @endforeach
 <div class="d-flex justify-content-end mt-3"><button type="button" class="btn btn-outline-secondary btn-sm mr-2 bm-custom-reset">Reset</button><button type="submit" class="btn btn-primary btn-sm bm-custom-save">Add Column</button></div></form>
 <h6 class="font-weight-bold">Saved Columns</h6>
-<div class="table-responsive"><table class="table table-sm table-bordered table-striped mb-0"><thead><tr><th>Column</th><th>Type</th><th>Options</th><th>Order</th><th class="text-center">Action</th></tr></thead><tbody>
+<div class="table-responsive"><table class="table table-sm table-bordered table-striped mb-0"><thead><tr><th>Column</th><th>Type</th><th>Options</th><th>Order</th><th class="text-center">Action</th></tr></thead><tbody id="bmCustomSavedRows">
 @forelse($customColumnsAll as $definition)
-<tr><td>{{ $definition->name }}</td><td>{{ ucfirst(str_replace('_',' ',$definition->type)) }}</td><td>{{ implode(', ',$definition->settings['options']??[]) ?: '—' }}</td><td>{{ $definition->position }}</td><td class="text-center text-nowrap">
+<tr data-field-id="{{ $definition->id }}"><td><span class="bm-definition-drag mr-2" draggable="true" title="Drag to reorder" style="cursor:grab">⋮⋮</span>{{ $definition->name }}</td><td>{{ ucfirst(str_replace('_',' ',$definition->type)) }}</td><td>{{ implode(', ',$definition->settings['options']??[]) ?: '—' }}</td><td>{{ $definition->position }}</td><td class="text-center text-nowrap">
 <button type="button" class="btn btn-xs btn-outline-primary bm-custom-edit" title="Edit column" aria-label="Edit column" data-definition="{{ json_encode($definition) }}" data-url="{{ route('booking.custom.update',$definition->id) }}"><i class="fas fa-pen"></i></button>
 <form class="d-inline" novalidate method="POST" action="{{ route('booking.custom.destroy',$definition->id) }}">@csrf @method('DELETE')<button type="submit" class="btn btn-xs btn-outline-danger" title="Delete column" aria-label="Delete column"><i class="fas fa-trash"></i></button></form>
 </td></tr>

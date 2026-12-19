@@ -888,6 +888,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     });
 
     Route::middleware('permission:update booking')->prefix('booking/custom-fields')->group(function(){
+        Route::post('/reorder',[\App\Http\Controllers\BookingCustomFieldController::class,'reorder'])->name('booking.custom.reorder');
         Route::post('/',[\App\Http\Controllers\BookingCustomFieldController::class,'store'])->name('booking.custom.store');
         Route::put('/{id}',[\App\Http\Controllers\BookingCustomFieldController::class,'update'])->name('booking.custom.update');
         Route::delete('/{id}',[\App\Http\Controllers\BookingCustomFieldController::class,'destroy'])->name('booking.custom.destroy');

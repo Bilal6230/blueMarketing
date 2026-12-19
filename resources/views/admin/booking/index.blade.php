@@ -211,18 +211,18 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
 @endphp
 <thead>
                                         <tr>
-                                            <th>#</th>
-                                            <th>Date</th>
-                                            <th>Broker</th>
-                                            <th>Plot</th>
-                                            <th>Customer</th>
-                                            <th>Phone</th>
-                                            <th>Sale Amount</th>
-                                            <th class="text-center">Booking Status</th>
-                                            <th>Plot Status</th>
-                                            @foreach($customColumns as $cf)<th data-custom-kind="{{ in_array($cf->type,['select','radio','toggle','checkbox','multi_select'])?'choices':'text' }}">{{ $cf->name }}</th>@endforeach
+                                            <th data-column-key="number" data-custom-kind="none">#</th>
+                                            <th data-column-key="date" data-custom-kind="date">Date</th>
+                                            <th data-column-key="broker" data-custom-kind="choices">Broker</th>
+                                            <th data-column-key="plot" data-custom-kind="choices">Plot</th>
+                                            <th data-column-key="customer" data-custom-kind="choices">Customer</th>
+                                            <th data-column-key="phone" data-custom-kind="text">Phone</th>
+                                            <th data-column-key="amount" data-custom-kind="text">Sale Amount</th>
+                                            <th class="text-center" data-column-key="status" data-custom-kind="choices">Booking Status</th>
+                                            <th data-column-key="plot_status" data-custom-kind="choices">Plot Status</th>
+                                            @foreach($customColumns as $cf)<th data-column-key="custom-{{ $cf->id }}" data-custom-kind="{{ in_array($cf->type,['select','radio','toggle','checkbox','multi_select'])?'choices':'text' }}">{{ $cf->name }}</th>@endforeach
                                             @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
-                                                <th>Action</th>
+                                                <th data-column-key="action" data-custom-kind="none">Action</th>
                                             @endcanany
                                         </tr>
                                     </thead>
@@ -613,15 +613,31 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         if (!$.fn.DataTable || !$('#bmBookingTable').length) return;
         const tableOptions = {
             dom: 't', autoWidth: false, responsive: false, pageLength: 25, lengthChange: false,
-            order: [[1, 'desc']], deferRender: true,
+            order: [], deferRender: true,
             buttons: [
-                {extend:'copyHtml5',text:'Copy',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}}, {extend:'csvHtml5',text:'CSV',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}},
-                {extend:'excelHtml5',text:'Excel',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}}, {extend:'pdfHtml5',text:'PDF',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}},
-                {extend:'print',text:'Print',exportOptions:{columns:function(idx,data,node){return $(node).text().trim()!=='Action' && $(node).is(':visible');}}}
+                {extend:'copyHtml5',text:'Copy',exportOptions:{columns:function(idx,data,node){return $(node).data('column-key')!=='action' && $(node).is(':visible');}}}, {extend:'csvHtml5',text:'CSV',exportOptions:{columns:function(idx,data,node){return $(node).data('column-key')!=='action' && $(node).is(':visible');}}},
+                {extend:'excelHtml5',text:'Excel',exportOptions:{columns:function(idx,data,node){return $(node).data('column-key')!=='action' && $(node).is(':visible');}}}, {extend:'pdfHtml5',text:'PDF',exportOptions:{columns:function(idx,data,node){return $(node).data('column-key')!=='action' && $(node).is(':visible');}}},
+                {extend:'print',text:'Print',exportOptions:{columns:function(idx,data,node){return $(node).data('column-key')!=='action' && $(node).is(':visible');}}}
             ],
             language: {emptyTable:'No bookings found',zeroRecords:'No matching bookings found'}
         };
+        const layoutKey='bm-booking-layout:'+@json((int)auth()->id())+':'+@json((int)getSelectedTown());
+        let layout=[];
+        try{layout=JSON.parse(localStorage.getItem(layoutKey)||'[]');if(!Array.isArray(layout))layout=[];}catch(e){layout=[];}
+        function arrangeColumns(root){
+            const headers=root.find('thead tr').first().children('th').toArray();
+            const ids=headers.map(th=>th.dataset.columnKey);
+            const ordered=layout.filter((key,i)=>ids.includes(key)&&layout.indexOf(key)===i);
+            ids.forEach(key=>{if(!ordered.includes(key))ordered.push(key);});
+            const indexes=ordered.map(key=>ids.indexOf(key));
+            root.find('thead tr,tbody tr').each(function(){
+                const cells=$(this).children().toArray();
+                if(cells.length===ids.length)indexes.forEach(i=>this.appendChild(cells[i]));
+            });
+        }
+        arrangeColumns($('#bmBookingTable'));
         let table = $('#bmBookingTable').DataTable(tableOptions);
+        table.order([[$('#bmBookingTable thead th[data-column-key=date]').index(),'desc']]).draw();
         table.buttons().container().appendTo('#bmBookingExports');
         // Column Visibility follows Users: one clear checkbox menu, without DataTables' clipped floating collection.
         const $visibilityButton=$('<button>',{type:'button',id:'bmBookingColumns',
@@ -633,9 +649,9 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         function rebuildVisibility(){
         $visibilityMenu.children('label').remove();
         table.columns().every(function(i){
-            if($(this.header()).text().trim()==='Action')return;
+            if($(this.header()).data('column-key')==='action')return;
             const column=this;
-            const title=$(column.header()).clone().children('button').remove().end().text().trim()||('Column '+(i+1));
+            const title=$(column.header()).clone().children('button,.bm-column-drag').remove().end().text().trim()||('Column '+(i+1));
             const $check=$('<input>',{type:'checkbox',checked:column.visible(),'data-index':i});
             $check.on('change',function(){
                 if(!this.checked && $visibilityMenu.find('input:checked').length===0){
@@ -714,6 +730,21 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             .always(()=>el.prop('disabled',false));
             },()=>{el.prop('disabled',false);refreshBookingRows();});
         });
+        let draggedDefinition=null;
+        $(document).on('dragstart','.bm-definition-drag',function(e){draggedDefinition=$(this).closest('tr')[0];e.originalEvent.dataTransfer.setData('text/plain',String(draggedDefinition.dataset.fieldId));});
+        $(document).on('dragend','.bm-definition-drag',function(){draggedDefinition=null;});
+        $(document).on('dragover','#bmCustomSavedRows tr[data-field-id]',function(e){if(draggedDefinition)e.preventDefault();});
+        $(document).on('drop','#bmCustomSavedRows tr[data-field-id]',function(e){
+            if(!draggedDefinition)return;e.preventDefault();const source=draggedDefinition;draggedDefinition=null;if(source===this)return;
+            const rows=$('#bmCustomSavedRows tr[data-field-id]').toArray(),ids=rows.map(row=>Number(row.dataset.fieldId));
+            const from=rows.indexOf(source),to=rows.indexOf(this);ids.splice(from,1);ids.splice(to,0,Number(source.dataset.fieldId));
+            $.blueUiFeedback.confirm({title:'Save custom column order?',confirmText:'Yes, Save'}).then(ok=>{
+                if(!ok)return;
+                $.ajax({url:@json(route('booking.custom.reorder')),method:'POST',data:{_token:@json(csrf_token()),ids:ids},headers:{Accept:'application/json'}})
+                .done(result=>{layout=layout.filter(key=>!key.startsWith('custom-'));try{localStorage.setItem(layoutKey,JSON.stringify(layout));}catch(e){}$.blueUiFeedback.notify('success',result.message);refreshBookingRows(true);})
+                .fail(xhr=>$.blueUiFeedback.failure($('#bmCustomDefinitionForm'),xhr,xhr.responseJSON?.message||'Unable to save order.'));
+            });
+        });
         $(document).on('submit','#bookingCustomColumns form',function(e){
             e.preventDefault();
             const form=$(this),button=form.find(':submit'),deleting=form.find('[name=_method]').val()==='DELETE';
@@ -748,7 +779,8 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             const from = bookingDateStart, to = bookingDateEnd;
             if (!from && !to) return true;
             const node = table.row(index).node();
-            const date = $(node).find('td:eq(1)').attr('data-order') || parseDate(data[1]);
+            const dateIndex=table.column('[data-column-key=date]').index();
+            const date = $(table.cell(index,dateIndex).node()).attr('data-order') || parseDate(data[dateIndex]);
             return (!from || date >= from) && (!to || date <= to);
         };
         $.fn.dataTable.ext.search.push(scopedFilter);
@@ -814,6 +846,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                         $.blueUiFeedback.notify('error','Could not refresh bookings. Please refresh manually.');
                         return;
                     }
+                    arrangeColumns(fresh.find('#bmBookingTable'));
                     const $newRows=fresh.find('#bmBookingTable tbody tr');
                     if(rebuild===true){
                         const freshTable=fresh.find('#bmBookingTable');
@@ -824,6 +857,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                         table.buttons().container().appendTo('#bmBookingExports');
                         rebuildVisibility();
                         attachBookingFilters();
+                        enableHeaderDrag();
                         table.on('draw',onBookingDraw);
                         onBookingDraw();
                         $('#bookingCustomColumns .modal-body').html(fresh.find('#bookingCustomColumns .modal-body').html());
@@ -905,12 +939,33 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         }
         // Use the shared heading renderer with explicit booking column semantics.
         function attachBookingFilters(){
-            const kinds=['none','date','choices','choices','choices','text','text','choices','choices'];
-            $('#bmBookingTable thead th[data-custom-kind]').each(function(){kinds.push($(this).data('custom-kind'));});
-            kinds.push('none');
+            const kinds=$('#bmBookingTable thead th').map(function(){return $(this).data('custom-kind')||'none';}).get();
             $.financeVoucherComponents.attachDataTableHeadingFilters($('#bmBookingTable'),{kinds:kinds});
         }
         attachBookingFilters();
+        let draggedColumn=null;
+        function enableHeaderDrag(){
+            $('#bmBookingTable thead th[data-column-key]').each(function(){
+                if($(this).find('.bm-column-drag').length)return;
+                $(this).prepend($('<span>',{class:'bm-column-drag mr-1',draggable:'true',title:'Drag to reorder column','aria-label':'Drag to reorder column',text:'⋮⋮'}).css('cursor','grab'));
+            });
+        }
+        $(document).on('dragstart','.bm-column-drag',function(e){
+            draggedColumn=$(this).closest('th').data('column-key');e.originalEvent.dataTransfer.setData('text/plain',draggedColumn);e.originalEvent.dataTransfer.effectAllowed='move';
+        });
+        $(document).on('dragover','#bmBookingTable thead th',function(e){if(draggedColumn)e.preventDefault();});
+        $(document).on('dragend','.bm-column-drag',function(){draggedColumn=null;});
+        $(document).on('drop','#bmBookingTable thead th',function(e){
+            if(!draggedColumn)return;e.preventDefault();
+            const target=$(this).data('column-key'),source=draggedColumn;draggedColumn=null;
+            if(source===target)return;
+            const ids=table.columns().header().toArray().map(th=>th.dataset.columnKey);
+            const from=ids.indexOf(source),to=ids.indexOf(target);if(from<0||to<0)return;
+            ids.splice(from,1);ids.splice(to,0,source);layout=ids;
+            try{localStorage.setItem(layoutKey,JSON.stringify(layout));}catch(e){}
+            refreshBookingRows(true);
+        });
+        enableHeaderDrag();
         $('#bmBookingScroll').on('scroll',function(){if($.blueActionMenu)$.blueActionMenu.close();});
         function syncBookingHeight(){
             const root=document.getElementById('bmBookingDirectory');

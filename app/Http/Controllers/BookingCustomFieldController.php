@@ -6,6 +6,17 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 final class BookingCustomFieldController extends Controller {
+ public function reorder(Request $r){
+ $p=(int)getSelectedTown();$ids=$r->validate(['ids'=>'required|array','ids.*'=>'required|integer|distinct'])['ids'];
+ DB::transaction(function()use($p,$ids){
+ DB::table('projects')->where('id',$p)->lockForUpdate()->firstOrFail();
+ $q=DB::table('booking_custom_fields')->where('project_id',$p)->whereNull('deleted_at');
+ $actual=(clone $q)->pluck('id')->map(fn($id)=>(int)$id)->sort()->values()->all();
+ $given=collect($ids)->map(fn($id)=>(int)$id)->sort()->values()->all();
+ abort_unless($actual===$given,422,'Column list changed. Reopen the modal and try again.');
+ foreach($ids as $position=>$id)(clone $q)->where('id',$id)->update(['position'=>$position,'updated_at'=>now()]);
+ });return response()->json(['success'=>true,'message'=>'Column order saved.']);
+ }
  public function store(Request $r){return $this->write($r,null);}
  public function update(Request $r,int $id){return $this->write($r,$id);}
  private function write(Request $r,?int $id){
