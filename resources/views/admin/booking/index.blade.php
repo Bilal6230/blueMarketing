@@ -660,13 +660,33 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         $('#bmBookingExports').prepend($visibilityButton);
         @can('update booking')
         $('#bmBookingExports').prepend($('<button>',{type:'button',class:'bm-booking-columns-btn',text:'+ Add Column','data-toggle':'modal','data-target':'#bookingCustomColumns'}));
+        function syncCustomOptions(form){
+            const choice=['select','radio','multi_select'].includes(form.find('[name=type]').val());
+            form.find('.bm-custom-options').prop('hidden',!choice);
+            form.find('[name=options]').prop('required',choice).prop('disabled',!choice);
+        }
+        $(document).on('change','#bmCustomDefinitionForm [name=type]',function(){syncCustomOptions($(this).closest('form'));});
+        $(document).on('click','.bm-custom-reset',function(){
+            const form=$('#bmCustomDefinitionForm');form[0].reset();form.attr('action',form.data('create-url'));form.find('[name=_method]').val('POST');form.find('.bm-custom-save').text('Add Column');form.find('.is-invalid').removeClass('is-invalid');form.find('.invalid-feedback').remove();syncCustomOptions(form);
+        });
+        $(document).on('click','.bm-custom-edit',function(){
+            const d=JSON.parse($(this).attr('data-definition')),form=$('#bmCustomDefinitionForm');
+            form.attr('action',$(this).data('url'));form.find('[name=_method]').val('PUT');
+            ['name','type','position'].forEach(k=>form.find('[name='+k+']').val(d[k]));
+            ['placeholder','default'].forEach(k=>form.find('[name='+k+']').val(d.settings[k]||''));
+            form.find('[name=options]').val((d.settings.options||[]).join(', '));
+            ['required','list','create','edit','inline'].forEach(k=>form.find('[name='+k+']').prop('checked',!!d.settings[k]));
+            form.find('.bm-custom-save').text('Update Column');syncCustomOptions(form);form.find('[name=name]').focus();
+        });
         $(document).on('change','.bm-custom-inline select,.bm-custom-inline input[type=checkbox]',function(){
             const el=$(this), value=el.is(':checkbox')?(el.is(':checked')?'1':'0'):el.val();
             el.prop('disabled',true);
+            $.blueUiFeedback.confirm({title:'Update custom value?',confirmText:'Yes, Update'}).then(ok=>{if(!ok){refreshBookingRows();el.prop('disabled',false);return;}
             $.ajax({url:el.closest('.bm-custom-inline').data('url'),method:'POST',data:{_token:@json(csrf_token()),value:value},headers:{Accept:'application/json'}})
             .done(result=>{$.blueUiFeedback.notify('success',result.message);refreshBookingRows();})
             .fail(xhr=>{$.blueUiFeedback.failure(el.closest('.bm-custom-inline'),xhr,xhr.responseJSON?.message||'Unable to save custom value');refreshBookingRows();})
             .always(()=>el.prop('disabled',false));
+            },()=>{el.prop('disabled',false);refreshBookingRows();});
         });
         $(document).on('submit','#bookingCustomColumns form',function(e){
             e.preventDefault();
@@ -678,8 +698,8 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                 .done(result=>{$.blueUiFeedback.notify('success',result.message);refreshBookingRows(true);})
                 .fail(xhr=>$.blueUiFeedback.failure(form,xhr,xhr.responseJSON?.message||'Unable to save column.'))
                 .always(finish);
-            if(deleting)$.blueUiFeedback.confirm({title:'Delete custom column?',text:'Existing values will be retained.',confirmText:'Yes, Delete'}).then(ok=>ok?send():finish(),finish);
-            else send();
+            const editing=form.find('[name=_method]').val()==='PUT';
+            $.blueUiFeedback.confirm({title:deleting?'Delete custom column?':editing?'Update custom column?':'Add custom column?',text:deleting?'Existing values will be retained.':'Do you want to save this column?',confirmText:deleting?'Yes, Delete':editing?'Yes, Update':'Yes, Add'}).then(ok=>ok?send():finish(),finish);
         });
         @endcan
         $(document).on('mousedown.bmBookingVisibility',function(e){

@@ -9,6 +9,10 @@ final class BookingCustomFieldsUiContractTest extends TestCase {
  $this->assertStringContainsString('$.blueUiFeedback.failure(form,xhr',$view);
  $this->assertStringContainsString('refreshBookingRows(true)',$view);
  $this->assertStringContainsString('$.blueUiFeedback.confirm',$view);
+ $this->assertStringContainsString('Saved Columns',$modal);
+ $this->assertStringContainsString('bm-custom-edit',$modal);
+ $this->assertStringContainsString('Add custom column?',$view);
+ $this->assertStringContainsString('Update custom value?',$view);
  $this->assertStringNotContainsString('onsubmit="return confirm',$modal);
  $this->assertStringNotContainsString('.done(()=>location.reload())',$view);
  }
