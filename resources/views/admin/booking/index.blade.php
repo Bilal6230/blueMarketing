@@ -948,7 +948,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         function enableHeaderDrag(){
             $('#bmBookingTable thead th[data-column-key]').each(function(){
                 if($(this).find('.bm-column-drag').length)return;
-                $(this).prepend($('<span>',{class:'bm-column-drag mr-1',draggable:'true',title:'Drag to reorder column','aria-label':'Drag to reorder column',text:'⋮⋮'}).css('cursor','grab'));
+                $(this).prepend($('<span>',{class:'bm-column-drag mr-1',title:'Drag to reorder column','aria-label':'Drag to reorder column',text:'⋮⋮'}).attr('draggable','true').css('cursor','grab'));
             });
         }
         $(document).on('dragstart','.bm-column-drag',function(e){
