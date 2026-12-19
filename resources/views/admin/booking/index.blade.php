@@ -276,7 +276,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                 <td class="text-center"><span class="bm-booking-status badge {{ $cancelled?'badge-danger':($bookingStatus==='Active'?'badge-success':($bookingStatus==='File transferred'?'badge-info':'badge-secondary')) }}">@if(str_contains($bookingStatus,' — ')){{ str($bookingStatus)->before(' — ') }}<span class="d-block">{{ str($bookingStatus)->after(' — ') }}</span>@else{{ $bookingStatus }}@endif</span></td>
                                                 <td><span class="badge {{ $plotStatus==='Available'?'badge-success':($plotStatus==='On Hold'?'badge-warning':'badge-secondary') }}">{{ $plotStatus }}</span></td>
                                                 @foreach($customColumns as $cf)
-                                                @php $cfValue=$customValues->get($i->id,collect())->get($cf->id)->value??''; @endphp
+                                                @php $cfStored=$customValues->get($i->id,collect())->get($cf->id); $cfValue=$cfStored ? ($cfStored->value??'') : ($cf->settings['default']??''); @endphp
                                                 <td data-search="{{ $cf->type==='password'?'':$cfValue }}">
                                                 @if($cf->type==='password'){{ $cfValue?'••••••':'' }}
                                                 @elseif(!$cancelled && auth()->user()->can('update booking') && !empty($cf->settings['inline']) && in_array($cf->type,['select','radio','toggle','checkbox','multi_select']))
@@ -621,7 +621,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             ],
             language: {emptyTable:'No bookings found',zeroRecords:'No matching bookings found'}
         };
-        const layoutKey='bm-booking-layout:'+@json((int)auth()->id())+':'+@json((int)getSelectedTown());
+        const layoutKey=@json('bm-booking-layout:'.auth()->id().':'.getSelectedTown());
         let layout=[];
         try{layout=JSON.parse(localStorage.getItem(layoutKey)||'[]');if(!Array.isArray(layout))layout=[];}catch(e){layout=[];}
         function arrangeColumns(root){
@@ -637,7 +637,8 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         }
         arrangeColumns($('#bmBookingTable'));
         let table = $('#bmBookingTable').DataTable(tableOptions);
-        table.order([[$('#bmBookingTable thead th[data-column-key=date]').index(),'desc']]).draw();
+        const initialDateIndex=table.columns().header().toArray().findIndex(th=>th.dataset.columnKey==='date');
+        if(initialDateIndex>=0)table.order([[initialDateIndex,'desc']]).draw();
         table.buttons().container().appendTo('#bmBookingExports');
         // Column Visibility follows Users: one clear checkbox menu, without DataTables' clipped floating collection.
         const $visibilityButton=$('<button>',{type:'button',id:'bmBookingColumns',
@@ -715,7 +716,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             const d=JSON.parse($(this).attr('data-definition')),form=$('#bmCustomDefinitionForm');
             form.attr('action',$(this).data('url'));form.find('[name=_method]').val('PUT');
             ['name','type','position'].forEach(k=>form.find('[name='+k+']').val(d[k]));
-            ['placeholder','default'].forEach(k=>form.find('[name='+k+']').val(d.settings[k]||''));
+            form.find('[name=placeholder]').val(d.settings.placeholder??'');
             form.find('[name=options]').val((d.settings.options||[]).join(', '));
             ['required','list','create','edit','inline'].forEach(k=>form.find('[name='+k+']').prop('checked',!!d.settings[k]));
             form.find('.bm-custom-save').text('Update Column');syncCustomOptions(form,d.settings.default??'');form.find('[name=name]').focus();
@@ -740,7 +741,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             const from=rows.indexOf(source),to=rows.indexOf(this);ids.splice(from,1);ids.splice(to,0,Number(source.dataset.fieldId));
             $.blueUiFeedback.confirm({title:'Save custom column order?',confirmText:'Yes, Save'}).then(ok=>{
                 if(!ok)return;
-                $.ajax({url:@json(route('booking.custom.reorder')),method:'POST',data:{_token:@json(csrf_token()),ids:ids},headers:{Accept:'application/json'}})
+                $.ajax({url:@json(\Illuminate\Support\Facades\Route::has('booking.custom.reorder') ? route('booking.custom.reorder') : url('admin/booking/custom-fields/reorder')),method:'POST',data:{_token:@json(csrf_token()),ids:ids},headers:{Accept:'application/json'}})
                 .done(result=>{layout=layout.filter(key=>!key.startsWith('custom-'));try{localStorage.setItem(layoutKey,JSON.stringify(layout));}catch(e){}$.blueUiFeedback.notify('success',result.message);refreshBookingRows(true);})
                 .fail(xhr=>$.blueUiFeedback.failure($('#bmCustomDefinitionForm'),xhr,xhr.responseJSON?.message||'Unable to save order.'));
             });
@@ -779,7 +780,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             const from = bookingDateStart, to = bookingDateEnd;
             if (!from && !to) return true;
             const node = table.row(index).node();
-            const dateIndex=table.column('[data-column-key=date]').index();
+            const dateIndex=table.columns().header().toArray().findIndex(th=>th.dataset.columnKey==='date');
             const date = $(table.cell(index,dateIndex).node()).attr('data-order') || parseDate(data[dateIndex]);
             return (!from || date >= from) && (!to || date <= to);
         };

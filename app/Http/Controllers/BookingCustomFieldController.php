@@ -24,6 +24,7 @@ final class BookingCustomFieldController extends Controller {
  $d=$r->validate(['name'=>'required|string|max:100','type'=>['required',Rule::in(CustomFields::TYPES)],'options'=>'nullable|string|max:10000','placeholder'=>'nullable|string|max:200','default'=>'nullable|string|max:1000','position'=>'nullable|integer|min:0|max:10000']);
  $options=array_values(array_unique(array_filter(array_map('trim',explode(',',$d['options']??'')),fn($x)=>$x!=='')));
  if(in_array($d['type'],['select','radio','multi_select'],true)&&!$options)throw \Illuminate\Validation\ValidationException::withMessages(['options'=>'Enter at least one option.']);
+ if(in_array($d['type'],['select','radio'],true)&&isset($d['default'])&&$d['default']!==''&&!in_array($d['default'],$options,true))throw \Illuminate\Validation\ValidationException::withMessages(['default'=>'Select a valid default option.']);
  $s=['options'=>$options,'placeholder'=>$d['placeholder']??'','default'=>$d['type']==='password'?null:($d['default']??null)];
  foreach(['required','inline','list','create','edit'] as $key)$s[$key]=$r->boolean($key);
  DB::transaction(function()use($p,$id,$d,$s){
