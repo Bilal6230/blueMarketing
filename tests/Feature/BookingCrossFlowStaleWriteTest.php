@@ -43,7 +43,10 @@ class BookingCrossFlowStaleWriteTest extends TestCase
             ['id' => 2, 'project_id' => 10, 'head_accounting_id' => 16, 'subhead_accounting_id' => 102, 'plot_id' => 30, 'customer_id' => 21],
             ['id' => 3, 'project_id' => 10, 'head_accounting_id' => 16, 'subhead_accounting_id' => 123, 'plot_id' => null, 'customer_id' => null],
         ]);
+        $actor = new \App\Models\User();
+        $actor->forceFill(['id' => 1]);
         Auth::shouldReceive('id')->andReturn(1);
+        Auth::shouldReceive('user')->andReturn($actor);
     }
 
     public function test_same_timestamp_pricing_change_blocks_stale_file_transfer_before_mutation(): void
