@@ -288,6 +288,21 @@ class BookingCrossFlowStaleWriteTest extends TestCase
 
     private function createSchema(): void
     {
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id(); $t->string('name'); $t->string('guard_name'); $t->timestamps(); $t->softDeletes();
+        });
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id'); $t->unsignedBigInteger('model_id'); $t->string('model_type');
+        });
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id(); $t->string('name'); $t->string('guard_name'); $t->timestamps(); $t->softDeletes();
+        });
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id'); $t->unsignedBigInteger('model_id'); $t->string('model_type');
+        });
+        Schema::create('role_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id'); $t->unsignedBigInteger('role_id');
+        });
         Schema::create('projects', fn (Blueprint $t) => $t->id());
         Schema::create('leads', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name')->nullable();$t->string('nic_number')->nullable();$t->string('phone_number')->nullable();});
         Schema::create('plots', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->string('name');$t->integer('sold');$t->timestamps();});
