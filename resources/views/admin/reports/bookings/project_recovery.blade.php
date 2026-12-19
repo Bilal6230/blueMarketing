@@ -76,11 +76,12 @@
                                             <th>Phone</th>
                                             <th>Due Amount</th>
                                             <th>Received</th>
-                                            <th>Balance</th>
+                                            <th>Short Balance</th>
+                                            <th>Overall Balance</th>
                                         </tr>
                                     </thead>
                                     <tbody>
- @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,75,65,85,75,75,75,75]])
+ @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,75,65,85,75,75,75,75,75]])
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
@@ -92,6 +93,7 @@
                                                 <td>{{ Setting::roundformatAmount($recoveryRows[$i->id]['due']) }}</td>
                                                 <td>{{ $recoveryRows[$i->id]['paid']===null?'Reconciliation required':Setting::roundformatAmount($recoveryRows[$i->id]['paid']) }}</td>
                                                 <td>{{ $recoveryRows[$i->id]['balance']===null?'Unavailable':Setting::roundformatAmount($recoveryRows[$i->id]['balance']) }}</td>
+                                                <td>{{ $recoveryRows[$i->id]['overall_balance']===null?'Unavailable':Setting::roundformatAmount($recoveryRows[$i->id]['overall_balance']) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

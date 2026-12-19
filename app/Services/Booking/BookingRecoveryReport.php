@@ -44,6 +44,17 @@ final class BookingRecoveryReport
         return $this->receipts($booking)->reduce(fn($sum,$row)=>bcadd($sum,(string)$row->amount_out,2),'0.00');
     }
 
+    /** Outstanding scheduled dues and full booking balance, using the same counted receipts. */
+    public static function balances(string $due, string $total, string $paid): array
+    {
+        $short = bcsub($due, $paid, 2);
+        $overall = bcsub($total, $paid, 2);
+        return [
+            'balance' => bccomp($short, '0', 2) > 0 ? $short : '0.00',
+            'overall_balance' => bccomp($overall, '0', 2) > 0 ? $overall : '0.00',
+        ];
+    }
+
     public function project(int $project): array
     {
         $sale='0.00';$paid='0.00';$due='0.00';

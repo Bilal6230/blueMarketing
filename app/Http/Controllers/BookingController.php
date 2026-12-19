@@ -87,15 +87,15 @@ class BookingController extends Controller
             $due=number_format((float)getSumDueAmount($booking->id),2,'.','');
             try {
                 $paid=app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
-                $balance=bcsub($due,$paid,2);
-                if(bccomp($balance,'0',2)<0)$balance='0.00';
-                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>$paid,'balance'=>$balance];
+                $balances=\App\Services\Booking\BookingRecoveryReport::balances($due,(string)$booking->total_price,$paid);
+                $balance=$balances['balance'];
+                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>$paid]+$balances;
                 $x['sum_due_amount']=bcadd($x['sum_due_amount'],$due,2);
                 $x['sum_received']=bcadd($x['sum_received'],$paid,2);
                 $x['sum_balance']=bcadd($x['sum_balance'],$balance,2);
             }catch(\DomainException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|\Illuminate\Validation\ValidationException $e){
                 $x['unreconciled']++;
-                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>null,'balance'=>null];
+                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>null,'balance'=>null,'overall_balance'=>null];
             }
         }
 
