@@ -150,6 +150,7 @@
                     </form>
                 </div>
 
+                <nav aria-label="Legal pages" class="mt-6 flex flex-wrap justify-center gap-3 text-sm text-blue-700"><a href="{{ route('legal.privacy') }}">Privacy Policy</a><a href="{{ route('legal.terms') }}">Terms &amp; Conditions</a><a href="{{ route('legal.deletion') }}">Data Deletion</a></nav>
                 <!-- Footer links -->
                 <div class="mt-6 text-center text-sm text-gray-500">
                     @if (Route::has('password.request'))

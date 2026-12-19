@@ -31,6 +31,9 @@ use Spatie\Permission\Models\Role;
 Route::get('/', function () {
     return view('welcome');
 })->name('index');
+Route::view('/privacy-policy', 'legal.privacy')->name('legal.privacy');
+Route::view('/terms-and-conditions', 'legal.terms')->name('legal.terms');
+Route::view('/data-deletion', 'legal.deletion')->name('legal.deletion');
 Route::get('correspondence/letter-verification/{token}', [\App\Http\Controllers\CorrespondenceLetterController::class,'verify'])->middleware('throttle:30,1')->name('correspondence.letters.verify');
 Route::get('correspondence/verify/{token}', [\App\Http\Controllers\CorrespondencePrintController::class, 'verify'])->middleware('throttle:30,1')->name('correspondence.print.verify');
 Auth::routes([
