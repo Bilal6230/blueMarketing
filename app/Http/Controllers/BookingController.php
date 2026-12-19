@@ -1321,9 +1321,15 @@ class BookingController extends Controller
                     $oldLead = Lead::find($oldCustomerId);
                     $oldCustomerName = trim((optional($oldLead)->first_name ?? '') . ' ' . (optional($oldLead)->last_name ?? ''));
                     $newCustomerName = trim($customer->first_name . ' ' . $customer->last_name);
+                    // Preserve the first legacy reference, but never append a new transfer to an earlier voucher.
+                    $transferReference = 'TRANSFER-' . $booking->id;
+                    if (JournalVoucher::withTrashed()->where('project_id', $booking->project_id)
+                        ->where('type', 'SV')->where('reference', $transferReference)->exists()) {
+                        $transferReference .= '-' . (string) \Illuminate\Support\Str::uuid();
+                    }
                     $salesVoucher = $this->createSalesVoucher([
                         'project_id' => (int) $booking->project_id,
-                        'reference' => 'TRANSFER-' . $booking->id,
+                        'reference' => $transferReference,
                         'date' => $transferDate,
                         'description' => 'File Transfer: Plot ' . $plotType . $plotName . ' transferred from ' . ($oldCustomerName ?: 'Old Customer') . ' to ' . ($newCustomerName ?: 'New Customer'),
                         'total_amount' => $newAmount,

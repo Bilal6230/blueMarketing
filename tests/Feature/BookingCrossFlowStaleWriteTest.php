@@ -146,6 +146,26 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertSame('2026-09-09', DB::table('journal_vouchers')->value('date'));
     }
 
+    public function test_repeat_file_transfer_uses_independent_sales_voucher(): void
+    {
+        $first = $this->callTransfer($this->trueTransferPayload());
+        $this->assertSame(200, $first->getStatusCode(), $first->getContent());
+        $original = DB::table('journal_vouchers')->first();
+        $originalDetails = DB::table('journal_voucher_details')->where('journal_voucher_id', $original->id)->orderBy('id')->get()->toArray();
+
+        $this->booking = $this->booking->fresh();
+        $payload = $this->transferPayload();
+        $payload['expected_customer_id'] = 21;
+        $payload['customer_id'] = 20;
+        $second = $this->callTransfer($payload);
+        $this->assertSame(200, $second->getStatusCode(), $second->getContent());
+        $this->assertSame(20, (int) $this->booking->fresh()->customer_id);
+        $this->assertSame(2, DB::table('journal_vouchers')->count());
+        $new = DB::table('journal_vouchers')->where('id', '!=', $original->id)->first();
+        $this->assertStringStartsWith('TRANSFER-' . $this->booking->id . '-', $new->reference);
+        $this->assertEquals($originalDetails, DB::table('journal_voucher_details')->where('journal_voucher_id', $original->id)->orderBy('id')->get()->toArray());
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('immutableTamperingProvider')]
     public function test_file_transfer_rejects_requested_immutable_field_tampering(string $field, mixed $value): void
     {
