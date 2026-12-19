@@ -43,6 +43,13 @@ class BookingCrossFlowStaleWriteTest extends TestCase
             ['id' => 2, 'project_id' => 10, 'head_accounting_id' => 16, 'subhead_accounting_id' => 102, 'plot_id' => 30, 'customer_id' => 21],
             ['id' => 3, 'project_id' => 10, 'head_accounting_id' => 16, 'subhead_accounting_id' => 123, 'plot_id' => null, 'customer_id' => null],
         ]);
+        DB::table('project_head_subheads')->insert([
+            ['id'=>4,'project_id'=>10,'head_accounting_id'=>16,'subhead_accounting_id'=>124,'plot_id'=>null,'customer_id'=>null],
+            ['id'=>5,'project_id'=>10,'head_accounting_id'=>50,'subhead_accounting_id'=>123,'plot_id'=>null,'customer_id'=>null],
+        ]);
+        DB::table('projects')->where('id',10)->update(['financial_account_mappings'=>json_encode([
+            'booking.receivable'=>3, 'booking.sales'=>3, 'booking.old_sale'=>5, 'booking.party_profit'=>4,
+        ], JSON_THROW_ON_ERROR)]);
         $actor = new \App\Models\User();
         $actor->forceFill(['id' => 1]);
         Auth::shouldReceive('id')->andReturn(1);
@@ -70,7 +77,7 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertSame(0, bccomp((string) $current->plot_rate, '480000.00', 2));
         $this->assertSame(0, bccomp((string) $current->total_price, '4800000.00', 2));
         $this->assertSame(20, (int) $current->customer_id);
-        $this->assertSame(3, DB::table('project_head_subheads')->count());
+        $this->assertSame(5, DB::table('project_head_subheads')->count());
     }
 
     public function test_stale_schedule_total_blocks_before_existing_rows_are_deleted(): void
@@ -218,7 +225,7 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertSame(0, DB::table('journal_voucher_details')->count());
         $this->assertSame(0, DB::table('ledgers')->count());
         $this->assertSame(0, DB::table('customer_ledger')->count());
-        $this->assertSame(3, DB::table('project_head_subheads')->count());
+        $this->assertSame(5, DB::table('project_head_subheads')->count());
     }
 
     private function callTransfer(array $payload)
@@ -303,7 +310,7 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         Schema::create('role_has_permissions', function (Blueprint $t) {
             $t->unsignedBigInteger('permission_id'); $t->unsignedBigInteger('role_id');
         });
-        Schema::create('projects', fn (Blueprint $t) => $t->id());
+        Schema::create('projects', function (Blueprint $t) { $t->id(); $t->json('financial_account_mappings')->nullable(); });
         Schema::create('leads', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name')->nullable();$t->string('nic_number')->nullable();$t->string('phone_number')->nullable();});
         Schema::create('plots', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->string('name');$t->integer('sold');$t->timestamps();});
         Schema::create('bookings', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->integer('customer_id');$t->integer('plot_id');$t->integer('plot_type');$t->string('plot_size');$t->decimal('plot_rate',10,2);$t->integer('is_corner');$t->integer('is_park');$t->decimal('park_facing',10,2);$t->decimal('carner_price',10,2);$t->decimal('dicount_value',10,2);$t->decimal('total_price',10,2);$t->integer('broker_id')->nullable();$t->dateTime('booking_date');$t->string('status');$t->integer('user_id');$t->string('cancel_status');$t->timestamps();$t->softDeletes();});
