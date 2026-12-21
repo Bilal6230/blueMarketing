@@ -40,12 +40,12 @@ class TrialBalanceReportTest extends TestCase
         $report = (new TrialBalanceReport())->build(9, '2026-09-01', '2026-09-30');
         $account = $report['tree'][1]['heads'][2]['subheads'][3]['accounts'][0];
         $this->assertSame('Ali Store', $account['name']);
-        $this->assertSame(0, $account['amounts']['previous_debit']);
-        $this->assertSame(8000, $account['amounts']['previous_credit']);
-        $this->assertSame(1000, $account['amounts']['period_debit']);
-        $this->assertSame(5000, $account['amounts']['period_credit']);
-        $this->assertSame(0, $account['amounts']['closing_debit']);
-        $this->assertSame(12000, $account['amounts']['closing_credit']);
+        $this->assertSame(8000, $account['amounts']['previous_debit']);
+        $this->assertSame(0, $account['amounts']['previous_credit']);
+        $this->assertSame(5000, $account['amounts']['period_debit']);
+        $this->assertSame(1000, $account['amounts']['period_credit']);
+        $this->assertSame(12000, $account['amounts']['closing_debit']);
+        $this->assertSame(0, $account['amounts']['closing_credit']);
         $hierarchy = (new TrialBalanceReport())->hierarchy((new TrialBalanceReport())->flatten($report['tree']));
         $this->assertSame('Current Assets', $hierarchy['types'][1]['heads'][2]['name']);
         $this->assertSame('Assets', $hierarchy['types'][1]['name']);
@@ -68,5 +68,13 @@ class TrialBalanceReportTest extends TestCase
         $this->assertStringContainsString('120.00', $html);
         $this->assertStringNotContainsString('Opening Balance', $html);
         $this->assertStringNotContainsString('2026-09-10', $html);
+
+        // A newly posted outflow must reduce the asset debit balance, not increase it.
+        DB::table('ledgers')->insert(['project_head_subheads_id' => 5, 'date' => '2026-09-20', 'amount_in' => 0, 'amount_out' => 150, 'is_active' => 1]);
+        $updated = (new TrialBalanceReport())->build(9, '2026-09-01', '2026-09-30');
+        $amounts = $updated['tree'][1]['heads'][2]['subheads'][3]['accounts'][0]['amounts'];
+        $this->assertSame(16000, $amounts['period_credit']);
+        $this->assertSame(0, $amounts['closing_debit']);
+        $this->assertSame(3000, $amounts['closing_credit']);
     }
 }
