@@ -21,7 +21,6 @@ final class RecurringTaskGenerator
         $stats=['generated'=>0,'skipped'=>0,'processed'=>0];
         $ids=EmployeeTaskRecurrence::query()->where('is_active',true)
             ->where('next_run_at','<=',now())
-            ->where(fn($q)=>$q->whereNull('ends_at')->orWhere('ends_at','>=',now()))
             ->orderBy('next_run_at')->limit(max(1,min(500,$limit)))->pluck('id');
 
         foreach ($ids as $id) {
@@ -61,16 +60,16 @@ final class RecurringTaskGenerator
                 $now=CarbonImmutable::now();
                 $next=$this->nextOccurrence($time,(int)$rule->repeat_every,$rule->repeat_unit);
                 $steps=0;
-                while ($next->lessThanOrEqualTo($now) && ++$steps < 10000) {
+                while ($next->lessThanOrEqualTo($now) && (!$rule->ends_at || $next->lessThanOrEqualTo($rule->ends_at)) && ++$steps < 10000) {
                     $time=$next;
                     $next=$this->nextOccurrence($time,(int)$rule->repeat_every,$rule->repeat_unit);
                 }
-                if ($next->lessThanOrEqualTo($now)) {
+                if ($next->lessThanOrEqualTo($now) && (!$rule->ends_at || $next->lessThanOrEqualTo($rule->ends_at))) {
                     $rule->update(['is_active'=>false]);
                     $stats['skipped']++;
                     return;
                 }
-                $newId=DB::table('employee_tasks')->insertOrIgnore([
+                $newId=EmployeeTask::withTrashed()->where('recurrence_id',$rule->id)->where('scheduled_for',$time->format('Y-m-d H:i:s'))->exists()?0:DB::table('employee_tasks')->insertOrIgnore([
                     'project_id'=>$rule->project_id,
                     'assigned_to'=>$assignee?->id,
                     'employee_profile_id'=>$staff?->id,
