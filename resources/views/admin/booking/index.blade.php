@@ -252,7 +252,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                     <td><span class="badge badge-secondary">Historical</span></td>
                                                     @foreach($customColumns as $cf)<td></td>@endforeach
                                                     @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
-                                                        <td>@can('read booking')<button type="button" class="btn btn-xs btn-outline-primary bm-booking-history" title="View historical ownership" data-toggle="modal" data-target="#bmBookingHistoryModal" data-history="{{ json_encode($historyFields) }}"><i class="fas fa-eye"></i></button>@endcan</td>
+                                                        <td class="text-center"><div class="btn-group">@can('read booking')<button type="button" class="btn btn-xs btn-outline-primary bm-booking-history" data-blue-action-label="View historical ownership" aria-label="View historical ownership" title="View historical ownership" data-toggle="modal" data-target="#bmBookingHistoryModal" data-history="{{ json_encode($historyFields) }}"><i class="fas fa-eye"></i></button>@endcan</div></td>
                                                     @endcanany
                                                 </tr>
                                             @endforeach
