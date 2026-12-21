@@ -44,9 +44,18 @@ final class FinalBookingReceipt
             abort_unless($banks->count()===1,409,'Verified instrument requires one active project bank account.');
             $bank=$banks->first();
             // Legacy customer/booking ledger bank_id references banks, not the project profile.
-            $legacyBanks=DB::table('banks')->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string)$bank->bank_name))])->lockForUpdate()->get(['id']);
-            abort_unless($legacyBanks->count()===1,422,'Project bank profile must match one bank master record.');
-            $legacyBankId=(int)$legacyBanks->first()->id;
+            $legacyBanks=DB::table('banks')->whereRaw('LOWER(TRIM(display_name)) = ?', [mb_strtolower(trim((string)$bank->bank_name))])->lockForUpdate()->get(['id']);
+            abort_if($legacyBanks->count()>1,422,'Project bank profile matches multiple bank master records.');
+            abort_if(trim((string)$bank->bank_name)==='',422,'Project bank name is required.');
+            if ($legacyBanks->isEmpty()) {
+                $legacyBankId=DB::table('banks')->insertGetId([
+                    'display_name'=>trim((string)$bank->bank_name), 'is_active'=>1,
+                    'created_at'=>now(), 'updated_at'=>now(),
+                ]);
+            } else {
+                $legacyBankId=(int)$legacyBanks->first()->id;
+                abort_unless(DB::table('banks')->where('id',$legacyBankId)->where('is_active',1)->exists(),422,'Bank master record is inactive.');
+            }
             $cashId=(int)$instrument['account_mapping_id'];
         } else {
         $cashId=app(\App\Services\Finance\FinancialAccountMapping::class)->bookingCash((int)$booking->project_id,isset($data['cash_account_id'])?(int)$data['cash_account_id']:null);
