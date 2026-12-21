@@ -879,10 +879,17 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         }
         $(document).on('bm-booking-refresh',refreshBookingRows);
         window.addEventListener('message',function(event){
-            if(event.origin!==window.location.origin || !event.data || event.data.type!=='bm-booking-saved')return;
-            $('#bmBookingEditorModal').modal('hide');
-            $.blueUiFeedback.notify('success',event.data.message||'Booking saved successfully.');
-            refreshBookingRows();
+            if(event.origin!==window.location.origin || event.source!==document.getElementById('bmBookingEditorFrame').contentWindow || !event.data)return;
+            if(event.data.type==='bm-booking-error'){
+                $.blueUiFeedback.outcome('error',event.data.message||'Booking could not be saved.');
+                return;
+            }
+            if(event.data.type!=='bm-booking-saved')return;
+            $.blueUiFeedback.outcome('success',event.data.message||'Booking saved successfully.').then(function(ok){
+                if(!ok)return;
+                $('#bmBookingEditorModal').modal('hide');
+                refreshBookingRows();
+            });
         });
         // Match Users directory: one floating + action button per row.
         let historyRequest=null;
