@@ -58,3 +58,8 @@ At 58f0f447: targeted 5 tests/72 assertions and regression 32 tests/323 assertio
 - Local targeted tests: 9 passed, 85 assertions; view cache and diff check passed; clean working tree; three-project posting integrity audit passed.
 - Still open: cheque end-to-end, source receiving-bank versus project bank profile mismatch, mapping 602 account classification and actual posting direction, full regression. Balanced audit alone does not establish correct accounts. No staging deployment.
 - Next report item after closure: page 2 urgent #7 booking validation retention (#6 cheque report previously reported fixed, smoke pending).
+
+
+### Cheque verification and booking retry implementation
+- PPR-5 cheque 3655, Rs 20,000 posted and printed locally (ledger 5710). Online and cheque save/print verified; accounting mapping, receiving bank and direction reconciliation still open. Printed balances also require reconciliation.
+- Page 2 urgent #7 SB-P03-M05 implementation pushed: `057e18c7`, `efb14a50`, `5ab0c196`. Restore flashed booking input, project-scoped plot options and schedule rows. Runtime/browser verification pending; no staging deployment.
