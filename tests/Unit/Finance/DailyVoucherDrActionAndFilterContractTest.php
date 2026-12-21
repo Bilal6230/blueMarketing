@@ -35,7 +35,7 @@ final class DailyVoucherDrActionAndFilterContractTest extends TestCase
         self::assertStringContainsString('id="dv-page-length"', $view);
         self::assertStringContainsString('class="card-footer dv-pagination-footer"', $view);
         self::assertStringContainsString('id="dv-reset-filters"', $view);
-        self::assertStringContainsString('sharedRenderer:true', $view);
+        self::assertStringContainsString('$.blueVoucherColumnFilters.init({', $view);
         self::assertStringContainsString('immediateChoices:true', $view);
         self::assertStringNotContainsString('<x-finance.voucher-column-filters', $view);
         self::assertStringContainsString('column_empty.*', file_get_contents($root.'/app/Http/Controllers/Finance/DailyVoucherDirectoryController.php'));
@@ -111,7 +111,7 @@ final class DailyVoucherDrActionAndFilterContractTest extends TestCase
         self::assertStringContainsString('id="btFilterForm" class="d-none"', $view);
         self::assertStringNotContainsString('id="transferFrom"', $view);
         self::assertStringNotContainsString('id="transferTo"', $view);
-        self::assertStringContainsString('id="btQuickSearch"', $view);
+        self::assertStringContainsString('id="btResetFilters"', $view);
         self::assertStringContainsString('id="openTransferCreate"', $view);
     }
 }
