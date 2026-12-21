@@ -37,7 +37,7 @@
           <td data-task-col="employee">{{ $rule->staffAssignee?->displayName() ?? $rule->assignee?->name ?? 'Unavailable' }}</td>
           <td data-task-col="frequency">{{ $rule->repeat_every===1 ? (['days'=>'Daily','weeks'=>'Weekly','months'=>'Monthly'][$rule->repeat_unit]??$rule->repeat_unit) : 'Every '.$rule->repeat_every.' '.$rule->repeat_unit }}</td>
           <td data-task-col="next" data-directory-value="{{ $rule->next_run_at?->format('Y-m-d H:i') }}">{{ $rule->next_run_at?->timezone('Asia/Karachi')->format('d M Y, h:i A').' PKT' ?? '—' }}</td>
-          <td data-task-col="end" data-directory-value="{{ $rule->ends_at?->format('Y-m-d H:i') }}">{{ $rule->ends_at?->timezone('Asia/Karachi')->format('d M Y, h:i A').' PKT' ?? 'Never' }}</td>
+          <td data-task-col="end" data-directory-value="{{ $rule->ends_at?->format('Y-m-d H:i') }}">{{ $rule->ends_at ? $rule->ends_at->timezone('Asia/Karachi')->format('d M Y, h:i A').' PKT' : 'Never' }}</td>
           <td data-task-col="deadline">{{ $rule->due_after_days }} day(s)</td>
           <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
           <td data-task-col="actions">
