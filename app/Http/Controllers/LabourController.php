@@ -579,7 +579,10 @@ class LabourController extends Controller
             $site->site_name = $validated['site_name'];
             $site->site_address = $validated['site_address'];
             $site->head_accounting_id = $validated['accounts_id'];
-            $site->subhead_accounting_id = $validated['subaccounts_id'];
+            // Respect the installed FK target (legacy schemas used the master ID).
+            $pivotForeignKey = collect(Schema::getForeignKeys('sites'))->contains(fn ($fk) =>
+                $fk['columns'] === ['subhead_accounting_id'] && $fk['foreign_table'] === 'project_head_subheads');
+            $site->subhead_accounting_id = $pivotForeignKey ? $mapping->id : $validated['subaccounts_id'];
             if (Schema::hasColumn('sites', 'project_head_subhead_id')) {
                 $site->project_head_subhead_id = $mapping->id;
             }
