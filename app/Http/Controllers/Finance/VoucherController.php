@@ -1347,6 +1347,9 @@ class VoucherController extends Controller
             })->leftJoinSub($accountMap, 'account', function ($join) {
                 $join->on('account.customer_id', '=', 'booking.customer_id')->on('account.plot_id', '=', 'booking.plot_id');
             })->where('booking.project_id', $projectId)->where('booking.status', 'active')->where('booking.cancel_status', '0');
+        // Match the original PPR writer's finalized-booking and soft-delete scopes.
+        $query->whereIn('booking.id', \App\Models\Booking::query()
+            ->where('project_id', $projectId)->select('id'));
         if (!empty($data['q'])) {
             $term = '%'.trim($data['q']).'%';
             $query->where(fn ($q) => $q->where('customer.first_name', 'like', $term)->orWhere('customer.last_name', 'like', $term)
