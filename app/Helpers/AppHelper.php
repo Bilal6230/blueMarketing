@@ -11,7 +11,6 @@ use App\Models\ProjectHeadSubhead;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use function PHPUnit\Framework\isNull;
 
 
 
@@ -374,7 +373,7 @@ function get_new_voucher_number($type, $id = null)
     // Replace 'ledgers' with your actual table name
     $lastId = getLastLedgerIdByType($type, $id);
 
-    if (isNull($id)) {
+    if (is_null($id)) {
         $newId = $lastId + 1;
     } else {
         $newId = $lastId;
