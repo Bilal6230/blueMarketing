@@ -1735,8 +1735,57 @@ class LedgerController extends Controller
 
 
 
+    private function cashBookData(Request $request)
+    {
+        $project = (int) getSelectedTown();
+        abort_if($project < 1, 403, 'Select a project.');
+        $data = $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+        ]);
+        $ids = DB::table('project_cash_accounts')->where('project_id', $project)->pluck('account_mapping_id')->map(fn ($id) => (int) $id)->all();
+        $from = $data['start_date'] ?? null;
+        $to = $data['end_date'] ?? null;
+        $rows = [];
+        if (\App\Services\Finance\FinanceWorkflowAccess::selected()) {
+            \App\Services\Finance\FinanceWorkflowAccess::authorizeRead($project);
+            $rows = (new \App\Services\Finance\OriginalLedgerReport())->rows($project, null, $to);
+        } elseif ((new \App\Services\Finance\UnifiedNormalLedgerReport())->available()) {
+            $rows = (new \App\Services\Finance\UnifiedNormalLedgerReport())->rows($project, null, $to);
+        } else {
+            $query = Ledger::with('projectHeadSubhead.project', 'projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting', 'createdBy:id,name')
+                ->where('is_active', 1)->whereIn('project_head_subheads_id', $ids)
+                ->whereHas('projectHeadSubhead', fn ($q) => $q->where('project_id', $project));
+            if ($to) $query->whereDate('date', '<=', $to);
+            foreach ($query->get() as $ledger) {
+                $account = $ledger->projectHeadSubhead;
+                $rows[] = $ledger->toArray() + [
+                    'display_voucher_number' => app(\App\Services\Finance\LedgerVoucherDisplayService::class)->display($ledger, $project),
+                    'accountent_name' => $ledger->createdBy?->name ?? '',
+                    'head_account_name' => $account?->headAccounting?->name ?? '',
+                    'subhead_account_name' => $account?->subheadAccounting?->name ?? '',
+                ];
+            }
+        }
+        $rows = array_values(array_filter($rows, fn ($row) => in_array((int) ($row['project_head_subheads_id'] ?? 0), $ids, true)));
+        usort($rows, fn ($a, $b) => strcmp((string) $a['date'], (string) $b['date']) ?: strnatcmp((string) $a['id'], (string) $b['id']));
+        $balance = 0;
+        $visible = [];
+        foreach ($rows as $row) {
+            $balance += (int) round((float) ($row['amount_in'] ?? 0) * 100) - (int) round((float) ($row['amount_out'] ?? 0) * 100);
+            if ($from && substr((string) $row['date'], 0, 10) < $from) continue;
+            $row['balance_amount'] = number_format($balance / 100, 2, '.', '');
+            $visible[] = $row;
+        }
+        return DataTables::of(collect($visible))->toJson();
+    }
+
     public function fetch_data_url(Request $request)
     {
+        if ($request->boolean('cash_book')) {
+            abort_unless($request->user()?->can('report cashbook'), 403);
+            return $this->cashBookData($request);
+        }
         if (\App\Services\Finance\FinanceWorkflowAccess::selected()) {
             return $this->typedReport($request);
         }
