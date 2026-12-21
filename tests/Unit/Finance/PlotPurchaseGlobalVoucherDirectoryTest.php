@@ -19,7 +19,7 @@ final class PlotPurchaseGlobalVoucherDirectoryTest extends TestCase
             'bm-voucher-directory bm-voucher-workspace',
             '--voucher-accent:#1769e0',
             '<x-finance.voucher-table-card',
-            '<x-finance.voucher-column-filters />',
+            'class="dv-excel-trigger"',
             'bm-voucher-table-scroll',
             'bm-voucher-table-footer',
             'bm-voucher-page-btn',
@@ -27,7 +27,7 @@ final class PlotPurchaseGlobalVoucherDirectoryTest extends TestCase
             'id="ppFilterForm"',
             'id="ppHistory"',
             'id="ppLength"',
-            'id="ppQuickSearch"',
+            'id="ppResetFilters"',
         ] as $required) {
             $this->assertStringContainsString($required, $view);
         }
