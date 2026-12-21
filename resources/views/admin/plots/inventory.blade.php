@@ -130,7 +130,7 @@
                         <div class="small-box bg-info">
                             <div class="inner">
                                 <h3>{{ number_format($totalInventoryValue, 2) }}</h3>
-                                <p>Total Inventory Value</p>
+                                <p>Total Inventory Value (Current Rates)</p>
                             </div>
                             <div class="icon">
                                 <i class="fas fa-wallet"></i>
@@ -141,7 +141,10 @@
                         <div class="small-box bg-success">
                             <div class="inner">
                                 <h3>{{ number_format($soldInventoryValue, 2) }}</h3>
-                                <p>Sold Inventory Value</p>
+                                <p>Sold Inventory Value (Agreements)</p>
+                                @if ($missingSoldAgreementCount > 0)
+                                    <small>{{ $missingSoldAgreementCount }} sold plot(s) without an active agreement excluded.</small>
+                                @endif
                             </div>
                             <div class="icon">
                                 <i class="fas fa-check-circle"></i>
@@ -274,7 +277,7 @@
                                     <span class="chart-stat"><i class="fas fa-circle text-success"></i> Sold: {{ number_format($valueChartData['sold'], 2) }}</span>
                                     <span class="chart-stat"><i class="fas fa-circle text-danger"></i> Pending: {{ number_format($valueChartData['pending'], 2) }}</span>
                                     <span class="chart-stat"><i class="fas fa-circle text-warning"></i> Hold: {{ number_format($valueChartData['hold'], 2) }}</span>
-                                    <span class="chart-stat"><i class="fas fa-circle text-primary"></i> Total: {{ number_format($totalInventoryValue, 2) }}</span>
+                                    <span class="chart-stat"><i class="fas fa-circle text-primary"></i> Total at current rates: {{ number_format($totalInventoryValue, 2) }}</span>
                                 </div>
                             </div>
                         </div>
