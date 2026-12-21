@@ -38,7 +38,7 @@ final class RemainingVoucherApprovalIntegrationsContractTest extends TestCase
     {
         $controller=$this->source('app/Http/Controllers/LedgerController.php');
         self::assertStringContainsString("'DR', 'BOP' => 'CP'",$controller);
-        self::assertStringContainsString("in_array(\$displaySeries, ['BOR','BOP','DR'], true)",$controller);
+        self::assertStringContainsString('$approvalPolicyType = $displaySeries;', $controller);
         self::assertStringContainsString('submitIfRequired((int) $selectedProjectId, $approvalPolicyType',$controller);
         $approval=$this->source('app/Services/Finance/DailyVoucherApprovalWorkflow.php');
         self::assertStringContainsString('DEBIT_VOUCHER_APPROVAL_SOURCE_MISMATCH',$approval);
@@ -57,7 +57,10 @@ final class RemainingVoucherApprovalIntegrationsContractTest extends TestCase
         self::assertStringContainsString("app(CommissionDraftWorkflow::class)->approveAndPost(",$decide);
         $controller=$this->source('app/Http/Controllers/CommissionVoucherController.php');
         self::assertStringContainsString('This Commission Voucher belongs to the centralized approval queue.',$controller);
-        self::assertStringContainsString("'approval_status'=>\$centralStatus",$controller);
+        self::assertStringContainsString("'approval_status'=>\$isReversed?'Reversed':(\$centralStatus",$controller);
+        self::assertStringContainsString('ucfirst((string)$centralStatus)', $controller);
+        self::assertStringContainsString("in_array(\$centralStatus,['pending','rejected'],true)", $controller);
+        self::assertStringContainsString("(\$voucher->status==='approved'?'Posted':'Draft')", $controller);
         $actions=$this->source('resources/views/admin/reports/vouchers/actions.blade.php');
         self::assertStringContainsString('!($approvalPending ?? false)',$actions);
         $listing=$this->source('resources/views/admin/reports/vouchers/commision_index.blade.php');
