@@ -115,7 +115,7 @@ class LandingPageAdminController extends Controller
 
         $sections = [];
         foreach (LandingPage::SECTION_NAMES as $key => $label) {
-            $sections[$key] = $request->input('sections.'.$key) === '1';
+            $sections[$key] = $request->boolean('sections.'.$key);
         }
 
         $order = array_values(array_unique(array_merge(
@@ -238,6 +238,9 @@ class LandingPageAdminController extends Controller
         // Laravel public disk uses a dedicated folder. Never allow executable uploads.
         $file = $request->file('image');
         $path = $file->store('landing-page', 'public');
+        if (!is_string($path) || !Storage::disk('public')->exists($path)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['image' => 'Image could not be saved to server storage.']);
+        }
 
         $page = LandingPage::query()->first() ?? new LandingPage();
         $draft = $this->draftPage($page);
