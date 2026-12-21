@@ -9,15 +9,16 @@
     $(function() {
         $('#fm-main-block').css('height',window.innerHeight+'px');
 
-        fm.$store.commit('fm/setFileCallBack', function(fileUrl) {
-        window.opener.fmSetLink(fileUrl);
-        window.close();
-        });
+        if (window.fm && window.opener && typeof window.opener.fmSetLink === 'function') {
+            window.fm.$store.commit('fm/setFileCallBack', function(fileUrl) {
+                window.opener.fmSetLink(fileUrl);
+                window.close();
+            });
+        }
     });
     </script>
 @endpush
 @section('content')
-    @section('content')
     <div class="content-wrapper">
         <!-- Content Header (Page header) -->
         <div class="content-header">
