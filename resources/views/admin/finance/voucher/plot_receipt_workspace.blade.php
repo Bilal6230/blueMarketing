@@ -256,9 +256,13 @@
     $body.append($row);return;
    }
    if(r.legacy){
+    if(!r.print_source_id){
+     $row.append($('<td>',{'class':'blue-actions-cell'}).text('Print source unavailable'));
+     $body.append($row);return;
+    }
     var $legacyActions=$('<td>',{'class':'blue-actions-cell'}).append(
      $('<a>',{'class':'btn btn-sm btn-outline-primary',target:'_blank',rel:'noopener',
-      href:$root.attr('data-legacy-print-base')+'/'+encodeURIComponent(r.legacy_id),
+      href:$root.attr('data-legacy-print-base')+'/'+encodeURIComponent(r.print_source_id),
       'data-blue-action-label':'View / Print','data-blue-action-type':'print',html:'<i class="fas fa-print" aria-hidden="true"></i>'}));
     $row.append($legacyActions);$body.append($row);return;
    }
