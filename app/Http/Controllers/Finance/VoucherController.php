@@ -491,6 +491,25 @@ class VoucherController extends Controller
             $x['latestDisplayVoucherNumber'] = $x['displayVoucherPrefix'].'-'.$nextNumber;
         }
 
+        if ($displaySeries === 'CDR') {
+            $ids = $x['cashSettlementAccounts']->pluck('account_mapping_id')->map(fn ($id) => (int) $id)->all();
+            $balances = array_fill_keys($ids, 0);
+            $reader = app(\App\Services\Finance\UnifiedNormalLedgerReport::class);
+            $rows = $reader->available()
+                ? $reader->rows((int) $selectedProjectId, null, now()->toDateString(), false)
+                : \App\Models\Ledger::query()->whereIn('project_head_subheads_id', $ids)
+                    ->where('is_active', 1)->whereDate('date', '<=', now()->toDateString())
+                    ->get(['project_head_subheads_id', 'amount_in', 'amount_out'])->toArray();
+            foreach ($rows as $row) {
+                $id = (int) $row['project_head_subheads_id'];
+                if (array_key_exists($id, $balances)) {
+                    $balances[$id] += (int) round((float) $row['amount_in'] * 100)
+                        - (int) round((float) $row['amount_out'] * 100);
+                }
+            }
+            $x['cdrCashBalances'] = $balances;
+        }
+
         return view('admin.finance.voucher.cash_voucher', $x);
     }
 
@@ -825,6 +844,25 @@ class VoucherController extends Controller
         $x['dealerPaymentOptions']=in_array($displaySeries,['DR','BOP'],true)
             && Auth::user()->can('finance '.strtolower($displaySeries).' create')
             ? \App\Services\Finance\DealerPaymentAccount::options((int)$selectedProjectId) : [];
+
+        if ($displaySeries === 'CDR') {
+            $ids = $x['cashSettlementAccounts']->pluck('account_mapping_id')->map(fn ($id) => (int) $id)->all();
+            $balances = array_fill_keys($ids, 0);
+            $reader = app(\App\Services\Finance\UnifiedNormalLedgerReport::class);
+            $rows = $reader->available()
+                ? $reader->rows((int) $selectedProjectId, null, now()->toDateString(), false)
+                : \App\Models\Ledger::query()->whereIn('project_head_subheads_id', $ids)
+                    ->where('is_active', 1)->whereDate('date', '<=', now()->toDateString())
+                    ->get(['project_head_subheads_id', 'amount_in', 'amount_out'])->toArray();
+            foreach ($rows as $row) {
+                $id = (int) $row['project_head_subheads_id'];
+                if (array_key_exists($id, $balances)) {
+                    $balances[$id] += (int) round((float) $row['amount_in'] * 100)
+                        - (int) round((float) $row['amount_out'] * 100);
+                }
+            }
+            $x['cdrCashBalances'] = $balances;
+        }
 
         return view('admin.finance.voucher.cash_voucher', $x);
     }
