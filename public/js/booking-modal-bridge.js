@@ -32,14 +32,9 @@
  }
  window.addEventListener('load',notifySize);
  notifySize();
- var busy=false;
- function message(text,isError){
-   var box=document.getElementById('bm-booking-inline-feedback');
-   if(!box){box=document.createElement('div');box.id='bm-booking-inline-feedback';
-     box.setAttribute('role','alert');form.prepend(box);}
-   box.className='alert '+(isError?'alert-danger':'alert-info');
-   box.textContent=text;
-   box.scrollIntoView({block:'nearest',behavior:'smooth'});
+ var busy=false,saved=false;
+ function message(text){
+   window.parent.postMessage({type:'bm-booking-error',message:text},window.location.origin);
  }
  function save(){
    if(busy)return;
@@ -68,11 +63,12 @@
        }
        throw Error(payload.message||'Booking could not be saved. Please review the fields.');
      }
+     saved=true;
      window.parent.postMessage({type:'bm-booking-saved',message:payload.message||'Booking saved successfully.'},window.location.origin);
    }).catch(function(error){message(error.message||'Booking could not be saved.',true);})
    .finally(function(){
      window.parent.postMessage({type:'bm-booking-editor-saving',saving:false},window.location.origin);
-     busy=false;if(submit){submit.disabled=false;submit.innerHTML=old;}
+     if(!saved)busy=false;if(submit&&!saved){submit.disabled=false;submit.innerHTML=old;}
      notifySize();
    });
  }
