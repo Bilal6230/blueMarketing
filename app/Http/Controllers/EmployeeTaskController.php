@@ -60,7 +60,10 @@ class EmployeeTaskController extends Controller
         }
         $sort=$data['sort']??'id';
         $direction=$data['direction']??'desc';
-        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$q->orderBy($sort,$direction)->get(),
+        $tasks=$q->orderBy($sort,$direction)->get();
+        $actorIds=$tasks->flatMap(fn($task)=>collect($task->execution_history??[])->pluck('actor_id'))->filter()->unique();
+        $actorNames=User::withTrashed()->whereIn('id',$actorIds)->pluck('name','id');
+        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$tasks,'actorNames'=>$actorNames,
             'employees'=>EmployeeProfile::where('project_id',getSelectedTown())->where('is_active',true)
                 ->orderBy('name')->get(['id','name','employee_code','user_id']),
             'canManage'=>$this->manager(),
