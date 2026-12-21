@@ -157,8 +157,7 @@
  var money=function(n){return (Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});};
  var key=function(){return 'plotreceipt'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);};
  var notify=function(kind,message){
-  $.blueUiFeedback.notify(kind==='danger'?'error':kind,message);
-  $('#prAlert').attr('class','alert alert-'+kind).text(message);
+  return $.blueUiFeedback.outcome(kind==='danger'?'error':kind,message);
  };
  var ajax=function(url,method,data){
   return $.ajax({url:url,type:method||'GET',dataType:'json',
@@ -640,12 +639,12 @@
   $('#prOriginalForm [name="cheque_purpose"]').prop('required',cheque);
  });
  $('#prNewVoucher').on('click.originalPpr',function(){
-  $('#prOriginalForm')[0].reset();$('#prOriginalError').addClass('d-none').text('');
+  $('#prOriginalForm').removeData('saved');$('#prOriginalSave').prop('disabled',false);$('#prOriginalForm')[0].reset();$('#prOriginalError').addClass('d-none').text('');
   fillOriginalCustomers();$('#prOriginalPayment').trigger('change');
   ajax($root.attr('data-number-preview-url'),'GET').done(function(data){
    $('#prOriginalNumber').val(data.voucher_number);
   }).fail(function(){
-   $('#prOriginalError').removeClass('d-none').text('Cannot refresh PPR number.');
+   notify('danger','Cannot refresh PPR number.');
   });
  });
  $('#prOriginalForm').on('submit',function(event){
@@ -654,8 +653,7 @@
   if($save.prop('disabled')||!$.blueUiFeedback.validate($form))return;
   var bankPayment=['2','3'].includes(String($('#prOriginalPayment').val()));
   if(bankPayment&&(!$('#prPassedId').val()||!$('#prPassedMethod').val()||String($('#prOriginalCounterAccount').val())!==prOriginalMapping)){
-   $('#prOriginalError').removeClass('d-none').text('Select a cleared Cheque or confirmed Online transaction before saving.');
-   $('#prPassedPickerModal').modal('show');return;
+   notify('danger','Select a cleared Cheque or confirmed Online transaction before saving.');return;
   }
 
   $save.prop('disabled',true);
@@ -665,15 +663,12 @@
   $.ajax({url:$form.attr('action'),type:'POST',data:$form.serialize(),dataType:'json',
    headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
    .done(function(response){
-    $('#prOriginalCreateModal').modal('hide');
-    notify('success',response.message||'PPR voucher saved.');
-    loadHistory();
+    $form.data('saved',true);
+    notify('success',response.message||'PPR voucher saved.').then(function(ok){if(ok){$('#prOriginalCreateModal').modal('hide');loadHistory();}});
    }).fail(function(xhr){
-    $.blueUiFeedback.failure($form,xhr,'PPR voucher could not be saved.');
-    var data=xhr.responseJSON||{};
-    $('#prOriginalError').removeClass('d-none')
-     .text(data.message||Object.values(data.errors||{}).flat().join(' ')||'PPR voucher could not be saved.');
-   }).always(function(){$save.prop('disabled',false);});
+    $.blueValidationFeedback.showErrors($form,(xhr.responseJSON||{}).errors||{});
+    notify('danger',$.financeVoucherFeedback.error(xhr,'PPR voucher could not be saved.'));
+   }).always(function(){$save.prop('disabled',!!$form.data('saved'));});
   },function(){$save.prop('disabled',false);});
  });
  $('#prCustomer').on('change',drawBookings);
@@ -681,9 +676,9 @@
  $('#prBookingRows').on('change','.pr-check',function(){$(this).closest('tr').toggleClass('pr-picked',$(this).prop('checked'));recalc();})
   .on('input','.pr-amount',recalc);
  $('#prNumber,#prDate,#prAccount,#prNarration').on('input change',recalc);
- $('#plotReceiptCreateModal').on('show.bs.modal',function(){$('#prAlert').addClass('d-none');recalc();});
+ $('#plotReceiptCreateModal').on('show.bs.modal',function(){$('#prPost').removeData('saved');$('#prAlert').addClass('d-none');recalc();});
  $('#prPost').on('click',function(){
-  if(busy)return;var state=recalc();
+  if(busy||$('#prPost').data('saved'))return;var state=recalc();
   if(!state.valid){var fields=[];['prDate','prCustomer','prAccount','prNarration'].forEach(function(id){var $f=$('#'+id);if(!$.trim($f.val()))fields.push({field:$f,message:'This field is required.'});});
    state.rows.forEach(function(row){var $f=$('.pr-amount[data-amount="'+row.booking_id+'"]');if(!(Number($f.val())>0))fields.push({field:$f,message:'Enter a positive amount.'});});
    if(fields.length)$.blueValidationFeedback.showFields(fields);else $.blueValidationFeedback.tone();
@@ -706,12 +701,12 @@
    headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
    data:JSON.stringify(payload)}).done(function(res){
    var wasEdit=!!editReceiptId;
-   pendingKey=null;editReceiptId=null;editAllocations=[];$('#plotReceiptCreateModal').modal('hide');$('#prNumber,#prNarration').val('');
-   notify('success',res.message||(wasEdit?'Plot Receipt updated.':'Plot Receipt posted.'));
-   $('#prCustomer').val('');$('#prSearch').val('');drawBookings();loadHistory();
+   pendingKey=null;editReceiptId=null;editAllocations=[];
+   $('#prPost').data('saved',true);
+   notify('success',res.message||(wasEdit?'Plot Receipt updated.':'Plot Receipt posted.')).then(function(ok){if(ok){$('#plotReceiptCreateModal').modal('hide');$('#prNumber,#prNarration,#prCustomer,#prSearch').val('');drawBookings();loadHistory();}});
   }).fail(function(xhr){
    var error=xhr.responseJSON||{};
-   notify('danger',error.message||Object.values(error.errors||{}).flat().join(' ')||'Receipt was rejected');$('#prAlert').removeClass('d-none');
+   notify('danger',error.message||Object.values(error.errors||{}).flat().join(' ')||'Receipt was rejected');
   }).always(function(){busy=false;recalc();});
   },function(){busy=false;recalc();});
  });
