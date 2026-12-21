@@ -83,7 +83,7 @@ $(function(){
   var sequence=++refreshSequence;
   var stop=silent?()=>{}:$.blueTableSkeleton.begin($shell.find('tbody'),{directory:true,rows:10,widths:repeat?[45,85,70,65,78,65,52,45,40]:[45,90,70,48,45,68,68,75,40]});
   return $.ajax({url:location.href,dataType:'html',cache:false,headers:{Accept:'text/html'}}).done(function(html){
-   if(sequence!==refreshSequence||(silent&&(busy||$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length)))return;
+   if(sequence!==refreshSequence||(silent&&(busy||$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible,.dropdown-menu.show').length)))return;
    var $fresh=$('<div>').append($.parseHTML(html,document,false)).find('.bm-task-page .bm-task-shell');
    if(!$fresh.length){if(!silent)$.blueUiFeedback.notify('warning','Saved. Refresh the page to see changes.');return;}
    $fresh.find('[data-task-initial-skeleton]').remove();
@@ -93,7 +93,7 @@ $(function(){
   }).fail(function(){if(!silent)$.blueUiFeedback.notify('warning','Saved, but refresh failed. Reload the page.');}).always(function(){if(sequence===refreshSequence)refreshing=false;stop();if(finish)finish();});
  }
  if($.blueModuleSync)$.blueModuleSync.register(repeat?'task-recurrences':'employee-tasks',()=>refresh(null,null,true),
-   ()=>!busy&&!refreshing&&!$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length
+   ()=>!busy&&!refreshing&&!$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible,.dropdown-menu.show').length
      &&!$root.find('input:focus,select:focus,textarea:focus').length);
  function save($source,$button,editing,payload){
   if(busy)return;
@@ -113,7 +113,7 @@ $(function(){
   }
   busy=true;$button.prop('disabled',true);
   function finish(){busy=false;$button.prop('disabled',false);}
-  $.blueUiFeedback.confirm({title:editing?'Save schedule?':'Change schedule status?',confirmText:editing?'Save':'Apply'}).then(function(ok){
+  $.blueUiFeedback.confirm({title:editing?(repeat?'Save schedule?':($source.find('[name=action]:enabled').val()?'Confirm timer action?':($source.find('[data-editor-section=status] [name=status]:enabled').val()?'Confirm task status change?':'Save task?'))):repeat?'Change schedule status?':'Confirm task action?',confirmText:editing?'Save':'Apply'}).then(function(ok){
    if(!ok){finish();return;}
    $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:$source.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(function(result){
     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'Unable to save schedule.');finish();return;}
