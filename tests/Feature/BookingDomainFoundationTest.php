@@ -152,8 +152,13 @@ class BookingDomainFoundationTest extends TestCase
         DB::table('project_head_subheads')->where('id', $this->customerPivotId)->delete();
         $this->assertContains('CUSTOMER_PIVOT_MISSING', $this->resolve()->blockReasons);
 
+        $originalPivot = $this->customerPivotId;
         $this->customerPivotId = DB::table('project_head_subheads')->insertGetId($this->customerPivotRow());
-        DB::table('project_head_subheads')->insert($this->customerPivotRow());
+        // Ambiguity requires two accounts actually referenced by the original voucher.
+        DB::table('journal_voucher_details')->where('journal_voucher_id', $this->voucherId)->where('account_id', $originalPivot)->delete();
+        DB::table('journal_voucher_details')->insert($this->customerDetailRow());
+        $duplicate = DB::table('project_head_subheads')->insertGetId($this->customerPivotRow());
+        DB::table('journal_voucher_details')->insert(array_replace($this->customerDetailRow(), ['account_id' => $duplicate]));
         $this->assertContains('CUSTOMER_PIVOT_AMBIGUOUS', $this->resolve()->blockReasons);
     }
 
@@ -162,8 +167,13 @@ class BookingDomainFoundationTest extends TestCase
         DB::table('project_head_subheads')->where('id', $this->totalSalePivotId)->delete();
         $this->assertContains('TOTAL_SALE_PIVOT_MISSING', $this->resolve()->blockReasons);
 
+        $originalPivot = $this->totalSalePivotId;
         $this->totalSalePivotId = DB::table('project_head_subheads')->insertGetId($this->totalSalePivotRow());
-        DB::table('project_head_subheads')->insert($this->totalSalePivotRow());
+        // Ambiguity requires two accounts actually referenced by the original voucher.
+        DB::table('journal_voucher_details')->where('journal_voucher_id', $this->voucherId)->where('account_id', $originalPivot)->delete();
+        DB::table('journal_voucher_details')->insert($this->totalSaleDetailRow());
+        $duplicate = DB::table('project_head_subheads')->insertGetId($this->totalSalePivotRow());
+        DB::table('journal_voucher_details')->insert(array_replace($this->totalSaleDetailRow(), ['account_id' => $duplicate]));
         $this->assertContains('TOTAL_SALE_PIVOT_AMBIGUOUS', $this->resolve()->blockReasons);
     }
 
