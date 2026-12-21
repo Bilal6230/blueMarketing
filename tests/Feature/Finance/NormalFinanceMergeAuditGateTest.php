@@ -42,7 +42,7 @@ final class NormalFinanceMergeAuditGateTest extends TestCase
         $this->assertStringContainsString('private function isMergedPostedJournal(', $journal);
         $this->assertStringContainsString('VoucherLifecycleService())->reverse(', $journal);
         $this->assertStringContainsString('private function isMergedTypedCommission(', $commission);
-        $this->assertStringContainsString('cancelDraft($projectId, (int) $id)', $commission);
+        $this->assertMatchesRegularExpression('/cancelDraft\(\$projectId,\s*\(int\)\s*\$id\)/', $commission);
         $this->assertStringContainsString('VoucherLifecycleService())->reverse(', $commission);
     }
 }
