@@ -55,6 +55,11 @@ class BookingController extends Controller
             ->whereIn('reference',$x['data']->map(fn($booking)=>'TRANSFER-'.$booking->id)->all())
             ->pluck('reference')->flip();
 
+        $x['ownershipHistories'] = Schema::hasTable('booking_ownership_histories')
+            ? DB::table('booking_ownership_histories')->where('project_id', $projectId)
+                ->whereIn('booking_id', $x['data']->pluck('id'))->orderBy('id')->get()->groupBy('booking_id')
+            : collect();
+
         // Calculate the sum of the sale amount
         $x['totalSaleAmount'] = $x['data']->filter(fn($booking)=>(string)$booking->cancel_status==='0' && !$booking->cancel_posted_at && $booking->status==='active')->sum('total_price');
 
@@ -1265,6 +1270,37 @@ class BookingController extends Controller
                 $isTransfer = $oldCustomerId !== $newCustomerId;
                 $plotType = $this->plotTypePrefix((int) $existingBooking->plot_type);
                 $transferDate = Carbon::parse($request->input('booking_date'))->format('Y-m-d');
+
+                if ($isTransfer && Schema::hasTable('booking_ownership_histories')) {
+                    $previous = DB::table('booking_ownership_histories')
+                        ->where('project_id', $oldProjectId)->where('booking_id', $existingBooking->id)
+                        ->orderByDesc('id')->first();
+                    $priorReceiptIds = [];
+                    if ($previous) {
+                        $priorReceiptIds = DB::table('booking_ownership_histories')
+                            ->where('project_id', $oldProjectId)->where('booking_id', $existingBooking->id)
+                            ->pluck('snapshot')->flatMap(fn ($json) => array_column(json_decode($json, true)['receipts'] ?? [], 'id'))->all();
+                    }
+                    $receipts = DB::table('customer_ledger')->where('project_id', $oldProjectId)
+                        ->where('plot_id', $oldPlotId)->where('customer_id', $oldCustomerId)
+                        ->where('transaction_type', 'PPR')->whereNotIn('id', $priorReceiptIds)
+                        ->orderBy('id')->get(['id','date','amount_out','payment_type','passing_status','is_active']);
+                    $oldLead = Lead::findOrFail($oldCustomerId);
+                    DB::table('booking_ownership_histories')->insert([
+                        'project_id' => $oldProjectId, 'booking_id' => $existingBooking->id,
+                        'customer_id' => $oldCustomerId, 'next_customer_id' => $newCustomerId,
+                        'transfer_date' => $transferDate, 'created_at' => now(),
+                        'snapshot' => json_encode([
+                            'booking' => $existingBooking->getAttributes(),
+                            'customer' => trim($oldLead->first_name.' '.$oldLead->last_name),
+                            'phone' => $oldLead->phone_number,
+                            'broker' => $existingBooking->broker?->name,
+                            'plot' => $existingBooking->plot?->name,
+                            'schedule' => $existingBooking->bookingDetails()->get()->toArray(),
+                            'receipts' => $receipts->toArray(),
+                        ], JSON_THROW_ON_ERROR),
+                    ]);
+                }
 
                 // 1) Upsert booking
                 $booking = Booking::updateOrCreate(
