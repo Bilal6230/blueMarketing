@@ -68,3 +68,9 @@ At 58f0f447: targeted 5 tests/72 assertions and regression 32 tests/323 assertio
 ### Modal feedback UI rule
 - For Booking and PPR submission outcomes, use shared toaster + SweetAlert2 + distinct outcome sound; no top-of-form submission error banner. Keep field-level validation, preserve form and modal on error. Close and refresh only after success OK; prevent repeat save while awaiting acknowledgement.
 - Implemented in commits 4cc243ad, dd6bafe4, a90f746c, 6215ecec, 57ea8b1f, 2b88ac88, eb81ed7a. Browser/audio and regression verification pending. Apply this rule to future modal workflows; other existing modals not audited in this change.
+
+
+### SB-P03-M05 browser verification — 2026-12-21
+- User confirmed entered booking data survives validation failure and editor stays open. Screenshot shows declaration/witness tab retained, schedule mismatch error toast, no top error banner. Original report page 2 urgent #7 functional issue browser verified.
+- SweetAlert2 acknowledgement, sounds, successful save and latest regression output not independently confirmed; UI feedback verification remains open. No staging deployment.
+- Next report item: page 2 Round 2 #1 reversed CCR/CDR/BOR/EC posting (SB-P02-M01), including outstanding PPR bank mapping reconciliation.
