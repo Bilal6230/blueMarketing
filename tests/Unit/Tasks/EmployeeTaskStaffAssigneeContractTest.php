@@ -40,7 +40,8 @@ final class EmployeeTaskStaffAssigneeContractTest extends TestCase
         self::assertStringContainsString("EmployeeProfile::query()", $scheduler);
         self::assertStringContainsString("'employee_profile_id'=>".'$staff?->id', $scheduler);
         self::assertStringContainsString("'assigned_to'=>".'$assignee?->id', $scheduler);
-        self::assertStringContainsString('if ($assignee && $task)', $scheduler);
+        self::assertStringContainsString('if ($task) $notification=[$assignee,$task];', $scheduler);
+        self::assertStringContainsString('if ($recipient && $recipient->deleted_at===null', $scheduler);
         self::assertStringContainsString('insertOrIgnore', $scheduler);
         self::assertStringContainsString('lockForUpdate()', $scheduler);
         self::assertStringContainsString("'assigned_to')->nullable()->change()", $migration);
