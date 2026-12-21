@@ -25,31 +25,61 @@ final class ModuleMetrics
         })->all();
     }
 
-    public function finance(int $projectId, float $cashBalance, float $bankBalance): array
+    public function finance(int $projectId, float $cashBalance = 0, float $bankBalance = 0): array
     {
-        $accounts = DB::table('ledgers as l')
-            ->join('project_head_subheads as a', 'a.id', '=', 'l.project_head_subheads_id')
-            ->join('head_accountings as h', 'h.id', '=', 'a.head_accounting_id')
-            ->where('l.is_active', 1)->where('a.project_id', $projectId)
-            ->groupBy('a.id', 'h.acct_type', 'h.name')
-            ->get(['h.acct_type', 'h.name', DB::raw('SUM(l.amount_in-l.amount_out) balance')]);
-        $receivables = $accounts->where('acct_type', 3)->sum(fn ($a) => max(0, (float) $a->balance));
-        $payables = $accounts->filter(fn ($a) => preg_match('/supplier|labour|payable/i', (string) $a->name))
-            ->sum(fn ($a) => max(0, -(float) $a->balance));
+        $cash = DB::table('project_cash_accounts')->where('project_id', $projectId)->pluck('account_mapping_id')->all();
+        $bank = DB::table('project_bank_accounts')->where('project_id', $projectId)->pluck('account_mapping_id')->all();
+        $mapping = new \App\Services\Finance\FinancialAccountMapping();
+        $receivableHeads = [];
+        foreach (['booking.receivable', 'extra_charge.receivable', 'service.receivable'] as $key) {
+            $id = $mapping->values($projectId)[$key] ?? null;
+            if ($id) $receivableHeads[] = DB::table('project_head_subheads')->where('project_id', $projectId)->where('id', $id)->value('head_accounting_id');
+        }
         $today = now()->toDateString();
-        $flows = DB::table('ledgers as l')
-            ->join('project_head_subheads as a', 'a.id', '=', 'l.project_head_subheads_id')
-            ->where('l.is_active', 1)->where('a.project_id', $projectId)->whereDate('l.date', $today)
-            ->whereIn('l.type', ['CR', 'CP', 'BR', 'BO'])->groupBy('l.type')
-            ->selectRaw('l.type, SUM(l.amount_in) debit, SUM(l.amount_out) credit')->get()->keyBy('type');
-        return [
-            'cash_balance' => $cashBalance, 'bank_balance' => $bankBalance,
-            'receivables' => $receivables, 'payables' => $payables,
-            'cash_receipts' => (float) ($flows['CR']->debit ?? 0),
-            'cash_payments' => (float) ($flows['CP']->credit ?? 0),
-            'bank_receipts' => (float) ($flows['BR']->debit ?? 0),
-            'bank_payments' => (float) ($flows['BO']->credit ?? 0),
-        ];
+        $reader = new \App\Services\Finance\UnifiedNormalLedgerReport();
+        if ($reader->available()) {
+            $rows = $reader->rows($projectId, null, $today, false);
+        } else {
+            $rows = DB::table('ledgers as l')->join('project_head_subheads as a', 'a.id', '=', 'l.project_head_subheads_id')
+                ->join('head_accountings as h', 'h.id', '=', 'a.head_accounting_id')
+                ->where('a.project_id', $projectId)->where('l.is_active', 1)->whereDate('l.date', '<=', $today)
+                ->get(['l.project_head_subheads_id', 'l.date', 'l.amount_in', 'l.amount_out', 'a.head_accounting_id', 'h.acct_type', 'h.name as head_account_name'])
+                ->map(fn ($row) => (array) $row)->all();
+        }
+        return $this->financeFromRows($rows, $cash, $bank, array_filter($receivableHeads), $today);
+    }
+
+    public function financeFromRows(array $rows, array $cash, array $bank, array $receivableHeads, string $today): array
+    {
+        $cash = array_map('intval', $cash);
+        $bank = array_map('intval', $bank);
+        $receivableHeads = array_map('intval', $receivableHeads);
+        $result = array_fill_keys(['cash_balance','bank_balance','receivables','payables','cash_receipts','cash_payments','bank_receipts','bank_payments'], 0);
+        $accounts = [];
+        foreach ($rows as $row) {
+            $date = substr((string) $row['date'], 0, 10);
+            if ($date > $today) continue;
+            $id = (int) $row['project_head_subheads_id'];
+            $in = (int) round((float) $row['amount_in'] * 100);
+            $out = (int) round((float) $row['amount_out'] * 100);
+            $kind = in_array($id, $cash, true) ? 'cash' : (in_array($id, $bank, true) ? 'bank' : null);
+            if ($kind) {
+                $result[$kind.'_balance'] += $in - $out;
+                if ($date === $today) {
+                    $result[$kind.'_receipts'] += $in;
+                    $result[$kind.'_payments'] += $out;
+                }
+                continue;
+            }
+            $accounts[$id] ??= ['balance' => 0, 'receivable' => in_array((int) $row['head_accounting_id'], $receivableHeads, true) || (int) ($row['acct_type'] ?? 0) === 3,
+                'payable' => (bool) preg_match('/supplier|labour|payable/i', (string) ($row['head_account_name'] ?? ''))];
+            $accounts[$id]['balance'] += $in - $out;
+        }
+        foreach ($accounts as $account) {
+            if ($account['receivable']) $result['receivables'] += max(0, $account['balance']);
+            if ($account['payable'] || $account['receivable']) $result['payables'] += max(0, -$account['balance']);
+        }
+        return array_map(fn ($cents) => $cents / 100, $result);
     }
 
     public function plots(int $projectId): array
