@@ -576,6 +576,10 @@
                                                         <input id="numberInput" oninput="formatAmount(this)" type="text"
                                                             class="form-control form-control-sm @error('amount') is-invalid @enderror"
                                                             placeholder="Amount" name="amount" value="{{ old('amount') }}">
+                                                        @if(($displaySeries ?? '') === 'CDR')
+                                                            <small id="cdr-cash-balance" class="d-block text-muted" aria-live="polite"></small>
+                                                            <small id="cdr-cash-error" class="d-block text-danger" aria-live="polite"></small>
+                                                        @endif
                                                         @error('amount')
                                                             <div class="invalid-feedback d-block">{{ $message }}</div>
                                                         @enderror
@@ -3049,6 +3053,7 @@
                 const $form=$('#voucherForm');
                 if(!$form.length||$form.data('blue-save-busy'))return;
                 const draft=this.id==='save-draft-button';
+                if (!draft && typeof window.bmCdrCashValid === 'function' && !window.bmCdrCashValid()) return;
                 const action=draft?@json($voucherDraftAction):@json($voucherCreateAction);
                 $.blueValidationFeedback.clear($form);
                 let isValid = true;
@@ -3384,6 +3389,28 @@
             defaultCreateCounterAccount();
             // TomSelect/tab restoration can replace the initial selector after DOM ready.
             setTimeout(defaultCreateCounterAccount,100);
+            @if(($displaySeries ?? '') === 'CDR')
+            const balances = @json($cdrCashBalances ?? []);
+            const money = cents => (cents / 100).toLocaleString('en-PK', {minimumFractionDigits:2,maximumFractionDigits:2});
+            function validateCash(){
+                const id = String($('#voucher_counter_account').val() || '');
+                const raw = String($('#numberInput').val() || '').replace(/,/g,'').trim();
+                const amount = /^\d+(?:\.\d{1,2})?$/.test(raw) ? Math.round(Number(raw)*100) : 0;
+                const known = Object.prototype.hasOwnProperty.call(balances,id);
+                const available = known ? Number(balances[id]) : 0;
+                const overflow = known && amount > available && amount > 0;
+                const valid = known && amount > 0 && !overflow;
+                $('#cdr-cash-balance').text(known ? 'Available cash: Rs. '+money(available)+' | Remaining: Rs. '+money(available-amount) : 'Select a cash account to view balance.');
+                $('#cdr-cash-error').text(overflow ? 'Insufficient Cash Balance.' : '');
+                $('#numberInput').toggleClass('is-invalid',overflow);
+                $('#submit-button').prop('disabled',!valid || !!$('#voucherForm').data('blue-save-busy'));
+                return valid;
+            }
+            window.bmCdrCashValid = validateCash;
+            $(document).on('input.cdrCash change.cdrCash','#numberInput,#voucher_counter_account',validateCash);
+            validateCash();
+            setTimeout(validateCash,150);
+            @endif
         });
         @endif
 
