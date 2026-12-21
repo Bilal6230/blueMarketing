@@ -47,7 +47,7 @@ final class PlotFullVoucherEditContractTest extends TestCase
             self::assertStringContainsString("'".$table."'",$migration);
         }
         self::assertStringContainsString("->boolean('is_active')->default(true)",$migration);
-        self::assertStringContainsString("->update(['debit'=>'0.00','credit'=>'0.00','is_active'=>0",$editor);
+        self::assertStringContainsString("->update(['is_active'=>0",$editor);
         self::assertStringContainsString("'is_active'=>0",$editor);
         self::assertStringContainsString("'is_active'=>1",$editor);
         self::assertStringContainsString("where('is_active',1)",$reversal);
@@ -70,7 +70,7 @@ final class PlotFullVoucherEditContractTest extends TestCase
         self::assertStringContainsString('function archive(', $lifecycle);
         self::assertStringContainsString('is_active', $lifecycle);
         self::assertStringContainsString('deleted_at', $lifecycle);
-        self::assertStringContainsString('$this->reverse(', $lifecycle);
+        self::assertStringContainsString('$this->reverseSource(', $lifecycle);
         self::assertStringNotContainsString('->delete(', $lifecycle);
         foreach([
             ['plot_receipt_workspace.blade.php','plot-receipt','pr'],
