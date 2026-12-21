@@ -54,6 +54,8 @@ final class TaskEnforcement
         $action=$data['action'];$seconds=0;
         if($action==='start'){
             if($task->timer_started_at)throw ValidationException::withMessages(['action'=>'Timer already running.']);
+            if(EmployeeTask::where('timer_actor_id',$actor)->whereNotNull('timer_started_at')->where('id','!=',$task->id)->exists())throw ValidationException::withMessages(['action'=>'Pause or stop your other running task timer first.']);
+            $task->status='in_progress';
             $task->timer_started_at=now();$task->timer_actor_id=$actor;
         }elseif(in_array($action,['pause','stop'],true)){
             if(!$task->timer_started_at||(int)$task->timer_actor_id!==$actor)
