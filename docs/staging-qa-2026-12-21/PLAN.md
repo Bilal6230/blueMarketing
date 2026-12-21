@@ -256,3 +256,11 @@ At 58f0f447: targeted 5 tests/72 assertions and regression 32 tests/323 assertio
 - Read-only posting audit: three projects, no invalid or imbalanced active batches. Git diff check clean; untracked regression-errors.txt only.
 - Contract repairs verified; full suite and inventory browser verification remain unconfirmed. No staging deployment authorized by this result.
 - Next report item: page 2 urgent #5, PPR online/cheque payment HTTP 422 (SB-P03-M01).
+
+
+### SB-P03-M01 partial verification — 2026-12-21
+- Online PPR-4, Rs 2,000, TX123 successfully posted locally after bank master schema fix `45f0feee`.
+- Print identity fixes `c8aad609`, `99033f45`, test `7c8d09b0`: browser receipt opens linked customer ledger 5709, correct PPR number and amount.
+- Local targeted tests: 9 passed, 85 assertions; view cache and diff check passed; clean working tree; three-project posting integrity audit passed.
+- Still open: cheque end-to-end, source receiving-bank versus project bank profile mismatch, mapping 602 account classification and actual posting direction, full regression. Balanced audit alone does not establish correct accounts. No staging deployment.
+- Next report item after closure: page 2 urgent #7 booking validation retention (#6 cheque report previously reported fixed, smoke pending).
