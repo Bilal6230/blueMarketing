@@ -61,3 +61,6 @@ User terminal at 30df0e9e: fast-forward successful, clean status/diff output, La
 ### Report occurrence ledger (populate from original report before implementation)
 | Original page / ordinal | Original issue | SB task | Root cause / dependencies | Fix SHA | Expected result | Local retest | Client retest |
 |---|---|---|---|---|---|---|---|
+
+### Report page 1 / urgent issue 1 — Trial Balance (SB-P04-M01)
+Fix pushed: `bae69e16ccf208e3a9fc04dc2f5ec8ee90551029`. Legacy report aggregation mapped amount_out to debit and amount_in to credit; corrected both opening and period mappings. Closing, hierarchy and print consume the same service. No historical rows changed. Round 2 page 2 issue 1 posting direction remains a separate dependency for correct final balances. Status: implemented, awaiting local regression and manual report/print verification; not closed. Next occurrence: page 1 urgent issue 2 Cash Book.
