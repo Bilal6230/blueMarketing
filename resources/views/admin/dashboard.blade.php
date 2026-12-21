@@ -350,8 +350,8 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  <section class="bm-panel bm-finance">
   <div class="bm-panel-heading"><h5>Financial Summary</h5><span>Ledger balances</span></div>
   @php
-    $bmHandCash = (float) $total_blance;
-    $bmBankCash = (float) (-$total_bank_account_data);
+    $bmHandCash = (float) $finance_metrics['cash_balance'];
+    $bmBankCash = (float) $finance_metrics['bank_balance'];
     $bmTotalCash = $bmHandCash + $bmBankCash;
     $bmPositiveSum = max(0, $bmHandCash) + max(0, $bmBankCash);
     $bmHandPct = $bmPositiveSum > 0 ? max(0, $bmHandCash) / $bmPositiveSum * 100 : 0;
