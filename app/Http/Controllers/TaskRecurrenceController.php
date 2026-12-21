@@ -13,8 +13,8 @@ final class TaskRecurrenceController extends Controller
     private function authorizeManager(): void
     {
         abort_unless(auth()->user()->hasAnyRole(['superadmin','super-admin'])
-            || auth()->user()->can('create employee task')
-            || auth()->user()->can('update employee task'),403);
+            || auth()->user()->hasRole('admin')
+            || (auth()->user()->can('create employee task') && auth()->user()->can('update employee task')),403);
         abort_unless((int)getSelectedTown()>0,400);
     }
 
