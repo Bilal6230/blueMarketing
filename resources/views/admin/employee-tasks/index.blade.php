@@ -27,7 +27,7 @@
           <strong>{{ $task->title }}</strong>
           <span class="bm-task-muted bm-task-preview">{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $task->description), 105) }}</span>
           @if($task->completion_note)<span class="bm-task-muted bm-task-preview text-danger">{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $task->completion_note), 100) }}</span>@endif
-          <span class="d-none" data-view-field="execution_history">{{ json_encode($task->execution_history ?? [], JSON_UNESCAPED_UNICODE) }}</span>
+          <span class="d-none" data-view-field="execution_history">{{ json_encode(collect($task->execution_history ?? [])->map(fn($entry)=>array_merge($entry,['actor_name'=>$actorNames[$entry['actor_id']??0]??'Unknown employee']))->all(), JSON_UNESCAPED_UNICODE) }}</span>
           <span class="d-none" data-view-field="tracked_seconds">{{ (int)$task->tracked_seconds }}</span>
           <span class="d-none" data-view-field="completion_note">{{ $task->completion_note }}</span>
           <span class="d-none" data-field="title">{{ $task->title }}</span>
@@ -39,9 +39,9 @@
         </td>
         <td data-task-col="employee">{{ $task->staffAssignee?->displayName() ?? $task->assignee?->name ?? '—' }}</td>
         <td data-task-col="priority"><span class="bm-task-tag">{{ ucfirst($task->priority) }}</span></td>
-        <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $task->status }}">{{ ucwords(str_replace('_',' ',$task->status)) }}</span></td>
+        <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $task->status }}">{{ $task->due_date && $task->due_date->toDateString()<now('Asia/Karachi')->toDateString() && !in_array($task->status,['completed','cancelled']) ? 'Overdue · '.ucwords(str_replace('_',' ',$task->status)) : ucwords(str_replace('_',' ',$task->status)) }}</span></td>
         <td data-task-col="start" data-directory-value="{{ $task->start_date?->format('Y-m-d') }}">{{ $task->start_date?->format('d M Y') ?? '—' }}</td>
-        <td data-task-col="due" data-directory-value="{{ $task->due_date?->format('Y-m-d') }}" class="{{ $task->due_date && $task->due_date->isPast() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
+        <td data-task-col="due" data-directory-value="{{ $task->due_date?->format('Y-m-d') }}" class="{{ $task->due_date && $task->due_date->toDateString()<now('Asia/Karachi')->toDateString() && !in_array($task->status,['completed','cancelled'])?'text-danger font-weight-bold':'' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</td>
         <td data-task-col="created">{{ $task->creator?->name ?? '—' }}</td>
         <td data-task-col="actions">
           <div class="bm-task-action-source">
@@ -136,7 +136,7 @@
  </div></div>
 </div>
 @endsection
-@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=8">@endpush
+@push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=9">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
 <script src="{{ asset('js/blue-repeat-directory.js') }}?v=8"></script>
