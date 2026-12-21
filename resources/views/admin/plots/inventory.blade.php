@@ -105,7 +105,7 @@
                             </div>
                             <div class="stat-content">
                                 <h3 class="stat-number">{{ $chartData['hold'] }}</h3>
-                                <p class="stat-label">Hold Plots</p>
+                                <p class="stat-label">Plots on Hold</p>
                                 <div class="stat-breakdown">
                                     <span class="breakdown-item">
                                         <i class="fas fa-home"></i> Residential: {{ $residentialChartData['hold'] }}
@@ -166,7 +166,7 @@
                         <div class="small-box bg-warning">
                             <div class="inner">
                                 <h3>{{ number_format($holdInventoryValue, 2) }}</h3>
-                                <p>Hold Inventory Value</p>
+                                <p>Inventory Value on Hold</p>
                             </div>
                             <div class="icon">
                                 <i class="fas fa-pause-circle"></i>
@@ -329,7 +329,7 @@
                     <div class="col-md-4">
                         <div class="status-card hold">
                             <div class="status-header">
-                                <h4 class="m-0"><i class="fas fa-store"></i> Hold Shops ({{ $holdShops->count() }})</h4>
+                                <h4 class="m-0"><i class="fas fa-store"></i> Shops on Hold ({{ $holdShops->count() }})</h4>
                             </div>
                             <div class="status-body">
                                 @foreach ($holdShops->chunk(10) as $chunk)
@@ -389,7 +389,7 @@
                     <div class="col-md-4">
                         <div class="status-card hold">
                             <div class="status-header">
-                                <h4 class="m-0"><i class="fas fa-home"></i> Hold Residential ({{ $holdResidential->count() }})</h4>
+                                <h4 class="m-0"><i class="fas fa-home"></i> Residential Plots on Hold ({{ $holdResidential->count() }})</h4>
                             </div>
                             <div class="status-body">
                                 @foreach ($holdResidential->chunk(10) as $chunk)
