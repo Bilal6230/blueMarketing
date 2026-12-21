@@ -35,9 +35,9 @@
             <span class="d-none" data-field="due_after_days">{{ $rule->due_after_days }}</span>
           </td>
           <td data-task-col="employee">{{ $rule->staffAssignee?->displayName() ?? $rule->assignee?->name ?? 'Unavailable' }}</td>
-          <td data-task-col="frequency">Every {{ $rule->repeat_every }} {{ ucfirst($rule->repeat_unit) }}</td>
-          <td data-task-col="next" data-directory-value="{{ $rule->next_run_at?->format('Y-m-d H:i') }}">{{ $rule->next_run_at?->format('d M Y, h:i A') ?? '—' }}</td>
-          <td data-task-col="end" data-directory-value="{{ $rule->ends_at?->format('Y-m-d H:i') }}">{{ $rule->ends_at?->format('d M Y') ?? 'Never' }}</td>
+          <td data-task-col="frequency">{{ $rule->repeat_every===1 ? (['days'=>'Daily','weeks'=>'Weekly','months'=>'Monthly'][$rule->repeat_unit]??$rule->repeat_unit) : 'Every '.$rule->repeat_every.' '.$rule->repeat_unit }}</td>
+          <td data-task-col="next" data-directory-value="{{ $rule->next_run_at?->format('Y-m-d H:i') }}">{{ $rule->next_run_at?->timezone('Asia/Karachi')->format('d M Y, h:i A').' PKT' ?? '—' }}</td>
+          <td data-task-col="end" data-directory-value="{{ $rule->ends_at?->format('Y-m-d H:i') }}">{{ $rule->ends_at?->timezone('Asia/Karachi')->format('d M Y, h:i A').' PKT' ?? 'Never' }}</td>
           <td data-task-col="deadline">{{ $rule->due_after_days }} day(s)</td>
           <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
           <td data-task-col="actions">
@@ -100,5 +100,5 @@
 </style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=7">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=4"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=5"></script>
 @endpush
