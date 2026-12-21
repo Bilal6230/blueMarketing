@@ -83,15 +83,16 @@ class BookingEditPageTest extends TestCase
         $this->assertStringContainsString('Confirm Booking Update', $html);
         $sweetAlertAsset = "asset('template/admin/plugins/sweetalert2/sweetalert2.all.min.js')";
         $this->assertStringContainsString($sweetAlertAsset, $html);
-        $this->assertLessThan(strpos($html, 'Swal.fire'), strpos($html, $sweetAlertAsset));
+        $this->assertStringContainsString('$.blueUiFeedback.prompt', $html);
+        $this->assertStringContainsString('$.blueUiFeedback.confirm', $html);
         foreach (['Current Sale Price', 'Paid To Date', 'Current Outstanding', 'Estimated New Outstanding', 'Estimated Refund Due'] as $removedLabel) {
             $this->assertStringNotContainsString('<label>' . $removedLabel . '</label>', $html);
         }
         $this->assertStringNotContainsString('id="pricing_reason"', $html);
         $this->assertStringNotContainsString('<textarea id="pricing_reason"', $html);
         $this->assertStringContainsString('name="reason" id="amendment_reason"', $html);
-        $this->assertStringContainsString("input: pricingChanged ? 'textarea'", $html);
-        $this->assertStringContainsString("inputLabel: pricingChanged ? 'Reason for pricing change'", $html);
+        $this->assertStringContainsString("input:'textarea'", $html);
+        $this->assertStringContainsString("inputLabel:'Reason for pricing change'", $html);
         $leftCardStart = strpos($html, 'id="booking-form-card-body"');
         $saveButton = strpos($html, '>Save Changes</button>');
         $leftCardEnd = strpos($html, '</div><!-- /.card-body -->', $leftCardStart);
