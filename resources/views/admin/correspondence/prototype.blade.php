@@ -38,7 +38,7 @@
                     <div><label for="corHeight">Height (mm)</label><input class="form-control" id="corHeight" type="number" min="100" max="500" value="297"></div>
                 </div>
                 <div class="bm-correspondence-rule"></div>
-                <strong>Margins</strong> <select id="corUnit" aria-label="Margin unit"><option value="mm">mm</option><option value="in">inches</option></select><small class="d-block text-muted mb-2">Leave room for your pre-printed header and footer.</small>
+                <strong>Margins</strong> <select id="corUnit" aria-label="Margin unit"><option value="mm">mm</option><option value="in">inches</option></select><small class="d-block text-muted mb-2">Reserve blank space for your pre-printed letterhead: top for logo/company details, bottom for printed contact details. These margins do not create header or footer artwork.</small>
                 <div class="bm-correspondence-fields">
                     @foreach(['Top'=>35,'Bottom'=>25,'Left'=>20,'Right'=>20] as $side=>$value)
                     <div><label for="cor{{ $side }}">{{ $side }}</label><input class="form-control" id="cor{{ $side }}" type="number" min="0" max="100" value="{{ $value }}"></div>
@@ -74,7 +74,7 @@
         <div class="cor-template-tools"><button type="submit" class="btn btn-primary" id="corCommitTemplate">Save</button></div>
         </form>
     </dialog>
-    <dialog id="corProfileDialog" class="cor-template-dialog cor-save-dialog"><form id="corProfileForm"><div class="bm-correspondence-dialog-header"><strong id="corProfileTitle">Save letterhead</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corProfileDialog">Close</button></div><div class="p-3"><label for="corProfileName">Profile name</label><input id="corProfileName" class="form-control" maxlength="150" required></div><div class="cor-template-tools"><button class="btn btn-primary" type="submit">Save profile</button></div></form></dialog>
+    <dialog id="corProfileDialog" class="cor-template-dialog cor-save-dialog"><form id="corProfileForm" novalidate><div class="bm-correspondence-dialog-header"><strong id="corProfileTitle">Save letterhead</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corProfileDialog">Close</button></div><div class="p-3"><label for="corProfileName">Profile name</label><input id="corProfileName" class="form-control" maxlength="150" required></div><div class="cor-template-tools"><button class="btn btn-primary" type="submit">Save profile</button></div></form></dialog>
     <dialog id="corPdfDialog" class="cor-template-dialog cor-save-dialog"><div class="bm-correspondence-dialog-header"><strong>PDF generation</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corPdfDialog">Close</button></div><div class="p-3"><label for="corCopies">Sample recipients (1–150)</label><input id="corCopies" class="form-control" type="number" min="1" max="150" value="100"><p id="corPdfStatus" class="mt-2" role="status"></p><button type="button" id="corRunPdf" class="btn btn-primary">Generate</button><a id="corPdfLink" class="btn btn-outline-primary" target="_blank" rel="noopener" hidden>Open saved PDF</a><a id="corVerifyLink" class="btn btn-outline-primary mt-2" target="_blank" rel="noopener" hidden>Verify sample QR</a></div></dialog>
     <dialog id="corSnapshotsDialog" class="cor-template-dialog"><div class="bm-correspondence-dialog-header"><strong>Saved sample PDFs</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corSnapshotsDialog">Close</button></div><div class="cor-template-scroll"><table class="table table-striped table-bordered"><thead><tr><th>Snapshot</th><th>Created</th><th>Action</th></tr></thead><tbody id="corSnapshotRows"></tbody></table></div></dialog>
     <div id="corToast" role="status" aria-live="polite" hidden></div>
@@ -88,5 +88,5 @@
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
 <script src="{{ asset('js/correspondence-editor.js') }}?v=99"></script>
 <script src="{{ asset('js/correspondence-templates.js') }}?v=99"></script>
-<script src="{{ asset('js/correspondence-print.js') }}?v=99"></script>
+<script src="{{ asset('js/correspondence-print.js') }}?v=100"></script>
 @endpush
