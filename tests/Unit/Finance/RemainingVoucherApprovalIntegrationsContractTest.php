@@ -25,7 +25,13 @@ final class RemainingVoucherApprovalIntegrationsContractTest extends TestCase
         self::assertStringContainsString("'DR', 'CV', 'PPR', 'PP'",$controller);
         self::assertStringContainsString('in:CR,CP,CCR,CDR,BOR,BOP,JV,SV,BD,BW,DR,CV,PPR,PP',$controller);
         $workflow=$this->source('app/Services/Finance/DailyVoucherApprovalWorkflow.php');
-        self::assertStringContainsString("['SV','BD','BW','DR','CV','PPR','PP']",$workflow);
+        // Unified ERP uses the same project/type policy lookup for every voucher family.
+        $policy=substr($workflow,strpos($workflow,'public function policy('),
+            strpos($workflow,'public function submitIfRequired(')-strpos($workflow,'public function policy('));
+        self::assertStringContainsString("where('project_id', \$projectId)",$policy);
+        self::assertStringContainsString("where('voucher_type', \$type)",$policy);
+        self::assertStringContainsString("where('approval_required', true)",$policy);
+        self::assertStringNotContainsString('in_array(',$policy);
     }
 
     public function test_dr_keeps_cp_source_but_uses_dr_approval_policy(): void
