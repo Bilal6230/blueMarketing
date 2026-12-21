@@ -110,3 +110,8 @@ At 58f0f447: targeted 5 tests/72 assertions and regression 32 tests/323 assertio
 - User confirmed entered booking data survives validation failure and editor stays open. Screenshot shows declaration/witness tab retained, schedule mismatch error toast, no top error banner. Original report page 2 urgent #7 functional issue browser verified.
 - SweetAlert2 acknowledgement, sounds, successful save and latest regression output not independently confirmed; UI feedback verification remains open. No staging deployment.
 - Next report item: page 2 Round 2 #1 reversed CCR/CDR/BOR/EC posting (SB-P02-M01), including outstanding PPR bank mapping reconciliation.
+
+
+### Employee task QA update — 2026-12-21
+
+Plot Management & Correspondence #4–9: user confirmed browser checks; PP database persistence remains on financial HOLD. Employee tasks #10–25: implementation commits abd0a67b, a78241c8, 4b0683c8, fd837962, 1d14a5ec, f448c843, 872905d0, edf5fb97; local regression and browser verification pending. Overdue is derived display, not a stored lifecycle state. Existing minute scheduler retained; live cron configuration/execution HOLD until deployment. Manager authorization uses admin/superadmin or combined create/update permissions; verify actual roles. No new tables or environment dependencies.
