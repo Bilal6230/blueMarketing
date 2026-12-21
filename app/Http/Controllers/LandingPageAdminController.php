@@ -65,7 +65,12 @@ class LandingPageAdminController extends Controller
 
     private function validatedPayload(Request $request): array
     {
-        $validated = $request->validate([
+        // Explicitly validate every supported content key: Laravel excludes unvalidated nested keys.
+        $contentRules = [];
+        foreach (LandingPage::DEFAULT_CONTENT as $key => $fallback) {
+            $contentRules['content.'.$key] = ['nullable', 'string', 'max:'.(in_array($key, ['hero_image', 'about_image'], true) ? 2048 : 1200)];
+        }
+        $validated = $request->validate(array_merge($contentRules, [
             'theme' => ['required', Rule::in(['corporate', 'luxury', 'vibrant'])],
             'projects_mode' => ['required', Rule::in(['default', 'actual'])],
             'project_ids' => ['nullable', 'array', 'max:60'],
@@ -80,7 +85,7 @@ class LandingPageAdminController extends Controller
             'project_overrides.*.title' => ['nullable', 'string', 'max:150'],
             'project_overrides.*.description' => ['nullable', 'string', 'max:600'],
             'project_overrides.*.image' => ['nullable', 'string', 'max:2048'],
-        ]);
+        ]));
 
         $content = [];
         foreach (LandingPage::DEFAULT_CONTENT as $key => $fallback) {
