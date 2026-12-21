@@ -228,9 +228,37 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                     </thead>
                                     <tbody>
                                         @foreach ($data as $i)
+                                            @foreach(($ownershipHistories ?? collect())->get($i->id, collect()) as $ownership)
+                                                @php
+                                                    $snapshot=json_decode($ownership->snapshot,true);
+                                                    $old=$snapshot['booking'];
+                                                    $historyFields=['Booking ID'=>$ownership->booking_id,'Customer'=>$snapshot['customer'],'Plot'=>$snapshot['plot'],'Transferred on'=>$ownership->transfer_date,'Sale amount'=>Setting::formatAmount($old['total_price']),'Booking status'=>'Transferred Out'];
+                                                    foreach($snapshot['receipts'] as $receipt){
+                                                        $historyFields['Receipt #'.$receipt['id'].' — '.$receipt['date']]=Setting::formatAmount($receipt['amount_out']).' ('.(!$receipt['is_active']?'Inactive':((int)$receipt['payment_type']===1?'Cash':('Passing status: '.($receipt['passing_status']??'Pending')))).')';
+                                                    }
+                                                    foreach($snapshot['schedule'] as $index=>$installment){
+                                                        $historyFields['Installment '.($index+1)]=($installment['due_date']??'').' — '.($installment['amount']??$installment['installment_amount']??'');
+                                                    }
+                                                @endphp
+                                                <tr>
+                                                    <td>{{ $loop->parent->iteration }}.{{ $loop->iteration }}</td>
+                                                    <td data-order="{{ $ownership->transfer_date }}">{{ Setting::getShortDate($ownership->transfer_date) }}</td>
+                                                    <td>{{ $snapshot['broker'] }}</td>
+                                                    <td>{{ Setting::getPlotTypeShort($old['plot_type']) }} - {{ $snapshot['plot'] }}</td>
+                                                    <td>{{ $snapshot['customer'] }}</td>
+                                                    <td>{{ $snapshot['phone'] }}</td>
+                                                    <td data-order="{{ $old['total_price'] }}">{{ Setting::formatAmount($old['total_price']) }}</td>
+                                                    <td class="text-center"><span class="badge badge-secondary">Transferred Out</span></td>
+                                                    <td><span class="badge badge-secondary">Historical</span></td>
+                                                    @foreach($customColumns as $cf)<td></td>@endforeach
+                                                    @canany(['read booking', 'update booking', 'delete booking', 'finance plot-receipt create'])
+                                                        <td>@can('read booking')<button type="button" class="btn btn-xs btn-outline-primary bm-booking-history" title="View historical ownership" data-toggle="modal" data-target="#bmBookingHistoryModal" data-history="{{ json_encode($historyFields) }}"><i class="fas fa-eye"></i></button>@endcan</td>
+                                                    @endcanany
+                                                </tr>
+                                            @endforeach
                                             @php
                                                 $cancelled=(string)$i->cancel_status==='1' || $i->cancel_posted_at!==null;
-                                                $bookingStatus=\App\Services\Booking\BookingDirectoryStatus::label($i,$transferredBookings->has('TRANSFER-'.$i->id));
+                                                $bookingStatus=\App\Services\Booking\BookingDirectoryStatus::label($i,$transferredBookings->has('TRANSFER-'.$i->id) && ($ownershipHistories ?? collect())->get($i->id,collect())->isEmpty());
                                                 $plotStatus=!$i->plot || !$i->plot->is_active || $i->plot->trashed()?'Unavailable':($i->plot->sold?'Sold':($i->plot->holdPlots !== null?'On Hold':'Available'));
                                             @endphp
                                             <tr>
