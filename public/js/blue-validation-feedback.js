@@ -12,7 +12,7 @@ function unlock(){
  }catch(e){return null;}
 }
 $(document).one('pointerdown.blueValidation keydown.blueValidation touchstart.blueValidation',unlock);
-function tone(){
+function tone(success=false){
  if(Date.now()-last<180)return;
  last=Date.now();
  const context=unlock();if(!context)return;
@@ -21,8 +21,8 @@ function tone(){
    $.each([0,0.17],function(index,delay){
     const osc=context.createOscillator(),gain=context.createGain(),t=context.currentTime+delay;
     osc.type='triangle';
-    osc.frequency.setValueAtTime(index===0?660:520,t);
-    osc.frequency.exponentialRampToValueAtTime(index===0?400:310,t+0.14);
+    osc.frequency.setValueAtTime(success?(index===0?520:660):(index===0?660:520),t);
+    osc.frequency.exponentialRampToValueAtTime(success?(index===0?660:880):(index===0?400:310),t+0.14);
     gain.gain.setValueAtTime(0.0001,t);
     gain.gain.exponentialRampToValueAtTime(0.14,t+0.018);
     gain.gain.exponentialRampToValueAtTime(0.0001,t+0.15);
