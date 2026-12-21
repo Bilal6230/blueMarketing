@@ -18,13 +18,12 @@ final class PlotReceiptGlobalVoucherDirectoryTest extends TestCase
         foreach ([
             'bm-ui bm-voucher-directory',
             '--voucher-accent:#1769e0',
-            'pr-heading', 'pr-filter-row', 'pr-table-card',
-            '<x-finance.voucher-filter-card',
+            'pr-heading', 'pr-table-card',
+            'id="prFilterForm" class="d-none"',
             '<x-finance.voucher-table-card',
-            '<x-finance.voucher-column-filters />',
+            'class="dv-excel-trigger"',
             'pr-table-wrap', 'pr-footer', 'prHistoryRows',
-            'prLength', 'prQuickSearch', 'prFilterCustomer',
-            'prFrom', 'prTo', 'prFilterSearch',
+            'prLength', 'prResetFilters',
         ] as $expected) {
             $this->assertStringContainsString($expected, $view);
         }
@@ -38,7 +37,7 @@ final class PlotReceiptGlobalVoucherDirectoryTest extends TestCase
         $view = $this->voucherSource();
         $this->assertStringContainsString("@section('modal')", $view);
         $this->assertStringContainsString('id="plotReceiptCreateModal"', $view);
-        $this->assertStringContainsString('data-target="#plotReceiptCreateModal"', $view);
+        $this->assertStringContainsString('data-target="#prOriginalCreateModal"', $view);
         foreach ([
             'id="prNumber"', 'id="prDate"', 'id="prCustomer"',
             'id="prAccount"', 'id="prNarration"', 'id="prBookingRows"',
@@ -82,7 +81,7 @@ final class PlotReceiptGlobalVoucherDirectoryTest extends TestCase
         }
         foreach ([
             'bm-voucher-workspace', 'bm-voucher-heading',
-            'bm-voucher-filter-grid', 'bm-voucher-table-toolbar',
+            'bm-records-toolbar',
             'bm-voucher-table-scroll', 'bm-voucher-table-footer',
             'bm-voucher-page-btn',
         ] as $class) {
