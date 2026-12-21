@@ -114,4 +114,13 @@ final class PlotReceiptGlobalVoucherDirectoryTest extends TestCase
         self::assertStringContainsString('prOriginalMapping=mapping', $view);
         self::assertStringContainsString('!==prOriginalMapping', $view);
     }
+    public function test_original_receipt_print_uses_linked_customer_ledger_identity(): void
+    {
+        $view = $this->voucherSource();
+        $controller = file_get_contents(app_path('Http/Controllers/Finance/VoucherController.php'));
+        $this->assertStringContainsString("'bv.customer_ledger_id'", $controller);
+        $this->assertStringContainsString("'print_source_id'=>\$row->customer_ledger_id", $controller);
+        $this->assertStringContainsString('encodeURIComponent(r.print_source_id)', $view);
+        $this->assertStringNotContainsString('encodeURIComponent(r.legacy_id)', $view);
+    }
 }
