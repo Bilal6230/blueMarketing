@@ -43,6 +43,10 @@ final class FinalBookingReceipt
                 ->where('is_active',1)->lockForUpdate()->get();
             abort_unless($banks->count()===1,409,'Verified instrument requires one active project bank account.');
             $bank=$banks->first();
+            // Legacy customer/booking ledger bank_id references banks, not the project profile.
+            $legacyBanks=DB::table('banks')->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string)$bank->bank_name))])->lockForUpdate()->get(['id']);
+            abort_unless($legacyBanks->count()===1,422,'Project bank profile must match one bank master record.');
+            $legacyBankId=(int)$legacyBanks->first()->id;
             $cashId=(int)$instrument['account_mapping_id'];
         } else {
         $cashId=app(\App\Services\Finance\FinancialAccountMapping::class)->bookingCash((int)$booking->project_id,isset($data['cash_account_id'])?(int)$data['cash_account_id']:null);
@@ -56,7 +60,7 @@ final class FinalBookingReceipt
         ];
         $metadata=$instrument?[
             'payment_type'=>$method==='online'?2:3,'t_number'=>$instrument['reference'],
-            'bank_id'=>(int)$bank->id,'passing_date'=>$instrument['passing_date'],
+            'bank_id'=>$legacyBankId,'passing_date'=>$instrument['passing_date'],
             'cheque_purpose'=>$method==='cheque'?'Booking advance '.$operation:null,
         ]:['payment_type'=>1];
         $result=app(OriginalCustomerWorkflow::class)->create($project,$series,$key,$metadata+[
