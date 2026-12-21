@@ -1,4 +1,4 @@
-@unless($embeddedPlan??false)<div class="tab-pane fade" id="bm-booking-schedule" role="tabpanel" aria-labelledby="bm-tab-schedule">@endunless
+@unless($embeddedPlan??false)<div class="tab-pane fade" id="bm-booking-schedule" @if((string)old('project_id')===(string)getSelectedTown() && is_array(old('payment_schedule'))) data-retry-plan="{{ json_encode(old('payment_schedule')) }}" @endif role="tabpanel" aria-labelledby="bm-tab-schedule">@endunless
 <div class="card"><div class="card-header"><h3 class="card-title">Agreed Payment Schedule</h3></div><div class="card-body">
 <div class="row">
 <div class="col-md-3 form-group"><label>Initial Advance</label><input class="form-control" type="number" min="0" step=".01" name="payment_schedule[advance]" id="bm-plan-advance" value="0" required></div>
