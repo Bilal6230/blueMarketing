@@ -1,0 +1,227 @@
+# BlueMarketing staging QA cycle — 2026-12-21
+
+Branch: `upgrade/laravel-framework`. Baseline: `dc767a0fdab48f921d02d2212c39edffa01e3196`.
+Source: Housing Scheme Software — Staging Test Report (21 Dec 2026), 20 pages; staging SQL snapshot (177 tables, 93 with INSERT data). QA project ID 8 / PRJ-000008. Raw SQL and secrets must never be committed.
+
+Status: planning only; no fixes or runtime tests executed. Report checkpoint values are not necessarily final snapshot balances. CRM multiple-request complaint withdrawn on p15; excluded. Prioritize containment and authorization before financial changes; posting fixes before dependent report reconciliation. Independent fixes may proceed only with documented dependencies.
+
+## P00 — Baseline and containment
+
+### SB-P00-M01 (P0)
+- Scope: Baseline: capture deployed SHA, full tests, logs, isolated DB restore; compare migrations/schema and report checkpoints.
+- Report pages: 1–20.
+- Acceptance: No production data writes; record baseline and red tests.
+
+### SB-P00-M02 (P0)
+- Scope: Restrict temporary QA elevated role; review test CAPTCHA keys securely; retain evidence before cleanup.
+- Report pages: 13–14,20.
+- Acceptance: Least privilege verified; no secret committed; cleanup separately approved.
+
+## P01 — Authorization and project isolation
+
+### SB-P01-M01 (P0)
+- Scope: Employee task ownership and manager permission split; restrict reassignment, due date, priority, cancel/rework and repeat settings.
+- Report pages: 5–6.
+- Acceptance: Read+Update employee sees/changes own execution only; monitor/admin controls; direct endpoint denial.
+
+### SB-P01-M02 (P0)
+- Scope: Identity review manager-only access, decisions, sensitive fields and notifications.
+- Report pages: 14.
+- Acceptance: Employee cannot list/decide/receive review data; manager can.
+
+### SB-P01-M03 (P0)
+- Scope: Dashboard finance data authorization; project-scoped party/joint accounts and CRM counters.
+- Report pages: 11–12,17.
+- Acceptance: No unauthorized finance payload; confirm intended shared account rules before changing sharing.
+
+### SB-P01-M04 (P1)
+- Scope: CRM superadmin follow-up 404; delegation 403; ownership transfer workflow.
+- Report pages: 14.
+- Acceptance: Authorized admin can record activity and transfer with audit; observation/share boundaries preserved.
+
+## P02 — Financial posting and balance integrity
+
+### SB-P02-M01 (P0)
+- Scope: CCR/CDR/BOR/BOP/EC direction including refund and online/cheque sources; CR/DR semantics decision.
+- Report pages: 2–4,7–9,18–19.
+- Acceptance: Receipt Dr cash/bank Cr counter; payment inverse; EC Dr receivable Cr income; preserve JV/BD/BW/PP/ECP; test both sides, edit/void/reversal/approval.
+
+### SB-P02-M02 (P0)
+- Scope: Cash/bank funds guard and active posted balance dropdown; CDR and BW overdraw.
+- Report pages: 2–3,7,9.
+- Acceptance: Exclude void/deactivated/pending; transaction locks; concurrent overspend rejected; confirm overdraft policy.
+
+### SB-P02-M03 (P0)
+- Scope: Historical wrong posting reconciliation.
+- Report pages: 2–3,8–9,19.
+- Acceptance: Read-only discrepancy report by source; approved auditable idempotent correction/reversal; no blanket sign flip.
+
+### SB-P02-M04 (P1)
+- Scope: Voucher settings labels/keys; duplicate SV/PP directory rows; draft voucher missing; JV sequence gap; general SV creation decision.
+- Report pages: 3–4,7,10.
+- Acceptance: Stable canonical voucher identity, one row per intended display unit, drafts visible; gaps explained without renumbering.
+
+### SB-P02-M05 (P1)
+- Scope: Extra charge names/status/voucher number/success feedback; duplicate account identity 640/648.
+- Report pages: 4.
+- Acceptance: Correct father name, lifecycle and number; distinguish master vs party child; no unsafe merge.
+
+## P03 — Booking and bank instruments
+
+### SB-P03-M01 (P0)
+- Scope: PPR online/cheque source resolver, active project bank mapping, expense account exclusion, auto-fill bank, missing customers-byplot route and specific overpayment error.
+- Report pages: 2–3,10–11,19.
+- Acceptance: Confirmed IN source allocates atomically within outstanding/source limits; no extra env toggle; retain cash success.
+
+### SB-P03-M02 (P0)
+- Scope: File transfer failure and broker/dealer-only selection (booking and transfer).
+- Report pages: 3–4,10.
+- Acceptance: Old/new party modes reconcile and audit; authorized project dealer only.
+
+### SB-P03-M03 (P0)
+- Scope: ReSale cancellation profit/charge/none; refund payment and cancellation/delete UX.
+- Report pages: 7–10.
+- Acceptance: All three resale cases post balanced correct entries; refund payable clears; zero-payment rule explained; typed confirmation enforced.
+
+### SB-P03-M04 (P1)
+- Scope: Dealer commission missing frozen policy; audited remediation and approval policy decision.
+- Report pages: 3,10,13.
+- Acceptance: Policy snapshot preserved; legacy missing policy resolved only via authorized review; commission payment tested.
+
+### SB-P03-M05 (P1)
+- Scope: Booking validation retains all input; approve without advance decision; draft unit label.
+- Report pages: 2,11–12.
+- Acceptance: Invalid schedule preserves fields; rounding remains exact; approved policy enforced.
+
+### SB-P03-M06 (P0)
+- Scope: Post-dated cheque clearing and finalize date guards.
+- Report pages: 19.
+- Acceptance: Both API and UI deny premature transitions; preserve bounce/duplicate/split rules.
+
+### SB-P03-M07 (P1)
+- Scope: Online pending reject decision; completed history text; OUT cheque issue date and direction-specific messages; duplicate child options.
+- Report pages: 4,18–19.
+- Acceptance: Correct lifecycle labels and authorized actions; preserve source allocation/void behavior.
+
+## P04 — Reports and dashboard
+
+### SB-P04-M01 (P0)
+- Scope: Trial Balance direction, Cash Book scope and NaN.
+- Report pages: 1–2.
+- Acceptance: Assets debit/sales credit; cash/bank only; numeric totals including empty results; reconcile to posting truth.
+
+### SB-P04-M02 (P0)
+- Scope: Cheque Report 500 and Party Ledger 500.
+- Report pages: 2–3,19.
+- Acceptance: Both reports return 200 for authorized project and multiple ranges; trace underlying exception.
+
+### SB-P04-M03 (P1)
+- Scope: Financial Summary and cheque/online counters.
+- Report pages: 2,17–19.
+- Acceptance: Project/date/permission-aware canonical posted balances and lifecycle counts; reconcile after P02/P03.
+
+### SB-P04-M04 (P1)
+- Scope: Plot inventory rate × size and actual sold agreement value; plot purchase rate label, amount and size display.
+- Report pages: 2,4,11.
+- Acceptance: Unit-aware totals; QA checkpoint inventory 62.4m and sold 2.875m at round 1; current snapshot recalculated.
+
+### SB-P04-M05 (P1)
+- Scope: CRM completed follow-ups counter and report parity.
+- Report pages: 12,17.
+- Acceptance: Count actual completed activity not create/edit; scoped report drilldown matches.
+
+## P05 — Stock and labour
+
+### SB-P05-M01 (P0)
+- Scope: Stock IN/OUT and billing 1/100 posting; supplier vs Labour account; unified stock balances/value; bill number preview.
+- Report pages: 3,8–9,17.
+- Acceptance: 100×1400=140000; 30×1400=42000; 20×1400=28000; 90 units=126000 at report checkpoint; supplier credited; no duplicate movements.
+
+### SB-P05-M02 (P1)
+- Scope: Labour Add Site 500 and blocked attendance/site voucher/payment flow.
+- Report pages: 3,13.
+- Acceptance: Site create succeeds; authorized end-to-end attendance and financial lifecycle regression.
+
+## P06 — Scheduler, tasks and CRM follow-up
+
+### SB-P06-M01 (P1)
+- Scope: Verify scheduler registration/cron/timezone and overdue jobs; recurrence daily/weekly/edit, catch-up and idempotency; CRM alerts.
+- Report pages: 5–6,9,14.
+- Acceptance: schedule:list plus actual cron heartbeat; exactly-once task per occurrence, correct next assignment and overdue/alerts; no assumption cron is root cause.
+
+### SB-P06-M02 (P1)
+- Scope: One active timer per employee; start moves task to In Progress.
+- Report pages: 6–7.
+- Acceptance: Concurrent starts serialized; completion evidence/delay checks preserved.
+
+### SB-P06-M03 (P2)
+- Scope: Recurring task labels/dates, confirmation text, history employee names, refresh menu, stuck schedule UX.
+- Report pages: 6.
+- Acceptance: Clear labels; no menu disruption; missed schedules visible and editable safely.
+
+### SB-P06-M04 (P1)
+- Scope: CRM PKT timestamps, browser timezone validation, overdue header/late days, latest report comment and priority.
+- Report pages: 10,14–15.
+- Acceptance: Server-authoritative time; consistent Asia/Karachi display; report matches current activity.
+
+### SB-P06-M05 (P1)
+- Scope: CRM assign eligible employees; Call Logs dependency/help; required field markers and optional office address.
+- Report pages: 10–11,15–16.
+- Acceptance: Eligible list matches backend policy; clear permission and validation messages.
+
+### SB-P06-M06 (P1)
+- Scope: CRM audit old/new values and names; normalized full-name comparison and repeat identity review deduplication.
+- Report pages: 15.
+- Acceptance: Audit preserves values safely; equivalent full names recognized; duplicate pending review suppressed.
+
+## P07 — Other modules, deployment and UI
+
+### SB-P07-M01 (P1)
+- Scope: Correspondence category persistence/feedback and letterhead profile guidance; complete letters test.
+- Report pages: 4,13.
+- Acceptance: Category visible after reload; profile route and letter workflow verified.
+
+### SB-P07-M02 (P1)
+- Scope: Landing Page draft persistence/preview/publish.
+- Report pages: 9,13.
+- Acceptance: Draft survives reload, preview matches; public page unchanged until explicit publish.
+
+### SB-P07-M03 (P1)
+- Scope: File manager vendor assets, storage/logo/avatar/loading/favicon 404.
+- Report pages: 10–11.
+- Acceptance: Deployment manifest and asset requests 200; no local-only module gating.
+
+### SB-P07-M04 (P2)
+- Scope: Plot/hold/sector/role spellings, attendance project name, Indonesian popup/API locale, receipt debit label, Pakistani amount words and paisa.
+- Report pages: 4,11,16.
+- Acceptance: Correct labels and locale; decimal amount words; existing UI conventions preserved.
+
+### SB-P07-M05 (P2)
+- Scope: Dealer multi-word search, user updated timestamp/CNIC text/optional avatar, internal party phone requirement, project selector refresh, Customers title, permission page performance.
+- Report pages: 11–12.
+- Acceptance: Search and validation work; no destructive data rewrite; measure payload/load improvement.
+
+### SB-P07-M06 (P1)
+- Scope: Final regression, 97-menu smoke, blocked flows, QA cleanup and staging release.
+- Report pages: 1,13–14,17–20.
+- Acceptance: All applicable tests green; backup, verified deploy SHA, smoke and client retest; cleanup scoped and audited.
+
+## Verified code evidence and investigation limits
+- EmployeeTaskController::manager treats update permission as management; scope returns all project tasks for manager; update checks only update permission/project; status grants cancel/rework to update permission. This directly explains reported privilege escalation path.
+- routes/web.php exposes employee task and CRM identity endpoints; controller/policy checks required, not merely hidden buttons.
+- FinancialAccountMapping has 17 current roles and project-scoped posting options; bookingCash resolves active project cash settings. Trace PPR bank resolver separately.
+- AccountingController::details_party_ledger and BookingController::fileTransfer, finalReceipt, cancel, buildPprLedgerDetail are investigation entry points, not proven root causes.
+- routes/console.php defines CRM commands; scheduler registration and host cron remain unverified. Source scan is partial, not full repo audit.
+- SQL activity_audits records lead creation 422 then 200, successful booking transitions, task timers/status/recurrence updates, identity decision and online/cheque lifecycle. HTTP success alone does not establish correct posting or authorization. No SQL restore or live execution performed.
+
+## Decisions requiring business confirmation
+1. Shared party masters versus project-scoped account visibility; default deny unauthorized project data.
+2. CRM dashboard counters must use selected project unless explicit authorized all-project view.
+3. Booking approval without advance; dealer policy missing approval versus controlled historical remediation.
+4. CR/DR canonical meaning; general SV manual creation; JV gaps; pending online Reject versus Delete; overdraft policy. Do not silently change accounting/business policy.
+
+## Definition of done
+Reproduce with isolated QA data, inspect all related paths, add failing regression test then fix, run targeted and related integration tests, finance:audit-posting-balances for finance, view cache/browser smoke for UI, permission negative tests, git diff --check. Commit narrowly, record SHA/test output/remaining issues in tracker and handover. Local user verification required where execution unavailable. Never mark passed on code inspection alone. Existing UI rules: fixed table card scrolling, cell skeletons, single direct action/multiple floating actions, checkbox filters for reusable/static values and search for free-form; no new local-only or feature .env dependency.
+
+## Daily release gate
+Only verified commits to staging; record current deployed SHA, backup DB and files, review migrations and rollback, pull --ff-only or deploy exact verified artifact, install dependencies/build assets when needed, run reviewed migrations --force, clear/rebuild config/views as applicable, restart queues, verify scheduler, run safe finance audit and authorized smoke, record deployed SHA and outcome. Do not run destructive test suite on staging DB. No blanket QA deletion; preserve historical audit and get approval for scoped cleanup. Never expose secret values.
