@@ -580,16 +580,20 @@ class LabourController extends Controller
             $site->site_address = $validated['site_address'];
             $site->head_accounting_id = $validated['accounts_id'];
             $site->subhead_accounting_id = $validated['subaccounts_id'];
+            if (Schema::hasColumn('sites', 'project_head_subhead_id')) {
+                $site->project_head_subhead_id = $mapping->id;
+            }
+            $needsCode = Schema::hasColumn('sites', 'site_code') && empty($site->site_code);
+            if ($needsCode) {
+                // Supply a unique non-null code on the initial INSERT as well.
+                $site->site_code = 'TMP-'.Str::random(20);
+            }
             $site->save();
-            if (Schema::hasColumn('sites', 'site_code') && empty($site->site_code)) {
+            if ($needsCode) {
                 $site->site_code = sprintf('SITE-%d-%06d', $selectedProjectId, $site->id);
                 $site->save();
             }
-            if (Schema::hasColumn('sites', 'project_head_subhead_id')) {
-                DB::table('sites')->where('id', $site->id)->where('project_id', $selectedProjectId)
-                    ->update(['project_head_subhead_id' => $mapping->id]);
-            }
-            if ($oldStatus !== $newStatus) {
+             if ($oldStatus !== $newStatus) {
                 abort_unless(Schema::hasTable('account_definition_status_audits'), 409, 'Install the account status audit migration before changing a site status.');
                 app(\App\Services\Finance\AccountDefinitionStatusAudit::class)->record(
                     'site', (int) $site->id, $oldStatus, $newStatus,
