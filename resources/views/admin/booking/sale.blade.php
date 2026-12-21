@@ -211,8 +211,18 @@
                     $('.bm-buyer-edit,.bm-crm-sync').prop('checked',false).trigger('change');
                 }
             });
-            const previousBuyer=@json(old('customer_id'));
-            if(previousBuyer)$.ajax({url:buyerUrl,data:{id:previousBuyer},dataType:'json'}).done(function(r){if(r.items.length){buyerControl.addOption(r.items[0]);buyerControl.setValue(String(previousBuyer));}});
+            const previous=@json(session()->getOldInput());
+            const restore=String(previous.project_id||'')===String($('#project_id').val());
+            function restoreFields(values,prefix=''){
+                Object.entries(values||{}).forEach(([key,value])=>{
+                    const name=prefix?prefix+'['+key+']':key;
+                    if(value!==null&&typeof value==='object'){restoreFields(value,name);return;}
+                    const fields=$('form[action="{{ route('bookings.store') }}"] :input').filter(function(){return this.name===name&&!this.disabled&&!this.readOnly&&this.type!=='file'&&this.type!=='hidden';});
+                    fields.each(function(){if(this.type==='checkbox'||this.type==='radio')this.checked=String(this.value)===String(value);else $(this).val(value??'');});
+                });
+            }
+            const previousBuyer=restore?previous.customer_id:null;
+            if(previousBuyer)$.ajax({url:buyerUrl,data:{id:previousBuyer},dataType:'json'}).done(function(r){if(r.items.length){buyerControl.addOption(r.items[0]);buyerControl.setValue(String(previousBuyer));if(previous.buyer_edit){$('.bm-buyer-edit').prop('checked',true).trigger('change');restoreFields({buyer:previous.buyer,crm_sync:previous.crm_sync});}}});
             $(window).on('focus.bookingBuyer',function(){buyerControl.clearOptions();buyerControl.loadedSearches={};});
             let plotRequest=null;
             const canChangePrice=@json(auth()->user()->can('update booking price'));
@@ -230,7 +240,7 @@
             }); }
             $(document).on('input change','.bm-dealer-row input,.bm-dealer-row select',updateDealerAmounts);
             $(document).on('change','.bm-buyer-edit',function(){const enabled=$(this).is(':checked');$('.bm-buyer-field').prop('readonly',!enabled);$('.bm-crm-sync').prop('disabled',!enabled);if(!enabled)$('.bm-crm-sync').prop('checked',false);});
-            function fetch_plot_list(plot_type) {
+            function fetch_plot_list(plot_type, restorePlot=false) {
                 if(plotRequest)plotRequest.abort();
                 $('#plot_id').empty().append($('<option>',{value:'',text:'Loading plots...'})).trigger('change');
                 plotRequest=$.ajax({
@@ -259,7 +269,15 @@
                                 'data-facing-percent': plot.facing_charge_percent ?? ''
                             }));
                         });
+                        if(restorePlot)$('#plot_id').val(String(previous.plot_id||''));
                         $('#plot_id').trigger('change');
+                        if(restorePlot&&$('#plot_id').val()){
+                            restoreFields(previous);
+                            if(canChangePrice){
+                                ['plot_rate','park_facing','carner_price'].forEach(id=>{const field=$('#'+id);if(!field.prop('readonly')&&previous[id]!=null)field.val(previous[id]).data('manual-charge',true);});
+                            }
+                            updateBasePrice();
+                        }
                     },error:function(xhr,status){if(status!=='abort')$('#plot_id').empty().append($('<option>',{value:'',text:'Unable to load plots'})).trigger('change');}
                 });
             }
@@ -374,6 +392,17 @@
             });
             $('#discount_value').on('input change',updateGrandTotal);
             $('#bm-discount-type,#bm-discount-percent,#bm-other-charges').on('input change',updateGrandTotal);
+            if(restore){
+                restoreFields(previous);
+                Object.values(previous.dealers||{}).slice(0,20).forEach(dealer=>{
+                    $('.bm-add-booking-dealer').first().trigger('click');
+                    const row=$('#bm-booking-dealers .bm-dealer-row').last();
+                    Object.entries(dealer||{}).forEach(([key,value])=>row.find('[data-field]').filter(function(){return $(this).data('field')===key;}).val(value));
+                    updateDealerAmounts();
+                });
+                $('#broker_id,#plot_type').trigger('change.select2');
+                if($('#plot_type').val())fetch_plot_list($('#plot_type').val(),true);
+            }
 
         });
 
