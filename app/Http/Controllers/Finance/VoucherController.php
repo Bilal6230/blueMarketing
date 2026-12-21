@@ -1473,11 +1473,12 @@ class VoucherController extends Controller
                 ->where('bv.project_id', $projectId)->where('bv.voucher_series', 'PPR')
                 ->where('bv.is_active', 1)
                 ->orderByDesc('bv.receipt_date')->orderByDesc('bv.id')
-                ->get(['bv.id','bv.voucher_number','bv.receipt_date','bv.amount',
+                ->get(['bv.id','bv.customer_ledger_id','bv.voucher_number','bv.receipt_date','bv.amount',
                     'bv.description','bv.is_approve','customer.first_name',
                     'customer.last_name','customer.business'])
                 ->map(fn($row) => [
                     'id'=>null,'legacy_id'=>(int)$row->id,
+                    'print_source_id'=>$row->customer_ledger_id ? (int)$row->customer_ledger_id : null,
                     'number'=>'PPR-'.(int)$row->voucher_number,
                     'date'=>substr((string)$row->receipt_date,0,10),
                     'customer'=>trim((string)$row->first_name.' '.(string)$row->last_name)
