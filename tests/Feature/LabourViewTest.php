@@ -46,7 +46,7 @@ class LabourViewTest extends TestCase
         $this->assertStringContainsString('type="button" class="btn ghost" id="createLabourVoucher"', $personReportHtml);
         $this->assertStringContainsString('type="button" class="btn btn-sm btn-outline-primary" id="btnPersonExport"', $indexHtml);
 
-        $createStart = strpos($indexHtml, "$(document).on('click', '#createLabourVoucher'");
+        $createStart = strpos($indexHtml, "$(document).on('click','#createLabourVoucher'");
         $exportStart = strpos($indexHtml, "$(document).on('click', '#btnPersonExport'");
         $loadWeekStart = strpos($indexHtml, 'function loadWeekData()');
 
@@ -57,13 +57,13 @@ class LabourViewTest extends TestCase
         $createHandler = substr($indexHtml, $createStart, $exportStart - $createStart);
         $exportHandler = substr($indexHtml, $exportStart, $loadWeekStart - $exportStart);
 
-        $this->assertStringContainsString('No Amount Entered', $createHandler);
+        $this->assertStringContainsString('Enter an amount for at least one labour.', $createHandler);
         $this->assertStringContainsString('e.preventDefault();', $createHandler);
         $this->assertStringContainsString('e.stopPropagation();', $createHandler);
 
         $this->assertStringContainsString("$('#personWiseForm').submit();", $exportHandler);
         $this->assertStringContainsString('e.preventDefault();', $exportHandler);
         $this->assertStringContainsString('e.stopPropagation();', $exportHandler);
-        $this->assertStringNotContainsString('No Amount Entered', $exportHandler);
+        $this->assertStringNotContainsString('Enter an amount for at least one labour.', $exportHandler);
     }
 }
