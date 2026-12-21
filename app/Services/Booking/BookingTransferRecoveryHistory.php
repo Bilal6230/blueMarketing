@@ -38,6 +38,7 @@ final class BookingTransferRecoveryHistory
         $owner = (int) $pivot->customer_id;
         $price = (string) $detail->debit;
         $customers = [$owner];
+        $periods = [];
         $pivots = [$owner => [(int) $pivot->id]];
         foreach ($transfers as $transfer) {
             if (!in_array($transfer->status, ['pending', 'approved'], true)) $fail();
@@ -71,10 +72,11 @@ final class BookingTransferRecoveryHistory
                 $pivots[(int) $account->customer_id][] = (int) $account->id;
             }
             if ($parties[0][0] !== $owner || bccomp($parties[0][1], $price, 2) !== 0 || $parties[1][0] === $owner) $fail();
+            $periods[] = ['customer_id'=>$owner, 'total_price'=>$price, 'transfer_date'=>$transfer->date ?? $transfer->created_at, 'next_customer_id'=>$parties[1][0]];
             [$owner, $price] = $parties[1];
             $customers[] = $owner;
         }
         if ($owner !== (int) $booking->customer_id || bccomp($price, (string) $booking->total_price, 2) !== 0) $fail();
-        return ['original' => $original, 'customers' => array_values(array_unique($customers)), 'pivots' => $pivots];
+        return ['original' => $original, 'customers' => array_values(array_unique($customers)), 'pivots' => $pivots, 'periods' => $periods];
     }
 }
