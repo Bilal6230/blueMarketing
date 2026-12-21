@@ -375,7 +375,7 @@ class PlotController extends Controller
         ])->get();
 
         // Categorize plots
-        $soldPlots = $plots->where('sold', 1);
+        $soldPlots = $totalPlots->where('sold', 1);
         $unsoldPlots = $plots->where('sold', 0);
         $holdPlots = $holdPlots->where('sold', 0);
 
@@ -392,10 +392,23 @@ class PlotController extends Controller
         $soldSize = $soldPlots->sum('size');
         $unsoldSize = $unsoldPlots->sum('size');
         $holdSize = $holdPlots->sum('size');
-        $totalInventoryValue = $totalPlots->sum('amount');
-        $soldInventoryValue = $soldPlots->sum('amount');
-        $unsoldInventoryValue = $unsoldPlots->sum('amount');
-        $holdInventoryValue = $holdPlots->sum('amount');
+        // Inventory amount is a rate per stored size unit, not a plot total.
+        $rateValue = static fn ($rows) => $rows->reduce(
+            static fn ($sum, $plot) => bcadd($sum, bcadd(bcmul((string) ($plot->amount ?? 0), (string) ($plot->size ?? 0), 4), '0.005', 2), 2),
+            '0.00'
+        );
+        $totalInventoryValue = $rateValue($totalPlots);
+        $unsoldInventoryValue = $rateValue($unsoldPlots);
+        $holdInventoryValue = $rateValue($holdPlots);
+        // Use the current finalized, non-cancelled agreement, once per sold plot.
+        $agreements = \App\Models\Booking::query()
+            ->where('project_id', $projectId)->whereIn('plot_id', $soldPlots->pluck('id'))
+            ->where('cancel_status', '0')->whereNull('cancel_posted_at')->where('status', 'active')
+            ->orderByDesc('id')->get(['id', 'plot_id', 'total_price'])->unique('plot_id');
+        $soldInventoryValue = $agreements->reduce(
+            static fn ($sum, $agreement) => bcadd($sum, (string) $agreement->total_price, 2), '0.00'
+        );
+        $missingSoldAgreementCount = $soldPlots->count() - $agreements->count();
         $valueChartData = [
             'sold' => (float) $soldInventoryValue,
             'pending' => (float) $unsoldInventoryValue,
@@ -450,7 +463,8 @@ class PlotController extends Controller
             'soldInventoryValue',
             'unsoldInventoryValue',
             'holdInventoryValue',
-            'valueChartData'
+            'valueChartData',
+            'missingSoldAgreementCount'
         ))->with('title', 'Plots Inventory');
     }
 
