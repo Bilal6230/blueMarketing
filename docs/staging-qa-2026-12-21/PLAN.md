@@ -249,3 +249,10 @@ Commits c88cefc1, a32746d2, 532c96d4: replace all-ledger net and hardcoded bank 
 
 ### Page 2 urgent #3 — local terminal verified; #4 inventory implemented
 At 58f0f447: targeted 5 tests/72 assertions and regression 32 tests/323 assertions passed; 3-project finance audit, Blade cache and clean git status/diff passed. Dashboard browser reconciliation and other P04-M03 occurrences remain open. Page 2 urgent #4 (SB-P04-M04): 4100fef6 fixes raw rate summation in PlotController inventory, uses rate × stored size with decimal rounding, active finalized noncancelled booking total_price once per sold plot; 874fb4e3 labels current-rate total separately from agreement value and warns of missing agreements. Latest active agreement selected by descending ID if duplicates; no data mutation. Current-rate total may differ from chart segment sum because sold segment uses agreement price. Local syntax, regression and browser verification pending; no dedicated new automated test yet. Later plot purchase occurrences remain pending. Next original issue #5 PPR after #4 verification. Local-only work; server deployment once at day end, no intermediate server commands.
+
+
+### Targeted finance regression verification — 2026-12-21
+- Local HEAD `a9d21e74`: 25 passed, 295 assertions, zero failures across five targeted contract suites.
+- Read-only posting audit: three projects, no invalid or imbalanced active batches. Git diff check clean; untracked regression-errors.txt only.
+- Contract repairs verified; full suite and inventory browser verification remain unconfirmed. No staging deployment authorized by this result.
+- Next report item: page 2 urgent #5, PPR online/cheque payment HTTP 422 (SB-P03-M01).
