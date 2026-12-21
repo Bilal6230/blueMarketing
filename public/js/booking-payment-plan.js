@@ -133,5 +133,19 @@ $(function(){
         const sync=function(){const enabled=$('#bm-replace-schedule').is(':checked');$amend.prop('hidden',!enabled).find(':input').prop('disabled',!enabled);refresh();};
         $('#bm-replace-schedule').on('change',sync);sync();
     }
-    syncLive();
+    const restored=$pane.attr('data-retry-plan');
+    if(live&&restored){
+        const plan=JSON.parse(restored);
+        $('#bm-plan-advance').val(plan.advance??0);
+        $('#bm-plan-start').val(plan.start_date??'');
+        $('#bm-plan-frequency').val(plan.frequency??1);
+        const regular=Object.values(plan.regular||{}),additional=Object.values(plan.additional||{});
+        $('#bm-plan-count').val(regular.length||12);
+        $('#bm-plan-first').val(regular[0]?.date||plan.start_date);
+        regular.forEach(r=>row('regular',r.date,r.amount));
+        additional.forEach(r=>row('additional',r.date,r.amount,r.name,r.details));
+        $('#bm-plan-regular [data-amount]').prop('readonly',true);
+        generated=regular.length>0;
+        refresh();
+    }else syncLive();
 });
