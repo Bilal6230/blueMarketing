@@ -95,102 +95,58 @@ final class RecurringTaskAndDefinitionContractTest extends TestCase
 
     public function test_both_task_directories_have_cr_style_ajax_tables_and_modals(): void
     {
-        $tasks = file_get_contents(resource_path('views/admin/employee-tasks/index.blade.php'));
-        $repeats = file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
-        $style = file_get_contents(public_path('css/employee-task-modern.css'));
-        $script = file_get_contents(public_path('js/employee-task-modern.js'));
-        $taskController = file_get_contents(app_path('Http/Controllers/EmployeeTaskController.php'));
-        $repeatController = file_get_contents(app_path('Http/Controllers/TaskRecurrenceController.php'));
-        foreach ([$tasks, $repeats] as $view) {
-            self::assertStringContainsString('bm-task-shell', $view);
-            self::assertStringContainsString('bm-task-table-scroll', $view);
-            self::assertStringContainsString('data-task-filters', $view);
-
-            self::assertStringContainsString('data-task-edit', $view);
-            self::assertStringContainsString('data-task-editor-form', $view);
-            self::assertStringContainsString('bm-task-skeleton', $view);
-            self::assertStringContainsString('data-task-footer', $view);
-            self::assertStringContainsString('employee-task-modern.js', $view);
-            self::assertStringContainsString('employee-task-modern.css', $view);
+        $script=file_get_contents(public_path('js/blue-repeat-directory.js'));
+        foreach (['index','recurrences'] as $page) {
+            $view=file_get_contents(resource_path('views/admin/employee-tasks/'.$page.'.blade.php'));
+            foreach (['bm-task-shell','bm-task-table-scroll','data-task-editor-form','data-task-edit','data-task-initial-skeleton','table-skeleton-rows','data-task-rows','blue-multi-directory.js','blue-repeat-directory.js','employee-task-modern.css'] as $marker) {
+                self::assertStringContainsString($marker,$view);
+            }
+            self::assertStringNotContainsString('data-task-column',$view);
         }
-        // Columns visibility dropdown was intentionally removed from both pages.
-        // Per-column header filtering remains available.
-        self::assertStringNotContainsString('data-task-column', $tasks);
-        self::assertStringNotContainsString('data-task-column', $repeats);
-        self::assertStringContainsString('data-task-header-filter=', $tasks);
-        self::assertStringContainsString('data-task-header-filter=', $repeats);
-        self::assertStringContainsString('data-task-status', $tasks);
-        self::assertStringContainsString('data-task-toggle', $repeats);
-        self::assertStringContainsString('.bm-task-skeleton', $style);
-        self::assertStringContainsString('var(--task-accent)', $style);
-        self::assertStringContainsString('function applyPage(url,push)', $script);
-        self::assertStringContainsString('new FormData(filters)', $script);
-        self::assertStringContainsString('AbortController', $script);
-        self::assertStringContainsString('window.toastr', $script);
-        self::assertStringContainsString('window.Swal.fire', $script);
-        self::assertStringContainsString('$request->expectsJson()', $taskController);
-        self::assertStringContainsString('$request->expectsJson()', $repeatController);
+        foreach (['$.blueMultiDirectory.mount','$.blueTableSkeleton.begin','$.blueActionMenu.enhance','$.ajax(','directory.replace','$.blueUiFeedback.confirm','$.blueUiFeedback.failure'] as $marker) {
+            self::assertStringContainsString($marker,$script);
+        }
+        foreach (['EmployeeTaskController','TaskRecurrenceController'] as $controller) {
+            self::assertStringContainsString('$request->expectsJson()',file_get_contents(app_path('Http/Controllers/'.$controller.'.php')));
+        }
     }
 
     public function test_task_pages_have_visible_heading_locked_footer_and_voucher_column_filters(): void
     {
-        $tasks = file_get_contents(resource_path('views/admin/employee-tasks/index.blade.php'));
-        $repeat = file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
-        $css = file_get_contents(public_path('css/employee-task-modern.css'));
-        $js = file_get_contents(public_path('js/employee-task-modern.js'));
-        foreach ([$tasks, $repeat] as $page) {
-            self::assertStringContainsString('content-wrapper bm-task-content', $page);
-            self::assertStringContainsString('bm-task-heading', $page);
-            self::assertStringContainsString('data-task-add', $page);
-            self::assertStringContainsString('data-task-header-filter=', $page);
-            self::assertStringContainsString('bm-task-table-scroll', $page);
-            self::assertStringContainsString('data-task-footer', $page);
-            self::assertStringContainsString('bm-task-row-dropdown', $page);
-
-            self::assertStringContainsString('data-task-edit', $page);
+        $css=file_get_contents(public_path('css/employee-task-modern.css'));
+        $directory=file_get_contents(public_path('js/blue-multi-directory.js'));
+        foreach (['index','recurrences'] as $page) {
+            $view=file_get_contents(resource_path('views/admin/employee-tasks/'.$page.'.blade.php'));
+            foreach (['content-wrapper bm-task-content','bm-task-heading','data-task-add','data-filter="choices"','data-filter="date"','bm-task-action-source'] as $marker) {
+                self::assertStringContainsString($marker,$view);
+            }
         }
-        self::assertStringContainsString('height:calc(100dvh - 122px)', $css);
-        self::assertStringContainsString('flex:1 1 auto;min-height:0', $css);
-        self::assertStringContainsString('bm-task-col-filter-btn', $css);
-        self::assertStringContainsString('function openColumnFilter(trigger)', $js);
-        self::assertStringContainsString('function applyColumnVisibility()', $js);
-        self::assertStringContainsString('function applyPage(url,push)', $js);
-        self::assertStringContainsString('function closePopover()', $js);
+        foreach (['bm-account-footer','bm-account-col','widget.choices','widget.search','Reset filters'] as $marker) {
+            self::assertStringContainsString($marker,$directory);
+        }
+        self::assertStringContainsString('flex:1 1 auto;min-height:0',$css);
+        self::assertStringContainsString('flex-shrink:0;border-top',$css);
     }
 
-    public function test_repeat_page_uses_bottom_reset_right_search_and_last_description(): void
+    public function test_repeat_page_uses_shared_filters_and_last_description(): void
     {
         $page=file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
-        $css=file_get_contents(public_path('css/employee-task-modern.css'));
-        $script=file_get_contents(public_path('js/employee-task-modern.js'));
-        self::assertStringNotContainsString('data-task-column', $page);
-        self::assertStringContainsString('bm-task-search-right', $page);
-        self::assertStringContainsString('data-task-reset', $page);
-        self::assertGreaterThan(strpos($page,'data-task-footer'),strpos($page,'data-task-reset'));
         self::assertGreaterThan(strpos($page,'name="due_after_days"'),strrpos($page,'name="description"'));
-        self::assertStringContainsString('body.bm-task-viewport{overflow:hidden!important}', $css);
-        self::assertStringContainsString('bm-task-page .bm-task-table-scroll', $css);
-        self::assertStringContainsString("document.body.classList.add('bm-task-viewport')", $script);
-        self::assertStringContainsString('fitTaskPage()', $script);
+        $directory=file_get_contents(public_path('js/blue-multi-directory.js'));
+        self::assertStringContainsString('$footer.append',$directory);
+        self::assertStringContainsString('$reset.on',$directory);
+        self::assertStringContainsString('widget.search',$directory);
     }
 
     public function test_employee_and_repeat_pages_share_footer_reset_search_alignment_and_card_scroll(): void
     {
         $css=file_get_contents(public_path('css/employee-task-modern.css'));
-        $js=file_get_contents(public_path('js/employee-task-modern.js'));
-        foreach (['index','recurrences'] as $pageName) {
-            $view=file_get_contents(resource_path('views/admin/employee-tasks/'.$pageName.'.blade.php'));
-            self::assertStringNotContainsString('data-task-column', $view);
-            self::assertStringContainsString('bm-task-search-right', $view);
-            self::assertGreaterThan(strpos($view,'data-task-footer'),strpos($view,'data-task-reset'));
-            self::assertStringContainsString('data-task-header-filter=', $view);
-            self::assertStringContainsString('data-task-add', $view);
-            self::assertStringContainsString('employee-task-modern.js', $view);
-        }
-        self::assertStringContainsString('body.bm-task-viewport{overflow:hidden!important}', $css);
-        self::assertStringContainsString('bm-task-page .bm-task-table-scroll', $css);
-        self::assertStringContainsString("document.body.classList.add('bm-task-viewport')", $js);
-        self::assertStringContainsString('fitTaskPage()', $js);
+        $js=file_get_contents(public_path('js/blue-repeat-directory.js'));
+        self::assertStringContainsString('body.bm-task-viewport{overflow:hidden!important}',$css);
+        self::assertStringContainsString('bm-task-page .bm-task-table-scroll',$css);
+        self::assertStringContainsString("document.body.classList.add('bm-task-viewport')",$js);
+        self::assertStringContainsString('function fit()',$js);
+        self::assertStringContainsString('$.blueMultiDirectory.mount',$js);
     }
 
     public function test_top_tab_click_only_toggles_sidebar_without_first_page_redirect(): void
