@@ -47,8 +47,8 @@ final class DailyVoucherDrActionAndFilterContractTest extends TestCase
     {
         $root=dirname(__DIR__,3);
         foreach ([
-            'plot_purchase_workspace.blade.php'=>['ppQuickSearch','ppNewVoucher'],
-            'plot_receipt_workspace.blade.php'=>['prQuickSearch','prNewVoucher'],
+            'plot_purchase_workspace.blade.php'=>['ppFilterForm','ppNewVoucher'],
+            'plot_receipt_workspace.blade.php'=>['prFilterForm','prNewVoucher'],
         ] as $name=>$required) {
             $view=file_get_contents($root.'/resources/views/admin/finance/voucher/'.$name);
             self::assertIsString($view);
