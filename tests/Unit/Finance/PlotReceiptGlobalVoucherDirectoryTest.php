@@ -105,4 +105,13 @@ final class PlotReceiptGlobalVoucherDirectoryTest extends TestCase
         }
         $this->assertStringNotContainsString("fetch(", $view);
     }
+    public function test_verified_bank_source_selects_exact_active_project_posting_mapping(): void
+    {
+        $view = file_get_contents(dirname(__DIR__, 3).'/resources/views/admin/finance/voucher/plot_receipt_workspace.blade.php');
+        self::assertStringContainsString("String(item.account_mapping_id||'')", $view);
+        self::assertStringContainsString('String(this.value)===mapping && !this.disabled', $view);
+        self::assertStringContainsString('.map(String).includes(mapping)', $view);
+        self::assertStringContainsString('prOriginalMapping=mapping', $view);
+        self::assertStringContainsString('!==prOriginalMapping', $view);
+    }
 }
