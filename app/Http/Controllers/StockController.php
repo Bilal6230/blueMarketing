@@ -995,10 +995,9 @@ class StockController extends Controller
             });
         }
 
-        $page = $q->paginate($perPage);
-
-        // KPI from the same filters (no pagination)
+        // Clone before paginate mutates the query with limit and offset.
         $kpiQ = clone $q;
+        $page = $q->paginate($perPage);
         // remove selects/order for KPI
         $kpi = DB::query()
             ->fromSub(
