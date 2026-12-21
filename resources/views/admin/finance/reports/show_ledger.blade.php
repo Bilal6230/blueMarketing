@@ -47,7 +47,7 @@
                                     </tbody>
                                     <tfoot>
                                         <tr id='page'>
-                                            <th colspan="7" style="text-align:right; color:red">Page:</th>
+                                            <th colspan="8" style="text-align:right; color:red">Page:</th>
                                             <th></th>
                                             <th></th>
                                             <th></th>
@@ -62,7 +62,7 @@
 @section('js')
     <script>
         $(document).ready(function () {
-            var lastbalanceAmount = 0;
+
             $.financeVoucherFeedback.bindTableSkeleton('#your-datatable-id');
             var table = $('#your-datatable-id').DataTable({
                 ordering:false,
@@ -71,6 +71,7 @@
                     type: "POST",
                     data: function (d) {
                         d._token = "{{ csrf_token() }}";
+                        d.cash_book = 1;
                         d.start_date = $('#startdate').val();
                         d.end_date = $('#enddate').val();
                     }
@@ -126,19 +127,9 @@
                     orderable: false
                 },
                 {
-                    // New column for balance amount
-                    data: null,
+                    data: 'balance_amount',
                     name: 'balance_amount',
-                    render: function (data, type, row) {
-                        var amountIn = parseFloat(row.amount_in) || 0;
-                        var amountOut = parseFloat(row.amount_out) || 0;
-                        var balanceAmount = (lastbalanceAmount + amountIn) - amountOut;
-
-                        // Update last balance amount for the next row
-                        lastbalanceAmount = balanceAmount;
-
-                        return balanceAmount.toFixed(2);
-                    }
+                    defaultContent: '0.00'
                 },
                     // Add more columns based on your data model
                 ],
@@ -206,51 +197,50 @@
                     var api = this.api();
 
                     // Calculate the sum of the "amount_in" column for the current page
-                    var amountInSumPage = api.column(7, {
+                    var amountInSumPage = api.column(8, {
                         page: 'current'
                     }).data().reduce(function (acc, value) {
-                        return acc + parseFloat(value);
+                        return acc + (Number(value) || 0);
                     }, 0);
 
                     // Calculate the sum of the "amount_out" column for the current page
-                    var amountOutSumPage = api.column(8, {
+                    var amountOutSumPage = api.column(9, {
                         page: 'current'
                     }).data().reduce(function (acc, value) {
-                        return acc + parseFloat(value);
+                        return acc + (Number(value) || 0);
                     }, 0);
 
                     // Calculate the sum of the "amount_in" column for all pages
-                    var amountInSumAll = api.column(7, {
+                    var amountInSumAll = api.column(8, {
                         search: 'applied'
                     }).data().reduce(function (acc, value) {
-                        return acc + parseFloat(value);
+                        return acc + (Number(value) || 0);
                     }, 0);
 
                     // Calculate the sum of the "amount_out" column for all pages
-                    var amountOutSumAll = api.column(8, {
+                    var amountOutSumAll = api.column(9, {
                         search: 'applied'
                     }).data().reduce(function (acc, value) {
-                        return acc + parseFloat(value);
+                        return acc + (Number(value) || 0);
                     }, 0);
 
 
                     // Set the sum in the footer
-                    $(api.column(7, {
-                        page: 'current'
-                    }).footer()).html('Cash in: ' + amountInSumPage.toFixed(2));
                     $(api.column(8, {
                         page: 'current'
+                    }).footer()).html('Cash in: ' + amountInSumPage.toFixed(2));
+                    $(api.column(9, {
+                        page: 'current'
                     }).footer()).html('Cash out: ' + amountOutSumPage.toFixed(2));
-                    var balance = amountInSumAll.toFixed(2) - amountOutSumAll.toFixed(2);
+                    var balance = (amountInSumAll - amountOutSumAll).toFixed(2);
 
-                    $(api.column(6).footer()).html('Total In: ' + amountInSumAll.toFixed(2) +
+                    $(api.column(10).footer()).html('Total In: ' + amountInSumAll.toFixed(2) +
                         '<br> Total Out:' + amountOutSumAll.toFixed(2) + '<hr>Balance: ' + balance);
                 }
             });
 
             $('#startdate, #enddate').on('change', function () {
                 if($('#startdate').val()&&$('#enddate').val()&&$('#startdate').val()>$('#enddate').val()){$.blueUiFeedback.notify('warning','Start date cannot be after end date.');return;}
-                lastbalanceAmount = 0; // Reset running balance
                 table.ajax.reload();
             });
         });
