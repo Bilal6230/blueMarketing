@@ -45,6 +45,15 @@ class BookingEditPageTest extends TestCase
         $this->user = User::factory()->create(['status_id' => 1]);
         $this->projectId = DB::table('projects')->insertGetId(['project' => 'A Long Demonstration Project Name']);
         $this->otherProjectId = DB::table('projects')->insertGetId(['project' => 'Other Project']);
+        $group = DB::table('subhead_accountings')->insertGetId(['name' => 'Broker Group']);
+        foreach ([$this->projectId, $this->otherProjectId] as $projectId) {
+            $mapping = DB::table('project_head_subheads')->insertGetId([
+                'project_id' => $projectId, 'head_accounting_id' => 6, 'subhead_accounting_id' => $group,
+            ]);
+            DB::table('projects')->where('id', $projectId)->update([
+                'financial_account_mappings' => json_encode(['booking.broker' => $mapping], JSON_THROW_ON_ERROR),
+            ]);
+        }
     }
 
     public function test_authorized_controller_loads_broker_only_edit_page_with_project_brokers(): void
@@ -1069,6 +1078,7 @@ class BookingEditPageTest extends TestCase
         Schema::create('projects', function (Blueprint $table) {
             $table->id();
             $table->string('project');
+            $table->json('financial_account_mappings')->nullable();
         });
         Schema::create('leads', function (Blueprint $table) {
             $table->id();
