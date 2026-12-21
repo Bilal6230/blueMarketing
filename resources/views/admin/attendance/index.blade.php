@@ -85,7 +85,7 @@
             <div class="at-heading">
                 <div>
                     <h3>Employee Attendance</h3>
-                    <div class="at-subtitle">Project #{{ $projectId }} · Employee-wise daily attendance records</div>
+                    <div class="at-subtitle">{{ \App\Models\Project::whereKey($projectId)->value('project') ?? ('Project #'.$projectId) }} · Employee-wise daily attendance records</div>
                 </div>
                 @can('update setting')
                     <a href="{{ route('setting.index', ['tab'=>'attendance-machine']) }}" class="btn btn-outline-primary btn-sm">
