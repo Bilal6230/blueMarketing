@@ -99,3 +99,8 @@ At 58f0f447: targeted 5 tests/72 assertions and regression 32 tests/323 assertio
 ### Cheque verification and booking retry implementation
 - PPR-5 cheque 3655, Rs 20,000 posted and printed locally (ledger 5710). Online and cheque save/print verified; accounting mapping, receiving bank and direction reconciliation still open. Printed balances also require reconciliation.
 - Page 2 urgent #7 SB-P03-M05 implementation pushed: `057e18c7`, `efb14a50`, `5ab0c196`. Restore flashed booking input, project-scoped plot options and schedule rows. Runtime/browser verification pending; no staging deployment.
+
+
+### Modal feedback UI rule
+- For Booking and PPR submission outcomes, use shared toaster + SweetAlert2 + distinct outcome sound; no top-of-form submission error banner. Keep field-level validation, preserve form and modal on error. Close and refresh only after success OK; prevent repeat save while awaiting acknowledgement.
+- Implemented in commits 4cc243ad, dd6bafe4, a90f746c, 6215ecec, 57ea8b1f, 2b88ac88, eb81ed7a. Browser/audio and regression verification pending. Apply this rule to future modal workflows; other existing modals not audited in this change.
