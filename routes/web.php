@@ -28,6 +28,16 @@ use Spatie\Permission\Models\Role;
 */
 
 
+// Public landing artwork only: do not expose arbitrary storage or private documents.
+Route::get('storage/landing-page/{filename}', function (string $filename) {
+    $disk = \Illuminate\Support\Facades\Storage::disk('public');
+    $path = 'landing-page/'.$filename;
+    abort_unless($disk->exists($path), 404);
+    $mime = $disk->mimeType($path);
+    abort_unless(in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true), 404);
+    return $disk->response($path, null, ['X-Content-Type-Options' => 'nosniff'], 'inline');
+})->where('filename', '[A-Za-z0-9_-]+\\.(?:jpg|jpeg|png|webp)')->name('landing-page.public-image');
+
 Route::get('/', function () {
     return view('welcome');
 })->name('index');
