@@ -230,7 +230,7 @@
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h4 class="modal-title">Hold Plot</h4>
+                    <h4 class="modal-title">Put Plot on Hold</h4>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
@@ -303,7 +303,7 @@
                 <form action="{{ route('project.plot.unhold') }}" method="POST"><div class="modal-body">
                         @csrf
                         @method('DELETE')
-                        <p class="modal-text">Are you sure you want to UnHold this Plot? <b id="delete-data"></b></p>
+                        <p class="modal-text">Are you sure you want to release the hold on this plot? <b id="delete-data"></b></p>
                         <input type="hidden" name="id" id="did">
                 </div>
                 <div class="modal-footer justify-content-between">
