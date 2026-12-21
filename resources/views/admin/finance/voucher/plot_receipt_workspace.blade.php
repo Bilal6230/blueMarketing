@@ -471,13 +471,16 @@
   });
  });
  var prVerifiedRows=[],prVerifiedTimer=null,prVerifiedRequest=null;
- var prPickerTarget='original',prTypedRemaining=null;
+ var prPickerTarget='original',prTypedRemaining=null,prOriginalMapping=null;
  var clearTypedPprSource=function(){
   $('#prTypedPassedId,#prTypedPassedMethod,#prTypedPassedLabel').val('');
   prTypedRemaining=null;
  };
  var clearPprBankSource=function(){
-  prVerifiedRows=[];
+  prVerifiedRows=[];prOriginalMapping=null;
+  $('#prOriginalCounterAccount').val('');
+  $('#prOriginalForm [name="amount"]').removeAttr('max');
+  $('#prOriginalForm [name="bank_id"],#prOriginalForm [name="t_number"],#prOriginalForm [name="passing_date"],#prOriginalForm [name="cheque_purpose"]').val('');
   $('#prPassedId,#prPassedMethod,#prPassedLabel').val('');
  };
  var loadPprBankSources=function(){
@@ -561,6 +564,15 @@
   var id=$('#prPassedRows input[name="prPassedChoice"]:checked').val();
   var item=prVerifiedRows.find(function(row){return String(row.id)===String(id);});
   if(!item)return;
+  var mapping=String(item.account_mapping_id||'');
+  var $posting=prPickerTarget==='typed'?$('#prAccount'):$('#prOriginalCounterAccount');
+  var $mapped=$posting.find('option').filter(function(){
+   return mapping && String(this.value)===mapping && !this.disabled;
+  });
+  if(!$mapped.length || !@json($activeBankCounterIds ?? []).map(String).includes(mapping)){
+   $('#prPassedError').removeClass('d-none').text('Verified source has no active project bank posting account. Check its bank mapping in settings.');
+   return;
+  }
   var narration=$.financeVerifiedSourceNarration.set($('#prOriginalForm [name="detail"]'),item);
   if(!narration.ok){
    $('#prPassedError').removeClass('d-none').text(narration.message);
@@ -575,11 +587,14 @@
    $('#prTypedPassedId').val(item.id);$('#prTypedPassedMethod').val(item.method);
    $('#prTypedPassedLabel').val((item.method==='online'?'Online: ':'Cheque: ')+
       item.reference+' · Available '+item.remaining_amount);
+   $posting.val(mapping).trigger('change');
    prTypedRemaining=Number(item.remaining_amount);
    $('#prPassedPickerModal').modal('hide');
    pendingKey=null;recalc();
    return;
   }
+  prOriginalMapping=mapping;
+  $posting.val(mapping).trigger('change');
   $('#prPassedId').val(item.id);$('#prPassedMethod').val(item.method);
   $('#prPassedLabel').val((item.method==='online'?'Online: ':'Cheque: ')+item.reference+' · Available '+item.remaining_amount);
   $('#prOriginalForm [name="t_number"]').val(item.reference);
@@ -634,7 +649,7 @@
   var $form=$(this),$save=$('#prOriginalSave');
   if($save.prop('disabled')||!$.blueUiFeedback.validate($form))return;
   var bankPayment=['2','3'].includes(String($('#prOriginalPayment').val()));
-  if(bankPayment&&(!$('#prPassedId').val()||!$('#prPassedMethod').val())){
+  if(bankPayment&&(!$('#prPassedId').val()||!$('#prPassedMethod').val()||String($('#prOriginalCounterAccount').val())!==prOriginalMapping)){
    $('#prOriginalError').removeClass('d-none').text('Select a cleared Cheque or confirmed Online transaction before saving.');
    $('#prPassedPickerModal').modal('show');return;
   }
