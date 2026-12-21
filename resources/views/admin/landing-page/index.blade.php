@@ -179,7 +179,7 @@ $(function(){
   const form=this,$form=$(form);if($form.data('busy'))return;
   if(!$.blueUiFeedback.validate($form))return;
   const invalid=Array.from(form.elements).filter(field=>!field.disabled&&field.willValidate&&!field.validity.valid);
-  if(invalid.length){$.blueValidationFeedback.showFields(invalid.map(field=>({field:field,message:field.validationMessage})));$.blueUiFeedback.notify('error','Please correct the highlighted fields.','Validation failed');return;}
+  if(invalid.length){const pane=invalid[0].closest('.lp-tab');if(pane)activate(pane.id.replace('lp-tab-',''));$.blueValidationFeedback.showFields(invalid.map(field=>({field:field,message:field.validationMessage})));$.blueUiFeedback.notify('error','Please correct the highlighted fields.','Validation failed');return;}
   $form.data('busy',true);
   $.blueUiFeedback.confirm({title:$form.attr('data-landing-confirm'),confirmText:'Yes, Confirm'}).then(function(ok){if(ok)HTMLFormElement.prototype.submit.call(form);else $form.removeData('busy');},function(){$form.removeData('busy');});
  });
