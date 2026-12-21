@@ -104,7 +104,7 @@
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
-                                                <td>{{ Setting::getPlotType($i->type) }}</td>
+                                                <td>{{ $i->type == 1 ? 'Residential' : Setting::getPlotType($i->type) }}</td>
                                                 <td>
                                                     <a href="{{ route('project.plot.history', $i->id) }}" target="_blank">
                                                         {{ $i->name }}
