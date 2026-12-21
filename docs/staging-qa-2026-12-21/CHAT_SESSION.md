@@ -25,3 +25,6 @@ Client's original report order is the primary execution and manual retest order,
 
 ## Local baseline evidence — 2026-12-21
 User terminal at 30df0e9e: fast-forward successful, clean status/diff output, Laravel 13.38.0/PHP 8.3.33, MySQL, all listed migrations ran, cache clear and Blade cache successful. Read-only finance audit: 3 projects, no invalid/imbalanced active batches. Eight scheduled commands registered including tasks:generate-recurring; actual host cron execution not proven. Locale id and local queue sync noted. Full suite, isolated test DB, staging SHA/logs/cron and posting direction remain unverified. SB-P00-M01 remains in progress. Next client issue must be selected from original report page 1 in exact order, not automatically P01.
+
+### Report page 1 / urgent issue 1 — Trial Balance (SB-P04-M01)
+Fix pushed: `bae69e16ccf208e3a9fc04dc2f5ec8ee90551029`. Legacy report aggregation mapped amount_out to debit and amount_in to credit; corrected both opening and period mappings. Closing, hierarchy and print consume the same service. No historical rows changed. Round 2 page 2 issue 1 posting direction remains a separate dependency for correct final balances. Status: implemented, awaiting local regression and manual report/print verification; not closed. Next occurrence: page 1 urgent issue 2 Cash Book.
