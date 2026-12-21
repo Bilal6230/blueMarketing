@@ -285,3 +285,7 @@ At 58f0f447: targeted 5 tests/72 assertions and regression 32 tests/323 assertio
 ### Employee task QA update — 2026-12-21
 
 Plot Management & Correspondence #4–9: user confirmed browser checks; PP database persistence remains on financial HOLD. Employee tasks #10–25: implementation commits abd0a67b, a78241c8, 4b0683c8, fd837962, 1d14a5ec, f448c843, 872905d0, edf5fb97; local regression and browser verification pending. Overdue is derived display, not a stored lifecycle state. Existing minute scheduler retained; live cron configuration/execution HOLD until deployment. Manager authorization uses admin/superadmin or combined create/update permissions; verify actual roles. No new tables or environment dependencies.
+
+
+### 2026-12-21 — Employee Task Management staging browser sign-off
+User confirmed all 16 browser checks (#10–25 in session checklist) passed, including final confirmation messages and task history. Earlier evidence: automatic scheduled assignment, overdue display, employee scope and recurrence access denial, cancel/rework, single running timer guard, weekly recurrence and English validation. Staging cron executed successfully. This records browser sign-off only; latest terminal regression results, development cron output and other scheduler commands are not independently verified in this turn. No application code or database changes in this sign-off.
