@@ -40,7 +40,7 @@ class PlotController extends Controller
     }
     public function holdPlots()
     {
-        $x['title']     = "Hold's Plots List";
+        $x['title']     = "Plots on Hold";
         $x['data']      = Plot::with('holdPlots')->whereHas('holdPlots')->where(['project_id' => getSelectedTown()])->get();
         $x['role']      = Role::get();
         // dd($x['data']);
