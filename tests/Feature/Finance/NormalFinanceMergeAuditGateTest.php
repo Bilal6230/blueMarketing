@@ -27,7 +27,8 @@ final class NormalFinanceMergeAuditGateTest extends TestCase
         $this->assertStringContainsString("'reversed' => \$row->reversal_batch_id !== null", $controller);
         $this->assertStringContainsString("name('finance.voucher.plot-receipt.reverse')", $routes);
         $this->assertStringContainsString("name('finance.voucher.plot-purchase.reverse')", $routes);
-        $this->assertStringContainsString("permission:delete voucher", $routes);
+        $this->assertStringContainsString("'finance '.(\$kind === 'plot_receipt' ? 'plot-receipt' : 'plot-purchase').' reverse'", $controller);
+        $this->assertStringContainsString("abort_unless(auth()->user()?->can(", $controller);
         $this->assertStringContainsString("id=\"prVoidForm\"", $receipt);
         $this->assertStringContainsString("id=\"ppVoidForm\"", $purchase);
         $this->assertStringContainsString(".on('submit',function(event)", $purchase);
