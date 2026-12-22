@@ -31,7 +31,7 @@ return [
      * List of disk names that you want to use
      * (from config/filesystems)
      */
-    'diskList' => ['local'],
+    'diskList' => ['managed-media'],
 
     /**
      * Default disk for left manager
@@ -83,19 +83,19 @@ return [
      *
      * null - no restrictions
      */
-    'maxUploadFileSize' => null,
+    'maxUploadFileSize' => 10240,
 
     /**
      * File upload - Allow these file types
      *
      * [] - no restrictions
      */
-    'allowFileTypes' => [],
+    'allowFileTypes' => ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'txt'],
 
     /**
      * Show / Hide system files and folders
      */
-    'hiddenFiles' => true,
+    'hiddenFiles' => false,
 
     /***************************************************************************
      * Middleware
