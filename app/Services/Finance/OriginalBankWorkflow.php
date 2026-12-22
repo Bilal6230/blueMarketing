@@ -86,15 +86,14 @@ final class OriginalBankWorkflow
                 // the bank account. Receipt series debit bank; payment series
                 // credit bank. In particular, booking PPR receipts are stored
                 // in amount_out because they reduce the customer's balance.
-                $bankDebit = in_array($source->transaction_type, ['CR', 'PPR', 'ECP'], true);
+                $expectedBank = CanonicalVoucherDirection::amounts((string) $source->transaction_type, true, $this->money($sourceAmount));
                 $debit = 0; $credit = 0; $bankLegs = 0;
                 foreach ($legs as $leg) {
                     $d = $this->cents($leg['debit'] ?? ''); $c = $this->cents($leg['credit'] ?? '');
                     $isBankAccount = (int) ($leg['account_id'] ?? 0) === (int) $bank->account_mapping_id;
                     if ($isBankAccount) {
                         $bankLegs++;
-                        if (($bankDebit && ($d !== $sourceAmount || $c !== 0))
-                            || (!$bankDebit && ($c !== $sourceAmount || $d !== 0))) {
+                        if ($d !== $this->cents($expectedBank['debit']) || $c !== $this->cents($expectedBank['credit'])) {
                             throw new \DomainException('V2_BANK_AMOUNT_OR_DIRECTION_MISMATCH');
                         }
                     }

@@ -8,6 +8,7 @@ use App\Models\DraftLedger;
 use App\Models\Ledger;
 use App\Models\ProjectHeadSubhead;
 use App\Services\Finance\DailyVoucherApprovalWorkflow;
+use App\Services\Finance\CanonicalVoucherDirection;
 use App\Services\Finance\ProjectVoucherAllocator;
 use App\Services\Finance\ProjectVoucherDisplayIdentity;
 use Illuminate\Http\Request;
@@ -129,12 +130,14 @@ final class CashOnlyVoucherController extends Controller
                 $number=app(ProjectVoucherAllocator::class)->next($projectId,$series);
                 if($number!==$requestedNumber)
                     throw new \DomainException('Voucher number changed. Refresh the form and try again.');
-                $incoming=$series==='CCR';
+                $money=number_format($amount,2,'.','');
+                $partyAmounts=CanonicalVoucherDirection::legacyAmounts($series,false,$money);
+                $cashAmounts=CanonicalVoucherDirection::legacyAmounts($series,true,$money);
                 $source=CustomerLedger::create([
                     'project_id'=>$projectId,'transaction_type'=>$series,'type_id'=>$number,
                     'reference'=>$request->input('reference'),
                     'customer_id'=>$account->customer_id,'plot_id'=>$account->plot_id,
-                    'amount_in'=>$incoming?$amount:0,'amount_out'=>$incoming?0:$amount,
+                    ...$partyAmounts,
                     'description'=>$data['detail'],'date'=>$data['date'],
                     'payment_type'=>1,'is_active'=>1,'is_approve'=>0,
                 ]);
@@ -142,8 +145,7 @@ final class CashOnlyVoucherController extends Controller
                     'customer_ledger_id'=>$source->id,'voucher_number'=>$number,
                     'type'=>$series,'type_id'=>$number,
                     'project_head_subheads_id'=>$account->id,
-                    'reference'=>$source->reference,'amount_in'=>$incoming?$amount:0,
-                    'amount_out'=>$incoming?0:$amount,'date'=>$data['date'],
+                    'reference'=>$source->reference,...$partyAmounts,'date'=>$data['date'],
                     'detail'=>$data['detail'],'is_active'=>1,'status'=>0,
                     'create_by'=>Auth::id(),'update_by'=>Auth::id(),
                 ]);
@@ -152,8 +154,7 @@ final class CashOnlyVoucherController extends Controller
                     'type'=>$series,'type_id'=>$number,
                     'project_head_subheads_id'=>$counterAccount->id,
                     'reference'=>$source->reference,
-                    'amount_in'=>$incoming?0:$amount,
-                    'amount_out'=>$incoming?$amount:0,
+                    ...$cashAmounts,
                     'date'=>$data['date'],'detail'=>$data['detail'],
                     'is_active'=>1,'status'=>0,
                     'create_by'=>Auth::id(),'update_by'=>Auth::id(),
@@ -235,8 +236,7 @@ final class CashOnlyVoucherController extends Controller
             'date'=>$data['date'],'description'=>$data['detail'],'detail'=>$data['detail'],
             'project_head_subheads_id'=>$account->id,
             'customer_id'=>$account->customer_id,'plot_id'=>$account->plot_id,
-            'amount_in'=>$series==='CCR'?$amount:0,
-            'amount_out'=>$series==='CDR'?$amount:0,
+            ...CanonicalVoucherDirection::legacyAmounts($series,false,number_format($amount,2,'.','')),
             'payment_type'=>1,'is_active'=>0,'is_approve'=>0,
             'create_by'=>Auth::id(),'update_by'=>Auth::id(),'status'=>'draft',
         ]);
