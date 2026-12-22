@@ -47,6 +47,9 @@ final class OriginalLedgerReport
                 'id' => 'V2-'.$line['posting_line_id'], 'posting_line_id' => (int) $line['posting_line_id'],
                 'display_voucher_number' => $display, 'voucher_number' => $display,
                 'date' => $line['effective_date'], 'type' => $series,
+                'debit' => $this->money($line['debit']),
+                'credit' => $this->money($line['credit']),
+                // Transitional report aliases; remove with the remaining report consumers.
                 'amount_in' => $this->money($line['debit']),
                 'amount_out' => $this->money($line['credit']),
                 'detail' => $line['description'] ?? ($source->narration ?? $source->description ?? ''),
@@ -82,8 +85,10 @@ final class OriginalLedgerReport
         $money = static fn (int $c): string => ($c < 0 ? '-' : '').intdiv(abs($c), 100).'.'.str_pad((string) (abs($c) % 100), 2, '0', STR_PAD_LEFT);
         foreach ($result as &$row) {
             if ($group === 'acct_type') { $row['head_account_name'] = $types->get($row['acct_type'], 'Unclassified'); }
-            $row['total_amount_in'] = $money($row['debit_cents']);
-            $row['total_amount_out'] = $money($row['credit_cents']);
+            $row['total_debit'] = $money($row['debit_cents']);
+            $row['total_credit'] = $money($row['credit_cents']);
+            $row['total_amount_in'] = $row['total_debit'];
+            $row['total_amount_out'] = $row['total_credit'];
             $row['balance_amount'] = $money($row['debit_cents'] - $row['credit_cents']);
             unset($row['debit_cents'], $row['credit_cents']);
         }
