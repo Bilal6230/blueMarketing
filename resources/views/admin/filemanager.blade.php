@@ -12,6 +12,7 @@
     </style>
 @endpush
 @push('script')
+    <script src="{{ asset('js/blue-file-manager-feedback.js') }}?v=1"></script>
     <script src="{{ asset('vendor/file-manager/js/file-manager.js') }}"></script>
     <script>
     $(function() {
