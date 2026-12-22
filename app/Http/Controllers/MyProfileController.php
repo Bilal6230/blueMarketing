@@ -25,12 +25,13 @@ final class MyProfileController extends Controller
         if (!is_string($path)
             || !preg_match('~^avatar/[A-Za-z0-9._-]+$~D', $path)
             || !Storage::disk('public')->exists($path)) {
-            return redirect(asset('images/default-avatar.png'));
+            return redirect(asset('images/default-avatar.svg'));
         }
 
         $mime = Storage::disk('public')->mimeType($path);
-        abort_unless(in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true),
-            404, 'Profile image is not a supported image.');
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
+            return redirect(asset('images/default-avatar.svg'));
+        }
 
         return Storage::disk('public')->response($path, null, [
             'Cache-Control' => 'private, no-store, max-age=0',
