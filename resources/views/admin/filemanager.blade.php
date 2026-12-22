@@ -3,7 +3,19 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="{{ asset('vendor/file-manager/css/file-manager.css') }}">
     <style>
-    #fm {height:clamp(260px,calc(100dvh - 245px),900px);min-height:0;overflow:auto}
+    body:has(#fm) .swal2-container {z-index:2147483000!important}
+    body:has(#fm) .swal2-container .swal2-popup {pointer-events:auto}
+    body:has(#fm) .swal2-height-auto {height:100%!important}
+    #fm-card {min-width:0;min-height:0;margin-bottom:0}
+    #fm-card .card-body {display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+    #fm {flex:1 1 0;min-height:0;min-width:0;width:100%;overflow:hidden}
+    #fm > * {height:100%!important;min-height:0;max-width:100%;box-sizing:border-box}
+    #fm .fm {height:100%!important;min-height:0;max-width:100%}
+    #fm .fm-body {flex:1 1 0;min-height:0;min-width:0;overflow:hidden}
+    #fm .fm-tree,#fm .fm-content {min-width:0;min-height:0;overflow:auto}
+    #fm .row {min-width:0}
+    #fm .modal {max-width:100%}
+    #fm-loading[hidden] {display:none!important}
     #fm .btn-secondary {background:#173554;border-color:#173554;color:#fff}
     #fm .table thead th {position:sticky;top:0;background:#f4f7fb;z-index:1;vertical-align:middle}
     #fm .table td {vertical-align:middle}
@@ -12,12 +24,23 @@
     </style>
 @endpush
 @push('script')
-    <script src="{{ asset('js/blue-file-manager-feedback.js') }}?v=1"></script>
+    <script src="{{ asset('js/blue-file-manager-feedback.js') }}?v=2"></script>
     <script src="{{ asset('vendor/file-manager/js/file-manager.js') }}"></script>
     <script>
     $(function() {
         const root=document.getElementById('fm');
         const loading=document.getElementById('fm-loading');
+        const card=document.getElementById('fm-card');
+        function fitCard(){
+            const top=card.getBoundingClientRect().top;
+            card.style.height=Math.max(180,window.innerHeight-top-24)+'px';
+        }
+        fitCard();
+        window.addEventListener('resize',fitCard);
+        if(window.ResizeObserver){
+            const header=document.querySelector('.main-header');
+            if(header)new ResizeObserver(fitCard).observe(header);
+        }
         const observer=new MutationObserver(function(){
             if(root.children.length){loading.hidden=true;observer.disconnect();}
         });
@@ -63,8 +86,8 @@
             <div class="container-fluid">
                 <!-- Small boxes (Stat box) -->
                 <div class="col-12">
-                        <div class="card">
-                            <div class="card-body table-responsive p-0">
+                        <div class="card" id="fm-card">
+                            <div class="card-body p-0">
                                 <div class="px-3 py-2 text-muted small">Managed media only. Existing customer and booking documents are not accessible here.</div>
                                 <div id="fm-loading" role="status" aria-label="Loading files">
                                     @for($i=0;$i<5;$i++)
