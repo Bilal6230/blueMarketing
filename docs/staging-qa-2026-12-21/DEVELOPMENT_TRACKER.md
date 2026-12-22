@@ -123,3 +123,7 @@ User confirmed all 16 browser checks (#10–25 in session checklist) passed, inc
 
 ### 2026-12-22 — Landing draft browser verification
 User confirmed draft save works after explicit nested content validation (e3a5ff15), and confirmed the subsequent AJAX workflow works (b91d2ee2, 965b1335). Record browser confirmation for #26; individual preview/publish, upload, negative validation and terminal regression evidence not separately supplied. #27 remains final verification pending; #28 File Manager 404 is next, followed by #29 storage URLs and #30 assets. No new database schema or environment dependency introduced in these changes. Accounting remains on hold.
+
+
+### 2026-12-22 — File Manager browser confirmation (#28)
+User confirmed basic folder creation, image upload, preview and deletion after publishing missing assets. Composer asset publishing and managed media boundary tests previously passed. User confirmed latest UI fix (302864dd) working fine after popup layering fix (7a276935), covering unwanted spinner and page scrolling. Original blank interface and reported UI defects are browser-confirmed resolved. Individual rename/download, cancellation, invalid upload, permission denial and final regression suite are not separately evidenced; retain these as verification gaps. Next #29 storage URLs, then #30 application assets. Accounting remains on hold.
