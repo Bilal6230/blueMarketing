@@ -5,7 +5,19 @@
     <style>
     body:has(#fm) .swal2-container {z-index:2147483000!important}
     body:has(#fm) .swal2-container .swal2-popup {pointer-events:auto}
-    body:has(#fm) .swal2-height-auto {height:100%!important}
+    html:has(#fm),body:has(#fm) {overflow:hidden!important;height:100%!important}
+    body:has(#fm) .wrapper,body:has(#fm) .main-content.page-content {min-height:0!important;overflow:hidden!important}
+    #fm-page {min-height:0!important;overflow:hidden!important;padding-bottom:0!important}
+    #fm-page .content {padding-bottom:0!important}
+    #fm .spinner-border,#fm .spinner-grow,#fm .fm-spinner,#fm .fm-loading,#fm .fa-spin,#fm .bi-arrow-repeat.spin {display:none!important}
+    #fm [class*="spinner"] {animation:none!important;display:none!important}
+    #fm .fm-info [role="status"] {display:none!important}
+    #fm .fm-info {flex-shrink:0}
+    #fm .fm {display:flex;flex-direction:column}
+    #fm .fm-body {height:auto!important}
+    #fm-card {box-sizing:border-box}
+    #fm-page .container-fluid {min-width:0}
+    #fm-page .content > .container-fluid > .col-12 {padding-bottom:0!important}
     #fm-card {min-width:0;min-height:0;margin-bottom:0}
     #fm-card .card-body {display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
     #fm {flex:1 1 0;min-height:0;min-width:0;width:100%;overflow:hidden}
@@ -24,7 +36,7 @@
     </style>
 @endpush
 @push('script')
-    <script src="{{ asset('js/blue-file-manager-feedback.js') }}?v=2"></script>
+    <script src="{{ asset('js/blue-file-manager-feedback.js') }}?v=3"></script>
     <script src="{{ asset('vendor/file-manager/js/file-manager.js') }}"></script>
     <script>
     $(function() {
@@ -33,7 +45,10 @@
         const card=document.getElementById('fm-card');
         function fitCard(){
             const top=card.getBoundingClientRect().top;
-            card.style.height=Math.max(180,window.innerHeight-top-24)+'px';
+            const footer=document.querySelector('.main-footer');
+            const footerHeight=footer&&getComputedStyle(footer).position!=='fixed'?footer.getBoundingClientRect().height:0;
+            card.style.height=Math.max(0,window.innerHeight-top-footerHeight-16)+'px';
+            document.getElementById('fm-page').style.height=Math.max(0,window.innerHeight-document.getElementById('fm-page').getBoundingClientRect().top-footerHeight)+'px';
         }
         fitCard();
         window.addEventListener('resize',fitCard);
@@ -63,7 +78,7 @@
     </script>
 @endpush
 @section('content')
-    <div class="content-wrapper">
+    <div class="content-wrapper" id="fm-page">
         <!-- Content Header (Page header) -->
         <div class="content-header">
         <div class="container-fluid">
