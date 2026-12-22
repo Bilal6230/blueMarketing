@@ -16,7 +16,7 @@ class PermissionController extends Controller
     public function index()
     {
         $x['title']     = 'Permission';
-        $x['data']      = Permission::get();
+        $x['data']      = Permission::query()->orderBy('id')->get(['id', 'name', 'guard_name', 'updated_at']);
         return view('admin.permission', $x);
     }
 

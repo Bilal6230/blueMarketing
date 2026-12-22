@@ -207,7 +207,7 @@ class DashboardController extends Controller
             ->whereDate('follow_up', $cutoff->toDateString())->count();
         $overdue = (clone $scope)->whereNotNull('follow_up')
             ->whereIn('follow_status', $openFollowStatuses)
-            ->where('follow_up', '<', $cutoff->copy()->startOfDay())->count();
+            ->where('follow_up', '<', $cutoff)->count();
         // Current scheduled follow-up counts. These are current-state records,
         // not an event-sourced historical snapshot of earlier dates.
         $todayDue = (clone $scope)->whereIn('follow_status', $openFollowStatuses)
@@ -263,6 +263,7 @@ class DashboardController extends Controller
                 'next_follow_up' => $lead->follow_up,
                 'status' => $status,
                 'remarks' => $latest?->comment,
+                'priority' => $lead->crm_priority,
             ];
         });
         // Employee-wise completed activity and assigned-lead counts.
@@ -281,7 +282,7 @@ class DashboardController extends Controller
                 'new_leads' => (clone $leadQuery)->whereBetween('created_at', [$from, $to])->count(),
                 'completed_followups' => (clone $workQuery)->whereBetween('created_at', [$from, $to])->count(),
                 'due_on_period_end' => (clone $leadQuery)->whereIn('follow_status', FollowUpStatus::OPEN)->whereDate('follow_up', $cutoff->toDateString())->count(),
-                'overdue_as_of_period_end' => (clone $leadQuery)->whereIn('follow_status', FollowUpStatus::OPEN)->whereNotNull('follow_up')->where('follow_up', '<', $cutoff->copy()->startOfDay())->count(),
+                'overdue_as_of_period_end' => (clone $leadQuery)->whereIn('follow_status', FollowUpStatus::OPEN)->whereNotNull('follow_up')->where('follow_up', '<', $cutoff)->count(),
             ];
         });
         return response()->json([
@@ -437,11 +438,11 @@ class DashboardController extends Controller
         $rowsByUser=collect(); $cards=collect();
         foreach ($users as $user) {
             if ($mode==='completed') {
-                $rows=Work::with('leads:id,first_name,last_name,phone_number,mobile_number,project_id')->actualActivity()->where('user_id',$user->id)
+                $rows=Work::with('leads:id,first_name,last_name,phone_number,mobile_number,project_id,crm_priority')->actualActivity()->where('user_id',$user->id)
                     ->whereBetween('created_at',[$fromDate,$toDate])->whereHas('leads',fn($q)=>$q->where('is_active',1)->where('project_id',$projectId))
                     ->latest('created_at')->get()->map(fn($work)=>['lead_id'=>$work->lead_id,'name'=>trim(($work->leads?->first_name??'').' '.($work->leads?->last_name??''))?:'N/A',
                         'mobile'=>$work->leads?->phone_number?:($work->leads?->mobile_number?:'N/A'),'comment'=>$work->comment?:'-','follow_up'=>optional($work->created_at)->format('Y-m-d H:i'),
-                        'status'=>\Setting::getCallStatus($work->call_status),'late_days'=>null]);
+                        'status'=>\Setting::getCallStatus($work->call_status),'priority'=>$work->leads?->crm_priority,'late_days'=>null]);
             } else {
                 $leadQuery=\App\Models\Lead::with(['comments'=>fn($q)=>$q->actualActivity()->select('id','lead_id','comment')])->where('is_active',1)->where('project_id',$projectId)
                     ->whereHas('users',fn($q)=>$q->where('users.id',$user->id))->whereIn('follow_status',FollowUpStatus::OPEN)->whereNotNull('follow_up');
@@ -450,8 +451,8 @@ class DashboardController extends Controller
                     : $leadQuery->whereDate('follow_up','<=',$toDate->toDateString());
                 $rows=$leadQuery->orderBy('follow_up')->get()->map(function($lead)use($mode){$follow=Carbon::parse($lead->follow_up);return ['lead_id'=>$lead->id,
                     'name'=>trim(($lead->first_name??'').' '.($lead->last_name??''))?:'N/A','mobile'=>$lead->phone_number?:($lead->mobile_number?:'N/A'),
-                    'comment'=>$lead->comments->first()?->comment?:'-','follow_up'=>$follow->format('Y-m-d H:i'),'status'=>$follow->isBefore(Carbon::today())?'Overdue':'Pending',
-                    'late_days'=>$mode==='pending_overdue'?(int)max(0,$follow->copy()->startOfDay()->diffInDays(Carbon::today(),false)):null];});
+                    'comment'=>$lead->comments->first()?->comment?:'-','follow_up'=>$follow->format('Y-m-d H:i'),'status'=>FollowUpStatus::label((int)$lead->follow_status,$follow),'priority'=>$lead->crm_priority,
+                    'late_days'=>$mode==='pending_overdue'?FollowUpStatus::lateDays($follow):null];});
             }
             if($rows->isNotEmpty()){$cards->push(['id'=>$user->id,'name'=>$user->name,'count'=>$rows->count()]);$rowsByUser->put($user->id,['user'=>$user,'rows'=>$rows]);}
         }

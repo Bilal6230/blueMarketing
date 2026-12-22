@@ -54,7 +54,7 @@ final class OnlineIntakeController extends Controller
             'from'=>['nullable','date_format:Y-m-d'],
             'to'=>['nullable','date_format:Y-m-d','after_or_equal:from'],
             'type'=>['nullable',Rule::in(['receipt','payment'])],
-            'status'=>['nullable',Rule::in(['pending','confirmed'])],
+            'status'=>['nullable',Rule::in(['pending','confirmed','rejected','withdrawn'])],
             'sort_column'=>['nullable',Rule::in(['transaction_date','reference','type','sending_bank','receiving_bank','sender_name','purpose','amount','status','voucher_status'])],
             'sort_direction'=>['nullable',Rule::in(['asc','desc'])],
             'link_status'=>['nullable',Rule::in(['linked','unlinked'])],
@@ -63,7 +63,7 @@ final class OnlineIntakeController extends Controller
             'column_transaction_date'=>['nullable','date_format:Y-m-d'],
             'column_choices' => ['nullable', 'array:type,status,voucher_status'],
             'column_choices.type' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:receipt|payment)(?:,(?:receipt|payment))*)$/D'],
-            'column_choices.status' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:pending|confirmed)(?:,(?:pending|confirmed))*)$/D'],
+            'column_choices.status' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:pending|confirmed|rejected|withdrawn)(?:,(?:pending|confirmed|rejected|withdrawn))*)$/D'],
             'column_choices.voucher_status' => ['nullable', 'string', 'max:200', 'regex:/^(?:none|(?:pending|partial|completed|not_ready)(?:,(?:pending|partial|completed|not_ready))*)$/D'],
             'column_date_from'=>['nullable','date_format:Y-m-d'],
             'column_date_to'=>['nullable','date_format:Y-m-d'],
@@ -74,7 +74,7 @@ final class OnlineIntakeController extends Controller
             'column_party'=>['nullable','string','max:150'],
             'column_purpose'=>['nullable','string','max:150'],
             'column_amount'=>['nullable','numeric','decimal:0,2','min:0'],
-            'column_status'=>['nullable',Rule::in(['pending','confirmed'])],
+            'column_status'=>['nullable',Rule::in(['pending','confirmed','rejected','withdrawn'])],
             'column_voucher_status'=>['nullable',Rule::in(['pending','partial','completed'])],
             'per_page'=>['nullable','integer','in:10,25,50,100'],
             'page'=>['nullable','integer','min:1'],
@@ -392,6 +392,44 @@ final class OnlineIntakeController extends Controller
         ])->header('Cache-Control','private, no-store');
     }
 
+    public function reject(Request $request, int $id)
+    {
+        $this->ready();
+        abort_unless($request->user()?->can('finance online reject'), 403);
+        abort_unless(Schema::hasTable('finance_online_confirmation_events'),409);
+        $project=$this->project();
+        $data=$request->validate(['reason'=>['required','string','min:3','max:500']]);
+        $reason=trim($data['reason']);
+        if (mb_strlen($reason)<3) throw ValidationException::withMessages(['reason'=>'A rejection reason is required.']);
+        DB::transaction(function() use($request,$project,$id,$reason) {
+            $source=DB::table('finance_online_intakes')->where('project_id',$project)
+                ->where('id',$id)->lockForUpdate()->first();
+            abort_unless($source,404);
+            if ($source->status!=='pending') throw ValidationException::withMessages(['status'=>'Only Pending online transactions can be rejected.']);
+            if (Schema::hasTable('finance_bank_correction_requests') && DB::table('finance_bank_correction_requests')
+                ->where('project_id',$project)->where('source_method','online')->where('source_id',$id)
+                ->where('status','pending')->exists()) {
+                throw ValidationException::withMessages(['status'=>'Decide the pending correction before rejecting.']);
+            }
+            foreach (['finance_online_voucher_claims'=>'online_intake_id','finance_bank_voucher_allocations'=>'source_id'] as $table=>$column) {
+                if (Schema::hasTable($table) && DB::table($table)->where('project_id',$project)->where($column,$id)
+                    ->when($table==='finance_bank_voucher_allocations',fn($q)=>$q->where('source_method','online'))->exists()) {
+                    throw ValidationException::withMessages(['status'=>'A linked voucher requires review before rejection.']);
+                }
+            }
+            DB::table('finance_online_confirmation_events')->insert([
+                'project_id'=>$project,'online_intake_id'=>$id,'from_status'=>'pending','to_status'=>'rejected',
+                'verification_date'=>now()->toDateString(),'statement_reference'=>'Not applicable (rejected before verification)',
+                'remarks'=>$reason,'original_amount'=>$source->amount,'transaction_type'=>$source->type,
+                'actor_id'=>(int)$request->user()->id,'confirmed_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
+            ]);
+            $changed=DB::table('finance_online_intakes')->where('project_id',$project)->where('id',$id)
+                ->where('status','pending')->update(['status'=>'rejected','updated_at'=>now()]);
+            abort_unless($changed===1,409,'Online status changed.');
+        },3);
+        return response()->json(['status'=>'success','message'=>'Online transaction rejected. Original record and reason retained; no voucher was posted.']);
+    }
+
     public function eligible(Request $request)
     {
         $this->ready();
@@ -453,22 +491,28 @@ final class OnlineIntakeController extends Controller
             ->first(['id','reference','amount','type','status','transaction_date','created_by','created_at']);
         abort_unless($record,404);
         $eligibleForFutureVoucher=false;
-        $eligibilityReason=$record->status==='pending'
-            ? 'Pending bank verification.'
-            : 'Confirmation evidence or voucher-claim migration unavailable.';
-        if(Schema::hasTable('finance_online_voucher_claims')){
+        $eligibilityReason=match($record->status) {
+            'pending'=>'Pending bank verification.',
+            'rejected'=>'Source rejected before bank verification.',
+            'withdrawn'=>'Source withdrawn; it cannot be used.',
+            default=>'Confirmation evidence or voucher-claim migration unavailable.',
+        };
+        if ($record->status==='confirmed' && Schema::hasTable('finance_online_voucher_claims')) {
             $linked=DB::table('finance_online_voucher_claims')
                 ->where('project_id',$project)->where('online_intake_id',$id)->exists();
             $evidence=DB::table('finance_online_confirmation_events')
                 ->where('project_id',$project)->where('online_intake_id',$id)
                 ->where('from_status','pending')->where('to_status','confirmed')
                 ->where('original_amount',$record->amount)->where('transaction_type',$record->type)->exists();
-            $eligibleForFutureVoucher=$record->status==='confirmed'&&$evidence&&!$linked;
-            $eligibilityReason=$linked
-                ? 'Source already linked to a voucher; it cannot be reused.'
-                : (!$evidence?'Confirmed bank-verification evidence is missing.'
-                    : ($record->status!=='confirmed'?'Only Confirmed sources are eligible.'
-                       :'Verified source is available for a future bank voucher.'));
+            $completion=app(\App\Services\Finance\BankSourceVoucherCompletion::class)->forRows($project,'online',[$record])[$id]??'not_ready';
+            $eligibleForFutureVoucher=$evidence && !$linked && $completion!=='completed';
+            $eligibilityReason=match(true) {
+                $completion==='completed'=>'All verified funds have been allocated; no balance is available.',
+                $linked=>'Source already linked to a voucher; it cannot be reused.',
+                !$evidence=>'Confirmed bank-verification evidence is missing.',
+                $completion==='partial'=>'Verified source is partially allocated; only its remaining verified balance is available.',
+                default=>'Verified source is available for a future bank voucher.',
+            };
         }
         $events=DB::table('finance_online_confirmation_events as e')
             ->leftJoin('users as u','u.id','=','e.actor_id')

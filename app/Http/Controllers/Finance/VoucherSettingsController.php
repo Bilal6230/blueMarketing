@@ -20,11 +20,11 @@ use Illuminate\Validation\ValidationException;
 final class VoucherSettingsController extends Controller
 {
     private const TYPES = [
-        'CR' => ['label'=>'Cash Receipt Voucher', 'supported'=>true],
-        'CP' => ['label'=>'Cash Payment Voucher', 'supported'=>true],
+        'CR' => ['label'=>'Credit Voucher', 'supported'=>true],
+        'CP' => ['label'=>'Debit Voucher (Legacy CP)', 'supported'=>true],
         'JV' => ['label'=>'Journal Voucher', 'supported'=>true],
-        'CCR' => ['label'=>'Cash Credit Voucher', 'supported'=>true],
-        'CDR' => ['label'=>'Cash Debit Voucher', 'supported'=>true],
+        'CCR' => ['label'=>'Cash Receive Voucher', 'supported'=>true],
+        'CDR' => ['label'=>'Cash Payment Voucher', 'supported'=>true],
         'BOR' => ['label'=>'Bank Receipt Voucher', 'supported'=>true],
         'BOP' => ['label'=>'Bank Payment Voucher', 'supported'=>true],
         'BD' => ['label'=>'Bank Deposit Voucher', 'supported'=>true],

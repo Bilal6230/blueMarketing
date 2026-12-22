@@ -43,6 +43,13 @@ class DraftLedger extends Model
         'update_by',
         'status',
     ];
+    /** New cash drafts deliberately do not activate a financial posting. */
+    public function scopeVisibleDrafts($query)
+    {
+        return $query->where(fn ($q) => $q->where('is_active', 1)
+            ->orWhere(fn ($draft) => $draft->where('is_active', 0)->where('status', 'draft')));
+    }
+
     public function projectHeadSubhead()
     {
         return $this->belongsTo(ProjectHeadSubhead::class, 'project_head_subheads_id')->withTrashed();

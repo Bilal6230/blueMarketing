@@ -180,13 +180,7 @@
                                                                     <td>{{ $i->detail ?? '-' }}</td>
                                                                     <td>{{ number_format($i->amount, 2) }}</td>
                                                                     <td>
-                                                                        @if ($i->type == 'CR')
-                                                                            <span class="badge bg-success">Cash In</span>
-                                                                        @elseif ($i->type == 'CP')
-                                                                            <span class="badge bg-danger">Cash Out</span>
-                                                                        @else
-                                                                            <span class="badge bg-secondary">Other</span>
-                                                                        @endif
+                                                                        <span class="badge bg-secondary">{{ \App\Services\Finance\ProjectVoucherDisplay::label((string)($i->transaction_type ?: $i->type)) }}</span>
                                                                     </td>
                                                                     @canany(['finance draft edit', 'finance draft delete'])
                                                                         <td>

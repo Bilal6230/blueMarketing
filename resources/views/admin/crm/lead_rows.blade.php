@@ -47,7 +47,7 @@
                                                     @endforeach
                                                 </td>
                                                 <td>{{ $i->business }}</td>
-                                                <td>{{ Setting::getformatedDate($i->follow_up) }}</td>
+                                                <td>{{ \App\Services\Crm\FollowUpStatus::display($i->follow_up) }}</td>
                                                 @canany(['update lead', 'delete lead'])
                                                     <td class="blue-actions-cell">
                                                         <div class="btn-group">

@@ -45,8 +45,8 @@ final class CrmDashboard
         if(isset($data['from'],$data['to']))$scope->whereDate('created_at','>=',$data['from'])->whereDate('created_at','<=',$data['to']);
         $canRecovery=$actor->can('read booking')&&$actor->can('view booking report')&&$actor->can('read accounting')
             &&Schema::hasTable('bookings')&&Schema::hasColumns('bookings',['project_id','customer_id','status','cancel_status','cancel_posted_at','deleted_at']);
-        $today=now()->toDateString();
-        $queryFor=function(string $metric)use($scope,$project,$today,$canRecovery){
+        $now=now();$today=$now->toDateString();
+        $queryFor=function(string $metric)use($scope,$project,$today,$now,$canRecovery){
             $q=clone $scope;
             switch($metric){
                 case 'new':$q->where('follow_status',6)->where(fn($x)=>$x->whereNull('crm_stage')->orWhereNotIn('crm_stage',[SalesPipeline::WON,SalesPipeline::LOST]));break;
@@ -55,7 +55,9 @@ final class CrmDashboard
                 case 'due':case 'overdue':case 'unscheduled':case 'scheduled':
                     $q->whereIn('follow_status',FollowUpStatus::OPEN)->where(fn($x)=>$x->whereNull('crm_stage')->orWhereNotIn('crm_stage',[SalesPipeline::WON,SalesPipeline::LOST]));
                     if($metric==='unscheduled')$q->whereNull('follow_up');
-                    else $q->whereNotNull('follow_up')->whereDate('follow_up',match($metric){'due'=>'=','overdue'=>'<',default=>'>'},$today);
+                    elseif($metric==='overdue')$q->whereNotNull('follow_up')->where('follow_up','<',$now);
+                    elseif($metric==='due')$q->whereNotNull('follow_up')->whereDate('follow_up',$today)->where('follow_up','>=',$now);
+                    else $q->whereNotNull('follow_up')->whereDate('follow_up','>',$today);
                     break;
                 case 'recovery':
                     abort_unless($canRecovery,403);

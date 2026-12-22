@@ -514,7 +514,10 @@
                         var payload = data.data || {};
                         const assignField = editForm.find('[name="assign_id[]"]');
                         const assignedUsers = data.assigned_user_ids || ((payload.users || []).map(u => String(u.id)));
+                        assignField.find('option[data-legacy-assignment]').each(function(){if(assignField[0]?.tomselect)assignField[0].tomselect.removeOption(this.value,true);}).remove();
+                        (payload.users||[]).forEach(u=>{if(!assignField.find('option').filter(function(){return this.value===String(u.id);}).length)assignField.append($('<option>').val(String(u.id)).text(u.name+' (existing assignment)').attr('data-legacy-assignment','1'));});
                         if (assignField.find('option').length) {
+                            if(assignField[0]?.tomselect)assignField[0].tomselect.sync();
                             assignField.val(assignedUsers).trigger('change.select2').trigger('change');
                         }
                         const ownerField=editForm.find('[name="primary_owner_id"]'),owner=data.primary_owner||{};
@@ -648,7 +651,7 @@
                                             <select
                                                 class="form-control @error('assign_id') is-invalid @enderror"
                                                 name="assign_id[]" multiple="" data-ts-removable data-placeholder="Select employees" style="width: 100%;">
-                                                @foreach ($users as $u)
+                                                @foreach ($eligibleAssignees as $u)
                                                     <option value="{{ $u->id }}">{{ $u->name }}</option>
                                                 @endforeach
                                             </select>
@@ -1046,7 +1049,7 @@
                                             <select id="edit_assign_id"
                                                 class="form-control @error('assign_id') is-invalid @enderror"
                                                 name="assign_id[]" multiple="" data-ts-removable data-placeholder="Select employees" style="width: 100%;">
-                                                @foreach ($users as $u)
+                                                @foreach ($eligibleAssignees as $u)
                                                     <option value="{{ $u->id }}">{{ $u->name }}</option>
                                                 @endforeach
                                             </select>

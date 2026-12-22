@@ -18,7 +18,9 @@ final class HistoricalCancellation
         $original=DB::table('journal_vouchers')->where('project_id',$project)->where('type','SV')
             ->where('reference','BOOKING-'.$booking->id)->whereNull('deleted_at')->get();
         $cancel=DB::table('journal_vouchers')->where('project_id',$project)->where('type','SV')
-            ->where('reference','CANCEL-'.$booking->id.'-'.strtoupper($booking->cancel_type))->whereNull('deleted_at')->get();
+            ->whereIn('reference',in_array($booking->cancel_type,['resale','re_sale'],true)
+                ? ['CANCEL-'.$booking->id.'-RE_SALE','CANCEL-'.$booking->id.'-RESALE']
+                : ['CANCEL-'.$booking->id.'-'.strtoupper($booking->cancel_type)])->whereNull('deleted_at')->get();
         abort_unless($original->count()===1 && $cancel->count()===1,409,'Historical sale or cancellation journal missing or ambiguous.');
         $account=null;
         foreach([$original->first(),$cancel->first()] as $index=>$journal){

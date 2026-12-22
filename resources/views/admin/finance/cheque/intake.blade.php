@@ -143,7 +143,7 @@
             <div class="table-responsive">
                 <table class="table bm-table table-sm table-bordered table-hover" id="cheque-register-table">
                     <thead>
-                        <tr><th>#</th><th>Received Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th data-export="exclude">Slip</th><th>Actions</th></tr>
+                        <tr><th>#</th><th>Received / Issued Date</th><th>Cheque #</th><th>Direction</th><th>Bank</th><th>Received From / Issued To</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Voucher Status</th><th data-export="exclude">Slip</th><th>Actions</th></tr>
                         <tr class="cheque-column-filters d-none" hidden aria-hidden="true">
                             <th></th>
                             <th><input type="date" class="form-control form-control-sm" data-column="received_date" aria-label="Filter received date"></th>
@@ -182,7 +182,7 @@
                         <option value="in">In — Cheque Received</option><option value="out">Out — Cheque Issued</option>
                     </select></div>
                     <div class="form-group col-md-4"><label>Cheque Date *</label><input class="form-control form-control-sm" type="date" name="cheque_date" required></div>
-                    <div class="form-group col-md-4"><label>Receiving Date *</label><input class="form-control form-control-sm" type="date" name="received_date" value="{{ date('Y-m-d') }}" required></div>
+                    <div class="form-group col-md-4"><label id="cheque-entry-date-label">Receiving Date *</label><input class="form-control form-control-sm" type="date" name="received_date" value="{{ date('Y-m-d') }}" required></div>
                     <div class="form-group col-md-4"><label>Amount (Rs.) *</label><input class="form-control form-control-sm" name="amount" type="number" min="0.01" max="9999999999999.99" step="0.01" inputmode="decimal" required placeholder="0.00"></div>
                     <div class="form-group col-md-4"><label>Bank Name *</label><input class="form-control form-control-sm" name="bank_name" maxlength="150" required></div>
                     <div class="form-group col-md-4"><label>Branch</label><input class="form-control form-control-sm" name="branch" maxlength="150"></div>
@@ -192,9 +192,9 @@
                             <option value="">Select Head Account</option>@foreach($headAccounts as $head)<option value="{{ $head['head_id'] }}">{{ $head['head_name'] }}</option>@endforeach
                         </select></div>
                     <div class="form-group col-md-4"><label>Child Account *</label>
-                        <select class="js-tomselect form-select form-select-sm" name="subhead_accounting_id" id="cheque-child-account" required>
+                        <select class="js-tomselect form-select form-select-sm" name="account_mapping_id" id="cheque-child-account" required>
                             <option value="">Select Child Account</option>
-                            @foreach($accountMappings as $account)<option value="{{ $account['subhead_id'] }}" data-head="{{ $account['head_id'] }}">{{ $account['subhead_name'] }} — {{ $account['head_name'] }}</option>@endforeach
+                            @foreach($accountMappings as $account)<option value="{{ $account['id'] }}" data-head="{{ $account['head_id'] }}">{{ $account['display_label'] }}</option>@endforeach
                         </select></div>
                     <div class="form-group col-md-8"><label>Purpose / Description *</label><textarea class="form-control form-control-sm" name="purpose" rows="2" maxlength="500" required></textarea></div>
                     <div class="form-group col-md-4"><label for="cheque-attachment">Cheque Image / PDF</label>
@@ -614,7 +614,7 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
             if(reason.length<3 || reason.length>500){toast('Correction reason must be 3–500 characters.',true);return;}
             var chosen=$.grep(mappingOptions,function(item){
                 return String(item.head_id)===String($('#cheque-head-account').val())
-                    && String(item.subhead_id)===String($('#cheque-child-account').val());
+                    && String(item.id)===String($('#cheque-child-account').val());
             })[0];
             if(!chosen){toast('Select a valid project account.',true);return;}
             var changes={};
@@ -663,7 +663,7 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
                 if(editingChequeReplacement)payload.set('reason',$.trim($('#cheque-replacement-reason').val()));
                 var selected=$.grep(mappingOptions,function(item){
                     return String(item.head_id)===String($('#cheque-head-account').val())
-                        && String(item.subhead_id)===String($('#cheque-child-account').val());
+                        && String(item.id)===String($('#cheque-child-account').val());
                 })[0];
                 if(!selected){$.blueValidationFeedback.showErrors($form,{account_mapping_id:'Select a valid project account.'});toast('Please correct the highlighted fields.',true);saveBusy=false;$('#cheque-save').prop('disabled',false);return;}
                 payload.set('account_mapping_id',String(selected.id));
@@ -719,11 +719,13 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
         if(ts){ts.clear(true);ts.clearOptions();}
         $child.empty().append($('<option>').val('').text('Select Child Account'));
         if(ts)ts.addOption({value:'',text:'Select Child Account'});
+        var seenChildIds={};
         $.each(mappingOptions,function(_,item){
-            if(!headId||String(item.head_id)===String(headId)){
-                var label=item.subhead_name+' — '+item.head_name;
-                $child.append($('<option>').val(String(item.subhead_id)).text(label));
-                if(ts)ts.addOption({value:String(item.subhead_id),text:label});
+            if((!headId||String(item.head_id)===String(headId))&&!seenChildIds[String(item.id)]){
+                seenChildIds[String(item.id)]=true;
+                var label=item.display_label||item.subhead_name+' — '+item.head_name;
+                $child.append($('<option>').val(String(item.id)).text(label));
+                if(ts)ts.addOption({value:String(item.id),text:label});
             }
         });
         var valid=old&&$child.find('option').filter(function(){return $(this).val()===old;}).length;
@@ -736,7 +738,7 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
     });
     $child.on('change',function(){
         var child=$child.val();if(!child)return;
-        var matches=$.grep(mappingOptions,function(x){return String(x.subhead_id)===String(child);});
+        var matches=$.grep(mappingOptions,function(x){return String(x.id)===String(child);});
         if(!matches.length)return;
         var current=$.grep(matches,function(x){return String(x.head_id)===String($head.val());})[0]||matches[0];
         if(String($head.val())!==String(current.head_id)){
@@ -748,6 +750,7 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
         }
     });
     $('#cheque-direction').on('change',function(){
+        $('#cheque-entry-date-label').text($(this).val()==='out'?'Issue Date *':'Receiving Date *');
         $form.find('[name=received_from]').closest('.form-group').find('label')
             .text($(this).val()==='out'?'Issued To *':'Received From *');
     });
@@ -788,7 +791,7 @@ $('#cheque-filter-form').on('submit',function(e){e.preventDefault();load(1);});
             var mapping=$.grep(mappingOptions,function(item){return Number(item.id)===Number(record.account_mapping_id);})[0];
             if(mapping){
                 setTs($head,mapping.head_id);refreshChildren(mapping.head_id,false);
-                setTs($child,mapping.subhead_id);
+                setTs($child,mapping.id);
             }
             $create.modal('show');
          }).fail(function(xhr){toast(xhr.responseJSON&&xhr.responseJSON.message||'Unable to open cheque editor.',true);});

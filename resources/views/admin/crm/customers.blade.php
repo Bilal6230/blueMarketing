@@ -1,4 +1,5 @@
 @extends('admin.layouts.master')
+@section('title', 'Customers')
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}?v=crm-profile3">
 <link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}">

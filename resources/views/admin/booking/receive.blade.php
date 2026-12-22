@@ -1190,7 +1190,7 @@
 
             function fetchCustomers() {
                 $.ajax({
-                    url: '/admin/get-customers-byplot', // URL to your route
+                    url: @json(route('get-customers-byplot')),
                     type: 'POST', // Use POST method for sending data
                     data: {
                         _token: '{{ csrf_token() }}' // Add CSRF token

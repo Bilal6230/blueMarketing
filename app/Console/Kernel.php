@@ -21,6 +21,7 @@ class Kernel extends ConsoleKernel
             ->when(fn()=>config('crm_sla.enabled')===true);
         $schedule->command('crm:commitments')->everyMinute()->withoutOverlapping(5);
         $schedule->command('crm:automation')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('crm:follow-up-overdue')->everyMinute()->withoutOverlapping(5);
         $schedule->command('crm:recurring-billing')->everyMinute()->withoutOverlapping(15);
         $schedule->command('crm:ai-monitoring')->everyMinute()->withoutOverlapping(15);
         $schedule->command('tasks:generate-recurring')->everyMinute()->withoutOverlapping(5);

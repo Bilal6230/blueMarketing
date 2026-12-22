@@ -13,8 +13,8 @@ final class VoucherAvailability
 {
     public const FAMILIES = [
         'CR'=>'Credit Voucher', 'DR'=>'Debit Voucher',
-        'CCR'=>'Cash Credit Voucher',
-        'CDR'=>'Cash Debit Voucher', 'BOR'=>'Bank Receipt Voucher',
+        'CCR'=>'Cash Receive Voucher',
+        'CDR'=>'Cash Payment Voucher', 'BOR'=>'Bank Receipt Voucher',
         'BOP'=>'Bank Payment Voucher', 'BD'=>'Bank Deposit Voucher',
         'BW'=>'Bank Withdrawal Voucher', 'JV'=>'Journal Voucher',
         'CV'=>'Commission Voucher', 'SV'=>'Sales Voucher',

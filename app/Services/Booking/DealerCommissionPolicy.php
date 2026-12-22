@@ -65,11 +65,22 @@ final class DealerCommissionPolicy
     public function freezeAtApproval(Booking $booking):void
     {
         if(DB::transactionLevel()<1)throw new \LogicException('Policy snapshot requires booking transaction.');
-        if(!Schema::hasColumn('projects','dealer_commission_policy'))return;
+        $hasDealerAgreement=$booking->exists && Schema::hasTable('booking_dealer_agreements')
+            && DB::table('booking_dealer_agreements')->where('booking_id',$booking->id)->exists();
         $details=$booking->agreement_details??[];
-        if(array_key_exists('dealer_commission_policy',$details))return;
+        if(array_key_exists('dealer_commission_policy',$details)){
+            abort_if($hasDealerAgreement && empty($details['dealer_commission_policy']['threshold']),422,
+                'The dealer commission policy snapshot is missing; authorized reconciliation is required.');
+            return;
+        }
+        if(!Schema::hasColumn('projects','dealer_commission_policy')){
+            abort_if($hasDealerAgreement,422,'Configure the project Dealer Commission Policy before approving a booking with dealer agreements.');
+            return;
+        }
         $state=$this->read((int)$booking->project_id);
         $current=$state['current'];
+        abort_if($hasDealerAgreement && empty($current['threshold']),422,
+            'Configure the project Dealer Commission Policy before approving a booking with dealer agreements.');
         $details['dealer_commission_policy']=['revision'=>$current['revision']??null,'threshold'=>$current['threshold']??null,'frozen_at'=>now()->toDateTimeString()];
         $booking->agreement_details=$details;
     }

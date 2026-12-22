@@ -72,18 +72,28 @@
 @endif
 @if(\App\Support\Crm\LeadRecordAccess::allows($user,$data,'share'))<button type="button" class="btn btn-outline-primary btn-sm ml-2" data-toggle="modal" data-target="#crm-share-modal">Share access</button>
 @endif
+@if($data->primary_owner_id && ($transferEmployees??collect())->isNotEmpty())
+<button type="button" class="btn btn-outline-warning btn-sm ml-2" data-toggle="modal" data-target="#crm-owner-transfer-modal">Transfer ownership</button>
+<div class="modal fade" id="crm-owner-transfer-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><form class="modal-content" id="crm-owner-transfer-form" action="{{ route('crm.lead.transfer-owner',['id'=>$data->id]) }}" method="POST">
+@csrf<input type="hidden" name="expected_owner_id" value="{{ $data->primary_owner_id }}">
+<div class="modal-header"><h5>Transfer primary ownership</h5><button type="button" class="close" data-dismiss="modal">×</button></div>
+<div class="modal-body"><p class="small">The previous owner retains observer access and history.</p>
+<label>New owner *</label><select class="form-control" name="target_id" required><option value="">Select employee</option>@foreach($transferEmployees as $employee) @if((int)$employee->id !== (int)$data->primary_owner_id)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endif @endforeach</select>
+<label class="mt-2">Reason *</label><textarea name="reason" class="form-control" minlength="3" maxlength="1000" required></textarea></div>
+<div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-warning">Transfer</button></div></form></div></div>
+@endif
 </div>
 <div class="card-body"><div class="row">
 <div class="col-sm-4"><small class="text-muted">Phone number</small><div>{{ $data->phone_number }} @if(preg_match('/^[+0-9]+$/D',(string)$data->phone_number))<a class="btn btn-outline-primary btn-sm" href="tel:{{ $data->phone_number }}" title="Dial number" aria-label="Dial number"><i class="fas fa-phone"></i></a>
 @endif
 </div></div>
 <div class="col-sm-4"><small class="text-muted">Assigned to</small><div>{{ $data->users->pluck('name')->implode(', ') ?: 'Unassigned' }}</div><small class="text-muted">Primary owner: {{ \App\Support\Crm\PrimaryLeadOwner::describe($data)['name'] ?? 'Review required' }}</small></div>
-<div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ Setting::getformatedDate($register_date) }}</div><small class="text-muted">{{ \App\Services\Crm\FollowUpStatus::label((int)$data->follow_status,$data->follow_up ? \Carbon\Carbon::parse($data->follow_up) : null) }} @if($data->follow_up) · {{ $data->follow_up }} @endif</small></div>
+<div class="col-sm-4"><small class="text-muted">Registered</small><div>{{ \App\Services\Crm\FollowUpStatus::display($register_date) }}</div><small class="text-muted" id="crm-follow-up-summary">{{ \App\Services\Crm\FollowUpStatus::label((int)$data->follow_status,$data->follow_up ? \Carbon\Carbon::parse($data->follow_up) : null) }} @if($data->follow_up) · {{ \App\Services\Crm\FollowUpStatus::display($data->follow_up) }} @endif</small></div>
 </div></div>
 @if($user->can('create calllog') && (\App\Support\Crm\LeadRecordAccess::allows($user,$data,'conversation') || \App\Support\Crm\LeadRecordAccess::allows($user,$data,'follow_up')))
 <div class="card-footer d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static"><i class="fas fa-plus mr-1"></i> Add Activity</button></div>
 @elseif($data->users->contains('id', $user->id))
-<div class="card-footer text-muted small">Activity recording is unavailable for your current permissions.</div>
+<div class="card-footer text-muted small">Activity recording requires the Call Logs → Create Calllog permission and follow-up or conversation access to this lead. Ask your administrator for the appropriate access.</div>
 @endif
 </div>
 </div>
@@ -124,7 +134,7 @@
                                     <div class="tab-pane active" id="timeline">
                                         @php($crmCalls=$data->comments->where('activity_type','call'))
                                         <div class="border rounded p-2 mb-3 small"><strong>Recorded call summary:</strong> {{ $crmCalls->count() }} structured calls · {{ $crmCalls->sum('call_duration') }} seconds total
-                                        @if($crmCalls->isNotEmpty()) · Latest recorded call: {{ $crmCalls->sortByDesc('activity_at')->first()->activity_at }} @endif
+                                        @if($crmCalls->isNotEmpty()) · Latest recorded call: {{ \App\Services\Crm\FollowUpStatus::display($crmCalls->sortByDesc('activity_at')->first()->activity_at) }} @endif
                                         <span class="text-muted"> (legacy unstructured entries excluded)</span></div>
                                         <!-- The timeline -->
                                         <div class="timeline timeline-inverse">
@@ -162,22 +172,22 @@
                                                                 {{ isset($c->call_status) && $c->call_status !== null ? Setting::getCallStatus($c->call_status) : 'N/A' }}
                                                             </span>
                                                             <span
-                                                                class="badge">{{ Setting::getformatedDate($c->created_at) }}</span>
+                                                                class="badge">{{ \App\Services\Crm\FollowUpStatus::display($c->created_at) }}</span>
 
                                                             @if (isset($c->call_status) && in_array($c->call_status, [2, 3, 7]) && !empty($c->follow_up))
                                                                 <span
                                                                     class="badge {{ isset($c->call_status) && $c->call_status !== null ? Setting::getColorClass($c->call_status) : '' }} follow_time">
-                                                                    {{ $c->follow_up }}
+                                                                    {{ \App\Services\Crm\FollowUpStatus::display($c->follow_up) }}
                                                                 </span>
                                                             @endif
                                                         </h3>
 
                                                         <div class="timeline-body">
                                                             @if($c->activity_type)
-                                                                <div class="mb-2"><strong>{{ ucfirst($c->activity_type) }}</strong> · {{ $c->activity_at }}</div>
+                                                                <div class="mb-2"><strong>{{ ucfirst($c->activity_type) }}</strong> · {{ \App\Services\Crm\FollowUpStatus::display($c->activity_at) }}</div>
                                                                 <div><strong>Purpose:</strong> {{ $c->purpose }}</div>
                                                                 <div><strong>Response:</strong> {{ $c->response }}</div>
-                                                                @if($c->next_action)<div><strong>Next action:</strong> {{ $c->next_action }} · {{ $c->follow_up }}</div>@endif
+                                                                @if($c->next_action)<div><strong>Next action:</strong> {{ $c->next_action }} · {{ \App\Services\Crm\FollowUpStatus::display($c->follow_up) }}</div>@endif
                                                                 @if($c->activity_type==='call')<div><strong>Duration:</strong> {{ $c->call_duration }} seconds</div>@endif
                                                                 @if($c->booking_proposal_id && ($linkedProposal=($crmProposals ?? collect())->firstWhere('id',$c->booking_proposal_id)))
                                                                 <div><strong>Proposal:</strong> {{ $linkedProposal->number() }}</div>
@@ -333,6 +343,16 @@ $(function(){
 @include('admin.crm.access_request_script')
 <script>
 $(function(){
+ const $transfer=$('#crm-owner-transfer-form');
+ $transfer.on('submit',function(e){
+  e.preventDefault(); if($transfer.data('busy')||!$.blueUiFeedback.validate($transfer))return;
+  const $button=$transfer.find(':submit').prop('disabled',true);$transfer.data('busy',true);
+  $.blueUiFeedback.confirm({title:'Transfer primary ownership?',confirmText:'Transfer'}).then(ok=>{
+   if(!ok)return;
+   return $.ajax({url:$transfer.attr('action'),method:'POST',data:$transfer.serialize(),headers:{Accept:'application/json'}})
+     .done(()=>window.location.reload()).fail(xhr=>$.blueUiFeedback.failure($transfer,xhr,'Ownership could not be transferred.'));
+  }).finally(()=>{$transfer.data('busy',false);$button.prop('disabled',false);});
+ });
  const $share=$('#crm-share-form');
  $('#crm-share-modal').on('shown.bs.modal',function(){if($.financeVoucherFeedback&&window.TomSelect)$.financeVoucherFeedback.enhanceSelects($share.find('select'));});
  $share.on('submit',function(e){
@@ -353,8 +373,11 @@ $(function(){
  const $form=$('#modal-tambah form').attr('novalidate',true);
  if($.blueModuleSync)$.blueModuleSync.register('crm-work-timeline',function(){
    return $.get(window.location.pathname+window.location.search).done(function(html){
-     const $next=$('<div>').append($.parseHTML(html,document,false)).find('#timeline');
+     const $page=$('<div>').append($.parseHTML(html,document,false));
+     const $next=$page.find('#timeline');
      if($next.length)$('#timeline').html($next.html());
+     const $status=$page.find('#crm-follow-up-summary');
+     if($status.length)$('#crm-follow-up-summary').text($status.text());
    });
  },()=>!$('.modal.show,.swal2-container:visible').length&&!$form.data('busy'));
  function syncActivity(){const call=$form.find('[name=activity_type]').val()==='call';$form.find('.crm-duration').toggle(call).find('input').prop('disabled',!call);}
@@ -368,7 +391,7 @@ $(function(){
   if(kind==='call')required+=',[name=call_duration]';
   if([2,3,6,7,8].includes(status))required+=',[name=next_action],[name=follow_up]';
   const $bad=$form.find(required).filter(function(){
-   const v=$.trim($(this).val()||'');return !v||(this.name==='call_duration'&&(!Number.isInteger(Number(v))||Number(v)<0||Number(v)>86400))||(this.name==='activity_at'&&new Date(v)>new Date())||(this.name==='follow_up'&&new Date(v)<=new Date());
+   const v=$.trim($(this).val()||'');return !v||(this.name==='call_duration'&&(!Number.isInteger(Number(v))||Number(v)<0||Number(v)>86400));
   });
   if($bad.length){$.blueValidationFeedback.showFields($bad.toArray().map(field=>({field:field,message:'Enter a valid value.'})));$.blueUiFeedback.notify('error','Please correct the highlighted fields.','Validation failed');return;}
   $form.data('busy',true);$button.prop('disabled',true);
@@ -380,8 +403,11 @@ $(function(){
     if(resp.success!==true){$.blueUiFeedback.notify('error',resp.message);return;}
     $('#modal-tambah').modal('hide');$form[0].reset();$form.find('select').each(function(){if(this.tomselect)this.tomselect.sync();});syncActivity();
     $.get(window.location.href).done(function(html){
-     const $next=$('<div>').append($.parseHTML(html,document,false)).find('#timeline');
+     const $page=$('<div>').append($.parseHTML(html,document,false));
+     const $next=$page.find('#timeline');
      if($next.length)$('#timeline').html($next.html());
+     const $status=$page.find('#crm-follow-up-summary');
+     if($status.length)$('#crm-follow-up-summary').text($status.text());
      $.blueUiFeedback.notify('success',resp.message);
     }).fail(()=>$.blueUiFeedback.notify('warning','Activity saved. Refresh the timeline to view it.'));
    }).fail(xhr=>$.blueUiFeedback.failure($form,xhr,'Activity could not be saved.'))
@@ -479,7 +505,7 @@ $(function(){
                     <input type="hidden" name="lead_id" value="{{ $data->id }}">
                     <div class="row">
                         <div class="form-group col-md-3"><label>Activity Type *</label><select class="form-control" name="activity_type"><option value="">Select</option>@foreach(\App\Support\Crm\StructuredActivity::TYPES as $type)<option value="{{ $type }}">{{ ucfirst($type) }}</option>@endforeach</select></div>
-                        <div class="form-group col-md-3"><label>Activity Time *</label><input class="form-control" type="datetime-local" name="activity_at" value="{{ now()->format('Y-m-d\\TH:i') }}"></div>
+                        <div class="form-group col-md-3"><label>Activity Time (PKT) *</label><input class="form-control" type="datetime-local" name="activity_at" value="{{ now()->format('Y-m-d\\TH:i') }}"></div>
                         <div class="form-group col-md-3"><label>Outcome *</label><select class="form-control" name="call_status"><option value="">Select</option>@foreach(\App\Services\Crm\FollowUpStatus::VALUES as $status)<option value="{{ $status }}">{{ Setting::getCallStatus($status) }}</option>@endforeach</select></div>
                         <div class="form-group col-md-3 crm-duration"><label>Call Duration (seconds) *</label><input class="form-control" type="number" min="0" max="86400" step="1" name="call_duration"></div>
                         <div class="form-group col-md-6"><label>Purpose *</label><input class="form-control" name="purpose" maxlength="160"></div>
@@ -489,7 +515,7 @@ $(function(){
                         <div class="form-group col-12"><label>Related proposal revision (optional)</label><select class="form-control" name="booking_proposal_id"><option value="">None</option>@foreach($crmProposals as $proposal)<option value="{{ $proposal->id }}">{{ $proposal->number() }} · {{ $proposal->snapshot['plot']['name'] ?? '—' }}</option>@endforeach</select></div>
                         @endif
                         <div class="form-group col-md-6"><label>Next Action (required for open lead)</label><input class="form-control" name="next_action" maxlength="500"></div>
-                        <div class="form-group col-md-6"><label>Next Follow-up Time (required for open lead)</label><input class="form-control" type="datetime-local" name="follow_up"></div>
+                        <div class="form-group col-md-6"><label>Next Follow-up Time (PKT; required for open lead)</label><input class="form-control" type="datetime-local" name="follow_up"></div>
                         <div class="form-group col-12"><label>Attachment (PDF/JPG/PNG, max 5 MB)</label><input class="form-control" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png"></div>
                     </div>
                 </div>

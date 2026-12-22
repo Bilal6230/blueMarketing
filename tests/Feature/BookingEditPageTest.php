@@ -95,12 +95,14 @@ class BookingEditPageTest extends TestCase
         $this->assertStringContainsString("inputLabel:'Reason for pricing change'", $html);
         $leftCardStart = strpos($html, 'id="booking-form-card-body"');
         $saveButton = strpos($html, '>Save Changes</button>');
-        $leftCardEnd = strpos($html, '</div><!-- /.card-body -->', $leftCardStart);
+        $formEnd = strpos($html, '</form>', $leftCardStart);
         $this->assertNotFalse($leftCardStart);
         $this->assertGreaterThan($leftCardStart, $saveButton);
-        $this->assertLessThan($leftCardEnd, $saveButton);
-        $this->assertStringContainsString('class="col-md-7"', $html);
-        $this->assertStringContainsString('class="col-md-5" id="pricing"', $html);
+        $this->assertNotFalse($formEnd);
+        $this->assertLessThan($formEnd, $saveButton);
+        $this->assertStringContainsString('id="bm-booking-buyer"', $html);
+        $this->assertStringContainsString('id="bm-booking-price"', $html);
+        $this->assertStringContainsString('id="pricing"', $html);
         $this->assertStringContainsString("name=\"broker_id\"", $html);
         $this->assertStringContainsString('type="date" class="form-control" id="booking_date" name="booking_date"', $html);
         $this->assertStringContainsString('name="expected_booking_date"', $html);
@@ -671,15 +673,16 @@ class BookingEditPageTest extends TestCase
         $this->assertCount(1, json_decode($audit->old_values, true)['schedule_before']);
     }
 
-    public function test_transfer_receipts_count_by_booking_id_regardless_of_owner(): void
+    public function test_legacy_receipt_for_changed_owner_requires_exact_transfer_evidence(): void
     {
         $booking = $this->createBooking();
         $oldOwnerReceipt = $this->receipt($booking, '2000.00', 1, null);
         DB::table('customer_ledger')->where('id', $oldOwnerReceipt)->update(['customer_id' => 999]);
         $newOwnerReceipt = $this->receipt($booking, '3000.00', 1, null);
-        $result = app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking);
-        $this->assertSame('5000.00', $result['paid_to_date']);
-        $this->assertEqualsCanonicalizing([$oldOwnerReceipt, $newOwnerReceipt], $result['counted_receipt_ids']);
+        // A changed customer ID alone is not proof of an authorized transfer.
+        // The actual transfer lifecycle now has its own canonical integration tests.
+        $this->expectExceptionMessage('PAYMENT_ATTRIBUTION_REQUIRED');
+        app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking);
     }
 
     public function test_resale_receipts_are_isolated_by_booking_id(): void
@@ -1012,11 +1015,12 @@ class BookingEditPageTest extends TestCase
     private function createBroker(string $name, int $projectId): int
     {
         $brokerId = DB::table('subhead_accountings')->insertGetId(['name' => $name]);
-        DB::table('project_head_subheads')->insert([
+        $mappingId=DB::table('project_head_subheads')->insertGetId([
             'project_id' => $projectId,
             'head_accounting_id' => 6,
             'subhead_accounting_id' => $brokerId,
         ]);
+        DB::table('dealers')->insert(['project_id'=>$projectId,'project_head_subhead_id'=>$mappingId,'is_active'=>1]);
         return $brokerId;
     }
 
@@ -1109,6 +1113,7 @@ class BookingEditPageTest extends TestCase
             $table->integer('plot_id')->nullable();
             $table->integer('customer_id')->nullable();
         });
+        Schema::create('dealers', function(Blueprint $table){ $table->id();$table->integer('project_id');$table->integer('project_head_subhead_id');$table->boolean('is_active')->default(true); });
         Schema::create('booking_edit_audits', function (Blueprint $table) {
             $table->id();
             $table->integer('booking_id');

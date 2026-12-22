@@ -116,7 +116,7 @@ final class LeadRecordAccess
                 $lead->users()->syncWithoutDetaching([$id=>['crm_access_level'=>$level]]);
             }
             Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
-                'comment'=>'CRM access for employee #'.$id.': '.($old??'none').' -> '.$level]);
+                'comment'=>'CRM access for employee #'.$id.' ('.$employee->name.'): '.($old??'none').' -> '.$level]);
             app(NotificationRealtime::class)->leadChanged($project,array_values(array_unique(array_merge(
                 $lead->users()->pluck('users.id')->map(fn($v)=>(int)$v)->all(),[$id,(int)$actor->id]))));
             return self::assignments($lead);

@@ -456,7 +456,8 @@ class AccountingController extends Controller
         $power = Auth::user()->roles[0]->name;
 
         $x['title'] = 'Party Accounts';
-        $x['data'] = SubheadAccounting::get();
+        $projectId = $this->accountTypeProjectId();
+        $x['data'] = app(\App\Services\Finance\PartyAccountVisibility::class)->query($projectId)->get();
         $x['headaccounts'] = HeadAccounting::where('is_active', 1)->orderBy('name')->get(['id','name']);
         $x['role'] = Role::get();
         $x['users'] = User::get();
@@ -472,11 +473,10 @@ class AccountingController extends Controller
             'urdu_name' => ['nullable', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
             'cnic' => ['nullable', 'regex:/^\d{13}$/'],
-            'phone' => ['required', 'string', 'min:1', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30'],
             'head_accounting_id' => ['nullable', 'integer', 'exists:head_accountings,id'],
         ], [
             'cnic.regex' => 'NIC must contain exactly 13 digits if provided.',
-            'phone.required' => 'Phone Number is required.',
         ]);
         $projectId = (int) getSelectedTown();
         if (!empty($data['head_accounting_id'])) {
@@ -499,7 +499,7 @@ class AccountingController extends Controller
                     'urdu_name' => $data['urdu_name'] ?? null,
                     'is_active' => $data['is_active'],
                     'cnic' => $data['cnic'] ?? null,
-                    'phone' => $data['phone'],
+                    'phone' => $data['phone'] ?? null,
                     'create_by' => Auth::id(),
                 ]);
                 if (!empty($data['head_accounting_id'])) {
@@ -534,7 +534,8 @@ class AccountingController extends Controller
 
     public function subhead_show(Request $request)
     {
-        $data_list = SubheadAccounting::where(['id' => $request->id])->first();
+        $projectId = $this->accountTypeProjectId();
+        $data_list = app(\App\Services\Finance\PartyAccountVisibility::class)->query($projectId)->whereKey($request->id)->firstOrFail();
 
 
         return response()->json([
@@ -549,14 +550,16 @@ class AccountingController extends Controller
 
     public function subhead_update(Request $request)
     {
-        $existing = SubheadAccounting::query()->whereKey($request->input('id'))->first();
+        $projectId = $this->accountTypeProjectId();
+        $existing = app(\App\Services\Finance\PartyAccountVisibility::class)->query($projectId)->whereKey($request->input('id'))->first();
+        if($request->filled('id') && (int)$request->input('id')>0 && !$existing) abort(404,'Party account not found in the selected project.');
         $isDefault = $existing && !empty($existing->default_code);
         $rules = [
             'id' => ['required', 'integer', 'exists:subhead_accountings,id'],
             'name' => ['required', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
             'cnic' => ['nullable', 'regex:/^\d{13}$/'],
-            'phone' => [$isDefault ? 'nullable' : 'required', 'string', 'min:1', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30'],
             'status_change_reason' => ['nullable', 'string', 'max:500'],
         ];
 
@@ -577,7 +580,7 @@ class AccountingController extends Controller
 
         DB::beginTransaction();
         try {
-            $result = SubheadAccounting::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $result = app(\App\Services\Finance\PartyAccountVisibility::class)->query($projectId)->whereKey($request->id)->lockForUpdate()->firstOrFail();
             $oldStatus = (int) $result->is_active;
             $newStatus = (int) $request->is_active;
             if ($oldStatus !== $newStatus) {
@@ -926,9 +929,9 @@ class AccountingController extends Controller
         $x['users'] = User::get();
         $x['power'] = $power;
 
-        $selectedProjectId = getSelectedTown();
+        $selectedProjectId = $this->accountTypeProjectId();
         $x['headaccounts'] = HeadAccounting::where('is_active', 1)->orderBy('name')->get();
-        $x['subheadaccounts'] = SubheadAccounting::where('is_active', 1)->orderBy('name')->get();
+        $x['subheadaccounts'] = app(\App\Services\Finance\PartyAccountVisibility::class)->query($selectedProjectId)->where('is_active', 1)->orderBy('name')->get();
         $x['projects'] = Project::whereKey($selectedProjectId)->get();
 
         $x['categoryMappings'] = ProjectHeadSubhead::query()
@@ -955,17 +958,17 @@ class AccountingController extends Controller
 
     public function category_store(Request $request)
     {
+        $selectedProjectId = $this->accountTypeProjectId();
         $data = $request->validate([
             'accounts_id' => ['required', 'integer', 'min:1', 'exists:head_accountings,id'],
             'subaccounts_id' => ['required', 'integer', 'min:1', 'exists:subhead_accountings,id'],
         ]);
-        $selectedProjectId = (int) getSelectedTown();
-        abort_if($selectedProjectId < 1, 403, 'Select a project first.');
+        app(\App\Services\Finance\PartyAccountVisibility::class)->assertVisible($selectedProjectId,(int)$data['subaccounts_id']);
         try {
             DB::transaction(function () use ($data, $selectedProjectId): void {
                 Project::whereKey($selectedProjectId)->lockForUpdate()->firstOrFail();
                 $head = HeadAccounting::whereKey((int) $data['accounts_id'])->lockForUpdate()->firstOrFail();
-                $subhead = SubheadAccounting::whereKey((int) $data['subaccounts_id'])->lockForUpdate()->firstOrFail();
+                $subhead = app(\App\Services\Finance\PartyAccountVisibility::class)->query($selectedProjectId)->whereKey((int) $data['subaccounts_id'])->lockForUpdate()->firstOrFail();
                 abort_unless((int) $head->is_active === 1 && (int) $subhead->is_active === 1, 422,
                     'Inactive account definitions cannot be assigned for new posting.');
 
@@ -1188,7 +1191,18 @@ class AccountingController extends Controller
     }
     public function details_party_ledger(Request $request)
     {
-        $projects_id = getSelectedTown();
+        $projects_id = $this->accountTypeProjectId();
+        if($request->filled('projects_id')) abort_unless((int)$request->projects_id===$projects_id,403);
+        if($request->filled('subaccounts_id') && !is_array($request->input('subaccounts_id'))) {
+            $request->merge(['subaccounts_id'=>[$request->input('subaccounts_id')]]);
+        }
+        $request->validate([
+            'fdate'=>['required','date_format:d-m-Y'],
+            'tdate'=>['required','date_format:d-m-Y','after_or_equal:fdate'],
+            'accounts_id'=>['nullable','integer','min:1'],
+            'subaccounts_id'=>['nullable','array'],
+            'subaccounts_id.*'=>['integer','min:1'],
+        ]);
         // Get ProjectHeadSubhead ID(s)
         $query = ProjectHeadSubhead::where('project_id', $projects_id);
 
@@ -1213,8 +1227,7 @@ class AccountingController extends Controller
 
         $reader = new \App\Services\Finance\UnifiedNormalLedgerReport();
         if ($reader->available()) {
-            $ledgerRows = collect($reader->rows((int)$projects_id,null,$tdate))
-                ->whereIn('project_head_subheads_id',$projectHeadSubheads)->values()->all();
+            $ledgerRows = $reader->rows((int)$projects_id,null,$tdate);
         } else {
             [$debit,$credit] = array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
             $voucherDisplay = app(\App\Services\Finance\LedgerVoucherDisplayService::class);

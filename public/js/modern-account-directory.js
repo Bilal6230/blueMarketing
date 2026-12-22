@@ -4,6 +4,29 @@
 (function($){
 'use strict';
 if(!$)return;
+// Compact permission data is escaped as an HTML attribute. Build rows using text nodes
+// for both initial load and AJAX refresh (never evaluate script from fetched HTML).
+function permissionDirectoryRows(table) {
+ const data=JSON.parse(table.getAttribute('data-permission-rows')||'[]');
+ const canEdit=table.getAttribute('data-permission-edit')==='1',canDelete=table.getAttribute('data-permission-delete')==='1';
+ return data.map(([id,name,guard,updated],index)=>{
+  const row=document.createElement('tr');
+  [index+1,name,guard,updated].forEach(value=>{row.insertCell().textContent=value;});
+  if(canEdit||canDelete){
+   const group=document.createElement('div');group.className='btn-group';
+   function add(buttonClass,iconClass,action){
+    const button=document.createElement('button');button.type='button';button.className=buttonClass;
+    button.dataset.id=id;button.setAttribute('aria-label',action+' '+name);
+    if(action==='Delete')button.dataset.name=name;
+    const icon=document.createElement('i');icon.className=iconClass;button.appendChild(icon);group.appendChild(button);
+   }
+   if(canEdit)add('btn btn-sm btn-primary btn-edit','fas fa-pencil-alt','Edit');
+   if(canDelete)add('btn btn-sm btn-danger btn-delete','fas fa-trash','Delete');
+   row.insertCell().appendChild(group);
+  }
+  return row;
+ });
+}
 $(function(){
  var $root=$('.bm-modern-accounts[data-account-kind]'),$table=$root.find('#bmAccountDirectory');
  if(!$root.length||!$table.length)return;
@@ -13,6 +36,7 @@ $(function(){
  var kind=$root.attr('data-account-kind'),$card=$table.closest('.bm-account-card'),
      $body=$table.find('tbody'),$header=$root.find('.content-header').first();
  var columns=$table.find('thead th').length,rows=$body.children('tr').not('.bm-cell-skeleton-row').detach().toArray();
+ if(kind==='permission')rows=permissionDirectoryRows($table[0]);
  var reportKinds=['crm-leads-report','project-recovery-report','cheque-report','cheque-history','dealer-report','customer-report','plot-sale-report','revision-amendment-report','commission-voucher-report','payment-outstanding-report'];
  var isReport=reportKinds.includes(kind);
  var serverLead=['lead','crm-customers'].includes(kind)&&$table.is('[data-lead-total]'),leadTotal=Number($table.attr('data-lead-total'))||0,leadRequest=null,leadSequence=0;
@@ -303,7 +327,7 @@ $(function(){
        if($draftModals.length)$root.find('#draft-queue-modals').replaceWith($draftModals);
      }
      var $wrap=$table.closest('.bm-account-table-wrap'),top=$wrap.scrollTop(),left=$wrap.scrollLeft();
-     rows=$fresh.detach().toArray();
+     rows=kind==='permission'?permissionDirectoryRows($html.find('#bmAccountDirectory')[0]):$fresh.detach().toArray();
      prepareRows();if(preservePage!==true)currentPage=1;render();if(silent)$wrap.scrollTop(top).scrollLeft(left);
    }).fail(function(){if(!silent)notify('Table refresh failed. Please try again.',true);})
    .always(function(){stopSkeleton();if(seq===directorySequence)directoryRequest=null;});

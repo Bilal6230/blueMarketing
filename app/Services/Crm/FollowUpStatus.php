@@ -27,6 +27,22 @@ final class FollowUpStatus
         return in_array($status, self::OPEN, true);
     }
 
+    public static function display($value): string
+    {
+        if (!$value) return '';
+        $date = $value instanceof CarbonInterface
+            ? $value->copy()->setTimezone('Asia/Karachi')
+            : \Carbon\Carbon::parse($value, 'Asia/Karachi')->setTimezone('Asia/Karachi');
+        return $date->format('d-M-Y h:i a').' PKT';
+    }
+
+    public static function lateDays(CarbonInterface $next, ?CarbonInterface $reference = null): int
+    {
+        $now = ($reference ?? now())->copy()->setTimezone('Asia/Karachi');
+        $due = $next->copy()->setTimezone('Asia/Karachi');
+        return max(0, (int)$due->startOfDay()->diffInDays($now->startOfDay(), false));
+    }
+
     public static function label(int $status, ?CarbonInterface $next): string
     {
         if (!self::isOpen($status)) {
@@ -35,9 +51,10 @@ final class FollowUpStatus
         if ($next === null) {
             return 'Pending (unscheduled)';
         }
+        if ($next->isPast()) return 'Overdue';
         if ($next->isToday()) {
             return 'Due Today';
         }
-        return $next->isPast() ? 'Overdue' : 'Scheduled';
+        return 'Scheduled';
     }
 }

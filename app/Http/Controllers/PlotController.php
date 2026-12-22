@@ -29,6 +29,9 @@ class PlotController extends Controller
         $x['title']     = 'Plots List';
         $projectId = PlotClassification::selectedProject(request());
         $x['data'] = Plot::where('project_id', $projectId)->get();
+        // Acquisition rates are financial data, separate from public sale rates.
+        $x['purchaseRates'] = Auth::user()->can('finance plot-purchase view')
+            ? app(\App\Services\Finance\PlotPurchaseDirectoryRates::class)->forProject($projectId) : collect();
         $x['plotFlags'] = PlotClassification::flags($projectId);
         $x['plotSectors'] = $x['plotFlags']['sector'] ? PlotClassification::sectors($projectId) : collect();
         $x['plotBlocks'] = $x['plotFlags']['block']

@@ -29,7 +29,7 @@
     @php
         $errors = $errors ?? new \Illuminate\Support\ViewErrorBag();
         if (!$errors->isEmpty()) {
-            alert()->error('Pemberitahuan', implode('<br>', $errors->all()))->toToast()->toHtml();
+            alert()->error('Notification', implode('<br>', $errors->all()))->toToast()->toHtml();
         }
     @endphp
 

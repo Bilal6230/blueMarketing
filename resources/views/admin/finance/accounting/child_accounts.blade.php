@@ -122,7 +122,7 @@
                                                             </div>
                                                             <input type="text"
                                                                 class="form-control @error('phone') is-invalid @enderror"
-                                                                placeholder="Phone Number" name="phone" required maxlength="30"
+                                                                placeholder="Phone Number" name="phone" maxlength="30"
                                                                 value="{{ old('phone') }}">
                                                             @error('phone')
                                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -427,7 +427,7 @@
                                     <div class="input-group">
                                         <input id="phone" type="text"
                                             class="form-control @error('phone') is-invalid @enderror"
-                                            placeholder="Phone Number" name="phone" required maxlength="30" value="{{ old('phone') }}">
+                                            placeholder="Phone Number" name="phone" maxlength="30" value="{{ old('phone') }}">
                                         @error('phone')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror

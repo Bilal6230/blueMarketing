@@ -32,9 +32,12 @@ final class StructuredActivity
             'follow_up'=>['nullable','date','after:now'],
             'booking_proposal_id'=>['nullable','integer','min:1'],
             'attachment'=>['nullable','file','mimes:pdf,jpg,jpeg,png','max:5120'],
+        ], [
+            'activity_at.before_or_equal' => 'Activity time cannot be later than current Pakistan time.',
+            'follow_up.after' => 'Next follow-up must be after current Pakistan time.',
         ]);
         if (FollowUpStatus::isOpen((int)$data['call_status'])) {
-            validator($data,['next_action'=>'required|string|max:500','follow_up'=>'required|date|after:now'])->validate();
+            validator($data,['next_action'=>'required|string|max:500','follow_up'=>'required|date|after:now'],['follow_up.after'=>'Next follow-up must be after current Pakistan time.'])->validate();
         }
         $path=null;
         try {

@@ -42,6 +42,12 @@ final class ChequeIntakeController extends Controller
                 'subhead_id'=>(int)$account->subhead_accounting_id,
                 'subhead_name'=>(string)($account->subheadAccounting?->name ?? ''),
             ]);
+        $labelCounts=$accountMappings->countBy(fn($mapping)=>$mapping['head_name'].' / '.$mapping['subhead_name']);
+        $accountMappings=$accountMappings->map(function($mapping) use($labelCounts){
+            $label=$mapping['subhead_name'].' — '.$mapping['head_name'];
+            if (($labelCounts[$mapping['head_name'].' / '.$mapping['subhead_name']]??0)>1) $label.=' (#'.$mapping['id'].')';
+            return $mapping+['display_label'=>$label];
+        });
         $headAccounts = $accountMappings->unique('head_id')->values();
         $bankAccounts = Schema::hasTable('project_bank_accounts')
             ? DB::table('project_bank_accounts')->where('project_id', $project)
@@ -489,7 +495,7 @@ final class ChequeIntakeController extends Controller
                 if ($changed !== 1) {
                     throw new \RuntimeException('Cheque status changed during confirmation.');
                 }
-                return ['id'=>$id,'status'=>$decision,'amount'=>$cheque->amount];
+                return ['id'=>$id,'status'=>$decision,'amount'=>$cheque->amount,'direction'=>$cheque->direction??'in'];
             },3);
         } catch (\Throwable $exception) {
             if ($memoPath) Storage::disk('local')->delete($memoPath);
@@ -498,7 +504,7 @@ final class ChequeIntakeController extends Controller
         return response()->json([
             'status'=>'success',
             'message'=>match($decision){
-                'cleared'=>'Cheque clearance verified and recorded. No accounting voucher was posted.',
+                'cleared'=>'Cheque clearance verified and recorded. No bank '.($result['direction']==='out'?'payment':'receipt').' voucher was posted.',
                 'returned'=>'Cheque returned / bounced with bank memo recorded.',
                 default=>'Cheque rejected with memo recorded.'
             },
@@ -516,7 +522,8 @@ final class ChequeIntakeController extends Controller
             'cheque_title' => ['required','string','max:200'],
             'direction' => ['required',Rule::in(['in','out'])],
             'head_accounting_id' => ['required','integer'],
-            'subhead_accounting_id' => ['required','integer'],
+            'subhead_accounting_id' => ['required_without:account_mapping_id','nullable','integer'],
+            'account_mapping_id' => ['nullable','integer','min:1'],
             'cheque_date' => ['required', 'date_format:Y-m-d'],
             'received_date' => ['required', 'date_format:Y-m-d'],
             'amount' => ['required', 'regex:/^[0-9]{1,13}(?:\\.[0-9]{1,2})?$/D', 'not_in:0,0.0,0.00'],
@@ -526,13 +533,16 @@ final class ChequeIntakeController extends Controller
             'purpose' => ['required', 'string', 'max:500'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
         ]);
-        $account = ProjectHeadSubhead::availableForPosting()
+        $accountChoices = ProjectHeadSubhead::availableForPosting()
             ->where('project_id',$project)
-            ->where('head_accounting_id',(int)$data['head_accounting_id'])
-            ->where('subhead_accounting_id',(int)$data['subhead_accounting_id'])->first();
-        if (!$account) {
-            throw ValidationException::withMessages(['subhead_accounting_id'=>'Select a valid Head / Child Account for the current project.']);
+            ->where('head_accounting_id',(int)$data['head_accounting_id']);
+        if (!empty($data['account_mapping_id'])) $accountChoices->whereKey((int)$data['account_mapping_id']);
+        if (!empty($data['subhead_accounting_id'])) $accountChoices->where('subhead_accounting_id',(int)$data['subhead_accounting_id']);
+        $choices=$accountChoices->get();
+        if ($choices->count()!==1) {
+            throw ValidationException::withMessages(['account_mapping_id'=>'Select an exact active Head / Child Account for the current project.']);
         }
+        $account=$choices->first();
         $number = strtoupper(trim($data['cheque_number']));
         $bank = trim($data['bank_name']);
         if (DB::table('finance_cheque_intakes')->where('project_id', $project)

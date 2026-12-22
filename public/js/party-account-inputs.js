@@ -19,7 +19,7 @@ $(function(){
   this.setCustomValidity(clean.length>0&&clean.length!==13?'NIC must be exactly 13 digits.':'');
  });
  $forms.on('input.partyPhone','[name="phone"]',function(){
-  this.setCustomValidity($.trim($(this).val())?'':'Phone Number is required.');
+  this.setCustomValidity('');
  });
  $scope.find('.bm-account-create-modal form').add($('#modal-edit form'))
   .on('submit.partyValidate',function(e){

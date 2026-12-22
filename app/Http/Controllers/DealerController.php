@@ -45,10 +45,14 @@ final class DealerController extends Controller
         }
         $rows=$this->eligibleLeads($project)
             ->when($data['id']??null,fn($q,$id)=>$q->where('id',$id))
-            ->when($term!=='',fn($q)=>$q->where(fn($x)=>$x->where('first_name','like','%'.$term.'%')
-                ->orWhere('last_name','like','%'.$term.'%')->orWhere('mobile_number','like','%'.$term.'%')
-                ->orWhere('phone_number','like','%'.$term.'%')->orWhere('nic_number','like','%'.$term.'%')
-                ->orWhere('id',ctype_digit($term)?(int)$term:0)))
+            ->when($term!=='',function($q)use($term){
+                foreach (preg_split('/\s+/u',$term,-1,PREG_SPLIT_NO_EMPTY) as $token) {
+                    $q->where(fn($x)=>$x->where('first_name','like','%'.$token.'%')
+                        ->orWhere('last_name','like','%'.$token.'%')->orWhere('mobile_number','like','%'.$token.'%')
+                        ->orWhere('phone_number','like','%'.$token.'%')->orWhere('nic_number','like','%'.$token.'%')
+                        ->orWhere('id',ctype_digit($token)?(int)$token:0));
+                }
+            })
             ->orderBy('first_name')->orderBy('id')->limit(30)->get(['id','first_name','last_name','mobile_number']);
         return response()->json(['items'=>$rows->map(fn($x)=>['value'=>(string)$x->id,'text'=>'#'.$x->id.' — '.trim($x->first_name.' '.$x->last_name).' — '.$x->mobile_number])]);
     }

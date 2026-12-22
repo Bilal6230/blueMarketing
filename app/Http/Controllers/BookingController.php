@@ -151,11 +151,7 @@ class BookingController extends Controller
         $x['agreementEmployees'] = $this->agreementEmployees((int)getSelectedTown());
         $x['agreementDealers'] = DB::table('dealers')->where('project_id',getSelectedTown())->where('is_active',1)->orderBy('name')->get(['id','name']);
         // Retrieve the joined data from project_head_subheads and subhead_accountings
-        $brokers = ProjectHeadSubhead::availableForPosting()
-            ->where('project_id', (int) getSelectedTown())
-            ->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->optionalHead((int)getSelectedTown(),'booking.broker') ?? 0)
-            ->join('subhead_accountings', 'project_head_subheads.subhead_accounting_id', '=', 'subhead_accountings.id')
-            ->get();
+        $brokers = app(\App\Services\Booking\BookingBrokerOptions::class)->options((int)getSelectedTown());
 
         $x['brokers'] = $brokers;
 
@@ -203,25 +199,8 @@ class BookingController extends Controller
             ->where('cancel_status', '0')
             ->findOrFail($id);
 
-        $brokers = ProjectHeadSubhead::query()
-            ->with('subheadAccounting')
-            ->where('project_id', $booking->project_id)
-            ->where(function($q) use ($booking){
-                $q->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->optionalHead((int)$booking->project_id,'booking.broker') ?? 0);
-                if ($booking->broker_id !== null) $q->orWhere('subhead_accounting_id',$booking->broker_id);
-            })
-            ->where(function ($query) use ($booking): void {
-                $query->availableForPosting();
-                if ($booking->broker_id !== null) {
-                    $query->orWhere('subhead_accounting_id', $booking->broker_id);
-                }
-            })
-            ->get()
-            ->pluck('subheadAccounting')
-            ->filter()
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
+        $brokers = app(\App\Services\Booking\BookingBrokerOptions::class)->options(
+            (int)$booking->project_id, $booking->broker_id === null ? null : (int)$booking->broker_id);
 
         try {
             $paymentSummary = app(BookingPaidAmountResolver::class)->resolve($booking);
@@ -444,11 +423,7 @@ class BookingController extends Controller
             })
             ->get();
         // Retrieve the joined data from project_head_subheads and subhead_accountings
-        $brokers = ProjectHeadSubhead::availableForPosting()
-            ->where('project_id', (int) getSelectedTown())
-            ->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->optionalHead((int)getSelectedTown(),'booking.broker') ?? 0)
-            ->join('subhead_accountings', 'project_head_subheads.subhead_accounting_id', '=', 'subhead_accountings.id')
-            ->get();
+        $brokers = app(\App\Services\Booking\BookingBrokerOptions::class)->options((int)getSelectedTown(), $booking->broker_id === null ? null : (int)$booking->broker_id);
 
         $x['brokers'] = $brokers;
 
@@ -517,6 +492,7 @@ class BookingController extends Controller
             'discount_value' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'booking_date' => 'required|date',
             'status' => 'required|string|in:active,inactive',
+            'broker_id' => ['nullable','integer','min:1'],
         ]);
         if ($validator->fails()) {
             if ($request->expectsJson()) {
@@ -535,6 +511,9 @@ class BookingController extends Controller
 
         try {
             DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
+            if ($request->filled('broker_id') && !app(\App\Services\Booking\BookingBrokerOptions::class)->valid($projectId,(int)$request->input('broker_id'))) {
+                throw ValidationException::withMessages(['broker_id'=>'Select an active dealer from the current project.']);
+            }
             $plot = Plot::query()->whereKey((int) $request->input('plot_id'))
                 ->where('project_id', $projectId)->where('sold', 0)->where('is_active', 1)
                 ->lockForUpdate()->firstOrFail();
@@ -1229,6 +1208,7 @@ class BookingController extends Controller
 
     public function update(Request $request)
     {
+        if ($request->filled('party_fee')) $request->merge(['party_fee'=>str_replace(',','',(string)$request->input('party_fee'))]);
         $validator = Validator::make($request->all(), [
             'project_id' => 'required|exists:projects,id',
             'customer_id' => 'required|exists:leads,id',
@@ -1255,6 +1235,9 @@ class BookingController extends Controller
             'expected_booking_date' => 'required|date',
             'expected_status' => 'required|string',
             'expected_broker_id' => 'present|nullable|integer',
+            'party' => 'nullable|in:old,new',
+            'party_fee' => ['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+
         ]);
 
         if ($validator->fails()) {
@@ -1291,6 +1274,11 @@ class BookingController extends Controller
                     throw ValidationException::withMessages(['customer_id' => 'Select a customer from the current project.']);
                 }
                 $isTransfer = $oldCustomerId !== $newCustomerId;
+                if (bccomp((string)($request->input('party_fee') ?: '0'),'0',2)>0
+                    && (!$isTransfer || !$request->filled('party'))) {
+                    throw ValidationException::withMessages(['party_fee'=>'A transfer fee requires a new customer and an old/new party payer.']);
+                }
+
                 $plotType = $this->plotTypePrefix((int) $existingBooking->plot_type);
                 $transferDate = Carbon::parse($request->input('booking_date'))->format('Y-m-d');
 
@@ -2242,11 +2230,7 @@ class BookingController extends Controller
             ->distinct() // Ensure uniqueness by lead id
             ->get();
 
-        // Check if customers are found
-        if ($customers->isEmpty()) {
-            return response()->json(['message' => 'No customers found'], 404);
-        }
-
+        // An empty eligible project is a valid empty dropdown, not a missing route.
         // Return unique customers as JSON response
         return response()->json($customers);
     }
@@ -2791,8 +2775,14 @@ class BookingController extends Controller
             ->where('project_id', $projectId)->where('source_kind', 'customer_ledger')
             ->whereIn('source_id', $data->pluck('id')->map(fn ($id) => (int) $id)->all())
             ->get(['source_id', 'display_number'])->keyBy('source_id') : collect();
-        $data->each(function ($item) use ($displayRows) {
-            $item->display_voucher_number = $displayRows->get($item->id)?->display_number;
+        $postedIds = Ledger::query()->whereIn('customer_ledger_id',$data->pluck('id'))
+            ->where('is_active',1)->whereHas('projectHeadSubhead',fn($q)=>$q->where('project_id',$projectId))
+            ->distinct()->pluck('customer_ledger_id')->flip();
+        $data->each(function ($item) use ($displayRows,$postedIds) {
+            $item->display_voucher_number = $displayRows->get($item->id)?->display_number
+                ?? ($item->transaction_type==='EC' && (int)$item->type_id>0 ? 'EC-'.(int)$item->type_id : null);
+            $item->posting_status = $postedIds->has($item->id) ? 'Posted'
+                : ((int)$item->is_approve===2 ? 'Rejected' : ((int)$item->is_approve===1 ? 'Approved' : 'Pending Approval'));
         });
         // Query the database to get unique customers associated with the project
         $x['customers'] = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')->when(\Illuminate\Support\Facades\Schema::hasColumn('bookings','lifecycle_status'), fn ($q) => $q->where(fn ($s) => $s->whereNull('bookings.lifecycle_status')->orWhere('bookings.lifecycle_status','approved')))
@@ -3699,10 +3689,12 @@ class BookingController extends Controller
             }
             return back()->withErrors(['msg' => $safeMessage])->withInput();
         }
+        $successMessage = $action === 'extra_charge_payment' ? 'Extra charge payment saved successfully.'
+            : ($action === 'extra_charge' ? 'Extra charge saved successfully.' : 'Voucher saved.');
         if ($request->expectsJson()) {
-            return response()->json(['status' => 'success', 'message' => 'Voucher saved.']);
+            return response()->json(['status' => 'success', 'message' => $successMessage]);
         }
-        return back();
+        return back()->with('success', $successMessage);
     }
 
     public function customer_report_display(Request $request)
@@ -4015,6 +4007,13 @@ class BookingController extends Controller
         $ledger = $dataList->ledger;
         $approvalStatusLabel = $this->approvalStatusLabel((int) $dataList->is_approve);
         $clearanceStatusLabel = $this->clearanceStatusLabel((int) $dataList->payment_type, $dataList->passing_status);
+        if ($dataList->transaction_type==='EC' && Ledger::query()->where('customer_ledger_id',$dataList->id)
+            ->where('is_active',1)->whereHas('projectHeadSubhead',fn($q)=>$q->where('project_id',(int)getSelectedTown()))->exists()) {
+            $approvalStatusLabel='Posted';
+        }
+        $displayVoucherNumber=app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)
+            ->lookup((int)getSelectedTown(),'customer_ledger',(int)$dataList->id)
+            ?? ((int)$dataList->type_id>0 ? $dataList->transaction_type.'-'.(int)$dataList->type_id : null);
 
         return response()->json([
             'status' => Response::HTTP_OK,
@@ -4023,6 +4022,7 @@ class BookingController extends Controller
                 'id' => $dataList->id,
                 'date' => $dataList->date,
                 'reference' => $dataList->reference,
+                'display_voucher_number' => $displayVoucherNumber,
                 ...FinancialAmountColumns::read($dataList,FinancialAmountColumns::sourceDebitFirst((string)$dataList->transaction_type)),
                 'amount'=>FinancialAmountColumns::sourceMagnitude($dataList),
                 'transaction_type' => $dataList->transaction_type,
@@ -4447,7 +4447,7 @@ class BookingController extends Controller
     public function destroy_booking(Request $request)
     {
         $projectId = (int) getSelectedTown();
-        $data = $request->validate(['booking_id' => ['required','integer','min:1']]);
+        $data = $request->validate(['booking_id' => ['required','integer','min:1'], 'confirm_plot_number'=>['nullable','string','max:255']]);
 
         return DB::transaction(function () use ($data, $projectId) {
             DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
@@ -4457,6 +4457,9 @@ class BookingController extends Controller
                 ->findOrFail((int) $data['booking_id']);
 
             abort_if($booking->lifecycle_status==='approved',409,'Approved booking requires reviewed cancellation, not archive.');
+            $plot = Plot::query()->where('project_id',$projectId)->lockForUpdate()->find($booking->plot_id);
+            abort_unless($plot && isset($data['confirm_plot_number']) &&
+                trim((string)$data['confirm_plot_number']) === trim((string)$plot->name),422,'Enter the exact plot number to confirm deletion.');
             // Only the untouched initial BO/SV is eligible for same-source
             // archive; all other financial history requires cancellation.
             $linkedBookingVoucherExists = BookingVoucher::query()
@@ -4485,11 +4488,6 @@ class BookingController extends Controller
                     'message'=>$exception->getMessage(),
                 ],409);
             }
-
-            $plot = Plot::query()
-                ->where('project_id', $projectId)
-                ->lockForUpdate()
-                ->find($booking->plot_id);
 
             if ($plot) {
                 $history = json_decode($plot->plot_history, true) ?? [];
@@ -4520,7 +4518,7 @@ class BookingController extends Controller
 
         $validator = Validator::make($request->all(), [
             'booking_id' => 'nullable', // we read it manually
-            'action_type' => 'required|in:payment_not_received,plot_purchase,re_sale',
+            'action_type' => 'required|in:payment_not_received,plot_purchase,re_sale,resale',
             'reason' => 'nullable|string|max:2000',
             'cancel_effect' => 'required|in:charge_customer,give_profit,none',
             'deduction_amount' => 'nullable|string', // "100,000"
@@ -4533,6 +4531,7 @@ class BookingController extends Controller
             ], 422);
         }
 
+        if ($request->input('action_type') === 'resale') $request->merge(['action_type'=>'re_sale']);
         // Do not allow permissive decimal normalization to turn malformed
         // cancellation adjustments into valid financial postings.
         $rawAdjustment = trim((string) $request->input('deduction_amount', ''));
@@ -4661,7 +4660,7 @@ class BookingController extends Controller
                 // Mark booking canceled
                 $booking->update([
                     'cancel_status' => '1',
-                    'cancel_type' => $request->action_type,
+                    'cancel_type' => $request->action_type === 're_sale' ? 'resale' : $request->action_type,
                     'reason' => $request->reason,
 
                     // still store effect + amounts if you want (optional)

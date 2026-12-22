@@ -98,6 +98,7 @@ class LeadTest extends TestCase
     public function test_create_lead_saves_office_address_and_syncs_assigned_users(): void
     {
         $otherUser = User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($otherUser);
 
         $response = $this->callLeadController('store', 'POST', $this->leadPayload([
             'phone_number' => '3000000008',
@@ -848,7 +849,7 @@ class LeadTest extends TestCase
         $this->callLeadController('store','POST',$payload);
         $this->assertDatabaseCount('leads',1);
         $this->assertDatabaseCount('works',1);
-        $this->assertDatabaseHas('works',['comment'=>'Primary owner established: employee #'.$this->user->id]);
+        $this->assertDatabaseHas('works',['comment'=>'Primary owner established: employee #'.$this->user->id.' ('.$this->user->name.')']);
         $this->assertDatabaseCount('pending_updates',1);
         $payload['intake_key']=(string)\Illuminate\Support\Str::uuid();
         $this->callLeadController('store','POST',$payload);
@@ -931,7 +932,7 @@ class LeadTest extends TestCase
         }
         $this->assertDatabaseCount('leads',1);
         $this->assertDatabaseCount('works',1);
-        $this->assertDatabaseHas('works',['comment'=>'Primary owner established: employee #'.$this->user->id]);
+        $this->assertDatabaseHas('works',['comment'=>'Primary owner established: employee #'.$this->user->id.' ('.$this->user->name.')']);
     }
 
     public function test_cross_project_review_decision_and_self_approval_are_denied(): void
@@ -1069,6 +1070,47 @@ class LeadTest extends TestCase
         $this->assertSame(1,$response['completed_followups']);
         $this->assertSame(1,$response['employee_summary'][0]['completed_followups']);
         $this->assertSame('Actual customer call',$response['rows'][0]['remarks']);
+    }
+
+    public function test_admin_ownership_transfer_preserves_old_owner_as_observer_and_records_named_audit(): void
+    {
+        $lead=$this->createLead();
+        $lead->forceFill(['primary_owner_id'=>$this->user->id])->save();
+        $target=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($target);
+        $data=['target_id'=>$target->id,'expected_owner_id'=>$this->user->id,'reason'=>'New territory'];
+        try {
+            \App\Support\Crm\PrimaryLeadOwner::transfer($this->user,$this->projectId,$lead->id,$data);
+            $this->fail('Ordinary employee transferred ownership.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        \App\Support\Crm\PrimaryLeadOwner::transfer($this->user,$this->projectId,$lead->id,$data);
+        $this->assertSame((int)$target->id,(int)$lead->fresh()->primary_owner_id);
+        $this->assertSame('observer',DB::table('lead_user')->where('lead_id',$lead->id)->where('user_id',$this->user->id)->value('crm_access_level'));
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'comment'=>"Primary owner transferred: {$this->user->name} (#{$this->user->id}) -> {$target->name} (#{$target->id}). Reason: New territory"]);
+    }
+
+    public function test_pending_identity_review_reuses_equivalent_contact_evidence(): void
+    {
+        $lead=$this->createLead(['phone_number'=>'03001234567','mobile_number'=>null,'nic_number'=>null]);
+        $payload=$this->leadPayload(['phone_number'=>'03001234567','mobile_number'=>null,'nic_number'=>null,'office_address'=>null]);
+        $this->callLeadController('store','POST',$payload);
+        $this->callLeadController('store','POST',array_merge($payload,['phone_number'=>'923001234567','city'=>'Lahore']));
+        $this->assertSame(1,\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->count());
+    }
+
+    public function test_assignment_to_active_employee_without_lead_access_is_rejected(): void
+    {
+        $other=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        try {
+            $this->callLeadController('store','POST',$this->leadPayload(['assign_id'=>[$this->user->id,$other->id], 'primary_owner_id'=>$this->user->id]));
+            $this->fail('Ineligible employee assigned.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('assign_id',$e->errors());
+        }
+        $this->assertDatabaseCount('leads',0);
     }
 
     public function test_identity_edit_rejects_new_normalized_collision_and_preserves_record(): void
@@ -1260,6 +1302,20 @@ class LeadTest extends TestCase
         $this->assertSame(0,$service->data($this->user,$this->projectId,['from'=>'2000-01-01','to'=>'2000-01-02'])['total']);
         $lead->users()->sync([]);
         $this->assertSame(0,$service->data($this->user,$this->projectId,[])['total']);
+    }
+
+    public function test_crm_dashboard_distinguishes_same_day_past_due_and_future_followups(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-22 08:08:00','Asia/Karachi'));
+        $past=$this->createLead(['follow_status'=>3,'follow_up'=>'2026-12-22 08:05:00']);
+        $future=$this->createLead(['phone_number'=>'03001234567','mobile_number'=>'03111119999','nic_number'=>'3520212345699',
+            'follow_status'=>3,'follow_up'=>'2026-12-22 09:00:00']);
+        $service=app(\App\Support\Crm\CrmDashboard::class);
+        $overdue=$service->data($this->user,$this->projectId,['metric'=>'overdue']);
+        $this->assertSame(1,$overdue['counts']['overdue']);
+        $this->assertSame(1,$overdue['counts']['due']);
+        $this->assertSame([$past->id],array_column($overdue['rows'],'id'));
+        $this->assertSame([$future->id],array_column($service->data($this->user,$this->projectId,['metric'=>'due'])['rows'],'id'));
     }
 
     public function test_new_lead_notifies_owner_collaborator_and_monitor_once(): void

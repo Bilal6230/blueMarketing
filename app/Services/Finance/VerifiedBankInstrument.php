@@ -142,6 +142,7 @@ final class VerifiedBankInstrument
             'source_id'=>$sourceId,'method'=>$method,'series'=>$series,
             'direction'=>$direction,'reference'=>$reference,'passing_date'=>$passingDate,
             'account_mapping_id'=>$mapping,
+            'verified_bank_account_id'=>$method==='cheque' ? (int)($evidence->bank_account_id??0) : 0,
             'amount'=>number_format($total/100,2,'.',''),
             'remaining_amount'=>number_format($remaining/100,2,'.',''),
         ];

@@ -321,3 +321,6 @@ Reviewed the original 20-page staging report, cash/bank reporting addendum, nine
 **ACC physical schema implementation update (2026-12-22):** active source scan is clear and the empty-database guarded canonical migration is enabled for fresh installs. See DEVELOPMENT_TRACKER.md for the exact verification scope, compatibility boundary, local acceptance, and populated-history refusal. Existing historical database conversion remains separate.
 
 **Owner update:** convert the populated existing database in place. The row-checkpoint migration now replaces the fresh-only requirement; backup, maintenance, read-only conversion preflight and the post-rename audit are mandatory. See DEVELOPMENT_TRACKER.md for safety and retry instructions.
+
+
+**Remaining QA batch (22 Dec 2026):** See DEVELOPMENT_TRACKER.md updated milestone matrix and closure evidence. Original file-transfer route already present and now verified in both payer modes; ReSale enum, dealer selection/policy, voucher lifecycle, cheque proof mapping, CRM timestamps/ownership/alerts, party/plot reports, and UI defects addressed. Existing local MySQL conversion passed at 7b79edb7. No staging deployment or historical data cleanup; policy/data reconciliation and browser acceptance remain separate.

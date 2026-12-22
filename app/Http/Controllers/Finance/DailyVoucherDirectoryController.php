@@ -16,7 +16,7 @@ final class DailyVoucherDirectoryController extends Controller
     {
         $projectId = (int) getSelectedTown();
         $presetType = strtoupper((string) $request->query('type', ''));
-        $allowedTypes = ['CR', 'DR', 'CCR', 'CDR', 'BOR', 'BOP', 'CP', 'PPR', 'JV', 'CV', 'BR', 'BO', 'BW', 'BD', 'PR', 'PP'];
+        $allowedTypes = ['CR', 'DR', 'CCR', 'CDR', 'BOR', 'BOP', 'CP', 'PPR', 'JV', 'CV', 'BR', 'BO', 'BW', 'BD', 'PR', 'PP', 'SV'];
         abort_unless($presetType === '' || in_array($presetType, $allowedTypes, true), 404);
         $accounts = DB::table('project_head_subheads as account')
             ->leftJoin('head_accountings as head', 'head.id', '=', 'account.head_accounting_id')
@@ -469,7 +469,7 @@ final class DailyVoucherDirectoryController extends Controller
             }
         }
 
-        foreach ([['journal_vouchers', 'JV', 'journal_voucher', 'journal.voucher.print'], ['commision_vouchers', 'CV', 'commission_voucher', 'commision.voucher.print']] as [$table, $type, $kind, $printRoute]) {
+        foreach ([['journal_vouchers', 'JV', 'journal_voucher', 'journal.voucher.print'], ['journal_vouchers', 'SV', 'journal_voucher', 'journal.voucher.print'], ['commision_vouchers', 'CV', 'commission_voucher', 'commision.voucher.print']] as [$table, $type, $kind, $printRoute]) {
             if (!empty($filters['type']) && $filters['type'] !== $type) continue;
             if (!auth()->user()?->can('finance '.strtolower($type).' view')) continue;
             if (!Schema::hasTable($table) || !Schema::hasColumn($table, 'project_id')) continue;
@@ -477,7 +477,7 @@ final class DailyVoucherDirectoryController extends Controller
             if (Schema::hasColumn($table, 'deleted_at')) $query->whereNull('deleted_at');
             if (!empty($filters['from'])) $query->whereDate('date', '>=', $filters['from']);
             if (!empty($filters['to'])) $query->whereDate('date', '<=', $filters['to']);
-            if (!empty($filters['type']) && Schema::hasColumn($table, 'type')) $query->where('type', $filters['type']);
+            if ($table === 'journal_vouchers' && Schema::hasColumn($table, 'type')) $query->where('type', $type);
             if (!empty($filters['search'])) {
                 $term = '%'.addcslashes($filters['search'], '%_\\').'%';
                 $query->where(function ($q) use ($term) {
@@ -485,9 +485,9 @@ final class DailyVoucherDirectoryController extends Controller
                 });
             }
             if (!empty($filters['account'])) {
-                $detailsTable = $type === 'JV' ? 'journal_voucher_details' : 'commision_voucher_details';
+                $detailsTable = $table === 'journal_vouchers' ? 'journal_voucher_details' : 'commision_voucher_details';
                 if (!Schema::hasTable($detailsTable)) continue;
-                $foreignKey = $type === 'JV' ? 'journal_voucher_id' : 'commision_voucher_id';
+                $foreignKey = $table === 'journal_vouchers' ? 'journal_voucher_id' : 'commision_voucher_id';
                 $query->whereExists(fn ($sub) => $sub->selectRaw('1')->from($detailsTable.' as vd')
                     ->join('project_head_subheads as detail_account', 'detail_account.id', '=', 'vd.account_id')
                     ->whereColumn('vd.'.$foreignKey, $table.'.id')->where('detail_account.project_id', $projectId)
@@ -495,7 +495,7 @@ final class DailyVoucherDirectoryController extends Controller
             }
             $total += (clone $query)->count();
             $voucherResults=$query->orderByDesc('date')->orderByDesc('id')->limit($window)->get();
-            $voucherApprovals=$type==='JV'
+            $voucherApprovals=$table==='journal_vouchers'
                 ? app(\App\Services\Finance\VoucherApprovalStatusReader::class)->forSources($projectId,'journal_vouchers',$voucherResults->pluck('id'))
                 : [];
             $typedCommissionIds=[];
@@ -512,8 +512,8 @@ final class DailyVoucherDirectoryController extends Controller
                 $actualType = (string) ($voucher->type ?? $type);
                 $isCommissionDraft=$type==='CV' && (string)($voucher->status??'')==='draft';
                 $isTypedCommission=$type==='CV' && isset($typedCommissionIds[(int)$voucher->id]);
-                $detailsTable = $type === 'JV' ? 'journal_voucher_details' : 'commision_voucher_details';
-                $foreignKey = $type === 'JV' ? 'journal_voucher_id' : 'commision_voucher_id';
+                $detailsTable = $table === 'journal_vouchers' ? 'journal_voucher_details' : 'commision_voucher_details';
+                $foreignKey = $table === 'journal_vouchers' ? 'journal_voucher_id' : 'commision_voucher_id';
                 $lines = Schema::hasTable($detailsTable)
                     ? DB::table($detailsTable.' as vd')
                         ->join('project_head_subheads as a', 'a.id', '=', 'vd.account_id')
@@ -537,7 +537,7 @@ final class DailyVoucherDirectoryController extends Controller
                     : [];
                 $rows->push([
                     'date' => (string) $voucher->date, 'type' => $actualType,
-                    'number' => $identities->lookup($projectId, $kind, (int) $voucher->id) ?: (string) $voucher->voucher_number,
+                    'number' => $identities->lookup($projectId, $kind, (int) $voucher->id) ?: ($actualType==='SV' ? 'SV-'.(int)$voucher->voucher_number : (string)$voucher->voucher_number),
                     'reference' => (string) ($voucher->reference ?? ''), 'account' => $lines[0]['account'] ?? '—',
                     'head' => $lines[0]['head'] ?? '—', 'subhead' => $lines[0]['subhead'] ?? '—',
                     'amount' => (float) ($voucher->total_debit ?? 0),
@@ -554,7 +554,7 @@ final class DailyVoucherDirectoryController extends Controller
                         'Updated at' => $voucher->updated_at ?? null,
                     ], fn ($value) => $value !== null && $value !== ''),
                     'url' => auth()->user()?->can('finance '.strtolower($type).' print') ? route($printRoute, ['id' => $voucher->id]) : null,
-                    'edit_url' => auth()->user()?->can('finance '.strtolower($type).' edit') ? route($type === 'JV' ? 'journal.voucher.edit' : 'commision.voucher.edit', ['id' => $voucher->id]) : null,
+                    'edit_url' => $type !== 'SV' && auth()->user()?->can('finance '.strtolower($type).' edit') ? route($type === 'JV' ? 'journal.voucher.edit' : 'commision.voucher.edit', ['id' => $voucher->id]) : null,
                     'delete_url' => ($type==='JV' && auth()->user()?->can('finance jv delete'))
                         || ($type==='CV' && $isCommissionDraft && auth()->user()?->can('finance cv delete'))
                         || ($type==='CV' && !$isCommissionDraft && $isTypedCommission
@@ -576,6 +576,33 @@ final class DailyVoucherDirectoryController extends Controller
                 ->leftJoin('subhead_accountings as subhead', 'subhead.id', '=', 'account.subhead_accounting_id')
                 ->where('account.project_id', $projectId)->whereNull('l.customer_ledger_id');
             $query->whereNotIn(DB::raw('UPPER(l.type)'), ['JV', 'CV']);
+            // Exact document relationships only: the parent is displayed by
+            // its own directory branch, so do not count its accounting legs again.
+            if (Schema::hasColumn('ledgers','journal_voucher_detail_id')
+                && Schema::hasTable('journal_voucher_details') && Schema::hasTable('journal_vouchers')
+                && auth()->user()?->can('finance sv view')) {
+                $query->whereNotExists(fn($parent)=>$parent->selectRaw('1')
+                    ->from('journal_voucher_details as d')->join('journal_vouchers as v','v.id','=','d.journal_voucher_id')
+                    ->whereColumn('d.id','l.journal_voucher_detail_id')->where('v.project_id',$projectId)
+                    ->where('v.type','SV')->when(Schema::hasColumn('journal_vouchers','deleted_at'),fn($q)=>$q->whereNull('v.deleted_at')));
+            }
+            // PP/PR and bank transfer use the typed source and retain an exact
+            // legacy ledger FK. Avoid duplicate rows without guessing type_id.
+            if (Schema::hasTable('finance_posting_lines') && Schema::hasColumn('finance_posting_lines','legacy_ledger_id')
+                && Schema::hasTable('finance_posting_batches')) {
+                foreach ([
+                    ['finance_plot_purchases','finance_plot_purchase_postings','source_id','PP'],
+                    ['finance_plot_receipts','finance_plot_receipt_postings','source_id','PR'],
+                ] as [$parentTable,$linkTable,$foreignKey,$series]) {
+                    if (!Schema::hasTable($parentTable) || !Schema::hasTable($linkTable)) continue;
+                    $query->whereNotExists(fn($parent)=>$parent->selectRaw('1')->from('finance_posting_lines as line')
+                        ->join($linkTable.' as link','link.posting_batch_id','=','line.posting_batch_id')
+                        ->join($parentTable.' as parent','parent.id','=','link.'.$foreignKey)
+                        ->whereColumn('line.legacy_ledger_id','l.id')->where('parent.project_id',$projectId)
+                        ->when(Schema::hasColumn($parentTable,'is_active'),fn($q)=>$q->where('parent.is_active',1))
+                        ->when(Schema::hasColumn($parentTable,'deleted_at'),fn($q)=>$q->whereNull('parent.deleted_at')));
+                }
+            }
             if (Schema::hasColumn('ledgers', 'is_active')) $query->where('l.is_active', 1);
             if (!empty($filters['from'])) $query->whereDate('l.date', '>=', $filters['from']);
             if (!empty($filters['to'])) $query->whereDate('l.date', '<=', $filters['to']);

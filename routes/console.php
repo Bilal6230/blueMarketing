@@ -39,3 +39,7 @@ Artisan::command('crm:ai-monitoring', function () {
     $this->info(json_encode($result,JSON_THROW_ON_ERROR));
     return $result['failed']>0?1:0;
 })->purpose('Generate enabled CRM review summaries');
+
+Artisan::command('crm:follow-up-overdue', function () {
+    $this->info('Overdue follow-up notifications recorded: '.app(\App\Support\Crm\OverdueFollowUpNotifications::class)->scan());
+})->purpose('Record one authorized internal alert per overdue follow-up');

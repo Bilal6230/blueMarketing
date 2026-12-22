@@ -112,4 +112,23 @@ final class DealerCommissionPolicyTest extends TestCase
         $this->putJson($url,['threshold'=>'30','reason'=>'Return to previous threshold','expected_version'=>$second->json('version')])->assertOk()->assertJsonPath('state.current.revision',3)->assertJsonPath('state.current.reason','Return to previous threshold');
         self::assertSame('Initial',$p->read(10)['history'][0]['reason']);
     }
+    public function test_booking_with_dealer_agreement_cannot_approve_without_policy_then_freezes_configured_revision():void
+    {
+        Schema::create('booking_dealer_agreements',function(Blueprint $t){$t->id();$t->integer('booking_id');});
+        DB::table('booking_dealer_agreements')->insert(['booking_id'=>123]);
+        $booking=(new Booking(['project_id'=>10]))->forceFill(['id'=>123]);$booking->exists=true;
+        $policy=app(Policy::class);
+        try{
+            DB::transaction(fn()=>$policy->freezeAtApproval($booking));
+            self::fail('Missing dealer commission policy accepted.');
+        }catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){
+            self::assertSame(422,$e->getStatusCode());
+            self::assertStringContainsString('Dealer Commission Policy',$e->getMessage());
+        }
+        self::assertNull($booking->agreement_details);
+        $policy->change(10,'25','Policy setup',1,Policy::version($policy->read(10)));
+        DB::transaction(fn()=>$policy->freezeAtApproval($booking));
+        self::assertSame('25.0000',$policy->frozenThreshold($booking));
+    }
+
 }

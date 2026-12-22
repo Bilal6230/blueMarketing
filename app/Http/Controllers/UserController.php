@@ -68,9 +68,9 @@ class UserController extends Controller
             'name'          => ['required', 'string', 'max:255'],
             'email'         => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password'      => ['required', 'string'],
-            'nic_number'    => ['required', 'numeric'],
+            'nic_number'    => ['required', 'regex:/^(?:[0-9]{13}|[0-9]{5}-[0-9]{7}-[0-9])$/'],
             'phone_number'  => ['required', 'numeric'],
-            'avatar'        => ['required', 'image', 'mimes:jpg,png,jpeg,gif,svg', 'max:2048'],
+            'avatar'        => ['nullable', 'image', 'mimes:jpg,png,jpeg,gif,webp', 'max:2048'],
             'project_id'    => ['required'],
             'status_id'     => ['required', 'boolean'],
             'gender'        => ['required', 'in:male,female,other'],
@@ -87,7 +87,8 @@ class UserController extends Controller
             $role = $this->selectedRole($request->role);
             $this->assertSuperadminChange($systemRole, null, $role->name, $request->boolean('status_id'));
             // Save avatar file
-            $image_path = $request->file('avatar')->store('avatar', 'public');
+            $image_path = $request->hasFile('avatar') ? $request->file('avatar')->store('avatar', 'public') : null;
+            if ($request->hasFile('avatar') && !$image_path) throw new \RuntimeException('Avatar upload failed.');
 
             // Create the user
             $user = User::create([
@@ -120,6 +121,21 @@ class UserController extends Controller
     }
 
 
+    public function avatar(int $id)
+    {
+        $path=User::whereKey($id)->value('avatar');
+        if (!is_string($path) || !preg_match('~^avatar/[A-Za-z0-9._-]+$~D',$path) || !Storage::disk('public')->exists($path)) {
+            return redirect(asset('images/default-avatar.svg'));
+        }
+        $mime=Storage::disk('public')->mimeType($path);
+        if (!in_array($mime,['image/jpeg','image/png','image/webp','image/gif'],true)) return redirect(asset('images/default-avatar.svg'));
+        return Storage::disk('public')->response($path,null,[
+            'Cache-Control'=>'private, no-store, max-age=0',
+            'X-Content-Type-Options'=>'nosniff',
+            'Content-Security-Policy'=>"default-src 'none'; sandbox",
+        ]);
+    }
+
     public function show(Request $request)
     {
         $user = UserResource::collection(User::where(['id' => $request->id])->get());
@@ -144,6 +160,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
+            'updated_at' => (string) $user->updated_at,
             'message' => $user->status_id ? 'User Activated Successfully' : 'User Deactivated Successfully'
         ]);
     }
@@ -156,7 +173,8 @@ class UserController extends Controller
             'role'      => ['required', 'string'],
             'project_id' => ['required'],
             'status_id'  => ['required', 'boolean'],
-            'avatar'    => ['nullable', 'image', 'mimes:jpg,png,jpeg,gif,svg', 'max:2048'],
+            'avatar'    => ['nullable', 'image', 'mimes:jpg,png,jpeg,gif,webp', 'max:2048'],
+            'nic_number' => ['nullable', 'regex:/^(?:[0-9]{13}|[0-9]{5}-[0-9]{7}-[0-9])$/'],
         ];
 
         if ($request->email != $request->old_email) {
@@ -205,10 +223,14 @@ class UserController extends Controller
 
                 // Store the new avatar
                 $data['avatar'] = $request->file('avatar')->store('avatar', 'public');
+                if (!$data['avatar']) throw new \RuntimeException('Avatar upload failed.');
             }
 
+            if (!$request->has('nic_number')) unset($data['nic_number']);
             $user->update($data);
             $user->syncRoles($role);
+            // A role-only change must still advance the user directory's Updated time.
+            $user->touch();
 
             DB::commit();
             if (!$request->expectsJson()) Alert::success('Notification', 'User updated.')->toToast();

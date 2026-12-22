@@ -43,6 +43,44 @@ final class PrimaryLeadOwner
             throw ValidationException::withMessages(['assign_id'=>'The primary owner must remain assigned. Use the ownership transfer workflow when available.']);
     }
 
+    public static function mayTransfer(User $actor, Lead $lead): bool
+    {
+        return $actor->hasAnyRole(['admin','superadmin','super-admin'])
+            && $actor->can('update lead') && LeadApprovalNotifications::mayApprove($actor,(int)$lead->project_id)
+            && LeadRecordAccess::allows($actor,$lead,'share') && (int)$lead->is_active===1;
+    }
+
+    public static function transfer(User $actor,int $project,int $id,array $data): void
+    {
+        abort_unless(self::available() && Schema::hasColumns('lead_user',['crm_access_level','deleted_at']),503);
+        $data=validator($data,[
+            'target_id'=>'required|integer|min:1','expected_owner_id'=>'required|integer|min:1',
+            'reason'=>'required|string|min:3|max:1000',
+        ])->validate();
+        DB::transaction(function()use($actor,$project,$id,$data){
+            $lead=Lead::where('project_id',$project)->where('is_active',1)->lockForUpdate()->findOrFail($id);
+            abort_unless(self::mayTransfer($actor,$lead),403);
+            $old=(int)$lead->primary_owner_id;
+            $target=User::find($data['target_id']);
+            abort_unless($old===(int)$data['expected_owner_id'],409,'Owner changed. Refresh before transferring.');
+            abort_unless($target && $old!==(int)$target->id && (int)$target->project_id===$project
+                && $target->can('read lead') && $target->can('create lead')
+                && LeadApprovalNotifications::projectAccess($target,$project),422,'Select a different eligible employee.');
+            $reason=trim($data['reason']);
+            validator(['reason'=>$reason],['reason'=>'required|string|min:3|max:1000'])->validate();
+            $lead->users()->syncWithoutDetaching([(int)$target->id=>['crm_access_level'=>'full']]);
+            if($lead->users()->where('users.id',$old)->exists())$lead->users()->updateExistingPivot($old,['crm_access_level'=>'observer']);
+            app(LeadSla::class)->end($lead,'transferred');
+            $lead->forceFill(['primary_owner_id'=>$target->id])->save();
+            app(LeadSla::class)->start($lead,$actor);
+            $oldName=User::withTrashed()->find($old)?->name ?? 'Archived employee';
+            Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
+                'comment'=>"Primary owner transferred: $oldName (#$old) -> {$target->name} (#{$target->id}). Reason: ".$reason]);
+            app(NotificationRealtime::class)->leadChanged($project,array_values(array_unique(array_merge(
+                $lead->users()->pluck('users.id')->map(fn($v)=>(int)$v)->all(),[$old,(int)$target->id,(int)$actor->id]))));
+        },3);
+    }
+
     // Caller holds the lead lock and existing transaction.
     public static function establish(Lead $lead,User $actor,int $owner,bool $notify=true): void
     {
@@ -56,7 +94,7 @@ final class PrimaryLeadOwner
         self::choose($actor,(int)$lead->project_id,$ids,$owner);
         $lead->forceFill(['primary_owner_id'=>$owner])->save();
         $work=Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
-            'comment'=>'Primary owner established: employee #'.$owner]);
+            'comment'=>'Primary owner established: employee #'.$owner.' ('.(User::find($owner)?->name ?? 'Unknown employee').')']);
         app(LeadSla::class)->start($lead,$actor);
         if(!$notify)return;
         $project=(int)$lead->project_id;$leadId=(int)$lead->id;$workId=(int)$work->id;

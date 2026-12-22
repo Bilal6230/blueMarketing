@@ -1027,3 +1027,18 @@ if (!function_exists('numberToUrduWords')) {
         return '';
     }
 }
+
+
+if (!function_exists('pakistaniAmountToUrduWords')) {
+    /** Keep the actual two-decimal displayed amount in the printed wording. */
+    function pakistaniAmountToUrduWords($amount): string
+    {
+        $amount = str_replace(',', '', trim((string) $amount));
+        if (!preg_match('/^(-?)([0-9]+)(?:\.([0-9]{1,2}))?$/D', $amount, $parts)) {
+            return '';
+        }
+        $paisa = (int) str_pad($parts[3] ?? '', 2, '0');
+        return ($parts[1] === '-' ? 'منفی ' : '') . numberToUrduWords($parts[2]) . ' روپے'
+            . ($paisa ? ' اور ' . numberToUrduWords($paisa) . ' پیسے' : '');
+    }
+}

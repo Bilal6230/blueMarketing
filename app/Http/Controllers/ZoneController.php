@@ -33,7 +33,7 @@ class ZoneController extends Controller
         $validator = Validator::make($request->all(), [
             'zone_name' => ['required', 'string', 'max:255', Rule::unique('zones', 'zone_name')],
             'is_active' => ['required', 'boolean'],
-        ]);
+        ], ['zone_name.unique' => 'Sector name already exists.']);
 
         if ($validator->fails()) {
             if ($request->expectsJson()) {
@@ -86,7 +86,7 @@ class ZoneController extends Controller
         $validator = Validator::make($request->all(), [
             'zone_name' => ['required', 'string', 'max:255', Rule::unique('zones', 'zone_name')->ignore($zone->id)],
             'is_active' => ['required', 'boolean'],
-        ]);
+        ], ['zone_name.unique' => 'Sector name already exists.']);
 
         if ($validator->fails()) {
             if ($request->expectsJson()) {

@@ -163,7 +163,7 @@
             <tbody>
                 <tr>
                     <th style="width:80%; text-align:justify; border-bottom: none;">Detail: {{ $voucher->detail }}</th>
-                    <th style="width:20%; text-align:center;">{{ number_format($amount, 0, '.', '') }}</th>
+                    <th style="width:20%; text-align:center;">{{ number_format($amount, 2, '.', '') }}</th>
                 </tr>
                 <tr>
                     <td style="border-top: none;"></td>
@@ -171,9 +171,9 @@
                 </tr>
                 <tr>
                     <td style="text-align:right; font-weight:bold;">ٹوٹل /
-                        {{ numberToUrduWords($amount) . ' روپے' }}</td>
+                        {{ pakistaniAmountToUrduWords($amount) }}</td>
                     <td style="font-weight:bold; text-align:center;">Total =
-                        {{ number_format($amount, 0, '.', '') }}/-</td>
+                        {{ number_format($amount, 2, '.', '') }}/-</td>
                 </tr>
             </tbody>
         </table>

@@ -227,6 +227,8 @@ class LeadController extends Controller
             'title' => 'Lead SetUp', 'data' => $data, 'total' => $total,
             'page' => $page, 'length' => $length,
             'role' => Role::get(), 'users' => User::query()->where('status_id',1)->where('project_id',$projectId)->orderBy('name')->get(),
+            'eligibleAssignees' => User::query()->where('status_id',1)->where('project_id',$projectId)->orderBy('name')->get()
+                ->filter(fn($employee)=>$this->mayReceiveLead($employee,$projectId)),
             'power' => $actor->roles[0]->name,
         ]);
     }
@@ -597,6 +599,13 @@ class LeadController extends Controller
         }
     }
 
+    public function transferOwner(Request $request,int $id)
+    {
+        $project=$this->authorizedProject($request,'update lead');
+        \App\Support\Crm\PrimaryLeadOwner::transfer($request->user(),$project,$id,$request->all());
+        return response()->json(['success'=>true,'message'=>'Primary ownership transferred.']);
+    }
+
     public function shareAccess(Request $request,int $id)
     {
         $project=$this->authorizedProject($request,'read lead');
@@ -607,7 +616,7 @@ class LeadController extends Controller
     {
         $project = $this->authorizedProject($request, 'read lead');
         $id = $request->validate(['id' => 'required|integer|min:1'])['id'];
-        $data_list = $this->accessibleLeadQuery($request->user(), $project)->with('users:id')->findOrFail($id);
+        $data_list = $this->accessibleLeadQuery($request->user(), $project)->with('users:id,name')->findOrFail($id);
 
 
         return response()->json([
@@ -757,7 +766,12 @@ class LeadController extends Controller
             if (!empty($changes)) {
                 $comment = "User {$authUser->name} updated fields: ";
                 foreach ($changes as $field => $change) {
-                    $comment .= in_array($field,LeadCatalog::FIELDS,true) ? "{$field} updated; " : "{$field} (New: {$change['new']})";
+                    // Preserve business field changes, but never duplicate contact IDs or private notes into the timeline.
+                    $visible=['city','crm_business_type','crm_source','crm_category','crm_product','crm_campaign','crm_priority','crm_expected_value','designation'];
+                    if (!in_array($field,$visible,true)) { $comment .= "$field updated; "; continue; }
+                    $old = $change['old'] === null || $change['old'] === '' ? '—' : (string)$change['old'];
+                    $new = $change['new'] === null || $change['new'] === '' ? '—' : (string)$change['new'];
+                    $comment .= "$field (Old: $old; New: $new); ";
                 }
 
                 // Optional: Save the log to a database table, assuming you have a Work or Activity log table
@@ -830,6 +844,9 @@ class LeadController extends Controller
 
         $x['title'] = 'Start Work';
         $x['data'] = $lead;
+        $x['transferEmployees']=\App\Support\Crm\PrimaryLeadOwner::mayTransfer($user,$lead)
+            ? User::query()->where('project_id',$project)->where('status_id',1)->orderBy('name')->get()->filter(fn($employee)=>$this->mayReceiveLead($employee,$project))
+            : collect();
         $lead->load(['comments.user', 'project', 'users']);
         // Existing verified financial events are displayed separately from
         // employee call logs; never infer or backdate missing CRM writes.
@@ -1056,14 +1073,20 @@ class LeadController extends Controller
             : $actor->can('update lead') && $actor->hasAnyRole(['admin', 'superadmin']);
     }
 
+    protected function mayReceiveLead(User $employee, int $project): bool
+    {
+        return (int)$employee->project_id === $project && $employee->can('read lead')
+            && $employee->can('create lead') && LeadApprovalNotifications::projectAccess($employee,$project);
+    }
+
     protected function validatedAssignees(User $actor, int $project, array $ids): array
     {
         $ids = array_map('intval', $ids);
         abort_unless($ids === [(int) $actor->id] || $this->mayAssign($actor), 403);
         foreach ($ids as $id) {
             $assignee = User::find($id);
-            if (!$assignee || !LeadApprovalNotifications::projectAccess($assignee, $project)) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['assign_id' => 'Every assigned employee must be active and authorized for this project.']);
+            if (!$assignee || !$this->mayReceiveLead($assignee, $project)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['assign_id' => 'Select an active employee in this project with Read Lead and Create Lead permissions.']);
             }
         }
         return $ids;

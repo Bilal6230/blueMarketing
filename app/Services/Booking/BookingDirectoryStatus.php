@@ -11,7 +11,7 @@ final class BookingDirectoryStatus
             return match ($booking->cancel_type) {
                 'payment_not_received' => 'Cancelled — Payment not received',
                 'plot_purchase' => 'Cancelled — Plot purchase',
-                're_sale' => 'Cancelled — Resale',
+                're_sale', 'resale' => 'Cancelled — Resale',
                 default => 'Cancelled',
             };
         }

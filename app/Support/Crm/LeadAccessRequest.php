@@ -120,7 +120,7 @@ final class LeadAccessRequest
             $values['decided_owner_id']=$lead->primary_owner_id;
             $pending->update(['status'=>$decision,'approved_by'=>$actor->id,'new_values'=>$values]);
             Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
-                'comment'=>'CRM access request #'.$pending->id.' '.$decision.' ('.$type.').']);
+                'comment'=>'CRM access request #'.$pending->id.' '.$decision.' ('.$type.') for '.($target?->name ?? 'Archived employee').' (#'.$pending->submitted_by.').']);
             app(LeadAccessRequestNotifications::class)->record($pending,$lead,$decision);
             app(NotificationRealtime::class)->leadChanged($project,array_values(array_unique(array_merge(
                 $lead->users()->pluck('users.id')->map(fn($v)=>(int)$v)->all(),

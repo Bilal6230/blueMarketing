@@ -12,7 +12,7 @@ class RoleSeeder extends Seeder
 {
     public const DEFAULT_ROLES = [
         'superadmin', 'admin', 'operator', 'Account', 'Data Operator',
-        'Partner', 'Sale Exactive & Recovery', 'JPL', 'SALE Executive + Party Report',
+        'Partner', 'Sales Executive & Recovery', 'JPL', 'SALE Executive + Party Report',
     ];
 
     public function run(): void

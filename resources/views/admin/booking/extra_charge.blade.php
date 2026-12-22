@@ -1,5 +1,7 @@
 @extends('admin.layouts.master')
 @section('content')
+    @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
+
 
     <div class="content-wrapper bm-ui bm-voucher-directory fvd-fit-viewport bm-booking-vouchers bm-modern-extra" style="--voucher-accent:#7145bd;--voucher-tint:#f2edff" data-extra-errors="{{ $errors->any() ? '1' : '0' }}">
         <div class="bm-extra-heading">
@@ -376,17 +378,15 @@
                                                         {{ $i->customer_list->first_name ?? '' }}
                                                         {{ $i->customer_list->last_name ?? '' }}
                                                         {{ $i->customer_list->relate ?? '' }}
-                                                        {{ $i->customer_list->last_name ?? '' }}
+                                                        {{ $i->customer_list->father_name ?? '' }}
                                                     </td>
                                                     <td>
                                                         {{ $i->plot_list->name ?? '' }}
 
                                                     </td>
                                                     <td>
-                                                        @if ($i->display_voucher_number)
-                                                            <strong>{{ $i->display_voucher_number }}</strong><br>
-                                                        @endif
-                                                        {{ $i->reference ?? '' }}
+                                                        <strong>{{ $i->display_voucher_number ?? '—' }}</strong>
+                                                        @if($i->reference)<br><small>Ref: {{ $i->reference }}</small>@endif
 
                                                     </td>
                                                     <td>
@@ -492,7 +492,7 @@
                                                     </td>
 
                                                     <td>
-                                                        {{ approveStatus($i->is_approve) }}
+                                                        {{ $i->posting_status }}
                                                     </td>
 
 
@@ -502,7 +502,7 @@
                                                                 @if($i->transaction_type==='EC')
                                                                     <button class="btn btn-sm btn-outline-info fvc-payment-history"
                                                                         type="button" data-charge-id="{{ $i->id }}"
-                                                                        data-charge-number="{{ $i->display_voucher_number ?? $i->reference }}"
+                                                                        data-charge-number="{{ $i->display_voucher_number ?? '—' }}"
                                                                         data-blue-action-label="Payments"
                                                                         title="View ECP payments"><i class="fas fa-list"></i> Payments ({{ ($ecPaymentsByCharge[$i->id] ?? collect())->count() }})</button>
                                                                 @endif
@@ -1109,7 +1109,7 @@
 
             function fetchCustomers(projectId) {
                 $.ajax({
-                    url: '/admin/get-customers-byplot', // URL to your route
+                    url: @json(route('get-customers-byplot')),
                     type: 'POST', // Use POST method for sending data
                     data: {
                         _token: '{{ csrf_token() }}', // Add CSRF token
@@ -1388,7 +1388,7 @@
                 }).done(function(response){
                     var data=response&&response.data?response.data:{};
                     var pairs=[
-                        ['Voucher #',data.reference||data.id],
+                        ['Voucher #',data.display_voucher_number],['Reference',data.reference],
                         ['Date',data.date],['Customer',data.customer&&data.customer.name],
                         ['Plot',data.plot&&data.plot.name],
                         ['Project',data.project&&data.project.name],

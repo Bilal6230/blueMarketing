@@ -91,7 +91,9 @@ final class Automation
         $since=\Carbon\Carbon::parse($v['effective_at']);
         return match($v['trigger']){
             'lead_intake'=>$q->where('created_at','>=',$since),
-            'overdue'=>$q->whereNotNull('follow_up')->where('follow_up','<',now())->where('follow_up','>=',$since),
+            'overdue'=>$q->whereIn('follow_status',\App\Services\Crm\FollowUpStatus::OPEN)
+                ->where(fn($x)=>$x->whereNull('crm_stage')->orWhereNotIn('crm_stage',[SalesPipeline::WON,SalesPipeline::LOST]))
+                ->whereNotNull('follow_up')->where('follow_up','<',now())->where('follow_up','>=',$since),
             'closed_won','sla_breach','approval_pending','approval_decided','delegation','commitment_due','commitment_missed'=>$q->whereIn('id',$this->sourceRows($project,$v)->select('record_id')),
             'ticket_open','ticket_overdue'=>$q->whereIn('id',CrmTicket::where('project_id',$project)->whereIn('status',['open','reopened','in_progress'])->where('created_at','>=',$since)->when($v['trigger']==='ticket_overdue',fn($x)=>$x->whereDate('due_date','<',now()->toDateString()))->select('lead_id')),
             default=>$q->whereRaw('1=0'),

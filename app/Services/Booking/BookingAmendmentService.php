@@ -156,9 +156,7 @@ final class BookingAmendmentService
             if ($brokerChanged && !$mayBroker) {
                 throw new DomainException('BROKER_PERMISSION_REQUIRED');
             }
-            if ($brokerChanged && $newBroker !== null && !ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
-                ->where('head_accounting_id', app(\App\Services\Finance\FinancialAccountMapping::class)->head((int) $projectId, 'booking.broker'))
-                ->where('subhead_accounting_id', $newBroker)->exists()) {
+            if ($brokerChanged && $newBroker !== null && !app(BookingBrokerOptions::class)->valid($projectId,$newBroker)) {
                 throw new DomainException('BROKER_NOT_AVAILABLE_IN_PROJECT');
             }
 

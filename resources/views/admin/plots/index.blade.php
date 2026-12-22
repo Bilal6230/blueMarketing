@@ -108,7 +108,7 @@
                                             <th>Plot Type</th>
                                             <th>Plot Number</th>
                                             <th>Size</th>
-                                            <th>Amount</th>
+                                            <th>Rate per Unit</th>
                                             <th>Road</th>
                                             <th>Sold</th>
                                             <th>Status</th>
@@ -135,8 +135,18 @@
                                                     </a>
                                                 </td>
 
-                                                <td>{{ $i->size }} {{ Setting::getUnitTypes($i->unit) }}</td>
-                                                <td>{{ number_format($i->amount ?? 0, 2) }}</td>
+                                                <td>{{ str_contains((string)$i->size,'.') ? rtrim(rtrim((string)$i->size,'0'),'.') : $i->size }} {{ Setting::getUnitTypes($i->unit) }}</td>
+                                                @php($purchaseRate = ($purchaseRates ?? collect())->get($i->id))
+                                                <td data-order="{{ $i->amount ?? 0 }}">
+                                                    @if((float)($i->amount ?? 0) === 0.0)
+                                                        <span class="text-muted">Sale rate not set</span>
+                                                    @else
+                                                        {{ number_format($i->amount ?? 0, 2) }}
+                                                    @endif
+                                                    @if($purchaseRate)
+                                                        <small class="d-block text-muted">Purchase rate: {{ number_format($purchaseRate->unit_rate, 2) }} / {{ Setting::getUnitTypes($purchaseRate->unit) }}</small>
+                                                    @endif
+                                                </td>
                                                 <td>{{ Setting::getRoadSide($i->road_id) }} </td>
                                                 <td>{{ Setting::sale_status($i->sold) }}</td>
                                                 <td>{{ Setting::getStatus($i->is_active) }}</td>
@@ -461,11 +471,11 @@ $(function(){
                             </div>
                             <div class="col-sm-3">
                                 <div class="input-group">
-                                    <label class="fbox">Plot Amount</label>
+                                    <label class="fbox">Rate per Unit (Marla / Sq ft / Kanal)</label>
                                     <div class="input-group">
                                         <input type="text" id="amount"
                                             class="form-control @error('amount') is-invalid @enderror"
-                                            placeholder="Plot Amount" name="amount" required
+                                            placeholder="Rate per selected unit" name="amount" required
                                             value="{{ old('amount', '0.00') }}">
                                         @error('amount')
                                             <div class="invalid-feedback">{{ $message }}</div>
@@ -671,11 +681,11 @@ $(function(){
                             </div>
                             <div class="col-sm-3">
                                 <div class="input-group">
-                                    <label class="fbox">Plot Amount</label>
+                                    <label class="fbox">Rate per Unit (Marla / Sq ft / Kanal)</label>
                                     <div class="input-group">
                                         <input id="edit_amount" type="text"
                                             class="form-control @error('amount') is-invalid @enderror"
-                                            placeholder="Plot Amount" name="amount" required
+                                            placeholder="Rate per selected unit" name="amount" required
                                             value="{{ old('amount', '0.00') }}">
                                         @error('amount')
                                             <div class="invalid-feedback">{{ $message }}</div>

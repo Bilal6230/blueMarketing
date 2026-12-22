@@ -31,7 +31,7 @@
 <div class="tab-content">
 <div class="tab-pane fade show active" id="review-details-{{ $draft->id }}">
 <div class="draft-fields-grid">
-@foreach(array_merge(['Draft number'=>$draft->draft_number,'Plot'=>$draft->plot?->name,'Plot size'=>$draft->plot_size,'Unit'=>$draft->plot?->unit,'Booking date'=>substr((string)$draft->booking_date,0,10)],$buyer) as $key=>$value)
+@foreach(array_merge(['Draft number'=>$draft->draft_number,'Plot'=>$draft->plot?->name,'Plot size'=>$draft->plot_size,'Unit'=>match((string)($draft->agreement_details['sale_rate_unit']??$draft->plot?->unit??'')){'1'=>'Square Feet','2'=>'Marla','3'=>'Kanal',default=>$draft->agreement_details['sale_rate_unit']??$draft->plot?->unit},'Booking date'=>substr((string)$draft->booking_date,0,10)],$buyer) as $key=>$value)
 <div><small class="text-muted d-block">{{ ucfirst(str_replace('_',' ',$key)) }}</small><strong>{{ $value ?? '—' }}</strong></div>
 @endforeach
 </div></div>

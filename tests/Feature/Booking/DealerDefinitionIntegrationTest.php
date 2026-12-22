@@ -49,6 +49,9 @@ final class DealerDefinitionIntegrationTest extends TestCase
         $actor->forceFill(['id'=>7,'project_id'=>$actorProject]);
         $actor->shouldReceive('hasRole')->with('superadmin')->andReturn(false);
         $actor->shouldReceive('can')->with('dealer link')->andReturn(true);
+        $actor->shouldReceive('hasAnyRole')->with(['admin','superadmin'])->andReturn(true);
+        $actor->shouldReceive('can')->with('read setting')->andReturn(true);
+        $actor->shouldReceive('can')->with('update setting')->andReturn(true);
         $r->setUserResolver(fn()=>$actor);$this->app->instance('request',$r);
         auth()->setUser($actor);
         return $r;
@@ -61,6 +64,15 @@ final class DealerDefinitionIntegrationTest extends TestCase
     {
         (new DealerController())->store($this->requestFor($data),new DealerAccountService());
     }
+    public function test_crm_options_match_multi_word_name_within_active_project(): void
+    {
+        DB::table('leads')->whereIn('id',[11,12,21])->update(['first_name'=>'QA','last_name'=>'Dealer']);
+        DB::table('leads')->where('id',12)->update(['is_active'=>false]);
+        $request=$this->requestFor(['kind'=>'crm','q'=>'QA Dealer']);
+        $response=(new DealerController())->options($request,new DealerAccountService());
+        self::assertSame(['11'],array_column($response->getData(true)['items'],'value'));
+    }
+
     public function test_unconfigured_dealer_group_does_not_create_accounts(): void
     {
         try { $this->store($this->input()); self::fail('Missing mapping accepted'); }

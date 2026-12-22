@@ -373,7 +373,7 @@ $(function(){
         $('#projectDeleteModal').modal('hide');
         inform(response.message||'Project deleted.');
         (function(){var stopSkeleton=$.blueModernDirectoryTools.skeleton('.project-table-wrap');return $.ajax({url:@json(route('project.index')),dataType:'json',headers:{Accept:'application/json'}})
-          .done(function(reply){projects=reply.data||[];render();})
+          .done(function(reply){projects=reply.data||[];refreshProjectSwitcher();render();})
           .fail(function(){inform('Deleted, but the list could not refresh.',true);}).always(function(){stopSkeleton();});}());
       }).fail(function(xhr){
         var message=$.financeVoucherFeedback.error(xhr,'Project could not be deleted.');
@@ -399,13 +399,25 @@ $(function(){
       .done(function(response){
         $('#projectEditor').modal('hide');inform(response.message||'Project saved.');
         (function(){var stopSkeleton=$.blueModernDirectoryTools.skeleton('.project-table-wrap');return $.ajax({url:@json(route('project.index')),dataType:'json',headers:{Accept:'application/json'}})
-          .done(function(reply){projects=reply.data||[];render();})
+          .done(function(reply){projects=reply.data||[];refreshProjectSwitcher();render();})
           .fail(function(){inform('Saved, but the list could not refresh. Reload the page.',true);}).always(function(){stopSkeleton();});}());
       }).fail(function(xhr){
       $.blueUiFeedback.failure($form,xhr,'Unable to save project.');
     }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Project');});
     },function(){$save.prop('disabled',false);});
   });
+  function refreshProjectSwitcher(){
+    var $select=$('#actionDropdown');
+    if(!$select.length)return;
+    var selected=String($select.val()||'');
+    if(selected&&!projects.some(function(p){return String(p.id)===selected;}))return;
+    $select.empty();
+    projects.forEach(function(p){$select.append(new Option(p.project,String(p.id),false,String(p.id)===selected));});
+    if($select.find('option:selected').val()===selected){
+      var label=$select.find('option:selected').text();
+      $('.bm-project-switcher-title').text(label).attr('title',label);
+    }
+  }
   var exportControls=$.blueModernDirectoryTools.mount({
     card:'.project-card',table:'#projectsTable',title:'Projects List',
     getRows:function(){return activeRows().map(function(p){return [p.id,p.project,p.project_code||'Legacy',(p.address||'')+' '+(p.location||''),presentDate(p.opening_date)+' → '+presentDate(p.closing_date),Number(p.corner_charge_percent||0).toFixed(2)+'% / '+Number(p.facing_charge_percent||0).toFixed(2)+'%',columnValue(p,'is_active'),field(p.created_at)||'—'];});}

@@ -169,6 +169,12 @@ final class NotificationInbox
                     ||!\App\Support\Crm\TicketNotifications::mayRead($user,$ticket,$lead))continue;
                 $module='crm';$event='lead.approved';$priority=in_array($ticket->priority,['low','medium','high','urgent'],true)?$ticket->priority:'medium';
                 $url=route('crm.tickets.index',[],false).'?ticket='.$ticket->public_id;
+            } elseif ($item->type === \App\Support\Crm\OverdueFollowUpNotifications::TYPE
+                && is_int($data['lead_id']??null) && is_string($data['due_at']??null)) {
+                $lead=\App\Models\Lead::whereKey($data['lead_id'])->where('project_id',$project)->first();
+                if(!$lead || !\App\Support\Crm\OverdueFollowUpNotifications::mayRead($user,$lead,$data['due_at'])) continue;
+                $module='crm';$event='lead.overdue';$priority=$lead->crm_priority==='urgent'?'urgent':'high';
+                $url=route('lead.work',['id'=>$lead->id,'status'=>1],false);
             } elseif ($item->type === \App\Support\Crm\Automation::NOTICE && is_int($data['pending_id']??null)) {
                 $run=\App\Models\PendingUpdate::find($data['pending_id']);
                 if(!$run||!\App\Support\Crm\Automation::mayRead($user,$run,$project))continue;

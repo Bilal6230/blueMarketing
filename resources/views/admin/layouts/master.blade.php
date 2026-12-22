@@ -218,7 +218,7 @@
     @php
         if (!$errors->isEmpty()) {
             alert()
-                ->error('Pemberitahuan', implode('<br>', $errors->all()))
+                ->error('Notification', implode('<br>', $errors->all()))
                 ->toToast()
                 ->toHtml();
         }
@@ -353,7 +353,7 @@
         <!-- AdminLTE dashboard demo (This is only for demo purposes) -->
         <script src="{{ asset('template/admin/dist/js/pages/dashboard2.js') }}"></script>
     @endunless
-    <script src="https://cdn.jsdelivr.net/npm/number-to-words@1.2.4/numberToWords.js"></script>
+    <script src="{{ asset('js/pakistani-amount-words.js') }}"></script>
 
 
 

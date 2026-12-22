@@ -51,7 +51,7 @@
                             
 </div>
     <div class="card-body table-responsive bm-account-table-wrap">
-                                <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
+                                <table id="bmAccountDirectory" data-initial-skeleton="true" data-permission-rows="{{ json_encode($data->map(fn($item) => [$item->id, $item->name, $item->guard_name, (string) $item->updated_at])->values(), JSON_THROW_ON_ERROR) }}" data-permission-edit="{{ (int) auth()->user()->can('update permission') }}" data-permission-delete="{{ (int) auth()->user()->can('delete permission') }}" class="table table-bordered bm-account-table bm-pending-directory">
                                     <thead>
                                         <tr>
                                             <th>#</th>
@@ -68,26 +68,7 @@
                                             'rowCount'=>10,
                                             'columnWidths'=>auth()->user()->canAny(['update permission','delete permission']) ? [45,85,60,75,45] : [45,85,60,75]
                                         ])
-                                        @foreach ($data as $i)
-                                            <tr>
-                                                <td>{{ $loop->iteration }}</td>
-                                                <td>{{ $i->name }}</td>
-                                                <td>{{ $i->guard_name }}</td>
-                                                <td>{{ $i->updated_at }}</td>
-                                                @canany(['update permission', 'delete permission'])
-                                                    <td>
-                                                        <div class="btn-group">
-                                                            @can('update permission')
-                                                                <button class="btn btn-sm btn-primary btn-edit" data-id="{{ $i->id }}"><i class="fas fa-pencil-alt"></i></button>
-                                                            @endcan
-                                                            @can('delete permission')
-                                                                <button class="btn btn-sm btn-danger btn-delete" data-id="{{ $i->id }}" data-name="{{ $i->name }}"><i class="fas fa-trash"></i></button>
-                                                            @endcan
-                                                        </div>
-                                                    </td>
-                                                @endcanany
-                                            </tr>
-                                        @endforeach
+
                                     </tbody>
                                 </table>
                             </div>

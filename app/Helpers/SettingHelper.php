@@ -142,11 +142,11 @@ class SettingHelper
     public static function getPlotType($gender=null){
 
         /**
-        1- Residenational
+        1- Residential
         2- Commercial
 
         **/
-        $companies = ["","Residenational","Commercial"];
+        $companies = ["","Residential","Commercial"];
 
         if($gender){
             return $companies[$gender];
@@ -158,7 +158,7 @@ class SettingHelper
     public static function getPlotTypeShort($id=null){
 
         /**
-        1- Residenational
+        1- Residential
         2- Commercial
 
         **/

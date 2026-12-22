@@ -101,7 +101,7 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
      <div><label for="online-to">To</label><input type="date" name="to" id="online-to" class="form-control form-control-sm"></div>
      <div><label for="online-account-filter">Child Account</label><select id="online-account-filter" name="account_mapping_id" class="js-tomselect form-select form-select-sm"><option value="">All accounts</option>@foreach($mappings as $account)<option value="{{ $account['id'] }}">{{ $account['head_name'] }} / {{ $account['child_name'] }}</option>@endforeach</select></div>
      <div><label for="online-type-filter">Type</label><select id="online-type-filter" name="type" class="js-tomselect form-select form-select-sm"><option value="">All types</option><option value="receipt">Receipt (IN)</option><option value="payment">Payment (OUT)</option></select></div>
-     <div><label for="online-status-filter">Status</label><select id="online-status-filter" name="status" class="js-tomselect form-select form-select-sm"><option value="">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option></select></div>
+     <div><label for="online-status-filter">Status</label><select id="online-status-filter" name="status" class="js-tomselect form-select form-select-sm"><option value="">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></div>
      <div><label for="online-search">Search</label><input name="search" id="online-search" class="form-control form-control-sm" placeholder="Reference, bank, party, purpose"></div>
      <div class="online-filter-actions"><button type="submit" class="btn btn-success btn-sm">Apply</button><button type="button" class="btn btn-outline-secondary btn-sm" id="online-reset">Reset</button></div>
     </div>
@@ -140,7 +140,7 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
        <th><input type="text" class="form-control form-control-sm" data-column="party" placeholder="Filter" aria-label="Filter sender or receiver" maxlength="150"></th>
        <th><input type="text" class="form-control form-control-sm" data-column="purpose" placeholder="Filter" aria-label="Filter purpose" maxlength="150"></th>
        <th><input type="number" class="form-control form-control-sm" data-column="amount" placeholder="Amount" aria-label="Filter exact amount" min="0" step="0.01"></th>
-       <th><select class="form-control form-control-sm online-native-column-select" data-column="status" aria-label="Filter status"><option value="">All</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option></select></th><th><select class="form-control form-control-sm online-native-column-select" data-column="voucher_status" aria-label="Filter voucher status"><option value="">All Voucher Statuses</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="completed">Completed</option></select></th>
+       <th><select class="form-control form-control-sm online-native-column-select" data-column="status" aria-label="Filter status"><option value="">All</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></th><th><select class="form-control form-control-sm online-native-column-select" data-column="voucher_status" aria-label="Filter voucher status"><option value="">All Voucher Statuses</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="completed">Completed</option></select></th>
        <th></th><th></th>
       </tr>
      </thead>
@@ -241,6 +241,7 @@ $(function(){
  var $entry=$('#online-entry-form'),$modal=$('#online-entry-modal'),$rows=$('#online-rows');
  var request=null,sequence=0,busy=false,searchTimer=null,confirmBusy=false,confirmRecord=null;
  var confirmUrlTemplate=@json(route('finance.online.confirm',['id'=>'__ONLINE_ID__']));
+ var rejectUrlTemplate=@json(route('finance.online.reject',['id'=>'__ONLINE_ID__']));
  var historyUrlTemplate=@json(route('finance.online.history',['id'=>'__ONLINE_ID__']));
  var linkedPrintUrlTemplate=@json(route('finance.bank_source.linked_print',['method'=>'online','source'=>'__ONLINE_ID__']));
  var bankMutationUrl=@json(route('finance.bank-management.update',['method'=>'online','id'=>'__SOURCE_ID__']));
@@ -395,6 +396,12 @@ $(function(){
   else $proof.addClass('text-muted').text('—');
   $proof.appendTo($r);
   var $actions=$('<td>').addClass('blue-actions-cell');
+  @can('finance online reject')
+  if(!x.correction_pending && x.status==='pending' && Number(x.linked_voucher_count||0)===0){
+   $('<button type="button">').addClass('btn btn-outline-danger btn-sm mr-1 online-reject-button')
+    .attr('data-id',x.id).text('Reject').appendTo($actions);
+  }
+  @endcan
   @can('finance online confirm')
   if(!x.correction_pending && x.status==='pending' && @json(auth()->user()->can('finance online confirm'))){
    $('<button type="button">').addClass('btn btn-outline-success btn-sm mr-1 online-confirm-button')
@@ -409,7 +416,7 @@ $(function(){
    $('<button type="button">').addClass('btn btn-outline-primary btn-sm mr-1 online-edit-button')
     .attr('data-id',x.id).text(x.status==='confirmed'?'Replace':'Edit').appendTo($actions);
   }
-  if(!x.correction_pending && @json(auth()->user()->can('finance online correct'))) {
+  if(!x.correction_pending && ['pending','confirmed'].indexOf(x.status)!==-1 && @json(auth()->user()->can('finance online correct'))) {
     $('<button type="button" class="btn btn-outline-info btn-sm mr-1 online-correct-source">')
      .attr('data-id',x.id).text(Number(x.linked_voucher_count||0)>0?'Replace & Reverify':'Edit').appendTo($actions);
   }
@@ -636,6 +643,21 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
     $button.data('busy',false).prop('disabled',false);
    }).catch(function(){$button.data('busy',false).prop('disabled',false);});
  });
+ @can('finance online reject')
+ $rows.on('click','.online-reject-button',function(){
+  var $button=$(this),id=String($button.attr('data-id'));
+  if($button.data('busy')||!$.blueUiFeedback||!$.blueUiFeedback.available())return;
+  $button.data('busy',true).prop('disabled',true);
+  $.blueUiFeedback.prompt({title:'Reject Pending Online Transaction?',text:'This records the rejection and keeps the original transaction for audit. No voucher will be created.',
+   input:'textarea',inputPlaceholder:'Required reason',showCancelButton:true,confirmButtonText:'Reject',
+   inputValidator:function(value){if(!value||value.trim().length<3||value.trim().length>500)return 'Enter a reason of 3–500 characters.';},
+   submit:function(reason){return $.ajax({url:rejectUrlTemplate.replace('__ONLINE_ID__',id),method:'POST',
+    data:{_token:$entry.find('[name="_token"]').val(),reason:reason},dataType:'json',headers:{Accept:'application/json'}});}
+  }).then(function(response){if(response!==null){$.blueUiFeedback.notify('success',response.message||'Source rejected.');load(1);}
+   $button.data('busy',false).prop('disabled',false);
+  }).catch(function(){$button.data('busy',false).prop('disabled',false);});
+ });
+ @endcan
  // 02.2: read-only project-scoped history for all records.
  $rows.on('click','.online-history-button',function(){
   var $button=$(this),id=String($button.attr('data-id'));

@@ -26,11 +26,14 @@ final class ModernPermissionDirectoryContractTest extends TestCase
             'data-account-kind="permission"',
             'bm-account-card', 'bm-account-table-wrap',
             'bm-account-table', 'id="bmAccountDirectory"',
-            'bm-cell-skeleton-row', 'modern-account-directory.js',
+            'admin.partials.table-skeleton-rows', 'modern-account-directory.js',
             'modern-permission-directory.css',
         ] as $needle) {
             self::assertStringContainsString($needle, $view);
         }
+        self::assertStringContainsString('data-permission-rows', $view);
+        self::assertStringContainsString('textContent=value', $js);
+        self::assertStringNotContainsString('@foreach ($data as $i)', $view);
         self::assertStringNotContainsString('class="table table-bordered table-hover datatable"', $view);
         self::assertStringContainsString('$.blueModernDirectoryTools.mount(', $js);
         self::assertStringContainsString("if(kind==='permission')", $js);

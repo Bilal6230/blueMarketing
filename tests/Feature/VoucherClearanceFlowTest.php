@@ -953,10 +953,55 @@ class VoucherClearanceFlowTest extends TestCase
         return TestResponse::fromBaseResponse(app(BookingController::class)->cancel($request));
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('resaleCancellationEffects')]
+    public function test_resale_cancellation_persists_schema_enum_and_balanced_legs(string $effect,string $amount,string $expected):void
+    {
+        Schema::table('bookings',function(Blueprint $table){
+            $table->enum('cancel_type',['payment_not_received','plot_purchase','resale',''])->nullable();
+            $table->string('cancel_effect')->nullable();
+            $table->decimal('cancel_sale_amount',12,2)->nullable();
+            $table->decimal('cancel_adjustment_amount',12,2)->nullable();
+            $table->decimal('cancel_net_amount',12,2)->nullable();
+            $table->timestamp('cancel_posted_at')->nullable();
+        });
+        $booking=Booking::where('project_id',$this->project->id)->firstOrFail();
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values($this->project->id);
+        foreach(['sales','old_sale','deduction','party_profit'] as $role){
+            $sub=DB::table('subhead_accountings')->insertGetId(['name'=>'Test '.$role,'is_active'=>1]);
+            $mappings['booking.'.$role]=DB::table('project_head_subheads')->insertGetId([
+                'project_id'=>$this->project->id,'head_accounting_id'=>16,'subhead_accounting_id'=>$sub,
+                'customer_id'=>null,'plot_id'=>null
+            ]);
+        }
+        DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        $request=Request::create('/admin/booking/cancel','POST',[
+            'booking_id'=>$booking->id,'action_type'=>'re_sale','cancel_effect'=>$effect,'deduction_amount'=>$amount,
+        ]);
+        $request->cookies->set('selected_action',(string)$this->project->id);
+        $request->setLaravelSession($this->app['session.store']);
+        $this->app->instance('request',$request);
+        TestResponse::fromBaseResponse(app(BookingController::class)->cancel($request))->assertOk();
+        self::assertSame('resale',$booking->fresh()->cancel_type);
+        self::assertSame('1',(string)$booking->fresh()->cancel_status);
+        self::assertFalse((bool)$this->plot->fresh()->sold);
+        $journal=DB::table('journal_vouchers')->where('reference','CANCEL-'.$booking->id.'-RE_SALE')->first();
+        self::assertNotNull($journal);
+        self::assertEquals($journal->total_debit,$journal->total_credit);
+        $customerLeg=DB::table('ledgers')->where('type_id',$journal->id)
+            ->where('project_head_subheads_id',$this->bookingReceiptAccount->id)->first();
+        self::assertSame('0.00',bcadd((string)$customerLeg->amount_out,'0',2));
+        self::assertSame($expected,bcsub((string)$customerLeg->amount_in,(string)$booking->total_price,2));
+    }
+
+    public static function resaleCancellationEffects():array
+    {
+        return [['none','0','0.00'],['give_profit','50','50.00'],['charge_customer','50','-50.00']];
+    }
+
     public function test_booking_delete_unposted_source_preserves_plot_history_without_financial_rows(): void
     {
         $booking = Booking::where('project_id', $this->project->id)->firstOrFail();
-        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id,'confirm_plot_number'=>(string)$this->plot->name]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -971,6 +1016,25 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertSame(0, DB::table('ledgers')->count());
     }
 
+    public function test_booking_delete_rejects_wrong_typed_plot_number_without_mutation():void
+    {
+        $booking=Booking::where('project_id',$this->project->id)->firstOrFail();
+        $request=Request::create('/admin/booking/delete','POST',[
+            'booking_id'=>$booking->id,'confirm_plot_number'=>'WRONG',
+        ]);
+        $request->cookies->set('selected_action',(string)$this->project->id);
+        $request->setLaravelSession($this->app['session.store']);
+        $this->app->instance('request',$request);
+        try{
+            app(BookingController::class)->destroy_booking($request);
+            self::fail('Wrong plot confirmation accepted.');
+        }catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){
+            self::assertSame(422,$e->getStatusCode());
+        }
+        self::assertNull($booking->fresh()->deleted_at);
+        self::assertSame(0,DB::table('ledgers')->count());
+    }
+
     public function test_booking_delete_rejects_posted_ppr_without_hiding_booking_or_plot(): void
     {
         $this->callDeposit($this->depositPayload(1))->assertStatus(302);
@@ -979,7 +1043,7 @@ class VoucherClearanceFlowTest extends TestCase
         $sourceCount = DB::table('customer_ledger')->count();
         $ledgerCount = DB::table('ledgers')->count();
 
-        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id,'confirm_plot_number'=>(string)$this->plot->name]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -995,7 +1059,7 @@ class VoucherClearanceFlowTest extends TestCase
     public function test_booking_delete_rejects_foreign_project_booking(): void
     {
         $booking = Booking::where('project_id', $this->project->id)->firstOrFail();
-        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id,'confirm_plot_number'=>(string)$this->plot->name]);
         $request->cookies->set('selected_action', (string) $this->otherProject->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -1025,7 +1089,7 @@ class VoucherClearanceFlowTest extends TestCase
             'payment_type' => 1,
             'is_active' => 0,
         ]);
-        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id,'confirm_plot_number'=>(string)$this->plot->name]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -1050,7 +1114,7 @@ class VoucherClearanceFlowTest extends TestCase
             'date' => '2026-05-17',
             'is_active' => 0,
         ]);
-        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id]);
+        $request = Request::create('/admin/booking/delete', 'POST', ['booking_id' => $booking->id,'confirm_plot_number'=>(string)$this->plot->name]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
@@ -1078,6 +1142,40 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertNull($customerLedger->passing_status);
     }
 
+    public function test_broker_options_only_include_active_project_dealers_and_reject_group_tampering():void
+    {
+        Schema::create('dealers',function(Blueprint $table){$table->id();$table->integer('project_id');$table->integer('project_head_subhead_id');$table->boolean('is_active');});
+        $mappings=[];
+        foreach(['Active dealer','Accounting group','Inactive dealer','Foreign dealer'] as $i=>$name){
+            $sub=DB::table('subhead_accountings')->insertGetId(['name'=>$name,'is_active'=>1]);
+            $mapping=DB::table('project_head_subheads')->insertGetId([
+                'project_id'=>$i===3?$this->otherProject->id:$this->project->id,'head_accounting_id'=>16,
+                'subhead_accounting_id'=>$sub,'customer_id'=>null,'plot_id'=>null,
+            ]);
+            $mappings[$i]=[$sub,$mapping];
+        }
+        foreach([0,2,3] as $i)DB::table('dealers')->insert([
+            'project_id'=>$i===3?$this->otherProject->id:$this->project->id,'project_head_subhead_id'=>$mappings[$i][1],'is_active'=>$i!==2,
+        ]);
+        $options=app(\App\Services\Booking\BookingBrokerOptions::class);
+        self::assertSame([$mappings[0][0]],$options->options($this->project->id)->pluck('id')->all());
+        foreach([1,2,3] as $i)self::assertFalse($options->valid($this->project->id,$mappings[$i][0]));
+        $request=Request::create('/admin/booking','POST',[
+            'project_id'=>$this->project->id,'customer_id'=>$this->customer->id,'plot_id'=>$this->plot->id,
+            'plot_type'=>1,'plot_size'=>'5','plot_rate'=>'100000','total_price'=>'500000','booking_date'=>'2026-05-17',
+            'status'=>'active','broker_id'=>$mappings[1][0],
+        ]);
+        $request->cookies->set('selected_action',(string)$this->project->id);
+        $request->setLaravelSession($this->app['session.store']);
+        $this->app->instance('request',$request);
+        try{
+            app(BookingController::class)->store($request);
+            self::fail('An accounting group passed broker validation.');
+        }catch(\Illuminate\Validation\ValidationException $e){self::assertArrayHasKey('broker_id',$e->errors());}
+        self::assertSame(1,DB::table('bookings')->count());
+        self::assertSame(0,DB::table('ledgers')->count());
+    }
+
     public function test_missing_booking_sales_mapping_rolls_back_all_partial_writes_and_returns_conflict(): void
     {
         config(['booking.lifecycle_enabled'=>false]);
@@ -1101,7 +1199,7 @@ class VoucherClearanceFlowTest extends TestCase
             'total_price' => '500,000',
             'booking_date' => '2026-05-17',
             'status' => 'active',
-            'broker_id' => 1,
+            'broker_id' => null,
         ]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $session = app('session.store');
@@ -1152,7 +1250,7 @@ class VoucherClearanceFlowTest extends TestCase
             'total_price' => '500,000',
             'booking_date' => '2026-05-17',
             'status' => $status,
-            'broker_id' => 1,
+            'broker_id' => null,
         ]);
         $request->cookies->set('selected_action', (string) $this->project->id);
         $session = app('session.store');
@@ -1187,7 +1285,7 @@ class VoucherClearanceFlowTest extends TestCase
             'total_price' => '500,000',
             'booking_date' => '2026-05-17',
             'status' => $status,
-            'broker_id' => 1,
+            'broker_id' => null,
         ]);
         $session = app('session.store');
         $session->start();
@@ -2588,7 +2686,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->decimal('carner_price', 10, 2)->default(0);
             $table->decimal('dicount_value', 10, 2)->default(0);
             $table->decimal('total_price', 10, 2)->default(0);
-            $table->integer('broker_id')->default(1);
+            $table->integer('broker_id')->nullable();
             $table->timestamp('booking_date')->nullable();
             $table->string('status')->default('active');
             $table->unsignedBigInteger('user_id');

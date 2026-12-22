@@ -216,6 +216,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::controller(UserController::class)->group(function () {
         Route::get('user', 'index')->middleware(['permission:read user'])->name('user.index');
+        Route::get('user/{id}/avatar', 'avatar')->whereNumber('id')->middleware(['permission:read user'])->name('user.avatar');
         Route::post('/user/status-toggle', 'toggleStatus')->middleware('permission:update user')->name('user.status.toggle');
         Route::post('user', 'store')->middleware(['permission:create user'])->name('user.store');
         Route::post('user/show', 'show')->middleware(['permission:read user'])->name('user.show');
@@ -435,6 +436,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('crm/catalog', 'saveCrmCatalog')->middleware('permission:update setting')->name('crm.catalog.save');
         Route::post('crm/lead', 'store')->middleware(['permission:create lead'])->name('crm.lead.store');
         Route::post('crm/lead/{id}/share','shareAccess')->whereNumber('id')->middleware('permission:read lead')->name('crm.lead.share');
+        Route::post('crm/lead/{id}/transfer-owner','transferOwner')->whereNumber('id')->middleware('permission:update lead')->name('crm.lead.transfer-owner');
         Route::post('crm/lead/show', 'show')->middleware(['permission:read lead'])->name('crm.lead.show');
         Route::put('crm/lead', 'update')->middleware(['permission:update lead'])->name('crm.lead.update');
         Route::delete('crm/lead', 'destroy')->middleware(['permission:delete lead'])->name('crm.lead.destroy');
@@ -547,6 +549,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         ->whereNumber('id')->name('finance.online.history');
     Route::post('finance/online-transactions/{id}/confirm', [\App\Http\Controllers\Finance\OnlineIntakeController::class,'confirm'])
         ->whereNumber('id')->middleware(['throttle:20,1'])->name('finance.online.confirm');
+    Route::post('finance/online-transactions/{id}/reject', [\App\Http\Controllers\Finance\OnlineIntakeController::class,'reject'])
+        ->whereNumber('id')->middleware(['throttle:20,1'])->name('finance.online.reject');
     Route::post('finance/online-transactions', [\App\Http\Controllers\Finance\OnlineIntakeController::class,'store'])
         ->middleware(['throttle:20,1'])->name('finance.online.store');
 

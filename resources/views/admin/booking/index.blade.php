@@ -339,7 +339,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                                     <button
                                                                         class="btn btn-xs ml-1 btn-danger btn-schedule  btn-cancel-booking"
                                                                         data-id="{{ $i->id }}" data-total="{{ $i->total_price }}" data-final="{{ $i->lifecycle_status==='approved' ? 1 : 0 }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}"
-                                                                        title="Payment not received" data-toggle="modal"
+                                                                        title="Booking cancellation" data-toggle="modal"
                                                                         data-target="#actionBookingModal">
                                                                         <i class="fas fa-times fa-xs"></i>
                                                                     </button>
@@ -445,14 +445,14 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                     @csrf
                     @method('DELETE')
                     <div class="modal-body">
-                        <p>Please enter the **Plot Number** to confirm deletion:</p>
+                        <p>Please enter the <strong>Plot Number</strong> to confirm deletion:</p>
                         <input type="hidden" name="booking_id" id="booking_id">
-                        <input type="text" class="form-control" id="confirm_plot_number" placeholder="Enter Plot Number">
+                        <input type="text" class="form-control" id="confirm_plot_number" name="confirm_plot_number" placeholder="Enter Plot Number">
                         <small class="text-danger" id="deleteError" style="display: none;">Incorrect plot number!</small>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-danger">Confirm Delete</button>
+                        <button type="submit" class="btn btn-danger" disabled>Confirm Delete</button>
                     </div>
                 </form>
             </div>
@@ -1039,10 +1039,11 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             // Open modal and set values
             $(document).on('click', '.btn-delete-booking', function () {
                 let bookingId = $(this).data("id");
-                plotName = $(this).data("plot"); // Store correct plot name
+                plotName = String($(this).attr("data-plot") || "").trim(); // Store correct plot name
 
                 $("#booking_id").val(bookingId); // Set hidden booking_id
                 $("#confirm_plot_number").val(""); // Clear input field
+                $("#deleteBookingForm :submit").prop("disabled",true);
                 $("#deleteError").hide(); // Hide error message
             });
             $(document).on('click', '.btn-cancel-booking', function () {
@@ -1068,6 +1069,9 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
 
             });
 
+            $("#confirm_plot_number").on("input",function(){
+                $("#deleteBookingForm :submit").prop("disabled",$(this).val().trim()!==plotName||$("#deleteBookingForm").data("saving"));
+            });
             // Handle form submission for deletion
             $("#deleteBookingForm").submit(function (e) {
                 e.preventDefault(); // Prevent default form submission
@@ -1092,7 +1096,8 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                     type: "DELETE", // Use DELETE method
                     data: {
                         _token: "{{ csrf_token() }}", // CSRF token for security
-                        booking_id: bookingId
+                        booking_id: bookingId,
+                        confirm_plot_number: enteredPlotName
                     },
                     success: function (response) {
                         $("#deleteBookingModal").modal("hide"); // Close modal
@@ -1231,7 +1236,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                 $('#finalCancelRefund,#net_amount').val((refund/100).toFixed(2));$('#finalCancelRefund').text(valid?(refund/100).toFixed(2):'—');
                 $('#net_amount_hint').text('Refund payable from verified receipts');
                 $('#pv_preview_text').text('Final refund payable: '+(valid?(refund/100).toFixed(2):'Unavailable'));
-                $('#finalCancelError').text(valid?'':state.pending?'Resolve pending receipts first.':'Review cancellation action and adjustment.');
+                $('#finalCancelError').text(valid?'':state.pending?'Resolve pending receipts first.':unpaid&&paid!==0?'Payment not received requires zero receipts. Choose Plot Purchase or ReSale.':unpaid&&effect!=='none'?'Payment not received cannot include an adjustment.':'Review cancellation action and adjustment.');
                 $form.find('[type=submit]').prop('disabled',!!$form.data('saving')||!valid);
                 return;
             }

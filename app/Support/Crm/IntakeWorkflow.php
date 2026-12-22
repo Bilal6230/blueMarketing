@@ -31,6 +31,20 @@ final class IntakeWorkflow
         return hash_hmac('sha256',json_encode($input,JSON_THROW_ON_ERROR),(string)config('app.key'));
     }
 
+    private function identityEvidenceDigest(array $input,array $candidateIds): string
+    {
+        $name=mb_strtolower(trim(preg_replace('/\s+/u',' ',($input['first_name']??'').' '.($input['last_name']??''))));
+        $evidence=['name'=>$name,'email'=>mb_strtolower(trim((string)($input['email']??''))),
+            'cnic'=>LegacyIdentity::cnic($input['nic_number']??null) ?? trim((string)($input['nic_number']??''))];
+        foreach(['phone_number','mobile_number','whatsapp_number'] as $field){
+            $raw=trim((string)($input[$field]??''));
+            $evidence[$field]=LegacyIdentity::mobile($raw) ?? $raw;
+        }
+        $candidateIds=array_values(array_unique(array_map('intval',$candidateIds)));sort($candidateIds);
+        $evidence['candidate_ids']=$candidateIds;
+        return $this->digest($evidence);
+    }
+
     public function execute(array $input, User $actor, int $project, callable $create): array
     {
         return DB::transaction(function () use ($input,$actor,$project,$create) {
@@ -59,15 +73,17 @@ final class IntakeWorkflow
                 $lead=$lead?:$create();
                 $result=['outcome'=>$outcome,'id'=>(int)$lead->id];
             } catch (IdentityReviewRequired $e) {
-                // Same submitted evidence from the same actor reuses an open review.
+                // Same identity evidence from the same actor reuses an open review even if unrelated form fields changed.
+                $evidenceDigest=$this->identityEvidenceDigest($input,$e->candidateIds);
                 $review=PendingUpdate::query()->where('table_name',self::REVIEW)
                     ->where('record_id',$project)->where('submitted_by',$actor->id)
-                    ->where('status','pending')->where('new_values->digest',$digest)->first();
+                    ->where('status','pending')->where(fn($q)=>$q->where('new_values->digest',$digest)
+                        ->orWhere('new_values->evidence_digest',$evidenceDigest))->first();
                 if (!$review) {
                     $review=PendingUpdate::create([
                         'table_name'=>self::REVIEW,'record_id'=>$project,'submitted_by'=>$actor->id,
                         'status'=>'pending','old_values'=>[],
-                        'new_values'=>['digest'=>$digest,'payload'=>Crypt::encryptString(json_encode($input,JSON_THROW_ON_ERROR)),
+                        'new_values'=>['digest'=>$digest,'evidence_digest'=>$evidenceDigest,'payload'=>Crypt::encryptString(json_encode($input,JSON_THROW_ON_ERROR)),
                             'candidates'=>$e->candidateIds],
                     ]);
                     app(\App\Services\Communication\IdentityReviewNotifications::class)->record($review,'request');

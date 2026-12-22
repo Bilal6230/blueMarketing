@@ -359,15 +359,7 @@ $(function(){
 
  @if($matchAddLayout)
  function revisionWords(raw) {
-  const n=Number(String(raw||'').replace(/,/g,''));
-  if(!Number.isFinite(n)||n<0||n>999999999999.99)return '';
-  const u=['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
-  const t=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
-  function chunk(n){let a=[];if(n>=100){a.push(u[Math.floor(n/100)]+' Hundred');n%=100;}if(n>=20){a.push(t[Math.floor(n/10)]);n%=10;}if(n)a.push(u[n]);return a.join(' ');}
-  let whole=Math.floor(n),paisa=Math.round((n-whole)*100),parts=[];
-  [['Billion',1e9],['Million',1e6],['Thousand',1e3]].forEach(function(p){const c=Math.floor(whole/p[1]);if(c){parts.push(chunk(c)+' '+p[0]);whole%=p[1];}});
-  if(whole)parts.push(chunk(whole));
-  return (parts.join(' ')||'Zero')+(paisa?' and '+chunk(paisa)+' Paisa':'');
+  return window.numberToWords.toWords(raw);
  }
  function updateRevisionWords(){$('#cr-revise-amount-words').val(revisionWords($('#cr-revise-amount').val()));}
  $('#cr-revise-amount').on('input change',updateRevisionWords);

@@ -868,7 +868,7 @@ class VoucherController extends Controller
             'projectHeadSubhead.subheadAccounting:id,name',
             'projectHeadSubhead.project:id,project',
             'projectHeadSubhead.plot.bookings' => function ($q) {
-                $q->where('cancel_type', 're_sale')
+                $q->whereIn('cancel_type', ['resale','re_sale'])
                     ->with([
                         'plot.projectHeadSubheads' => function ($p) {
                             // This ensures we only include project_head_subheads where
@@ -878,7 +878,7 @@ class VoucherController extends Controller
                                     ->from('bookings')
                                     ->whereColumn('bookings.plot_id', 'project_head_subheads.plot_id')
                                     ->whereColumn('bookings.customer_id', 'project_head_subheads.customer_id')
-                                    ->where('bookings.cancel_type', 're_sale');
+                                    ->whereIn('bookings.cancel_type', ['resale','re_sale']);
                             });
                         }
                     ]);
@@ -2799,7 +2799,7 @@ class VoucherController extends Controller
             'projectHeadSubhead.project'
         ])
             ->where('project_id', $selectedProjectId)
-            ->where('is_active', 1);
+            ->visibleDrafts();
 
         // Apply filters
         if ($from = request('from')) {
@@ -2847,7 +2847,7 @@ class VoucherController extends Controller
             $item['submitted_by'] = $pending ? $pending->submittedBy?->name : '';
             $item['new_values'] = $pending ? json_decode($pending->new_values, true) : '';
             $item['old_values'] = $pending ? json_decode($pending->old_values, true) : '';
-            $item['status'] = $pending ? ucfirst($pending->status) : 'Approved';
+            $item['status'] = $pending ? ucfirst($pending->status) : 'Draft';
             return $item;
         });
 

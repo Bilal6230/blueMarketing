@@ -21,7 +21,7 @@
 @endcan</div>
 <div class="tab-pane fade" id="draft-property-{{ $draft->id }}" role="tabpanel"><p class="text-muted">Project, customer and reserved plot cannot be changed on an existing draft.</p>
 <div class="draft-fields-grid">
-@foreach(['Draft number'=>$draft->draft_number,'Booking date'=>substr((string)$draft->booking_date,0,10),'Plot'=>$draft->plot?->name,'Plot type'=>(int)$draft->plot_type===1?'Residential':'Commercial','Size'=>$draft->plot_size,'Unit'=>$draft->plot?->unit,'Status'=>ucfirst($draft->lifecycle_status),'Park charges'=>$draft->park_facing,'Corner charges'=>$draft->carner_price] as $label=>$value)
+@foreach(['Draft number'=>$draft->draft_number,'Booking date'=>substr((string)$draft->booking_date,0,10),'Plot'=>$draft->plot?->name,'Plot type'=>(int)$draft->plot_type===1?'Residential':'Commercial','Size'=>$draft->plot_size,'Unit'=>match((string)($draft->agreement_details['sale_rate_unit']??$draft->plot?->unit??'')){'1'=>'Square Feet','2'=>'Marla','3'=>'Kanal',default=>$draft->agreement_details['sale_rate_unit']??$draft->plot?->unit},'Status'=>ucfirst($draft->lifecycle_status),'Park charges'=>$draft->park_facing,'Corner charges'=>$draft->carner_price] as $label=>$value)
 <div class="form-group"><label>{{ $label }}</label><input readonly class="form-control" value="{{ $value }}"></div>
 @endforeach
 </div></div>

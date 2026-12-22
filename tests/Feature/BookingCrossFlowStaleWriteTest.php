@@ -156,6 +156,38 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertSame('2026-09-09', DB::table('journal_vouchers')->value('date'));
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('transferFeeModes')]
+    public function test_file_transfer_old_and_new_party_fee_on_canonical_columns(string $party,int $payer):void
+    {
+        foreach(['ledgers','customer_ledger'] as $table){
+            Schema::table($table,function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
+        }
+        Schema::table('customer_ledger',function(Blueprint $t){
+            $t->string('reference')->nullable();$t->integer('payment_type')->nullable();$t->string('t_number')->nullable();
+            $t->integer('bank_id')->nullable();$t->date('passing_date')->nullable();
+        });
+        DB::table('subhead_accountings')->insert(['id'=>125,'name'=>'Transfer Fee Income','is_active'=>1]);
+        DB::table('project_head_subheads')->insert(['id'=>6,'project_id'=>10,'head_accounting_id'=>16,'subhead_accounting_id'=>125,'customer_id'=>null,'plot_id'=>null]);
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values(10);
+        $mappings['booking.transfer_fee']=6;
+        DB::table('projects')->where('id',10)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        $response=$this->callTransfer($this->trueTransferPayload()+['party'=>$party,'party_fee'=>'1000.00','reference'=>'TRANSFER-FEE-1']);
+        self::assertSame(200,$response->getStatusCode(),$response->getContent());
+        self::assertSame(21,(int)$this->booking->fresh()->customer_id);
+        $source=DB::table('customer_ledger')->where('transaction_type','CP')->first();
+        self::assertSame($payer,(int)$source->customer_id);
+        self::assertEquals(1000,$source->debit);
+        $ledger=DB::table('ledgers')->where('customer_ledger_id',$source->id)->first();
+        self::assertEquals(1000,$ledger->debit);
+        self::assertEquals(1000,DB::table('ledgers')->where('project_head_subheads_id',6)->sum('credit'));
+        self::assertEquals(DB::table('ledgers')->sum('debit'),DB::table('ledgers')->sum('credit'));
+    }
+
+    public static function transferFeeModes():array
+    {
+        return [['old',20],['new',21]];
+    }
+
     public function test_repeat_file_transfer_uses_independent_sales_voucher(): void
     {
         $first = $this->callTransfer($this->trueTransferPayload());

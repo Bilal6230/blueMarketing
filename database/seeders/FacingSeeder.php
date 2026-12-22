@@ -31,7 +31,7 @@ class FacingSeeder extends Seeder
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);
-        Facing::withoutGlobalScopes()->firstOrCreate(['name' => 'Doubal Road'], [
+        Facing::withoutGlobalScopes()->firstOrCreate(['name' => 'Double Road'], [
             'is_active'     => '1',
             'create_by' => $actor->id,
         ]);

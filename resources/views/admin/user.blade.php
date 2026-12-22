@@ -88,7 +88,7 @@
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
-                                                <td>@if($i->avatar)<img src="{{ asset('storage/'.$i->avatar) }}" class="bm-user-avatar" alt="" loading="lazy"><span class="bm-user-avatar-fallback" style="display:none" aria-hidden="true"><i class="fas fa-user"></i></span>@else<span class="bm-user-avatar-fallback" aria-hidden="true"><i class="fas fa-user"></i></span>@endif</td>
+                                                <td>@if($i->avatar)<img src="{{ route('user.avatar',$i->id) }}" class="bm-user-avatar" alt="" loading="lazy"><span class="bm-user-avatar-fallback" style="display:none" aria-hidden="true"><i class="fas fa-user"></i></span>@else<span class="bm-user-avatar-fallback" aria-hidden="true"><i class="fas fa-user"></i></span>@endif</td>
                                                 <td>{{ $i->name }}</td>
                                                 <td>{{ $i->email }}</td>
                                                 <td>{{ $i->phone_number }}</td>
@@ -102,7 +102,7 @@
                                                         <span class="slider round"></span>
                                                     </label><span class="bm-user-status-text">{{ (int)$i->status_id === 1 ? 'Active' : 'Inactive' }}</span>
                                                 </td>
-                                                <td>{{ $i->updated_at }}</td>
+                                                <td class="bm-user-updated">{{ $i->updated_at }}</td>
                                                 @canany(['update user', 'delete user'])
                                                     <td>
                                                         <div class="btn-group">
@@ -223,6 +223,7 @@
                     },
                     success: function(response) {
                         toggle.closest('td').find('.bm-user-status-text').text(status ? 'Active' : 'Inactive');
+                        if (response.updated_at) toggle.closest('tr').find('.bm-user-updated').text(response.updated_at);
                         toastr.success(response.message);
                     },
                     error: function() {
@@ -310,9 +311,9 @@
                             <!-- NIC Number Field -->
                             <div class="col-md-6">
                                 <div class="form-group">
-                                    <label>Nic Number</label>
-                                    <input type="number" class="form-control @error('nic_number') is-invalid @enderror"
-                                        placeholder="NIC" name="nic_number" value="{{ old('nic_number') }}">
+                                    <label>CNIC Number</label>
+                                    <input type="text" inputmode="text" maxlength="15" class="form-control @error('nic_number') is-invalid @enderror"
+                                        placeholder="12345-1234567-1" name="nic_number" value="{{ old('nic_number') }}">
                                     @error('nic_number')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
@@ -502,11 +503,11 @@
 
                             <div class="col-md-6">
                                 <div class="input-group">
-                                    <label>Nic Number</label>
+                                    <label>CNIC Number</label>
                                     <div class="input-group">
-                                        <input type="number"
+                                        <input type="text" inputmode="text" maxlength="15"
                                             class="form-control @error('nic_number') is-invalid @enderror"
-                                            placeholder="NIC " name="nic_number" id="nic_number"
+                                            placeholder="12345-1234567-1" name="nic_number" id="nic_number"
                                             value="{{ old('nic_number') }}">
                                         @error('nic_number')
                                             <div class="invalid-feedback">{{ $message }}</div>

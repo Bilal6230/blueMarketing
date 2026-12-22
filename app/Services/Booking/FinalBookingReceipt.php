@@ -39,7 +39,9 @@ final class FinalBookingReceipt
         if($method!=='cash'){
             $instrument=app(\App\Services\Finance\VerifiedBankInstrument::class)->inspectLocked($project,$series,$method,$instrumentId,$amount);
             abort_unless($instrument['passing_date']<=$data['date'],422,'Voucher date cannot precede verified clearance.');
-            $banks=DB::table('project_bank_accounts')->where('project_id',$project)->where('account_mapping_id',$instrument['account_mapping_id'])
+            $banks=DB::table('project_bank_accounts')->where('project_id',$project)->when($instrument['verified_bank_account_id']>0,
+                    fn($q)=>$q->where('id',$instrument['verified_bank_account_id']),
+                    fn($q)=>$q->where('account_mapping_id',$instrument['account_mapping_id']))
                 ->where('is_active',1)->lockForUpdate()->get();
             abort_unless($banks->count()===1,409,'Verified instrument requires one active project bank account.');
             $bank=$banks->first();
@@ -56,7 +58,9 @@ final class FinalBookingReceipt
                 $legacyBankId=(int)$legacyBanks->first()->id;
                 abort_unless(DB::table('banks')->where('id',$legacyBankId)->where('is_active',1)->exists(),422,'Bank master record is inactive.');
             }
-            $cashId=(int)$instrument['account_mapping_id'];
+            $cashId=(int)$bank->account_mapping_id;
+            abort_unless(ProjectHeadSubhead::availableForPosting()->where('project_id',$project)
+                ->whereKey($cashId)->exists(),409,'Verified bank account is inactive or unavailable.');
         } else {
         $cashId=app(\App\Services\Finance\FinancialAccountMapping::class)->bookingCash((int)$booking->project_id,isset($data['cash_account_id'])?(int)$data['cash_account_id']:null);
         }
