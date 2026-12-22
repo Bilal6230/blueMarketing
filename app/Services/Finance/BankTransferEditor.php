@@ -138,6 +138,18 @@ final class BankTransferEditor
                 ||$this->cents($cashLeg->{$kind==='deposit'?'debit':'credit'})!==0) {
                 throw new \DomainException('Bank voucher original posting amounts are inconsistent.');
             }
+            if ($kind==='withdrawal') {
+                $balanceReader=app(CanonicalAccountBalances::class);
+                $target=(int)$newBank->account_mapping_id;
+                $old=(int)$oldBank->account_mapping_id;
+                $priorDate=(string)$batch->effective_date;
+                $currentDate=now()->toDateString();
+                $available=$balanceReader->available($projectId,$target,$date)+($target===$old && $priorDate<=$date?$priorCents:0);
+                $current=$balanceReader->available($projectId,$target,$currentDate)+($target===$old && $priorDate<=$currentDate?$priorCents:0);
+                if ($cents>min($available,$current)) {
+                    throw new \DomainException('Insufficient Bank Balance. Available bank: Rs. '.CanonicalAccountBalances::money(max(0,min($available,$current))));
+                }
+            }
             $priorLines=[['account_id'=>(int)$cashLeg->project_head_subhead_id,
                 'amount'=>$this->money($priorCents)]];
             $expected=hash('sha256',json_encode([

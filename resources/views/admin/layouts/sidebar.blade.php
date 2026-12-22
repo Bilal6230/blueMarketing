@@ -356,8 +356,9 @@
                             @endcan
 
                             @can('report party_report')
+                                <li class="nav-item"><a href="{{ route('finance.reports.bank_book') }}" class="nav-link {{ request()->routeIs('finance.reports.bank_book') ? 'active' : '' }}"><i class="far fa-circle nav-icon"></i><p>Bank Book</p></a></li>
                                 <li class="nav-item">
-                                    <a href="{{ route('finance.reports.trial_balance') }}"
+                                    <a href="{{ route('finance.reports.trial_balance') }}
                                         class="nav-link {{ request()->routeIs('finance.reports.trial_balance') ? 'active' : '' }}">
                                         <i class="far fa-circle nav-icon"></i>
                                         <p>Trial Balance</p>

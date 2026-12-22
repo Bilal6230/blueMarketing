@@ -19,6 +19,8 @@ class Ledger extends Model
         'reference',
         'amount_in',
         'amount_out',
+        'debit',
+        'credit',
         'detail',
         'create_by',
         'update_by',

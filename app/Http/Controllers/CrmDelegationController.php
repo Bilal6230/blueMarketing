@@ -12,7 +12,7 @@ final class CrmDelegationController extends Controller
     {
         $actor=$request->user();
         $project=$mobile?(int)$actor->project_id:(int)getSelectedTown();
-        abort_unless($actor && (int)$actor->project_id===$project && $actor->can('read lead')
+        abort_unless($actor && $actor->can('read lead')
             && LeadApprovalNotifications::projectAccess($actor,$project),403);
         return $project;
     }
@@ -21,7 +21,8 @@ final class CrmDelegationController extends Controller
     {
         $actor=$request->user();
         return PendingUpdate::where('table_name',LeadDelegation::TYPE)->where('new_values->project_id',$project)
-            ->where(fn($q)=>$q->where('submitted_by',$actor->id)->orWhere('new_values->employee_id',(int)$actor->id))
+            ->when(!$actor->hasRole('superadmin'),fn($query)=>$query
+                ->where(fn($q)=>$q->where('submitted_by',$actor->id)->orWhere('new_values->employee_id',(int)$actor->id)))
             ->orderByDesc('id')->paginate(50)->through(fn($row)=>[
                 'id'=>$row->id,'lead_id'=>$row->record_id,'employee_id'=>$row->new_values['employee_id'],
                 'from_employee'=>$row->submitted_by,'level'=>$row->new_values['level'],

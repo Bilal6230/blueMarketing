@@ -230,7 +230,7 @@ final class StockDocumentEditor
                 $item=(int)($row['item_id']??0);
                 $qty=$this->qty($row['qty']??'');
                 $rate=$row['rate']??null;
-                if($item<1||$qty<1||!is_numeric($rate)||!preg_match('/^[0-9]{1,10}$/D',(string)$rate)) {
+                if($item<1||$qty<1||!is_numeric($rate)||!preg_match('/^[0-9]{1,14}$/D',(string)$rate)) {
                     throw new \DomainException('Stock item, quantity or rate is invalid.');
                 }
                 if(!DB::table('stock_project_item_definitions')
@@ -241,7 +241,7 @@ final class StockDocumentEditor
                 if((int)$rate>0 && $qty>intdiv(PHP_INT_MAX,(int)$rate)) {
                     throw new \DomainException('Stock quantity and rate multiplication would overflow.');
                 }
-                $amount=intdiv($qty*(int)$rate,1000);
+                $amount=StockMoney::lineAmount($qty,(int)$rate);
                 if($total>PHP_INT_MAX-$amount) {
                     throw new \DomainException('Stock voucher total would overflow.');
                 }

@@ -94,8 +94,8 @@ final class VoucherDetailLedgerLinker
                 if($ledger){
                     if((string)$ledger->type!==$type||(int)$ledger->type_id!==(int)$sourceId
                         ||(int)$ledger->project_head_subheads_id!==(int)$line->project_head_subhead_id
-                        ||$this->cents($ledger->amount_in)!==$this->cents($line->debit)
-                        ||$this->cents($ledger->amount_out)!==$this->cents($line->credit)
+                        ||$this->cents(TypedLedgerStorage::debit($ledger))!==$this->cents($line->debit)
+                        ||$this->cents(TypedLedgerStorage::credit($ledger))!==$this->cents($line->credit)
                         ||(!$cv && (int)$ledger->is_active!==(int)($line->is_active??1))
                         ||($cv && !in_array((int)$ledger->is_active,[0,1],true))){
                         throw new \DomainException('DETAIL_LEDGER_EXISTING_LEDGER_MISMATCH');
@@ -121,7 +121,7 @@ final class VoucherDetailLedgerLinker
                             ? $head->voucher_number : null,
                         'project_head_subheads_id'=>(int)$line->project_head_subhead_id,
                         'reference'=>$head->reference??null,'date'=>$head->date,
-                        'amount_in'=>$line->debit,'amount_out'=>$line->credit,
+                        ...TypedLedgerStorage::amounts($line->debit, $line->credit),
                         'detail'=>$line->description,'is_active'=>(int)($line->is_active??1),
                         'status'=>'0','create_by'=>$batch->posted_by,
                         'created_at'=>now(),'updated_at'=>now(),

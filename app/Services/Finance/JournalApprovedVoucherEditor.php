@@ -158,8 +158,8 @@ final class JournalApprovedVoucherEditor
                 }
                 if($hasLegacy&&($leg->count()!==1
                     ||(int)$leg[0]->project_head_subheads_id!==(int)$detail->account_id
-                    ||$this->cents($leg[0]->amount_in)!==$this->cents($detail->debit)
-                    ||$this->cents($leg[0]->amount_out)!==$this->cents($detail->credit))) {
+                    ||$this->cents(TypedLedgerStorage::debit($leg[0]))!==$this->cents($detail->debit)
+                    ||$this->cents(TypedLedgerStorage::credit($leg[0]))!==$this->cents($detail->credit))) {
                     throw new \DomainException('Journal legacy ledger FK/account/amount conflict.');
                 }
             }
@@ -240,7 +240,7 @@ final class JournalApprovedVoucherEditor
                         'type_id'=>$voucherId,'journal_voucher_detail_id'=>$id,
                         'project_head_subheads_id'=>$row['account_id'],
                         'reference'=>$reference,'date'=>$date,
-                        'amount_in'=>$row['debit'],'amount_out'=>$row['credit'],
+                        ...TypedLedgerStorage::amounts($row['debit'], $row['credit']),
                         'detail'=>$row['description'],'is_active'=>1,
                         'status'=>'0','create_by'=>$actor,
                     ]);

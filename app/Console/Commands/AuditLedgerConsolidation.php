@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\TypedLedgerStorage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -55,6 +56,7 @@ final class AuditLedgerConsolidation extends Command
         $stateCheck=Schema::hasColumn('finance_posting_lines','is_active')
             ? 'SUM(CASE WHEN ledger.id IS NOT NULL AND line.is_active != ledger.is_active THEN 1 ELSE 0 END)'
             : '0';
+        $amountColumns=TypedLedgerStorage::columns();
         $typed=DB::table('finance_posting_lines as line')
             ->join('finance_posting_batches as batch','batch.id','=','line.posting_batch_id')
             ->leftJoin('project_head_subheads as account','account.id','=','line.project_head_subhead_id')
@@ -69,7 +71,7 @@ final class AuditLedgerConsolidation extends Command
                 SUM(CASE WHEN ledger.id IS NOT NULL AND
                     (legacy_account.project_id IS NULL OR legacy_account.project_id != batch.project_id
                     OR ledger.project_head_subheads_id != line.project_head_subhead_id
-                    OR ledger.amount_in != line.debit OR ledger.amount_out != line.credit)
+                    OR ledger.{$amountColumns['debit']} != line.debit OR ledger.{$amountColumns['credit']} != line.credit)
                     THEN 1 ELSE 0 END) AS mismatched_link,
                 SUM(CASE WHEN account.project_id IS NULL OR account.project_id != batch.project_id
                     THEN 1 ELSE 0 END) AS foreign_account,

@@ -992,11 +992,11 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                                 </div>
                             </div>
                             <div class="row">
-                                <div class="col"><label>Site Name</label><input id="siteName" name="site_name"
+                                <div class="col"><label>Site Name</label><input id="siteName" name="site_name" maxlength="255"
                                         placeholder="e.g., Green Villas" />
                                     <small class="text-danger error"></small>
                                 </div>
-                                <div class="col"><label>Address</label><input id="siteAddr" name="site_address"
+                                <div class="col"><label>Address</label><input id="siteAddr" name="site_address" maxlength="255"
                                         placeholder="Street, City" />
                                     <small class="text-danger error"></small>
                                 </div>
@@ -1493,11 +1493,11 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                     <div class="col"><label>Status change reason</label><input id="editSiteStatusReason" name="status_reason" maxlength="500" /></div>
                 </div>
                 <div class="row">
-                    <div class="col"><label>Site Name</label><input id="editSiteName" name="site_name"
+                    <div class="col"><label>Site Name</label><input id="editSiteName" name="site_name" maxlength="255"
                             placeholder="e.g., Green Villas" />
                         <small class="text-danger error"></small>
                     </div>
-                    <div class="col"><label>Address</label><input id="editSiteAddr" name="site_address"
+                    <div class="col"><label>Address</label><input id="editSiteAddr" name="site_address" maxlength="255"
                             placeholder="Street, City" />
                         <small class="text-danger error"></small>
                     </div>

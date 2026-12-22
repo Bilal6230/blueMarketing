@@ -86,7 +86,7 @@ class StockUnifiedUiParityContractTest extends TestCase
         self::assertStringContainsString('el.tomselect.clearOptions()', $view);
         self::assertStringContainsString('stockSetSubheads(rows,rows.length', $view);
         self::assertStringContainsString('collect($partyAccountOptions ?? [])->unique(\'head_id\')', $view);
-        self::assertStringContainsString('item.subhead_accounting_id??nested.id', $view);
+        self::assertStringContainsString('const value=item.id', $view);
         self::assertStringContainsString('item.plot_id!=null || item.customer_id!=null', $view);
         self::assertSame(5, substr_count($view, 'class="stock-modal-actions mt-2"'));
     }

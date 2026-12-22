@@ -393,7 +393,7 @@
                                 subAccountsSelect.addOption({
                                     value: value.subhead_accounting_id,
                                     text: value.subhead_accounting.name +
-                                        ' — Balance: ' + value.balance
+                                        ' — Balance: ' + (value.balance_display || value.balance)
                                 });
                             });
 
@@ -637,7 +637,7 @@
                                 subAccountsSelect.addOption({
                                     value: value.subhead_accounting_id,
                                     text: value.subhead_accounting.name +
-                                        ' — Balance: ' + value.balance
+                                        ' — Balance: ' + (value.balance_display || value.balance)
                                 });
                             });
 

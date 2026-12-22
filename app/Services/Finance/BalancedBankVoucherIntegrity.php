@@ -39,8 +39,13 @@ final class BalancedBankVoucherIntegrity
         if (!in_array($series, ['BOR','BOP'], true)) {
             throw new \DomainException('BANK_VOUCHER_INVALID_SERIES');
         }
-        $in = ($series === 'BOR' || ($series==='BOP' && $dealerDebit)) !== $bank;
-        return ['amount_in' => $in ? $amount : 0, 'amount_out' => $in ? 0 : $amount];
+        if ($series === 'BOP' && $dealerDebit) {
+            // The existing dealer-payment writer uses a debit-first mirror.
+            return ['amount_in' => $bank ? 0 : $amount, 'amount_out' => $bank ? $amount : 0];
+        }
+        $canonical = CanonicalVoucherDirection::legacyAmounts($series, $bank, number_format((float)$amount, 2, '.', ''));
+        return ['amount_in' => $canonical['amount_in'] === '0.00' ? 0 : $amount,
+            'amount_out' => $canonical['amount_out'] === '0.00' ? 0 : $amount];
     }
 
     public static function assert(int $projectId,string $series,object $source,

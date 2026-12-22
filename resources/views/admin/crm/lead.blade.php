@@ -370,7 +370,7 @@
                 {
                     const errors={};
                     if(this.id==='lead-create-form'&&!$form.find('[name=crm_source]').val())errors.crm_source=['Lead source is required.'];
-                    $.each({first_name:'First name',last_name:'Last name',gender:'Gender',type:'Type',phone_number:'First phone number',area_id:'Business area',office_address:'Office address',assign_id:'Assign to',follow_id:'Monitoring by'},function(name,label){
+                    $.each({first_name:'First name',last_name:'Last name',gender:'Gender',type:'Type',phone_number:'First phone number',area_id:'Business area',assign_id:'Assign to',follow_id:'Monitoring by'},function(name,label){
                         const value=$form.find(':input').filter(function(){return this.name===name||this.name===name+'[]';}).val();
                         if(value==null||($.isArray(value)?!value.length:!String(value).trim()))errors[name]=[label+' is required.'];
                     });
@@ -643,7 +643,7 @@
                                 <div class="crm-compact-field">
 
                                     <div class="form-group">
-                                        <label>Assign To</label>
+                                        <label>Assign To <span class="text-danger">*</span></label>
                                         <div class="select2-purple">
                                             <select
                                                 class="form-control @error('assign_id') is-invalid @enderror"
@@ -664,7 +664,7 @@
                                 <div class="crm-compact-field">
 
                                     <div class="input-group">
-                                        <label>Monitoring By</label>
+                                        <label>Monitoring By <span class="text-danger">*</span></label>
                                         <div class="input-group">
                                             <select class="form-control" name="follow_id">
                                                 @foreach ($users as $u)
@@ -814,7 +814,7 @@
 
 
                                 <div class="input-group">
-                                    <label class="fbox">1st Phone Number</label>
+                                    <label class="fbox">1st Phone Number <span class="text-danger">*</span></label>
                                     <div class="input-group">
                                         <div class="input-group-prepend">
                                             <span class="input-group-text"><i class="fas fa-phone"></i></span>
@@ -1041,7 +1041,7 @@
                                 <div class="crm-compact-field">
 
                                     <div class="form-group">
-                                        <label>Assign To</label>
+                                        <label>Assign To <span class="text-danger">*</span></label>
                                         <div class="select2-purple">
                                             <select id="edit_assign_id"
                                                 class="form-control @error('assign_id') is-invalid @enderror"
@@ -1062,7 +1062,7 @@
                                 <div class="crm-compact-field">
 
                                     <div class="input-group">
-                                        <label>Monitoring By</label>
+                                        <label>Monitoring By <span class="text-danger">*</span></label>
                                         <div class="input-group">
                                             <select class="form-control" name="follow_id" id="edit_follow_id">
                                                 @foreach ($users as $u)
@@ -1213,7 +1213,7 @@
 
 
                                 <div class="input-group">
-                                    <label class="fbox">1st Phone Number</label>
+                                    <label class="fbox">1st Phone Number <span class="text-danger">*</span></label>
                                     <div class="input-group">
                                         <div class="input-group-prepend">
                                             <span class="input-group-text"><i class="fas fa-phone"></i></span>

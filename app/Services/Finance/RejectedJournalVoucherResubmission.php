@@ -66,7 +66,7 @@ final class RejectedJournalVoucherResubmission
                 ])->all(),
                 'ledgers'=>$ledgers->map(fn($x)=>[
                     'id'=>$x->id,'account_id'=>$x->project_head_subheads_id,
-                    'amount_in'=>$x->amount_in,'amount_out'=>$x->amount_out,
+                    ...TypedLedgerStorage::read($x),
                     'detail'=>$x->detail,'reference'=>$x->reference,'date'=>$x->date
                 ])->all()
             ];
@@ -80,18 +80,18 @@ final class RejectedJournalVoucherResubmission
                 $account=ProjectHeadSubhead::availableForPosting()
                     ->where('project_id',$projectId)->whereKey((int)$line['account_id'])->firstOrFail();
                 $debit+=(int)$line['debit_cents'];$credit+=(int)$line['credit_cents'];
-                $amountIn=number_format($line['debit_cents']/100,2,'.','');
-                $amountOut=number_format($line['credit_cents']/100,2,'.','');
+                $debitAmount=number_format($line['debit_cents']/100,2,'.','');
+                $creditAmount=number_format($line['credit_cents']/100,2,'.','');
                 $newDetail=JournalVoucherDetail::create([
                     'journal_voucher_id'=>$voucherId,'account_id'=>$account->id,
-                    'debit'=>$amountIn,'credit'=>$amountOut,
+                    'debit'=>$debitAmount,'credit'=>$creditAmount,
                     'description'=>$line['description'],'created_by'=>$actorId,
                 ]);
                 $newLeg=Ledger::create([
                     'voucher_number'=>$voucher->voucher_number,'type'=>'JV','type_id'=>$voucherId,
                     'journal_voucher_detail_id'=>$newDetail->id,
                     'project_head_subheads_id'=>$account->id,'reference'=>$data['reference']??null,
-                    'amount_in'=>$amountIn,'amount_out'=>$amountOut,
+                    ...TypedLedgerStorage::amounts($debitAmount, $creditAmount),
                     'detail'=>$line['description'],'date'=>$data['date'],
                     'create_by'=>$actorId,'is_active'=>0,'status'=>'0',
                 ]);

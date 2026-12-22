@@ -98,8 +98,8 @@ final class TypedLedgerBackfill
                     if(!$ledger||(string)$ledger->type!==$ledgerType
                         ||(int)$ledger->type_id!==$sourceId
                         ||(int)$ledger->project_head_subheads_id!==(int)$line->project_head_subhead_id
-                        ||$this->cents($ledger->amount_in)!==$this->cents($line->debit)
-                        ||$this->cents($ledger->amount_out)!==$this->cents($line->credit)
+                        ||$this->cents(TypedLedgerStorage::debit($ledger))!==$this->cents($line->debit)
+                        ||$this->cents(TypedLedgerStorage::credit($ledger))!==$this->cents($line->credit)
                         ||(int)$ledger->is_active!==(int)($line->is_active??1)){
                         throw new \DomainException('LEDGER_BACKFILL_EXISTING_LINK_MISMATCH');
                     }
@@ -134,8 +134,8 @@ final class TypedLedgerBackfill
                 $matches=$existing->filter(fn($ledger)=>
                     !isset($claimedLegacy[(int)$ledger->id])
                     &&(int)$ledger->project_head_subheads_id===(int)$line->project_head_subhead_id
-                    &&$this->cents($ledger->amount_in)===$this->cents($line->debit)
-                    &&$this->cents($ledger->amount_out)===$this->cents($line->credit)
+                    &&$this->cents(TypedLedgerStorage::debit($ledger))===$this->cents($line->debit)
+                    &&$this->cents(TypedLedgerStorage::credit($ledger))===$this->cents($line->credit)
                     &&(int)$ledger->is_active===(int)($line->is_active??1))->values();
                 if($matches->count()>1){
                     throw new \DomainException('LEDGER_BACKFILL_AMBIGUOUS_LEGACY_SOURCE');
@@ -195,14 +195,14 @@ final class TypedLedgerBackfill
                 if(isset($recovered[(int)$line->id])){
                     $ledgerId=$recovered[(int)$line->id];
                 }else{
-                $amountIn=(string)$line->debit;$amountOut=(string)$line->credit;
+                $debitAmount=(string)$line->debit;$creditAmount=(string)$line->credit;
                 $voucherNumber=$batch->voucher_number;
                 $ledgerId=DB::table('ledgers')->insertGetId([
                     'voucher_number'=>$voucherNumber,
                     'type'=>$ledgerType,'type_id'=>$sourceId,
                     'project_head_subheads_id'=>(int)$line->project_head_subhead_id,
                     'reference'=>$voucherReference,
-                    'amount_in'=>$amountIn,'amount_out'=>$amountOut,
+                    ...TypedLedgerStorage::amounts($debitAmount, $creditAmount),
                     'detail'=>(string)($line->description??''),
                     'create_by'=>$batch->posted_by,'date'=>$batch->effective_date,
                     'is_active'=>(int)($line->is_active??1),'status'=>'0',

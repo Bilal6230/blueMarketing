@@ -99,8 +99,8 @@ final class CommissionLedgerSynchronizer
     private function assertAmounts(object $leg,object $detail,int $projectId): void
     {
         if ((int)$leg->project_head_subheads_id!==(int)$detail->account_id
-            || $this->money($leg->amount_in)!==$this->money($detail->debit)
-            || $this->money($leg->amount_out)!==$this->money($detail->credit)
+            || $this->money(TypedLedgerStorage::debit($leg))!==$this->money($detail->debit)
+            || $this->money(TypedLedgerStorage::credit($leg))!==$this->money($detail->credit)
             || !DB::table('project_head_subheads')->where('id',$leg->project_head_subheads_id)
                 ->where('project_id',$projectId)->exists()) {
             throw new \DomainException('Commission detail-to-ledger account or amount mismatch.');
@@ -130,8 +130,7 @@ final class CommissionLedgerSynchronizer
                 'project_head_subheads_id'=>(int)$detail->account_id,
                 'voucher_number'=>$header->voucher_number,
                 'reference'=>$header->reference,
-                'amount_in'=>$this->money($detail->debit),
-                'amount_out'=>$this->money($detail->credit),
+                ...TypedLedgerStorage::amounts($this->money($detail->debit), $this->money($detail->credit)),
                 'detail'=>$detail->description??'',
                 'date'=>$header->date,'status'=>'0','is_active'=>0,
                 'create_by'=>$actorId,
@@ -175,7 +174,7 @@ final class CommissionLedgerSynchronizer
                     'commision_voucher_detail_id'=>(int)$detail->id,
                     'project_head_subheads_id'=>(int)$detail->account_id,
                     'voucher_number'=>$header->voucher_number,'reference'=>$header->reference,
-                    'amount_in'=>$this->money($detail->debit),'amount_out'=>$this->money($detail->credit),
+                    ...TypedLedgerStorage::amounts($this->money($detail->debit), $this->money($detail->credit)),
                     'detail'=>$detail->description??'','date'=>$header->date,
                     'status'=>'0','is_active'=>0,'create_by'=>$actorId,
                 ])->id;

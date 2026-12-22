@@ -831,6 +831,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('get-subaccount-details', 'getSubaccountDetails')->middleware(\App\Http\Middleware\AuthorizeSharedFinanceAccountLookup::class)->name('get-subaccount-details');
 
         Route::get('finance/reports/ledger', 'show_ledger')->middleware(['permission:report cashbook'])->name('finance.reports.show_ledger');
+        Route::get('finance/reports/bank-book', 'showBankBook')->middleware(['permission:report party_report'])->name('finance.reports.bank_book');
         Route::match(['get', 'post'], 'fetch-data-url', 'fetch_data_url')->middleware(['permission:master report'])->name('fetch-data-url');
 
         Route::post('accounting/ledger/show', 'show')->name('ledger.show');

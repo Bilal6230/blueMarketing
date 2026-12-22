@@ -869,6 +869,7 @@ class LeadTest extends TestCase
         $this->assertDatabaseCount('leads',1);
         $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
         $this->grantLeadAccess($manager);
+        $manager->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
         $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
         $workflow->decide($manager,$this->projectId,$review->id,'reject',null,[]);
         $workflow->decide($manager,$this->projectId,$review->id,'reject',null,[]);
@@ -884,6 +885,7 @@ class LeadTest extends TestCase
         $review=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->sole();
         $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
         $this->grantLeadAccess($manager);
+        $manager->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
         $a->users()->syncWithoutDetaching([$manager->id]); $b->users()->syncWithoutDetaching([$manager->id]);
         $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
         $workflow->decide($manager,$this->projectId,$review->id,'approve',$a->id,[$b->id]);
@@ -903,6 +905,7 @@ class LeadTest extends TestCase
         $review=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->sole();
         $manager=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
         $this->grantLeadAccess($manager);
+        $manager->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
         $a->users()->syncWithoutDetaching([$manager->id]); $b->users()->syncWithoutDetaching([$manager->id]);
         $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
         $workflow->decide($manager,$this->projectId,$review->id,'approve',$a->id,[$b->id]);
@@ -945,6 +948,7 @@ class LeadTest extends TestCase
         }
         $foreign=User::factory()->create(['project_id'=>$this->otherProjectId,'status_id'=>1]);
         $this->grantLeadAccess($foreign);
+        $foreign->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
         try {
             $workflow->decide($foreign,$this->otherProjectId,$review->id,'reject',null,[]);
             $this->fail('Cross-project review accepted.');
@@ -953,6 +957,118 @@ class LeadTest extends TestCase
         }
         $this->assertSame('pending',$review->fresh()->status);
         $this->assertDatabaseCount('works',0);
+    }
+
+    public function test_employee_with_assignment_permissions_cannot_list_or_decide_identity_reviews(): void
+    {
+        $lead=$this->createLead();
+        $this->callLeadController('store','POST',$this->leadPayload(['phone_number'=>$lead->phone_number]));
+        $review=\App\Models\PendingUpdate::where('table_name',\App\Support\Crm\IntakeWorkflow::REVIEW)->sole();
+        $workflow=app(\App\Support\Crm\IntakeWorkflow::class);
+        $employee=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($employee); // includes assign lead, read and update.
+        $this->assertFalse($workflow->mayReview($employee,$this->projectId));
+        $this->assertFalse(\App\Services\Communication\IdentityReviewNotifications::mayRead($employee,$review,'request'));
+        $request=Request::create('/admin/crm/identity-reviews','GET');
+        $request->cookies->set('selected_action',(string)$this->projectId);
+        $request->setUserResolver(fn()=>$employee);
+        $this->app->instance('request',$request);
+        $this->actingAs($employee);
+        try {
+            app(LeadController::class)->identityReviews($request,$workflow);
+            $this->fail('Employee accessed private review list.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        try {
+            $workflow->decide($employee,$this->projectId,$review->id,'reject',null,[]);
+            $this->fail('Employee rejected a review.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        $this->assertSame('pending',$review->fresh()->status);
+    }
+
+    public function test_superadmin_can_record_activity_for_unassigned_lead_in_selected_project_only(): void
+    {
+        $lead=$this->createLead();
+        $lead->users()->sync([]);
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $this->callLeadController('logUpdate','POST',[
+            'lead_id'=>$lead->id,'call_status'=>2,'call_duration'=>10,'comment'=>'Admin call','type'=>1,
+        ]);
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Admin call']);
+        $payload=['lead_id'=>$lead->id,'activity_type'=>'email','purpose'=>'Proposal','response'=>'Accepted',
+            'activity_at'=>now()->subMinute()->toDateTimeString(),'comment'=>'Admin email','call_status'=>2,
+            'next_action'=>'Call customer','follow_up'=>now()->addDay()->toDateTimeString()];
+        $this->callLeadController('logUpdate','POST',$payload);
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Admin email']);
+        try {
+            $this->callLeadController('logUpdate','POST',$payload,$this->otherProjectId);
+            $this->fail('Admin activity crossed the selected project boundary.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            $this->assertSame(Lead::class,$e->getModel());
+        }
+    }
+
+    public function test_superadmin_delegation_listing_works_with_selected_project_not_own_project(): void
+    {
+        $lead=$this->createLead();
+        $lead->forceFill(['primary_owner_id'=>$this->user->id])->save();
+        $target=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $this->grantLeadAccess($target);
+        $ids=app(\App\Support\Crm\LeadDelegation::class)->grant($this->user,$this->projectId,[
+            'employee_id'=>$target->id,'scope'=>'selected','lead_ids'=>[$lead->id],
+            'level'=>'observer','starts_at'=>now()->subMinute()->format('Y-m-d H:i:s'),
+            'ends_at'=>now()->addHour()->format('Y-m-d H:i:s'),'request_key'=>(string)\Illuminate\Support\Str::uuid(),
+        ]);
+        $admin=User::factory()->create(['project_id'=>$this->otherProjectId,'status_id'=>1]);
+        $this->grantLeadAccess($admin);
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $request=Request::create('/admin/crm/delegations','GET');
+        $request->cookies->set('selected_action',(string)$this->projectId);
+        $request->setUserResolver(fn()=>$admin);
+        $this->app->instance('request',$request);
+        $this->actingAs($admin);
+        $response=app(\App\Http\Controllers\CrmDelegationController::class)->index($request);
+        $data=$response->getData(true);
+        $this->assertSame(200,$response->getStatusCode());
+        $this->assertSame($ids[0],$data['data'][0]['id']);
+        $this->assertFalse($data['data'][0]['may_revoke']); // Ownership stays unchanged.
+        $request->cookies->set('selected_action',(string)$this->otherProjectId);
+        $this->assertSame([],app(\App\Http\Controllers\CrmDelegationController::class)->index($request)->getData(true)['data']);
+    }
+
+    public function test_repeat_identity_accepts_different_name_split_and_optional_office_address(): void
+    {
+        $lead=$this->createLead(['first_name'=>'QA Customer','last_name'=>'Two','phone_number'=>'03001234567','mobile_number'=>null,'nic_number'=>null]);
+        $this->callLeadController('store','POST',$this->leadPayload([
+            'first_name'=>'QA','last_name'=>'Customer Two','phone_number'=>'03001234567','mobile_number'=>null,
+            'nic_number'=>null,'office_address'=>null,
+        ]));
+        $this->assertDatabaseCount('leads',1);
+        $this->assertDatabaseCount('pending_updates',0);
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id]);
+        $this->callLeadController('store','POST',$this->leadPayload([
+            'phone_number'=>'03112223333','mobile_number'=>null,'nic_number'=>null,'office_address'=>null,
+        ]));
+        $this->assertDatabaseHas('leads',['phone_number'=>'03112223333','office_address'=>null]);
+    }
+
+    public function test_dashboard_completed_activity_excludes_administrative_timeline_rows(): void
+    {
+        $lead=$this->createLead();
+        \App\Models\Work::create(['lead_id'=>$lead->id,'user_id'=>$this->user->id,'type'=>1,'comment'=>'Lead edited']);
+        \App\Models\Work::create(['lead_id'=>$lead->id,'user_id'=>$this->user->id,'type'=>1,'comment'=>'Actual customer call','call_status'=>2]);
+        $request=Request::create('/admin/dashboard/crm-snapshot','GET',[
+            'from'=>now()->toDateString(),'to'=>now()->toDateString(),'status'=>'completed',
+        ],['selected_action'=>(string)$this->projectId]);
+        $this->app->instance('request',$request);
+        $this->actingAs($this->user);
+        $response=app(\App\Http\Controllers\DashboardController::class)->crmSnapshot($request)->getData(true);
+        $this->assertSame(1,$response['completed_followups']);
+        $this->assertSame(1,$response['employee_summary'][0]['completed_followups']);
+        $this->assertSame('Actual customer call',$response['rows'][0]['remarks']);
     }
 
     public function test_identity_edit_rejects_new_normalized_collision_and_preserves_record(): void

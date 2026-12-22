@@ -224,7 +224,7 @@ final class CommissionDraftWorkflow
                 // approved, this draft mutation path is inaccessible.
                 $ledgerValues=[
                     'project_head_subheads_id'=>$line['account_id'],
-                    'amount_in'=>$line['debit'],'amount_out'=>$line['credit'],
+                    ...TypedLedgerStorage::amounts($line['debit'], $line['credit']),
                     'detail'=>$line['description']??'','reference'=>$candidateHeader['reference'],
                     'date'=>$date,'updated_at'=>now(),
                 ];

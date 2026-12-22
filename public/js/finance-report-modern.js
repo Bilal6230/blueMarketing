@@ -6,9 +6,9 @@
   if(!$root.length || !$.fn.DataTable)return;
   var party=$root.attr('data-mode')==='party';
   var $table=$('#financeReportTable'),$error=$('#financeReportError');
-  var names=party?['Project','Head Account','Party Account','Cash In','Cash Out','Balance']:['Account','Cash In','Cash Out','Balance'];
-  var keys=party?['project_name','head_account_name','subhead_account_name','total_amount_in','total_amount_out','balance_amount']:
-   ['head_account_name','total_amount_in','total_amount_out','balance_amount'];
+  var names=party?['Project','Head Account','Party Account','Debit','Credit','Balance']:['Account','Debit','Credit','Balance'];
+  var keys=party?['project_name','head_account_name','subhead_account_name','total_debit','total_credit','balance_amount']:
+   ['head_account_name','total_debit','total_credit','balance_amount'];
   var fields=keys.map(function(key,index){return {
    data:key,name:key,defaultContent:'',title:names[index],render:$.fn.dataTable.render.text()
   };});

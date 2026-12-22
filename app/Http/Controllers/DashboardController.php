@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Dasticash;
-use App\Models\Ledger;
 use App\Models\Punch;
 use App\Models\User;
 use App\Models\Work;
@@ -51,33 +50,16 @@ class DashboardController extends Controller
 
         // Get the users list
         $x['users_list'] = $usersListQuery->get();
-        $data = Ledger::with('projectHeadSubhead.project', 'projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting')->where('is_active', 1)->whereHas('projectHeadSubhead', function ($query) use ($selectedProjectId) {
-            $query->where('project_id', $selectedProjectId);
-        })->select(DB::raw('SUM(amount_in) as total_in, SUM(amount_out) as total_out, SUM(amount_in - amount_out) as balance'))
-            ->first();
-
-        $Bankaccountdata = Ledger::with([
-            'projectHeadSubhead.project',
-            'projectHeadSubhead.headAccounting',
-            'projectHeadSubhead.subheadAccounting'
-        ])
-            ->where('is_active', 1)
-            ->whereHas('projectHeadSubhead', function ($query) use ($selectedProjectId) {
-                $query->where('project_id', $selectedProjectId);
-            })
-            ->whereHas('projectHeadSubhead.headAccounting', function ($query) {
-                $query->where('id', 32); // Filter Head Accounting by ID 32
-            })
-            ->select(DB::raw('SUM(amount_in) as total_in, SUM(amount_out) as total_out, SUM(amount_in - amount_out) as balance'))
-            ->first();
-        // Get today's punch records
+        // Full ledger totals and private cash records must not even be queried for
+        // employees without the relevant report/action permission and project access.
+        $actor = Auth::user();
+        $financeProjectAccess = \App\Services\Communication\LeadApprovalNotifications::projectAccess($actor,(int)$selectedProjectId);
+        $x['may_read_finance_summary'] = $financeProjectAccess && $actor->can('report party_report');
+        $x['may_read_dasticash'] = $financeProjectAccess && $actor->canAny(['create dasticash','update dasticash','delete dasticash']);
+        $x['may_read_finance_approvals'] = $financeProjectAccess && \App\Http\Controllers\Finance\VoucherController::canAccessFinanceApprovalsForUser($actor);
+        $x['may_read_instruments'] = $financeProjectAccess && $actor->can('cheque report');
         $x['today_punches'] = Punch::whereDate('punch_in', now()->toDateString())->where('project_id', $selectedProjectId)->get();
-        // Fetch all active leads for a specific project created today
-        $dasticash = Dasticash::where('project_id', $selectedProjectId)->get();
-        $dasticashtotalcash = Dasticash::where('project_id', $selectedProjectId)
-            ->selectRaw("COALESCE(SUM(amount),0) as total")
-            ->first();
-        $total_hand_balance = ($data->balance ?? 0)-($dasticashtotalcash->total ?? 0);
+        $x['dasticashData'] = $x['may_read_dasticash'] ? Dasticash::where('project_id', $selectedProjectId)->get() : collect();
         $getalllead = lead_repo::getAllLeads($selectedProjectId);
         $lead_response = lead_repo::getLeadsToday($selectedProjectId, 'today', $create_by);
         // Dashboard New Leads date preset (only this metric is filtered).
@@ -140,7 +122,7 @@ class DashboardController extends Controller
             $crmScope->whereHas('users', fn ($q) => $q->where('users.id', $create_by));
         }
         $openFollowStatuses = FollowUpStatus::OPEN;
-        $x['completed_followups'] = Work::query()
+        $x['completed_followups'] = Work::query()->actualActivity()
             ->whereBetween('created_at', [$from, $to])
             ->whereHas('leads', function ($q) use ($selectedProjectId, $create_by) {
                 $q->where('is_active', 1)->where('project_id', $selectedProjectId);
@@ -153,22 +135,15 @@ class DashboardController extends Controller
         $x['pending_overdue_followups'] = (clone $crmScope)->whereIn('follow_status', $openFollowStatuses)
             ->whereNotNull('follow_up')->whereDate('follow_up', '<=', $to->copy()->min(now())->toDateString())->count();
         $x['get_all_lead'] = $getalllead['total_leads'];
-        $x['total_blance'] = $total_hand_balance;
-        $x['handCashOut'] = $data->total_out;
-        $x['handCashIn'] = $data->total_in;
-        $x['bankIn'] = $Bankaccountdata->total_in;
-        $x['bankOut'] = $Bankaccountdata->total_out;
-        $x['dasticashData'] = $dasticash;
-        $x['total_bank_account_data'] = $Bankaccountdata->balance;
         $metrics = new ModuleMetrics();
-        $x['finance_metrics'] = $metrics->finance($selectedProjectId, (float) $total_hand_balance, (float) -($Bankaccountdata->balance ?? 0));
+        $x['finance_metrics'] = $x['may_read_finance_summary'] ? $metrics->finance((int)$selectedProjectId) : [];
         $x['plot_metrics'] = $metrics->plots($selectedProjectId);
         $x['stock_metrics'] = $metrics->stock((int) getSelectedTown());
         $x['labour_metrics'] = $metrics->labour($selectedProjectId);
-        $x['approval_metrics'] = $metrics->approvals($selectedProjectId);
+        $x['approval_metrics'] = $x['may_read_finance_approvals'] ? $metrics->approvals($selectedProjectId) : ['total'=>0];
         $x['attendance_metrics'] = $metrics->attendance($selectedProjectId);
-        $x['payment_metrics'] = $metrics->paymentInstruments($selectedProjectId);
-        $x['recovery_monthly'] = $metrics->monthlyRecovery($selectedProjectId);
+        $x['payment_metrics'] = $x['may_read_instruments'] ? $metrics->paymentInstruments($selectedProjectId) : ['cheques'=>[],'online'=>[]];
+        $x['recovery_monthly'] = $financeProjectAccess && $actor->can('read booking') ? $metrics->monthlyRecovery($selectedProjectId) : [];
         $x['task_metrics'] = $metrics->employeeTasks($selectedProjectId, in_array($power, ['superadmin','admin'], true) ? null : $post_by);
         $x['crm_projects'] = $power === 'superadmin'
             ? \App\Models\Project::query()->orderBy('project')->get(['id', 'project'])
@@ -192,7 +167,7 @@ class DashboardController extends Controller
 
     /**
      * Read-only, project/role-scoped CRM snapshot for dashboard AJAX.
-     * Work entries are labeled logged activities, NOT completed follow-ups.
+     * Only saved activities (not administrative timeline entries) are counted as completed follow-ups.
      */
     public function crmSnapshot(Request $request)
     {
@@ -240,7 +215,7 @@ class DashboardController extends Controller
         $pendingOverdue = (clone $scope)->whereNotNull('follow_up')
             ->whereIn('follow_status', $openFollowStatuses)
             ->whereDate('follow_up', '<=', $cutoff->toDateString())->count();
-        $logged = Work::query()->whereHas('leads', function ($q) use ($projectId, $employeeId) {
+        $logged = Work::query()->actualActivity()->whereHas('leads', function ($q) use ($projectId, $employeeId) {
             $q->where('is_active', 1)->where('project_id', $projectId);
             if ($employeeId) {
                 $q->whereHas('users', fn ($assigned) => $assigned->where('users.id', $employeeId));
@@ -252,7 +227,7 @@ class DashboardController extends Controller
             $rowQuery->whereBetween('created_at', [$from, $to]);
         } elseif ($statusFilter === 'completed') {
             $rowQuery->whereHas('comments', function ($q) use ($from, $to, $employeeId) {
-                $q->whereBetween('created_at', [$from, $to]);
+                $q->actualActivity()->whereBetween('created_at', [$from, $to]);
                 if ($employeeId) $q->where('user_id', $employeeId);
             });
         } elseif ($statusFilter === 'today') {
@@ -263,7 +238,7 @@ class DashboardController extends Controller
         } else {
             $rowQuery->where(function ($query) use ($from, $to, $cutoff, $openFollowStatuses) {
                 $query->whereBetween('created_at', [$from, $to])
-                    ->orWhereHas('comments', fn ($work) => $work->whereBetween('created_at', [$from, $to]))
+                    ->orWhereHas('comments', fn ($work) => $work->actualActivity()->whereBetween('created_at', [$from, $to]))
                     ->orWhere(function ($pending) use ($cutoff, $openFollowStatuses) {
                         $pending->whereIn('follow_status', $openFollowStatuses)
                             ->whereDate('follow_up', '<=', $cutoff->toDateString());
@@ -272,7 +247,7 @@ class DashboardController extends Controller
         }
         $rowTotal = (clone $rowQuery)->count();
         $rows = $rowQuery->with(['project:id,project', 'users:id,name', 'comments' => function ($q) {
-            $q->select('id', 'lead_id', 'comment', 'created_at', 'follow_up');
+            $q->actualActivity()->select('id', 'lead_id', 'comment', 'created_at', 'follow_up');
         }])->latest('id')->forPage($page, $perPage)->get()->map(function ($lead) use ($openFollowStatuses) {
             $latest = $lead->comments->first();
             $next = $lead->follow_up ? Carbon::parse($lead->follow_up) : null;
@@ -290,7 +265,7 @@ class DashboardController extends Controller
                 'remarks' => $latest?->comment,
             ];
         });
-        // Employee-wise activity and assigned lead counts; activities are not treated as completed follow-ups.
+        // Employee-wise completed activity and assigned-lead counts.
         $employees = User::query()->where('project_id', $projectId)
             ->when($employeeId, fn ($q) => $q->whereKey($employeeId))
             ->orderBy('name')->get(['id','name']);
@@ -298,7 +273,7 @@ class DashboardController extends Controller
             $leadQuery = \App\Models\Lead::query()->where('is_active', 1)
                 ->where('project_id', $projectId)
                 ->whereHas('users', fn ($q) => $q->where('users.id', $employee->id));
-            $workQuery = Work::query()->where('user_id', $employee->id)
+            $workQuery = Work::query()->actualActivity()->where('user_id', $employee->id)
                 ->whereHas('leads', fn ($q) => $q->where('is_active', 1)->where('project_id', $projectId));
             return [
                 'employee' => $employee->name,
@@ -462,13 +437,13 @@ class DashboardController extends Controller
         $rowsByUser=collect(); $cards=collect();
         foreach ($users as $user) {
             if ($mode==='completed') {
-                $rows=Work::with('leads:id,first_name,last_name,phone_number,mobile_number,project_id')->where('user_id',$user->id)
+                $rows=Work::with('leads:id,first_name,last_name,phone_number,mobile_number,project_id')->actualActivity()->where('user_id',$user->id)
                     ->whereBetween('created_at',[$fromDate,$toDate])->whereHas('leads',fn($q)=>$q->where('is_active',1)->where('project_id',$projectId))
                     ->latest('created_at')->get()->map(fn($work)=>['lead_id'=>$work->lead_id,'name'=>trim(($work->leads?->first_name??'').' '.($work->leads?->last_name??''))?:'N/A',
                         'mobile'=>$work->leads?->phone_number?:($work->leads?->mobile_number?:'N/A'),'comment'=>$work->comment?:'-','follow_up'=>optional($work->created_at)->format('Y-m-d H:i'),
                         'status'=>\Setting::getCallStatus($work->call_status),'late_days'=>null]);
             } else {
-                $leadQuery=\App\Models\Lead::with(['comments:id,lead_id,comment'])->where('is_active',1)->where('project_id',$projectId)
+                $leadQuery=\App\Models\Lead::with(['comments'=>fn($q)=>$q->actualActivity()->select('id','lead_id','comment')])->where('is_active',1)->where('project_id',$projectId)
                     ->whereHas('users',fn($q)=>$q->where('users.id',$user->id))->whereIn('follow_status',FollowUpStatus::OPEN)->whereNotNull('follow_up');
                 $mode==='today'
                     ? $leadQuery->whereBetween('follow_up',[$fromDate,$toDate])

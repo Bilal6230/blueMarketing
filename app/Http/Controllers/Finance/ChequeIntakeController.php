@@ -291,8 +291,9 @@ final class ChequeIntakeController extends Controller
                 throw ValidationException::withMessages(['action' => 'Outgoing cheques cannot use direct cash withdrawal.']);
             }
             if ($data['action_date'] < $cheque->received_date) {
-                throw ValidationException::withMessages(['action_date' => 'Action date cannot be before the cheque receiving date.']);
+                throw ValidationException::withMessages(['action_date' => 'Action date cannot be before the cheque receiving or issue date.']);
             }
+            $this->validateProcessingDate($cheque, $data['action_date']);
             $incoming = ($cheque->direction ?? 'in') !== 'out';
             $bankAccount = null;
             if ($action === 'clearing' && $incoming) {
@@ -335,15 +336,27 @@ final class ChequeIntakeController extends Controller
             if ($changed !== 1) {
                 throw ValidationException::withMessages(['action'=>'Cheque status changed; refresh and retry.']);
             }
-            return ['id' => $cheque->id, 'status' => $to, 'amount' => $cheque->amount];
+            return ['id' => $cheque->id, 'status' => $to, 'amount' => $cheque->amount, 'direction' => $cheque->direction ?? 'in'];
         }, 3);
         return response()->json([
             'status' => 'success',
             'message' => $action === 'clearing'
-                ? 'Cheque submitted for bank clearing. No bank receipt voucher was posted.'
+                ? 'Cheque submitted for bank clearing. No bank '.($record['direction'] === 'out' ? 'payment' : 'receipt').' voucher was posted.'
                 : 'Direct withdrawal recorded. No bank withdrawal voucher was posted.',
             'data' => $record,
         ]);
+    }
+
+    /** Check the effective cheque date and real server date under the source lock. */
+    private function validateProcessingDate(object $cheque, string $actionDate, bool $requireMatured = true): void
+    {
+        $today = now()->toDateString();
+        if ($actionDate > $today) {
+            throw ValidationException::withMessages(['action_date' => 'Cheque processing date cannot be in the future.']);
+        }
+        if ($requireMatured && ($actionDate < $cheque->cheque_date || $today < $cheque->cheque_date)) {
+            throw ValidationException::withMessages(['action_date' => 'A post-dated cheque cannot be sent for clearing, withdrawn or cleared before its cheque date.']);
+        }
     }
 
     public function history(int $id)
@@ -447,6 +460,7 @@ final class ChequeIntakeController extends Controller
                     abort_unless($clearing->bank_account_id,409,
                         'Incoming cheque bank account could not be verified.');
                 }
+                $this->validateProcessingDate($cheque, $data['action_date'], $decision === 'cleared');
                 if ($data['action_date'] < $clearing->action_date) {
                     throw ValidationException::withMessages([
                         'action_date'=>'Decision date cannot be before bank clearing submission.'

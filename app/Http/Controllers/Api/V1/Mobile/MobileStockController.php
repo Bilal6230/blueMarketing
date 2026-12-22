@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1\Mobile;
 
+use App\Services\Finance\StockMoney;
+
 use App\Http\Controllers\Api\V1\Mobile\Concerns\ResolvesMobileProjectAccess;
 use App\Models\CustomerLedger;
 use App\Models\HeadAccounting;
@@ -445,7 +447,7 @@ class MobileStockController extends BaseMobileController
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.item_id' => ['required', 'integer', 'exists:stock_items,id'],
             'lines.*.qty' => ['required', 'string', 'regex:/^\d+(\.\d{1,3})?$/'],
-            'lines.*.rate' => ['required', 'numeric', 'min:0'],
+            'lines.*.rate' => ['required', StockMoney::MAJOR_RULE],
         ]);
 
         $projectId = $this->resolveStockProjectId($request, $user, true);
@@ -508,6 +510,7 @@ class MobileStockController extends BaseMobileController
 
                     $rateMinor = $this->parseMoneyToMinor($line['rate']);
                     $amountMinor = $this->calculateAmountMinor($qtyInt, $rateMinor);
+                    if ($totalMinor > PHP_INT_MAX - $amountMinor) throw new \DomainException('STOCK_MONEY_INVALID');
                     $totalMinor += $amountMinor;
 
                     $lines[] = [
@@ -595,6 +598,9 @@ class MobileStockController extends BaseMobileController
                 'party_id' => $validated['party_id'] ?? null,
             ]);
 
+            if ($key === 'STOCK_MONEY_INVALID') {
+                return $this->errorResponse('validation_error', 'The stock rate or amount is outside the supported range.', 422);
+            }
             if (in_array($key, ['PARTY_ACCOUNT_MAPPING_MISSING', 'PROJECT_CONTEXT_MISSING'], true)) {
                 return $this->errorResponse(
                     'stock_configuration_missing',
@@ -801,17 +807,17 @@ class MobileStockController extends BaseMobileController
 
     protected function parseMoneyToMinor($value): int
     {
-        return (int) round((float) $value);
+        return StockMoney::toMinor($value);
     }
 
     protected function minorToMoney(int $amountMinor): string
     {
-        return number_format($amountMinor / 100, 2, '.', '');
+        return StockMoney::toMajor($amountMinor);
     }
 
     protected function calculateAmountMinor(int $qtyInt, int $rateMinor): int
     {
-        return (int) intdiv($qtyInt * $rateMinor, 1000);
+        return StockMoney::lineAmount($qtyInt, $rateMinor);
     }
 
     protected function formatQty(float $qty): string

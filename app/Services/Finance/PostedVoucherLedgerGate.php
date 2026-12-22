@@ -47,6 +47,7 @@ final class PostedVoucherLedgerGate
         }
 
         $ledgerIds = [];
+        $amountColumns = TypedLedgerStorage::select('l');
         foreach ($lines as $line) {
             if (!$line->legacy_ledger_id || isset($ledgerIds[(int) $line->legacy_ledger_id])) {
                 throw new \DomainException('POSTED_VOUCHER_LEDGER_LINK_MISSING: line='.$line->id);
@@ -56,11 +57,11 @@ final class PostedVoucherLedgerGate
                 ->join('project_head_subheads as a', 'a.id', '=', 'l.project_head_subheads_id')
                 ->where('l.id', $line->legacy_ledger_id)
                 ->where('a.project_id', $projectId)
-                ->first(['l.project_head_subheads_id', 'l.amount_in', 'l.amount_out', 'l.is_active']);
+                ->first(['l.project_head_subheads_id', ...$amountColumns, 'l.is_active']);
             if (!$ledger ||
                 (int) $ledger->project_head_subheads_id !== (int) $line->project_head_subhead_id ||
-                self::cents($ledger->amount_in) !== self::cents($line->debit) ||
-                self::cents($ledger->amount_out) !== self::cents($line->credit)) {
+                self::cents(TypedLedgerStorage::debit($ledger)) !== self::cents($line->debit) ||
+                self::cents(TypedLedgerStorage::credit($ledger)) !== self::cents($line->credit)) {
                 throw new \DomainException('POSTED_VOUCHER_LEDGER_MISMATCH: line='.$line->id);
             }
         }

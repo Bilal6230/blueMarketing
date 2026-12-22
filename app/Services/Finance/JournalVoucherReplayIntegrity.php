@@ -31,7 +31,7 @@ final class JournalVoucherReplayIntegrity
             ->leftJoin('ledger_source_attributions as a', 'a.ledger_id', '=', 'l.id')
             ->where('l.type', 'JV')->where('l.type_id', $voucherId)
             ->where('p.project_id', $projectId)
-            ->get(['l.id', 'l.project_head_subheads_id', 'l.amount_in', 'l.amount_out',
+            ->get(['l.id', 'l.project_head_subheads_id', ...TypedLedgerStorage::select('l'),
                 'a.project_id as attributed_project', 'a.source_kind', 'a.source_id']);
         // Scope every persisted row to its original project. A foreign-project
         // ledger pointing at the same numeric header is a blocker, not invisible.
@@ -68,7 +68,7 @@ final class JournalVoucherReplayIntegrity
                 $line->source_kind !== 'journal_voucher' || (int) $line->source_id !== $voucherId) {
                 throw new \RuntimeException('Committed JV replay has missing or conflicting source attribution.');
             }
-            $key = (int) $line->project_head_subheads_id.'|'.$this->cents($line->amount_in).'|'.$this->cents($line->amount_out);
+            $key = (int) $line->project_head_subheads_id.'|'.$this->cents(TypedLedgerStorage::debit($line)).'|'.$this->cents(TypedLedgerStorage::credit($line));
             if (($expected[$key] ?? 0) < 1) {
                 throw new \RuntimeException('Committed JV replay has mismatched posting lines.');
             }

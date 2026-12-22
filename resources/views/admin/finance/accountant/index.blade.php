@@ -127,19 +127,19 @@
                         </div>
                         <div class="col-md-3">
                             <div class="border rounded p-2">
-                                <small class="text-muted d-block">Total In</small>
+                                <small class="text-muted d-block">Total Debit</small>
                                 <strong id="sumIn">0</strong>
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="border rounded p-2">
-                                <small class="text-muted d-block">Total Out</small>
+                                <small class="text-muted d-block">Total Credit</small>
                                 <strong id="sumOut">0</strong>
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="border rounded p-2">
-                                <small class="text-muted d-block">Net Total (In − Out)</small>
+                                <small class="text-muted d-block">Net Total (Debit − Credit)</small>
                                 <strong id="sumNet">0</strong>
                             </div>
                         </div>
@@ -158,8 +158,8 @@
                                     <th>Type</th>
                                     <th>Detail</th>
                                     <th>Date</th>
-                                    <th>Amount In</th>
-                                    <th>Amount Out</th>
+                                    <th>Debit</th>
+                                    <th>Credit</th>
                                     <th>Running Total</th>
                                 </tr>
                             </thead>
@@ -284,8 +284,8 @@
                 var running = 0, sumIn = 0, sumOut = 0;
 
                 var dtRows = rows.map(function (row, i) {
-                    var ain  = parseAmount(row.amount_in);
-                    var aout = parseAmount(row.amount_out);
+                    var ain  = parseAmount(row.debit);
+                    var aout = parseAmount(row.credit);
                     sumIn  += ain;
                     sumOut += aout;
                     running += (ain - aout);

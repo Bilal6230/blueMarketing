@@ -69,8 +69,9 @@ final class DealerCommissionLedger
                     'date'=>$row->payment_date,'amount'=>bcadd((string)$row->amount,'0',2),'status'=>$status,
                     'release_reason'=>$release?->reason,'released_at'=>$release?->created_at,'release_action'=>$release?->action];
             }
+            $direction=CanonicalLedgerProjection::expressions();
             $ledger=DB::table('ledgers')->where('project_head_subheads_id',$account)->where('is_active',1)
-                ->selectRaw('COALESCE(SUM(amount_out),0) as credit, COALESCE(SUM(amount_in),0) as debit')->first();
+                ->selectRaw("COALESCE(SUM({$direction['credit']}),0) as credit, COALESCE(SUM({$direction['debit']}),0) as debit")->first();
             $result['totals']=$totals;
             $result['ledger_balance']=bcsub((string)$ledger->credit,(string)$ledger->debit,2);
             if($result['complete'])$result['difference']=bcsub($result['ledger_balance'],$totals['outstanding'],2);

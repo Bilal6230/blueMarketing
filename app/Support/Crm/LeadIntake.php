@@ -52,9 +52,14 @@ final class LeadIntake
         if (!$actor->can('read lead') || (!$actor->hasRole('superadmin') &&
             !$lead->users()->where('users.id',$actor->id)->exists())) $this->review(array_keys($fields),'An existing identity match requires authorized review.');
         $nameErrors=[];
-        foreach (['first_name','last_name'] as $field) {
-            if ($name($input[$field]??null)!==$name($lead->{$field})) {
-                $nameErrors[$field]=($field==='first_name'?'First name':'Last name').' does not match the existing customer identity.';
+        // The same full name can be split differently between the two fields.
+        // Compare the combined normalized name; do not require real names to
+        // follow one particular split. Contact identity and project checks above still apply.
+        if ($name(($input['first_name']??'').' '.($input['last_name']??'')) !== $name($lead->first_name.' '.$lead->last_name)) {
+            foreach (['first_name','last_name'] as $field) {
+                if ($name($input[$field]??null)!==$name($lead->{$field})) {
+                    $nameErrors[$field]=($field==='first_name'?'First name':'Last name').' does not match the existing customer identity.';
+                }
             }
         }
         if ($nameErrors) $this->review(array_keys($fields),'The matched customer name differs.',$nameErrors);

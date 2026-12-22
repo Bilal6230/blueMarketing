@@ -35,7 +35,7 @@ final class LinkedVoucherLedgerRetirement
         // Include all linked legs (including already inactive ones) so that
         // foreign-project or mismatched detail references cannot be overlooked.
         $legFields=['id','project_head_subheads_id','journal_voucher_detail_id',
-            'amount_in','amount_out','is_active'];
+            ...array_values(TypedLedgerStorage::columns()),'is_active'];
         $hasCommissionDetailLink=Schema::hasColumn('ledgers','commision_voucher_detail_id');
         if ($hasCommissionDetailLink) $legFields[]='commision_voucher_detail_id';
         $legs=DB::table('ledgers')->where('type',$type)->where('type_id',$voucherId)
@@ -72,7 +72,7 @@ final class LinkedVoucherLedgerRetirement
                 $signature=static fn($account,$debit,$credit): string =>
                     (int)$account.'|'.number_format((float)$debit,2,'.','').'|'.number_format((float)$credit,2,'.','');
                 if ($signature($detail->account_id,$detail->debit,$detail->credit)!==
-                    $signature($leg->project_head_subheads_id,$leg->amount_in,$leg->amount_out)) {
+                    $signature($leg->project_head_subheads_id,TypedLedgerStorage::debit($leg),TypedLedgerStorage::credit($leg))) {
                     throw new \DomainException('Commission ledger detail account or amount mismatch; no rows modified.');
                 }
                 $seenLinked[$detailId]=true;
@@ -90,7 +90,7 @@ final class LinkedVoucherLedgerRetirement
         }
         $actual=[];
         foreach ($active as $leg) {
-            $key=$signature($leg->project_head_subheads_id,$leg->amount_in,$leg->amount_out);
+            $key=$signature($leg->project_head_subheads_id,TypedLedgerStorage::debit($leg),TypedLedgerStorage::credit($leg));
             $actual[$key]=($actual[$key]??0)+1;
         }
         ksort($expected);

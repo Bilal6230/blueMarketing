@@ -696,7 +696,7 @@ class CommissionVoucherController extends Controller
                     $attributes = [
                         'voucher_number' => $voucher->voucher_number, 'type' => 'CV', 'type_id' => $voucher->id,
                         'project_head_subheads_id' => $line['account_id'], 'reference' => $data['reference'] ?? null,
-                        'amount_in' => $line['debit'], 'amount_out' => $line['credit'],
+                        ...\App\Services\Finance\TypedLedgerStorage::amounts($line['debit'], $line['credit']),
                         'detail' => $line['description'], 'create_by' => Auth::id(), 'is_active' => 1,
                         'status' => '0', 'date' => $data['date'],
                     ];

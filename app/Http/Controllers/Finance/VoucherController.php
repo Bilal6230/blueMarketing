@@ -449,15 +449,11 @@ class VoucherController extends Controller
             ->where(['project_id' => $selectedProjectId])
             ->get();
         $x['partyaccounts'] = ProjectHeadSubhead::availableForPosting()->with($this->projectAccountOptionRelations())
-            ->withSum('ledgers as total_in', 'amount_in')
-            ->withSum('ledgers as total_out', 'amount_out')
             ->whereIn('head_accounting_id', $x['headaccounts']->pluck('head_accounting_id'))
             ->where('project_id', $selectedProjectId)
-            ->get()
-            ->map(function ($item) {
-                $item->balance = ($item->total_in ?? 0) - ($item->total_out ?? 0);
-                return $item;
-            });
+            ->get();
+        $x['partyaccounts'] = app(\App\Services\Finance\CanonicalAccountBalances::class)
+            ->attachTo($x['partyaccounts'],(int)$selectedProjectId,now()->toDateString());
         $x['customers'] = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')
             ->where('leads.project_id', $selectedProjectId)
             ->whereNull('bookings.deleted_at') // Exclude soft-deleted bookings
@@ -494,19 +490,9 @@ class VoucherController extends Controller
         if ($displaySeries === 'CDR') {
             $ids = $x['cashSettlementAccounts']->pluck('account_mapping_id')->map(fn ($id) => (int) $id)->all();
             $balances = array_fill_keys($ids, 0);
-            $reader = app(\App\Services\Finance\UnifiedNormalLedgerReport::class);
-            $rows = $reader->available()
-                ? $reader->rows((int) $selectedProjectId, null, now()->toDateString(), false)
-                : \App\Models\Ledger::query()->whereIn('project_head_subheads_id', $ids)
-                    ->where('is_active', 1)->whereDate('date', '<=', now()->toDateString())
-                    ->get(['project_head_subheads_id', 'amount_in', 'amount_out'])->toArray();
-            foreach ($rows as $row) {
-                $id = (int) $row['project_head_subheads_id'];
-                if (array_key_exists($id, $balances)) {
-                    $balances[$id] += (int) round((float) $row['amount_in'] * 100)
-                        - (int) round((float) $row['amount_out'] * 100);
-                }
-            }
+            $totals = app(\App\Services\Finance\CanonicalAccountBalances::class)
+                ->totals((int)$selectedProjectId,$ids,now()->toDateString());
+            foreach ($totals as $id=>$amounts) $balances[$id]=$amounts['debit']-$amounts['credit'];
             $x['cdrCashBalances'] = $balances;
         }
 
@@ -787,15 +773,11 @@ class VoucherController extends Controller
         $x['partyaccounts'] = ProjectHeadSubhead::availableForPosting()
             ->select('id', 'project_id', 'head_accounting_id', 'subhead_accounting_id')
             ->with($this->projectAccountOptionRelations())
-            ->withSum('ledgers as total_in', 'amount_in')
-            ->withSum('ledgers as total_out', 'amount_out')
             ->where('project_id', $selectedProjectId)
             ->whereIn('head_accounting_id', $x['headaccounts']->pluck('head_accounting_id'))
-            ->get()
-            ->map(function ($item) {
-                $item->balance = (float) ($item->total_in ?? 0) - (float) ($item->total_out ?? 0);
-                return $item;
-            });
+            ->get();
+        $x['partyaccounts'] = app(\App\Services\Finance\CanonicalAccountBalances::class)
+            ->attachTo($x['partyaccounts'],(int)$selectedProjectId,now()->toDateString());
         $x['customers'] = Lead::query()
             ->select('id', 'first_name', 'last_name', 'relate', 'father_name', 'phone_number', 'mobile_number', 'nic_number', 'home_address')
             ->where('project_id', $selectedProjectId)
@@ -848,19 +830,9 @@ class VoucherController extends Controller
         if ($displaySeries === 'CDR') {
             $ids = $x['cashSettlementAccounts']->pluck('account_mapping_id')->map(fn ($id) => (int) $id)->all();
             $balances = array_fill_keys($ids, 0);
-            $reader = app(\App\Services\Finance\UnifiedNormalLedgerReport::class);
-            $rows = $reader->available()
-                ? $reader->rows((int) $selectedProjectId, null, now()->toDateString(), false)
-                : \App\Models\Ledger::query()->whereIn('project_head_subheads_id', $ids)
-                    ->where('is_active', 1)->whereDate('date', '<=', now()->toDateString())
-                    ->get(['project_head_subheads_id', 'amount_in', 'amount_out'])->toArray();
-            foreach ($rows as $row) {
-                $id = (int) $row['project_head_subheads_id'];
-                if (array_key_exists($id, $balances)) {
-                    $balances[$id] += (int) round((float) $row['amount_in'] * 100)
-                        - (int) round((float) $row['amount_out'] * 100);
-                }
-            }
+            $totals = app(\App\Services\Finance\CanonicalAccountBalances::class)
+                ->totals((int)$selectedProjectId,$ids,now()->toDateString());
+            foreach ($totals as $id=>$amounts) $balances[$id]=$amounts['debit']-$amounts['credit'];
             $x['cdrCashBalances'] = $balances;
         }
 
@@ -2896,15 +2868,11 @@ class VoucherController extends Controller
             ->get();
 
         $x['partyaccounts'] = ProjectHeadSubhead::availableForPosting()->with($this->projectAccountOptionRelations())
-            ->withSum('ledgers as total_in', 'amount_in')
-            ->withSum('ledgers as total_out', 'amount_out')
             ->whereIn('head_accounting_id', $x['headaccounts']->pluck('head_accounting_id'))
             ->where('project_id', $selectedProjectId)
-            ->get()
-            ->map(function ($item) {
-                $item->balance = ($item->total_in ?? 0) - ($item->total_out ?? 0);
-                return $item;
-            });
+            ->get();
+        $x['partyaccounts'] = app(\App\Services\Finance\CanonicalAccountBalances::class)
+            ->attachTo($x['partyaccounts'],(int)$selectedProjectId,now()->toDateString());
 
         $x['customers'] = Lead::join('bookings', 'leads.id', '=', 'bookings.customer_id')
             ->where('leads.project_id', $selectedProjectId)

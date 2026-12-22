@@ -116,6 +116,30 @@ class BankTransferWriterTest extends TestCase
         ]);
     }
 
+    private function fundBank(string $amount='100.00'): void
+    {
+        DB::table('ledgers')->insert([
+            ['project_head_subheads_id'=>101,'type'=>'JV','amount_in'=>$amount,'amount_out'=>'0.00','date'=>'2026-11-04'],
+            ['project_head_subheads_id'=>102,'type'=>'JV','amount_in'=>'0.00','amount_out'=>$amount,'date'=>'2026-11-04'],
+        ]);
+    }
+
+    public function test_withdrawal_rejects_insufficient_balance_before_creating_postings(): void
+    {
+        $this->fundBank('10.00');
+        $writer=new BankTransferWriter();
+        try {
+            $writer->post(1,1,'withdrawal','BANK-OVERDRAW-000001','2026-11-05','10.01','Overdraw',[['account_id'=>102,'amount'=>'10.01']]);
+            self::fail('Overdraw must fail.');
+        } catch (\DomainException $e) { self::assertStringContainsString('Insufficient Bank Balance',$e->getMessage()); }
+        self::assertDatabaseCount('finance_posting_batches',0);
+        self::assertDatabaseCount('finance_posting_lines',0);
+        $posted=$writer->post(1,1,'withdrawal','BANK-OVERDRAW-000002','2026-11-05','10.00','Exact balance',[['account_id'=>102,'amount'=>'10.00']]);
+        self::assertFalse($posted['replayed']);
+        $replay=$writer->post(1,1,'withdrawal','BANK-OVERDRAW-000002','2026-11-05','10.00','Exact balance',[['account_id'=>102,'amount'=>'10.00']]);
+        self::assertTrue($replay['replayed']);
+    }
+
     protected function tearDown(): void
     {
         DB::disconnect('sqlite'); parent::tearDown();
@@ -203,6 +227,7 @@ class BankTransferWriterTest extends TestCase
 
     public function test_manual_bank_correction_rejects_foreign_project_and_reversed_source(): void
     {
+        $this->fundBank();
         $writer=new BankTransferWriter();
         $id=$writer->post(1,1,'withdrawal','BANK-TRANSFER-EDIT-0002',
             '2026-11-05','20.00','Cash withdrawal',
@@ -268,6 +293,7 @@ class BankTransferWriterTest extends TestCase
 
     public function test_archived_bank_active_leg_tamper_is_reported_not_silently_ignored(): void
     {
+        $this->fundBank();
         $id=(new BankTransferWriter())->post(1,1,'withdrawal',
             'BANK-TRANSFER-TAMPER-DELETE-0001','2026-11-05',
             '45.00','Manual',[['account_id'=>102,'amount'=>'45.00']])['posting_batch_id'];
@@ -312,6 +338,7 @@ class BankTransferWriterTest extends TestCase
 
     public function test_withdrawal_can_link_a_verified_cleared_cheque_at_its_exact_amount_once(): void
     {
+        $this->fundBank();
         $source = (object) ['id'=>501, 'project_id'=>1, 'transaction_type'=>'CP', 'type_id'=>44, 'date'=>'2026-11-04', 'customer_id'=>null,
             'plot_id'=>null, 'reference'=>null, 'description'=>'Cheque withdrawal', 'payment_type'=>3, 'custom_payment_method_id'=>null,
             't_number'=>'CHQ-44', 'bank_id'=>null, 'passing_date'=>null, 'cheque_purpose'=>'Cash withdrawal', 'amount_in'=>'0.00', 'amount_out'=>'25.50',
@@ -373,6 +400,7 @@ class BankTransferWriterTest extends TestCase
 
     public function test_read_only_reconciliation_flags_missing_source_claim(): void
     {
+        $this->fundBank();
         $batch = (new BankTransferWriter())->post(1, 1, 'withdrawal', 'BANK-AUDIT-REQUEST-0004',
             '2026-11-05', '10.00', 'Withdrawal', [['account_id' => 102, 'amount' => '10.00']])['posting_batch_id'];
         DB::table('finance_posting_source_claims')->where('posting_batch_id', $batch)->delete();

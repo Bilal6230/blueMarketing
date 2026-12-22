@@ -40,10 +40,12 @@ final class ModuleMetrics
         if ($reader->available()) {
             $rows = $reader->rows($projectId, null, $today, false);
         } else {
+            [$debit, $credit] = array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions('l'));
             $rows = DB::table('ledgers as l')->join('project_head_subheads as a', 'a.id', '=', 'l.project_head_subheads_id')
                 ->join('head_accountings as h', 'h.id', '=', 'a.head_accounting_id')
                 ->where('a.project_id', $projectId)->where('l.is_active', 1)->whereDate('l.date', '<=', $today)
-                ->get(['l.project_head_subheads_id', 'l.date', 'l.amount_in', 'l.amount_out', 'a.head_accounting_id', 'h.acct_type', 'h.name as head_account_name'])
+                ->select('l.project_head_subheads_id', 'l.date', 'a.head_accounting_id', 'h.acct_type', 'h.name as head_account_name')
+                ->selectRaw("$debit AS debit, $credit AS credit")->get()
                 ->map(fn ($row) => (array) $row)->all();
         }
         return $this->financeFromRows($rows, $cash, $bank, array_filter($receivableHeads), $today);
@@ -60,8 +62,8 @@ final class ModuleMetrics
             $date = substr((string) $row['date'], 0, 10);
             if ($date > $today) continue;
             $id = (int) $row['project_head_subheads_id'];
-            $in = (int) round((float) $row['amount_in'] * 100);
-            $out = (int) round((float) $row['amount_out'] * 100);
+            $in = \App\Services\Finance\CanonicalLedgerProjection::cents($row['debit'] ?? $row['amount_in']);
+            $out = \App\Services\Finance\CanonicalLedgerProjection::cents($row['credit'] ?? $row['amount_out']);
             $kind = in_array($id, $cash, true) ? 'cash' : (in_array($id, $bank, true) ? 'bank' : null);
             if ($kind) {
                 $result[$kind.'_balance'] += $in - $out;
@@ -103,15 +105,20 @@ final class ModuleMetrics
 
     public function stock(int $projectId): array
     {
-        if (!Schema::hasTable('stock_items') || !Schema::hasTable('stock_project_item_balances')) {
+        if (!Schema::hasTable('stock_items') || !Schema::hasTable('stock_project_item_balances') || !Schema::hasTable('stock_project_item_definitions')) {
             return ['items' => 0, 'quantity' => 0, 'value' => 0, 'inward' => 0, 'outward' => 0];
         }
-        $inventory = DB::table('stock_items as i')->leftJoin('stock_project_item_balances as b', function ($join) use ($projectId) {
-            $join->on('b.item_id', '=', 'i.id')->where('b.project_id', '=', $projectId);
-        })
-            ->whereNull('i.deleted_at')->where('i.is_active', 1)
-            ->selectRaw('COUNT(i.id) items, COALESCE(SUM(b.on_hand_qty),0) quantity, COALESCE(SUM(b.on_hand_qty*i.default_rate_minor),0) value_minor')->first();
+        $inventory = DB::table('stock_project_item_definitions as d')
+            ->join('stock_items as i', 'i.id', '=', 'd.item_id')
+            ->leftJoin('stock_project_item_balances as b', function ($join) {
+                $join->on('b.item_id', '=', 'd.item_id')->on('b.project_id', '=', 'd.project_id');
+            })
+            ->where('d.project_id', $projectId)->where('d.is_active', 1)
+            ->whereNull('d.deleted_at')->whereNull('i.deleted_at')
+            ->selectRaw('COUNT(d.item_id) items, COALESCE(SUM(b.on_hand_qty),0) quantity, COALESCE(SUM(b.on_hand_qty*d.default_rate_minor),0) value_minor')->first();
         $today = Schema::hasTable('stock_movements') ? DB::table('stock_movements')->where('project_id', $projectId)->whereDate('movement_date', now()->toDateString())
+            ->when(Schema::hasColumn('stock_movements','deleted_at'), fn($q)=>$q->whereNull('deleted_at'))
+            ->when(Schema::hasColumn('stock_movements','is_active'), fn($q)=>$q->where('is_active',1))
             ->groupBy('direction')->selectRaw('direction, COALESCE(SUM(qty),0) qty')->pluck('qty', 'direction') : collect();
         return ['items' => (int) $inventory->items, 'quantity' => (float) $inventory->quantity,
             'value' => (float) $inventory->value_minor / 100, 'inward' => (float) ($today['IN'] ?? 0),
@@ -192,6 +199,34 @@ final class ModuleMetrics
 
     public function paymentInstruments(int $projectId): array
     {
+        // Current management records are authoritative when their tables exist;
+        // counting their linked customer-ledger vouchers again duplicates sources.
+        if (Schema::hasTable('finance_cheque_intakes') && Schema::hasTable('finance_online_intakes')) {
+            $cheques=DB::table('finance_cheque_intakes')->where('project_id',$projectId);
+            $online=DB::table('finance_online_intakes')->where('project_id',$projectId);
+            $today=now()->toDateString();
+            $clearedToday=0;
+            if (Schema::hasTable('finance_cheque_intake_actions')) {
+                $clearedToday=DB::table('finance_cheque_intake_actions as event')
+                    ->join('finance_cheque_intakes as cheque','cheque.id','=','event.cheque_intake_id')
+                    ->where('cheque.project_id',$projectId)->where('event.project_id',$projectId)->where('cheque.status','cleared')
+                    ->where('event.action','cleared')->whereDate('event.action_date',$today)
+                    ->distinct()->count('cheque.id');
+            }
+            return ['cheques'=>[
+                'total'=>(clone $cheques)->count(),
+                'pending'=>(clone $cheques)->whereIn('status',['received','pending_clearing'])->count(),
+                'passed'=>(clone $cheques)->where('status','cleared')->count(),
+                'memo'=>(clone $cheques)->whereIn('status',['returned','rejected'])->count(),
+                'received_today'=>(clone $cheques)->whereDate('received_date',$today)->count(),
+                'cleared_today'=>$clearedToday,
+                'processed'=>(clone $cheques)->whereIn('status',['cleared','returned','rejected','cancelled'])->count(),
+            ],'online'=>[
+                'total'=>(clone $online)->count(),
+                'pending'=>(clone $online)->where('status','pending')->count(),
+                'passed'=>(clone $online)->where('status','confirmed')->count(),
+            ]];
+        }
         if (!Schema::hasTable('customer_ledger')) {
             return ['cheques' => [], 'online' => []];
         }

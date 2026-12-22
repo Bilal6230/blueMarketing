@@ -118,8 +118,8 @@ final class CommissionApprovedVoucherEditor
                 if ($leg->count()!==1||$posting->count()!==1
                     ||(int)$leg[0]->project_head_subheads_id!==(int)$detail->account_id
                     ||(int)$posting[0]->project_head_subhead_id!==(int)$detail->account_id
-                    ||$this->cents($leg[0]->amount_in)!==$this->cents($detail->debit)
-                    ||$this->cents($leg[0]->amount_out)!==$this->cents($detail->credit)
+                    ||$this->cents(TypedLedgerStorage::debit($leg[0]))!==$this->cents($detail->debit)
+                    ||$this->cents(TypedLedgerStorage::credit($leg[0]))!==$this->cents($detail->credit)
                     ||$this->cents($posting[0]->debit)!==$this->cents($detail->debit)
                     ||$this->cents($posting[0]->credit)!==$this->cents($detail->credit)) {
                     throw new \DomainException('Commission correction source-to-ledger FK mismatch.');
@@ -207,7 +207,7 @@ final class CommissionApprovedVoucherEditor
                         'voucher_number'=>$header->voucher_number,
                         'project_head_subheads_id'=>$line['account_id'],
                         'reference'=>$reference,'date'=>$date,
-                        'amount_in'=>$line['debit'],'amount_out'=>$line['credit'],
+                        ...TypedLedgerStorage::amounts($line['debit'], $line['credit']),
                         'detail'=>$line['description'],'is_active'=>1,'status'=>'0',
                         'create_by'=>$actorId,
                     ]);

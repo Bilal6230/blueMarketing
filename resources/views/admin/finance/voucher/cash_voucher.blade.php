@@ -645,7 +645,7 @@
                                                                     @if ($v->projectBankAccount)
                                                                         — Bank: {{ $v->projectBankAccount->bank_name }} / {{ $v->projectBankAccount->account_title }}
                                                                     @endif
-                                                                    & Balance = {{ number_format($balance, 2) }}
+                                                                    & Balance = {{ $v->balance_display ?? number_format($balance, 2) }}
                                                                 </option>
                                                             @endforeach
                                                         </select>
@@ -1593,7 +1593,7 @@
                                 // Append new options to both <select> and TomSelect
                                 $.each(filteredData, function(_, value) {
                                     const text =
-                                        `${value.subhead_accounting.name} — Balance: ${value.balance}`;
+                                        `${value.subhead_accounting.name} — Balance: ${value.balance_display || value.balance}`;
                                     const opt = new Option(text, value
                                         .subhead_accounting_id);
                                     $subAccounts.append(opt);
@@ -2585,7 +2585,7 @@
                         $.each(filteredData, function(key, value) {
                             subAccountsSelect.addOption({
                                 value: value.subhead_accounting_id,
-                                text: value.subhead_accounting.name + ' — Balance: ' + value.balance
+                                text: value.subhead_accounting.name + ' — Balance: ' + (value.balance_display || value.balance)
                             });
                         });
                         subAccountsSelect.refreshOptions(false);
@@ -2756,7 +2756,7 @@
                                     $.each(filteredData, function(key, value) {
                                         eSubAccSelect.addOption({
                                             value: value.subhead_accounting_id,
-                                            text: value.subhead_accounting.name + ' — Balance: ' + value.balance
+                                            text: value.subhead_accounting.name + ' — Balance: ' + (value.balance_display || value.balance)
                                         });
                                     });
                                     eSubAccSelect.refreshOptions(false);
@@ -4718,7 +4718,7 @@
                                                                 Bank: {{ $v->projectBankAccount->bank_name }} / {{ $v->projectBankAccount->account_title }} &
                                                             @endif
                                                             Balance = <span
-                                                                class="{{ $balanceClass }}">{{ number_format($balance, 2) }}</span>
+                                                                class="{{ $balanceClass }}">{{ $v->balance_display ?? number_format($balance, 2) }}</span>
                                                         </option>
                                                     @endforeach
                                                 </select>

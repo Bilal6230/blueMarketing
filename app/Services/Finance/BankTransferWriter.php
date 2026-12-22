@@ -172,6 +172,15 @@ final class BankTransferWriter
                 PostedVoucherLedgerGate::assertLinked($projectId, (int) $existing->id);
                 return ['posting_batch_id' => (int) $existing->id, 'replayed' => true];
             }
+            if ($kind === 'withdrawal') {
+                // Replays are returned above; only new or approved postings consume funds.
+                $balanceReader=app(CanonicalAccountBalances::class);
+                $available=$balanceReader->available($projectId,(int)$bank->account_mapping_id,$date);
+                $current=$balanceReader->available($projectId,(int)$bank->account_mapping_id,now()->toDateString());
+                if ($total>min($available,$current)) {
+                    throw new \DomainException('Insufficient Bank Balance. Available bank: Rs. '.CanonicalAccountBalances::money(max(0,min($available,$current))));
+                }
+            }
             $series = $kind === 'deposit' ? 'BD' : 'BW';
             // Legacy manual bank transfers displayed global batch IDs when the
             // per-series number was NULL. Reserve those visible identities.

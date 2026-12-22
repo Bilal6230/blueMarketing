@@ -19,7 +19,8 @@
         </div>
         @if(\App\Services\Finance\FinanceWorkflowAccess::selected())<div class="alert alert-info mb-1">New finance postings only. Historical balances are pending reconciliation.</div>@endif
         <section class="fvr-card bm-voucher-table-card">
-          <div class="fvr-toolbar"><div class="fvr-buttons" id="cashBookExports"></div></div>
+          <div class="fvr-toolbar"><div class="fvr-buttons" id="cashBookExports"></div>
+            <div class="fvr-controls"><label for="fundingAccount">Account</label><select id="fundingAccount" class="form-control form-control-sm" style="width:auto"><option value="">All accounts</option>@foreach($fundingAccounts as $account)<option value="{{ $account->account_mapping_id }}">{{ $account->display_title }}</option>@endforeach</select></div></div>
           <input type="hidden" id="startdate"><input type="hidden" id="enddate">
           <div class="fvr-table-viewport">
                                 <table id="your-datatable-id" class="table table-striped table-bordered "
@@ -30,13 +31,14 @@
                                             <th>ID</th>
                                             <th>Voucher Number</th>
                                             <th>Date <button type="button" class="fvd-column-trigger btn btn-sm" id="cashBookDateFilter" aria-label="Filter date"><i class="fas fa-caret-down"></i></button></th>
+                                            <th>Voucher Type</th>
                                             <th>Accountant</th>
-                                            <th>Head Account</th>
-                                            <th>Party Account</th>
+                                            <th>Funding Account</th>
+                                            <th>Counter Account</th>
                                             <th style="width: 5px">Ref</th>
                                             <th>Detail</th>
-                                            <th>Cash In</th>
-                                            <th>Cash Out</th>
+                                            <th>Debit</th>
+                                            <th>Credit</th>
                                             <th>Balance</th>
 
                                             <!-- Add more columns based on your data model -->
@@ -47,7 +49,7 @@
                                     </tbody>
                                     <tfoot>
                                         <tr id='page'>
-                                            <th colspan="8" style="text-align:right; color:red">Page:</th>
+                                            <th colspan="9" style="text-align:right; color:red">Page:</th>
                                             <th></th>
                                             <th></th>
                                             <th></th>
@@ -57,6 +59,11 @@
           </div>
         </section>
     </div>
+    <div class="modal fade" id="fundingBookDetails" tabindex="-1" role="dialog" aria-labelledby="fundingBookDetailTitle" aria-hidden="true">
+      <div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 id="fundingBookDetailTitle" class="modal-title">Voucher allocation</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+      <div class="modal-body"><p id="fundingBookDetailMeta"></p><p id="fundingBookDetailDescription"></p><table class="table table-sm"><thead><tr><th>Account</th><th>Debit</th><th>Credit</th></tr></thead><tbody id="fundingBookAllocation"></tbody></table><p class="text-muted">Active ledger posting. Historical approval status is not inferred.</p></div>
+      <div class="modal-footer"><a id="fundingBookOriginal" class="btn btn-outline-primary d-none" target="_blank" rel="noopener">Open original voucher</a><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button></div></div></div>
+    </div>
 @endsection
 
 @section('js')
@@ -64,14 +71,21 @@
         $(document).ready(function () {
 
             $.financeVoucherFeedback.bindTableSkeleton('#your-datatable-id');
+            var openingBalance = '0.00', closingBalance = '0.00';
             var table = $('#your-datatable-id').DataTable({
                 ordering:false,
                 ajax: {
                     url: "{{ route('fetch-data-url') }}",
                     type: "POST",
+                    dataSrc: function(result) {
+                        openingBalance = result.opening_balance || '0.00';
+                        closingBalance = result.closing_balance || '0.00';
+                        return result.data || [];
+                    },
                     data: function (d) {
                         d._token = "{{ csrf_token() }}";
-                        d.cash_book = 1;
+                        d.{{ $bankBook ? 'bank_book' : 'cash_book' }} = 1;
+                        d.funding_account_id = $('#fundingAccount').val();
                         d.start_date = $('#startdate').val();
                         d.end_date = $('#enddate').val();
                     }
@@ -84,6 +98,10 @@
                 {
                     data: 'display_voucher_number',
                     name: 'display_voucher_number',
+                    render: function(value, type) {
+                        if (type !== 'display') return value;
+                        return $('<button>', {type:'button',class:'btn btn-link btn-sm p-0 funding-book-detail'}).text(value || 'View').prop('outerHTML');
+                    },
                     orderable: false
                 },
                 {
@@ -92,18 +110,25 @@
                     orderable: false
                 },
                 {
+                    data: 'type',
+                    name: 'type',
+                    orderable: false
+                },
+                {
                     data: 'accountent_name',
                     name: 'accountent_name',
                     orderable: false
                 },
                 {
-                    data: 'head_account_name',
-                    name: 'project_head_subheads.headAccounting.name',
+                    data: 'subhead_account_name',
+                    name: 'project_head_subheads.subheadAccounting.name',
                     orderable: false
                 },
                 {
-                    data: 'subhead_account_name',
-                    name: 'project_head_subheads.subheadAccounting.name',
+                    data: 'counter_account',
+                    name: 'counter_account',
+                    defaultContent: '',
+                    render: $.fn.dataTable.render.text(),
                     orderable: false
                 },
                 {
@@ -117,13 +142,13 @@
                     orderable: false
                 },
                 {
-                    data: 'amount_in',
-                    name: 'amount_in',
+                    data: 'debit',
+                    name: 'debit',
                     orderable: false
                 },
                 {
-                    data: 'amount_out',
-                    name: 'amount_out',
+                    data: 'credit',
+                    name: 'credit',
                     orderable: false
                 },
                 {
@@ -135,8 +160,8 @@
                 ],
                 createdRow: function (row, data, dataIndex) {
                     // Handle the text color change for 'head_account_name' column
-                    changeColumnTextColor(row, data, 'amount_in', 'green');
-                    changeColumnTextColor(row, data, 'amount_out', 'red');
+                    changeColumnTextColor(row, data, 'debit', 'green');
+                    changeColumnTextColor(row, data, 'credit', 'red');
                     changeColumnTextColor(row, data, 'balance_amount', 'red');
                 },
                 dom: 'Brtip', // Enable Buttons
@@ -178,7 +203,7 @@
                     // { targets: [3, 4], visible: false } // Indexes of columns to hide (0-indexed)
                 ],
                 initComplete: function () {
-                    $.financeVoucherComponents.attachDataTableHeadingFilters($('#your-datatable-id'),{kinds:['none','text','none','choices','choices','choices','text','text','text','text','none']});
+                    $.financeVoucherComponents.attachDataTableHeadingFilters($('#your-datatable-id'),{kinds:['none','text','none','choices','choices','choices','choices','text','text','text','text','none']});
                     // Running balances depend on original ledger order; disable reordering here.
                     ($('#your-datatable-id').data('fvc-heading-filters')||[]).forEach(function(item){item.filter.$sort.hide();});
                     var $buttons=$('#your-datatable-id_wrapper .dt-buttons');$buttons.appendTo('#cashBookExports');
@@ -196,29 +221,29 @@
                 footerCallback: function (row, data, start, end, display) {
                     var api = this.api();
 
-                    // Calculate the sum of the "amount_in" column for the current page
-                    var amountInSumPage = api.column(8, {
+                    // Calculate the sum of the "debit" column for the current page
+                    var amountInSumPage = api.column(9, {
                         page: 'current'
                     }).data().reduce(function (acc, value) {
                         return acc + (Number(value) || 0);
                     }, 0);
 
-                    // Calculate the sum of the "amount_out" column for the current page
-                    var amountOutSumPage = api.column(9, {
+                    // Calculate the sum of the "credit" column for the current page
+                    var amountOutSumPage = api.column(10, {
                         page: 'current'
                     }).data().reduce(function (acc, value) {
                         return acc + (Number(value) || 0);
                     }, 0);
 
-                    // Calculate the sum of the "amount_in" column for all pages
-                    var amountInSumAll = api.column(8, {
+                    // Calculate the sum of the "debit" column for all pages
+                    var amountInSumAll = api.column(9, {
                         search: 'applied'
                     }).data().reduce(function (acc, value) {
                         return acc + (Number(value) || 0);
                     }, 0);
 
-                    // Calculate the sum of the "amount_out" column for all pages
-                    var amountOutSumAll = api.column(9, {
+                    // Calculate the sum of the "credit" column for all pages
+                    var amountOutSumAll = api.column(10, {
                         search: 'applied'
                     }).data().reduce(function (acc, value) {
                         return acc + (Number(value) || 0);
@@ -226,20 +251,30 @@
 
 
                     // Set the sum in the footer
-                    $(api.column(8, {
-                        page: 'current'
-                    }).footer()).html('Cash in: ' + amountInSumPage.toFixed(2));
                     $(api.column(9, {
                         page: 'current'
+                    }).footer()).html('Cash in: ' + amountInSumPage.toFixed(2));
+                    $(api.column(10, {
+                        page: 'current'
                     }).footer()).html('Cash out: ' + amountOutSumPage.toFixed(2));
-                    var balance = (amountInSumAll - amountOutSumAll).toFixed(2);
-
-                    $(api.column(10).footer()).html('Total In: ' + amountInSumAll.toFixed(2) +
-                        '<br> Total Out:' + amountOutSumAll.toFixed(2) + '<hr>Balance: ' + balance);
+                    $(api.column(11).footer()).text('Opening: ' + openingBalance + ' | Closing: ' + closingBalance);
                 }
             });
 
-            $('#startdate, #enddate').on('change', function () {
+            $('#your-datatable-id').on('click', '.funding-book-detail', function() {
+                var row=table.row($(this).closest('tr')).data();
+                if(!row)return;
+                $('#fundingBookDetailTitle').text(row.display_voucher_number || 'Voucher allocation');
+                $('#fundingBookDetailMeta').text([row.date,row.type,row.subhead_account_name,row.reference].filter(Boolean).join(' | '));
+                $('#fundingBookDetailDescription').text(row.detail || '');
+                var $body=$('#fundingBookAllocation').empty();
+                (row.allocation||[]).forEach(function(leg){
+                    $('<tr>').append($('<td>').text(leg.account),$('<td>').text(leg.debit),$('<td>').text(leg.credit)).appendTo($body);
+                });
+                $('#fundingBookOriginal').attr('href',row.original_url || '#').toggleClass('d-none',!row.original_url);
+                $('#fundingBookDetails').modal('show');
+            });
+            $('#startdate, #enddate, #fundingAccount').on('change', function () {
                 if($('#startdate').val()&&$('#enddate').val()&&$('#startdate').val()>$('#enddate').val()){$.blueUiFeedback.notify('warning','Start date cannot be after end date.');return;}
                 table.ajax.reload();
             });

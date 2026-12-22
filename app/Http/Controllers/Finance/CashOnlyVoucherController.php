@@ -102,26 +102,11 @@ final class CashOnlyVoucherController extends Controller
                 if ($series === 'CDR') {
                     // Use the same posted debit-minus-credit balance as Cash Book.
                     // The project lock above serializes this check with cash writers.
-                    $reader = app(\App\Services\Finance\UnifiedNormalLedgerReport::class);
-                    if ($reader->available()) {
-                        $rows = $reader->rows($projectId, null, now()->toDateString(), false);
-                        $available = 0;
-                        foreach ($rows as $row) {
-                            if ((int) $row['project_head_subheads_id'] === (int) $counterAccount->id) {
-                                $available += (int) round((float) $row['amount_in'] * 100)
-                                    - (int) round((float) $row['amount_out'] * 100);
-                            }
-                        }
-                    } else {
-                        $rows = Ledger::query()->where('project_head_subheads_id', $counterAccount->id)
-                            ->where('is_active', 1)->whereDate('date', '<=', now()->toDateString())
-                            ->lockForUpdate()->get(['amount_in', 'amount_out']);
-                        $available = 0;
-                        foreach ($rows as $row) {
-                            $available += (int) round((float) $row->amount_in * 100)
-                                - (int) round((float) $row->amount_out * 100);
-                        }
-                    }
+                    $balanceReader=app(\App\Services\Finance\CanonicalAccountBalances::class);
+                    $available=min(
+                        $balanceReader->available($projectId,(int)$counterAccount->id,now()->toDateString()),
+                        $balanceReader->available($projectId,(int)$counterAccount->id,$data['date'])
+                    );
                     if ((int) round($amount * 100) > $available) {
                         throw new \DomainException('Insufficient Cash Balance. Available cash: Rs. '
                             .number_format(max(0, $available) / 100, 2).'.');

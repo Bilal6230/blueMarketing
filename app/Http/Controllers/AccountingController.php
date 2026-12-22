@@ -173,24 +173,23 @@ class AccountingController extends Controller
                 'Ledger records must belong to the selected project.');
         }
 
+        [$debit,$credit]=array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
         $ledgers = Ledger::query()
-            ->where('create_by', $user->id) // or ->where('user_id', $user->id) depending on your schema
+            ->where('is_active',1)->where('create_by', $user->id) // or ->where('user_id', $user->id) depending on your schema
             ->whereHas('projectHeadSubhead', fn($q) => $q->where('project_id', $projectId))
             ->with(['projectHeadSubhead:id,project_id,head_accounting_id,subhead_accounting_id,plot_id,customer_id'])
             ->orderBy('date', 'asc')
-            ->get([
+            ->select([
                 'id',
                 'type',
                 'type_id',
                 'project_head_subheads_id',
                 'reference',
-                'amount_in',
-                'amount_out',
                 'detail',
                 'create_by',
                 'date',
                 'created_at'
-            ]);
+            ])->selectRaw("$debit AS debit, $credit AS credit")->get();
 
         return response()->json(['ledgers' => $ledgers]);
     }
@@ -229,13 +228,18 @@ class AccountingController extends Controller
 
                     $query = ProjectHeadSubhead::availableForPosting();
                     $data_list = $query->with(['subheadAccounting', 'headAccounting'])
-                        ->withSum('ledgers as total_in', 'amount_in')
-                        ->withSum('ledgers as total_out', 'amount_out')
                         ->where(['head_accounting_id' => $request->accountID])
                         ->where(['project_id' => $selectedProjectId])
                         ->get();
-                    $data_list = $data_list->map(function ($item) {
-                        $item->balance = ($item->total_in ?? 0) - ($item->total_out ?? 0);
+                    $totals = app(\App\Services\Finance\CanonicalAccountBalances::class)
+                        ->totals((int)$selectedProjectId,$data_list->pluck('id')->all(),now()->toDateString());
+                    $data_list = $data_list->map(function ($item) use ($totals) {
+                        $amounts=$totals[(int)$item->id];
+                        $item->total_debit=\App\Services\Finance\CanonicalAccountBalances::money($amounts['debit']);
+                        $item->total_credit=\App\Services\Finance\CanonicalAccountBalances::money($amounts['credit']);
+                        $balance=$amounts['debit']-$amounts['credit'];
+                        $item->balance=\App\Services\Finance\CanonicalAccountBalances::money($balance);
+                        $item->balance_display=\App\Services\Finance\CanonicalAccountBalances::display($balance);
                         return $item;
                     });
 
@@ -1206,23 +1210,23 @@ class AccountingController extends Controller
         $fdate = Carbon::createFromFormat('d-m-Y', $request->fdate)->format('Y-m-d');
         $tdate = Carbon::createFromFormat('d-m-Y', $request->tdate)->format('Y-m-d');
 
-        // Calculate the opening balance
-        $openingBalance = Ledger::whereIn('project_head_subheads_id', $projectHeadSubheads)
-            ->whereDate('date', '<', $fdate)
-            ->where('is_active', 1)
-            ->selectRaw('COALESCE(SUM(amount_in),0) - COALESCE(SUM(amount_out),0) as opening_balance')
-            ->value('opening_balance');
-        // Fetch ledger details
-        $ledgerDetails = Ledger::whereIn('project_head_subheads_id', $projectHeadSubheads)
-            ->whereBetween('date', [$fdate, $tdate])
-            ->where('is_active', 1)
-            ->get();
-        // Resolve voucher labels through verified, project-owned source FKs;
-        // never infer a source from a reused type_id alone.
-        $voucherDisplay = app(\App\Services\Finance\LedgerVoucherDisplayService::class);
-        $ledgerDetails->each(function ($ledger) use ($voucherDisplay, $projects_id) {
-            $ledger->display_voucher_number = $voucherDisplay->display($ledger, (int)$projects_id);
-        });
+        $reader = new \App\Services\Finance\UnifiedNormalLedgerReport();
+        if ($reader->available()) {
+            $ledgerRows = collect($reader->rows((int)$projects_id,null,$tdate))
+                ->whereIn('project_head_subheads_id',$projectHeadSubheads)->values()->all();
+        } else {
+            [$debit,$credit] = array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
+            $voucherDisplay = app(\App\Services\Finance\LedgerVoucherDisplayService::class);
+            $ledgerRows = Ledger::whereIn('project_head_subheads_id',$projectHeadSubheads)->whereDate('date','<=',$tdate)
+                ->where('is_active',1)->select('ledgers.*')->selectRaw("$debit AS debit, $credit AS credit")->get()
+                ->map(function ($ledger) use ($voucherDisplay,$projects_id) {
+                    $ledger->display_voucher_number=$voucherDisplay->display($ledger,(int)$projects_id);
+                    return $ledger->toArray();
+                })->all();
+        }
+        $book=(new \App\Services\Finance\FundingBookReport())->build($ledgerRows,$projectHeadSubheads->map(fn($id)=>(int)$id)->all(),$fdate);
+        $openingBalance=$book['opening_balance'];
+        $ledgerDetails=collect($book['rows'])->map(fn($row)=>(object)$row);
 
         // Fetch party details
         $partyDetails = ProjectHeadSubhead::whereIn('id', $projectHeadSubheads)

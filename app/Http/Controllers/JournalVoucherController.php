@@ -880,8 +880,7 @@ class JournalVoucherController extends Controller
                     'type_id' => $journalVoucher->id,
                     'project_head_subheads_id' => $validated['sub_accounts'][$index],
                     'reference' => $validated['reference'] ?? null,
-                    'amount_in' => $debit,
-                    'amount_out' => $credit,
+                    ...\App\Services\Finance\TypedLedgerStorage::amounts($debit, $credit),
                     'detail' => $validated['line_description'][$index] ?? '',
                     'create_by' => auth()->id(),
                     'is_active' => true,
@@ -1350,8 +1349,8 @@ class JournalVoucherController extends Controller
                     $legs=$byDetail->get($detail->id,collect());
                     if($legs->count()!==1||(int)$legs[0]->is_active!==1
                         ||(int)$legs[0]->project_head_subheads_id!==(int)$detail->account_id
-                        ||number_format((float)$legs[0]->amount_in,2,'.','')!==number_format((float)$detail->debit,2,'.','')
-                        ||number_format((float)$legs[0]->amount_out,2,'.','')!==number_format((float)$detail->credit,2,'.','')){
+                        ||number_format((float)\App\Services\Finance\TypedLedgerStorage::debit($legs[0]),2,'.','')!==number_format((float)$detail->debit,2,'.','')
+                        ||number_format((float)\App\Services\Finance\TypedLedgerStorage::credit($legs[0]),2,'.','')!==number_format((float)$detail->credit,2,'.','')){
                         throw new \DomainException('Journal detail-to-ledger FK or amount mismatch.');
                     }
                 }
@@ -1395,7 +1394,7 @@ class JournalVoucherController extends Controller
                         'type_id'=>$voucher->id,'journal_voucher_detail_id'=>$detail->id,
                         'project_head_subheads_id'=>$line['account_id'],
                         'reference'=>$data['reference']??null,
-                        'amount_in'=>$line['debit'],'amount_out'=>$line['credit'],
+                        ...\App\Services\Finance\TypedLedgerStorage::amounts($line['debit'], $line['credit']),
                         'detail'=>$line['description'],'create_by'=>Auth::id(),
                         'is_active'=>1,'status'=>'0','date'=>$data['date'],
                     ]);

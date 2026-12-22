@@ -75,8 +75,8 @@ final class CashSourceLedgerLinker
                     $candidates=$legacy->filter(function($l)use($line,$claimed){
                         return !isset($claimed[(int)$l->id])
                             &&(int)$l->project_head_subheads_id===(int)$line->project_head_subhead_id
-                            &&$this->cents($l->amount_in)===$this->cents($line->debit)
-                            &&$this->cents($l->amount_out)===$this->cents($line->credit)
+                            &&$this->cents(TypedLedgerStorage::debit($l))===$this->cents($line->debit)
+                            &&$this->cents(TypedLedgerStorage::credit($l))===$this->cents($line->credit)
                             &&(int)$l->is_active===(int)($line->is_active??1);
                     })->values();
                     if($candidates->count()>1)
@@ -88,8 +88,8 @@ final class CashSourceLedgerLinker
                         ||(string)$match->type!==(string)$source->transaction_type
                         ||(int)$match->is_active!==(int)($line->is_active??1)
                         ||(int)$match->project_head_subheads_id!==(int)$line->project_head_subhead_id
-                        ||$this->cents($match->amount_in)!==$this->cents($line->debit)
-                        ||$this->cents($match->amount_out)!==$this->cents($line->credit)){
+                        ||$this->cents(TypedLedgerStorage::debit($match))!==$this->cents($line->debit)
+                        ||$this->cents(TypedLedgerStorage::credit($match))!==$this->cents($line->credit)){
                         throw new \DomainException('CASH_LEDGER_LEGACY_MISMATCH');
                     }
                     $ledgerId=(int)$match->id;
@@ -103,7 +103,7 @@ final class CashSourceLedgerLinker
                         'voucher_number'=>$source->type_id,
                         'project_head_subheads_id'=>(int)$line->project_head_subhead_id,
                         'reference'=>$source->reference??null,
-                        'amount_in'=>$line->debit,'amount_out'=>$line->credit,
+                        ...TypedLedgerStorage::amounts($line->debit, $line->credit),
                         'detail'=>$line->description??$source->description??'',
                         'date'=>$batch->effective_date,'status'=>'0',
                         'is_active'=>(int)($line->is_active??1),

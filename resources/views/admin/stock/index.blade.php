@@ -1559,11 +1559,10 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         const list=$.isArray(response)?response:($.isArray(response?.data)?response.data:($.isArray(response?.results)?response.results:[]));
         const rows=$.map(list,function(item){
           const nested=item.subhead_accounting||item.subheadAccounting||item.subhead||{};
-          // get_child returns ProjectHeadSubhead rows: id is a mapping id,
-          // while StockParty::storeParty expects the subhead_accounting_id.
+          // Preserve the exact project account row, never infer a mapping from its label.
           if(item.plot_id!=null || item.customer_id!=null)return null;
           const name=nested.name||item.subhead_name;
-          const value=item.subhead_accounting_id??nested.id;
+          const value=item.id;
           return name&&value!=null?{value:String(value),name:String(name)}:null;
         });
         stockSetSubheads(rows,rows.length?'Select Sub Head':'No active subheads found');
@@ -1617,23 +1616,21 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(
         Number(n || 0)
       );
-    const fmtPKR = (n) => "PKR " + fmtInt(n);
+    const fmtMoney = (n) => new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n||0));
+    const fmtPKR = (n) => "PKR " + fmtMoney(n);
 
-    function pvFormatAmountNoDecimal(input) {
+    function pvFormatAmount(input) {
       if (!input) return;
-      let raw = String(input.value ?? "");
-      raw = raw.split(".")[0];
-      raw = raw.replace(/[^0-9]/g, "");
-      raw = raw.replace(/^0+(?=\d)/, "");
-      raw = raw.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-      input.value = raw;
+      const raw = String(input.value ?? "").replace(/,/g, "");
+      if (!/^\d*(?:\.\d{0,2})?$/.test(raw)) return;
+      const parts = raw.split(".");
+      parts[0] = parts[0].replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      input.value = parts.join(".");
     }
 
-    function pvParseIntAmount(v) {
-      v = String(v ?? "")
-        .split(".")[0]
-        .replace(/[^0-9]/g, "");
-      return v ? parseInt(v, 10) || 0 : 0;
+    function pvParseAmount(v) {
+      v = String(v ?? "").trim().replace(/,/g, "");
+      return /^\d+(?:\.\d{0,3})?$/.test(v) ? Number(v) : 0;
     }
 
     function todayISO() {
@@ -1769,8 +1766,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
           <div class="row g-2 align-items-center">
             <div class="col-md-5"><div class="stock-line-field"><span class="stock-line-caption">Item</span><select class="form-select line-item" name="lines[${idx-1}][item_id]" aria-label="Item" required></select></div></div>
             <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Unit</span><input class="form-control line-unit" aria-label="Unit" readonly value="—"></div></div>
-            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Qty</span><input class="form-control line-qty" name="lines[${idx-1}][qty]" aria-label="Quantity" inputmode="numeric" placeholder="0" required></div></div>
-            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Rate</span><input class="form-control line-rate pv-money" name="lines[${idx-1}][rate]" aria-label="Rate" inputmode="numeric" placeholder="0"></div></div>
+            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Qty</span><input class="form-control line-qty" name="lines[${idx-1}][qty]" aria-label="Quantity" inputmode="decimal" placeholder="0" required></div></div>
+            <div class="col-md-2"><div class="stock-line-field"><span class="stock-line-caption">Rate</span><input class="form-control line-rate pv-money" name="lines[${idx-1}][rate]" aria-label="Rate" inputmode="decimal" placeholder="0"></div></div>
             <div class="col-md-1 d-flex align-items-center justify-content-center"><button type="button" class="stock-line-remove" title="Remove row" aria-label="Remove item row"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
           </div>
           <div class="stock-line-summary"><span class="pv-small pv-muted">Line Amount</span><strong class="line-amount">PKR 0</strong></div>
@@ -1794,16 +1791,16 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       function syncFromItem() {
         const it = findItem(itemSel.value);
         unitEl.value = it ? it.unit : "—";
-        if (it && (!rateEl.value || pvParseIntAmount(rateEl.value) === 0)) {
-          rateEl.value = fmtInt(it.default_rate || 0);
-          pvFormatAmountNoDecimal(rateEl);
+        if (it && (!rateEl.value || pvParseAmount(rateEl.value) === 0)) {
+          rateEl.value = fmtMoney(it.default_rate || 0);
+          pvFormatAmount(rateEl);
         }
         recalc();
       }
 
       function recalc() {
-        const qty = pvParseIntAmount(qtyEl.value);
-        const rate = pvParseIntAmount(rateEl.value);
+        const qty = pvParseAmount(qtyEl.value);
+        const rate = pvParseAmount(rateEl.value);
         const amt = qty * rate;
         amtEl.textContent = fmtPKR(amt);
         if (prefix === "entry") recalcEntryTotal();
@@ -1832,8 +1829,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
     function recalcEntryTotal() {
       let total = 0;
       $(entryLinesWrap).find(".pv-line").toArray().forEach((row) => {
-        const qty = pvParseIntAmount($(row).find(".line-qty")[0].value);
-        const rate = pvParseIntAmount($(row).find(".line-rate")[0].value);
+        const qty = pvParseAmount($(row).find(".line-qty")[0].value);
+        const rate = pvParseAmount($(row).find(".line-rate")[0].value);
         total += qty * rate;
       });
       entryTotalEl.textContent = fmtPKR(total);
@@ -1861,11 +1858,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       const lines = [];
       $(wrap).find(".pv-line").toArray().forEach((row) => {
         const itemId = Number($(row).find(".line-item")[0].value);
-        const qtyRaw = String($(row).find(".line-qty")[0].value || "").replace(
-          /[^0-9]/g,
-          ""
-        );
-        const rate = pvParseIntAmount($(row).find(".line-rate")[0].value);
+        const qtyRaw = String($(row).find(".line-qty")[0].value || "").trim();
+        const rate = String($(row).find(".line-rate")[0].value||"").trim().replace(/,/g,"");
         if (!itemId || !qtyRaw || Number(qtyRaw) <= 0) return;
         lines.push({ item_id: itemId, qty: qtyRaw, rate });
       });
@@ -1889,11 +1883,11 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         $(this).find('.line-rate').attr('name','lines['+i+'][rate]');
         if(!$(this).find('.line-item').val())errors['lines.'+i+'.item_id']=['Select an item.'];
         const qty=String($(this).find('.line-qty').val()||'').trim(),rate=String($(this).find('.line-rate').val()||'').trim().replace(/,/g,'');
-        if(!/^\d+$/.test(qty)||!Number.isSafeInteger(Number(qty))||Number(qty)<=0)errors['lines.'+i+'.qty']=['Enter a positive whole-number quantity.'];
-        if(!/^\d+$/.test(rate)||!Number.isSafeInteger(Number(rate)))errors['lines.'+i+'.rate']=['Enter a valid non-negative whole-number rate.'];
+        if(!/^\d{1,10}(?:\.\d{1,3})?$/.test(qty)||Number(qty)<=0)errors['lines.'+i+'.qty']=['Enter a positive quantity (up to three decimal places).'];
+        if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(rate))errors['lines.'+i+'.rate']=['Enter a valid non-negative rupee rate (up to two decimal places).'];
       });
       if(!$(entryLinesWrap).find('.pv-line').length){$(entryLinesWrap).append(makeLineRow('entry',1));errors['lines.0.item_id']=['Select an item.'];errors['lines.0.qty']=['Enter a quantity greater than zero.'];stockEnhanceDropdowns($form);}
-      if(!Object.keys(errors).length && !@json(\App\Services\Finance\FinanceWorkflowAccess::selected()) && !$form.find('.pv-line').toArray().some(row=>pvParseIntAmount($(row).find('.line-rate').val())>0))errors['lines.0.rate']=['Enter a rate that produces a positive accounting total.'];
+      if(!Object.keys(errors).length && !@json(\App\Services\Finance\FinanceWorkflowAccess::selected()) && !$form.find('.pv-line').toArray().some(row=>pvParseAmount($(row).find('.line-rate').val())>0))errors['lines.0.rate']=['Enter a rate that produces a positive accounting total.'];
       if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);$.blueUiFeedback.notify("error","Please correct the highlighted fields.","Validation failed");return;}
       if(!$.blueUiFeedback.validate($form))return;
       const lines=collectLines(entryLinesWrap);
@@ -1955,8 +1949,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
     function recalcBillTotal() {
       let total = 0;
       $(billLinesWrap).find(".pv-line").toArray().forEach((row) => {
-        const qty = pvParseIntAmount($(row).find(".line-qty")[0].value);
-        const rate = pvParseIntAmount($(row).find(".line-rate")[0].value);
+        const qty = pvParseAmount($(row).find(".line-qty")[0].value);
+        const rate = pvParseAmount($(row).find(".line-rate")[0].value);
         total += qty * rate;
       });
       billTotalEl.textContent = fmtPKR(total);
@@ -1990,7 +1984,9 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         $(this).find('.line-qty').attr('name','lines['+i+'][qty]');
         $(this).find('.line-rate').attr('name','lines['+i+'][rate]');
         if(!$(this).find('.line-item').val())errors['lines.'+i+'.item_id']=['Select an item.'];
-        if(pvParseIntAmount($(this).find('.line-qty').val())<=0)errors['lines.'+i+'.qty']=['Enter a quantity greater than zero.'];
+        const qty=String($(this).find('.line-qty').val()||'').trim(),rate=String($(this).find('.line-rate').val()||'').trim().replace(/,/g,'');
+        if(!/^\d{1,10}(?:\.\d{1,3})?$/.test(qty)||Number(qty)<=0)errors['lines.'+i+'.qty']=['Enter a positive quantity (up to three decimal places).'];
+        if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(rate))errors['lines.'+i+'.rate']=['Enter a valid non-negative rupee rate (up to two decimal places).'];
       });
       if(!$(billLinesWrap).find('.pv-line').length){$(billLinesWrap).append(makeLineRow('bill',1));errors['lines.0.item_id']=['Select an item.'];errors['lines.0.qty']=['Enter a quantity greater than zero.'];stockEnhanceDropdowns($form);}
       if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($form,errors);$.blueUiFeedback.notify("error","Please correct the highlighted fields.","Validation failed");return;}
@@ -2087,8 +2083,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       if(definitionEdit)$(form).find("[name=name],[name=unit],[name=type],[name=account_id]").prop("required",true);
       stockEnhanceDropdowns($('#editModal'));
       $(form).find(".pv-money").toArray().forEach((el) => {
-        pvFormatAmountNoDecimal(el);
-        $(el).on("input", () => pvFormatAmountNoDecimal(el));
+        pvFormatAmount(el);
+        $(el).on("input", () => pvFormatAmount(el));
       });
 
       if (onSave) {
@@ -2114,9 +2110,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this item?',confirmText:'Save'}))return;
       const name = $('#itemName')[0].value.trim();
       const unit = $('#itemUnit')[0].value.trim();
-      const rate = pvParseIntAmount(
-        $('#itemRate')[0].value
-      );
+      const rate = String($('#itemRate')[0].value || "").trim().replace(/,/g,"");
 
       if (!name || !unit) return;
 
@@ -2166,7 +2160,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
           mobile: $('#partyMobile')[0].value.trim(),
           address: $('#partyAddress')[0].value.trim(),
           head: $('#accounts_id')[0].value.trim(),
-          subhead: $('#subaccounts_id')[0].value.trim(),
+          account_id: $('#subaccounts_id')[0].value.trim(),
         });
 
         if(result?.status!=='success'||!result?.data?.party?.id||!result?.data?.party?.account_id){
@@ -2519,7 +2513,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
               <td class="text-truncate" style="max-width:220px;">${en.reason || "—"
           }</td>
               <td>${en.item_name || "—"}</td>
-              <td>${fmtInt(en.qty)}</td>
+              <td>${Number(en.qty||0).toLocaleString("en-US",{maximumFractionDigits:3})}</td>
               <td>${fmtPKR(en.rate || 0)}</td>
               <td>${fmtPKR(en.amount || 0)}</td>
               <td>${billingPill}</td>
@@ -2694,7 +2688,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                 {
                   label: "Default Rate (PKR)",
                   name: "default_rate",
-                  value: fmtInt(it.default_rate || 0),
+                  value: fmtMoney(it.default_rate || 0),
                   money: true,
                 },
               ],
@@ -2703,7 +2697,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                   await apiSend(withId(endpoints.updateItem, it.id), "PUT", {
                     name: data.name || "",
                     unit: data.unit || "",
-                    default_rate: pvParseIntAmount(data.default_rate),
+                    default_rate: String(data.default_rate||"").trim().replace(/,/g,""),
                   });
                   viewToast("success", "Updated", "Item updated.");
                   editModal.hide();
@@ -3091,8 +3085,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       );
 
       $('.pv-money').each((_,el) => {
-        pvFormatAmountNoDecimal(el);
-        $(el).on("input", () => pvFormatAmountNoDecimal(el));
+        pvFormatAmount(el);
+        $(el).on("input", () => pvFormatAmount(el));
       });
 
       setEntryMode("purchase");
@@ -3235,7 +3229,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
               $('<input type="number" class="form-control stock-doc-qty" aria-label="Quantity" min="0.001" step="0.001" required>')
                   .val(line.qty==null?'':line.qty))).appendTo($fields);
           $('<div class="col-md-2">').append(field('Rate',
-              $('<input type="number" class="form-control stock-doc-rate" aria-label="Rate" min="0" step="1" required>')
+              $('<input type="number" class="form-control stock-doc-rate" aria-label="Rate" min="0" step="0.01" required>')
                   .val(line.rate==null?'':line.rate))).appendTo($fields);
           $('<div class="col-md-1 d-flex align-items-center justify-content-center">')
               .append($('<button class="stock-doc-remove stock-line-remove" type="button" title="Remove row" aria-label="Remove item row"><i class="bi bi-x-lg" aria-hidden="true"></i></button>'))

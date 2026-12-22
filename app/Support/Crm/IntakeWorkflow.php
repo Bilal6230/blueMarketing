@@ -115,7 +115,8 @@ final class IntakeWorkflow
     public function mayReview(User $actor,int $project): bool
     {
         // Linking is a stronger authority than observing an assignment request.
-        return LeadApprovalNotifications::mayApprove($actor,$project)
+        return $actor->hasAnyRole(['admin','superadmin','super-admin'])
+            && LeadApprovalNotifications::mayApprove($actor,$project)
             && $actor->can('read lead') && $actor->can('update lead');
     }
 

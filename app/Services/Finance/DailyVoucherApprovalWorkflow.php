@@ -398,6 +398,13 @@ final class DailyVoucherApprovalWorkflow
                 if($balanced){
                     BalancedBankVoucherIntegrity::assert((int)$approval->project_id,
                         $series,$source,$allocation,$legs);
+                    if ($series==='BOP') {
+                        $bankAccount = DB::table('project_bank_accounts')->where('project_id',$approval->project_id)
+                            ->where('id',$allocation->bank_account_id)->value('account_mapping_id');
+                        if (!$bankAccount) throw new \DomainException('BANK_APPROVAL_ACCOUNT_MISSING');
+                        app(CanonicalAccountBalances::class)->assertSufficient((int)$approval->project_id,(int)$bankAccount,
+                            (string)$source->date,CanonicalLedgerProjection::cents($allocation->amount),'Bank');
+                    }
                 }else{
                     $leg=$legs->first();
                     if(!in_array((string)$leg->type,[$sourceType,$series],true)
@@ -501,6 +508,14 @@ final class DailyVoucherApprovalWorkflow
                     && DB::table('ledgers')->where('customer_ledger_id',$source->id)->count()===2){
                     BalancedStandardVoucherIntegrity::assert(
                         (string)$approval->voucher_type,$source,$legs);
+                    if ($approval->voucher_type==='CDR' && Schema::hasTable('project_cash_accounts')) {
+                        $counter=$legs->sortBy('id')->last();
+                        if (DB::table('project_cash_accounts')->where('project_id',$approval->project_id)
+                            ->where('account_mapping_id',$counter->project_head_subheads_id)->where('is_active',1)->exists()) {
+                            app(CanonicalAccountBalances::class)->assertSufficient((int)$approval->project_id,(int)$counter->project_head_subheads_id,
+                                (string)$source->date,CanonicalLedgerProjection::cents($source->amount_out),'Cash');
+                        }
+                    }
                 }else{
                     throw new \DomainException('CASH_ONLY_APPROVAL_LEDGER_CARDINALITY_INVALID');
                 }

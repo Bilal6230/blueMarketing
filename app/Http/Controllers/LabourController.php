@@ -549,7 +549,7 @@ class LabourController extends Controller
         $validated = $request->validate([
             'site_id' => ['nullable', 'integer', 'min:1'],
             'site_name' => ['required', 'string', 'max:255'],
-            'site_address' => ['required', 'string', 'max:2000'],
+            'site_address' => ['required', 'string', 'max:255'],
             'accounts_id' => ['required', 'integer', 'exists:head_accountings,id'],
             'subaccounts_id' => ['required', 'integer', 'exists:subhead_accountings,id'],
             'is_active' => ['nullable', 'boolean'],
@@ -559,7 +559,12 @@ class LabourController extends Controller
             ->where('project_id', $selectedProjectId)
             ->where('head_accounting_id', $validated['accounts_id'])
             ->where('subhead_accounting_id', $validated['subaccounts_id'])
-            ->firstOrFail();
+            ->first();
+        if (!$mapping) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'subaccounts_id' => 'Select an active account mapping in the selected project.',
+            ]);
+        }
 
         DB::transaction(function () use ($validated, $selectedProjectId, $mapping) {
             $oldStatus = 1;

@@ -53,21 +53,26 @@ final class UnifiedNormalLedgerReport
         if ($through !== null) {
             $legacy->whereDate('date', '<=', $through);
         }
+        [$debit, $credit] = array_values(CanonicalLedgerProjection::expressions());
+        $legacy->select('ledgers.*')->selectRaw("$debit AS canonical_debit, $credit AS canonical_credit");
         $display = app(LedgerVoucherDisplayService::class);
         $rows = [];
         foreach ($legacy->get() as $ledger) {
             $account = $ledger->projectHeadSubhead;
             $rows[] = [
                 'id' => $ledger->id,
+                'customer_ledger_id' => $ledger->customer_ledger_id,
+                'journal_voucher_detail_id' => $ledger->journal_voucher_detail_id,
+                'commision_voucher_detail_id' => $ledger->commision_voucher_detail_id,
                 'date' => (string) $ledger->date,
                 'type' => $ledger->type,
                 'voucher_number' => $ledger->voucher_number,
                 'display_voucher_number' => $resolveVoucherDisplay ? $display->display($ledger, $projectId) : '',
-                // Preserve the existing report projection until voucher directions are converted.
-                'debit' => (string) ($ledger->amount_in ?? 0),
-                'credit' => (string) ($ledger->amount_out ?? 0),
-                'amount_in' => (string) ($ledger->amount_in ?? 0),
-                'amount_out' => (string) ($ledger->amount_out ?? 0),
+                'debit' => (string) $ledger->canonical_debit,
+                'credit' => (string) $ledger->canonical_credit,
+                // Old report consumers still expect debit-first presentation.
+                'amount_in' => (string) $ledger->canonical_debit,
+                'amount_out' => (string) $ledger->canonical_credit,
                 'detail' => $ledger->detail ?? '',
                 'reference' => $ledger->reference ?? '',
                 'project_head_subheads_id' => (int) $ledger->project_head_subheads_id,
@@ -88,11 +93,21 @@ final class UnifiedNormalLedgerReport
         // ledger attribution; these are absent from the old ledger reader.
         $postingLines = (new PostingGateway())->postingLines($projectId, $from, $through);
         $unlinked = [];
+        $linkedBatches = [];
         foreach ($postingLines as $line) {
             if ($line['legacy_ledger_id'] === null) {
                 $unlinked[(int) $line['posting_line_id']] = true;
+            } else {
+                $linkedBatches[(int) $line['legacy_ledger_id']] = $line;
             }
         }
+        foreach ($rows as &$row) {
+            $linked = $linkedBatches[(int) $row['id']] ?? null;
+            $row['posting_batch_id'] = $linked['posting_batch_id'] ?? null;
+            $row['source_kind'] = $linked['source_kind'] ?? null;
+            $row['source_id'] = $linked['source_id'] ?? null;
+        }
+        unset($row);
         if ($unlinked) {
             foreach ((new OriginalLedgerReport())->rows($projectId, $from, $through) as $line) {
                 if (isset($unlinked[(int) $line['posting_line_id']])) {

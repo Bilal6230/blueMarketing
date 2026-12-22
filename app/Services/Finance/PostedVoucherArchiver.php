@@ -153,8 +153,8 @@ final class PostedVoucherArchiver
                 }
                 if($legacyCount && ($ledger->count()!==1
                     ||(int)$ledger[0]->project_head_subheads_id!==(int)$detail->account_id
-                    ||$this->cents($ledger[0]->amount_in)!==$this->cents($detail->debit)
-                    ||$this->cents($ledger[0]->amount_out)!==$this->cents($detail->credit))) {
+                    ||$this->cents(TypedLedgerStorage::debit($ledger[0]))!==$this->cents($detail->debit)
+                    ||$this->cents(TypedLedgerStorage::credit($ledger[0]))!==$this->cents($detail->credit))) {
                     throw new \DomainException('Posted voucher ledger FK or amount mismatch.');
                 }
             }

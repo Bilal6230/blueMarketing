@@ -32,7 +32,7 @@
                     @else
                         <th>{{ ($account_type ?? '') === 'account' ? 'Account Name' : 'Head Account' }}</th>
                     @endif
-                    <th>Cash In</th><th>Cash Out</th><th>Balance</th>
+                    <th>Debit</th><th>Credit</th><th>Balance</th>
                 </tr></thead>
                 <tbody>@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>$reportMode === 'party' ? [75,80,85,65,65,65] : [85,65,65,65]])</tbody>
                 <tfoot><tr>

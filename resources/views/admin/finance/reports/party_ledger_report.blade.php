@@ -780,23 +780,23 @@ body {
                             <th class="col-date">Date</th>
                             <th class="col-voucher">Voucher</th>
                             <th>Details</th>
-                            <th class="col-amount">In</th>
-                            <th class="col-amount">Out</th>
+                            <th class="col-amount">Debit (Dr)</th>
+                            <th class="col-amount">Credit (Cr)</th>
                             <th class="col-amount">Balance</th>
                         </tr>
                     </thead>
                     <tbody>
                         <!-- Opening Balance Row -->
                         <tr class="opening-balance-row">
-                            <td colspan="5" class="text-center">Opening Balance</td>
-                            <td>{{ number_format($opening_balance, 0) }}</td>
+                            <td colspan="6" class="text-center">Opening Balance</td>
+                            <td>{{ number_format(abs((float)$opening_balance), 2) . ((float)$opening_balance < 0 ? ' Cr' : ((float)$opening_balance > 0 ? ' Dr' : '')) }}</td>
                         </tr>
 
                         <!-- Ledger Details Rows -->
                         @php $balance = $opening_balance; @endphp
                         @foreach($ledger_details as $index => $ledger)
                             @php
-                                $balance += $ledger->amount_in - $ledger->amount_out;
+                                $balance = (float)$ledger->balance_amount;
                                 $balanceClass = $balance < 0 ? 'balance-negative' : 'balance-positive';
                                   $number = $ledger->display_voucher_number
                                     ?: (($ledger->type ?? '') . '-' . ($ledger->voucher_number ?? ''));
@@ -806,9 +806,9 @@ body {
                                 <td class="col-date">{{ \Carbon\Carbon::parse($ledger->date)->format('d-m-y') }}</td>
                                 <td class="col-voucher">{{ $number ?? 'N/A' }}</td>
                                 <td>{{ $ledger->detail }}</td>
-                                <td class="col-amount">{{ number_format($ledger->amount_in, 0) }}</td>
-                                <td class="col-amount">{{ number_format($ledger->amount_out, 0) }}</td>
-                                <td class="col-amount {{ $balanceClass }}">{{ number_format($balance, 0) }}</td>
+                                <td class="col-amount">{{ number_format($ledger->debit, 2) }}</td>
+                                <td class="col-amount">{{ number_format($ledger->credit, 2) }}</td>
+                                <td class="col-amount {{ $balanceClass }}">{{ number_format(abs($balance), 2) . ($balance < 0 ? ' Cr' : ($balance > 0 ? ' Dr' : '')) }}</td>
                             </tr>
                         @endforeach
                     </tbody>

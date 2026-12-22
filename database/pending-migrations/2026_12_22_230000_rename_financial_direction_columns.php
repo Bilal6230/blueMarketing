@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\Finance\FinancialDirectionSchemaPreflight;
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -12,11 +14,15 @@ return new class extends Migration
 
     public function up(): void
     {
+        $preflight = app(FinancialDirectionSchemaPreflight::class);
+        $preflight->assertSourceConverted(base_path());
+        $preflight->assertEmptyAndUnambiguous();
         $this->rename(['amount_in' => 'credit', 'amount_out' => 'debit']);
     }
 
     public function down(): void
     {
+        app(FinancialDirectionSchemaPreflight::class)->assertEmptyAndUnambiguous();
         $this->rename(['credit' => 'amount_in', 'debit' => 'amount_out']);
     }
 
@@ -36,7 +42,7 @@ return new class extends Migration
 
         foreach (self::TABLES as $table) {
             foreach ($columns as $from => $to) {
-                // Permit retry after a partially completed DDL operation.
+                // Permit retry after a partially completed DDL operation on an empty schema.
                 if (Schema::hasColumn($table, $from)) {
                     Schema::table($table, function (Blueprint $blueprint) use ($from, $to): void {
                         $blueprint->renameColumn($from, $to);

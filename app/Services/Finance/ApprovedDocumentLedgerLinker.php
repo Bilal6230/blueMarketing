@@ -82,8 +82,8 @@ final class ApprovedDocumentLedgerLinker
                     :$existing->filter(fn($l)=>
                         !isset($claimed[(int)$l->id])
                         &&(int)$l->project_head_subheads_id===(int)$line->project_head_subhead_id
-                        &&$this->cents($l->amount_in)===$this->cents($line->debit)
-                        &&$this->cents($l->amount_out)===$this->cents($line->credit)
+                        &&$this->cents(TypedLedgerStorage::debit($l))===$this->cents($line->debit)
+                        &&$this->cents(TypedLedgerStorage::credit($l))===$this->cents($line->credit)
                         &&(int)$l->is_active===(int)($line->is_active??1))->first();
                 if($matched){
                     if(isset($claimed[(int)$matched->id]))
@@ -97,7 +97,7 @@ final class ApprovedDocumentLedgerLinker
                         'voucher_number'=>$batch->voucher_number,
                         'project_head_subheads_id'=>$line->project_head_subhead_id,
                         'reference'=>$series.'-'.($batch->voucher_number??$batchId),
-                        'amount_in'=>$line->debit,'amount_out'=>$line->credit,
+                        ...TypedLedgerStorage::amounts($line->debit, $line->credit),
                         'detail'=>$line->description??'',
                         'date'=>$batch->effective_date,
                         'is_active'=>(int)($line->is_active??1),

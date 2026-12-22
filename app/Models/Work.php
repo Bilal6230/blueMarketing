@@ -23,6 +23,12 @@ class Work extends Model
 
     ];
 
+    /** Only saved customer activities carry a valid outcome; audit/assignment rows do not. */
+    public function scopeActualActivity($query)
+    {
+        return $query->whereIn('call_status', \App\Services\Crm\FollowUpStatus::VALUES);
+    }
+
     public function leads()
     {
         return $this->belongsTo(Lead::class,'lead_id');

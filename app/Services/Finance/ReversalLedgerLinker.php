@@ -66,8 +66,8 @@ final class ReversalLedgerLinker
                     :$existing->filter(fn($r)=>
                         !isset($claimed[(int)$r->id])
                         &&(int)$r->project_head_subheads_id===(int)$line->project_head_subhead_id
-                        &&$this->money($r->amount_in)===$this->money($line->debit)
-                        &&$this->money($r->amount_out)===$this->money($line->credit))->first();
+                        &&$this->money(TypedLedgerStorage::debit($r))===$this->money($line->debit)
+                        &&$this->money(TypedLedgerStorage::credit($r))===$this->money($line->credit))->first();
                 if($ledger){
                     if(isset($claimed[(int)$ledger->id]))
                         throw new \DomainException('REVERSAL_LEDGER_DUPLICATE_LINK');
@@ -79,7 +79,7 @@ final class ReversalLedgerLinker
                         'voucher_number'=>$batch->voucher_number,
                         'project_head_subheads_id'=>$line->project_head_subhead_id,
                         'reference'=>'REV-'.$original->voucher_series.'-'.$original->id,
-                        'amount_in'=>$line->debit,'amount_out'=>$line->credit,
+                        ...TypedLedgerStorage::amounts($line->debit, $line->credit),
                         'detail'=>$line->description??'Reversal',
                         'date'=>$batch->effective_date,'is_active'=>(int)($line->is_active??1),
                         'status'=>'0','create_by'=>$batch->posted_by,

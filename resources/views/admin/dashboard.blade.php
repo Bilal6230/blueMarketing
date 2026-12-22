@@ -339,14 +339,17 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  ['value'=>$pending_overdue_followups,'label'=>'Pending + Overdue','icon'=>'fa-tasks','href'=>route('crm.todayLeadWorkReport',['mode'=>'pending_overdue','date_range'=>$lead_period_from.' to '.$lead_period_to]),'tone'=>'amber','id'=>'bm-pending-overdue-count'],
  ['value'=>$approval_metrics['total'],'label'=>'Pending Approvals','icon'=>'fa-clipboard-check','href'=>route('approvals.finance.index'),'tone'=>'blue']
 ] as $kpi)
+@if($kpi['label'] !== 'Pending Approvals' || $may_read_finance_approvals)
 <a class="bm-kpi bm-{{ $kpi['tone'] }}" href="{{ $kpi['href'] }}">
  <div class="bm-kpi-top"><div class="bm-kpi-icon"><i class="fas {{ $kpi['icon'] }}"></i></div>
  <div class="bm-kpi-value bm-counter" @isset($kpi['id']) id="{{ $kpi['id'] }}" @endisset data-number="{{ $kpi['value'] }}">{{ number_format((float)$kpi['value'],is_numeric($kpi['value']) && floor((float)$kpi['value'])!=(float)$kpi['value'] ? 2 : 0) }}</div></div>
  <div class="bm-kpi-bottom"><div class="bm-kpi-label">{{ $kpi['label'] }}</div><span class="bm-kpi-action">View report <i class="fas fa-arrow-right"></i></span></div>
 </a>
+@endif
 @endforeach
 </div>
 <div class="bm-dashboard-grid">
+ @if($may_read_finance_summary)
  <section class="bm-panel bm-finance">
   <div class="bm-panel-heading"><h5>Financial Summary</h5><span>Ledger balances</span></div>
   @php
@@ -380,6 +383,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
     </div>
   </div>
  </section>
+ @endif
  <section class="bm-panel bm-actions">
   <div class="bm-panel-heading"><h5>Lead Search</h5><span>Quick action</span></div>
   <div class="bm-panel-body bm-action-body">
@@ -391,8 +395,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
    <button type="button" class="btn btn-sm btn-outline-primary bm-crm-open" id="bm-crm-open" data-url="{{ route('dashboard.crm_snapshot') }}"><i class="fas fa-chart-line"></i> CRM Details</button>
   </div>
  </section>
- @can('report cashbook')
- @can('stock module')
+ @can('read booking')
  <section class="bm-panel bm-module-panel bm-recovery-panel">
   @if(auth()->user()->can('read booking') && auth()->user()->can('view booking report') && auth()->user()->can('read dealer') && auth()->user()->can('read accounting'))
 <div class="mb-2"><a class="btn btn-outline-primary btn-sm" href="{{ route('booking.financial-dashboard') }}"><i class="fas fa-chart-bar mr-1"></i> Booking &amp; Dealer Financial Dashboard</a></div>
@@ -418,12 +421,15 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
   </div>
  </section>
  @endcan
+ @canany(['stock module','labour module'])
  <section class="bm-panel bm-module-panel bm-store-labour-panel">
   <div class="bm-panel-heading"><h5>Store Inventory & Labour Summary</h5><span><a href="{{ route('stocks.index') }}">Stock</a> · <a href="{{ route('labours.index') }}">Labour</a></span></div>
   <div class="bm-panel-body bm-module-metrics">
+   @can('stock module')
    @foreach(['quantity'=>'On-hand Quantity','value'=>'Stock Value (Rs)','inward'=>"Today's Inward",'outward'=>"Today's Outward"] as $key=>$label)
     <a class="bm-module-metric" href="{{ route('stocks.index') }}"><strong>{{ number_format($stock_metrics[$key],$key==='quantity'||$key==='inward'||$key==='outward'?3:($key==='value'?2:0)) }}</strong><span>{{ $label }}</span></a>
    @endforeach
+   @endcan
    @can('labour module')
     @foreach(['active'=>'Active Workers','present'=>"Today's Present",'payable'=>'Payable (Rs)'] as $key=>$label)
      <a class="bm-module-metric" href="{{ route('labours.index') }}"><strong>{{ number_format($labour_metrics[$key],$key==='payable'?2:0) }}</strong><span>{{ $label }}</span></a>
@@ -431,7 +437,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
    @endcan
   </div>
  </section>
- @endcan
+ @endcanany
  @can('read attendance')
  <section class="bm-panel bm-module-panel" id="employee-attendance-summary">
   <div class="bm-panel-heading"><h5>Employee Attendance</h5><span>Today</span></div>
@@ -445,7 +451,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  <section class="bm-panel bm-module-panel bm-activity-panel">
   <div class="bm-panel-heading"><h5>Activity Notifications</h5><span>Action required</span></div>
   <div class="bm-panel-body bm-module-metrics">
-   @if(\App\Http\Controllers\Finance\VoucherController::canAccessFinanceApprovalsForUser(auth()->user()))
+   @if($may_read_finance_approvals)
    <a class="bm-module-metric" href="{{ route('approvals.finance.index') }}"><strong>{{ $approval_metrics['total'] }}</strong><span>Pending Approvals</span></a>
    @endif
    <a class="bm-module-metric" href="{{ route('report.lead.index') }}"><strong>{{ $pending_overdue_followups }}</strong><span>Pending + Overdue CRM</span></a>
@@ -456,17 +462,17 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
    @endcan
   </div>
  </section>
- @can('cheque report')
+ @if($may_read_instruments)
  <section class="bm-panel bm-module-panel bm-cheque-panel">
-  <div class="bm-panel-heading"><h5>Cheque And Online Tracking</h5><a href="{{ route('report.check') }}">Cheque report</a></div>
+  <div class="bm-panel-heading"><h5>Cheque And Online Tracking</h5><a href="{{ auth()->user()->can('finance cheque view') ? route('finance.cheques.index') : route('report.check') }}">Cheque report</a></div>
   <div class="bm-panel-body bm-module-metrics">
    @foreach(['pending'=>'Pending','passed'=>'Passed','memo'=>'Memo','received_today'=>'Received Today','cleared_today'=>'Cleared Today','processed'=>'Processed'] as $key=>$label)
-    <a class="bm-module-metric" href="{{ route('report.check') }}"><strong>{{ $payment_metrics['cheques'][$key] ?? 0 }}</strong><span>{{ $label }}</span></a>
+    <a class="bm-module-metric" href="{{ auth()->user()->can('finance cheque view') ? route('finance.cheques.index') : route('report.check') }}"><strong>{{ $payment_metrics['cheques'][$key] ?? 0 }}</strong><span>{{ $label }}</span></a>
    @endforeach
-   <a class="bm-module-metric" href="{{ route('finance.voucher.in') }}"><strong>{{ $payment_metrics['online']['total'] ?? 0 }}</strong><span>Online Transactions</span></a>
+   @can('finance online view')<a class="bm-module-metric" href="{{ route('finance.online.index') }}"><strong>{{ $payment_metrics['online']['total'] ?? 0 }}</strong><span>Online Transactions</span></a>@endcan
   </div>
  </section>
- @endcan
+ @endif
  <section class="bm-panel bm-module-panel bm-task-panel">
   <div class="bm-panel-heading"><h5>Employee Tasks</h5><a href="{{ route('employee-tasks.index') }}">Task management</a></div>
   <div class="bm-panel-body bm-module-metrics">
@@ -481,16 +487,18 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
   <div class="bm-panel-body bm-table-scroll"><table class="table table-sm"><thead><tr><th>Employee</th><th>Assigned</th><th>Completed</th><th>Pending</th><th>In Progress</th><th>Overdue</th><th>On Time</th><th>Completion %</th></tr></thead><tbody>@foreach($task_metrics['performance'] as $row)<tr><td>{{ $row['employee'] }}</td><td>{{ $row['assigned'] }}</td><td>{{ $row['completed'] }}</td><td>{{ $row['pending'] }}</td><td>{{ $row['in_progress'] }}</td><td>{{ $row['overdue'] }}</td><td>{{ $row['on_time'] }}</td><td>{{ $row['completion_rate'] }}%</td></tr>@endforeach</tbody></table></div>
  </section>
  @endif
+ @if($may_read_dasticash)
  <section class="bm-panel bm-dasticash">
-  <div class="bm-panel-heading"><h5>Dasticash Summary</h5><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#addDasticashModal"><i class="fas fa-plus"></i> Add Dasticash</button></div>
+  <div class="bm-panel-heading"><h5>Dasticash Summary</h5>@can('create dasticash')<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#addDasticashModal"><i class="fas fa-plus"></i> Add Dasticash</button>@endcan</div>
   <div class="bm-panel-body bm-table-scroll"><table class="table table-hover" id="dasticashTable"><thead><tr><th>ID</th><th>Name</th><th>Amount</th><th>Description</th><th>Actions</th></tr></thead><tbody>
   @foreach($dasticashData as $key=>$item)
   <tr id="row-{{ $item->id }}"><td>{{ $key+1 }}</td><td class="name-cell">{{ $item->name }}</td><td class="amount-cell">{{ $item->amount }}</td><td class="desc-cell">{{ $item->description }}</td><td class="bm-actions-cell">
-  <a href="javascript:void(0)" class="btn btn-sm btn-info edit-btn" data-id="{{ $item->id }}" data-name="{{ $item->name }}" data-amount="{{ $item->amount }}" data-description="{{ $item->description }}"><i class="fas fa-edit"></i></a>
-  <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $item->id }}" data-url="{{ route('dasticash.destroy',$item->id) }}"><i class="fas fa-trash"></i></button></td></tr>
+  @can('update dasticash')<a href="javascript:void(0)" class="btn btn-sm btn-info edit-btn" data-id="{{ $item->id }}" data-name="{{ $item->name }}" data-amount="{{ $item->amount }}" data-description="{{ $item->description }}"><i class="fas fa-edit"></i></a>@endcan
+  @can('delete dasticash')<button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $item->id }}" data-url="{{ route('dasticash.destroy',$item->id) }}"><i class="fas fa-trash"></i></button>@endcan</td></tr>
   @endforeach
   </tbody></table></div>
  </section>
+ @endif
  @can('read attendance')
  <section class="bm-panel bm-punches" id="today-punch-records">
   <div class="bm-panel-heading"><h5>Punch-in Records for Today</h5><span>Today · Employee records</span></div>

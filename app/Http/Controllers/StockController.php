@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Finance\StockMoney;
+
 use App\Http\Controllers\Controller;
 use App\Models\CustomerLedger;
 use App\Models\HeadAccounting;
@@ -390,7 +392,7 @@ class StockController extends Controller
                 'id' => (int) $i->id,
                 'name' => $i->name,
                 'unit' => $i->unit,
-                'default_rate' => (int) $i->default_rate_minor,
+                'default_rate' => StockMoney::toMajor((int) $i->default_rate_minor),
             ];
         });
 
@@ -434,36 +436,28 @@ class StockController extends Controller
             $type = 'purchase';
         }
 
-        $bill = DB::transaction(function () use ($type) {
-            $key = $type === 'sale' ? 'bill_sale' : 'bill_purchase';
-            return $this->nextCounterNumber($key, 'B-', 5);
-        });
+        $bill = 'B-'.str_pad((string) $this->peekBillNumber(), 5, '0', STR_PAD_LEFT);
 
         return response()->json(['status' => 'success', 'data' => ['bill_no' => $bill, 'type' => $type]]);
     }
 
     private function nextCounterNumber(string $key, string $prefix = '', int $pad = 5): string
     {
-        $row = DB::table('stock_counters')
-            ->where('key', $key)
-            ->lockForUpdate()
-            ->first();
-
-        if (!$row) {
-            DB::table('stock_counters')->insert([
-                'key' => $key,
-                'next_number' => 1,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-            $row = (object) ['next_number' => 1];
-        }
+        DB::table('stock_counters')->insertOrIgnore([
+            'key' => $key,
+            'next_number' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $row = DB::table('stock_counters')->where('key', $key)->lockForUpdate()->firstOrFail();
 
         $minNext = null;
         if ($key === 'slip_no') {
             $maxSlip = DB::table('stock_entries')->max('slip_no');
             $minNext = $this->parseSlipNumber($maxSlip) + 1;
         }
+
+        if ($key === 'bill_no') $minNext = $this->peekBillNumber();
 
         if ($minNext !== null && $row->next_number < $minNext) {
             DB::table('stock_counters')
@@ -485,6 +479,14 @@ class StockController extends Controller
             ]);
 
         return $prefix . str_pad((string) $next, $pad, '0', STR_PAD_LEFT);
+    }
+
+    private function peekBillNumber(): int
+    {
+        $latest = DB::table('stock_bills')->where('bill_no', 'like', 'B-%')
+            ->orderByRaw('LENGTH(bill_no) DESC')->orderByDesc('bill_no')->value('bill_no');
+        $next = DB::table('stock_counters')->whereIn('key', ['bill_no', 'bill_purchase', 'bill_sale'])->max('next_number');
+        return max(1, (int)$next, $this->parseSlipNumber($latest)+1);
     }
 
     private function parseSlipNumber(?string $slip): int
@@ -541,7 +543,7 @@ class StockController extends Controller
                 'id' => (int) $i->id,
                 'name' => $i->name,
                 'unit' => $i->unit,
-                'default_rate' => (int) $i->default_rate_minor,
+                'default_rate' => StockMoney::toMajor((int) $i->default_rate_minor),
                 'created_at' => $i->created_at,
             ];
         });
@@ -1027,8 +1029,8 @@ class StockController extends Controller
                 'item_id' => (int) $r->item_id,
                 'item_name' => $r->item_name,
                 'qty' => $r->qty,
-                'rate' => (int) $r->rate_minor,
-                'amount' => (int) $r->amount_minor,
+                'rate' => StockMoney::toMajor((int) $r->rate_minor),
+                'amount' => StockMoney::toMajor((int) $r->amount_minor),
             ];
         });
 
@@ -1116,12 +1118,13 @@ class StockController extends Controller
             });
         }
 
+        $kpiQuery = clone $q;
         $page = $q->paginate($perPage);
 
         // KPI (counts + sum) from same filtered query but without pagination
         $kpi = DB::query()
             ->fromSub(
-                $q->cloneWithout(['orders'])->cloneWithoutBindings(['order']),
+                $kpiQuery->cloneWithout(['orders'])->cloneWithoutBindings(['order']),
                 't'
             )
             ->selectRaw("
@@ -1139,7 +1142,7 @@ class StockController extends Controller
                 'type' => $r->type,
                 'party_name' => $r->party_name,
                 'entry_no' => $r->entry_no,
-                'total' => (int) $r->total_amount,
+                'total' => StockMoney::toMajor((int) $r->total_amount),
             ];
         });
 
@@ -1153,7 +1156,7 @@ class StockController extends Controller
                 'kpi' => [
                     'purchase_count' => (int) ($kpi->purchase_count ?? 0),
                     'sale_count' => (int) ($kpi->sale_count ?? 0),
-                    'total_amount' => (int) ($kpi->total_amount ?? 0),
+                    'total_amount' => StockMoney::toMajor((int) ($kpi->total_amount ?? 0)),
                 ],
             ],
         ]);
@@ -1279,7 +1282,7 @@ class StockController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:190'],
             'unit' => ['required', 'string', 'max:40'],
-            'default_rate' => ['nullable', 'integer', 'min:0'],
+            'default_rate' => ['nullable', StockMoney::MAJOR_RULE],
         ]);
         if ($validator->fails()) {
             return $this->validationError($validator);
@@ -1290,7 +1293,7 @@ class StockController extends Controller
             DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
             $item = StockItem::create([
                 'name' => trim($data['name']), 'unit' => trim($data['unit']),
-                'default_rate_minor' => (int) ($data['default_rate'] ?? 0), 'created_by' => auth()->id(),
+                'default_rate_minor' => StockMoney::toMinor($data['default_rate'] ?? '0'), 'created_by' => auth()->id(),
             ]);
             DB::table('stock_project_item_definitions')->insert([
                 'project_id' => $projectId, 'item_id' => $item->id,
@@ -1307,7 +1310,7 @@ class StockController extends Controller
                     'id' => (int) $item->id,
                     'name' => $item->name,
                     'unit' => $item->unit,
-                    'default_rate' => (int) $item->default_rate_minor,
+                    'default_rate' => StockMoney::toMajor((int) $item->default_rate_minor),
                 ],
             ],
             'message' => 'Item created.',
@@ -1373,7 +1376,7 @@ class StockController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:190'],
             'unit' => ['required', 'string', 'max:40'],
-            'default_rate' => ['nullable', 'integer', 'min:0'],
+            'default_rate' => ['nullable', StockMoney::MAJOR_RULE],
         ]);
         if ($validator->fails()) {
             return $this->validationError($validator);
@@ -1387,7 +1390,7 @@ class StockController extends Controller
             abort_unless($item, 404, 'Stock item not found in this project.');
             DB::table('stock_project_item_definitions')->where('project_id', $projectId)->where('item_id', $id)
                 ->update(['name' => trim($data['name']), 'unit' => trim($data['unit']),
-                    'default_rate_minor' => (int) ($data['default_rate'] ?? 0),
+                    'default_rate_minor' => StockMoney::toMinor($data['default_rate'] ?? '0'),
                     'updated_by' => auth()->id(), 'updated_at' => now()]);
         });
 
@@ -1398,7 +1401,7 @@ class StockController extends Controller
                     'id' => (int) $id,
                     'name' => trim($data['name']),
                     'unit' => trim($data['unit']),
-                    'default_rate' => (int) ($data['default_rate'] ?? 0),
+                    'default_rate' => StockMoney::toMajor(StockMoney::toMinor($data['default_rate'] ?? '0')),
                 ],
             ],
             'message' => 'Item updated.',
@@ -1634,7 +1637,7 @@ class StockController extends Controller
                 'detail_id'=>(int)$line->id,
                 'item_id'=>(int)$line->item_id,
                 'qty'=>(string)$line->qty,
-                'rate'=>(int)$line->rate_minor,
+                'rate'=>StockMoney::toMajor((int)$line->rate_minor),
                 'amount_minor'=>(int)$line->amount_minor,
             ])->all(),
         ]]);
@@ -1653,11 +1656,14 @@ class StockController extends Controller
             'lines.*.detail_id'=>['nullable','integer','min:1','distinct'],
             'lines.*.item_id'=>['required','integer','min:1'],
             'lines.*.qty'=>['required','regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,3})?$/D'],
-            'lines.*.rate'=>['required','integer','min:0','max:9999999999'],
+            'lines.*.rate'=>['required',StockMoney::MAJOR_RULE],
         ]);
         try {
             app(\App\Services\Finance\StockDocumentEditor::class)->update(
-                (int)getSelectedTown(),$kind,$id,$data['date'],$data['lines'],
+                (int)getSelectedTown(),$kind,$id,$data['date'],array_map(static function (array $line): array {
+                    $line['rate'] = StockMoney::toMinor($line['rate']);
+                    return $line;
+                }, $data['lines']),
                 $data['narration']??null,$data['vehicle']??null,$data['driver']??null);
         }catch(\DomainException $e){
             return response()->json(['status'=>'error','message'=>$e->getMessage()],409);
@@ -1697,7 +1703,7 @@ class StockController extends Controller
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.item_id' => ['required', 'integer', 'exists:stock_items,id'],
             'lines.*.qty' => ['required', 'string', 'regex:/^\\d+(\\.\\d{1,3})?$/'],
-            'lines.*.rate' => ['required', 'integer', 'min:0'],
+            'lines.*.rate' => ['required', StockMoney::MAJOR_RULE],
         ]);
         if ($validator->fails()) {
             return $this->validationError($validator);
@@ -1727,8 +1733,9 @@ class StockController extends Controller
                     if ($qtyInt === null || $qtyInt <= 0) {
                         throw new HttpException(422, 'Invalid quantity on line ' . ($idx + 1));
                     }
-                    $rateMinor = (int) $line['rate'];
+                    $rateMinor = StockMoney::toMinor($line['rate']);
                     $amountMinor = $this->calcAmountMinor($qtyInt, $rateMinor);
+                    if ($totalMinor > PHP_INT_MAX - $amountMinor) throw new \DomainException('STOCK_MONEY_INVALID');
                     $totalMinor += $amountMinor;
 
                     $lines[] = [
@@ -1831,6 +1838,7 @@ class StockController extends Controller
                 return $this->errorResponse('PROJECT_CONTEXT_MISSING', 'Project context missing.', 422);
             }
             $known = [
+                'STOCK_MONEY_INVALID' => ['The stock rate or amount is outside the supported range.', 'lines.0.rate'],
                 'STOCK_LEDGER_INVALID_DEBIT_CREDIT' => ['The stock voucher must have a positive accounting total.', 'lines.0.rate'],
                 'STOCK_LEDGER_UNBALANCED_OR_SAME_ACCOUNT' => ['Stock and party accounts must be distinct and the voucher total positive.', 'party_id'],
                 'PARTY_ACCOUNT_MAPPING_INACTIVE' => ['The selected party account is inactive.', 'party_id'],
@@ -1869,7 +1877,7 @@ class StockController extends Controller
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.item_id' => ['required', 'integer', 'exists:stock_items,id'],
             'lines.*.qty' => ['required', 'string', 'regex:/^\\d+(\\.\\d{1,3})?$/'],
-            'lines.*.rate' => ['required', 'integer', 'min:0'],
+            'lines.*.rate' => ['required', StockMoney::MAJOR_RULE],
         ]);
         if ($validator->fails()) {
             return $this->validationError($validator);
@@ -1909,8 +1917,9 @@ class StockController extends Controller
                     if ($qtyInt === null || $qtyInt <= 0) {
                         throw new HttpException(422, 'Invalid quantity on line ' . ($idx + 1));
                     }
-                    $rateMinor = (int) $line['rate'];
+                    $rateMinor = StockMoney::toMinor($line['rate']);
                     $amountMinor = $this->calcAmountMinor($qtyInt, $rateMinor);
+                    if ($totalMinor > PHP_INT_MAX - $amountMinor) throw new \DomainException('STOCK_MONEY_INVALID');
                     $totalMinor += $amountMinor;
 
                     $lines[] = [
@@ -1932,8 +1941,7 @@ class StockController extends Controller
 
                 $this->applyStockAdjustments($projectId, $totalsByItem, $direction, $itemNames);
 
-                $counterKey = $data['type'] === 'sale' ? 'bill_sale' : 'bill_purchase';
-                $billNo = $this->nextCounterNumber($counterKey, 'B-', 5);
+                $billNo = $this->nextCounterNumber('bill_no', 'B-', 5);
 
                 $bill = StockBill::create([
                     'project_id' => $projectId,
@@ -2019,6 +2027,7 @@ class StockController extends Controller
                 return $this->errorResponse('PROJECT_CONTEXT_MISSING', 'Project context is missing.', 422);
             }
             $known = [
+                'STOCK_MONEY_INVALID' => ['The stock rate or amount is outside the supported range.', 'lines.0.rate'],
                 'STOCK_LEDGER_INVALID_DEBIT_CREDIT' => ['The stock voucher must have a positive accounting total.', 'lines.0.rate'],
                 'STOCK_LEDGER_UNBALANCED_OR_SAME_ACCOUNT' => ['Stock and party accounts must be distinct and the voucher total positive.', 'party_id'],
                 'PARTY_ACCOUNT_MAPPING_INACTIVE' => ['The selected party account is inactive.', 'party_id'],
@@ -2162,25 +2171,14 @@ class StockController extends Controller
             throw new \DomainException('PARTY_ACCOUNT_MAPPING_MISSING');
         }
 
-        if (Schema::hasTable('stock_party_project_accounts')) {
-            $mappedId = DB::table('stock_party_project_accounts')
-                ->where('project_id', $projectId)->where('stock_party_id', $partyId)
-                ->value('project_head_subhead_id');
-            if ($mappedId !== null) {
-                $account = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
-                    ->whereKey((int) $mappedId)->first();
-                if (!$account) throw new \DomainException('PARTY_ACCOUNT_MAPPING_INACTIVE');
-                return (int) $account->id;
-            }
-        }
-
-        $partyHead = trim((string) $party->head_account);
-        $partySubhead = trim((string) $party->sub_head_account);
-        if ($partyHead === '' || $partySubhead === '') {
-            throw new \DomainException('PARTY_ACCOUNT_MAPPING_MISSING');
-        }
-
-        return $this->systemHeadSubheadAccountId($projectId, $partyHead, $partySubhead, true);
+        $mappedId = DB::table('stock_party_project_accounts')
+            ->where('project_id', $projectId)->where('stock_party_id', $partyId)
+            ->lockForUpdate()->value('project_head_subhead_id');
+        if ($mappedId === null) throw new \DomainException('PARTY_ACCOUNT_MAPPING_MISSING');
+        $account = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
+            ->whereKey((int) $mappedId)->lockForUpdate()->first();
+        if (!$account) throw new \DomainException('PARTY_ACCOUNT_MAPPING_INACTIVE');
+        return (int) $account->id;
     }
 
     private function resolveStockKhataPhsId(): int
@@ -2325,7 +2323,7 @@ class StockController extends Controller
     {
         // Stock amounts are stored in minor units (cents); GL columns are
         // decimal rupees. Never post minor units as whole rupees.
-        return intdiv($amountMinor,100).'.'.str_pad((string)($amountMinor%100),2,'0',STR_PAD_LEFT);
+        return StockMoney::toMajor($amountMinor);
     }
 
     private function buildStockLedgerDetail(array $meta, array $lines): string
@@ -2376,50 +2374,6 @@ class StockController extends Controller
         return implode(' - ', $parts);
     }
 
-    private function systemHeadSubheadAccountId(int $projectId, string $headName, string $subheadName, bool $createIfMissing = false): int
-    {
-        $head = HeadAccounting::where('id', $headName)->first();
-        $subhead = SubheadAccounting::where('id', $subheadName)->first();
-
-        if (!$head && $createIfMissing) {
-            $head = HeadAccounting::create([
-                'name' => $headName,
-                'is_active' => 1,
-                'acct_type' => 0,
-                'create_by' => Auth::id(),
-            ]);
-        }
-
-        if (!$subhead && $createIfMissing) {
-            $subhead = SubheadAccounting::create([
-                'name' => $subheadName,
-                'is_active' => 1,
-                'create_by' => Auth::id(),
-            ]);
-        }
-
-        if (!$head || !$subhead) {
-            throw new \DomainException('PARTY_ACCOUNT_MAPPING_MISSING');
-        }
-        if ((int) $head->is_active !== 1 || (int) $subhead->is_active !== 1) {
-            throw new \DomainException('PARTY_ACCOUNT_MAPPING_INACTIVE');
-        }
-
-        $projectHeadSubhead = ProjectHeadSubhead::firstOrCreate([
-            'project_id' => $projectId,
-            'head_accounting_id' => $head->id,
-            'subhead_accounting_id' => $subhead->id,
-            'plot_id' => null,
-            'customer_id' => null,
-        ]);
-
-        if (!ProjectHeadSubhead::availableForPosting()->whereKey($projectHeadSubhead->id)->exists()) {
-            throw new \DomainException('PARTY_ACCOUNT_MAPPING_INACTIVE');
-        }
-
-        return (int) $projectHeadSubhead->id;
-    }
-
     private function projectPartyAccountMap(int $projectId, array $partyIds)
     {
         if ($projectId <= 0 || !$partyIds || !Schema::hasTable('stock_party_project_accounts')) {
@@ -2459,9 +2413,9 @@ class StockController extends Controller
         $account = ProjectHeadSubhead::availableForPosting()->where('project_id', $projectId)
             ->where('head_accounting_id', (int) $headId)
             ->where('subhead_accounting_id', (int) $subheadId)
-            ->whereNull('plot_id')->whereNull('customer_id')->lockForUpdate()->first();
-        if (!$account) throw \Illuminate\Validation\ValidationException::withMessages(['subhead' => ['Select an active Sub Head Account linked to the selected Head in this project.']]);
-        return $account;
+            ->whereNull('plot_id')->whereNull('customer_id')->lockForUpdate()->get();
+        if ($account->count() !== 1) throw \Illuminate\Validation\ValidationException::withMessages(['subhead' => ['Select an exact active Sub Head Account linked to the selected Head in this project.']]);
+        return $account->first();
     }
 
     private function savePartyProjectAccount(int $projectId, int $partyId, int $accountId): void
@@ -2518,7 +2472,7 @@ class StockController extends Controller
 
     private function calcAmountMinor(int $qtyInt, int $rateMinor): int
     {
-        return (int) intdiv($qtyInt * $rateMinor, 1000);
+        return StockMoney::lineAmount($qtyInt, $rateMinor);
     }
 
     private function applyStockAdjustments(int $projectId, array $totalsByItem, string $direction, $itemNames): void

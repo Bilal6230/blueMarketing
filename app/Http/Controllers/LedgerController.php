@@ -405,6 +405,11 @@ class LedgerController extends Controller
                         (int)$selectedProjectId,$voucherPrefix,(int)$projectHeadSubhead->id);
                     if($dealerDebit && !$bankCounter)throw new \DomainException('Verified bank credit account is required.');
                 }
+                if ($bankCounter && $voucherPrefix==='BOP') {
+                    app(\App\Services\Finance\CanonicalAccountBalances::class)->assertSufficient(
+                        (int)$selectedProjectId,(int)$bankCounter->account_mapping_id,(string)$request->input('date'),
+                        \App\Services\Finance\CanonicalLedgerProjection::cents(number_format($cleanAmount,2,'.','')),'Bank');
+                }
                 $verifiedNarrationSource = null;
                 if($linkedVerifiedSource) {
                     $verifiedNarrationSource = app(\App\Services\Finance\PassedBankVoucherClaim::class)->verify(
@@ -689,7 +694,9 @@ class LedgerController extends Controller
 
                 $partyAmounts = $bankCounter
                     ? \App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,false,$cleanAmount,$dealerDebit)
-                    : ['amount_in'=>$amount_in,'amount_out'=>$amount_out];
+                    : ($standardCounter
+                        ? \App\Services\Finance\CanonicalVoucherDirection::legacyAmounts($voucherPrefix, false, number_format((float)$cleanAmount, 2, '.', ''))
+                        : ['amount_in'=>$amount_in,'amount_out'=>$amount_out]);
                 $data = Ledger::create([
                     'customer_ledger_id' => $customerLedger->id,
                     'voucher_number' => $resolvedVoucherNumber,
@@ -733,8 +740,7 @@ class LedgerController extends Controller
                         'type'=>$displaySeries,'type_id'=>$resolvedVoucherNumber,
                         'project_head_subheads_id'=>$standardCounter->id,
                         'reference'=>$request->reference,
-                        'amount_in'=>in_array($voucherPrefix,['DR','CP'],true)?$cleanAmount:0,
-                        'amount_out'=>$voucherPrefix==='CR'?$cleanAmount:0,
+                        ...\App\Services\Finance\CanonicalVoucherDirection::legacyAmounts($voucherPrefix, true, number_format((float)$cleanAmount, 2, '.', '')),
                         'is_active'=>1,'date'=>$request->date,
                         'detail'=>$detail,'update_by'=>Auth::id(),
                         'create_by'=>Auth::id(),'status'=>0,
@@ -1161,26 +1167,20 @@ class LedgerController extends Controller
 
     public function getSubaccountDetails(Request $request)
     {
-        $subaccountId = $request->input('subaccounts_id');
-        $selectedProjectId = getSelectedTown();
-        $subaccount = ProjectHeadSubhead::with(['subheadAccounting', 'headAccounting'])
-            ->withSum('ledgers as total_in', 'amount_in')
-            ->withSum('ledgers as total_out', 'amount_out')
-            ->where(['subhead_accounting_id' => $subaccountId])
-            ->where(['project_id' => $selectedProjectId])
-            ->get()
-            ->map(function ($item) {
-                $item->balance = ($item->total_in ?? 0) - ($item->total_out ?? 0);
-                return $item;
-            });
-        // dd($subaccount);
+        $subaccountId = $request->validate(['subaccounts_id'=>'required|integer|min:1'])['subaccounts_id'];
+        $selectedProjectId = (int)getSelectedTown();
+        $subaccount = ProjectHeadSubhead::availableForPosting()->with(['subheadAccounting','headAccounting'])
+            ->where('subhead_accounting_id',$subaccountId)->where('project_id',$selectedProjectId)->firstOrFail();
+        $balance=app(\App\Services\Finance\CanonicalAccountBalances::class)
+            ->available($selectedProjectId,(int)$subaccount->id,now()->toDateString());
         return response()->json([
-            'headId' => $subaccount[0]->headAccounting->id,
-            'headName' => $subaccount[0]->headAccounting->name,
-            'acct_type' => $subaccount[0]->headAccounting->acct_type,
-            'balance' => $subaccount[0]->balance,
-            'cnic' => $subaccount[0]->subheadAccounting->cnic,
-            'phone' => $subaccount[0]->subheadAccounting->phone,
+            'headId' => $subaccount->headAccounting->id,
+            'headName' => $subaccount->headAccounting->name,
+            'acct_type' => $subaccount->headAccounting->acct_type,
+            'balance' => \App\Services\Finance\CanonicalAccountBalances::money($balance),
+            'balance_display' => \App\Services\Finance\CanonicalAccountBalances::display($balance),
+            'cnic' => $subaccount->subheadAccounting->cnic,
+            'phone' => $subaccount->subheadAccounting->phone,
         ]);
     }
 
@@ -1326,35 +1326,24 @@ class LedgerController extends Controller
 
     public function show_ledger()
     {
-        $power = Auth::user()->roles[0]->name;
-        $x['title'] = 'Cash Book';
-        $x['role'] = Role::get();
-        $x['users'] = User::get();
-        $x['power'] = $power;
-        $x['type'] = 'CR';
-        $x['class'] = 'cash-in';
+        return $this->fundingBookView(false);
+    }
 
-        $selectedProjectId = getSelectedTown();
+    public function showBankBook()
+    {
+        return $this->fundingBookView(true);
+    }
 
-        $data = Ledger::with('projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting', 'projectHeadSubhead.project')
-            ->where('is_active', 1) // Add this condition to filter by is_active
-            ->where('type', 'CR')
-            ->whereHas('projectHeadSubhead', function ($query) use ($selectedProjectId) {
-                $query->where('project_id', $selectedProjectId);
-            })
-            ->get();
-        // dd($data->where('type', 'JV')->toArray());
-        $data = $data->map(function ($item) {
-            $item['amount'] = floatval($item['amount_in']);
-            return $item;
-        });
-        $x['data'] = $data;
-
-
-        $projects = Project::where('id', $selectedProjectId)->get();
-        $x['projects'] = $projects;
-
-        return view('admin.finance.reports.show_ledger', $x);
+    private function fundingBookView(bool $bank)
+    {
+        $project = (int) getSelectedTown();
+        abort_if($project < 1, 403, 'Select a project.');
+        $accounts = DB::table($bank ? 'project_bank_accounts' : 'project_cash_accounts')
+            ->where('project_id', $project)->orderBy('display_title')
+            ->get(['account_mapping_id', 'display_title']);
+        return view('admin.finance.reports.show_ledger', [
+            'title' => $bank ? 'Bank Book' : 'Cash Book', 'bankBook' => $bank, 'fundingAccounts' => $accounts,
+        ]);
     }
 
     public function destroy(Request $request)
@@ -1735,15 +1724,21 @@ class LedgerController extends Controller
 
 
 
-    private function cashBookData(Request $request)
+    private function cashBookData(Request $request, bool $bank = false)
     {
         $project = (int) getSelectedTown();
         abort_if($project < 1, 403, 'Select a project.');
         $data = $request->validate([
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'funding_account_id' => ['nullable', 'integer', 'min:1'],
         ]);
-        $ids = DB::table('project_cash_accounts')->where('project_id', $project)->pluck('account_mapping_id')->map(fn ($id) => (int) $id)->all();
+        $ids = DB::table($bank ? 'project_bank_accounts' : 'project_cash_accounts')->where('project_id', $project)->pluck('account_mapping_id')->map(fn ($id) => (int) $id)->all();
+        if (!empty($data['funding_account_id'])) {
+            $account = (int) $data['funding_account_id'];
+            abort_unless(in_array($account, $ids, true), 422, 'Invalid project account.');
+            $ids = [$account];
+        }
         $from = $data['start_date'] ?? null;
         $to = $data['end_date'] ?? null;
         $rows = [];
@@ -1754,10 +1749,11 @@ class LedgerController extends Controller
             $rows = (new \App\Services\Finance\UnifiedNormalLedgerReport())->rows($project, null, $to);
         } else {
             $query = Ledger::with('projectHeadSubhead.project', 'projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting', 'createdBy:id,name')
-                ->where('is_active', 1)->whereIn('project_head_subheads_id', $ids)
+                ->where('is_active', 1)
                 ->whereHas('projectHeadSubhead', fn ($q) => $q->where('project_id', $project));
             if ($to) $query->whereDate('date', '<=', $to);
-            foreach ($query->get() as $ledger) {
+            [$debit, $credit] = array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
+            foreach ($query->select('ledgers.*')->selectRaw("$debit AS debit, $credit AS credit")->get() as $ledger) {
                 $account = $ledger->projectHeadSubhead;
                 $rows[] = $ledger->toArray() + [
                     'display_voucher_number' => app(\App\Services\Finance\LedgerVoucherDisplayService::class)->display($ledger, $project),
@@ -1767,21 +1763,48 @@ class LedgerController extends Controller
                 ];
             }
         }
-        $rows = array_values(array_filter($rows, fn ($row) => in_array((int) ($row['project_head_subheads_id'] ?? 0), $ids, true)));
-        usort($rows, fn ($a, $b) => strcmp((string) $a['date'], (string) $b['date']) ?: strnatcmp((string) $a['id'], (string) $b['id']));
-        $balance = 0;
-        $visible = [];
-        foreach ($rows as $row) {
-            $balance += (int) round((float) ($row['amount_in'] ?? 0) * 100) - (int) round((float) ($row['amount_out'] ?? 0) * 100);
-            if ($from && substr((string) $row['date'], 0, 10) < $from) continue;
-            $row['balance_amount'] = number_format($balance / 100, 2, '.', '');
-            $visible[] = $row;
+        // Native journal/commission rows are grouped only by their exact
+        // detail foreign key and project-owned parent, never by type_id.
+        foreach ([['journal_voucher_detail_id','journal_voucher_details','journal_vouchers','journal_voucher_id','journal'],
+                  ['commision_voucher_detail_id','commision_voucher_details','commision_vouchers','commision_voucher_id','commission']] as [$field,$details,$parents,$fk,$kind]) {
+            $detailIds = array_filter(array_column($rows, $field));
+            if (!$detailIds || !DB::getSchemaBuilder()->hasTable($details)) continue;
+            $documents = DB::table($details.' as d')->join($parents.' as p','p.id','=','d.'.$fk)
+                ->where('p.project_id',$project)->whereIn('d.id',$detailIds)->pluck('p.id','d.id');
+            foreach ($rows as &$row) {
+                if (empty($row['posting_batch_id']) && ($documentId = $documents->get($row[$field] ?? 0))) {
+                    $row['document_identity'] = $kind.':'.$documentId;
+                    $row['source_kind'] = $kind;
+                    $row['source_id'] = (int)$documentId;
+                }
+            }
+            unset($row);
         }
-        return DataTables::of(collect($visible))->toJson();
+        $book = (new \App\Services\Finance\FundingBookReport())->build($rows, $ids, $from);
+        foreach ($book['rows'] as &$row) {
+            $source = (int)($row['source_id'] ?? 0);
+            $row['original_url'] = match ($row['source_kind'] ?? '') {
+                'journal' => $source ? route('journal.voucher.print',['id'=>$source]) : null,
+                'commission' => $source ? route('commision.voucher.print',['id'=>$source]) : null,
+                'cash' => $source ? route('finance.voucher.source.print',['customerLedger'=>$source]) : null,
+                'bank_transfer' => in_array($row['type'],['BD','BW'],true) && !empty($row['posting_batch_id'])
+                    ? route('finance.voucher.transfer.print',['kind'=>$row['type']==='BD'?'deposit':'withdrawal','postingBatch'=>$row['posting_batch_id']]) : null,
+                default => !empty($row['customer_ledger_id']) && in_array($row['type'],['CR','CP','DR','CCR','CDR','BOR','BOP'],true) && ctype_digit((string)$row['id'])
+                    ? route('finance.voucher.print',['id'=>$row['id']]) : null,
+            };
+        }
+        unset($row);
+        return DataTables::of(collect($book['rows']))->with([
+            'opening_balance' => $book['opening_balance'], 'closing_balance' => $book['closing_balance'],
+        ])->toJson();
     }
 
     public function fetch_data_url(Request $request)
     {
+        if ($request->boolean('bank_book')) {
+            abort_unless($request->user()?->can('report party_report'), 403);
+            return $this->cashBookData($request, true);
+        }
         if ($request->boolean('cash_book')) {
             abort_unless($request->user()?->can('report cashbook'), 403);
             return $this->cashBookData($request);
@@ -1817,6 +1840,8 @@ class LedgerController extends Controller
             $query->whereBetween('date', [$request->start_date, $request->end_date]);
         }
 
+        [$debit, $credit] = array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
+        $query->select('ledgers.*')->selectRaw("$debit AS debit, $credit AS credit");
         return DataTables::eloquent($query)
             ->addColumn('display_voucher_number', function ($ledger) use ($selectedProjectId) {
                 // Untyped legacy JV/type_id can refer to either JV or CV.
@@ -1939,12 +1964,13 @@ class LedgerController extends Controller
             return $this->mixedLedgerReport($request, 'project_head_subheads_id');
         }
         $selectedProjectId = getSelectedTown();
+        [$debit, $credit] = array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
         $data = Ledger::with('projectHeadSubhead.project', 'projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting')
             ->where('is_active', 1)
             ->whereHas('projectHeadSubhead', function ($query) use ($selectedProjectId) {
                 $query->where('project_id', $selectedProjectId);
             })
-            ->selectRaw('project_head_subheads_id, sum(amount_in) as total_amount_in, sum(amount_out) as total_amount_out')
+            ->selectRaw("project_head_subheads_id, SUM($debit) AS total_debit, SUM($credit) AS total_credit")
             ->groupBy('project_head_subheads_id');
 
         return DataTables::eloquent($data)
@@ -1962,15 +1988,15 @@ class LedgerController extends Controller
             })
             ->addColumn('total_amount_in', function ($ledger) {
                 // Access the total amount in for the project_head_subheads_id
-                return $ledger->total_amount_in ?? '';
+                return $ledger->total_debit ?? '';
             })
             ->addColumn('total_amount_out', function ($ledger) {
                 // Access the total amount out for the project_head_subheads_id
-                return $ledger->total_amount_out ?? '';
+                return $ledger->total_credit ?? '';
             })
             ->addColumn('balance_amount', function ($ledger) {
                 // Calculate the balance by subtracting total_amount_out from total_amount_in
-                return ($ledger->total_amount_in ?? 0) - ($ledger->total_amount_out ?? 0);
+                return ($ledger->total_debit ?? 0) - ($ledger->total_credit ?? 0);
             })
             ->toJson();
     }
@@ -1984,26 +2010,27 @@ class LedgerController extends Controller
             return $this->mixedLedgerReport($request, $request->input('account_type') === 'account' ? 'acct_type' : 'head_accounting_id');
         }
         $selectedProjectId = getSelectedTown();
+        [$debit, $credit] = array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
         if ($request->account_type == 'account') {
             $data = Ledger::query()
                 ->join('project_head_subheads', 'ledgers.project_head_subheads_id', '=', 'project_head_subheads.id')
                 ->join('head_accountings', 'project_head_subheads.head_accounting_id', '=', 'head_accountings.id')
                 ->where('ledgers.is_active', 1)
                 ->where('project_head_subheads.project_id', $selectedProjectId)
-                ->selectRaw('
+                ->selectRaw("
                 head_accountings.acct_type as acct_type,
-                SUM(ledgers.amount_in) as total_amount_in,
-                SUM(ledgers.amount_out) as total_amount_out
-            ')
+                SUM($debit) as total_debit,
+                SUM($credit) as total_credit
+            ")
                 ->groupBy('head_accountings.acct_type'); // ✅ only group by acct_type
 
             return DataTables::of($data)
                 ->addColumn('head_account_name', function ($ledger) {
                     return $this->getAccountName($ledger->acct_type); // 👈 map acct_type → readable name
                 })
-                ->addColumn('total_amount_in', fn($ledger) => $ledger->total_amount_in ?? 0)
-                ->addColumn('total_amount_out', fn($ledger) => $ledger->total_amount_out ?? 0)
-                ->addColumn('balance_amount', fn($ledger) => ($ledger->total_amount_in ?? 0) - ($ledger->total_amount_out ?? 0))
+                ->addColumn('total_amount_in', fn($ledger) => $ledger->total_debit ?? 0)
+                ->addColumn('total_amount_out', fn($ledger) => $ledger->total_credit ?? 0)
+                ->addColumn('balance_amount', fn($ledger) => ($ledger->total_debit ?? 0) - ($ledger->total_credit ?? 0))
                 ->toJson();
         }
         $data = Ledger::query()
@@ -2011,23 +2038,23 @@ class LedgerController extends Controller
             ->join('head_accountings', 'project_head_subheads.head_accounting_id', '=', 'head_accountings.id')
             ->where('ledgers.is_active', 1)
             ->where('project_head_subheads.project_id', $selectedProjectId)
-            ->selectRaw('
+            ->selectRaw("
             project_head_subheads.head_accounting_id,
             head_accountings.name as head_account_name,
-            SUM(ledgers.amount_in) as total_amount_in,
-            SUM(ledgers.amount_out) as total_amount_out
-        ')
+            SUM($debit) as total_debit,
+            SUM($credit) as total_credit
+        ")
             ->groupBy('project_head_subheads.head_accounting_id', 'head_accountings.name'); // Ensure name is grouped too
 
         return DataTables::of($data)
             ->addColumn('total_amount_in', function ($ledger) {
-                return $ledger->total_amount_in ?? '';
+                return $ledger->total_debit ?? '';
             })
             ->addColumn('total_amount_out', function ($ledger) {
-                return $ledger->total_amount_out ?? '';
+                return $ledger->total_credit ?? '';
             })
             ->addColumn('balance_amount', function ($ledger) {
-                return ($ledger->total_amount_in ?? 0) - ($ledger->total_amount_out ?? 0);
+                return ($ledger->total_debit ?? 0) - ($ledger->total_credit ?? 0);
             })
             ->toJson();
     }
