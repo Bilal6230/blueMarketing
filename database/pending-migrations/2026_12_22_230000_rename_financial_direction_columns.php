@@ -2,14 +2,15 @@
 
 use App\Services\Finance\FinancialDirectionSchemaPreflight;
 use App\Services\Finance\FinancialAmountColumns;
+use App\Services\Finance\FinancialDirectionDataMigration;
 use Illuminate\Support\Facades\DB;
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-// ACC-M01: intentionally explicit migration for an empty database.
-// Do not run against historical financial records without a reviewed conversion.
+// ACC-M01: explicit guarded migration, including populated databases.
+// A sealed checkpoint preserves exact legacy and target values across MySQL DDL.
 return new class extends Migration
 {
     private const TABLES = ['ledgers', 'customer_ledger', 'draft_ledgers'];
@@ -18,8 +19,11 @@ return new class extends Migration
     {
         $preflight = app(FinancialDirectionSchemaPreflight::class);
         $preflight->assertSourceConverted(base_path());
-        $preflight->assertEmptyAndUnambiguous();
-        $this->rename(['amount_in' => 'credit', 'amount_out' => 'debit']);
+        $conversion=app(FinancialDirectionDataMigration::class);
+        $hasPlan=$conversion->prepare();
+        if(!$hasPlan && collect($preflight->tables())->every(fn($table)=>$table['state']==='canonical')) return;
+        $this->rename(['amount_in' => 'credit', 'amount_out' => 'debit'], $hasPlan?$conversion:null);
+        $conversion->finish();
     }
 
     public function down(): void
@@ -28,7 +32,7 @@ return new class extends Migration
         $this->rename(['credit' => 'amount_in', 'debit' => 'amount_out']);
     }
 
-    private function rename(array $columns): void
+    private function rename(array $columns, ?FinancialDirectionDataMigration $conversion=null): void
     {
         // Preflight all tables before any MySQL DDL (which implicitly commits).
         foreach (self::TABLES as $table) {
@@ -46,16 +50,17 @@ return new class extends Migration
         if($mysql) $this->assertKnownAuditTriggers();
         try {
             if($mysql) $this->dropAuditTriggers();
-        foreach (self::TABLES as $table) {
-            foreach ($columns as $from => $to) {
-                // Permit retry after a partially completed DDL operation on an empty schema.
-                if (Schema::hasColumn($table, $from)) {
-                    Schema::table($table, function (Blueprint $blueprint) use ($from, $to): void {
-                        $blueprint->renameColumn($from, $to);
-                    });
+            foreach (self::TABLES as $table) {
+                foreach ($columns as $from => $to) {
+                    // Each DDL is restartable; populated data is protected by the sealed checkpoint.
+                    if (Schema::hasColumn($table, $from)) {
+                        Schema::table($table, function (Blueprint $blueprint) use ($from, $to): void {
+                            $blueprint->renameColumn($from, $to);
+                        });
+                    }
                 }
             }
-        }
+            if($conversion) $conversion->apply();
         } finally {
             FinancialAmountColumns::forgetSchema();
             if($mysql) $this->restoreAuditTriggers();

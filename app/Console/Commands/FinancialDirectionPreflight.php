@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Finance\FinancialDirectionSchemaPreflight;
+use App\Services\Finance\FinancialDirectionDataMigration;
 use Illuminate\Console\Command;
 
 final class FinancialDirectionPreflight extends Command
@@ -14,20 +15,25 @@ final class FinancialDirectionPreflight extends Command
     {
         $references = $preflight->sourceReferences(base_path());
         $tables = $preflight->tables();
-        $canonical=$references===[] && collect($tables)->every(fn($entry)=>$entry['state']==='canonical');
-        $migrationReady = $references === [];
-        foreach ($tables as $entry) {
-            $migrationReady = $migrationReady && in_array($entry['state'], ['legacy', 'canonical', 'interrupted'], true) && $entry['rows'] === 0;
+        try {
+            $conversion=app(FinancialDirectionDataMigration::class)->inspect();
+            $blocker=null;
+        } catch (\Throwable $e) {
+            $conversion=['canonical'=>false,'migration_ready'=>false,'resuming'=>false,'rows'=>[]];
+            $blocker=$e->getMessage();
         }
+        $canonical=$references===[] && $conversion['canonical'];
+        $migrationReady=$references===[] && $conversion['migration_ready'];
         $ready=$canonical||$migrationReady;
         if ($this->option('json')) {
-            $this->line(json_encode(['ready' => $ready, 'canonical' => $canonical, 'migration_ready' => $migrationReady, 'tables' => $tables, 'source_references' => $references], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+            $this->line(json_encode(['ready' => $ready, 'canonical' => $canonical, 'migration_ready' => $migrationReady, 'tables' => $tables, 'source_references' => $references, 'conversion' => $conversion['rows'], 'resuming' => $conversion['resuming'], 'blocker' => $blocker], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
         } else {
             $this->table(['Table', 'Column state', 'Existing rows'], collect($tables)->map(fn ($entry, $table) => [$table, $entry['state'], $entry['rows'] ?? 'N/A'])->values());
             $this->line(count($references).' files still contain legacy financial amount references:');
             $this->table(['File', 'References'], collect($references)->map(fn ($count, $file) => [$file, $count])->values());
-            $canonical ? $this->info('Canonical debit/credit schema already installed.') : ($ready ? $this->info('Ready for coordinated empty-database schema conversion.') : $this->warn('Physical rename is not ready; no changes made.'));
+            $canonical ? $this->info('Canonical debit/credit schema already installed.') : ($ready ? $this->info('Ready for coordinated existing-database conversion (backup and maintenance required for populated data).') : $this->warn('Physical rename is not ready; no changes made.'));
         }
+        if($blocker!==null && !$this->option('json')) $this->error($blocker);
         return $ready ? self::SUCCESS : self::FAILURE;
     }
 }

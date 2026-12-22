@@ -319,3 +319,5 @@ Reviewed the original 20-page staging report, cash/bank reporting addendum, nine
 
 
 **ACC physical schema implementation update (2026-12-22):** active source scan is clear and the empty-database guarded canonical migration is enabled for fresh installs. See DEVELOPMENT_TRACKER.md for the exact verification scope, compatibility boundary, local acceptance, and populated-history refusal. Existing historical database conversion remains separate.
+
+**Owner update:** convert the populated existing database in place. The row-checkpoint migration now replaces the fresh-only requirement; backup, maintenance, read-only conversion preflight and the post-rename audit are mandatory. See DEVELOPMENT_TRACKER.md for safety and retry instructions.

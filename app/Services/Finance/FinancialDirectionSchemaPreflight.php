@@ -36,6 +36,7 @@ final class FinancialDirectionSchemaPreflight
                     'app/Services/Finance/TypedLedgerStorage.php',
                     'app/Services/Finance/FinancialAmountColumns.php',
                     'app/Services/Finance/FinancialDirectionSchemaPreflight.php',
+                    'app/Services/Finance/FinancialDirectionDataMigration.php',
                     'app/Models/Finance/ImportedLedger.php',
                     'app/Models/Finance/ImportedCustomerLedger.php',
                     'tools/finance_archive/audit_local_jv_candidate_parity.php',
