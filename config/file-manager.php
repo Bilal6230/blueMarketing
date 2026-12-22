@@ -103,7 +103,7 @@ return [
      * Add your middleware name to array -> ['web', 'auth', 'admin']
      * !!!! RESTRICT ACCESS FOR NON ADMIN USERS !!!!
      */
-    'middleware' => ['web', 'auth', 'check.user.status', 'permission:filemanager'],
+    'middleware' => ['web', 'auth', 'check.user.status', 'permission:filemanager', \App\Http\Middleware\RestrictManagedMedia::class],
 
     /***************************************************************************
      * ACL mechanism ON/OFF
