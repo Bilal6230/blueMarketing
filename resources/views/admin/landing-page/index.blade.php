@@ -35,8 +35,8 @@
   <form data-ajax="off" novalidate data-landing-confirm="Publish saved draft? Unsaved changes are not included." id="publish-landing" method="POST" action="{{ route('landing-page.admin.publish') }}">@csrf</form>
   <form data-ajax="off" novalidate data-landing-confirm="Save landing page draft?" id="landing-editor" method="POST" action="{{ route('landing-page.admin.update') }}">@csrf @method('PUT')</form>
   <div class="lp-toolbar d-flex align-items-center justify-content-between flex-wrap">
-   <div><strong>Landing Page Editor</strong><div><span class="badge badge-info">Theme: {{ ucfirst($page->theme ?: 'corporate') }}</span>
-   <span class="badge {{ $hasDraft?'badge-warning':'badge-success' }}">{{ $hasDraft?'Unpublished draft':'Published / no draft' }}</span></div></div>
+   <div><strong>Landing Page Editor</strong><div><span id="lp-theme-status" class="badge badge-info">Theme: {{ ucfirst($page->theme ?: 'corporate') }}</span>
+   <span id="lp-draft-status" class="badge {{ $hasDraft?'badge-warning':'badge-success' }}">{{ $hasDraft?'Unpublished draft':'Published / no draft' }}</span></div></div>
    <div class="lp-actions">
     @can('update landing page')<button type="submit" form="landing-editor" class="btn btn-primary">Save Draft</button>@endcan
     <a href="{{ route('landing-page.admin.preview') }}" target="_blank" rel="noopener" class="btn btn-outline-info">Preview Draft ↗</a>
@@ -174,14 +174,86 @@
 @section('js')
 <script>
 $(function(){
- $('[data-landing-confirm]').on('submit.blueLanding',function(event){
+ let landingBusy=false;
+ function fieldFeedback(form, errors){
+  const fields=Array.from(form.elements);
+  const entries=[];
+  Object.entries(errors||{}).forEach(function([name,messages]){
+   const bracket=name.replace(/\.([^.]*)/g,'[$1]');
+   const field=fields.find(f=>f.name===name||f.name===bracket||f.name===name+'[]');
+   if(field)entries.push({field:field,message:Array.isArray(messages)?messages[0]:messages});
+  });
+  if(entries.length){
+   const pane=entries[0].field.closest('.lp-tab');
+   if(pane)activate(pane.id.replace('lp-tab-',''));
+   $.blueValidationFeedback.showFields(entries);
+  }
+ }
+ function syncImage(field,url){
+  if(!field)return;
+  field.value=url||'';
+  const media=$(field).closest('.lp-media');
+  const container=media.length?media:$(field).parent();
+  let image=container.find('img').first();
+  if(!url){image.remove();return;}
+  if(!image.length)image=$('<img>',{alt:'Current image',loading:'lazy'}).insertBefore(field);
+  image.attr('src',url);
+ }
+ $('[data-landing-confirm]').on('submit.blueLanding',async function(event){
   event.preventDefault();event.stopImmediatePropagation();
-  const form=this,$form=$(form);if($form.data('busy'))return;
-  if(!$.blueUiFeedback.validate($form))return;
+  if(landingBusy)return;
+  const form=this,$form=$(form);
   const invalid=Array.from(form.elements).filter(field=>!field.disabled&&field.willValidate&&!field.validity.valid);
-  if(invalid.length){const pane=invalid[0].closest('.lp-tab');if(pane)activate(pane.id.replace('lp-tab-',''));$.blueValidationFeedback.showFields(invalid.map(field=>({field:field,message:field.validationMessage})));$.blueUiFeedback.notify('error','Please correct the highlighted fields.','Validation failed');return;}
-  $form.data('busy',true);
-  $.blueUiFeedback.confirm({title:$form.attr('data-landing-confirm'),confirmText:'Yes, Confirm'}).then(function(ok){if(ok)HTMLFormElement.prototype.submit.call(form);else $form.removeData('busy');},function(){$form.removeData('busy');});
+  if(invalid.length){
+   const pane=invalid[0].closest('.lp-tab');if(pane)activate(pane.id.replace('lp-tab-',''));
+   $.blueValidationFeedback.showFields(invalid.map(field=>({field:field,message:field.validationMessage})));
+   await $.blueUiFeedback.outcome('error','Please correct the highlighted fields.','Validation failed');return;
+  }
+  landingBusy=true;
+  let locked=[];
+  try{
+   if(!await $.blueUiFeedback.confirm({title:$form.attr('data-landing-confirm'),confirmText:'Yes, Confirm'}))return;
+   const payload=new FormData(form);
+   locked=$('[data-landing-confirm]').toArray().flatMap(f=>Array.from(f.elements)).filter(f=>!f.disabled);
+   locked.forEach(f=>f.disabled=true);
+   $.blueUiFeedback.processing('Saving changes…');
+   let data;
+   try{
+    data=await $.ajax({url:form.action,type:'POST',data:payload,processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}});
+   }catch(xhr){
+    const body=xhr.responseJSON||{};
+    const errors=body.errors||{};
+    locked.forEach(f=>f.disabled=false);
+    fieldFeedback(form,errors);
+    const first=Object.values(errors)[0];
+    const message=xhr.status===422?(Array.isArray(first)?first[0]:body.message||'Please check the entered values.'):xhr.status===419?'Your session has expired. Refresh before retrying.':xhr.status===403?'You do not have permission for this action.':xhr.status===429?'Too many requests. Please wait before retrying.':'Unable to save changes. Please try again.';
+    await $.blueUiFeedback.outcome('error',message,xhr.status===422?'Validation failed':'Error');return;
+   }
+   if(!data||data.success!==true){await $.blueUiFeedback.outcome('error','The server did not confirm the save.');return;}
+   $('#lp-theme-status').text('Theme: '+data.theme.charAt(0).toUpperCase()+data.theme.slice(1));
+   $('#lp-draft-status').toggleClass('badge-warning',data.has_draft).toggleClass('badge-success',!data.has_draft).text(data.has_draft?'Unpublished draft':'Published / no draft');
+   const slot=payload.get('slot');
+   if(slot){
+    if(slot==='project_image'){
+     const id=payload.get('project_id');
+     syncImage(document.getElementById('project-image-'+id),data.project_overrides?.[id]?.image);
+    }else syncImage(document.getElementById('lp-'+slot),data.content[slot]);
+    $form.find('input[type=file]').val('');
+   }else if(form.id==='landing-editor'){
+    Object.entries(data.content).forEach(function([key,value]){
+     const field=document.getElementById('lp-'+key)||document.getElementById(key==='seo_title'?'seo-title':key==='seo_description'?'seo-desc':'');
+     if(!field)return;
+     if(key==='hero_image'||key==='about_image')syncImage(field,value);else field.value=value;
+    });
+    Object.entries(data.project_overrides||{}).forEach(function([id,values]){
+     syncImage(document.getElementById('project-image-'+id),values.image);
+    });
+   }
+   await $.blueUiFeedback.outcome('success',data.message);
+  }finally{
+   locked.forEach(f=>f.disabled=false);
+   landingBusy=false;
+  }
  });
  const $tabs=$('.lp-nav [data-tab]');
  function activate(id){
