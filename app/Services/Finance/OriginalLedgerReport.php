@@ -76,8 +76,9 @@ final class OriginalLedgerReport
         foreach ($rows as $row) {
             $key = (string) ($row[$group] ?? 'unknown');
             $result[$key] ??= $row + ['debit_cents' => 0, 'credit_cents' => 0];
-            foreach (['amount_in' => 'debit_cents', 'amount_out' => 'credit_cents'] as $field => $total) {
-                $cents = (int) str_replace('.', '', $row[$field]);
+            foreach (['debit' => 'debit_cents', 'credit' => 'credit_cents'] as $field => $total) {
+                $legacy = $field === 'debit' ? 'amount_in' : 'amount_out';
+                $cents = (int) str_replace('.', '', $this->money($row[$field] ?? $row[$legacy]));
                 if ($result[$key][$total] > PHP_INT_MAX - $cents) { throw new \DomainException('V2_REPORT_AMOUNT_OVERFLOW'); }
                 $result[$key][$total] += $cents;
             }
