@@ -16,3 +16,6 @@ yarn-error.log
 # Python-generated caches from local V2 audit tooling
 __pycache__/
 *.py[cod]
+
+# Composer-published File Manager assets
+/public/vendor/file-manager/
