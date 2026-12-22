@@ -83,3 +83,7 @@ Plot Management & Correspondence #4–9: user confirmed browser checks; PP datab
 
 ### 2026-12-21 — Employee Task Management staging browser sign-off
 User confirmed all 16 browser checks (#10–25 in session checklist) passed, including final confirmation messages and task history. Earlier evidence: automatic scheduled assignment, overdue display, employee scope and recurrence access denial, cancel/rework, single running timer guard, weekly recurrence and English validation. Staging cron executed successfully. This records browser sign-off only; latest terminal regression results, development cron output and other scheduler commands are not independently verified in this turn. No application code or database changes in this sign-off.
+
+
+### 2026-12-22 — Landing draft browser verification
+User confirmed draft save works after explicit nested content validation (e3a5ff15), and confirmed the subsequent AJAX workflow works (b91d2ee2, 965b1335). Record browser confirmation for #26; individual preview/publish, upload, negative validation and terminal regression evidence not separately supplied. #27 remains final verification pending; #28 File Manager 404 is next, followed by #29 storage URLs and #30 assets. No new database schema or environment dependency introduced in these changes. Accounting remains on hold.
