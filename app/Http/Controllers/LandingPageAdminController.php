@@ -152,6 +152,24 @@ class LandingPageAdminController extends Controller
         ];
     }
 
+    private function savedResponse(Request $request, string $message, array $extra = [])
+    {
+        if ($request->expectsJson()) {
+            $record = $this->record();
+            $draft = $this->draftPage($record);
+            return response()->json(array_merge([
+                'success' => true,
+                'message' => $message,
+                'has_draft' => is_array($record->draft_payload),
+                'theme' => $draft->theme ?: 'corporate',
+                'content' => array_replace(LandingPage::DEFAULT_CONTENT, $draft->content ?? []),
+                'project_overrides' => $draft->project_overrides ?? [],
+            ], $extra));
+        }
+
+        return redirect()->route('landing-page.admin.index')->with('success', $message);
+    }
+
     public function update(Request $request)
     {
         $payload = $this->validatedPayload($request);
@@ -169,7 +187,7 @@ class LandingPageAdminController extends Controller
             $page->save();
         });
 
-        return redirect()->route('landing-page.admin.index')->with('success', 'Draft saved. Public website has not changed.');
+        return $this->savedResponse($request, 'Draft saved. Public website has not changed.');
     }
 
     public function updateContact(Request $request)
@@ -202,7 +220,7 @@ class LandingPageAdminController extends Controller
             $record->draft_payload = $payload;
             $record->save();
         });
-        return redirect()->route('landing-page.admin.index')->with('success', 'Contact details saved to draft. Preview before publishing.');
+        return $this->savedResponse($request, 'Contact details saved to draft. Preview before publishing.');
     }
 
     public function preview()
@@ -215,7 +233,7 @@ class LandingPageAdminController extends Controller
             ->header('Content-Security-Policy', "frame-ancestors 'self'");
     }
 
-    public function publish()
+    public function publish(Request $request)
     {
         DB::transaction(function () {
             $page = LandingPage::query()->lockForUpdate()->first();
@@ -229,7 +247,7 @@ class LandingPageAdminController extends Controller
             $page->save();
         });
 
-        return redirect()->route('landing-page.admin.index')->with('success', 'Landing page published successfully.');
+        return $this->savedResponse($request, 'Landing page published successfully.');
     }
 
     public function uploadImage(Request $request)
@@ -268,6 +286,6 @@ class LandingPageAdminController extends Controller
         $page->draft_payload = $payload;
         $page->save();
 
-        return redirect()->route('landing-page.admin.index')->with('success', 'Image uploaded to draft. Review and publish when ready.');
+        return $this->savedResponse($request, 'Image uploaded to draft. Review and publish when ready.');
     }
 }
