@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\Lead;
 use App\Models\CustomerLedger;
 use App\Models\PendingUpdate;
@@ -750,7 +752,7 @@ class VoucherController extends Controller
         //     ->get();
 
         // $data = $data->map(function ($item) {
-        //     $item['amount'] = floatval($item['amount_in']);
+        //     The amount is derived from the source document.
 
         //     $pending = PendingUpdate::where('table_name', 'ledgers')
         //         ->where('record_id', $item->id)
@@ -980,16 +982,16 @@ class VoucherController extends Controller
             if ($amountMin > $amountMax) {
                 [$amountMin, $amountMax] = [$amountMax, $amountMin];
             }
-            $q->whereBetween('amount_out', [$amountMin, $amountMax]);
+            $q->whereBetween(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), [$amountMin, $amountMax]);
         } elseif ($amountMin !== null) {
-            $q->where('amount_out', '>=', $amountMin);
+            $q->where(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), '>=', $amountMin);
         } elseif ($amountMax !== null) {
-            $q->where('amount_out', '<=', $amountMax);
+            $q->where(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), '<=', $amountMax);
         } else {
             // Backward compatible fallback: old single "amount" filter
             $legacyAmount = $sanitizeMoney($request->input('amount'));
             if ($legacyAmount !== null) {
-                $q->where('amount_out', '>=', $legacyAmount);
+                $q->where(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), '>=', $legacyAmount);
             }
         }
 
@@ -1035,13 +1037,12 @@ class VoucherController extends Controller
                 ->pluck('display_number', 'source_id')
             : collect();
         $data = $rows->map(function ($i) use ($displayNumbers, $ledgerDisplayNumbers) {
-            $amount = in_array((string)$i->type,['CP','DR','CDR','BOP'],true) ? (float) $i->amount_out : (float) $i->amount_in;
+            $amount = (float)FinancialAmountColumns::sourceMagnitude($i);
             if(in_array((string)$i->type,['BOR','BOP'],true) && $i->customer_ledger_id!==null){
                 // Balanced bank vouchers show the face amount from source;
                 // their party-side leg has the opposite posting polarity.
                 $source=$i->customerLedger;
-                $face=$i->type==='BOR'
-                    ?(float)($source?->amount_in??0):(float)($source?->amount_out??0);
+                $face=$source?(float)FinancialAmountColumns::sourceMagnitude($source):0.0;
                 if($face>0)$amount=$face;
             }
 
@@ -1142,7 +1143,7 @@ class VoucherController extends Controller
                 ->pluck('display_number', 'source_id')
             : collect();
         $data = $rows->map(function ($i) use ($displayNumbers, $ledgerDisplayNumbers) {
-            $amount = in_array((string)$i->type,['CP','DR','CDR','BOP'],true) ? (float) $i->amount_out : (float) $i->amount_in;
+            $amount = (float)FinancialAmountColumns::sourceMagnitude($i);
 
             // Use preloaded relation if available or define relation in Ledger for latestPendingUpdate
             $p = $i->latestPendingUpdate ?? PendingUpdate::where('table_name', 'ledgers')
@@ -1243,7 +1244,7 @@ class VoucherController extends Controller
                         : '',
                     'bank' => $item->bank_id ? getBankNameById($item->bank_id) : '',
                     't_number' => $item->t_number,
-                    'amount' => (float) (($item->amount_out > 0) ? $item->amount_out : $item->amount_in),
+                    'amount' => (float)FinancialAmountColumns::sourceMagnitude($item),
                     'passing_date' => $item->passing_date,
                     'payment_type' => (int) $item->payment_type,
                     'child_account' => optional(optional($item->ledger)->projectHeadSubhead)->subheadAccounting?->name,
@@ -1885,7 +1886,7 @@ class VoucherController extends Controller
             ->filter(fn ($s) => hash_equals((string) $s->source_sha256, \App\Services\Finance\OriginalCustomerWorkflow::fingerprint($s)))
             ->map(fn ($s) => ['id' => (int) $s->id, 'voucher' => 'CP-'.(string) $s->type_id, 'date' => substr((string) $s->date, 0, 10),
                 'party' => trim((string) $s->first_name.' '.(string) $s->last_name), 'reference' => (string) ($s->t_number ?? ''),
-                'amount' => number_format(max((float) $s->amount_in, (float) $s->amount_out), 2, '.', '')])->values();
+                'amount' => number_format((float)FinancialAmountColumns::sourceMagnitude($s), 2, '.', '')])->values();
         return response()->json(['data' => $rows, 'count' => $rows->count()]);
     }
 
@@ -2276,7 +2277,7 @@ class VoucherController extends Controller
                 'transaction_number' => (string) ($source->t_number ?? ''),
                 'bank' => $source->bank_id ? (string) getBankNameById($source->bank_id) : '',
                 'party' => trim((string) $source->first_name . ' ' . (string) $source->last_name) ?: (string) ($source->plot_name ?? ''),
-                'amount' => number_format(max((float) $source->amount_in, (float) $source->amount_out), 2, '.', ''),
+                'amount' => number_format((float)FinancialAmountColumns::sourceMagnitude($source), 2, '.', ''),
                 'status' => (int) $source->passing_status === 2 ? 'Returned / rejected' : 'Pending confirmation',
             ];
         })->values();
@@ -2482,9 +2483,7 @@ class VoucherController extends Controller
 
                 if ($status === 1) {
                     $clearanceReference = 'BANK_CLEARANCE#' . $lockedLedger->id;
-                    $amount = (float) $lockedLedger->amount_out > 0
-                        ? $lockedLedger->amount_out
-                        : $lockedLedger->amount_in;
+                    $amount = FinancialAmountColumns::sourceMagnitude($lockedLedger);
 
                     if ((float) $amount <= 0) {
                         throw new \RuntimeException('Cannot clear a zero or negative payment.');
@@ -2504,8 +2503,8 @@ class VoucherController extends Controller
                             (int) $entry->is_active !== 1 ||
                             (int) $entry->project_head_subheads_id !== (int) $creditAccountId ||
                             substr((string) $entry->date, 0, 10) !== substr((string) $validated['bank_post_at'], 0, 10) ||
-                            round((float) $entry->amount_in, 2) !== 0.0 ||
-                            round((float) $entry->amount_out, 2) !== round((float) $amount, 2)
+                            round((float) FinancialAmountColumns::debit($entry,true), 2) !== 0.0 ||
+                            round((float) FinancialAmountColumns::credit($entry,true), 2) !== round((float) $amount, 2)
                         )) {
                         throw new \RuntimeException('Existing bank clearance posting conflicts with this payment.');
                     }
@@ -2520,8 +2519,7 @@ class VoucherController extends Controller
                                 ->nextLedgerId((int) $selectedProjectId, 'BR'),
                             'project_head_subheads_id' => $creditAccountId,
                             'reference' => $clearanceReference,
-                            'amount_in' => 0.00,
-                            'amount_out' => $amount,
+                            ...FinancialAmountColumns::amounts('ledgers',true,0,$amount),
                             'is_active' => 1,
                             'date' => $validated['bank_post_at'],
                             'detail' => $note,
@@ -2672,16 +2670,16 @@ class VoucherController extends Controller
             if ($amountMin > $amountMax) {
                 [$amountMin, $amountMax] = [$amountMax, $amountMin];
             }
-            $q->whereBetween('amount_in', [$amountMin, $amountMax]);
+            $q->whereBetween(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), [$amountMin, $amountMax]);
         } elseif ($amountMin !== null) {
-            $q->where('amount_in', '>=', $amountMin);
+            $q->where(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), '>=', $amountMin);
         } elseif ($amountMax !== null) {
-            $q->where('amount_in', '<=', $amountMax);
+            $q->where(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), '<=', $amountMax);
         } else {
             // Backward compatible fallback: old single "amount" filter
             $legacyAmount = $sanitizeMoney($request->input('amount'));
             if ($legacyAmount !== null) {
-                $q->where('amount_in', '>=', $legacyAmount);
+                $q->where(DB::raw(FinancialAmountColumns::magnitudeSql('ledgers','ledgers')), '>=', $legacyAmount);
             }
         }
 
@@ -2732,13 +2730,12 @@ class VoucherController extends Controller
                 ->pluck('display_number', 'source_id')
             : collect();
         $data = $rows->map(function ($i) use ($displayNumbers, $ledgerDisplayNumbers) {
-            $amount = in_array((string)$i->type,['CP','DR','CDR','BOP'],true) ? (float) $i->amount_out : (float) $i->amount_in;
+            $amount = (float)FinancialAmountColumns::sourceMagnitude($i);
             if(in_array((string)$i->type,['BOR','BOP'],true) && $i->customer_ledger_id!==null){
                 // Balanced bank vouchers show the face amount from source;
                 // their party-side leg has the opposite posting polarity.
                 $source=$i->customerLedger;
-                $face=$i->type==='BOR'
-                    ?(float)($source?->amount_in??0):(float)($source?->amount_out??0);
+                $face=$source?(float)FinancialAmountColumns::sourceMagnitude($source):0.0;
                 if($face>0)$amount=$face;
             }
 
@@ -2815,11 +2812,11 @@ class VoucherController extends Controller
         $amountMax = request('amount_max');
 
         if ($amountMin !== null && $amountMin !== '') {
-            $data->where('amount_in', '>=', (float) $amountMin);
+            $data->where(DB::raw(FinancialAmountColumns::magnitudeSql('draft_ledgers','draft_ledgers')), '>=', (float) $amountMin);
         }
 
         if ($amountMax !== null && $amountMax !== '') {
-            $data->where('amount_in', '<=', (float) $amountMax);
+            $data->where(DB::raw(FinancialAmountColumns::magnitudeSql('draft_ledgers','draft_ledgers')), '<=', (float) $amountMax);
         }
 
 
@@ -2840,9 +2837,7 @@ class VoucherController extends Controller
         }
 
         $data = $data->get()->map(function ($item) {
-            $item['amount'] = $item['transaction_type'] === 'CR'
-                ? floatval($item['amount_in'])
-                : floatval($item['amount_out']);
+            $item['amount'] = (float)FinancialAmountColumns::sourceMagnitude($item);
 
             $pending = PendingUpdate::where('table_name', 'draft_ledgers')
                 ->where('record_id', $item->id)

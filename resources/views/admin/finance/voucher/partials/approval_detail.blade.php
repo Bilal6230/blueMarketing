@@ -66,7 +66,7 @@
      <table class="table table-sm table-bordered mb-1">
       <thead><tr><th>Field</th><th>Before Edit</th><th>Proposed / Applied</th></tr></thead>
       <tbody>
-       @foreach(['date'=>'Date','description'=>'Narration','account_id'=>'Account ID','amount_in'=>'Amount In','amount_out'=>'Amount Out'] as $key=>$label)
+       @foreach(['date'=>'Date','description'=>'Narration','account_id'=>'Account ID','debit'=>'Debit','credit'=>'Credit'] as $key=>$label)
         <tr><td>{{ $label }}</td><td>{{ $edit['before'][$key] ?? '—' }}</td><td>{{ $edit['after'][$key] ?? '—' }}</td></tr>
        @endforeach
       </tbody>

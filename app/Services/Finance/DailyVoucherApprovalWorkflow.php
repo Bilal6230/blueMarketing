@@ -133,8 +133,8 @@ final class DailyVoucherApprovalWorkflow
                         (int)$original->is_active !== 1 ||
                         (int)$reversal->is_active !== 0 ||
                         (int)$corrected->is_active !== 0 ||
-                        round((float)$reversal->amount_in,2) !== round((float)$original->amount_out,2) ||
-                        round((float)$reversal->amount_out,2) !== round((float)$original->amount_in,2)) {
+                        round((float)FinancialAmountColumns::debit($reversal,true),2) !== round((float)FinancialAmountColumns::credit($original,true),2) ||
+                        round((float)FinancialAmountColumns::credit($reversal,true),2) !== round((float)FinancialAmountColumns::debit($original,true),2)) {
                         throw new \DomainException('LEGACY_CASH_REVERSAL_INTEGRITY_FAILED');
                     }
                     $originalLeg = DB::table('ledgers as ledger')
@@ -378,7 +378,7 @@ final class DailyVoucherApprovalWorkflow
                     ->where('leg.customer_ledger_id',$source->id)
                     ->where('account.project_id',$approval->project_id)
                     ->lockForUpdate()->get(['leg.id','leg.type','leg.project_head_subheads_id',
-                        'leg.amount_in','leg.amount_out','leg.is_active']);
+                        ...FinancialAmountColumns::select('ledgers','leg',true),'leg.is_active']);
                 $balanced=$allocation && (int)($allocation->bank_account_id??0)>0;
                 $expectedLegs=$balanced?2:1;
                 if (!$identity || !$allocation || $legs->count()!==$expectedLegs
@@ -390,7 +390,7 @@ final class DailyVoucherApprovalWorkflow
                     || ((int)$source->payment_type===2 && $allocation->source_method!=='online')
                     || ((int)$source->payment_type===3 && $allocation->source_method!=='cheque')
                     || abs((float)$allocation->amount -
-                        max((float)$source->amount_in,(float)$source->amount_out))>0.001
+                        (float)FinancialAmountColumns::sourceMagnitude($source))>0.001
                     || (int)$source->is_active!==0
                     || $legs->contains(fn($leg)=>(int)$leg->is_active!==0)) {
                     throw new \DomainException('BANK_APPROVAL_LEDGER_OR_ALLOCATION_MISMATCH');
@@ -408,8 +408,8 @@ final class DailyVoucherApprovalWorkflow
                 }else{
                     $leg=$legs->first();
                     if(!in_array((string)$leg->type,[$sourceType,$series],true)
-                        || abs(max((float)$leg->amount_in,(float)$leg->amount_out)
-                            - max((float)$source->amount_in,(float)$source->amount_out))>0.001){
+                        || abs((float)FinancialAmountColumns::sourceMagnitude($leg)
+                            - (float)FinancialAmountColumns::sourceMagnitude($source))>0.001){
                         throw new \DomainException('BANK_APPROVAL_LEGACY_LEDGER_INVALID');
                     }
                     BankVoucherLegIntegrity::assert($series,$source,$leg,
@@ -430,7 +430,7 @@ final class DailyVoucherApprovalWorkflow
                     ->where('account.project_id',$approval->project_id)
                     ->where('leg.customer_ledger_id',$source->id)
                     ->lockForUpdate()->get(['leg.id','leg.type','leg.project_head_subheads_id',
-                        'leg.type_id','leg.voucher_number','leg.amount_in','leg.amount_out','leg.is_active']);
+                        'leg.type_id','leg.voucher_number',...FinancialAmountColumns::select('ledgers','leg',true),'leg.is_active']);
                 $count=$standardLegs->count();
                 if(!in_array($count,[1,2],true)
                     || DB::table('ledgers')->where('customer_ledger_id',$source->id)->count()!==$count
@@ -448,7 +448,7 @@ final class DailyVoucherApprovalWorkflow
                     }
                 }elseif($series==='CR' || $series==='DR'){
                     BankVoucherLegIntegrity::assert($series,$source,$standardLegs->first(),
-                        max((float)$source->amount_in,(float)$source->amount_out));
+                        (float)FinancialAmountColumns::sourceMagnitude($source));
                 }
             }
             // Original single-booking PPR keeps its booking_vouchers.ledger_id
@@ -462,7 +462,7 @@ final class DailyVoucherApprovalWorkflow
                     ->where('l.customer_ledger_id',$source->id)
                     ->where('a.project_id',$approval->project_id)
                     ->lockForUpdate()->get(['l.id','l.type','l.project_head_subheads_id',
-                        'l.amount_in','l.amount_out','l.is_active']);
+                        ...FinancialAmountColumns::select('ledgers','l',false),'l.is_active']);
                 $pprCount=$pprLegs->count();
                 if(!in_array($pprCount,[1,2],true)
                     || DB::table('ledgers')->where('customer_ledger_id',$source->id)->count()!==$pprCount
@@ -484,7 +484,7 @@ final class DailyVoucherApprovalWorkflow
                     if((int)$only->id!==(int)$booking->ledger_id){
                         throw new \DomainException('PPR_APPROVAL_LEGACY_BOOKING_MISMATCH');
                     }
-                    BankVoucherLegIntegrity::assert('PPR',$source,$only,(float)$source->amount_out);
+                    BankVoucherLegIntegrity::assert('PPR',$source,$only,(float)FinancialAmountColumns::credit($source,true));
                 }
             }
             // First approval must never activate malformed cash-only source
@@ -498,7 +498,7 @@ final class DailyVoucherApprovalWorkflow
                     ->where('account.project_id',$approval->project_id)
                     ->lockForUpdate()->get(['ledger.id','ledger.type','ledger.type_id',
                         'ledger.project_head_subheads_id',
-                        'ledger.voucher_number','ledger.amount_in','ledger.amount_out',
+                        'ledger.voucher_number',...FinancialAmountColumns::select('ledgers','ledger',true),
                         'ledger.is_active']);
                 if($legs->count()===1
                     && DB::table('ledgers')->where('customer_ledger_id',$source->id)->count()===1){
@@ -513,7 +513,7 @@ final class DailyVoucherApprovalWorkflow
                         if (DB::table('project_cash_accounts')->where('project_id',$approval->project_id)
                             ->where('account_mapping_id',$counter->project_head_subheads_id)->where('is_active',1)->exists()) {
                             app(CanonicalAccountBalances::class)->assertSufficient((int)$approval->project_id,(int)$counter->project_head_subheads_id,
-                                (string)$source->date,CanonicalLedgerProjection::cents($source->amount_out),'Cash');
+                                (string)$source->date,CanonicalLedgerProjection::cents(FinancialAmountColumns::debit($source,false)),'Cash');
                         }
                     }
                 }else{
@@ -541,8 +541,8 @@ final class DailyVoucherApprovalWorkflow
                             if ($cents<=0) throw new \DomainException('LABOUR_APPROVAL_AMOUNT_INVALID');
                             $total+=$cents;
                         }
-                        if ($total!==(int)str_replace('.','',OriginalCustomerWorkflow::money($source->amount_out))
-                            || OriginalCustomerWorkflow::money($source->amount_in)!=='0.00'
+                        if ($total!==(int)str_replace('.','',OriginalCustomerWorkflow::money(FinancialAmountColumns::debit($source,false)))
+                            || OriginalCustomerWorkflow::money(FinancialAmountColumns::credit($source,false))!=='0.00'
                             || $members->pluck('labour_id')->unique()->count()!==$members->count()) {
                             throw new \DomainException('LABOUR_APPROVAL_MEMBER_TOTAL_MISMATCH');
                         }

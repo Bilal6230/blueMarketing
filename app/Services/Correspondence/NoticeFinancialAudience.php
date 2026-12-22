@@ -1,6 +1,8 @@
 <?php
 namespace App\Services\Correspondence;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Support\Facades\DB;
 use DomainException;
 
@@ -32,10 +34,10 @@ final class NoticeFinancialAudience
         $rows=DB::table('customer_ledger')->where('project_id',$project)->whereIn('plot_id',$plotIds)
             ->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','<=',$today)->where('is_approve',1)
             ->where(function($q)use($today){$q->where('payment_type',1)->orWhere(fn($b)=>$b->whereIn('payment_type',[2,3])->where('passing_status',1)->whereNotNull('bank_post_at')->whereDate('bank_post_at','<=',$today));})
-            ->select(['plot_id','customer_id'])->selectRaw('COALESCE(SUM(amount_in),0) AS total_in, COALESCE(SUM(amount_out),0) AS total_out')
+            ->select(['plot_id','customer_id'])->selectRaw(FinancialAmountColumns::sourceSumsSql(true))
             ->groupBy('plot_id','customer_id')->get();
         $totals=[];
-        foreach($rows as $row)$totals[$row->plot_id.':'.$row->customer_id]=['in'=>(string)$row->total_in,'out'=>(string)$row->total_out];
+        foreach($rows as $row)$totals[$row->plot_id.':'.$row->customer_id]=['debit'=>(string)$row->total_debit,'credit'=>(string)$row->total_credit];
         return $totals;
     }
 
@@ -72,7 +74,7 @@ final class NoticeFinancialAudience
                     if(!$booking)throw new DomainException('BOOKING_CHANGED');
                     $result=$reader->read($project,$booking,$today,(int)($filters['upcoming_days']??7),$groups);
                     // Verify parity independently with the existing report's active PPR balance.
-                    $totals=$statementTotals[$booking->plot_id.':'.$booking->customer_id]??['in'=>'0','out'=>'0'];
+                    $totals=$statementTotals[$booking->plot_id.':'.$booking->customer_id]??['debit'=>'0','credit'=>'0'];
                     NoticeReconciliation::assertStatement($result,$totals);
                     $row=array_replace($row,$result,['evidence_status'=>'Verified','evidence_reason'=>null]);
                 }catch(DomainException $e){

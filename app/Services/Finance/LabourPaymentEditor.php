@@ -38,8 +38,8 @@ final class LabourPaymentEditor
             ->where('id',$sourceId)->where('project_id',$projectId)
             ->where('transaction_type','CP')->where('payment_type',1)
             ->where('is_active',1)->lockForUpdate()->first();
-        if(!$source||(float)$source->amount_in!==0.0
-            ||(float)$source->amount_out<=0)
+        if(!$source||(float)FinancialAmountColumns::credit($source,false)!==0.0
+            ||(float)FinancialAmountColumns::debit($source,false)<=0)
             throw new \DomainException('Only an active cash labour CP can be corrected.');
         if(Schema::hasTable('finance_posting_cash_sources')
             &&DB::table('finance_posting_cash_sources')
@@ -59,12 +59,12 @@ final class LabourPaymentEditor
                 'account.id','=','l.project_head_subheads_id')
             ->where('l.customer_ledger_id',$sourceId)->where('l.type','CP')
             ->where('l.is_active',1)->where('account.project_id',$projectId)
-            ->lockForUpdate()->get(['l.id','l.amount_in','l.amount_out',
+            ->lockForUpdate()->get(['l.id',...FinancialAmountColumns::select('ledgers','l',true),
                 'l.type_id','l.voucher_number','l.reference','l.date']);
         if($legs->count()!==1||DB::table('ledgers')
             ->where('customer_ledger_id',$sourceId)->count()!==1
-            ||$this->cents($legs[0]->amount_in)!==0
-            ||$this->cents($legs[0]->amount_out)!==$this->cents($source->amount_out)
+            ||$this->cents(FinancialAmountColumns::debit($legs[0],true))!==0
+            ||$this->cents(FinancialAmountColumns::credit($legs[0],true))!==$this->cents(FinancialAmountColumns::debit($source,false))
             ||(string)$legs[0]->reference!==(string)$source->reference
             ||(string)$legs[0]->date!==(string)$source->date)
             throw new \DomainException('Labour CP ledger FK or posting amount mismatch.');
@@ -95,7 +95,7 @@ final class LabourPaymentEditor
                 throw new \DomainException('Labour payment member belongs to another project.');
             $total+=$this->cents($member->amount);
         }
-        if($total!==$this->cents($source->amount_out))
+        if($total!==$this->cents(FinancialAmountColumns::debit($source,false)))
             throw new \DomainException('Labour member total and original CP disagree.');
         return [$source,$legs[0],$members];
     }
@@ -110,7 +110,7 @@ final class LabourPaymentEditor
                 'source_id'=>$sourceId,'date'=>(string)$source->date,
                 'reference'=>(string)$source->reference,
                 'description'=>(string)$source->description,
-                'total'=>(string)$source->amount_out,
+                'total'=>(string)FinancialAmountColumns::debit($source,false),
                 'members'=>$members->values()->map(fn($row)=>[
                     'detail_id'=>(int)$row->id,'labour_id'=>(int)$row->labour_id,
                     'amount'=>(string)$row->amount,
@@ -157,7 +157,7 @@ final class LabourPaymentEditor
                     'amount'=>$this->money($amount)];
             }
             if($total<1)throw new \DomainException('Labour payment must be positive.');
-            $unchanged=$total===$this->cents($source->amount_out)
+            $unchanged=$total===$this->cents(FinancialAmountColumns::debit($source,false))
                 &&(string)$source->date===$date
                 &&(string)$source->reference===$reference
                 &&(string)$source->description===$description
@@ -201,13 +201,13 @@ final class LabourPaymentEditor
             $amount=$this->money($total);
             DB::table('customer_ledger')->where('id',$sourceId)
                 ->where('project_id',$projectId)->where('is_active',1)->update([
-                    'amount_out'=>$amount,'date'=>$date,
+                    ...FinancialAmountColumns::customerAmounts('CP',$amount,'0.00'),'date'=>$date,
                     'reference'=>$reference,'description'=>$description,
                     'updated_at'=>$now,
                 ]);
             DB::table('ledgers')->where('id',$leg->id)
                 ->where('customer_ledger_id',$sourceId)->where('is_active',1)->update([
-                    'amount_out'=>$amount,'date'=>$date,
+                    ...FinancialAmountColumns::amounts('ledgers',true,'0.00',$amount),'date'=>$date,
                     'reference'=>$reference,'detail'=>$description,'updated_at'=>$now,
                 ]);
         },3);

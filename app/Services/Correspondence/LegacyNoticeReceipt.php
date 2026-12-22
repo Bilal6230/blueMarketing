@@ -1,6 +1,8 @@
 <?php
 namespace App\Services\Correspondence;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Support\Facades\DB;
 
 /** Read-only fallback for original ERP receipts without typed posting batches. */
@@ -16,7 +18,7 @@ final class LegacyNoticeReceipt
         return DB::table('ledgers as l')
             ->leftJoin('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
             ->where('l.customer_ledger_id',$receiptId)->where('l.is_active',1)
-            ->get(['l.type','l.amount_in','l.amount_out','a.project_id','a.customer_id','a.plot_id'])->map(fn($r)=>(array)$r)->all();
+            ->get(['l.type',...FinancialAmountColumns::select('ledgers','l',true),'a.project_id','a.customer_id','a.plot_id'])->map(fn($r)=>(array)$r)->all();
     }
 
     public static function diagnostic(object $r,array $legs,string $today):array
@@ -38,7 +40,7 @@ final class LegacyNoticeReceipt
     public static function classify(object $r,array $legs,string $today):string
     {
         if((int)$r->is_active!==1 || $r->transaction_type!=='PPR'
-            || bccomp((string)$r->amount_in,'0',2)!==0 || bccomp((string)$r->amount_out,'0',2)<=0)return 'unresolved';
+            || bccomp((string)FinancialAmountColumns::debit($r,true),'0',2)!==0 || bccomp((string)FinancialAmountColumns::credit($r,true),'0',2)<=0)return 'unresolved';
         $method=(int)$r->payment_type;
         if(!in_array($method,[1,2,3],true))return 'unresolved';
         if(in_array($method,[2,3],true)){
@@ -49,13 +51,13 @@ final class LegacyNoticeReceipt
         $debit='0.00';$credit='0.00';$receivable='0.00';
         foreach($legs as $leg){
             if((int)$leg['project_id']!==(int)$r->project_id || $leg['type']!=='PPR')return 'unresolved';
-            $d=(string)$leg['amount_in'];$c=(string)$leg['amount_out'];
+            $d=(string)FinancialAmountColumns::debit((object)$leg,true);$c=(string)FinancialAmountColumns::credit((object)$leg,true);
             if(bccomp($d,'0',2)<0||bccomp($c,'0',2)<0||(bccomp($d,'0',2)>0)===(bccomp($c,'0',2)>0))return 'unresolved';
             $debit=bcadd($debit,$d,2);$credit=bcadd($credit,$c,2);
             if((int)$leg['customer_id']===(int)$r->customer_id&&(int)$leg['plot_id']===(int)$r->plot_id)
                 $receivable=bcadd($receivable,bcsub($c,$d,2),2);
         }
-        $amount=(string)$r->amount_out;
+        $amount=(string)FinancialAmountColumns::credit($r,true);
         return count($legs)>=2 && bccomp($debit,$amount,2)===0 && bccomp($credit,$amount,2)===0 && bccomp($receivable,$amount,2)===0
             ? 'verified':'unresolved';
     }

@@ -37,7 +37,7 @@ final class ExtraChargeBalance
             }
             return $net;
         };
-        $due = $net((int) $charge->id, $this->cents($charge->amount_in)); $paid = $pending = 0;
+        $due = $net((int) $charge->id, $this->cents(FinancialAmountColumns::debit($charge,true))); $paid = $pending = 0;
         $payments = DB::table('finance_extra_charge_payment_sources as link')
             ->join('customer_ledger as payment', 'payment.id', '=', 'link.customer_ledger_id')
             ->where('link.charge_customer_ledger_id', $charge->id)->get(['payment.*']);
@@ -46,7 +46,7 @@ final class ExtraChargeBalance
                 || (int) $payment->customer_id !== (int) $charge->customer_id || (int) $payment->plot_id !== (int) $charge->plot_id) {
                 throw new \DomainException('V2_EXTRA_CHARGE_PAYMENT_CONTEXT_INVALID');
             }
-            $amount = $this->cents($payment->amount_in);
+            $amount = $this->cents(FinancialAmountColumns::credit($payment,false));
             if ((int) $payment->is_active !== 1) {
                 if (!empty($totals[$payment->id])) { throw new \DomainException('V2_EXTRA_CHARGE_INACTIVE_POSTING'); }
                 continue;

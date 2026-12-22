@@ -212,4 +212,30 @@ final class BookingReceiptCashEditorTest extends TestCase
         }
         self::assertSame(80.0,(float)DB::table('customer_ledger')->where('id',11)->value('amount_out'));
     }
+    public function test_canonical_physical_receipt_edit_delete_preserves_source_and_counter_accounts(): void
+    {
+        DB::table('project_head_subheads')->insert(['id'=>102,'project_id'=>1]);
+        DB::table('ledgers')->insert([
+            'id'=>22,'customer_ledger_id'=>11,'type'=>'PPR','type_id'=>9,
+            'voucher_number'=>99,'project_head_subheads_id'=>102,
+            'amount_in'=>'0.00','amount_out'=>'80.00','reference'=>'PPR-OLD',
+            'detail'=>'Original receipt','date'=>'2026-11-18','is_active'=>1,
+        ]);
+        // This is an isolated two-row receipt fixture, NOT the live migration.
+        // Customer-source and general-ledger legacy polarity differ deliberately.
+        Schema::table('customer_ledger',function(Blueprint $t){$t->renameColumn('amount_in','debit');$t->renameColumn('amount_out','credit');});
+        Schema::table('ledgers',function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
+        $editor=new BookingReceiptCashEditor();
+        $editor->edit(1,11,['date'=>'2026-11-19','reference'=>'CANONICAL','amount'=>'110.00','description'=>'Canonical test'],7);
+        self::assertEquals(110,DB::table('customer_ledger')->where('id',11)->value('credit'));
+        self::assertEquals(0,DB::table('customer_ledger')->where('id',11)->value('debit'));
+        self::assertEquals(110,DB::table('ledgers')->where('id',21)->value('credit'));
+        self::assertEquals(110,DB::table('ledgers')->where('id',22)->value('debit'));
+        self::assertEquals(110,DB::table('booking_vouchers')->where('id',33)->value('amount'));
+        self::assertSame(21,(int)DB::table('booking_vouchers')->where('id',33)->value('ledger_id'));
+        $editor->delete(1,11);
+        self::assertSame(2,DB::table('ledgers')->where('is_active',0)->count());
+        self::assertSame(0,(int)DB::table('customer_ledger')->where('id',11)->value('is_active'));
+    }
+
 }

@@ -11,7 +11,7 @@ final class DashboardFinanceMetricsTest extends TestCase
     {
         $row = fn ($id, $head, $in, $out, $date) => [
             'project_head_subheads_id' => $id, 'head_accounting_id' => $head,
-            'amount_in' => $in, 'amount_out' => $out, 'date' => $date,
+            'debit' => $in, 'credit' => $out, 'date' => $date,
         ];
         $today = '2026-12-21';
         $rows = [

@@ -19,15 +19,15 @@ final class BalancedOriginalPprIntegrity
         }
         $receivable = $legs->first(fn ($leg) => (int) $leg->id === $receivableLedgerId);
         $opposite = $legs->first(fn ($leg) => (int) $leg->id !== $receivableLedgerId);
-        $amount = round((float) ($source->amount_out ?? 0), 2);
+        $amount = round((float) (FinancialAmountColumns::credit($source,true)), 2);
         if (!$receivable || !$opposite || $amount <= 0
-            || round((float) ($source->amount_in ?? 0), 2) !== 0.0
+            || round((float) (FinancialAmountColumns::debit($source,true)), 2) !== 0.0
             || (int) $receivable->project_head_subheads_id === (int) $opposite->project_head_subheads_id
             || (string) $receivable->type !== 'PPR' || (string) $opposite->type !== 'PPR'
-            || round((float) $receivable->amount_in, 2) !== $amount
-            || round((float) $receivable->amount_out, 2) !== 0.0
-            || round((float) $opposite->amount_in, 2) !== 0.0
-            || round((float) $opposite->amount_out, 2) !== $amount) {
+            || round((float) FinancialAmountColumns::credit($receivable,false), 2) !== $amount
+            || round((float) FinancialAmountColumns::debit($receivable,false), 2) !== 0.0
+            || round((float) FinancialAmountColumns::credit($opposite,false), 2) !== 0.0
+            || round((float) FinancialAmountColumns::debit($opposite,false), 2) !== $amount) {
             throw new \DomainException('PPR_BALANCED_POSTING_MISMATCH');
         }
     }

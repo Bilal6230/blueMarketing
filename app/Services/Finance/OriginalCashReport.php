@@ -19,7 +19,7 @@ final class OriginalCashReport
             $first = $group->first(); $sign = 0;
             foreach ($group->unique('posting_batch_id') as $batch) { $sign += $batch['is_reversal'] ? -1 : 1; }
             if (abs($sign) > 1) { throw new \DomainException('V2_CASH_REPORT_DUPLICATE_SOURCE'); }
-            $amount = $reader->money(max($source->amount_in, $source->amount_out));
+            $amount = $reader->money(FinancialAmountColumns::sourceMagnitude($source));
             $voucherNumber = app(ProjectVoucherDisplayIdentity::class)->lookup($project, 'customer_ledger', (int) $id)
                 ?: $first['display_voucher_number'];
             $minor = (int) str_replace('.', '', $amount) * $sign;

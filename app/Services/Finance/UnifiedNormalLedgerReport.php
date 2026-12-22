@@ -70,9 +70,6 @@ final class UnifiedNormalLedgerReport
                 'display_voucher_number' => $resolveVoucherDisplay ? $display->display($ledger, $projectId) : '',
                 'debit' => (string) $ledger->canonical_debit,
                 'credit' => (string) $ledger->canonical_credit,
-                // Old report consumers still expect debit-first presentation.
-                'amount_in' => (string) $ledger->canonical_debit,
-                'amount_out' => (string) $ledger->canonical_credit,
                 'detail' => $ledger->detail ?? '',
                 'reference' => $ledger->reference ?? '',
                 'project_head_subheads_id' => (int) $ledger->project_head_subheads_id,
@@ -146,14 +143,12 @@ final class UnifiedNormalLedgerReport
                 'debit_cents' => 0,
                 'credit_cents' => 0,
             ];
-            $totals[$key]['debit_cents'] += $this->cents($row['debit'] ?? $row['amount_in']);
-            $totals[$key]['credit_cents'] += $this->cents($row['credit'] ?? $row['amount_out']);
+            $totals[$key]['debit_cents'] += $this->cents($row['debit'] ?? throw new \DomainException('CANONICAL_REPORT_DIRECTION_MISSING'));
+            $totals[$key]['credit_cents'] += $this->cents($row['credit'] ?? throw new \DomainException('CANONICAL_REPORT_DIRECTION_MISSING'));
         }
         foreach ($totals as &$entry) {
             $entry['total_debit'] = $this->money($entry['debit_cents']);
             $entry['total_credit'] = $this->money($entry['credit_cents']);
-            $entry['total_amount_in'] = $entry['total_debit'];
-            $entry['total_amount_out'] = $entry['total_credit'];
             $entry['balance_amount'] = $this->money($entry['debit_cents'] - $entry['credit_cents']);
             if ($group === 'acct_type') {
                 $entry['head_account_name'] = getAccountTypeName($entry['acct_type']);

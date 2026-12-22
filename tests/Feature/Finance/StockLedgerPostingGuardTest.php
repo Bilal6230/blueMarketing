@@ -79,15 +79,15 @@ class StockLedgerPostingGuardTest extends TestCase
     private function legs(): array
     {
         return [
-            ['project_head_subheads_id' => 11, 'amount_in' => '10.00', 'amount_out' => 0],
-            ['project_head_subheads_id' => 12, 'amount_in' => 0, 'amount_out' => '10.00'],
+            ['project_head_subheads_id' => 11, 'debit' => '10.00', 'credit' => 0],
+            ['project_head_subheads_id' => 12, 'debit' => 0, 'credit' => '10.00'],
         ];
     }
 
     private function insertLegs(): void
     {
         foreach ($this->legs() as $leg) {
-            DB::table('ledgers')->insert(array_merge($leg, [
+            DB::table('ledgers')->insert(array_merge(['project_head_subheads_id'=>$leg['project_head_subheads_id'],'amount_in'=>$leg['debit'],'amount_out'=>$leg['credit']], [
                 'type' => 'JV',
                 'type_id' => 77,
                 'reference' => 'STOCK-ENTRY:123',
@@ -148,28 +148,28 @@ class StockLedgerPostingGuardTest extends TestCase
     {
         return [
             'both debits' => [[
-                ['project_head_subheads_id' => 11, 'amount_in' => '10.00', 'amount_out' => 0],
-                ['project_head_subheads_id' => 12, 'amount_in' => '10.00', 'amount_out' => 0],
+                ['project_head_subheads_id' => 11, 'debit' => '10.00', 'credit' => 0],
+                ['project_head_subheads_id' => 12, 'debit' => '10.00', 'credit' => 0],
             ]],
             'unbalanced' => [[
-                ['project_head_subheads_id' => 11, 'amount_in' => '10.00', 'amount_out' => 0],
-                ['project_head_subheads_id' => 12, 'amount_in' => 0, 'amount_out' => '9.99'],
+                ['project_head_subheads_id' => 11, 'debit' => '10.00', 'credit' => 0],
+                ['project_head_subheads_id' => 12, 'debit' => 0, 'credit' => '9.99'],
             ]],
             'negative amount' => [[
-                ['project_head_subheads_id' => 11, 'amount_in' => '-10.00', 'amount_out' => 0],
-                ['project_head_subheads_id' => 12, 'amount_in' => 0, 'amount_out' => '-10.00'],
+                ['project_head_subheads_id' => 11, 'debit' => '-10.00', 'credit' => 0],
+                ['project_head_subheads_id' => 12, 'debit' => 0, 'credit' => '-10.00'],
             ]],
             'both sides on one leg' => [[
-                ['project_head_subheads_id' => 11, 'amount_in' => '10.00', 'amount_out' => '10.00'],
-                ['project_head_subheads_id' => 12, 'amount_in' => 0, 'amount_out' => 0],
+                ['project_head_subheads_id' => 11, 'debit' => '10.00', 'credit' => '10.00'],
+                ['project_head_subheads_id' => 12, 'debit' => 0, 'credit' => 0],
             ]],
             'same account' => [[
-                ['project_head_subheads_id' => 11, 'amount_in' => '10.00', 'amount_out' => 0],
-                ['project_head_subheads_id' => 11, 'amount_in' => 0, 'amount_out' => '10.00'],
+                ['project_head_subheads_id' => 11, 'debit' => '10.00', 'credit' => 0],
+                ['project_head_subheads_id' => 11, 'debit' => 0, 'credit' => '10.00'],
             ]],
             'zero money' => [[
-                ['project_head_subheads_id' => 11, 'amount_in' => 0, 'amount_out' => 0],
-                ['project_head_subheads_id' => 12, 'amount_in' => 0, 'amount_out' => 0],
+                ['project_head_subheads_id' => 11, 'debit' => 0, 'credit' => 0],
+                ['project_head_subheads_id' => 12, 'debit' => 0, 'credit' => 0],
             ]],
         ];
     }
@@ -245,7 +245,7 @@ class StockLedgerPostingGuardTest extends TestCase
     public function test_stock_amount_overflow_is_rejected(): void
     {
         $legs = $this->legs();
-        $legs[0]['amount_in'] = '999999999999999999999999999.99';
+        $legs[0]['debit'] = '999999999999999999999999999.99';
         $this->expectException(\DomainException::class);
         app(StockLedgerPostingGuard::class)->alreadyPosted('STOCK-ENTRY:123', 5, '2026-10-20', $legs);
     }

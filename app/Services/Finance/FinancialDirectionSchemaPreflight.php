@@ -30,11 +30,17 @@ final class FinancialDirectionSchemaPreflight
                     continue;
                 }
                 $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-                // These two files intentionally read historical names at the
-                // migration boundary; any other direct reference blocks rollout.
+                // Explicitly bounded historical evidence and compatibility code.
+                // No live accounting workflow is exempt from the scan.
                 if (in_array($path, [
                     'app/Services/Finance/TypedLedgerStorage.php',
+                    'app/Services/Finance/FinancialAmountColumns.php',
                     'app/Services/Finance/FinancialDirectionSchemaPreflight.php',
+                    'app/Models/Finance/ImportedLedger.php',
+                    'app/Models/Finance/ImportedCustomerLedger.php',
+                    'tools/finance_archive/audit_local_jv_candidate_parity.php',
+                    'tools/finance_archive/verify_mysql_finance_model_schema.php',
+                    'tools/finance_archive/verify_mysql_schema.php',
                 ], true)) {
                     continue;
                 }

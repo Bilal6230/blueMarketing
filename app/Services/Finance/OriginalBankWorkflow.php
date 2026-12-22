@@ -76,16 +76,16 @@ final class OriginalBankWorkflow
                 $bank = DB::table('project_bank_accounts')->where('id', $bankAccountId)
                     ->where('project_id', $projectId)->where('is_active', 1)->lockForUpdate()->first();
                 if (!$bank) { throw new \DomainException('V2_BANK_ACCOUNT_PROJECT_MISMATCH'); }
-                $sourceDebit = $this->cents($source->amount_in);
-                $sourceCredit = $this->cents($source->amount_out);
+                $sourceDirection=FinancialAmountColumns::customerSource($source);
+                $sourceDebit=$this->cents($sourceDirection['debit']);
+                $sourceCredit=$this->cents($sourceDirection['credit']);
                 if (($sourceDebit > 0) === ($sourceCredit > 0)) {
                     throw new \DomainException('V2_BANK_SOURCE_AMOUNT_INVALID');
                 }
                 $sourceAmount = max($sourceDebit, $sourceCredit);
                 // Customer-ledger sides describe the customer account, not
                 // the bank account. Receipt series debit bank; payment series
-                // credit bank. In particular, booking PPR receipts are stored
-                // in amount_out because they reduce the customer's balance.
+                // credit bank. A booking PPR receipt credits the party.
                 $expectedBank = CanonicalVoucherDirection::amounts((string) $source->transaction_type, true, $this->money($sourceAmount));
                 $debit = 0; $credit = 0; $bankLegs = 0;
                 foreach ($legs as $leg) {

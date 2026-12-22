@@ -223,8 +223,8 @@ final class TypedPlotReceiptBankCustody
                     $ledger=DB::table('ledgers')->where('id',$line->legacy_ledger_id)
                         ->where('project_head_subheads_id',$line->project_head_subhead_id)
                         ->where('is_active',1)->lockForUpdate()->first();
-                    if(!$ledger || $this->money($ledger->amount_in)!==$this->money($line->debit)
-                        || $this->money($ledger->amount_out)!==$this->money($line->credit)){
+                    if(!$ledger || $this->money(TypedLedgerStorage::debit($ledger))!==$this->money($line->debit)
+                        || $this->money(TypedLedgerStorage::credit($ledger))!==$this->money($line->credit)){
                         throw new \DomainException('Typed PPR legacy leg amount mismatch.');
                     }
                     $debit+=(int)round((float)$line->debit*100);

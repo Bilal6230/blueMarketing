@@ -10,7 +10,7 @@
 @endpush
 @section('content')
 <div class="content-wrapper bm-modern-accounts bm-cheque-report" data-account-kind="cheque-report">
-<div class="content-header"><div class="container-fluid"><div class="row align-items-center"><div class="col-sm-8"><h1 class="m-0">Bankers Check Report</h1></div><div class="col-sm-4 text-right"><small>Filtered total (amount out): <strong id="cheque-filter-total">{{ Setting::formatAmount($totalAmountOut) }}</strong></small></div></div></div></div>
+<div class="content-header"><div class="container-fluid"><div class="row align-items-center"><div class="col-sm-8"><h1 class="m-0">Bankers Check Report</h1></div><div class="col-sm-4 text-right"><small>Filtered total: <strong id="cheque-filter-total">{{ Setting::formatAmount($totalAmount) }}</strong></small></div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
 <div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
@@ -67,7 +67,7 @@
                                                         {{ $i->t_number }}
                                                     </a>
                                                 </td>
-                                                <td>{{ number_format((float)$i->amount_out,2) }}</td>
+                                                <td>{{ number_format((float)\App\Services\Finance\FinancialAmountColumns::sourceMagnitude($i),2) }}</td>
 
                                                 <td>
                                                     <span

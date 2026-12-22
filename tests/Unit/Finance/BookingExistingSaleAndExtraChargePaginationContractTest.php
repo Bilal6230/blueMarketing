@@ -34,9 +34,9 @@ final class BookingExistingSaleAndExtraChargePaginationContractTest extends Test
         $service=file_get_contents(dirname(__DIR__,3).'/app/Services/Booking/BookingAmendmentService.php');
         self::assertIsString($service);
         self::assertStringContainsString("if(\$vouchers->count()!==1)", $service);
-        self::assertStringContainsString("bccomp((string)\$legs->sum('amount_in'),(string)\$legs->sum('amount_out'),2)===0", $service);
-        self::assertStringContainsString("\$postedTotal=(string)\$legs->sum('amount_in');", $service);
-        self::assertStringContainsString("bccomp((string)\$bo->amount_in,\$postedTotal,2)", $service);
+        self::assertStringContainsString("bccomp((string)\$legs->sum(fn(\$leg)=>FinancialAmountColumns::debit(\$leg,true)),(string)\$legs->sum(fn(\$leg)=>FinancialAmountColumns::credit(\$leg,true)),2)===0", $service);
+        self::assertStringContainsString("\$postedTotal=(string)\$legs->sum(fn(\$leg)=>FinancialAmountColumns::debit(\$leg,true));", $service);
+        self::assertStringContainsString("bccomp((string)FinancialAmountColumns::debit(\$bo,true),\$postedTotal,2)", $service);
         self::assertStringContainsString("\$targetTotal=\$amountChanged?\$newTotal:\$postedTotal;", $service);
         self::assertStringContainsString("\$pricingChanged && bccomp(\$oldTotal,\$newTotal,2)!==0", $service);
     }

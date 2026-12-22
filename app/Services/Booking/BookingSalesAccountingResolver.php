@@ -2,6 +2,8 @@
 
 namespace App\Services\Booking;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\Booking;
 use App\Models\CustomerLedger;
 use App\Models\JournalVoucher;
@@ -115,27 +117,28 @@ final class BookingSalesAccountingResolver
             else \App\Services\Finance\PostedVoucherLedgerGate::assertLinked((int)$booking->project_id,(int)$batch->id);
             if($ledgers->contains(fn($line)=>(int)$line->is_active!==1))$reasons[]='ORIGINAL_LEDGER_INACTIVE';
         }
+        $detailDebitFirst=$conventional||FinancialAmountColumns::columns('ledgers',true)['debit']==='debit';
         if ($customerDetail) {
-            $data['customer_jv_total'] = $this->decimal($conventional?$customerDetail->debit:$customerDetail->credit);
-            if (bccomp($this->decimal($conventional?$customerDetail->credit:$customerDetail->debit), '0.00', 2) !== 0) {
+            $data['customer_jv_total'] = $this->decimal($detailDebitFirst?$customerDetail->debit:$customerDetail->credit);
+            if (bccomp($this->decimal($detailDebitFirst?$customerDetail->credit:$customerDetail->debit), '0.00', 2) !== 0) {
                 $reasons[] = 'CUSTOMER_DETAIL_DIRECTION_INVALID';
             }
         }
         if ($totalSaleDetail) {
-            $data['total_sale_jv_total'] = $this->decimal($conventional?$totalSaleDetail->credit:$totalSaleDetail->debit);
-            if (bccomp($this->decimal($conventional?$totalSaleDetail->debit:$totalSaleDetail->credit), '0.00', 2) !== 0) {
+            $data['total_sale_jv_total'] = $this->decimal($detailDebitFirst?$totalSaleDetail->credit:$totalSaleDetail->debit);
+            if (bccomp($this->decimal($detailDebitFirst?$totalSaleDetail->debit:$totalSaleDetail->credit), '0.00', 2) !== 0) {
                 $reasons[] = 'TOTAL_SALE_DETAIL_DIRECTION_INVALID';
             }
         }
         if ($customerLedgerLine) {
-            $data['customer_sv_ledger_total'] = $this->decimal($conventional?$customerLedgerLine->amount_in:$customerLedgerLine->amount_out);
-            if (bccomp($this->decimal($conventional?$customerLedgerLine->amount_out:$customerLedgerLine->amount_in), '0.00', 2) !== 0) {
+            $data['customer_sv_ledger_total'] = $this->decimal(FinancialAmountColumns::debit($customerLedgerLine,$conventional));
+            if (bccomp($this->decimal(FinancialAmountColumns::credit($customerLedgerLine,$conventional)), '0.00', 2) !== 0) {
                 $reasons[] = 'CUSTOMER_LEDGER_LINE_DIRECTION_INVALID';
             }
         }
         if ($totalSaleLedgerLine) {
-            $data['total_sale_ledger_total'] = $this->decimal($conventional?$totalSaleLedgerLine->amount_out:$totalSaleLedgerLine->amount_in);
-            if (bccomp($this->decimal($conventional?$totalSaleLedgerLine->amount_in:$totalSaleLedgerLine->amount_out), '0.00', 2) !== 0) {
+            $data['total_sale_ledger_total'] = $this->decimal(FinancialAmountColumns::credit($totalSaleLedgerLine,$conventional));
+            if (bccomp($this->decimal(FinancialAmountColumns::debit($totalSaleLedgerLine,$conventional)), '0.00', 2) !== 0) {
                 $reasons[] = 'TOTAL_SALE_LEDGER_LINE_DIRECTION_INVALID';
             }
         }
@@ -166,7 +169,7 @@ final class BookingSalesAccountingResolver
         } else {
             $customerLedger = CustomerLedger::find($customerLedgerLine->customer_ledger_id);
             $data['initial_customer_ledger_id'] = $customerLedger?->id;
-            $data['customer_ledger_total'] = $customerLedger ? $this->decimal($customerLedger->amount_in) : null;
+            $data['customer_ledger_total'] = $customerLedger ? $this->decimal(FinancialAmountColumns::debit($customerLedger,true)) : null;
 
             $allowedSharingIds = array_filter([$customerLedgerLine->id, $totalSaleLedgerLine?->id]);
             $sharedOutsidePrincipal = Ledger::where('customer_ledger_id', $customerLedgerLine->customer_ledger_id)
@@ -177,7 +180,7 @@ final class BookingSalesAccountingResolver
                 && (int) $customerLedger->project_id === (int) $booking->project_id
                 && (int) $customerLedger->customer_id === (int) $booking->customer_id
                 && (int) $customerLedger->plot_id === (int) $booking->plot_id
-                && bccomp($this->decimal($customerLedger->amount_out), '0.00', 2) === 0
+                && bccomp($this->decimal(FinancialAmountColumns::credit($customerLedger,true)), '0.00', 2) === 0
                 && !$sharedOutsidePrincipal;
             if (!$valid) {
                 $reasons[] = 'INITIAL_CUSTOMER_LEDGER_INVALID';

@@ -229,7 +229,7 @@ final class BankSourceReissueCorrection
                 'm.id','=','l.project_head_subheads_id')
                 ->where('m.project_id',$projectId)->where('l.customer_ledger_id',$id)
                 ->lockForUpdate()->get(['l.id','l.type','l.project_head_subheads_id',
-                    'l.amount_in','l.amount_out','l.is_active','l.updated_at']);
+                    ...FinancialAmountColumns::select('ledgers','l',true),'l.is_active','l.updated_at']);
             $approval=DB::table('daily_voucher_approvals')
                 ->where('project_id',$projectId)->where('source_table','customer_ledger')
                 ->where('source_id',$id)->lockForUpdate()->first();
@@ -280,7 +280,7 @@ final class BankSourceReissueCorrection
                     (float)$allocation->amount);
             }
             if(round((float)$allocation->amount,2)!==
-                round(max((float)$voucher->amount_in,(float)$voucher->amount_out),2)){
+                round((float)FinancialAmountColumns::sourceMagnitude($voucher),2)){
                 throw new \DomainException('Verified allocation face amount changed.');
             }
             app(VoucherApprovalMutationGuard::class)->assertNoPendingCorrection($projectId,$id);
@@ -293,8 +293,7 @@ final class BankSourceReissueCorrection
                 'amount'=>(string)$allocation->amount,'leg_id'=>(int)$legs->first()->id,
                 'ledger_legs'=>$legs->sortBy('id')->map(fn($leg)=>[
                     'id'=>(int)$leg->id,'account_id'=>(int)$leg->project_head_subheads_id,
-                    'amount_in'=>(string)$leg->amount_in,
-                    'amount_out'=>(string)$leg->amount_out,
+                    ...FinancialAmountColumns::snapshotPhysicalAmounts($leg),
                     'is_active'=>(int)$leg->is_active,
                     'updated_at'=>(string)($leg->updated_at??''),
                 ])->values()->all(),

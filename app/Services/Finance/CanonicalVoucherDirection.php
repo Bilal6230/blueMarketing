@@ -5,11 +5,11 @@ namespace App\Services\Finance;
 /** Canonical two-account receipt/payment contract, independent of legacy storage. */
 final class CanonicalVoucherDirection
 {
-    /** Temporary persistence boundary for the original credit-in/debit-out voucher writers. */
-    public static function legacyAmounts(string $series, bool $fundingAccount, string $amount): array
+    /** Encode canonical legs into explicitly selected physical storage. */
+    public static function storedAmounts(string $table,string $series,bool $fundingAccount,string $amount,bool $legacyDebitFirst=false): array
     {
-        $leg = self::amounts($series, $fundingAccount, $amount);
-        return ['amount_in' => $leg['credit'], 'amount_out' => $leg['debit']];
+        $leg=self::amounts($series,$fundingAccount,$amount);
+        return FinancialAmountColumns::amounts($table,$legacyDebitFirst,$leg['debit'],$leg['credit']);
     }
 
     public static function amounts(string $series, bool $fundingAccount, string $amount): array

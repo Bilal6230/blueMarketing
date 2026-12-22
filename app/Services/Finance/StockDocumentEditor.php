@@ -131,13 +131,13 @@ final class StockDocumentEditor
         // only when the original source and both GL legs agree; an Edit then
         // normalizes the historical posting to the corrected amount.
         $postedTotal=$direction==='OUT'
-            ?$this->parseMoney($customer->amount_in)
-            :$this->parseMoney($customer->amount_out);
+            ?$this->parseMoney(FinancialAmountColumns::debit($customer,true))
+            :$this->parseMoney(FinancialAmountColumns::credit($customer,true));
         $legacyHundredfold=$oldTotal<=intdiv(PHP_INT_MAX,100)
             &&$postedTotal===$oldTotal*100;
         if(($postedTotal!==$oldTotal&&!$legacyHundredfold)
-            ||($direction==='OUT'?$this->parseMoney($customer->amount_out)
-                :$this->parseMoney($customer->amount_in))!==0) {
+            ||($direction==='OUT'?$this->parseMoney(FinancialAmountColumns::credit($customer,true))
+                :$this->parseMoney(FinancialAmountColumns::debit($customer,true)))!==0) {
             throw new \DomainException('Stock source customer-ledger amount is inconsistent.');
         }
         $legs=DB::table('ledgers as ledger')
@@ -146,7 +146,7 @@ final class StockDocumentEditor
             ->where('account.project_id',$projectId)->lockForUpdate()
             ->get(['ledger.id','ledger.type','ledger.reference','ledger.type_id',
                 'ledger.voucher_number','ledger.is_active','ledger.date',
-                'ledger.amount_in','ledger.amount_out']);
+                ...FinancialAmountColumns::select('ledgers','ledger',true)]);
         if($legs->count()!==2 ||DB::table('ledgers')
             ->where('customer_ledger_id',$customer->id)->count()!==2
             ||$legs->contains(fn($leg)=>(string)$leg->type!=='JV'
@@ -154,12 +154,12 @@ final class StockDocumentEditor
                 ||(string)$leg->date!==$date||(int)$leg->is_active!==1)
             ||$legs->pluck('type_id')->unique()->count()!==1
             ||$legs->pluck('voucher_number')->unique()->count()!==1
-            ||$this->parseMoney($legs->sum('amount_in'))!==$postedTotal
-            ||$this->parseMoney($legs->sum('amount_out'))!==$postedTotal
-            ||$legs->filter(fn($leg)=>$this->parseMoney($leg->amount_in)>0
-                &&$this->parseMoney($leg->amount_out)===0)->count()!==1
-            ||$legs->filter(fn($leg)=>$this->parseMoney($leg->amount_out)>0
-                &&$this->parseMoney($leg->amount_in)===0)->count()!==1) {
+            ||$this->parseMoney($legs->sum(fn($leg)=>TypedLedgerStorage::debit($leg)))!==$postedTotal
+            ||$this->parseMoney($legs->sum(fn($leg)=>TypedLedgerStorage::credit($leg)))!==$postedTotal
+            ||$legs->filter(fn($leg)=>$this->parseMoney(TypedLedgerStorage::debit($leg))>0
+                &&$this->parseMoney(TypedLedgerStorage::credit($leg))===0)->count()!==1
+            ||$legs->filter(fn($leg)=>$this->parseMoney(TypedLedgerStorage::credit($leg))>0
+                &&$this->parseMoney(TypedLedgerStorage::debit($leg))===0)->count()!==1) {
             throw new \DomainException('Stock source ledger FK or balanced debit/credit legs differ.');
         }
         return [$header,$lines,$moves,$customer,$legs,$direction,$date,$reference,$legacyHundredfold];
@@ -339,16 +339,14 @@ final class StockDocumentEditor
             DB::table('customer_ledger')->where('id',$customer->id)
                 ->where('project_id',$projectId)->where('is_active',1)
                 ->update(['date'=>$date,'description'=>$narration,
-                    'amount_in'=>$direction==='OUT'?$money:'0.00',
-                    'amount_out'=>$direction==='IN'?$money:'0.00',
+                    ...FinancialAmountColumns::amounts('customer_ledger',true,$direction==='OUT'?$money:'0.00',$direction==='IN'?$money:'0.00'),
                     'updated_at'=>$now]);
             foreach($legs as $leg){
-                $debit=$this->parseMoney($leg->amount_in)>0;
+                $debit=$this->parseMoney(TypedLedgerStorage::debit($leg))>0;
                 DB::table('ledgers')->where('id',$leg->id)
                     ->where('customer_ledger_id',$customer->id)->where('is_active',1)
                     ->update(['date'=>$date,'detail'=>$narration,
-                        'amount_in'=>$debit?$money:'0.00',
-                        'amount_out'=>$debit?'0.00':$money,
+                        ...TypedLedgerStorage::amounts($debit?$money:'0.00',$debit?'0.00':$money),
                         'updated_at'=>$now]);
             }
         },3);

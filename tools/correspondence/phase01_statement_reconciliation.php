@@ -23,15 +23,15 @@ foreach($bookings as $b){
  $statementIn=$statementOut=$candidate='0.00';$reasons=[];$pre=0;$unverified=0;
  foreach($receipts as $r){
   // Existing customer report includes all active receipts, even future/pending.
-  $statementIn=bcadd($statementIn,(string)$r->amount_in,2);
-  $statementOut=bcadd($statementOut,(string)$r->amount_out,2);
+  $statementIn=bcadd($statementIn,(string)\App\Services\Finance\FinancialAmountColumns::debit($r,true),2);
+  $statementOut=bcadd($statementOut,(string)\App\Services\Finance\FinancialAmountColumns::credit($r,true),2);
   if((string)$r->date>$today){$reasons['FUTURE_RECEIPT']=true;continue;}
   if((string)$r->date<substr((string)$b->booking_date,0,10)){$pre++;$reasons['PRE_BOOKING_RECEIPT']=true;}
   $method=(int)$r->payment_type;$status=(int)$r->passing_status;
   $eligible=($method===1&&$status===0)||(in_array($method,[2,3],true)&&$status===1&&!empty($r->bank_post_at)&&substr((string)$r->bank_post_at,0,10)<=$today);
-  if($eligible)$candidate=bcadd($candidate,(string)$r->amount_out,2);
+  if($eligible)$candidate=bcadd($candidate,(string)\App\Services\Finance\FinancialAmountColumns::credit($r,true),2);
   else $reasons['PAYMENT_NOT_CASH_OR_CLEARED']=true;
-  if(bccomp((string)$r->amount_in,'0',2)!==0)$reasons['PPR_DEBIT_PRESENT']=true;
+  if(bccomp((string)\App\Services\Finance\FinancialAmountColumns::debit($r,true),'0',2)!==0)$reasons['PPR_DEBIT_PRESENT']=true;
   // Diagnostic flags only: not an assertion of verified posting.
   $link=DB::table('booking_vouchers')->where('booking_id',$b->id)->where('customer_ledger_id',$r->id)->where('voucher_series','PPR')->exists();
   if(!$link||(int)$r->is_approve!==1){$unverified++;$reasons['LEGACY_EVIDENCE_REQUIRED']=true;}

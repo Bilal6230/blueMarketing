@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +22,7 @@ final class AuditProjectVoucherSources extends Command
         $types = ['CR', 'CP', 'PPR', 'EC', 'ECP', 'JV', 'SV', 'BR'];
         $sources = DB::table('customer_ledger')
             ->where('project_id', $project)->whereIn('transaction_type', $types)
-            ->select('id', 'customer_id', 'plot_id', 'transaction_type', 'reference', 'type_id', 'amount_in', 'amount_out', 'payment_type', 'passing_status', 'is_active')
+            ->select(['id', 'customer_id', 'plot_id', 'transaction_type', 'reference', 'type_id', ...array_values(FinancialAmountColumns::columns('customer_ledger',true)), 'payment_type', 'passing_status', 'is_active'])
             ->orderBy('id')->get();
         $sourceIds = $sources->pluck('id')->all();
         $ledgerRows = DB::table('ledgers as l')
@@ -31,9 +33,9 @@ final class AuditProjectVoucherSources extends Command
                     $q->orWhereIn('l.customer_ledger_id', $sourceIds);
                 }
             })
-            ->select('l.id', 'l.customer_ledger_id', 'l.type', 'l.type_id', 'l.reference',
+            ->select(['l.id', 'l.customer_ledger_id', 'l.type', 'l.type_id', 'l.reference',
                 'l.voucher_number', 'l.project_head_subheads_id',
-                'a.project_id as account_project_id', 'l.amount_in', 'l.amount_out', 'l.is_active')
+                'a.project_id as account_project_id', ...FinancialAmountColumns::select('ledgers','l',true), 'l.is_active'])
             ->orderBy('l.id')->get();
         $bySource = $ledgerRows->filter(fn ($l) => $l->customer_ledger_id !== null)
             ->groupBy('customer_ledger_id');
@@ -86,10 +88,10 @@ final class AuditProjectVoucherSources extends Command
                 }
             }
             if ($ecFamily && !$pendingBank) {
-                $incoming = $legs->sum(fn ($l) => (int) round((float) $l->amount_in * 100));
-                $outgoing = $legs->sum(fn ($l) => (int) round((float) $l->amount_out * 100));
+                $incoming = $legs->sum(fn ($l) => (int) round((float) FinancialAmountColumns::debit($l,true) * 100));
+                $outgoing = $legs->sum(fn ($l) => (int) round((float) FinancialAmountColumns::credit($l,true) * 100));
                 if ($legs->count() !== 2 || $incoming !== $outgoing ||
-                    $incoming !== (int) round((float) $source->amount_in * 100)) {
+                    $incoming !== (int) round((float) FinancialAmountColumns::sourceMagnitude($source) * 100)) {
                     $issues[] = ['source_id' => $source->id, 'reason' => 'ec_or_ecp_legs_unbalanced'];
                 }
             }

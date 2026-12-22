@@ -27,21 +27,22 @@ final class BalancedStandardVoucherIntegrity
             || (string) $counter->type !== $series) {
             throw new \DomainException('STANDARD_VOUCHER_ACCOUNT_OR_TYPE_INVALID');
         }
-        $amount = round(max((float) $source->amount_in, (float) $source->amount_out), 2);
-        $incoming = in_array($series, ['CR', 'CCR'], true);
-        if ($amount <= 0
-            || round((float) $source->amount_in, 2) !== ($incoming ? $amount : 0.0)
-            || round((float) $source->amount_out, 2) !== ($incoming ? 0.0 : $amount)) {
+        $sourceDirection=FinancialAmountColumns::read($source,false);
+        $amount=round(max((float)$sourceDirection['debit'],(float)$sourceDirection['credit']),2);
+        $incoming=in_array($series,['CR','CCR'],true);
+        if ($amount<=0 || round((float)$sourceDirection['credit'],2)!==($incoming?$amount:0.0)
+            || round((float)$sourceDirection['debit'],2)!==($incoming?0.0:$amount)) {
             throw new \DomainException('STANDARD_VOUCHER_SOURCE_AMOUNT_INVALID');
         }
-        $partyDebit = round((float) $party->amount_in, 2);
-        $partyCredit = round((float) $party->amount_out, 2);
-        $counterDebit = round((float) $counter->amount_in, 2);
-        $counterCredit = round((float) $counter->amount_out, 2);
-        if ($partyDebit !== ($incoming ? $amount : 0.0)
-            || $partyCredit !== ($incoming ? 0.0 : $amount)
-            || $counterDebit !== ($incoming ? 0.0 : $amount)
-            || $counterCredit !== ($incoming ? $amount : 0.0)) {
+        $dealerPayment=in_array($series,['DR','CP'],true) && isset($source->project_id)
+            && DealerPaymentAccount::dealer((int)$source->project_id,(int)$counter->project_head_subheads_id)!==null;
+        $partyDirection=FinancialAmountColumns::read($party,$dealerPayment);
+        $counterDirection=FinancialAmountColumns::read($counter,$dealerPayment);
+        $partyDebit=!$incoming && !$dealerPayment;
+        if (round((float)$partyDirection['debit'],2)!==($partyDebit?$amount:0.0)
+            || round((float)$partyDirection['credit'],2)!==($partyDebit?0.0:$amount)
+            || round((float)$counterDirection['debit'],2)!==($partyDebit?0.0:$amount)
+            || round((float)$counterDirection['credit'],2)!==($partyDebit?$amount:0.0)) {
             throw new \DomainException('STANDARD_VOUCHER_UNBALANCED_POSTING');
         }
     }

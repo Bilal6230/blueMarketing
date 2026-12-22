@@ -146,17 +146,18 @@ class ContractorController extends Controller
                 }
             });
         }
-        $rows = $ledgerQuery->orderBy('ledgers.date')->orderBy('ledgers.id')->get([
-                'ledgers.id', 'ledgers.date', 'ledgers.type', 'ledgers.voucher_number', 'ledgers.detail', 'ledgers.amount_in', 'ledgers.amount_out',
-            ]);
+        [$debit,$credit]=array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
+        $rows = $ledgerQuery->orderBy('ledgers.date')->orderBy('ledgers.id')->select([
+                'ledgers.id', 'ledgers.date', 'ledgers.type', 'ledgers.voucher_number', 'ledgers.detail',
+            ])->selectRaw("$debit AS debit, $credit AS credit")->get();
         $running = 0;
         $entries = $rows->map(function ($row) use (&$running): array {
-            $in = $this->cents($row->amount_in);
-            $out = $this->cents($row->amount_out);
+            $in = $this->cents($row->debit);
+            $out = $this->cents($row->credit);
             $running += $in - $out;
             return [
                 'date' => $row->date, 'voucher' => trim(($row->type ?? '').'-'.($row->voucher_number ?? ''), '-'),
-                'detail' => $row->detail, 'in' => $in, 'out' => $out, 'balance' => $running,
+                'detail' => $row->detail, 'debit' => $in, 'credit' => $out, 'balance' => $running,
             ];
         });
         return view('admin.contractors.ledger', ['contractor' => $record, 'entries' => $entries, 'balance' => $running]);

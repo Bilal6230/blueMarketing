@@ -64,10 +64,10 @@ final class BookingTransferRecoveryHistory
                     || (int) $source->plot_id !== (int) $booking->plot_id
                     || $source->transaction_type !== 'Bo' || (int) $source->is_active !== 1
                     || bccomp($amount, '0', 2) <= 0
-                    || bccomp((string) ($index === 0 ? $source->amount_in : $source->amount_out), $amount, 2) !== 0
-                    || bccomp((string) ($index === 0 ? $source->amount_out : $source->amount_in), '0', 2) !== 0
-                    || bccomp((string) $legs->first()->amount_in, (string) $line->debit, 2) !== 0
-                    || bccomp((string) $legs->first()->amount_out, (string) $line->credit, 2) !== 0) $fail();
+                    || bccomp((string) ($index === 0 ? \App\Services\Finance\FinancialAmountColumns::debit($source,true) : \App\Services\Finance\FinancialAmountColumns::credit($source,true)), $amount, 2) !== 0
+                    || bccomp((string) ($index === 0 ? \App\Services\Finance\FinancialAmountColumns::credit($source,true) : \App\Services\Finance\FinancialAmountColumns::debit($source,true)), '0', 2) !== 0
+                    || bccomp((string) \App\Services\Finance\FinancialAmountColumns::debit($legs->first(),true), (string) $line->debit, 2) !== 0
+                    || bccomp((string) \App\Services\Finance\FinancialAmountColumns::credit($legs->first(),true), (string) $line->credit, 2) !== 0) $fail();
                 $parties[] = [(int) $account->customer_id, $amount];
                 $pivots[(int) $account->customer_id][] = (int) $account->id;
             }

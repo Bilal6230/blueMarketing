@@ -36,7 +36,7 @@ foreach($projects as $project){
                         $diagnostic=LegacyNoticeReceipt::diagnostic($receipt,LegacyNoticeReceipt::legs((int)$receipt->id),$today);
                         if($diagnostic['legacy_state']==='verified')continue;
                         foreach($diagnostic['reasons'] as $flag)$receiptReasons[$flag]=($receiptReasons[$flag]??0)+1;
-                        echo 'RECEIPT '.json_encode(['project_id'=>$project,'booking_id'=>$row['booking_id'],'receipt_id'=>(int)$receipt->id,'amount'=>(string)$receipt->amount_out,'payment_type'=>(int)$receipt->payment_type,'approval'=>(int)$receipt->is_approve,'passing_status'=>$receipt->passing_status]+$diagnostic,JSON_THROW_ON_ERROR).PHP_EOL;
+                        echo 'RECEIPT '.json_encode(['project_id'=>$project,'booking_id'=>$row['booking_id'],'receipt_id'=>(int)$receipt->id,'amount'=>(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),'payment_type'=>(int)$receipt->payment_type,'approval'=>(int)$receipt->is_approve,'passing_status'=>$receipt->passing_status]+$diagnostic,JSON_THROW_ON_ERROR).PHP_EOL;
                     }
                 }
             }

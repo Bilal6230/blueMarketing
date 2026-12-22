@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -63,7 +65,7 @@ final class BuildJournalRecoveryEvidence extends Command
                 ->where('a.project_id', $h->project_id)->where('l.type','JV')
                 ->where('l.voucher_number',$h->voucher_number)
                 ->orderBy('l.id')->get(['l.id','l.type_id','l.project_head_subheads_id',
-                    'l.amount_in','l.amount_out','l.reference','l.date']);
+                    ...FinancialAmountColumns::select('ledgers','l',true),'l.reference','l.date']);
             $cases[] = [
                 'jv_id' => (int) $h->id, 'project_id' => (int) $h->project_id,
                 'voucher_number' => $h->voucher_number, 'status' => $h->status,

@@ -22,17 +22,8 @@ final class TypedLedgerStorage
     /** @param list<string> $columns @return array{debit:string,credit:string} */
     private static function resolveColumns(array $columns): array
     {
-        $hasLegacyDebit = in_array('amount_in', $columns, true);
-        $hasLegacyCredit = in_array('amount_out', $columns, true);
-        $hasDebit = in_array('debit', $columns, true);
-        $hasCredit = in_array('credit', $columns, true);
-        if ($hasLegacyDebit && $hasLegacyCredit && !$hasDebit && !$hasCredit) {
-            return ['debit' => 'amount_in', 'credit' => 'amount_out'];
-        }
-        if ($hasDebit && $hasCredit && !$hasLegacyDebit && !$hasLegacyCredit) {
-            return ['debit' => 'debit', 'credit' => 'credit'];
-        }
-        throw new \DomainException('TYPED_LEDGER_AMOUNT_SCHEMA_AMBIGUOUS');
+        try { return FinancialAmountColumns::resolve($columns,true); }
+        catch (\DomainException $e) { throw new \DomainException('TYPED_LEDGER_AMOUNT_SCHEMA_AMBIGUOUS',0,$e); }
     }
 
     /** @return array<string,mixed> */

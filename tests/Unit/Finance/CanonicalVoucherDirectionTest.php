@@ -23,12 +23,12 @@ final class CanonicalVoucherDirectionTest extends TestCase
         }
     }
 
-    public function test_legacy_cash_writer_boundary_preserves_correct_receipt_and_payment_legs(): void
+    public function test_explicit_storage_conventions_have_exact_credit_and_debit_column_mapping(): void
     {
-        self::assertSame(['amount_in'=>'25.50','amount_out'=>'0.00'], CanonicalVoucherDirection::legacyAmounts('CCR', false, '25.50'));
-        self::assertSame(['amount_in'=>'0.00','amount_out'=>'25.50'], CanonicalVoucherDirection::legacyAmounts('CCR', true, '25.50'));
-        self::assertSame(['amount_in'=>'0.00','amount_out'=>'25.50'], CanonicalVoucherDirection::legacyAmounts('CDR', false, '25.50'));
-        self::assertSame(['amount_in'=>'25.50','amount_out'=>'0.00'], CanonicalVoucherDirection::legacyAmounts('CDR', true, '25.50'));
+        self::assertSame(['debit'=>'amount_out','credit'=>'amount_in'], \App\Services\Finance\FinancialAmountColumns::resolve(['amount_in','amount_out'],false));
+        self::assertSame(['debit'=>'amount_in','credit'=>'amount_out'], \App\Services\Finance\FinancialAmountColumns::resolve(['amount_in','amount_out'],true));
+        self::assertSame(['debit'=>'debit','credit'=>'credit'], \App\Services\Finance\FinancialAmountColumns::resolve(['debit','credit'],false));
+        self::assertSame(['debit'=>'debit','credit'=>'credit'], \App\Services\Finance\FinancialAmountColumns::resolve(['debit','credit'],true));
     }
 
     public function test_unsupported_series_is_rejected(): void

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\CustomerLedger;
 use App\Models\Lead;
 use App\Models\Ledger;
@@ -102,8 +104,8 @@ class ReportController extends Controller
         // Execute the query
         $data = $query->get();
 
-        // Calculate the sum of amount_out
-        $totalAmountOut = $data->sum('amount_out');
+        // A cheque register's filtered total is the instrument face value.
+        $totalAmount = $data->reduce(fn($sum,$row)=>bcadd($sum,FinancialAmountColumns::sourceMagnitude($row),2),'0.00');
 
         $data_list = ProjectHeadSubhead::select('project_id', 'head_accounting_id')
             ->distinct()
@@ -124,7 +126,7 @@ class ReportController extends Controller
         $x['old_passing_status'] = $old_passing_status;
         $x['head_account_list'] = $data_list;
         $x['subhead_account_list'] = $sub_data_list;
-        $x['totalAmountOut'] = $totalAmountOut;  // Add the sum value to the array
+        $x['totalAmount'] = $totalAmount;  // Add the sum value to the array
 
 
 
@@ -184,11 +186,7 @@ class ReportController extends Controller
             if ((int) $result->passing_status !== 0) {
                 throw new \RuntimeException('This payment has already been processed.');
             }
-            // CR stores the incoming receipt in amount_in, while PPR can
-            // store the payable amount in amount_out. Never post a zero BR.
-            $amount = (float) $result->amount_out > 0
-                ? $result->amount_out
-                : $result->amount_in;
+            $amount = FinancialAmountColumns::sourceMagnitude($result);
             if ((float) $amount <= 0) {
                 throw new \DomainException('BANK_CLEARANCE_INVALID_AMOUNT');
             }
@@ -244,8 +242,8 @@ class ReportController extends Controller
                         (int) $ledger->is_active !== 1 ||
                         (int) $ledger->project_head_subheads_id !== (int) $creditAccountId ||
                         substr((string) $ledger->date, 0, 10) !== substr((string) $request->bank_post_at, 0, 10) ||
-                        round((float) $ledger->amount_in, 2) !== 0.0 ||
-                        round((float) $ledger->amount_out, 2) !== round((float) $amount, 2)
+                        round((float) FinancialAmountColumns::debit($ledger,true), 2) !== 0.0 ||
+                        round((float) FinancialAmountColumns::credit($ledger,true), 2) !== round((float) $amount, 2)
                     )) {
                     throw new \DomainException('BANK_CLEARANCE_EXISTING_LEDGER_CONFLICT');
                 }
@@ -262,8 +260,7 @@ class ReportController extends Controller
                             ->nextLedgerId((int) $selectedProjectId, 'BR'),
                         'project_head_subheads_id' => $creditAccountId,
                         'reference' => $clearanceReference,
-                        'amount_in' => 0.00, // Adjust this field as per your data
-                        'amount_out' => $amount,
+                        ...FinancialAmountColumns::amounts('ledgers',true,0,$amount),
                         'is_active' => 1,
                         'date' => $request->bank_post_at, // Adjust this field as per your data
                         'detail' => '(' . $check_slip . ') ' . $request->note,

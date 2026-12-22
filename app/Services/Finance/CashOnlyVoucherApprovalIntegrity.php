@@ -22,13 +22,13 @@ final class CashOnlyVoucherApprovalIntegrity
             throw new \DomainException('Cash-only voucher approval identity or posting state mismatch.');
         }
 
-        $sourceIn=round((float)($source->amount_in ?? 0),2);
-        $sourceOut=round((float)($source->amount_out ?? 0),2);
-        $legIn=round((float)($leg->amount_in ?? 0),2);
-        $legOut=round((float)($leg->amount_out ?? 0),2);
+        $sourceCredit=round((float)FinancialAmountColumns::credit($source,false),2);
+        $sourceDebit=round((float)FinancialAmountColumns::debit($source,false),2);
+        $legCredit=round((float)FinancialAmountColumns::credit($leg,false),2);
+        $legDebit=round((float)FinancialAmountColumns::debit($leg,false),2);
 
-        if (($series==='CCR' && ($sourceIn<=0 || $sourceOut!=0 || $legIn!==$sourceIn || $legOut!=0))
-            || ($series==='CDR' && ($sourceOut<=0 || $sourceIn!=0 || $legOut!==$sourceOut || $legIn!=0))) {
+        if (($series==='CCR' && ($sourceCredit<=0 || $sourceDebit!=0 || $legCredit!==$sourceCredit || $legDebit!=0))
+            || ($series==='CDR' && ($sourceDebit<=0 || $sourceCredit!=0 || $legDebit!==$sourceDebit || $legCredit!=0))) {
             throw new \DomainException('Cash-only voucher incoming/outgoing ledger amount mismatch.');
         }
     }

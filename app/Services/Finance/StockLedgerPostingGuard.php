@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class StockLedgerPostingGuard
 {
     /**
-     * @param array<int, array{project_head_subheads_id:int, amount_in:mixed, amount_out:mixed}> $expectedLegs
+     * @param array<int, array{project_head_subheads_id:int, debit:mixed, credit:mixed}> $expectedLegs
      */
     public function alreadyPosted(string $reference, int $projectId, string $businessDate, array $expectedLegs): bool
     {
@@ -53,8 +53,8 @@ class StockLedgerPostingGuard
             if (!$accountIsPostable) {
                 throw new \DomainException('STOCK_LEDGER_EXPECTED_ACCOUNT_PROJECT_CONFLICT');
             }
-            $this->minorUnits($leg['amount_in'] ?? null);
-            $this->minorUnits($leg['amount_out'] ?? null);
+            $this->minorUnits($leg['debit'] ?? null);
+            $this->minorUnits($leg['credit'] ?? null);
         }
 
         // The two stock legs must be balanced, positive and on distinct accounts.
@@ -64,8 +64,8 @@ class StockLedgerPostingGuard
         $credit = 0;
         $accountIds = [];
         foreach ($expectedLegs as $leg) {
-            $in = $this->minorUnits($leg['amount_in'] ?? 0);
-            $out = $this->minorUnits($leg['amount_out'] ?? 0);
+            $in = $this->minorUnits($leg['debit'] ?? 0);
+            $out = $this->minorUnits($leg['credit'] ?? 0);
             if ($in < 0 || $out < 0 || ($in > 0) === ($out > 0)) {
                 throw new \DomainException('STOCK_LEDGER_INVALID_DEBIT_CREDIT');
             }
@@ -173,8 +173,8 @@ class StockLedgerPostingGuard
             $matched = false;
             foreach ($unused as $key => $leg) {
                 if ((int) $ledger->project_head_subheads_id === (int) $leg['project_head_subheads_id'] &&
-                    $this->minorUnits($ledger->amount_in) === $this->minorUnits($leg['amount_in']) &&
-                    $this->minorUnits($ledger->amount_out) === $this->minorUnits($leg['amount_out'])) {
+                    $this->minorUnits(TypedLedgerStorage::debit($ledger)) === $this->minorUnits($leg['debit']) &&
+                    $this->minorUnits(TypedLedgerStorage::credit($ledger)) === $this->minorUnits($leg['credit'])) {
                     unset($unused[$key]);
                     $matched = true;
                     break;
@@ -191,13 +191,12 @@ class StockLedgerPostingGuard
 
     private function assertSourceAmount(object $source, int $expectedMinor): void
     {
-        $sourceIn = $this->minorUnits($source->amount_in ?? 0);
-        $sourceOut = $this->minorUnits($source->amount_out ?? 0);
-        // Stock IN is stored on the source out-side; Stock OUT on the
-        // source in-side. Exactly one source amount must match the journal.
-        if ($sourceIn < 0 || $sourceOut < 0 ||
-            !(($sourceIn === $expectedMinor && $sourceOut === 0) ||
-              ($sourceOut === $expectedMinor && $sourceIn === 0))) {
+        $sourceDebit = $this->minorUnits(FinancialAmountColumns::debit($source,true));
+        $sourceCredit = $this->minorUnits(FinancialAmountColumns::credit($source,true));
+        // Stock IN credits the party source; Stock OUT debits it. Exactly one source amount must match the journal.
+        if ($sourceDebit < 0 || $sourceCredit < 0 ||
+            !(($sourceDebit === $expectedMinor && $sourceCredit === 0) ||
+              ($sourceCredit === $expectedMinor && $sourceDebit === 0))) {
             throw new \DomainException('STOCK_CUSTOMER_LEDGER_AMOUNT_CONFLICT');
         }
     }

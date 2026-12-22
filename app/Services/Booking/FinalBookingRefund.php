@@ -47,13 +47,13 @@ final class FinalBookingRefund
         }
         abort_unless(OriginalCustomerWorkflow::money($journal->total_debit)===$reversal['journal_total'] && OriginalCustomerWorkflow::money($journal->total_credit)===$reversal['journal_total'],409,'Cancellation journal total changed.');
         $creditSource=DB::table('customer_ledger')->where('project_id',$project)->where('id',$v['customer_credit_source_id'])->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)->where('reference','DA-CANCEL-'.$booking->id)->where('is_active',1)->first();
-        abort_unless($creditSource && OriginalCustomerWorkflow::money($creditSource->amount_in)==='0.00' && OriginalCustomerWorkflow::money($creditSource->amount_out)===$credit,409,'Cancellation customer credit changed.');
+        abort_unless($creditSource && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::debit($creditSource,true))==='0.00' && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::credit($creditSource,true))===$credit,409,'Cancellation customer credit changed.');
         $legs=DB::table('ledgers')->where('type','SV')->where('type_id',$journal->id)->where('is_active',1)->get();
         $customer=$legs->where('project_head_subheads_id',$accountId)->values();
         abort_unless($customer->count()===1 && (int)$customer->first()->customer_ledger_id===(int)$v['customer_credit_source_id']
-            && OriginalCustomerWorkflow::money($customer->first()->amount_out)===$credit
-            && OriginalCustomerWorkflow::money($customer->first()->amount_in)==='0.00'
-            && bccomp((string)$legs->sum('amount_in'),(string)$legs->sum('amount_out'),2)===0,409,'Cancellation reversal does not reconcile.');
+            && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::credit($customer->first(),true))===$credit
+            && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::debit($customer->first(),true))==='0.00'
+            && bccomp((string)$legs->sum(fn($leg)=>\App\Services\Finance\FinancialAmountColumns::debit($leg,true)),(string)$legs->sum(fn($leg)=>\App\Services\Finance\FinancialAmountColumns::credit($leg,true)),2)===0,409,'Cancellation reversal does not reconcile.');
         $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
         $currentIds=array_map('intval',$paid['counted_receipt_ids']);$originalIds=array_map('intval',$v['receipt_ids']);
         sort($currentIds);sort($originalIds);
@@ -65,8 +65,8 @@ final class FinalBookingRefund
             $source=DB::table('customer_ledger')->where('project_id',$project)->where('id',$r['source_id'])->where('transaction_type','DR')->where('is_active',1)->first();
             $batch=DB::table('finance_posting_batches')->where('project_id',$project)->where('id',$r['batch_id'])->where('request_key',$r['posting_key'])->first();
             $amount=OriginalCustomerWorkflow::money($r['amount']);
-            abort_unless($source && $batch && $source->reference===$r['reference'] && OriginalCustomerWorkflow::money($source->amount_out)===$amount
-                && OriginalCustomerWorkflow::money($source->amount_in)==='0.00'
+            abort_unless($source && $batch && $source->reference===$r['reference'] && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::debit($source,false))===$amount
+                && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::credit($source,false))==='0.00'
                 && DB::table('finance_posting_cash_sources')->where('posting_batch_id',$batch->id)->where('customer_ledger_id',$source->id)->exists()
                 && !DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists(),409,'Refund source changed.');
             \App\Services\Finance\PostedVoucherLedgerGate::assertLinked($project,(int)$batch->id);
@@ -84,8 +84,9 @@ final class FinalBookingRefund
             abort_if(bccomp($remaining,'0',2)<0,409,'Refund history exceeds payable.');
         }
         $balance='0.00';
-        foreach(DB::table('ledgers')->where('project_head_subheads_id',$accountId)->where('is_active',1)->get(['amount_in','amount_out']) as $line){
-            $balance=bcadd($balance,bcsub((string)$line->amount_out,(string)$line->amount_in,2),2);
+        [$debit,$credit]=array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
+        foreach(DB::table('ledgers')->where('project_head_subheads_id',$accountId)->where('is_active',1)->selectRaw("$debit AS debit, $credit AS credit")->get() as $line){
+            $balance=bcadd($balance,bcsub((string)$line->credit,(string)$line->debit,2),2);
         }
         abort_unless(bccomp($balance,$remaining,2)===0,409,'Customer account credit does not equal remaining refund payable.');
         return ['payable'=>$payable,'remaining'=>$remaining,'refunded'=>bcsub($payable,$remaining,2),'account_id'=>$accountId];

@@ -73,10 +73,10 @@ final class BookingPaidAmountResolver
             }
             $status = $receipt->passing_status;
             if ((int) $receipt->payment_type === 1 && $status === null) {
-                $result['paid_to_date'] = bcadd($result['paid_to_date'], (string) $receipt->amount_out, 2);
+                $result['paid_to_date'] = bcadd($result['paid_to_date'], (string) \App\Services\Finance\FinancialAmountColumns::credit($receipt,true), 2);
                 $result['counted_receipt_ids'][] = (int) $receipt->id;
             } elseif (in_array((int) $receipt->payment_type, [2, 3], true) && (int) $status === 1) {
-                $result['paid_to_date'] = bcadd($result['paid_to_date'], (string) $receipt->amount_out, 2);
+                $result['paid_to_date'] = bcadd($result['paid_to_date'], (string) \App\Services\Finance\FinancialAmountColumns::credit($receipt,true), 2);
                 $result['counted_receipt_ids'][] = (int) $receipt->id;
             } elseif ($status === null || (int) $status === 0) {
                 $result['excluded_pending_ids'][] = $receipt->id;
@@ -97,8 +97,8 @@ final class BookingPaidAmountResolver
         $money = \App\Services\Finance\OriginalCustomerWorkflow::class;
         $fail = static function (): never { throw new DomainException('FINAL_RECEIPT_POSTING_RECONCILIATION_REQUIRED'); };
         $project = (int) $booking->project_id;
-        $amount = $money::money($receipt->amount_out);
-        if ($amount === '0.00' || $money::money($receipt->amount_in) !== '0.00'
+        $amount = $money::money(\App\Services\Finance\FinancialAmountColumns::credit($receipt,true));
+        if ($amount === '0.00' || $money::money(\App\Services\Finance\FinancialAmountColumns::debit($receipt,true)) !== '0.00'
             || (int) $link->project_id !== $project || (int) $link->customer_id !== (int) $receipt->customer_id
             || (int) $link->plot_id !== (int) $booking->plot_id || (int) $link->is_active !== 1
             || $money::money($link->amount) !== $amount || !$link->ledger_id) {

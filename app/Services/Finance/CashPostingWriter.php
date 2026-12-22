@@ -77,14 +77,15 @@ final class CashPostingWriter
                 }
             }
 
-            $receipt = $this->cents($source->amount_in);
-            $payment = $this->cents($source->amount_out);
-            if (($receipt > 0) === ($payment > 0)) {
+            $sourceDirection=FinancialAmountColumns::customerSource($source);
+            $sourceDebit=$this->cents($sourceDirection['debit']);
+            $sourceCredit=$this->cents($sourceDirection['credit']);
+            if (($sourceDebit > 0) === ($sourceCredit > 0)) {
                 throw new \DomainException('V2_CASH_SOURCE_AMOUNT_INVALID');
             }
-            $total = max($receipt, $payment);
-            if (($source->transaction_type === 'CR' && $receipt === 0) ||
-                (in_array($source->transaction_type,['CP','DR'],true) && $payment === 0)) {
+            $total = max($sourceDebit, $sourceCredit);
+            if ((in_array($source->transaction_type,['CR','PPR','ECP'],true) && $sourceCredit === 0) ||
+                (in_array($source->transaction_type,['CP','DR','EC'],true) && $sourceDebit === 0)) {
                 throw new \DomainException('V2_CASH_SOURCE_DIRECTION_INVALID');
             }
 
@@ -133,8 +134,7 @@ final class CashPostingWriter
                 'source_id' => $sourceId,
                 'transaction_type' => $source->transaction_type,
                 'date' => (string) $source->date,
-                'amount_in' => $this->asMoney($receipt),
-                'amount_out' => $this->asMoney($payment),
+                ...FinancialAmountColumns::historicalFingerprintAmounts((string)$source->transaction_type,$this->asMoney($sourceDebit),$this->asMoney($sourceCredit)),
                 'legs' => $lines,
             ];
             if ($bank) { $payload['bank_posting_date'] = $postingDate; }

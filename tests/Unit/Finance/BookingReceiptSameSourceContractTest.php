@@ -21,8 +21,8 @@ final class BookingReceiptSameSourceContractTest extends TestCase
         self::assertStringContainsString("where('voucher_series','PPR')",$editor);
         self::assertStringNotContainsString('PostingReversalWriter',$editor);
         self::assertStringNotContainsString('LegacyCashVoucherCorrection',$editor);
-        self::assertStringContainsString("'amount_out'=>\$amount",$editor);
-        self::assertStringContainsString("'amount_in'=>\$amount",$editor);
+        self::assertStringContainsString("FinancialAmountColumns::amounts('customer_ledger',true,'0.00',\$amount)",$editor);
+        self::assertStringContainsString("FinancialAmountColumns::amounts('ledgers',false,'0.00',\$amount)",$editor);
         self::assertStringContainsString("'is_active'=>0",$editor);
         self::assertStringContainsString('BookingReceiptCashEditor::class',$booking);
         self::assertStringContainsString('Receipt removed from active balances',$booking);

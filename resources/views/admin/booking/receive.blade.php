@@ -471,7 +471,7 @@
                                                             {{ $i->description ?: optional($customerLedger)->description ?: '-' }}
                                                         </td>
                                                         <td>
-                                                            {{ Setting::roundformatAmount($i->amount ?? $i->amount_out ?? optional($customerLedger)->amount_out ?? 0) }}
+                                                            {{ Setting::roundformatAmount($i->amount ?? ($customerLedger ? \App\Services\Finance\FinancialAmountColumns::sourceMagnitude($customerLedger) : \App\Services\Finance\FinancialAmountColumns::sourceMagnitude($i))) }}
                                                         </td>
 
                                                         <td>
@@ -530,7 +530,7 @@
                                                                         data-voucher="{{ $voucherNumber }}"
                                                                         data-reference="{{ $i->slip_reference ?? $i->reference ?? optional($customerLedger)->reference ?? '—' }}"
                                                                         data-date="{{ $i->receipt_date ?? $i->date ?? optional($customerLedger)->date }}"
-                                                                        data-amount="{{ $i->amount ?? $i->amount_out ?? optional($customerLedger)->amount_out }}"
+                                                                        data-amount="{{ $i->amount ?? ($customerLedger ? \App\Services\Finance\FinancialAmountColumns::sourceMagnitude($customerLedger) : \App\Services\Finance\FinancialAmountColumns::sourceMagnitude($i)) }}"
                                                                         data-detail="{{ $i->description ?? optional($customerLedger)->description }}"
                                                                         data-payment_type="{{ $i->payment_type }}"
                                                                         data-t_number="{{ $i->t_number }}"
@@ -678,8 +678,8 @@
                                 <div class="form-group">
                                     <label class="fbox">Amount</label>
                                     <input id="edit_amount" oninput="formatAmount(this)" type="text"
-                                        class="form-control @error('amount_out') is-invalid @enderror"
-                                        placeholder="Amount" name="amount_out" value="{{ old('amount_out') }}">
+                                        class="form-control @error('amount') is-invalid @enderror"
+                                        placeholder="Amount" name="amount" value="{{ old('amount') }}">
                                 </div>
                             </div>
                             <div class="col-sm-4">
@@ -1369,7 +1369,7 @@
                         $('#view_reference').text(data.reference || '—');
                         $('#view_voucher_number').text(data.ledger?.voucher_number || '—');
                         $('#view_date').text(data.date || '—');
-                        $('#view_amount').text(data.amount_out || '—');
+                        $('#view_amount').text(data.amount || '—');
                         $('#view_payment_type').text(data.payment_type_label || '—');
                         $('#view_t_number').text(data.t_number || '—');
                         $('#view_bank').text(data.bank_name || data.bank_id || '—');

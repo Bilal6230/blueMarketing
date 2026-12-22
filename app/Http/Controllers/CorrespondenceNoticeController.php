@@ -1,6 +1,8 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Services\Correspondence\NoticeAudience;
 use App\Services\Correspondence\NoticeRequest;
 use App\Services\Correspondence\NoticeFinancialAudience;
@@ -76,7 +78,7 @@ final class CorrespondenceNoticeController extends Controller
         if($row['evidence_status']!=='Verified'){
             $booking=\Illuminate\Support\Facades\DB::table('bookings')->where('project_id',$project)->where('id',$row['booking_id'])->first();
             $ledger=\Illuminate\Support\Facades\DB::table('customer_ledger')->where('project_id',$project)->where('customer_id',$booking->customer_id)->where('plot_id',$booking->plot_id)->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','<=',$today);
-            $paid=bcsub((string)(clone $ledger)->sum('amount_out'),(string)(clone $ledger)->sum('amount_in'),2);
+            $paid=bcsub((string)(clone $ledger)->sum(FinancialAmountColumns::columns('customer_ledger',true)['credit']),(string)(clone $ledger)->sum(FinancialAmountColumns::columns('customer_ledger',true)['debit']),2);
             $schedule=\Illuminate\Support\Facades\DB::table('booking_details')->where('booking_id',$booking->id)->whereNull('deleted_at');
             $due=(string)(clone $schedule)->whereDate('due_date','<=',$today)->sum('amount');
             $next=(clone $schedule)->whereDate('due_date','>',$today)->orderBy('due_date')->value('due_date');

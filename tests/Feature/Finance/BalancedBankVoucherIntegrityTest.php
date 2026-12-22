@@ -27,6 +27,7 @@ final class BalancedBankVoucherIntegrityTest extends TestCase
             $t->unsignedBigInteger('head_accounting_id');
             $t->unsignedBigInteger('subhead_accounting_id');
         });
+        Schema::create('ledgers',function(Blueprint $t){$t->id();$t->decimal('amount_in',15,2);$t->decimal('amount_out',15,2);});
         Schema::create('project_bank_accounts',function(Blueprint $t){
             $t->id();$t->unsignedBigInteger('project_id');
             $t->unsignedBigInteger('account_mapping_id');$t->boolean('is_active');

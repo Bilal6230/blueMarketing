@@ -2,6 +2,8 @@
 
 namespace App\Services\Booking;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\Booking;
 use App\Models\BookingDetail;
 use App\Models\BookingEditAudit;
@@ -42,8 +44,8 @@ final class BookingAmendmentService
         // rather than treating the booking's saved total as the source identity.
         $groups=$base->groupBy('customer_ledger_id')->filter(function($legs){
             return $legs->count()===2
-                &&bccomp((string)$legs->sum('amount_in'),(string)$legs->sum('amount_out'),2)===0
-                &&bccomp((string)$legs->sum('amount_in'),'0',2)===1;
+                &&bccomp((string)$legs->sum(fn($leg)=>FinancialAmountColumns::debit($leg,true)),(string)$legs->sum(fn($leg)=>FinancialAmountColumns::credit($leg,true)),2)===0
+                &&bccomp((string)$legs->sum(fn($leg)=>FinancialAmountColumns::debit($leg,true)),'0',2)===1;
         });
         if($groups->count()!==1)throw new DomainException('BOOKING_SV_SOURCE_AMBIGUOUS');
         $legs=$groups->first();
@@ -51,12 +53,12 @@ final class BookingAmendmentService
         $bo=DB::table('customer_ledger')->where('id',$customerId)
             ->where('project_id',$projectId)->where('transaction_type','Bo')
             ->where('is_active',1)->lockForUpdate()->first();
-        $postedTotal=(string)$legs->sum('amount_in');
-        if(!$bo||bccomp((string)$bo->amount_in,$postedTotal,2)!==0
-            ||bccomp((string)$bo->amount_out,'0',2)!==0)
+        $postedTotal=(string)$legs->sum(fn($leg)=>FinancialAmountColumns::debit($leg,true));
+        if(!$bo||bccomp((string)FinancialAmountColumns::debit($bo,true),$postedTotal,2)!==0
+            ||bccomp((string)FinancialAmountColumns::credit($bo,true),'0',2)!==0)
             throw new DomainException('BOOKING_BO_SOURCE_AMBIGUOUS');
-        if($legs->filter(fn($leg)=>(float)$leg->amount_in>0)->count()!==1
-            ||$legs->filter(fn($leg)=>(float)$leg->amount_out>0)->count()!==1)
+        if($legs->filter(fn($leg)=>(float)FinancialAmountColumns::debit($leg,true)>0)->count()!==1
+            ||$legs->filter(fn($leg)=>(float)FinancialAmountColumns::credit($leg,true)>0)->count()!==1)
             throw new DomainException('BOOKING_SV_SOURCE_AMBIGUOUS');
         foreach($legs as $leg){
             $detail=DB::table('journal_voucher_details')
@@ -64,8 +66,8 @@ final class BookingAmendmentService
                 ->where('id',$leg->journal_voucher_detail_id)
                 ->whereNull('deleted_at')->lockForUpdate()->first();
             if(!$detail
-                ||bccomp((string)$detail->debit,(string)$leg->amount_in,2)!==0
-                ||bccomp((string)$detail->credit,(string)$leg->amount_out,2)!==0)
+                ||bccomp((string)$detail->debit,(string)FinancialAmountColumns::debit($leg,true),2)!==0
+                ||bccomp((string)$detail->credit,(string)FinancialAmountColumns::credit($leg,true),2)!==0)
                 throw new DomainException('BOOKING_SV_DETAIL_MISMATCH');
         }
         // A date-only amendment must not silently fix a historic price gap.
@@ -73,12 +75,11 @@ final class BookingAmendmentService
         $targetTotal=$amountChanged?$newTotal:$postedTotal;
         $now=now();
         DB::table('customer_ledger')->where('id',$customerId)
-            ->update(['amount_in'=>$targetTotal,'date'=>$date,'updated_at'=>$now]);
+            ->update([...FinancialAmountColumns::customerAmounts('Bo',$targetTotal,'0.00'),'date'=>$date,'updated_at'=>$now]);
         foreach($legs as $leg){
-            $debit=(float)$leg->amount_in>0;
+            $debit=(float)FinancialAmountColumns::debit($leg,true)>0;
             DB::table('ledgers')->where('id',$leg->id)
-                ->update(['amount_in'=>$debit?$targetTotal:'0.00',
-                    'amount_out'=>$debit?'0.00':$targetTotal,
+                ->update([...FinancialAmountColumns::amounts('ledgers',true,$debit?$targetTotal:'0.00',$debit?'0.00':$targetTotal),
                     'date'=>$date,'updated_at'=>$now]);
             DB::table('journal_voucher_details')->where('id',$leg->journal_voucher_detail_id)
                 ->update(['debit'=>$debit?$targetTotal:'0.00',

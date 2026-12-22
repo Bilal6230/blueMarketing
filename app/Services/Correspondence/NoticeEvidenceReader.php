@@ -1,5 +1,7 @@
 <?php
 namespace App\Services\Correspondence;
+
+use App\Services\Finance\FinancialAmountColumns;
 use Illuminate\Support\Facades\DB;
 use App\Services\Finance\{PostingGateway,PostedVoucherLedgerGate,SourceApprovalReadiness,ExtraChargeBalance};
 use App\Models\CustomerLedger;
@@ -48,11 +50,11 @@ final class NoticeEvidenceReader {
             $effective = substr((string)$r->date,0,10);
             if ($original) {
                 if ($original[0][0]['voucher_series'] !== 'PPR') throw new DomainException('PPR_POSTING_SERIES_MISMATCH');
-                if (bccomp((string)$r->amount_in,'0',2)!==0) throw new DomainException('PPR_DEBIT_REVIEW_REQUIRED');
+                if (bccomp((string)FinancialAmountColumns::debit($r,true),'0',2)!==0) throw new DomainException('PPR_DEBIT_REVIEW_REQUIRED');
                 $effective = $original[0][0]['effective_date'];
                 $sum = '0.00';
                 foreach ($original[0] as $leg) $sum = bcadd($sum,(string)$leg['debit'],2);
-                if (bccomp($sum,(string)$r->amount_out,2)!==0) throw new DomainException('PPR_AMOUNT_MISMATCH');
+                if (bccomp($sum,(string)FinancialAmountColumns::credit($r,true),2)!==0) throw new DomainException('PPR_AMOUNT_MISMATCH');
                 $state = $reversal ? 'reversed' : ($readiness['eligible'] ? 'verified' : 'unresolved');
                 if(!$reversal && in_array((int)$r->payment_type,[2,3],true) && !empty($r->bank_post_at))$effective=max($effective,substr((string)$r->bank_post_at,0,10));
             } elseif ((int)$r->is_active !== 1) $state = 'unresolved';
@@ -64,7 +66,7 @@ final class NoticeEvidenceReader {
                     $effective=max($effective,substr((string)$r->bank_post_at,0,10));
             }
             if (!in_array((int)$r->payment_type,[1,2,3],true)) $state = 'unresolved';
-            $receipts[] = ['id'=>$r->id,'amount'=>(string)$r->amount_out,'effective_date'=>$effective,'state'=>$state];
+            $receipts[] = ['id'=>$r->id,'amount'=>(string)FinancialAmountColumns::credit($r,true),'effective_date'=>$effective,'state'=>$state];
         }
         $charges = [];
         $chargeLinks = DB::table('finance_extra_charge_sources')->where('booking_id',$b->id)->get();

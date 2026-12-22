@@ -551,11 +551,11 @@ function getSumDueAmount($booking_id = null)
 function getSumRecovery($plot_id = null, $value = null)
 {
     // Get the sum of the amount column from the CustomerLedger model
-    if($value==='amount_out'){
+    if($value==='credit'||$value===\App\Services\Finance\FinancialAmountColumns::historicalReceiptColumn()){
         $bookings=App\Models\Booking::where('project_id',(int)getSelectedTown())->where('plot_id',$plot_id)->where('cancel_status',0)->get();
         return $bookings->count()===1?app(\App\Services\Booking\BookingRecoveryReport::class)->paid($bookings->first()):'0.00';
     }
-    $sum = App\Models\CustomerLedger::where('project_id',(int)getSelectedTown())->where('plot_id', $plot_id)->where('is_active', 1)->sum($value);
+    $sum = App\Models\CustomerLedger::where('project_id',(int)getSelectedTown())->where('plot_id', $plot_id)->where('is_active', 1)->sum(\App\Services\Finance\FinancialAmountColumns::columns('customer_ledger',true)[$value]??throw new \InvalidArgumentException('Unsupported recovery direction'));
 
     return $sum;
 }

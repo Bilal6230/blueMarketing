@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -24,7 +26,7 @@ final class AuditExtraChargeAccountEvidence extends Command
             ->whereIn('transaction_type', ['null', 'EC'])
             ->orderBy('id')->get([
                 'id', 'transaction_type', 'type_id', 'reference',
-                'customer_id', 'plot_id', 'amount_in', 'amount_out',
+                'customer_id', 'plot_id', ...array_values(FinancialAmountColumns::columns('customer_ledger',true)),
                 'date', 'payment_type',
             ]);
         $sourceIds = $sources->pluck('id')->all();
@@ -37,7 +39,7 @@ final class AuditExtraChargeAccountEvidence extends Command
                 ->orderBy('l.id')
                 ->get([
                     'l.id', 'l.customer_ledger_id', 'l.type', 'l.voucher_number',
-                    'l.reference', 'l.amount_in', 'l.amount_out',
+                    'l.reference', ...FinancialAmountColumns::select('ledgers','l',true),
                     'l.project_head_subheads_id', 'ph.project_id as account_project_id',
                     'h.name as head_name', 'sh.name as subhead_name',
                 ]) : collect();
@@ -50,7 +52,7 @@ final class AuditExtraChargeAccountEvidence extends Command
                 'ledger_legs' => $linked->values()->all(),
                 'legacy_charge_type_link_proven' => false,
                 'has_balanced_two_legs' => $linked->count() === 2 &&
-                    abs((float) $linked->sum('amount_in') - (float) $linked->sum('amount_out')) < 0.005,
+                    abs((float) $linked->sum(fn($leg)=>FinancialAmountColumns::debit($leg,true)) - (float) $linked->sum(fn($leg)=>FinancialAmountColumns::credit($leg,true))) < 0.005,
             ];
         });
 

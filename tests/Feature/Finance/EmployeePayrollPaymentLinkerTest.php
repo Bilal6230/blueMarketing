@@ -31,7 +31,7 @@ class EmployeePayrollPaymentLinkerTest extends TestCase
         });
         Schema::create('customer_ledger', function (Blueprint $t): void {
             $t->id(); $t->unsignedBigInteger('project_id'); $t->string('transaction_type');
-            $t->decimal('amount_out', 14, 2); $t->boolean('is_active'); $t->boolean('is_approve');
+            $t->decimal('amount_in',14,2)->default(0); $t->decimal('amount_out', 14, 2); $t->boolean('is_active'); $t->boolean('is_approve');
         });
         Schema::create('project_head_subheads', function (Blueprint $t): void {
             $t->id(); $t->unsignedBigInteger('project_id');
@@ -39,7 +39,7 @@ class EmployeePayrollPaymentLinkerTest extends TestCase
         Schema::create('ledgers', function (Blueprint $t): void {
             $t->id(); $t->unsignedBigInteger('project_head_subheads_id');
             $t->unsignedBigInteger('customer_ledger_id'); $t->string('type');
-            $t->decimal('amount_out', 14, 2); $t->boolean('is_active');
+            $t->decimal('amount_in',14,2)->default(0); $t->decimal('amount_out', 14, 2); $t->boolean('is_active');
         });
         (require database_path('old_migration/2026_11_04_000001_create_employee_payroll_payment_links.php'))->up();
         DB::table('projects')->insert([['id' => 5], ['id' => 6]]);

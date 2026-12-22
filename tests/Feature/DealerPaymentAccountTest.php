@@ -16,6 +16,7 @@ final class DealerPaymentAccountTest extends TestCase
         config()->set('database.default','sqlite');
         config()->set('database.connections.sqlite.database',':memory:');
         DB::purge('sqlite'); DB::setDefaultConnection('sqlite');
+        Schema::create('ledgers',function(Blueprint $t){$t->id();$t->decimal('amount_in',15,2);$t->decimal('amount_out',15,2);});
         Schema::create('dealers',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');$t->boolean('is_active');
         });
@@ -58,7 +59,7 @@ final class DealerPaymentAccountTest extends TestCase
         self::assertFalse(DealerPaymentAccount::bankDealerDebit(1,'BOP',104));
         self::assertSame(['amount_in'=>'25.00','amount_out'=>0],BalancedBankVoucherIntegrity::ledgerAmounts('BOP',false,'25.00',true));
         self::assertSame(['amount_in'=>0,'amount_out'=>'25.00'],BalancedBankVoucherIntegrity::ledgerAmounts('BOP',true,'25.00',true));
-        self::assertSame(['amount_in'=>0,'amount_out'=>'25.00'],BalancedBankVoucherIntegrity::ledgerAmounts('BOP',false,'25.00'));
+        self::assertSame(['amount_out'=>'25.00','amount_in'=>0],BalancedBankVoucherIntegrity::ledgerAmounts('BOP',false,'25.00'));
         $this->rejected(fn()=>DealerPaymentAccount::assertOutgoing(1,'BOP',104,105,2));
         $this->rejected(fn()=>DealerPaymentAccount::assertSelection(1,'BOP',1,105,104,1));
         $this->rejected(fn()=>DealerPaymentAccount::assertSelection(1,'CR',1,105,104,1));

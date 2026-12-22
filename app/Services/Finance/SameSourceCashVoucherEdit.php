@@ -68,7 +68,7 @@ final class SameSourceCashVoucherEdit
                     || (($allocation->source_method==='online'?2:($allocation->source_method==='cheque'?3:0))
                         !==(int)$source->payment_type)
                     || round((float)$allocation->amount,2)!==
-                        round(max((float)$source->amount_in,(float)$source->amount_out),2)) {
+                        round((float)FinancialAmountColumns::sourceMagnitude($source),2)) {
                     throw new \DomainException('Verified bank allocation/display identity mismatch.');
                 }
                 if ((string)($data['t_number']??'')!==(string)($source->t_number??'')
@@ -117,14 +117,14 @@ final class SameSourceCashVoucherEdit
                 ->where('l.customer_ledger_id',$sourceId)->where('l.type',$source->transaction_type)
                 ->where('p.project_id',$projectId)->lockForUpdate()
                 ->get(['l.id','l.project_head_subheads_id','l.type','l.voucher_number','l.reference',
-                    'l.amount_in','l.amount_out','l.date','l.detail','l.is_active']);
+                    ...FinancialAmountColumns::select('ledgers','l',false),'l.date','l.detail','l.is_active']);
             $leg=$leg->sortBy('id')->values();
             $legCount=$leg->count();
             if (!in_array($legCount,[1,2],true)
                 || DB::table('ledgers')->where('customer_ledger_id',$sourceId)->count()!==$legCount
                 || $leg->contains(fn($row)=>(int)$row->is_active!==(int)$source->is_active)
-                || round((float)$leg->first()->amount_in,2)!==round((float)$source->amount_in,2)
-                || round((float)$leg->first()->amount_out,2)!==round((float)$source->amount_out,2)) {
+                || round((float)FinancialAmountColumns::credit($leg->first(),false),2)!==round((float)FinancialAmountColumns::credit($source,false),2)
+                || round((float)FinancialAmountColumns::debit($leg->first(),false),2)!==round((float)FinancialAmountColumns::debit($source,false),2)) {
                 throw new \DomainException('Voucher source/ledger posting ownership invalid.');
             }
             if($legCount===2){
@@ -138,8 +138,8 @@ final class SameSourceCashVoucherEdit
             $amount=number_format(round((float)$data['amount'],2),2,'.','');
             if ((float)$amount<=0) throw new \DomainException('Invalid amount.');
             $before=[
-                'date'=>(string)$source->date,'amount_in'=>(string)$source->amount_in,
-                'amount_out'=>(string)$source->amount_out,'description'=>(string)$source->description,
+                'date'=>(string)$source->date,'credit'=>(string)FinancialAmountColumns::credit($source,false),
+                'debit'=>(string)FinancialAmountColumns::debit($source,false),'description'=>(string)$source->description,
                 'account_id'=>(int)$leg->first()->project_head_subheads_id,
                 'customer_id'=>$source->customer_id,'plot_id'=>$source->plot_id,
                 'active'=>(int)$source->is_active,'type'=>(string)$source->transaction_type,
@@ -153,8 +153,8 @@ final class SameSourceCashVoucherEdit
                 $counter=$leg->last();
                 $before['counter_leg_id']=(int)$counter->id;
                 $before['counter_account_id']=(int)$counter->project_head_subheads_id;
-                $before['counter_amount_in']=(string)$counter->amount_in;
-                $before['counter_amount_out']=(string)$counter->amount_out;
+                $before['counter_credit']=(string)FinancialAmountColumns::credit($counter,false);
+                $before['counter_debit']=(string)FinancialAmountColumns::debit($counter,false);
             }
             if ($bankSeries) {
                 $before=array_merge($before,BankVoucherRevisionEvidence::capture(
@@ -164,8 +164,8 @@ final class SameSourceCashVoucherEdit
             }
             $proposed=[
                 'date'=>$data['date'],
-                'amount_in'=>in_array($source->transaction_type,['CR','CCR'],true)?$amount:'0.00',
-                'amount_out'=>in_array($source->transaction_type,['CP','DR','CDR'],true)?$amount:'0.00',
+                'credit'=>in_array($source->transaction_type,['CR','CCR'],true)?$amount:'0.00',
+                'debit'=>in_array($source->transaction_type,['CP','DR','CDR'],true)?$amount:'0.00',
                 'description'=>(string)$data['description'],
                 'account_id'=>(int)$account->id,
                 'counter_account_id'=>$legCount===2
@@ -299,7 +299,7 @@ final class SameSourceCashVoucherEdit
             throw new \DomainException('Resolve the pending payment correction first.');
         $next=$before;
         $next['date']=$data['date'];
-        $next['amount_out']=number_format((float)$data['amount'],2,'.','');
+        $next['debit']=number_format((float)$data['amount'],2,'.','');
         $next['account_id']=(int)$data['account_id'];
         $next['counter_account_id']=(int)($data['counter_account_id']??$before['counter_account_id']);
         $next['description']=(string)$data['description'];
@@ -357,8 +357,8 @@ final class SameSourceCashVoucherEdit
             ->where('approval_id',$approval->id)->where('status','pending')
             ->lockForUpdate()->first();
         if (!$snapshot) return false;
-        $before=json_decode((string)$snapshot->before_snapshot,true,512,JSON_THROW_ON_ERROR);
-        $proposed=json_decode((string)$snapshot->proposed_snapshot,true,512,JSON_THROW_ON_ERROR);
+        $before=FinancialAmountColumns::normalizeVoucherSnapshot(json_decode((string)$snapshot->before_snapshot,true,512,JSON_THROW_ON_ERROR));
+        $proposed=FinancialAmountColumns::normalizeVoucherSnapshot(json_decode((string)$snapshot->proposed_snapshot,true,512,JSON_THROW_ON_ERROR));
         if(!empty($before['commission_metadata_only'])){
             if($decision==='approved')app(DealerCommissionPaymentAllocation::class)
                 ->applyMetadataCorrection((int)$approval->project_id,(int)$approval->source_id,$before,$proposed);
@@ -376,7 +376,7 @@ final class SameSourceCashVoucherEdit
             ->where('l.id',$before['leg_id'])->where('l.customer_ledger_id',$approval->source_id)
             ->where('a.project_id',$approval->project_id)->lockForUpdate()
             ->first(['l.id','l.type','l.project_head_subheads_id','l.voucher_number','l.reference',
-                'l.amount_in','l.amount_out','l.is_active']);
+                ...FinancialAmountColumns::select('ledgers','l',false),'l.is_active']);
         if (!$source || !$leg || (int)$source->type_id!==(int)$before['type_id'] ||
             $source->transaction_type!==$before['type'] ||
             (int)$source->is_active!==(int)$before['active'] ||
@@ -388,12 +388,12 @@ final class SameSourceCashVoucherEdit
             (int)$leg->voucher_number!==(int)$before['ledger_voucher_number'] ||
             DB::table('ledgers')->where('customer_ledger_id',$approval->source_id)
                 ->count()!==(isset($before['counter_leg_id'])?2:1) ||
-            round((float)$leg->amount_in,2)!==round((float)$before['amount_in'],2) ||
-            round((float)$leg->amount_out,2)!==round((float)$before['amount_out'],2) ||
+            round((float)FinancialAmountColumns::credit($leg,false),2)!==round((float)$before['credit'],2) ||
+            round((float)FinancialAmountColumns::debit($leg,false),2)!==round((float)$before['debit'],2) ||
             substr((string)$source->date,0,10)!==substr((string)$before['date'],0,10) ||
             (string)$source->description!==(string)$before['description'] ||
-            round((float)$source->amount_in,2)!==round((float)$before['amount_in'],2) ||
-            round((float)$source->amount_out,2)!==round((float)$before['amount_out'],2)) {
+            round((float)FinancialAmountColumns::credit($source,false),2)!==round((float)$before['credit'],2) ||
+            round((float)FinancialAmountColumns::debit($source,false),2)!==round((float)$before['debit'],2)) {
             throw new \DomainException('Voucher changed while approval pending; decision blocked.');
         }
         if(isset($before['counter_leg_id'])){
@@ -403,13 +403,13 @@ final class SameSourceCashVoucherEdit
                 ->where('l.customer_ledger_id',$approval->source_id)
                 ->where('a.project_id',$approval->project_id)
                 ->lockForUpdate()->first(['l.id','l.type','l.project_head_subheads_id',
-                    'l.amount_in','l.amount_out','l.is_active']);
+                    ...FinancialAmountColumns::select('ledgers','l',false),'l.is_active']);
             if(!$counter
                 || (string)$counter->type!==(string)$before['type']
                 || (int)$counter->project_head_subheads_id!==(int)$before['counter_account_id']
                 || (int)$counter->is_active!==(int)$before['active']
-                || round((float)$counter->amount_in,2)!==round((float)$before['counter_amount_in'],2)
-                || round((float)$counter->amount_out,2)!==round((float)$before['counter_amount_out'],2)){
+                || round((float)FinancialAmountColumns::credit($counter,false),2)!==round((float)$before['counter_credit'],2)
+                || round((float)FinancialAmountColumns::debit($counter,false),2)!==round((float)$before['counter_debit'],2)){
                 throw new \DomainException('Opposite ledger leg changed during approval.');
             }
             BalancedStandardVoucherIntegrity::assert((string)$before['type'],$source,
@@ -496,17 +496,17 @@ final class SameSourceCashVoucherEdit
                 || !in_array((int)$source->payment_type,[2,3],true)
                 || (int)$source->is_active!==0 || (int)$leg->is_active!==0
                 || round((float)$allocation->amount,2)!==
-                    round(max((float)$source->amount_in,(float)$source->amount_out),2)
+                    round((float)FinancialAmountColumns::sourceMagnitude($source),2)
                 || round((float)$allocation->amount,2)!==
-                    round(max((float)$next['amount_in'],(float)$next['amount_out']),2)) {
+                    round(max((float)$next['credit'],(float)$next['debit']),2)) {
                 throw new \DomainException('Verified bank revision source/allocation no longer matches.');
             }
             // The persisted proposal is independently verified before posting.
             // Matching max(in,out) alone could accept BOTH sides populated or a
             // sign/direction swap in an altered edit snapshot.
             $proposedAmounts=(object)[
-                'amount_in'=>$next['amount_in'] ?? null,
-                'amount_out'=>$next['amount_out'] ?? null,
+                'credit'=>$next['credit'] ?? null,
+                'debit'=>$next['debit'] ?? null,
             ];
             BankVoucherLegIntegrity::assert(
                 $series,$proposedAmounts,$proposedAmounts,(float)$allocation->amount);
@@ -523,8 +523,7 @@ final class SameSourceCashVoucherEdit
         // auditable two-row transaction; normal model immutability still guards
         // every other writer. No new customer_ledger/ledger rows or numbers.
         $fields=[
-            'date'=>$next['date'],'amount_in'=>$next['amount_in'],
-            'amount_out'=>$next['amount_out'],'description'=>$next['description'],
+            'date'=>$next['date'],...FinancialAmountColumns::amounts('customer_ledger',false,$next['debit'],$next['credit']),'description'=>$next['description'],
             'customer_id'=>$next['customer_id'],'plot_id'=>$next['plot_id'],
             'is_active'=>1,'is_approve'=>1,'updated_at'=>now(),
         ];
@@ -534,7 +533,7 @@ final class SameSourceCashVoucherEdit
             ->where('customer_ledger_id',$source->id)
             ->update([
                 'project_head_subheads_id'=>$account->id,'date'=>$next['date'],
-                'amount_in'=>$next['amount_in'],'amount_out'=>$next['amount_out'],
+                ...FinancialAmountColumns::amounts('ledgers',false,$next['debit'],$next['credit']),
                 'detail'=>$next['description'],'is_active'=>1,'updated_at'=>now(),
             ]);
         if(isset($before['counter_leg_id'])){
@@ -550,8 +549,7 @@ final class SameSourceCashVoucherEdit
                 ->update([
                     'project_head_subheads_id'=>$counterAccount->id,
                     'date'=>$next['date'],
-                    'amount_in'=>$incoming?0:$next['amount_out'],
-                    'amount_out'=>$incoming?$next['amount_in']:0,
+                    ...FinancialAmountColumns::amounts('ledgers',false,$incoming?$next['credit']:0,$incoming?0:$next['debit']),
                     'detail'=>$next['description'],'is_active'=>1,'updated_at'=>now(),
                 ]);
         }

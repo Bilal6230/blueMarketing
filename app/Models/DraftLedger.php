@@ -9,6 +9,11 @@ class DraftLedger extends Model
 {
     use \App\Models\Concerns\PreservesDeletedRecords;
     use HasFactory;
+    public function getFillable(): array
+    {
+        return array_merge(parent::getFillable(),\App\Services\Finance\FinancialAmountColumns::allPhysicalNames());
+    }
+
     protected $fillable = [
         // Customer Ledger Fields
         'date',
@@ -24,8 +29,6 @@ class DraftLedger extends Model
         'passing_status',
         'check_history',
         'transaction_type',
-        'amount_in',
-        'amount_out',
         'description',
         'is_active',
         'is_approve',

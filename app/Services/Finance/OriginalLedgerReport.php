@@ -49,9 +49,6 @@ final class OriginalLedgerReport
                 'date' => $line['effective_date'], 'type' => $series,
                 'debit' => $this->money($line['debit']),
                 'credit' => $this->money($line['credit']),
-                // Transitional report aliases; remove with the remaining report consumers.
-                'amount_in' => $this->money($line['debit']),
-                'amount_out' => $this->money($line['credit']),
                 'detail' => $line['description'] ?? ($source->narration ?? $source->description ?? ''),
                 'reference' => $source->reference ?? $source->receipt_number ?? $source->purchase_number ?? '',
                 'project_name' => $account?->project?->project ?? '',
@@ -77,8 +74,8 @@ final class OriginalLedgerReport
             $key = (string) ($row[$group] ?? 'unknown');
             $result[$key] ??= $row + ['debit_cents' => 0, 'credit_cents' => 0];
             foreach (['debit' => 'debit_cents', 'credit' => 'credit_cents'] as $field => $total) {
-                $legacy = $field === 'debit' ? 'amount_in' : 'amount_out';
-                $cents = (int) str_replace('.', '', $this->money($row[$field] ?? $row[$legacy]));
+                if (!array_key_exists($field,$row)) throw new \DomainException('CANONICAL_REPORT_DIRECTION_MISSING');
+                $cents = (int) str_replace('.', '', $this->money($row[$field]));
                 if ($result[$key][$total] > PHP_INT_MAX - $cents) { throw new \DomainException('V2_REPORT_AMOUNT_OVERFLOW'); }
                 $result[$key][$total] += $cents;
             }
@@ -88,8 +85,6 @@ final class OriginalLedgerReport
             if ($group === 'acct_type') { $row['head_account_name'] = $types->get($row['acct_type'], 'Unclassified'); }
             $row['total_debit'] = $money($row['debit_cents']);
             $row['total_credit'] = $money($row['credit_cents']);
-            $row['total_amount_in'] = $row['total_debit'];
-            $row['total_amount_out'] = $row['total_credit'];
             $row['balance_amount'] = $money($row['debit_cents'] - $row['credit_cents']);
             unset($row['debit_cents'], $row['credit_cents']);
         }

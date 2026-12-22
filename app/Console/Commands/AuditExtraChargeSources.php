@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -35,9 +37,9 @@ final class AuditExtraChargeSources extends Command
                     $q->orWhereIn('l.customer_ledger_id', $sourceIds);
                 }
             })
-            ->select('l.id', 'l.customer_ledger_id', 'l.type', 'l.reference',
-                'l.voucher_number', 'l.amount_in', 'l.amount_out',
-                'l.project_head_subheads_id', 'a.project_id as ledger_project_id')
+            ->select(['l.id', 'l.customer_ledger_id', 'l.type', 'l.reference',
+                'l.voucher_number', ...FinancialAmountColumns::select('ledgers','l',true),
+                'l.project_head_subheads_id', 'a.project_id as ledger_project_id'])
             ->orderBy('l.id')->get();
 
         $issues = [];
@@ -56,11 +58,11 @@ final class AuditExtraChargeSources extends Command
                     (int) $leg->voucher_number !== (int) $source->type_id) {
                     $flags[] = 'ledger_source_identity_mismatch';
                 }
-                $debit += (int) round((float) $leg->amount_out * 100);
-                $credit += (int) round((float) $leg->amount_in * 100);
+                $debit += (int) round((float) FinancialAmountColumns::debit($leg,false) * 100);
+                $credit += (int) round((float) FinancialAmountColumns::credit($leg,false) * 100);
             }
             if ($debit !== $credit || $debit <= 0 ||
-                $debit !== (int) round((float) $source->amount_in * 100)) {
+                $debit !== (int) round((float) FinancialAmountColumns::sourceMagnitude($source) * 100)) {
                 $flags[] = 'amount_not_balanced';
             }
             if ($flags) {

@@ -44,8 +44,8 @@ final class DraftAdvance
                     && ($v['method']==='online'?$instrument->type===($receipt?'receipt':'payment'):$instrument->direction===($receipt?'in':'out'))
                     && !DB::table('finance_bank_voucher_allocation_releases')->where('allocation_id',$allocation->id)->exists(),409,'Verified bank advance custody changed.');
             }
-            abort_unless(OriginalCustomerWorkflow::money($source->amount_in)===($receipt?$amount:'0.00')
-                && OriginalCustomerWorkflow::money($source->amount_out)===($receipt?'0.00':$amount),409,'Advance amount changed.');
+            abort_unless(OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::credit($source,false))===($receipt?$amount:'0.00')
+                && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::debit($source,false))===($receipt?'0.00':$amount),409,'Advance amount changed.');
             $legs=DB::table('finance_posting_lines')->where('posting_batch_id',$batch->id)->where('is_active',1)->get();
             abort_unless($legs->count()===2 && $legs->contains(fn($l)=>(int)$l->project_head_subhead_id===(int)$v['liability_id']
                 && OriginalCustomerWorkflow::money($l->debit)===($receipt?'0.00':$amount)

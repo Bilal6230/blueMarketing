@@ -84,9 +84,7 @@ final class BankLinkedCorrection
                 if ($item['amount_before'] === $item['amount_after']) continue;
                 $incoming = in_array($item['series'],['CR','BOR'],true);
                 $new = $item['amount_after'];
-                $amountFields = $incoming
-                    ? ['amount_in'=>$new,'amount_out'=>0]
-                    : ['amount_out'=>$new,'amount_in'=>0];
+                $amountFields=FinancialAmountColumns::customerAmounts($item['series'],$incoming?0:$new,$incoming?$new:0);
                 $allocationChanges = ['amount'=>$new];
                 if (Schema::hasColumn('finance_bank_voucher_allocations','updated_at')) {
                     $allocationChanges['updated_at']=$now;
@@ -98,9 +96,7 @@ final class BankLinkedCorrection
                     ->where('id',$item['voucher_id'])
                     ->update($amountFields + ['updated_at'=>$now]);
                 foreach($item['ledger_postings'] as $linkedLeg){
-                    $legAmounts=$linkedLeg['side']==='in'
-                        ? ['amount_in'=>$new,'amount_out'=>0]
-                        : ['amount_in'=>0,'amount_out'=>$new];
+                    $legAmounts=FinancialAmountColumns::updateSide('ledgers',$linkedLeg['side'],$new);
                     DB::table('ledgers')->where('id',$linkedLeg['id'])
                         ->where('customer_ledger_id',$item['voucher_id'])
                         ->update($legAmounts + ['update_by'=>$actorId,'updated_at'=>$now]);
@@ -227,7 +223,7 @@ final class BankLinkedCorrection
             $legs=DB::table('ledgers as l')
                 ->join('project_head_subheads as p','p.id','=','l.project_head_subheads_id')
                 ->where('p.project_id',$projectId)->where('l.customer_ledger_id',$voucherId)
-                ->lockForUpdate()->get(['l.id','l.type','l.is_active','l.amount_in','l.amount_out','l.project_head_subheads_id','l.updated_at']);
+                ->lockForUpdate()->get(['l.id','l.type','l.is_active',...FinancialAmountColumns::select('ledgers','l',true),'l.project_head_subheads_id','l.updated_at']);
             $approval=DB::table('daily_voucher_approvals')
                 ->where('project_id',$projectId)->where('source_table','customer_ledger')
                 ->where('source_id',$voucherId)->lockForUpdate()->first();
@@ -263,7 +259,7 @@ final class BankLinkedCorrection
                 BankVoucherLegIntegrity::assert($series,$voucher,$legs->first(),(float)$allocation->amount);
             }
             if(round((float)$allocation->amount,2)!==
-                round(max((float)$voucher->amount_in,(float)$voucher->amount_out),2)){
+                round((float)FinancialAmountColumns::sourceMagnitude($voucher),2)){
                 throw new \DomainException('Linked voucher allocation amount mismatch.');
             }
             $originalCents += $this->cents($allocation->amount);
@@ -277,7 +273,7 @@ final class BankLinkedCorrection
                 'ledger_postings'=>$legs->sortBy('id')->map(fn($leg)=>[
                     'id'=>(int)$leg->id,
                     'account_id'=>(int)$leg->project_head_subheads_id,
-                    'side'=>(float)$leg->amount_in>0?'in':'out',
+                    'side'=>FinancialAmountColumns::sideToken($leg),
                     'updated_at'=>(string)($leg->updated_at??''),
                 ])->values()->all(),
                 'approval_id'=>$approval?->id,

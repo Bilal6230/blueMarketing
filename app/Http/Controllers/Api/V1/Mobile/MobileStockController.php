@@ -1020,14 +1020,14 @@ class MobileStockController extends BaseMobileController
         $legs = [
             [
                 'project_head_subheads_id' => $debitPhsId,
-                'amount_in' => $amount,
-                'amount_out' => 0,
+                'debit' => $amount,
+                'credit' => 0,
                 'detail' => $detail,
             ],
             [
                 'project_head_subheads_id' => $creditPhsId,
-                'amount_in' => 0,
-                'amount_out' => $amount,
+                'debit' => 0,
+                'credit' => $amount,
                 'detail' => $detail,
             ],
         ];
@@ -1052,8 +1052,7 @@ class MobileStockController extends BaseMobileController
                 'project_id' => $projectId,
                 'customer_id' => null,
                 'plot_id' => null,
-                'amount_in' => $flow === 'OUT' ? $amount : 0,
-                'amount_out' => $flow === 'IN' ? $amount : 0,
+                ...\App\Services\Finance\FinancialAmountColumns::amounts('customer_ledger',true,$flow==='OUT'?$amount:0,$flow==='IN'?$amount:0),
                 'description' => $detail,
                 'date' => $entryDate,
                 'payment_type' => 1,
@@ -1078,8 +1077,7 @@ class MobileStockController extends BaseMobileController
                 'type_id' => $typeId,
                 'project_head_subheads_id' => $leg['project_head_subheads_id'],
                 'reference' => $reference,
-                'amount_in' => $leg['amount_in'],
-                'amount_out' => $leg['amount_out'],
+                ...\App\Services\Finance\FinancialAmountColumns::amounts('ledgers',true,$leg['debit'],$leg['credit']),
                 'is_active' => 1,
                 'date' => $entryDate,
                 'detail' => $leg['detail'],

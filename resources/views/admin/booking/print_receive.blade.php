@@ -287,7 +287,7 @@
             $plotLabel = $plotLabel !== '' ? $plotLabel.' ('.$plot->size.')' : '-';
         }
 
-        $amount = (float) ($voucher->amount_out ?? 0);
+        $amount = (float) (\App\Services\Finance\FinancialAmountColumns::sourceMagnitude($voucher));
         $amountDisplay = number_format($amount, 2);
 
         $wholeAmount = (int) floor($amount);

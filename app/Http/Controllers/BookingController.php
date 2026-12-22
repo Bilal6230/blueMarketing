@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\Booking;
 use App\Services\Booking\BookingAmendmentService;
 use App\Services\Booking\BookingPaidAmountResolver;
@@ -71,7 +73,8 @@ class BookingController extends Controller
                         ->where('transaction_type','PPR')
                         ->whereIn('id', \App\Models\BookingVoucher::where('booking_id',$record->id)->where('voucher_series','PPR')->select('customer_ledger_id'))
                         ->whereDate('date','>=',$start)->whereDate('date','<=',$date)
-                        ->orderBy('id')->get(['id','date','amount_out','payment_type','passing_status','is_active']);
+                        ->orderBy('id')->get(['id','date',...array_values(FinancialAmountColumns::columns('customer_ledger',true)),'payment_type','passing_status','is_active'])
+                        ->map(fn($receipt)=>['id'=>$receipt->id,'date'=>$receipt->date,'credit'=>FinancialAmountColumns::credit($receipt,true),'payment_type'=>$receipt->payment_type,'passing_status'=>$receipt->passing_status,'is_active'=>$receipt->is_active]);
                     return (object) ['booking_id'=>$record->id,'transfer_date'=>$date,'snapshot'=>json_encode([
                         'booking'=>['total_price'=>$period['total_price'],'plot_type'=>$record->plot_type],
                         'customer'=>$lead ? trim($lead->first_name.' '.$lead->last_name) : 'Customer #'.$period['customer_id'],
@@ -683,8 +686,7 @@ class BookingController extends Controller
                     'type_id' => get_new_typeID('Bo'),
                     'project_id' => $booking->project_id,
                     'plot_id' => $booking->plot_id,
-                    'amount_in' => $booking->total_price,
-                    'amount_out' => 0,
+                    ...FinancialAmountColumns::customerAmounts('Bo',$booking->total_price,0),
                     'description' => 'Booking for plot ' . $plotType . $plotName,
                     'date' => $booking->booking_date,
                     'is_approve' => 1,
@@ -732,8 +734,7 @@ class BookingController extends Controller
                 'account_id' => $pivot->id,
                 'reference' => $booking->id,
                 'customer_ledger_id' => $customerLedger?->id,
-                'amount_in' => $booking->lifecycle_status==='approved'?$booking->total_price:0,
-                'amount_out' => $booking->lifecycle_status==='approved'?0:$booking->total_price,
+                'debit'=>$booking->total_price,'credit'=>0,'legacy_debit_first'=>$booking->lifecycle_status==='approved',
                 'date' => $booking->booking_date,
                 'description' => 'Booking for plot ' . $plotType . $plotName,
                 'update_by' => Auth::user()->id,
@@ -749,8 +750,7 @@ class BookingController extends Controller
                 'account_id' => $creditAccountId,
                 'reference' => $booking->id,
                 'customer_ledger_id' => $customerLedger?->id,
-                'amount_in' => $booking->lifecycle_status==='approved'?0:$booking->total_price,
-                'amount_out' => $booking->lifecycle_status==='approved'?$booking->total_price:0,
+                'debit'=>0,'credit'=>$booking->total_price,'legacy_debit_first'=>$booking->lifecycle_status==='approved',
                 'date' => $booking->booking_date,
                 'description' => 'Booking for plot ' . $plotType . $plotName,
                 'update_by' => Auth::user()->id,
@@ -1073,7 +1073,7 @@ class BookingController extends Controller
         }
         foreach($legs as $account=>[$debit,$credit]){
             $this->recordSalesVoucherEntry($voucher,['account_id'=>$account,'reference'=>$booking->id,
-                'amount_in'=>$debit,'amount_out'=>$credit,'date'=>$booking->booking_date,'description'=>'RESALE_PROFIT#'.$booking->id]);
+                'debit'=>$debit,'credit'=>$credit,'legacy_debit_first'=>true,'date'=>$booking->booking_date,'description'=>'RESALE_PROFIT#'.$booking->id]);
         }
         $voucher->forceFill(['status'=>'approved'])->save();
         $batch=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($project,(int)$voucher->id,
@@ -1106,7 +1106,7 @@ class BookingController extends Controller
             $expected=$v['legs'][$line->project_head_subhead_id]??null;
             abort_unless($expected && bccomp((string)$line->debit,$expected[0],2)===0 && bccomp((string)$line->credit,$expected[1],2)===0,409,'Resale amounts changed.');
             $this->recordSalesVoucherEntry($voucher,['account_id'=>$line->project_head_subhead_id,'reference'=>$booking->id,
-                'amount_in'=>$line->credit,'amount_out'=>$line->debit,'date'=>now()->toDateString(),'description'=>'Reverse resale allocation']);
+                'debit'=>$line->credit,'credit'=>$line->debit,'legacy_debit_first'=>true,'date'=>now()->toDateString(),'description'=>'Reverse resale allocation']);
         }
         $voucher->forceFill(['status'=>'approved'])->save();
         $reversal=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($project,(int)$voucher->id,
@@ -1183,8 +1183,7 @@ class BookingController extends Controller
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $partyProfitAccId,
                 'reference' => $booking->id,
-                'amount_in' => $partyProfitCredit,
-                'amount_out' => 0,
+                'debit'=>0,'credit'=>$partyProfitCredit,'legacy_debit_first'=>false,
                 'date' => $date,
                 'description' => $marker . " | Party Profit Credit | {$plotType}{$plotName}",
                 'update_by' => $userId,
@@ -1198,8 +1197,7 @@ class BookingController extends Controller
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $resaleProfitAccId,
                 'reference' => $booking->id,
-                'amount_in' => $resaleProfitCredit,
-                'amount_out' => 0,
+                'debit'=>0,'credit'=>$resaleProfitCredit,'legacy_debit_first'=>false,
                 'date' => $date,
                 'description' => $marker . " | Resale Profit Credit | {$plotType}{$plotName}",
                 'update_by' => $userId,
@@ -1548,8 +1546,8 @@ class BookingController extends Controller
         $detail = JournalVoucherDetail::firstOrCreate([
             'journal_voucher_id' => $voucher->id,
             'account_id' => $payload['account_id'],
-            'debit' => $this->pvMoneyToDecimal2($payload['amount_in'] ?? 0),
-            'credit' => $this->pvMoneyToDecimal2($payload['amount_out'] ?? 0),
+            'debit' => $this->pvMoneyToDecimal2($payload['detail_debit']),
+            'credit' => $this->pvMoneyToDecimal2($payload['detail_credit']),
             'description' => trim((string) ($payload['description'] ?? 'Sales Voucher')),
         ]);
 
@@ -1568,8 +1566,7 @@ class BookingController extends Controller
             'voucher_number' => $voucher->voucher_number,
             'project_head_subheads_id' => $payload['account_id'],
             'reference' => $payload['reference'],
-            'amount_in' => $this->pvMoneyToDecimal2($payload['amount_in'] ?? 0),
-            'amount_out' => $this->pvMoneyToDecimal2($payload['amount_out'] ?? 0),
+            ...FinancialAmountColumns::amounts('ledgers',$payload['legacy_debit_first'],$this->pvMoneyToDecimal2($payload['debit']),$this->pvMoneyToDecimal2($payload['credit'])),
             'detail' => trim((string) ($payload['description'] ?? 'Sales Voucher')),
             'date' => $payload['date'],
             'customer_ledger_id' => $payload['customer_ledger_id'] ?? null,
@@ -1582,6 +1579,11 @@ class BookingController extends Controller
 
     private function recordSalesVoucherEntry(JournalVoucher $voucher, array $payload): void
     {
+        // Preserve historic untyped journal detail layout until physical conversion.
+        $canonical=FinancialAmountColumns::columns('ledgers',true)['debit']==='debit';
+        $detailDebitFirst=$canonical||$payload['legacy_debit_first'];
+        $payload['detail_debit']=$detailDebitFirst?$payload['debit']:$payload['credit'];
+        $payload['detail_credit']=$detailDebitFirst?$payload['credit']:$payload['debit'];
         $detail = $this->addSalesVoucherDetail($voucher, $payload);
         $this->createSalesVoucherLedger($voucher, $detail, $payload);
     }
@@ -1757,8 +1759,7 @@ class BookingController extends Controller
         $this->recordSalesVoucherEntry($salesVoucher, [
             'account_id' => $totalSalePhsId,
             'reference' => $booking->id,
-            'amount_in' => 0,
-            'amount_out' => $oldAmount,
+            'debit'=>$oldAmount,'credit'=>0,'legacy_debit_first'=>false,
             'date' => $transferDate,
             'description' => "Total Sale Settlement OUT (Old Party) - {$plotType}{$plotName}",
             'update_by' => $userId,
@@ -1770,8 +1771,7 @@ class BookingController extends Controller
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $partyProfitPhsId,
                 'reference' => $booking->id,
-                'amount_in' => 0,
-                'amount_out' => $profit,
+                'debit'=>$profit,'credit'=>0,'legacy_debit_first'=>false,
                 'date' => $transferDate,
                 'description' => "Party Profit Settlement OUT (Old Party) - {$plotType}{$plotName}",
                 'update_by' => $userId,
@@ -1795,8 +1795,7 @@ class BookingController extends Controller
             'type_id' => get_new_typeID('Bo'),
             'project_id' => $booking->project_id,
             'plot_id' => $booking->plot_id,
-            'amount_in' => $oldAmount,
-            'amount_out' => 0,
+            ...FinancialAmountColumns::amounts('customer_ledger',false,0,$oldAmount),
             'description' => "Plot Transfer Principal Credit ({$plotType}{$plotName})",
             'date' => $transferDate,
             'is_approve' => 1,
@@ -1809,8 +1808,7 @@ class BookingController extends Controller
             'account_id' => $oldCustomerPivot->id,
             'reference' => $booking->id,
             'customer_ledger_id' => $oldPrincipalCL->id,
-            'amount_in' => $oldAmount,
-            'amount_out' => 0,
+            'debit'=>0,'credit'=>$oldAmount,'legacy_debit_first'=>false,
             'date' => $transferDate,
             'description' => "Old Party Credit  - {$plotType}{$plotName}",
             'update_by' => $userId,
@@ -1826,8 +1824,7 @@ class BookingController extends Controller
                 'type_id' => get_new_typeID('Bo'),
                 'project_id' => $booking->project_id,
                 'plot_id' => $booking->plot_id,
-                'amount_in' => $profit,
-                'amount_out' => 0,
+                ...FinancialAmountColumns::amounts('customer_ledger',false,0,$profit),
                 'description' => "Plot Transfer Profit Credit ({$plotType}{$plotName})",
                 'date' => $transferDate,
                 'is_approve' => 1,
@@ -1840,8 +1837,7 @@ class BookingController extends Controller
                 'account_id' => $oldCustomerPivot->id,
                 'reference' => $booking->id,
                 'customer_ledger_id' => $oldProfitCL->id,
-                'amount_in' => $profit,
-                'amount_out' => 0,
+                'debit'=>0,'credit'=>$profit,'legacy_debit_first'=>false,
                 'date' => $transferDate,
                 'description' => "Old Party Credit (Profit) - {$plotType}{$plotName}",
                 'update_by' => $userId,
@@ -1862,8 +1858,7 @@ class BookingController extends Controller
             'type_id' => get_new_typeID('Bo'),
             'project_id' => $booking->project_id,
             'plot_id' => $booking->plot_id,
-            'amount_in' => 0,
-            'amount_out' => $newAmount,
+            ...FinancialAmountColumns::amounts('customer_ledger',false,$newAmount,0),
             'description' => "Plot Transfer Payment ({$plotType}{$plotName})",
             'date' => $transferDate,
             'is_approve' => 1,
@@ -1876,8 +1871,7 @@ class BookingController extends Controller
             'account_id' => $newCustomerPivot->id,
             'reference' => $booking->id,
             'customer_ledger_id' => $newCL->id,
-            'amount_in' => 0,
-            'amount_out' => $newAmount,
+            'debit'=>$newAmount,'credit'=>0,'legacy_debit_first'=>false,
             'date' => $transferDate,
             'description' => "New Party Payment OUT - {$plotType}{$plotName}",
             'update_by' => $userId,
@@ -1895,8 +1889,7 @@ class BookingController extends Controller
         $this->recordSalesVoucherEntry($salesVoucher, [
             'account_id' => $totalSalePhsId,
             'reference' => $booking->id,
-            'amount_in' => $oldAmount,
-            'amount_out' => 0,
+            'debit'=>0,'credit'=>$oldAmount,'legacy_debit_first'=>false,
             'date' => $transferDate,
             'description' => "Total Sale Settlement IN (New Party) - {$plotType}{$plotName}",
             'update_by' => $userId,
@@ -1908,8 +1901,7 @@ class BookingController extends Controller
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $partyProfitPhsId,
                 'reference' => $booking->id,
-                'amount_in' => $profit,
-                'amount_out' => 0,
+                'debit'=>0,'credit'=>$profit,'legacy_debit_first'=>false,
                 'date' => $transferDate,
                 'description' => "Party Profit Settlement IN (New Party) - {$plotType}{$plotName}",
                 'update_by' => $userId,
@@ -1941,8 +1933,7 @@ class BookingController extends Controller
                 'reference' => $request->input('reference'),
                 'project_id' => $booking->project_id,
                 'plot_id' => $booking->plot_id,
-                'amount_in' => 0,
-                'amount_out' => $partyFee,
+                ...FinancialAmountColumns::amounts('customer_ledger',false,$partyFee,0),
                 'description' => $request->input('details') ?: "File Transfer Fee ({$plotType}{$plotName})",
                 'date' => $transferDate,
                 'payment_type' => $request->input('payment_type') ?? '1',
@@ -1960,8 +1951,7 @@ class BookingController extends Controller
                 'account_id' => $feePayerPivot->id,
                 'reference' => $booking->id,
                 'customer_ledger_id' => $feeCL->id,
-                'amount_in' => 0,
-                'amount_out' => $partyFee,
+                'debit'=>$partyFee,'credit'=>0,'legacy_debit_first'=>false,
                 'date' => $transferDate,
                 'description' => "File Transfer Fee OUT - {$plotType}{$plotName}",
                 'update_by' => $userId,
@@ -1974,8 +1964,7 @@ class BookingController extends Controller
             $this->recordSalesVoucherEntry($salesVoucher, [
                 'account_id' => $feeAccountId,
                 'reference' => $booking->id,
-                'amount_in' => $partyFee,
-                'amount_out' => 0,
+                'debit'=>0,'credit'=>$partyFee,'legacy_debit_first'=>false,
                 'date' => $transferDate,
                 'description' => "File Transfer Fee IN - {$plotType}{$plotName}",
                 'update_by' => $userId,
@@ -1985,260 +1974,7 @@ class BookingController extends Controller
         }
     }
 
-    // public function update_backup(Request $request)
-    // {
-    //     // dd($request->all());
-    //         // Validate the incoming request data
-    //     $validator = Validator::make($request->all(), [
-    //         'project_id' => 'required|exists:projects,id',
-    //         'customer_id' => 'required|exists:leads,id',
-    //         'plot_id' => 'required|string',
-    //         'plot_type' => 'required',
-    //         'plot_size' => 'required',
-    //         'plot_rate' => 'required',
-    //         'total_price' => 'required',
-    //         'booking_date' => 'required|date',
-    //         'status' => 'required|numeric',
-    //     ]);
-    //     if ($validator->fails()) {
-    //         return back()->withErrors($validator)->withInput();
-    //     }
 
-    //     $plotType = $request->plot_type;
-    //     if ($plotType == 1) {
-    //         $plotType = 'R-';
-    //     } elseif ($plotType == 2) {
-    //         $plotType = 'C-';
-    //     }
-    //     DB::beginTransaction();
-
-    //     try {
-    //         // Create the booking
-    //         // return $request->all();
-    //         $booking = Booking::updateOrCreate(
-    //             ['id' => $request->id], // condition to check if booking exists
-    //             [
-    //                 'project_id'   => $request->input('project_id'),
-    //                 'customer_id'  => $request->input('customer_id'),
-    //                 'plot_id'      => $request->input('plot_id'),
-    //                 'plot_type'    => $request->input('plot_type'),
-    //                 'plot_size'    => $request->input('plot_size'),
-    //                 'plot_rate'    => str_replace(',', '', $request->input('plot_rate')),
-    //                 'is_corner'    => $request->input('is_corner') ?? 0,
-    //                 'is_park'      => $request->input('is_park') ?? 0,
-    //                 'park_facing'  => $request->input('park_facing') ?? 0,
-    //                 'carner_price' => $request->input('carner_price') ?? 0,
-    //                 'dicount_value'=> $request->input('discount_value') ?? 0,
-    //                 'total_price'  => str_replace(',', '', $request->input('total_price')),
-    //                 'broker_id'    => $request->input('broker_id'),
-    //                 'booking_date' => $request->input('booking_date'),
-    //                 'status'       => $request->input('status'),
-    //                 'user_id'      => Auth::id(),
-    //             ]
-    //         );
-
-    //         // Update the plot status
-    //         Plot::where('id', $booking->plot_id)->update(['sold' => 1]);
-
-    //         // Fetch plot and customer details
-    //         $plotName = Plot::where('id', $booking->plot_id)->value('name');
-    //         $customer = Lead::findOrFail($booking->customer_id);
-
-    //         // Create customer ledger entry for new
-    //         $customerLedger = CustomerLedger::updateOrCreate(
-    //             [
-    //                 'project_id' => $booking->project_id,
-    //                 'plot_id'    => $booking->plot_id,
-    //             ],
-    //             [
-    //                 'customer_id'       => $booking->customer_id,
-    //                 'transaction_type'  => 'Bo',
-    //                 'type_id'           => get_new_typeID('Bo'),
-    //                 'amount_in'         => 0,
-    //                 'amount_out'        => $booking->total_price,
-    //                 'description'       => 'Booking for plot ' . $plotType . $plotName,
-    //                 'date'              => $booking->booking_date,
-    //                 'is_approve'        => 1,
-    //                 'is_active'         => 1,
-    //             ]
-    //         );
-
-    //         // Create subhead accounting
-    //         $subheadAccounting = SubheadAccounting::create([
-    //             'name' => '(' . $plotType . $plotName . ') ' . $customer->first_name . ' ' . $customer->last_name,
-    //             'is_active' => 1,
-    //             'cnic' => $customer->nic_number ?? '00000',
-    //             'phone' => $customer->phone_number ?? '00000',
-    //             'create_by' => Auth::user()->id,
-    //         ]);
-
-    //         $pivot = ProjectHeadSubhead::create([
-    //             'project_id' => $booking->project_id,
-    //             'head_accounting_id' => 16,
-    //             'subhead_accounting_id' => $subheadAccounting->id,
-    //             'plot_id' => $booking->plot_id,
-    //             'customer_id' => $booking->customer_id,
-    //         ]);
-
-
-
-    //         // Create ledger entry
-    //         $lastId = getLastLedgerIdByType("BO");
-    //         $ledger = Ledger::where('type', 'BO')
-    //             ->where('reference', $booking->id)
-    //             ->first();
-
-    //         if ($ledger) {
-    //             // 🔹 Update existing record (don't touch type_id)
-    //             $ledger->update([
-    //                 'customer_ledger_id'       => $customerLedger->id,
-    //                 'project_head_subheads_id' => $pivot->id,
-    //                 'amount_in'                => 0.00,
-    //                 'amount_out'               => $booking->total_price,
-    //                 'is_active'                => 1,
-    //                 'date'                     => $booking->booking_date,
-    //                 'detail'                   => 'Booking for plot ' . $plotType . $plotName,
-    //                 'update_by'                => Auth::user()->id,
-    //                 'status'                   => 0,
-    //             ]);
-    //         } else {
-    //             // 🔹 Create new record (include type_id)
-    //             $ledger = Ledger::create([
-    //                 'type'                    => 'BO',
-    //                 'reference'               => $booking->id,
-    //                 'customer_ledger_id'      => $customerLedger->id,
-    //                 'type_id'                 => $lastId + 1, // only here
-    //                 'project_head_subheads_id'=> $pivot->id,
-    //                 'amount_in'               => 0.00,
-    //                 'amount_out'              => $booking->total_price,
-    //                 'is_active'               => 1,
-    //                 'date'                    => $booking->booking_date,
-    //                 'detail'                  => 'Booking for plot ' . $plotType . $plotName,
-    //                 'update_by'               => Auth::user()->id,
-    //                 'create_by'               => Auth::user()->id,
-    //                 'status'                  => 0,
-    //             ]);
-    //         }
-
-
-
-    //         // Ensure credit account exists
-    //         $creditAccountId = ProjectHeadSubhead::where('head_accounting_id', 16)
-    //             ->where('project_id', $booking->project_id)
-    //             ->where('subhead_accounting_id', 123)
-    //             ->value('id');
-
-    //         if (!$creditAccountId) {
-    //             throw new \Exception('Credit account ID not found.');
-    //         }
-
-    //         $ledger = Ledger::where('reference', $booking->id)
-    //             ->where('type', '!=', 'BO')
-    //             ->first();
-
-    //         if ($ledger) {
-    //             // Update existing record
-    //             $ledger->update([
-    //                 'type'                    => 'CR',
-    //                 'project_head_subheads_id'=> $creditAccountId,
-    //                 'amount_in'               => $booking->total_price,
-    //                 'amount_out'              => 0.00,
-    //                 'is_active'               => 1,
-    //                 'date'                    => $booking->booking_date,
-    //                 'detail'                  => 'Booking for plot ' . $plotType . $plotName,
-    //                 'update_by'               => Auth::user()->id,
-    //                 'status'                  => 0,
-    //             ]);
-    //         } else {
-    //             // Create new record
-    //             $ledger = Ledger::create([
-    //                 'type'                    => 'CR',
-    //                 'type_id'                 => $lastId + 2,
-    //                 'project_head_subheads_id'=> $creditAccountId,
-    //                 'reference'               => $booking->id,
-    //                 'amount_in'               => $booking->total_price,
-    //                 'amount_out'              => 0.00,
-    //                 'is_active'               => 1,
-    //                 'date'                    => $booking->booking_date,
-    //                 'detail'                  => 'Booking for plot ' . $plotType . $plotName,
-    //                 'update_by'               => Auth::user()->id,
-    //                 'create_by'               => Auth::user()->id,
-    //                 'status'                  => 0,
-    //             ]);
-    //         }
-
-
-    //         if($request->has('party') && $request->input('party_fee') > 0)  {
-    //             if($request->input('party') == 'old') {
-    //                 $customer_id = $request->input('old_customer_id');
-    //             } else {
-    //                 $customer_id = $request->input('customer_id');
-    //             }
-
-    //             $t_number = $bank_id = null;
-
-    //             $plotName = Plot::where('id', $request->input('plot_id'))->value('name');
-    //             $customerLedger = CustomerLedger::create([
-    //                 'customer_id' => $customer_id,
-    //                 'transaction_type' => 'CP',
-    //                 'type_id' => get_new_typeID('CP'),
-    //                 'reference' => $request->input('reference'),
-    //                 'project_id' => $request->input('project_id'),
-    //                 'plot_id' => $request->input('plot_id'),
-    //                 'amount_in' => 0,
-    //                 'amount_out' => str_replace(',', '', $request->input('party_fee')),
-    //                 'description' => $request->input('details'),
-    //                 'date' => $request->input('booking_date'), // Assuming booking date is the transaction date
-    //                 'payment_type' => $request->input('payment_type') ?? '1',
-    //                 't_number' => $t_number,
-    //                 'bank_id' => $bank_id,
-    //                 'is_active' => 1,
-    //                 'is_approve' => 0,
-    //                 'passing_date' => $request->input('passing_date'),
-    //             ]);
-
-
-    //             $lastId = getLastLedgerIdByType('CP');
-
-
-    //             $projectHeadSubhead = ProjectHeadSubhead::where('head_accounting_id', 16)
-    //                 ->where('customer_id', $customer_id)
-    //                 ->where('plot_id', $request->input('plot_id'))
-    //                 ->where('project_id', $request->input('project_id'))
-    //                 ->first();
-    //             // dd($projectHeadSubhead->id);
-    //             // $creditAccountId = ProjectHeadSubhead::where('head_accounting_id', $request->accounts_id)
-    //             //     ->where('subhead_accounting_id', $request->subaccounts_id)
-    //             //     ->where('project_id', $selectedProjectId)
-    //             //     ->where('plot_id', $request->input('plot_id'))
-    //             //     ->where('customer_id', $customer_id)
-    //             //     ->value('id');
-    //             //     dd($creditAccountId);
-    //             if (!$projectHeadSubhead) {
-    //                 throw new \Exception('Credit account ID not found.');
-    //             }
-    //             $data = Ledger::create([
-    //                 'customer_ledger_id' => $customerLedger->id,
-    //                 'type' => 'CP',
-    //                 'type_id' => $lastId + 1,
-    //                 'project_head_subheads_id' => $projectHeadSubhead->id,
-    //                 'reference' => $request->reference,
-    //                 'amount_in' => 0,
-    //                 'amount_out' => str_replace(',', '', $request->input('party_fee')),
-    //                 'is_active' => 1,
-    //                 'date' => $request->booking_date,
-    //                 'detail' => $request->details,
-    //                 'update_by' => Auth::user()->id,
-    //                 'create_by' => Auth::user()->id,
-    //                 'status' => 0,
-
-    //             ]);
-    //             $lastSubmitDate = $request->booking_date; // Adjust this according to your actual form field
-    //             session(['last_submit_date' => $lastSubmitDate]);
-
-    //             // if ($request->id) {
-    //                 // DraftLedger::find($request->input('id'))->delete();
-    //             // }
     //         }
     //         DB::commit();
 
@@ -2861,9 +2597,10 @@ class BookingController extends Controller
     }
     public function updateCashIn(Request $request, $id)
     {
+        FinancialAmountColumns::normalizeReceiptRequest($request);
         $validated = $request->validate([
             'reference' => ['required', 'string', 'max:200'], 'date' => ['required', 'date_format:Y-m-d'],
-            'amount_out' => ['required', 'regex:/^\d[\d,]*(?:\.\d{1,2})?$/D'],
+            'amount' => ['required', 'regex:/^\d[\d,]*(?:\.\d{1,2})?$/D'],
             'description' => ['nullable', 'string', 'max:255'], 'payment_type' => ['required', 'in:1,2,3'],
             't_number' => ['required_if:payment_type,2,3', 'nullable', 'string', 'max:255'],
             'bank_id' => ['required_if:payment_type,2,3', 'nullable', 'integer'],
@@ -2896,7 +2633,7 @@ class BookingController extends Controller
                     $projectId,(int)$source->id,[
                         'date'=>$validated['date'],
                         'reference'=>$validated['reference'],
-                        'amount'=>str_replace(',','',$validated['amount_out']),
+                        'amount'=>str_replace(',','',$validated['amount']),
                         'description'=>$validated['description']??'',
                     ],(int)Auth::id()
                 );
@@ -2912,10 +2649,7 @@ class BookingController extends Controller
                 [
                     'reference' => $validated['reference'].'-CORR-'.now()->format('YmdHisu'),
                     'date' => $validated['date'], 'description' => $validated['description'] ?? '',
-                    'amount_in' => (string)$source->transaction_type==='PPR'
-                        ? '0.00' : str_replace(',', '', $validated['amount_out']),
-                    'amount_out' => (string)$source->transaction_type==='PPR'
-                        ? str_replace(',', '', $validated['amount_out']) : '0.00',
+                    ...FinancialAmountColumns::customerAmounts((string)$source->transaction_type,'0.00',str_replace(',', '', $validated['amount'])),
                     'payment_type' => $validated['payment_type'], 't_number' => $cash ? null : $validated['t_number'],
                     'bank_id' => $cash ? null : $validated['bank_id'], 'passing_date' => $cash ? null : $validated['passing_date'],
                     'cheque_purpose' => $cash ? null : ($validated['cheque_purpose'] ?? null),
@@ -2926,8 +2660,7 @@ class BookingController extends Controller
                 $source->bookingVoucher->update([
                     'customer_ledger_id' => $result['source']->id, 'ledger_id' => $result['ledger']->id,
                     'voucher_number' => $result['source']->type_id, 'slip_reference' => $result['source']->reference,
-                    'amount' => (string)$result['source']->transaction_type==='PPR'
-                        ? $result['source']->amount_out : $result['source']->amount_in,
+                    'amount' => FinancialAmountColumns::credit($result['source'],FinancialAmountColumns::sourceDebitFirst((string)$result['source']->transaction_type)),
                     'receipt_date' => $result['source']->date,
                     'description' => $result['source']->description, 'payment_type' => $result['source']->payment_type,
                     'bank_id' => $result['source']->bank_id, 't_number' => $result['source']->t_number,
@@ -2944,106 +2677,7 @@ class BookingController extends Controller
         }
         return back()->with('success', 'Receipt corrected; original posting and reversal preserved.');
 
-        /* Legacy in-place mutation is intentionally unreachable. */
-        $validator = Validator::make($request->all(), [
-            'reference' => 'required|string|max:255',
-            'date' => 'required|date',
-            'amount_out' => ['required', 'regex:/^\d[\d,]*(\.\d{1,2})?$/'],
-            'description' => 'nullable|string|max:255',
-            'payment_type' => 'required|in:1,2,3',
-            't_number' => 'nullable|string|max:255',
-            'bank_id' => 'nullable',
-            'passing_date' => 'nullable|date',
-        ]);
 
-        $validator->sometimes('t_number', 'required|string|max:255', function ($input) {
-            return in_array((string) $input->payment_type, ['2', '3'], true);
-        });
-
-        $validator->sometimes('bank_id', 'required', function ($input) {
-            return in_array((string) $input->payment_type, ['2', '3'], true);
-        });
-
-        $validated = $validator->validate();
-
-        // 🛑 Remove commas from amount_out
-        $validated['amount_out'] = str_replace(',', '', $validated['amount_out']);
-
-        if ((string) $validated['payment_type'] === '1') {
-            $validated['t_number'] = null;
-            $validated['bank_id'] = null;
-            $validated['passing_date'] = null;
-        }
-
-        try {
-            DB::transaction(function () use ($validated, $id) {
-                $customerLedger = CustomerLedger::with(['ledger', 'bookingVoucher'])
-                    ->where('id', $id)
-                    ->where('project_id', getSelectedTown())
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                if (auth()->user()->cannot('direct-update')) {
-                    PendingUpdate::create([
-                        'record_id' => $customerLedger->id,
-                        'table_name' => 'customer_ledger',
-                        'new_values' => json_encode($validated),
-                        'old_values' => json_encode($customerLedger->only(array_keys($validated))),
-                        'status' => 'pending',
-                        'submitted_by' => Auth::id(),
-                    ]);
-
-                    return;
-                }
-
-                $customerLedger->update($validated);
-
-                if ($customerLedger->ledger) {
-                    $customer = Lead::find($customerLedger->customer_id);
-                    $plot = Plot::find($customerLedger->plot_id);
-                    $ledgerPayload = [
-                        'date' => $validated['date'],
-                        'detail' => $this->buildPprLedgerDetail(
-                            $plot,
-                            $customer,
-                            (int) ($validated['payment_type'] ?? $customerLedger->payment_type),
-                            $validated['reference'] ?? $customerLedger->reference,
-                            $validated['date'] ?? $customerLedger->date,
-                            $validated['passing_date'] ?? $customerLedger->passing_date,
-                            $validated['description'] ?? $customerLedger->description,
-                            $validated['bank_id'] ?? $customerLedger->bank_id,
-                            $validated['t_number'] ?? $customerLedger->t_number
-                        ),
-                    ];
-
-                    if (in_array((string) $customerLedger->ledger->type, ['CR', 'PPR'], true)) {
-                        $ledgerPayload['amount_in'] = $validated['amount_out'];
-                    } else {
-                        $ledgerPayload['amount_out'] = $validated['amount_out'];
-                    }
-
-                    $customerLedger->ledger->update($ledgerPayload);
-                }
-
-                $this->syncBookingVoucherRecord($customerLedger->fresh(['ledger', 'bookingVoucher']));
-            });
-        } catch (\Throwable $th) {
-            Log::error('Receive plot payment update failed', [
-                'customer_ledger_id' => $id,
-                'user_id' => Auth::id(),
-                'message' => $th->getMessage(),
-            ]);
-
-            return redirect()->back()->withErrors([
-                'msg' => 'Unable to update the voucher right now. Please try again.',
-            ])->withInput();
-        }
-
-        $message = auth()->user()->cannot('direct-update')
-            ? 'Update request submitted for approval.'
-            : 'Ledger updated successfully!';
-
-        return redirect()->back()->with('success', $message);
     }
 
 
@@ -3055,7 +2689,7 @@ class BookingController extends Controller
         $row=DB::table('customer_ledger')->where('id',$source)
             ->where('project_id',$projectId)->whereIn('transaction_type',['EC','ECP'])
             ->first(['id','transaction_type','payment_type','customer_id','plot_id','date','reference',
-                'amount_in','amount_out','description','is_active']);
+                ...array_values(FinancialAmountColumns::columns('customer_ledger',true)),'description','is_active']);
         abort_unless($row,404);
         $isTyped=(\Illuminate\Support\Facades\Schema::hasTable('finance_posting_cash_sources')
             &&DB::table('finance_posting_cash_sources')->where('customer_ledger_id',$source)->exists())
@@ -3071,9 +2705,9 @@ class BookingController extends Controller
             ->where('leg.customer_ledger_id',$source)
             ->where('mapping.project_id',$projectId)
             ->orderBy('leg.id')
-            ->get(['leg.amount_in','leg.amount_out','leg.detail','head.name as head_name','sub.name as sub_name'])
+            ->get([...FinancialAmountColumns::select('ledgers','leg',true),'leg.detail','head.name as head_name','sub.name as sub_name'])
             ->map(fn($leg)=>[
-                'side'=>(float)$leg->amount_in>0?'Debit':'Credit',
+                'side'=>(float)FinancialAmountColumns::debit($leg,$isTyped||$row->transaction_type==='ECP')>0?'Debit':'Credit',
                 'account'=>trim(implode(' / ',array_filter([(string)$leg->head_name,(string)$leg->sub_name]))),
             ])->all();
         $originalDetail=DB::table('ledgers')->where('customer_ledger_id',$source)
@@ -3090,7 +2724,7 @@ class BookingController extends Controller
             'posting_accounts'=>$postingAccounts,
             'id'=>(int)$row->id,'type'=>(string)$row->transaction_type,
             'date'=>(string)$row->date,'reference'=>(string)$row->reference,
-            'amount'=>(string)$row->amount_in,
+            'amount'=>FinancialAmountColumns::sourceMagnitude($row),
             'description'=>(string)$row->description,
             'editable'=>(int)$row->is_active===1&&!$isTyped
                 &&($row->transaction_type==='EC'||(int)$row->payment_type===1),
@@ -3184,7 +2818,7 @@ class BookingController extends Controller
             ->where('project_id', $projectId)
             ->where('transaction_type', 'ECP')
             ->where('is_active', 1)
-            ->get(['id', 'reference', 'date', 'description', 'amount_in', 'payment_type', 'passing_status', 'is_approve']);
+            ->get(['id', 'reference', 'date', 'description', ...array_values(FinancialAmountColumns::columns('customer_ledger',false)), 'payment_type', 'passing_status', 'is_approve']);
         $paymentDisplayRows = Schema::hasTable('project_voucher_display_numbers')
             ? DB::table('project_voucher_display_numbers')
             ->where('project_id', $projectId)->where('source_kind', 'customer_ledger')
@@ -3274,7 +2908,7 @@ class BookingController extends Controller
     private function typedExtraChargeReceivableAccount(int $projectId, int $chargeId): int
     {
         $source = CustomerLedger::query()->whereKey($chargeId)->where('project_id', $projectId)
-            ->where('transaction_type', 'EC')->firstOrFail(['id', 'amount_in']);
+            ->where('transaction_type', 'EC')->firstOrFail(['id', ...array_values(FinancialAmountColumns::columns('customer_ledger',true))]);
         $lines = DB::table('finance_posting_cash_sources as claim')
             ->join('finance_posting_batches as batch', 'batch.id', '=', 'claim.posting_batch_id')
             ->join('finance_posting_lines as line', 'line.posting_batch_id', '=', 'batch.id')
@@ -3285,7 +2919,7 @@ class BookingController extends Controller
             ->get(['line.project_head_subhead_id', 'line.debit']);
         if ($lines->count() !== 1 ||
             \App\Services\Finance\OriginalCustomerWorkflow::money($lines->first()->debit)
-                !== \App\Services\Finance\OriginalCustomerWorkflow::money($source->amount_in)) {
+                !== \App\Services\Finance\OriginalCustomerWorkflow::money(FinancialAmountColumns::debit($source,true))) {
             throw new \DomainException('EC_ORIGINAL_RECEIVABLE_ACCOUNT_AMBIGUOUS');
         }
         return (int) $lines->first()->project_head_subhead_id;
@@ -3377,7 +3011,7 @@ class BookingController extends Controller
                             abort_unless($bank, 422, 'Select an active project bank account.');
                             $receivable = $this->typedExtraChargeReceivableAccount(
                                 $project, (int) $charge->id);
-                            $amount = \App\Services\Finance\OriginalCustomerWorkflow::money($payment->amount_in);
+                            $amount = \App\Services\Finance\OriginalCustomerWorkflow::money(FinancialAmountColumns::credit($payment,false));
                             $legs = [
                                 ['account_id' => (int) $bank->account_mapping_id, 'debit' => $amount, 'credit' => '0.00'],
                                 ['account_id' => $receivable, 'debit' => '0.00', 'credit' => $amount],
@@ -3575,7 +3209,7 @@ class BookingController extends Controller
                             ->first();
 
                         if ($duplicateLedger) {
-                            $samePayload = $this->normalizeDecimalString($duplicateLedger->amount_out) === $this->normalizeDecimalString($request->input('amount'))
+                            $samePayload = $this->normalizeDecimalString(\App\Services\Finance\FinancialAmountColumns::credit($duplicateLedger,true)) === $this->normalizeDecimalString($request->input('amount'))
                                 && trim((string) $duplicateLedger->date) === trim((string) $request->input('date'))
                                 && (int) $duplicateLedger->payment_type === (int) $request->input('payment_type')
                                 && trim((string) $duplicateLedger->description) === trim((string) $request->input('detail'));
@@ -3623,8 +3257,7 @@ class BookingController extends Controller
                             'reference' => $reference,
                             'project_id' => $projectId,
                             'plot_id' => $plotId,
-                            'amount_in' => 0,
-                            'amount_out' => str_replace(',', '', $request->input('amount')),
+                            ...\App\Services\Finance\FinancialAmountColumns::amounts('customer_ledger',true,'0.00',str_replace(',', '', $request->input('amount'))),
                             'description' => $request->input('detail'),
                             'date' => $request->input('date'),
                             'payment_type' => $request->input('payment_type'),
@@ -3754,8 +3387,8 @@ class BookingController extends Controller
                             (int) $ledger->project_head_subheads_id !== (int) $creditAccountId ||
                             (int) $ledger->is_active !== 1 ||
                             substr((string) $ledger->date, 0, 10) !== substr((string) $request->input('date'), 0, 10) ||
-                            round((float) $ledger->amount_in, 2) !== round((float) str_replace(',', '', $request->input('amount')), 2) ||
-                            round((float) $ledger->amount_out, 2) !== 0.0)) {
+                            round((float) \App\Services\Finance\FinancialAmountColumns::credit($ledger,false), 2) !== round((float) str_replace(',', '', $request->input('amount')), 2) ||
+                            round((float) \App\Services\Finance\FinancialAmountColumns::debit($ledger,false), 2) !== 0.0)) {
                             throw new \RuntimeException('Existing PPR ledger does not match its source voucher.');
                         }
 
@@ -3789,8 +3422,7 @@ class BookingController extends Controller
                                     ->nextLedgerId((int) $projectId, $ledgerType),
                                 'project_head_subheads_id' => $creditAccountId,
                                 'reference' => $reference,
-                                'amount_in' => str_replace(',', '', $request->input('amount')),
-                                'amount_out' => 0.00,
+                                ...\App\Services\Finance\FinancialAmountColumns::amounts('ledgers',false,'0.00',str_replace(',', '', $request->input('amount'))),
                                 'is_active' => 1,
                                 'date' => $request->input('date'),
                                 'detail' => $pprLedgerDetail,
@@ -3815,8 +3447,7 @@ class BookingController extends Controller
                                     ->nextLedgerId((int)$projectId,'PPR'),
                                 'project_head_subheads_id'=>$counterAccountId,
                                 'reference'=>$reference,
-                                'amount_in'=>0,
-                                'amount_out'=>$rawAmount,
+                                ...\App\Services\Finance\FinancialAmountColumns::amounts('ledgers',false,$rawAmount,'0.00'),
                                 'is_active'=>1,'date'=>$receiptDate,
                                 'detail'=>$pprLedgerDetail,
                                 'update_by'=>Auth::id(),
@@ -3892,7 +3523,7 @@ class BookingController extends Controller
                             ->where('transaction_type', 'EC')
                             ->where('is_active', 1)
                             ->whereKey($chargeId)->lockForUpdate()->first();
-                        if (!$charge || $charge->amount_out > 0) {
+                        if (!$charge || \App\Services\Finance\FinancialAmountColumns::credit($charge,true) > 0) {
                             throw new \DomainException('EC_PAYMENT_CHARGE_NOT_FOUND');
                         }
                         $mapping = app(\App\Services\Finance\ExtraChargeAccounts::class)
@@ -3929,7 +3560,7 @@ class BookingController extends Controller
                             'plot_id' => $plotId, 'transaction_type' => 'ECP',
                             'type_id' => $number, 'reference' => $sourceReference,
                             'date' => $date, 'payment_type' => 1,
-                            'amount_in' => $amount, 'amount_out' => 0,
+                            ...\App\Services\Finance\FinancialAmountColumns::customerAmounts('ECP','0.00',$amount),
                             'description' => 'Extra Charge payment for EC source #' . $charge->id,
                             'is_active' => 1, 'is_approve' => 0,
                         ]);
@@ -3946,7 +3577,7 @@ class BookingController extends Controller
                                 'voucher_number' => $number,
                                 'project_head_subheads_id' => $accountId,
                                 'reference' => $sourceReference,
-                                'amount_in' => $in, 'amount_out' => $out,
+                                ...\App\Services\Finance\TypedLedgerStorage::amounts($in,$out),
                                 'date' => $date, 'detail' => 'EC payment #' . $charge->id,
                                 'is_active' => 1, 'status' => 0,
                                 'create_by' => Auth::id(), 'update_by' => Auth::id(),
@@ -4004,7 +3635,7 @@ class BookingController extends Controller
                             'plot_id' => $plotId, 'transaction_type' => 'EC',
                             'type_id' => $voucherNumber, 'reference' => $reference,
                             'date' => $date, 'payment_type' => null,
-                            'amount_in' => $amount, 'amount_out' => 0,
+                            ...\App\Services\Finance\FinancialAmountColumns::customerAmounts('EC',$amount,'0.00'),
                             'description' => $request->input('detail'),
                             'is_active' => 1, 'is_approve' => 0,
                         ]);
@@ -4024,7 +3655,7 @@ class BookingController extends Controller
                                 'voucher_number' => $voucherNumber,
                                 'project_head_subheads_id' => $accountId,
                                 'reference' => $reference,
-                                'amount_in' => $in, 'amount_out' => $out,
+                                ...\App\Services\Finance\FinancialAmountColumns::amounts('ledgers',false,$out,$in),
                                 'date' => $date, 'detail' => $detail,
                                 'is_active' => 1, 'status' => 0,
                                 'create_by' => Auth::id(), 'update_by' => Auth::id(),
@@ -4115,7 +3746,7 @@ class BookingController extends Controller
                             $reference = trim((string) ($row->reference ?? ''));
                             $ledgerType = trim((string) optional($ledger)->type);
                             $ledgerVoucherNumber = trim((string) (optional($ledger)->voucher_number ?? optional($ledger)->voucher));
-                            $displayAmount = (float) (($row->amount_out > 0) ? $row->amount_out : $row->amount_in);
+                            $displayAmount = (float)FinancialAmountColumns::sourceMagnitude($row);
                             $paymentTypeDetails = getPaymentTypeDetails($row->payment_type);
                             $statusMeta = collect(check_status())->firstWhere('id', $row->passing_status);
 
@@ -4142,7 +3773,7 @@ class BookingController extends Controller
                             $row->setAttribute('voucher_number_display', $voucherNumberDisplay);
                             $row->setAttribute('source_label', $sourceLabel);
                             $row->setAttribute('display_amount', $displayAmount);
-                            $row->setAttribute('balance_delta', (float) $row->amount_in - (float) $row->amount_out);
+                            $row->setAttribute('balance_delta', (float)FinancialAmountColumns::bookingBalanceDelta($row));
                             $row->setAttribute('payment_type_label', $paymentTypeDetails['name'] ?? '-');
                             $row->setAttribute(
                                 'passing_status_label',
@@ -4268,8 +3899,8 @@ class BookingController extends Controller
                         $customer_ledger_record[] = [
                             'date' => $detail->due_date, // Assuming `due_date` is the date field in the `BookingDetail` model
                             'details' => $detail->installment_details, // Provide a description for booking details
-                            'amount_in' => $detail->amount, // Assuming `amount` is a column in the `BookingDetail` model
-                            'amount_out' => 0, // Assuming there is no `amount_out` in `BookingDetail`
+                            'debit' => $detail->amount,
+                            'credit' => 0,
                         ];
                     }
 
@@ -4277,8 +3908,8 @@ class BookingController extends Controller
                         $customer_ledger_record[] = [
                             'date' => $ledger->date, // Assuming `date` is a column in the `CustomerLedger` model
                             'details' => 'Slip:' . $ledger->reference . ' ' . $ledger->description, // Assuming `details` is a column in the `CustomerLedger` model
-                            'amount_in' => $ledger->amount_in, // Assuming `amount_in` is a column in the `CustomerLedger` model
-                            'amount_out' => $ledger->amount_out, // Assuming `amount_out` is a column in the `CustomerLedger` model
+                            'debit' => FinancialAmountColumns::debit($ledger,true),
+                            'credit' => FinancialAmountColumns::credit($ledger,true),
                         ];
                     }
 
@@ -4331,8 +3962,8 @@ class BookingController extends Controller
                         $customer_ledger_record[] = [
                             'date' => $detail->due_date, // Assuming `due_date` is the date field in the `BookingDetail` model
                             'details' => $detail->installment_details, // Provide a description for booking details
-                            'amount_in' => $detail->amount, // Assuming `amount` is a column in the `BookingDetail` model
-                            'amount_out' => 0, // Assuming there is no `amount_out` in `BookingDetail`
+                            'debit' => $detail->amount,
+                            'credit' => 0,
                         ];
                     }
 
@@ -4340,8 +3971,8 @@ class BookingController extends Controller
                         $customer_ledger_record[] = [
                             'date' => $ledger->date, // Assuming `date` is a column in the `CustomerLedger` model
                             'details' => 'Slip:' . $ledger->reference . ' ' . $ledger->description, // Assuming `details` is a column in the `CustomerLedger` model
-                            'amount_in' => $ledger->amount_in, // Assuming `amount_in` is a column in the `CustomerLedger` model
-                            'amount_out' => $ledger->amount_out, // Assuming `amount_out` is a column in the `CustomerLedger` model
+                            'debit' => FinancialAmountColumns::debit($ledger,true),
+                            'credit' => FinancialAmountColumns::credit($ledger,true),
                         ];
                     }
 
@@ -4392,8 +4023,8 @@ class BookingController extends Controller
                 'id' => $dataList->id,
                 'date' => $dataList->date,
                 'reference' => $dataList->reference,
-                'amount_in' => $dataList->amount_in,
-                'amount_out' => $dataList->amount_out,
+                ...FinancialAmountColumns::read($dataList,FinancialAmountColumns::sourceDebitFirst((string)$dataList->transaction_type)),
+                'amount'=>FinancialAmountColumns::sourceMagnitude($dataList),
                 'transaction_type' => $dataList->transaction_type,
                 'description' => $dataList->description,
                 'payment_type' => $dataList->payment_type,
@@ -4436,8 +4067,7 @@ class BookingController extends Controller
                     'type' => $ledger?->type,
                     'voucher_number' => $ledger?->voucher_number ?? $ledger?->voucher ?? null,
                     'reference' => $ledger?->reference,
-                    'amount_in' => $ledger?->amount_in,
-                    'amount_out' => $ledger?->amount_out,
+                    ...($ledger?\App\Services\Finance\CanonicalLedgerProjection::readById((int)$ledger->id):['debit'=>null,'credit'=>null]),
                     'detail' => $ledger?->detail,
                     'date' => $ledger?->date,
                 ],
@@ -4593,7 +4223,7 @@ class BookingController extends Controller
                 'voucher_number' => $voucherNumber,
                 'slip_reference' => $customerLedger->reference,
                 'payment_type' => $customerLedger->payment_type,
-                'amount' => $customerLedger->amount_out,
+                'amount' => FinancialAmountColumns::credit($customerLedger,FinancialAmountColumns::sourceDebitFirst((string)$customerLedger->transaction_type)),
                 'receipt_date' => $customerLedger->date,
                 'description' => $customerLedger->description,
                 'bank_id' => $customerLedger->bank_id,
@@ -4778,8 +4408,8 @@ class BookingController extends Controller
         }
         if($related->count()!==1||!$sv||$related->first()->transaction_type!=='Bo'
             ||(int)$related->first()->is_active!==1
-            ||(float)$related->first()->amount_out!==0.0
-            ||bccomp((string)$related->first()->amount_in,(string)$booking->total_price,2)!==0){
+            ||(float)FinancialAmountColumns::credit($related->first(),true)!==0.0
+            ||bccomp((string)FinancialAmountColumns::debit($related->first(),true),(string)$booking->total_price,2)!==0){
             throw new \DomainException('Booking has dependent financial history. Use Booking Cancellation.');
         }
         $bo=$related->first();
@@ -4793,8 +4423,8 @@ class BookingController extends Controller
             ||$legs->pluck('journal_voucher_detail_id')->unique()->count()!==2
             ||$legs->pluck('journal_voucher_detail_id')->sort()->values()->all()
                 !==$details->pluck('id')->sort()->values()->all()
-            ||bccomp((string)$legs->sum('amount_in'),(string)$booking->total_price,2)!==0
-            ||bccomp((string)$legs->sum('amount_out'),(string)$booking->total_price,2)!==0
+            ||bccomp((string)$legs->sum(fn($leg)=>FinancialAmountColumns::debit($leg,true)),(string)$booking->total_price,2)!==0
+            ||bccomp((string)$legs->sum(fn($leg)=>FinancialAmountColumns::credit($leg,true)),(string)$booking->total_price,2)!==0
             ||bccomp((string)$details->sum('debit'),(string)$booking->total_price,2)!==0
             ||bccomp((string)$details->sum('credit'),(string)$booking->total_price,2)!==0){
             throw new \DomainException('Original SV is not an isolated balanced booking posting.');
@@ -5128,8 +4758,7 @@ class BookingController extends Controller
                 $this->recordSalesVoucherEntry($salesVoucher, [
                     'account_id' => $totalSaleId,
                     'reference' => $booking->id,
-                    'amount_in' => $refundSummary!==null?$sale:0,
-                    'amount_out' => $refundSummary!==null?0:$sale,
+                    'debit'=>$sale,'credit'=>0,'legacy_debit_first'=>$refundSummary!==null,
                     'date' => $cancelDate,
                     'description' => $marker . " | Cancel Reverse Total Sale | {$plotPrefix}{$plotName}",
                     'update_by' => $userId,
@@ -5144,8 +4773,7 @@ class BookingController extends Controller
                     'customer_id' => $booking->customer_id,
                     'project_id' => $booking->project_id,
                     'transaction_type' => 'CR',
-                    'amount_in' => $refundSummary!==null?0:$customerCredit,
-                    'amount_out' => $refundSummary!==null?$customerCredit:0,
+                    ...FinancialAmountColumns::amounts('customer_ledger',$refundSummary!==null,0,$customerCredit),
                     ...($refundSummary!==null?['reference'=>'DA-CANCEL-'.$booking->id,'plot_id'=>$booking->plot_id,'is_active'=>1,'is_approve'=>1,'type_id'=>get_new_typeID('CR')]:[]),
                     'description' => "Plot Cancellation Credit (non-cash) {$plotPrefix}{$plotName}",
                 ]);
@@ -5157,8 +4785,7 @@ class BookingController extends Controller
                     'account_id' => $phsCustomer->id,
                     'reference' => $booking->id,
                     'customer_ledger_id' => $cl->id,
-                    'amount_in' => $refundSummary!==null?0:$customerCredit,
-                    'amount_out' => $refundSummary!==null?$customerCredit:0,
+                    'debit'=>0,'credit'=>$customerCredit,'legacy_debit_first'=>$refundSummary!==null,
                     'date' => $cancelDate,
                     'description' => $marker . " | Customer Credit | {$plotPrefix}{$plotName}",
                     'update_by' => $userId,
@@ -5174,8 +4801,7 @@ class BookingController extends Controller
                         $this->recordSalesVoucherEntry($salesVoucher, [
                             'account_id' => $deductionAccId,
                             'reference' => $booking->id,
-                            'amount_in' => $refundSummary!==null?0:$adj,
-                            'amount_out' => $refundSummary!==null?$adj:0,
+                            'debit'=>0,'credit'=>$adj,'legacy_debit_first'=>$refundSummary!==null,
                             'date' => $cancelDate,
                             'description' => $marker . " | Deduction Credit | {$plotPrefix}{$plotName}",
                             'update_by' => $userId,
@@ -5188,8 +4814,7 @@ class BookingController extends Controller
                         $this->recordSalesVoucherEntry($salesVoucher, [
                             'account_id' => $partyProfitAccId,
                             'reference' => $booking->id,
-                            'amount_in' => $refundSummary!==null?$adj:0,
-                            'amount_out' => $refundSummary!==null?0:$adj,
+                            'debit'=>$adj,'credit'=>0,'legacy_debit_first'=>$refundSummary!==null,
                             'date' => $cancelDate,
                             'description' => $marker . " | Party Profit Debit | {$plotPrefix}{$plotName}",
                             'update_by' => $userId,

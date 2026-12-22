@@ -34,8 +34,8 @@ final class BookingReceiptCashEditor
                 ->where('project_id',$projectId)->where('transaction_type','PPR')
                 ->where('is_active',1)->lockForUpdate()->first();
             if(!$source||(int)$source->payment_type!==1
-                ||(float)$source->amount_in!==0.0
-                ||(float)$source->amount_out<=0.0) {
+                ||(float)FinancialAmountColumns::debit($source,true)!==0.0
+                ||(float)FinancialAmountColumns::credit($source,true)<=0.0) {
                 throw new \DomainException('Only an active cash PPR can be deleted.');
             }
             if(Schema::hasTable('finance_posting_cash_sources')
@@ -59,12 +59,12 @@ final class BookingReceiptCashEditor
                 ->where('leg.customer_ledger_id',$sourceId)->where('leg.type','PPR')
                 ->where('leg.is_active',1)->where('account.project_id',$projectId)
                 ->orderBy('leg.id')->lockForUpdate()->get(['leg.id','leg.type',
-                    'leg.project_head_subheads_id','leg.voucher_number','leg.amount_in',
-                    'leg.amount_out','leg.is_active']);
+                    'leg.project_head_subheads_id','leg.voucher_number',
+                    ...FinancialAmountColumns::select('ledgers','leg',false),'leg.is_active']);
             if(!in_array($ledgers->count(),[1,2],true)||DB::table('ledgers')
                 ->where('customer_ledger_id',$sourceId)->count()!==$ledgers->count()
-                ||(float)$ledgers[0]->amount_in!==(float)$source->amount_out
-                ||(float)$ledgers[0]->amount_out!==0.0) {
+                ||(float)FinancialAmountColumns::credit($ledgers[0],false)!==(float)FinancialAmountColumns::credit($source,true)
+                ||(float)FinancialAmountColumns::debit($ledgers[0],false)!==0.0) {
                 throw new \DomainException('PPR ledger link or amount does not match.');
             }
             $bookings=DB::table('booking_vouchers')
@@ -83,7 +83,7 @@ final class BookingReceiptCashEditor
                 ||(int)$bookings[0]->ledger_id!==(int)$ledgers[0]->id
                 ||(int)$bookings[0]->voucher_number!==(int)$ledgers[0]->voucher_number
                 ||(int)$bookings[0]->is_active!==1
-                ||(float)$bookings[0]->amount!==(float)$source->amount_out) {
+                ||(float)$bookings[0]->amount!==(float)FinancialAmountColumns::credit($source,true)) {
                 throw new \DomainException('PPR BookingVoucher FK or amount does not match.');
             }
             if($ledgers->count()===2){
@@ -125,8 +125,8 @@ final class BookingReceiptCashEditor
                 ->where('transaction_type','PPR')->where('is_active',1)
                 ->lockForUpdate()->first();
             if(!$source||(int)$source->payment_type!==1
-                ||(float)$source->amount_in!==0.0
-                ||(float)$source->amount_out<=0.0) {
+                ||(float)FinancialAmountColumns::debit($source,true)!==0.0
+                ||(float)FinancialAmountColumns::credit($source,true)<=0.0) {
                 throw new \DomainException('Only an active cash PPR receipt can be corrected in place.');
             }
             if(Schema::hasTable('finance_posting_cash_sources')
@@ -150,12 +150,12 @@ final class BookingReceiptCashEditor
                 ->where('l.customer_ledger_id',$sourceId)->where('l.type','PPR')
                 ->where('l.is_active',1)->where('account.project_id',$projectId)
                 ->orderBy('l.id')->lockForUpdate()->get(['l.id','l.type','l.type_id',
-                    'l.voucher_number','l.reference','l.amount_in','l.amount_out',
+                    'l.voucher_number','l.reference',...FinancialAmountColumns::select('ledgers','l',false),
                     'l.project_head_subheads_id','l.is_active']);
             if(!in_array($leg->count(),[1,2],true)||DB::table('ledgers')
                 ->where('customer_ledger_id',$sourceId)->count()!==$leg->count()
-                ||(float)$leg[0]->amount_in!==(float)$source->amount_out
-                ||(float)$leg[0]->amount_out!==0.0) {
+                ||(float)FinancialAmountColumns::credit($leg[0],false)!==(float)FinancialAmountColumns::credit($source,true)
+                ||(float)FinancialAmountColumns::debit($leg[0],false)!==0.0) {
                 throw new \DomainException('Receipt and its exact ledger leg are inconsistent.');
             }
             $booking=DB::table('booking_vouchers')
@@ -172,7 +172,7 @@ final class BookingReceiptCashEditor
                 ||(int)$booking[0]->customer_id!==(int)$source->customer_id
                 ||(int)$booking[0]->plot_id!==(int)$source->plot_id
                 ||(int)$booking[0]->is_active!==1
-                ||(float)$booking[0]->amount!==(float)$source->amount_out) {
+                ||(float)$booking[0]->amount!==(float)FinancialAmountColumns::credit($source,true)) {
                 throw new \DomainException('Receipt booking voucher or ledger FK does not match.');
             }
             if($leg->count()===2){
@@ -187,22 +187,22 @@ final class BookingReceiptCashEditor
             if((string)$source->date===$date
                 &&(string)$source->reference===$reference
                 &&(string)($source->description??'')===$description
-                &&number_format((float)$source->amount_out,2,'.','')===$amount) return;
+                &&number_format((float)FinancialAmountColumns::credit($source,true),2,'.','')===$amount) return;
             DB::table('customer_ledger')->where('id',$sourceId)
                 ->where('project_id',$projectId)->update([
                     'date'=>$date,'reference'=>$reference,
-                    'description'=>$description,'amount_out'=>$amount,'updated_at'=>now(),
+                    'description'=>$description,...FinancialAmountColumns::amounts('customer_ledger',true,'0.00',$amount),'updated_at'=>now(),
                 ]);
             DB::table('ledgers')->where('id',$leg[0]->id)
                 ->where('customer_ledger_id',$sourceId)->where('is_active',1)
                 ->update(['date'=>$date,'reference'=>$reference,
-                    'detail'=>$description,'amount_in'=>$amount,'updated_at'=>now(),
+                    'detail'=>$description,...FinancialAmountColumns::amounts('ledgers',false,'0.00',$amount),'updated_at'=>now(),
                 ]);
             if($leg->count()===2){
                 DB::table('ledgers')->where('id',$leg[1]->id)
                     ->where('customer_ledger_id',$sourceId)->where('is_active',1)
                     ->update(['date'=>$date,'reference'=>$reference,
-                        'detail'=>$description,'amount_in'=>0,'amount_out'=>$amount,
+                        'detail'=>$description,...FinancialAmountColumns::amounts('ledgers',false,$amount,'0.00'),
                         'updated_at'=>now()]);
             }
             DB::table('booking_vouchers')->where('id',$booking[0]->id)

@@ -27,14 +27,15 @@ final class EmployeePayrollPaymentLinker
                 ->where('id', $sourceId)->where('transaction_type', 'CP')
                 ->where('is_active', 1)->where('is_approve', 1)->lockForUpdate()->first();
             abort_unless($source, 422, 'Select an approved, active CP voucher from this project.');
-            $sourceCents = $this->cents($source->amount_out);
+            $sourceCents = $this->cents(FinancialAmountColumns::debit($source,false));
             abort_unless($sourceCents > 0, 422, 'CP voucher has no payment amount.');
+            [$debit,$credit]=array_values(CanonicalLedgerProjection::expressions('ledger'));
             $posted = DB::table('ledgers as ledger')
                 ->join('project_head_subheads as account', 'account.id', '=', 'ledger.project_head_subheads_id')
                 ->where('account.project_id', $projectId)->where('ledger.customer_ledger_id', $sourceId)
                 ->where('ledger.type', 'CP')->where('ledger.is_active', 1)
-                ->get(['ledger.amount_out']);
-            abort_unless($posted->isNotEmpty() && $posted->sum(fn ($row) => $this->cents($row->amount_out)) === $sourceCents,
+                ->selectRaw("$credit AS credit")->get();
+            abort_unless($posted->isNotEmpty() && $posted->sum(fn ($row) => $this->cents($row->credit)) === $sourceCents,
                 409, 'CP voucher posting does not match its source payment.');
 
             $existing = DB::table('employee_payroll_payment_links')->where('payroll_run_item_id', $itemId)

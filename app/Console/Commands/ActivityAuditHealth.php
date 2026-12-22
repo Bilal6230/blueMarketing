@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Console\Command;
 use App\Support\Audit\TriggerDefinitionValidator;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +54,7 @@ final class ActivityAuditHealth extends Command
         'plot_receipt_id', 'plot_id', 'source_id', 'source_kind',
         'source_type', 'source_line_id', 'project_head_subhead_id',
         'stock_party_id', 'quantity', 'qty', 'balance', 'amount',
-        'amount_in', 'amount_out', 'debit', 'credit',
+        ...FinancialAmountColumns::PHYSICAL_NAMES,
         'is_active', 'status', 'updated_at', 'created_at',
     ];
 

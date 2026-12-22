@@ -1,6 +1,8 @@
 <?php
 namespace App\Support\Crm;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\Booking;
 use App\Services\Booking\BookingRecoveryReport;
 
@@ -15,7 +17,7 @@ final class PaymentConfirmation
             $receipts=app(BookingRecoveryReport::class)->receipts($booking);
             return self::project($receipts->map(fn($receipt)=>[
                 'id'=>(int)$receipt->id,'reference'=>(string)$receipt->reference,
-                'date'=>(string)$receipt->date,'amount'=>(string)$receipt->amount_out,
+                'date'=>(string)$receipt->date,'amount'=>(string)FinancialAmountColumns::credit($receipt,true),
             ])->all(),$purchase['sale'],$purchase['paid']);
         } catch (\DomainException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|\Illuminate\Validation\ValidationException $e) {
             return ['state'=>'Review required','rows'=>[]];

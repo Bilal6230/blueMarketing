@@ -158,7 +158,7 @@ body{overflow:auto!important}
 <div class="fields">
 <div class="form-group"><label>Voucher No</label><input class="form-control" value="{{ $voucherDisplay }}" readonly></div>
 <div class="form-group"><label for="cr-revise-date">Date *</label><input id="cr-revise-date" name="date" class="form-control" type="date" value="{{ substr((string)$source->date,0,10) }}" @readonly($allocated ?? false) required></div>
-<div class="form-group"><label for="cr-revise-amount">Amount *</label><input id="cr-revise-amount" name="amount" class="form-control" type="number" min="0.01" step="0.01" value="{{ max((float)$source->amount_in,(float)$source->amount_out) }}" {{ ($isBankRevision || ($allocated ?? false)) ? 'readonly' : '' }} required></div>
+<div class="form-group"><label for="cr-revise-amount">Amount *</label><input id="cr-revise-amount" name="amount" class="form-control" type="number" min="0.01" step="0.01" value="{{ \App\Services\Finance\FinancialAmountColumns::sourceMagnitude($source) }}" {{ ($isBankRevision || ($allocated ?? false)) ? 'readonly' : '' }} required></div>
 @if($matchAddLayout)
 <div class="form-group cr-revise-words-field"><label for="cr-revise-amount-words">Amount in Words</label><input id="cr-revise-amount-words" class="form-control" type="text" disabled readonly placeholder="Amount in words will appear automatically"></div>
 @endif

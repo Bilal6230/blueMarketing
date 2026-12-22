@@ -31,8 +31,8 @@ final class ExtraChargeCashEditor
         $source=CustomerLedger::query()->where('id',$sourceId)
             ->where('project_id',$projectId)->whereIn('transaction_type',['EC','ECP'])
             ->where('is_active',1)->lockForUpdate()->first();
-        if(!$source||(float)$source->amount_in<=0
-            ||(float)$source->amount_out!==0.0
+        if(!$source||(float)FinancialAmountColumns::sourceMagnitude($source)<=0
+            ||(float)FinancialAmountColumns::customerSource($source)[$source->transaction_type==='EC'?'credit':'debit']!==0.0
             ||($source->transaction_type==='ECP' && (int)$source->payment_type!==1)
             ||($source->transaction_type==='EC'
                 &&!in_array((int)($source->payment_type??0),[0,1],true))) {
@@ -56,7 +56,7 @@ final class ExtraChargeCashEditor
             ->join('project_head_subheads as account','account.id','=','leg.project_head_subheads_id')
             ->where('leg.customer_ledger_id',$sourceId)->where('account.project_id',$projectId)
             ->lockForUpdate()->get(['leg.id','leg.type','leg.type_id','leg.voucher_number',
-                'leg.reference','leg.date','leg.amount_in','leg.amount_out','leg.is_active','leg.project_head_subheads_id','leg.detail']);
+                'leg.reference','leg.date',...FinancialAmountColumns::select('ledgers','leg',$series==='ECP'),'leg.is_active','leg.project_head_subheads_id','leg.detail']);
         if($legs->count()!==2 || DB::table('ledgers')->where('customer_ledger_id',$sourceId)->count()!==2
             ||$legs->contains(fn($leg)=>(string)$leg->type!==$series
                 ||(int)$leg->type_id!==(int)$source->type_id
@@ -66,14 +66,14 @@ final class ExtraChargeCashEditor
                 ||(string)$leg->date!==(string)$source->date)) {
             throw new \DomainException('Extra Charge source-to-ledger identity is invalid.');
         }
-        $debit=$legs->filter(fn($leg)=>$this->cents($leg->amount_in)>0
-            &&$this->cents($leg->amount_out)===0);
-        $credit=$legs->filter(fn($leg)=>$this->cents($leg->amount_out)>0
-            &&$this->cents($leg->amount_in)===0);
-        $value=$this->cents($source->amount_in);
+        $debit=$legs->filter(fn($leg)=>$this->cents(FinancialAmountColumns::debit($leg,$series==='ECP'))>0
+            &&$this->cents(FinancialAmountColumns::credit($leg,$series==='ECP'))===0);
+        $credit=$legs->filter(fn($leg)=>$this->cents(FinancialAmountColumns::credit($leg,$series==='ECP'))>0
+            &&$this->cents(FinancialAmountColumns::debit($leg,$series==='ECP'))===0);
+        $value=$this->cents(FinancialAmountColumns::sourceMagnitude($source));
         if($value<1||$debit->count()!==1||$credit->count()!==1
-            ||$this->cents($debit->first()->amount_in)!==$value
-            ||$this->cents($credit->first()->amount_out)!==$value) {
+            ||$this->cents(FinancialAmountColumns::debit($debit->first(),$series==='ECP'))!==$value
+            ||$this->cents(FinancialAmountColumns::credit($credit->first(),$series==='ECP'))!==$value) {
             throw new \DomainException('Extra Charge debit/credit ledger totals do not match source.');
         }
         $charge=$source;
@@ -109,7 +109,7 @@ final class ExtraChargeCashEditor
             if($source->transaction_type==='EC'){
                 if($cents<$balance['paid_cents']+$balance['pending_cents'])
                     throw new \DomainException('Charge cannot be less than cleared or reserved payments.');
-            }elseif($cents>$this->cents($source->amount_in)+$balance['available_cents']){
+            }elseif($cents>$this->cents(FinancialAmountColumns::sourceMagnitude($source))+$balance['available_cents']){
                 throw new \DomainException('Payment correction exceeds the remaining charge balance.');
             }
             $oldChargeType=null;
@@ -149,9 +149,10 @@ final class ExtraChargeCashEditor
             }
             $newAmount=$this->money($cents);
             if(!$identityChange&&(string)$source->date===$date
-                &&number_format((float)$source->amount_in,2,'.','')===$newAmount
+                &&number_format((float)FinancialAmountColumns::sourceMagnitude($source),2,'.','')===$newAmount
                 &&(string)($source->description??'')===$description)return;
-            $customerUpdate=['date'=>$date,'amount_in'=>$newAmount,
+            $series=(string)$source->transaction_type;
+            $customerUpdate=['date'=>$date,...FinancialAmountColumns::customerAmounts($series,$series==='EC'?$newAmount:'0.00',$series==='ECP'?$newAmount:'0.00'),
                 'description'=>$description,'updated_at'=>now()];
             if($identityChange){
                 $customerUpdate['customer_id']=$customerId;
@@ -162,19 +163,18 @@ final class ExtraChargeCashEditor
                 ->where('project_id',$projectId)->where('is_active',1)
                 ->update($customerUpdate);
             foreach($legs as $leg){
-                $debit=$this->cents($leg->amount_in)>0;
+                $debit=$this->cents(FinancialAmountColumns::debit($leg,$series==='ECP'))>0;
                 $legUpdate=['date'=>$date,
-                    'amount_in'=>$debit?$newAmount:'0.00',
-                    'amount_out'=>$debit?'0.00':$newAmount,'updated_at'=>now()];
+                    ...FinancialAmountColumns::amounts('ledgers',$series==='ECP',$debit?$newAmount:'0.00',$debit?'0.00':$newAmount),'updated_at'=>now()];
                 if($identityChange){
                     $type=$chargeTypeId;
                     if($type===null&&preg_match('/ChargeType:([1-9][0-9]*)/',(string)$leg->detail,$m))
                         $type=(int)$m[1];
                     $legUpdate['detail']='EC | ChargeType:'.($type??0).' | Booking:'.$bookingId.' | '.$description;
                     $legUpdate['reference']=$reference;
-                    // The legacy EC receivable mapping is the credit leg.
+                    // Canonical EC receivable is debit; income is credit.
                     $legUpdate['project_head_subheads_id']=$debit
-                        ?(int)$mapping['credit_account_id']:(int)$mapping['debit_account_id'];
+                        ?(int)$mapping['debit_account_id']:(int)$mapping['credit_account_id'];
                 }else{
                     if($source->transaction_type==='EC'
                         &&preg_match('/^EC \| ChargeType:[^|]+\| Booking:[^|]+\| /',(string)$leg->detail,$matches)){

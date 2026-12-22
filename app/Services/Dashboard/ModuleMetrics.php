@@ -15,9 +15,9 @@ final class ModuleMetrics
         $totals = DB::table('customer_ledger')->where('project_id', $projectId)->where('is_active', 1)
             ->when(Schema::hasTable('booking_vouchers') && Schema::hasColumn('bookings','lifecycle_status'),fn($q)=>$q->whereNotExists(fn($sub)=>$sub->selectRaw('1')->from('booking_vouchers as v')->join('bookings as b','b.id','=','v.booking_id')->whereColumn('v.customer_ledger_id','customer_ledger.id')->whereNotNull('b.lifecycle_status')->where('b.lifecycle_status','<>','approved')))
             ->where('transaction_type','PPR')->where(fn($q)=>$q->where(fn($cash)=>$cash->where('payment_type',1)->whereNull('passing_status'))->orWhere(fn($bank)=>$bank->whereIn('payment_type',[2,3])->where('passing_status',1)))
-            ->whereDate('date', '>=', $start->toDateString())->get(['date', 'amount_out'])
+            ->whereDate('date', '>=', $start->toDateString())->select('date')->selectRaw(\App\Services\Finance\FinancialAmountColumns::columns('customer_ledger',true)['credit'].' AS credit')->get()
             ->groupBy(fn ($row) => Carbon::parse($row->date)->format('Y-m'))
-            ->map(fn ($rows) => (float) $rows->sum('amount_out'));
+            ->map(fn ($rows) => (float) $rows->sum('credit'));
         return collect(range(0, $months - 1))->map(function (int $offset) use ($start, $totals): array {
             $month = $start->copy()->addMonths($offset);
             return ['key' => $month->format('Y-m'), 'label' => $month->format('M y'),
@@ -62,8 +62,8 @@ final class ModuleMetrics
             $date = substr((string) $row['date'], 0, 10);
             if ($date > $today) continue;
             $id = (int) $row['project_head_subheads_id'];
-            $in = \App\Services\Finance\CanonicalLedgerProjection::cents($row['debit'] ?? $row['amount_in']);
-            $out = \App\Services\Finance\CanonicalLedgerProjection::cents($row['credit'] ?? $row['amount_out']);
+            $in = \App\Services\Finance\CanonicalLedgerProjection::cents($row['debit']);
+            $out = \App\Services\Finance\CanonicalLedgerProjection::cents($row['credit']);
             $kind = in_array($id, $cash, true) ? 'cash' : (in_array($id, $bank, true) ? 'bank' : null);
             if ($kind) {
                 $result[$kind.'_balance'] += $in - $out;

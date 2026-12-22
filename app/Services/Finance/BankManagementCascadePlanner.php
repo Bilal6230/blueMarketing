@@ -121,13 +121,13 @@ final class BankManagementCascadePlanner
             $voucher = DB::table('customer_ledger')
                 ->where('project_id', $projectId)->where('id', $allocation->voucher_id)
                 ->first(['id', 'transaction_type', 'type_id', 'is_active', 'is_approve',
-                    'payment_type','amount_in','amount_out']);
+                    'payment_type',...array_values(FinancialAmountColumns::columns('customer_ledger',true))]);
             $legs = DB::table('ledgers as l')
                 ->join('project_head_subheads as a', 'a.id', '=', 'l.project_head_subheads_id')
                 ->where('a.project_id', $projectId)
                 ->where('l.customer_ledger_id', $allocation->voucher_id)
                 ->get(['l.id', 'l.type', 'l.project_head_subheads_id',
-                    'l.is_active', 'l.amount_in', 'l.amount_out']);
+                    'l.is_active',...FinancialAmountColumns::select('ledgers','l',true)]);
 
             $allowedSourceTypes = match ((string)$allocation->voucher_type) {
                 'CR' => ['CR'], 'DR' => ['DR','CP'],
@@ -157,13 +157,13 @@ final class BankManagementCascadePlanner
                     }elseif($standardBalanced){
                         BalancedStandardVoucherIntegrity::assert($type,$voucher,$legs);
                         if(round((float)$allocation->amount,2)!==
-                            round(max((float)$voucher->amount_in,(float)$voucher->amount_out),2)){
+                            round((float)FinancialAmountColumns::sourceMagnitude($voucher),2)){
                             throw new \DomainException('Standard verified source allocation mismatch.');
                         }
                     }elseif($pprBalanced){
                         if(!$pprBooking)throw new \DomainException('PPR booking source missing.');
                         BalancedOriginalPprIntegrity::assert($voucher,$legs,(int)$pprBooking->ledger_id);
-                        if(round((float)$allocation->amount,2)!==round((float)$voucher->amount_out,2)){
+                        if(round((float)$allocation->amount,2)!==round((float)FinancialAmountColumns::credit($voucher,true),2)){
                             throw new \DomainException('PPR verified allocation amount mismatch.');
                         }
                     }else{

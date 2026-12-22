@@ -107,7 +107,7 @@
                 </td>
                 <td style="border:1px dotted #222;border-right:1px solid #222;padding:1px 3px;text-align:center;font-size: 10px;">
                 @php
-                    $balance += $d->balance_delta ?? ((float) ($d->amount_in ?? 0) - (float) ($d->amount_out ?? 0));
+                    $balance += $d->balance_delta ?? (float) \App\Services\Finance\FinancialAmountColumns::bookingBalanceDelta($d);
                 @endphp
                 {{ Setting::roundformatAmount($balance)  }}
                 </td>

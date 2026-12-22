@@ -97,7 +97,7 @@ final class BankTransferWriter
                     ->when($retryBatchId, fn ($q) => $q->where('posting_batch_id', '!=', $retryBatchId))->exists()) {
                     throw new \DomainException('V2_BANK_TRANSFER_CHEQUE_ALREADY_LINKED');
                 }
-                $chequeCents = $this->cents($cheque->amount_out);
+                $chequeCents = $this->cents(FinancialAmountColumns::customerSource($cheque)['debit']);
                 if ($chequeCents !== $total || count($lines) !== 1) {
                     throw new \DomainException('V2_BANK_TRANSFER_CHEQUE_AMOUNT_MISMATCH');
                 }
@@ -237,7 +237,7 @@ final class BankTransferWriter
             // Test-only isolated SQLite fixtures without the legacy schema keep
             // their original isolated posting contract.
             if (Schema::hasTable('ledger_source_attributions')
-                && Schema::hasColumn('ledgers','amount_in')) {
+                && Schema::hasTable('ledgers')) {
                 app(TypedLedgerBackfill::class)->inspect($projectId,(int)$batchId,true);
             } elseif (!app()->environment('testing')) {
                 throw new \DomainException('GENERAL_LEDGER_SCHEMA_REQUIRED');

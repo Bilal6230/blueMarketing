@@ -33,12 +33,12 @@ final class BookingDealerMetrics
                     $paid='0.00';
                     foreach($receipts as $receipt){
                         if(isset($seen[$receipt->id]))throw new \DomainException('DUPLICATE_RECEIPT_ATTRIBUTION');
-                        $paid=bcadd($paid,(string)$receipt->amount_out,2);
+                        $paid=bcadd($paid,(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),2);
                     }
                     foreach($receipts as $receipt){
                         $seen[$receipt->id]=true;
                         $month=substr((string)$receipt->date,0,7);
-                        if(isset($months[$month]))$months[$month]['recovery']=bcadd($months[$month]['recovery'],(string)$receipt->amount_out,2);
+                        if(isset($months[$month]))$months[$month]['recovery']=bcadd($months[$month]['recovery'],(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),2);
                     }
                     $totals['recovery']=bcadd($totals['recovery'],$paid,2);
                     $due=bcsub($sale,$paid,2);

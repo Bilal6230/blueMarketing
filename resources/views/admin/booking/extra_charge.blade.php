@@ -393,7 +393,7 @@
                                                         {{ $i->description }}
                                                     </td>
                                                     <td>
-                                                        {{ Setting::roundformatAmount(in_array($i->transaction_type, ['EC','ECP'], true) ? $i->amount_in : $i->amount_out) }}
+                                                        {{ Setting::roundformatAmount(\App\Services\Finance\FinancialAmountColumns::sourceMagnitude($i)) }}
                                                     </td>
                                                     <td>
                                                         @if ($i->transaction_type === 'EC')
@@ -570,7 +570,7 @@
                                             @if ($pending->display_voucher_number)
                                                 <small class="text-muted">({{ $pending->reference }})</small>
                                             @endif
-                                            — Rs. {{ Setting::roundformatAmount($pending->amount_in) }}
+                                            — Rs. {{ Setting::roundformatAmount(\App\Services\Finance\FinancialAmountColumns::sourceMagnitude($pending)) }}
                                             @can('can approve')
                                                 <form method="POST" action="{{ route('booking.customer.deposit') }}" class="mt-2">
                                                     @csrf
@@ -579,7 +579,7 @@
                                                     <input type="hidden" name="extra_charge_payment_id" value="{{ $pending->id }}">
                                                     <input type="hidden" name="customer_id" value="0">
                                                     <input type="hidden" name="plot_id" value="0">
-                                                    <input type="hidden" name="amount" value="{{ $pending->amount_in }}">
+                                                    <input type="hidden" name="amount" value="{{ \App\Services\Finance\FinancialAmountColumns::sourceMagnitude($pending) }}">
                                                     <input type="hidden" name="reference" value="{{ $pending->reference }}">
                                                     <input type="hidden" name="payment_type" value="{{ $pending->payment_type }}">
                                                     <input type="hidden" name="detail" value="Extra Charge clearance decision">
@@ -639,7 +639,7 @@
          <td>{{ $payment->date }}</td>
          <td>{{ $payment->reference }}</td>
          <td>{{ $payment->description }}</td>
-         <td>{{ Setting::roundformatAmount($payment->amount_in) }}</td>
+         <td>{{ Setting::roundformatAmount(\App\Services\Finance\FinancialAmountColumns::sourceMagnitude($payment)) }}</td>
          <td>{{ [1=>'Cash',2=>'Online',3=>'Cheque'][(int)$payment->payment_type] ?? 'Other' }}</td>
          <td>
           @if((int)$payment->payment_type===1)
@@ -1393,7 +1393,7 @@
                         ['Plot',data.plot&&data.plot.name],
                         ['Project',data.project&&data.project.name],
                         ['Description',data.description],
-                        ['Amount',data.transaction_type==='EC'?data.amount_in:data.amount_out],
+                        ['Amount',data.amount],
                         ['Payment Type',data.payment_type_label],
                         ['Approval',data.approval_status_label],
                         ['Clearance',data.clearance_status_label],
@@ -1407,7 +1407,7 @@
                     });
                     $modal.find('.btn-approve,.btn-rejected')
                         .attr('data-id',data.id)
-                        .attr('data-amount',data.transaction_type==='EC'?data.amount_in:data.amount_out);
+                        .attr('data-amount',data.amount);
                     var settled=String(data.clearance_status_label||'').toLowerCase()==='posted';
                     var approved=String(data.approval_status_label||'').toLowerCase()==='approved';
                     $modal.find('#fvc-extra-view-note')

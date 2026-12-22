@@ -12,7 +12,7 @@ final class CanonicalAccountBalances
         $ids = array_values(array_unique(array_map('intval',$accountIds)));
         $totals = array_fill_keys($ids,['debit'=>0,'credit'=>0]);
         if (!$ids) return $totals;
-        if (Schema::hasTable('ledgers') && Schema::hasColumn('ledgers','amount_in')) {
+        if (Schema::hasTable('ledgers')) {
             [$debit,$credit] = array_values(CanonicalLedgerProjection::expressions('l'));
             $rows = DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
                 ->where('a.project_id',$projectId)->whereIn('l.project_head_subheads_id',$ids)

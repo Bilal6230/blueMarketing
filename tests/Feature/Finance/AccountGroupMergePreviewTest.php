@@ -36,7 +36,7 @@ class AccountGroupMergePreviewTest extends TestCase
             $t->unsignedBigInteger('subhead_accounting_id');
         });
         Schema::create('ledgers', function (Blueprint $t): void {
-            $t->id(); $t->unsignedBigInteger('project_head_subheads_id');
+            $t->id(); $t->unsignedBigInteger('project_head_subheads_id'); $t->string('type')->default('JV');
             $t->decimal('amount_in', 14, 2); $t->decimal('amount_out', 14, 2); $t->boolean('is_active');
         });
         Schema::create('account_group_audits', function (Blueprint $t): void {
@@ -67,7 +67,7 @@ class AccountGroupMergePreviewTest extends TestCase
 
         $preview = (new AccountGroupMergePreview())->build(5, 1, 2);
         $this->assertTrue($preview['can_apply']);
-        $this->assertSame(['mappings' => 1, 'ledger_rows' => 1, 'amount_in_cents' => 1250, 'amount_out_cents' => 225], $preview['project_totals']);
+        $this->assertSame(['mappings' => 1, 'ledger_rows' => 1, 'debit_cents' => 1250, 'credit_cents' => 225], $preview['project_totals']);
         $this->assertDatabaseCount('ledgers', 2);
         try {
             (new AccountGroupMergePreview())->build(5, 1, 3);

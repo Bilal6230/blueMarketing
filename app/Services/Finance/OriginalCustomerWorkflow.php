@@ -16,7 +16,8 @@ final class OriginalCustomerWorkflow
         if (isset($source->contractor_id) && $source->contractor_id !== null) {
             $values['contractor_id'] = (string) $source->contractor_id;
         }
-        $values['amount_in'] = self::money($source->amount_in); $values['amount_out'] = self::money($source->amount_out);
+        $amounts=FinancialAmountColumns::customerSource($source);
+        $values += FinancialAmountColumns::historicalFingerprintAmounts((string)$source->transaction_type,self::money($amounts['debit']),self::money($amounts['credit']));
         return hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
     }
 
@@ -89,10 +90,10 @@ final class OriginalCustomerWorkflow
                     throw new \DomainException('V2_SOURCE_REPLAY_NOT_ACTIVE');
                 }
                 if (!hash_equals($existing->source_sha256, self::fingerprint($row))) { throw new \DomainException('V2_SOURCE_REPLAY_CHANGED'); }
-                $incoming = in_array($series, ['CR', 'EC', 'ECP'], true);
+                $sourceDebit = in_array($series,['DR','CP','EC'],true);
                 if ((string) $row->date !== $source['date']
-                    || self::money($row->amount_in) !== ($incoming ? $amount : '0.00')
-                    || self::money($row->amount_out) !== ($incoming ? '0.00' : $amount)) {
+                    || self::money(FinancialAmountColumns::customerSource($row)['debit']) !== ($sourceDebit ? $amount : '0.00')
+                    || self::money(FinancialAmountColumns::customerSource($row)['credit']) !== ($sourceDebit ? '0.00' : $amount)) {
                     throw new \DomainException('V2_SOURCE_REPLAY_CHANGED');
                 }
                 foreach ($metadata as $field => $value) {
@@ -123,10 +124,10 @@ final class OriginalCustomerWorkflow
             $number = $series === 'PPR' ? $allocator->nextBookingReceipt($projectId) : $allocator->next($projectId, $series);
             // Preserve the original customer-subledger polarity, independent
             // of the explicitly approved general-ledger account allocation.
-            $incoming = in_array($series, ['CR', 'EC', 'ECP'], true);
+            $sourceDebit = in_array($series,['DR','CP','EC'],true);
             $id = DB::table('customer_ledger')->insertGetId($metadata + [
                 'project_id' => $projectId, 'transaction_type' => $series, 'type_id' => $number, 'date' => $source['date'],
-                'amount_in' => $incoming ? $amount : '0.00', 'amount_out' => $incoming ? '0.00' : $amount,
+                ...FinancialAmountColumns::customerAmounts($series,$sourceDebit?$amount:'0.00',$sourceDebit?'0.00':$amount),
                 'is_active' => 1, 'is_approve' => $pending ? 0 : 1,
                 'passing_status' => $pending ? 0 : null, 'created_at' => now(), 'updated_at' => now(),
             ]);

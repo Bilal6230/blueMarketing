@@ -11,16 +11,17 @@ class Ledger extends Model
     use HasFactory;
     protected $table = 'ledgers';
 
+    public function getFillable(): array
+    {
+        return array_merge(parent::getFillable(),\App\Services\Finance\FinancialAmountColumns::allPhysicalNames());
+    }
+
     protected $fillable = [
         'type',
         'type_id',
         'project_head_subheads_id',
         'customer_ledger_id',
         'reference',
-        'amount_in',
-        'amount_out',
-        'debit',
-        'credit',
         'detail',
         'create_by',
         'update_by',

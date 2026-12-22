@@ -273,7 +273,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         $id=DB::table('journal_vouchers')->insertGetId(['project_id'=>1,'type'=>'SV','reference'=>$reference,'voucher_number'=>DB::table('journal_vouchers')->count()+1,'date'=>'2026-12-01','status'=>'approved','total_debit'=>$total,'total_credit'=>$total]);
         foreach($legs as [$account,$debit,$credit]){
             $detail=DB::table('journal_voucher_details')->insertGetId(['journal_voucher_id'=>$id,'account_id'=>$account,'debit'=>$debit,'credit'=>$credit]);
-            DB::table('ledgers')->insert(['type'=>'SV','type_id'=>$id,'voucher_number'=>$id,'reference'=>'1','journal_voucher_detail_id'=>$detail,'customer_ledger_id'=>$account===104?$customerSource:null,'project_head_subheads_id'=>$account,'amount_in'=>$debit,'amount_out'=>$credit,'is_active'=>1]);
+            DB::table('ledgers')->insert(['type'=>'SV','type_id'=>$id,'voucher_number'=>$id,'reference'=>'1','journal_voucher_detail_id'=>$detail,'customer_ledger_id'=>$account===104?$customerSource:null,'project_head_subheads_id'=>$account,...\App\Services\Finance\FinancialAmountColumns::amounts('ledgers',true,$debit,$credit),'is_active'=>1]);
         }
         $batch=app(PostingGateway::class)->postSalesVoucher(1,$id,'booking-test-journal-'.$id,7);
         return [$id,$batch];
@@ -281,7 +281,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
 
     private function source(string $series,string $reference,int $in,int $out): int
     {
-        return DB::table('customer_ledger')->insertGetId(['project_id'=>1,'customer_id'=>8,'plot_id'=>9,'transaction_type'=>$series,'type_id'=>1,'date'=>'2026-12-01','payment_type'=>1,'reference'=>$reference,'amount_in'=>$in,'amount_out'=>$out,'is_active'=>1,'is_approve'=>1]);
+        return DB::table('customer_ledger')->insertGetId(['project_id'=>1,'customer_id'=>8,'plot_id'=>9,'transaction_type'=>$series,'type_id'=>1,'date'=>'2026-12-01','payment_type'=>1,'reference'=>$reference,...\App\Services\Finance\FinancialAmountColumns::amounts('customer_ledger',true,$in,$out),'is_active'=>1,'is_approve'=>1]);
     }
 
     private function movement(string $key,string $amount): array
@@ -290,8 +290,18 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
     }
 
     public function test_schedule_only_draft_sale_installment_cancellation_and_refund(): void
+    { $this->scheduleOnlyLifecycle(false); }
+
+    public function test_canonical_physical_schema_booking_lifecycle_reconciles(): void
+    { $this->scheduleOnlyLifecycle(true); }
+
+    private function scheduleOnlyLifecycle(bool $canonical): void
     {
         $booking=$this->prepare();
+        if($canonical){
+            Schema::create('draft_ledgers',function(Blueprint $t){$t->id();$t->decimal('amount_in',15,2)->default(0);$t->decimal('amount_out',15,2)->default(0);});
+            (require database_path('pending-migrations/2026_12_22_230000_rename_financial_direction_columns.php'))->up();
+        }
         $advance=app(DraftAdvance::class);
         DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode(['booking.sales'=>103,'booking.receivable'=>108])]);
         try {
@@ -337,7 +347,8 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(8,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
         foreach([102,103,104,105] as $account){
             $rows=DB::table('ledgers')->where('project_head_subheads_id',$account);
-            self::assertSame('0.00',bcsub((string)$rows->sum('amount_in'),(string)$rows->sum('amount_out'),2));
+            $columns=\App\Services\Finance\FinancialAmountColumns::columns('ledgers',true);
+            self::assertSame('0.00',bcsub((string)$rows->sum($columns['debit']),(string)$rows->sum($columns['credit']),2));
         }
     }
 
@@ -582,13 +593,13 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             DB::transaction(function()use($service,$paymentId,$reject){
                 $before=$service->correctionEvidence(1,$paymentId);
                 $next=$before;$next['description']='Corrected payment narration';
-                $bad=$next;$bad['amount_out']='0.01';
+                $bad=$next;$bad['debit']='0.01';
                 $reject(fn()=>$service->applyMetadataCorrection(1,$paymentId,$before,$bad),
                     'Allocated payment financial fields are protected; use allocation-aware reversal and replacement.');
                 $service->applyMetadataCorrection(1,$paymentId,$before,$next);
                 $after=$service->correctionEvidence(1,$paymentId);
                 self::assertSame($before['commission_allocations'],$after['commission_allocations']);
-                self::assertSame($before['amount_out'],$after['amount_out']);
+                self::assertSame($before['debit'],$after['debit']);
                 self::assertSame($before['bank_allocation'],$after['bank_allocation']);
                 self::assertSame('Corrected payment narration',$after['description']);
                 $reject(fn()=>$service->applyMetadataCorrection(1,$paymentId,$before,$next),

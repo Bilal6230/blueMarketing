@@ -234,7 +234,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                     $old=$snapshot['booking'];
                                                     $historyFields=['Booking ID'=>$ownership->booking_id,'Customer'=>$snapshot['customer'],'Plot'=>$snapshot['plot'],'Transferred on'=>$ownership->transfer_date,'Sale amount'=>Setting::formatAmount($old['total_price']),'Booking status'=>'Transferred Out'];
                                                     foreach($snapshot['receipts'] as $receipt){
-                                                        $historyFields['Receipt #'.$receipt['id'].' — '.$receipt['date']]=Setting::formatAmount($receipt['amount_out']).' ('.(!$receipt['is_active']?'Inactive':((int)$receipt['payment_type']===1?'Cash':('Passing status: '.($receipt['passing_status']??'Pending')))).')';
+                                                        $historyFields['Receipt #'.$receipt['id'].' — '.$receipt['date']]=Setting::formatAmount($receipt['credit']).' ('.(!$receipt['is_active']?'Inactive':((int)$receipt['payment_type']===1?'Cash':('Passing status: '.($receipt['passing_status']??'Pending')))).')';
                                                     }
                                                     foreach($snapshot['schedule'] as $index=>$installment){
                                                         $historyFields['Installment '.($index+1)]=($installment['due_date']??'').' — '.($installment['amount']??$installment['installment_amount']??'');

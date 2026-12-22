@@ -112,9 +112,10 @@ final class DealerController extends Controller
         // from a generic CV or an old broker name. Show actual active ledger legs.
         $ledgerQuery=DB::table('ledgers as l')->join('project_head_subheads as p','p.id','=','l.project_head_subheads_id')
             ->where('p.project_id',$project)->where('p.id',$record->project_head_subhead_id)->where('l.is_active',1);
+        [$debit,$credit]=array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions('l'));
         $totals=DB::table('ledgers as l')->join('project_head_subheads as p','p.id','=','l.project_head_subheads_id')
             ->where('p.project_id',$project)->where('p.id',$record->project_head_subhead_id)->where('l.is_active',1)
-            ->selectRaw('COALESCE(SUM(l.amount_in),0) as debit, COALESCE(SUM(l.amount_out),0) as credit')->first();
+            ->selectRaw("COALESCE(SUM($debit),0) as debit, COALESCE(SUM($credit),0) as credit")->first();
         // Historical broker references remain keyed by the old child account ID.
         // This is only an exact-ID informational match, not a commission agreement.
         $legacyBookings=DB::table('bookings')->where('project_id',$project)
@@ -142,7 +143,7 @@ final class DealerController extends Controller
         $columns=[
             'credits'=>['date','number','credit','posted','outstanding','pending','held','available'],
             'payments'=>['date','number','detail_id','amount','status','release_reason'],
-            'ledger'=>['date','number','detail','amount_in','amount_out'],
+            'ledger'=>['date','number','detail','debit','credit'],
             'activity'=>['created_at','action','actor','changed_fields'],
         ];
         $allowed=$columns[$historyTab]??[];
@@ -190,19 +191,23 @@ final class DealerController extends Controller
             // Query the complete scoped ledger, never filter only the current page.
             $ledgerQuery->when($filters['from']??null,fn($q,$v)=>$q->whereDate('l.date','>=',$v))
                 ->when($filters['to']??null,fn($q,$v)=>$q->whereDate('l.date','<=',$v));
-            $fields=['date'=>'l.date','detail'=>'l.detail','amount_in'=>'l.amount_in','amount_out'=>'l.amount_out'];
+            $fields=['date'=>'l.date','detail'=>'l.detail','debit'=>$debit,'credit'=>$credit];
             foreach($columnFilters as $key=>$term){
                 if($term===null||$term==='')continue;
                 if($key==='number'){
                     $ledgerQuery->whereRaw("LOWER(CONCAT(l.type,'-',l.voucher_number)) LIKE ?",['%'.mb_strtolower($term).'%']);
                 }elseif(isset($fields[$key])){
-                    $ledgerQuery->where($fields[$key],'like','%'.$term.'%');
+                    if(in_array($key,['debit','credit'],true)) $ledgerQuery->whereRaw('CAST(('.$fields[$key].') AS CHAR) LIKE ?',['%'.$term.'%']);
+                    else $ledgerQuery->where($fields[$key],'like','%'.$term.'%');
                 }
             }
             if($sort==='number')$ledgerQuery->orderBy('l.type',$direction)->orderBy('l.voucher_number',$direction);
-            elseif(isset($fields[$sort]))$ledgerQuery->orderBy($fields[$sort],$direction);
+            elseif(isset($fields[$sort])) {
+                if(in_array($sort,['debit','credit'],true)) $ledgerQuery->orderByRaw($fields[$sort].' '.($direction==='asc'?'asc':'desc'));
+                else $ledgerQuery->orderBy($fields[$sort],$direction);
+            }
             else $ledgerQuery->orderByDesc('l.date');
-            $entries=$ledgerQuery->orderByDesc('l.id')->paginate($size,['l.id','l.date','l.type','l.voucher_number','l.detail','l.amount_in','l.amount_out'],'page',$page)->withQueryString();
+            $entries=$ledgerQuery->orderByDesc('l.id')->select('l.id','l.date','l.type','l.voucher_number','l.detail')->selectRaw("$debit AS debit, $credit AS credit")->paginate($size,['*'],'page',$page)->withQueryString();
         }elseif($historyTab==='activity'){
             $activityRows=$paginate($filterRows($audit,'created_at',function($r,$k){
                 return match($k){

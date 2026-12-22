@@ -28,18 +28,27 @@ class FinancialDirectionSchemaPreflightTest extends TestCase
         $tables = $preflight->tables();
         self::assertSame(['state' => 'legacy', 'rows' => 0], $tables['ledgers']);
         $references = $preflight->sourceReferences(base_path());
-        self::assertArrayHasKey('app/Models/CustomerLedger.php', $references);
-        self::assertArrayNotHasKey('app/Services/Finance/TypedLedgerStorage.php', $references);
+        self::assertSame([], $references);
         $preflight->assertEmptyAndUnambiguous();
-
-        $migration = require database_path('pending-migrations/2026_12_22_230000_rename_financial_direction_columns.php');
+        $root=sys_get_temp_dir().'/direction-preflight-'.bin2hex(random_bytes(6));
+        mkdir($root.'/app',0700,true);
+        file_put_contents($root.'/app/Unconverted.php',"<?php // amount_in");
         try {
-            $migration->up();
-            self::fail('Unconverted application must not permit physical rename.');
-        } catch (\RuntimeException $e) {
-            self::assertStringContainsString('unconverted source references', $e->getMessage());
+            self::assertSame(['app/Unconverted.php'=>1],$preflight->sourceReferences($root));
+            try {
+                $preflight->assertSourceConverted($root);
+                self::fail('Unconverted application must not permit physical rename.');
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('unconverted source references',$e->getMessage());
+            }
+        } finally {
+            unlink($root.'/app/Unconverted.php');rmdir($root.'/app');rmdir($root);
         }
-        self::assertSame($tables, $preflight->tables());
+        $migration = require database_path('migrations/2026_12_22_230000_rename_financial_direction_columns.php');
+        $migration->up();
+        foreach($preflight->tables() as $table) self::assertSame(['state'=>'canonical','rows'=>0],$table);
+        $migration->down();
+        self::assertSame($tables,$preflight->tables());
     }
 
     public function test_nonempty_or_ambiguous_schema_fails_before_any_ddl(): void

@@ -30,22 +30,15 @@ final class BalancedBankVoucherIntegrity
         return $bank;
     }
 
-    /** BOR/BOP retain the original party-ledger receipt/payment convention:
-     * party receipt = IN, party payment = OUT; bank is the opposite leg.
-     * These are legacy cash-flow columns, not typed posting debit/credit columns.
-     */
+    /** Native and dealer payments have one canonical accounting convention.
+     * The dealer exception applies only to the old physical ledger encoding. */
     public static function ledgerAmounts(string $series, bool $bank, mixed $amount, bool $dealerDebit=false): array
     {
         if (!in_array($series, ['BOR','BOP'], true)) {
             throw new \DomainException('BANK_VOUCHER_INVALID_SERIES');
         }
-        if ($series === 'BOP' && $dealerDebit) {
-            // The existing dealer-payment writer uses a debit-first mirror.
-            return ['amount_in' => $bank ? 0 : $amount, 'amount_out' => $bank ? $amount : 0];
-        }
-        $canonical = CanonicalVoucherDirection::legacyAmounts($series, $bank, number_format((float)$amount, 2, '.', ''));
-        return ['amount_in' => $canonical['amount_in'] === '0.00' ? 0 : $amount,
-            'amount_out' => $canonical['amount_out'] === '0.00' ? 0 : $amount];
+        $debit=($series==='BOR')===$bank;
+        return FinancialAmountColumns::amounts('ledgers',$series==='BOP' && $dealerDebit,$debit?$amount:0,$debit?0:$amount);
     }
 
     public static function assert(int $projectId,string $series,object $source,
@@ -61,10 +54,10 @@ final class BalancedBankVoucherIntegrity
         if(!$bank)throw new \DomainException('BANK_VOUCHER_BANK_ACCOUNT_IDENTITY_INVALID');
         $amount=round((float)$allocation->amount,2);
         $incoming=$series==='BOR';
-        $sourceIn=round((float)$source->amount_in,2);
-        $sourceOut=round((float)$source->amount_out,2);
-        if($amount<=0 || ($incoming && ($sourceIn!==$amount || $sourceOut!==0.0))
-            || (!$incoming && ($sourceOut!==$amount || $sourceIn!==0.0))){
+        $sourceCredit=round((float)FinancialAmountColumns::credit($source,false),2);
+        $sourceDebit=round((float)FinancialAmountColumns::debit($source,false),2);
+        if($amount<=0 || ($incoming && ($sourceCredit!==$amount || $sourceDebit!==0.0))
+            || (!$incoming && ($sourceDebit!==$amount || $sourceCredit!==0.0))){
             throw new \DomainException('BANK_VOUCHER_SOURCE_DIRECTION_INVALID');
         }
         $bankLegs=$legs->filter(fn($leg)=>
@@ -76,15 +69,13 @@ final class BalancedBankVoucherIntegrity
         }
         $bankLeg=$bankLegs->first();
         $counter=$otherLegs->first();
-        $bankIn=round((float)$bankLeg->amount_in,2);
-        $bankOut=round((float)$bankLeg->amount_out,2);
-        $otherIn=round((float)$counter->amount_in,2);
-        $otherOut=round((float)$counter->amount_out,2);
         $dealerDebit=DealerPaymentAccount::bankDealerDebit($projectId,$series,(int)$counter->project_head_subheads_id);
-        $bankExpected=self::ledgerAmounts($series,true,$amount,$dealerDebit);
-        $otherExpected=self::ledgerAmounts($series,false,$amount,$dealerDebit);
-        if($bankIn!==(float)$bankExpected['amount_in'] || $bankOut!==(float)$bankExpected['amount_out']
-            || $otherIn!==(float)$otherExpected['amount_in'] || $otherOut!==(float)$otherExpected['amount_out']) {
+        $bankDebit=round((float)FinancialAmountColumns::debit($bankLeg,$dealerDebit),2);
+        $bankCredit=round((float)FinancialAmountColumns::credit($bankLeg,$dealerDebit),2);
+        $partyDebit=round((float)FinancialAmountColumns::debit($counter,$dealerDebit),2);
+        $partyCredit=round((float)FinancialAmountColumns::credit($counter,$dealerDebit),2);
+        if($bankDebit!==($incoming?$amount:0.0) || $bankCredit!==($incoming?0.0:$amount)
+            || $partyDebit!==($incoming?0.0:$amount) || $partyCredit!==($incoming?$amount:0.0)) {
             throw new \DomainException('BANK_VOUCHER_DOUBLE_ENTRY_DIRECTION_INVALID');
         }
         $expected=in_array((string)$source->transaction_type,['CR','BOR'],true)

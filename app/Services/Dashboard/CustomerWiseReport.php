@@ -29,7 +29,7 @@ final class CustomerWiseReport
                     $paid='0.00';
                     foreach($receipts as $receipt){
                         if(isset($seen[$receipt->id]))throw new \DomainException('DUPLICATE_RECEIPT_ATTRIBUTION');
-                        $paid=bcadd($paid,(string)$receipt->amount_out,2);
+                        $paid=bcadd($paid,(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),2);
                     }
                     foreach($receipts as $receipt)$seen[$receipt->id]=true;
                     $net=bcsub($sale,$paid,2);

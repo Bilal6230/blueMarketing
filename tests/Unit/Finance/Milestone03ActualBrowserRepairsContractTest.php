@@ -39,7 +39,7 @@ final class Milestone03ActualBrowserRepairsContractTest extends TestCase
         self::assertStringContainsString("['null', 'EC']",$controller);
         self::assertStringContainsString('ecPaymentsByCharge',$controller);
         self::assertStringContainsString("'posting_accounts'=>\$postingAccounts",$controller);
-        self::assertStringContainsString("['EC','ECP']",$view);
+        self::assertStringContainsString("FinancialAmountColumns::sourceMagnitude(\$i)",$view);
         self::assertStringContainsString('id="fvcExtraCashPostingAccounts"',$view);
         self::assertStringContainsString('data-id="{{ $i->id }}"',$view);
         self::assertStringContainsString('extraCashBase+\'/\'+source',$view);

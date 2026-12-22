@@ -41,10 +41,10 @@ final class NoticeFinancialCompletionTest extends TestCase
 
     public function test_exact_statement_parity_including_advance_and_debits():void
     {
-        NoticeReconciliation::assertStatement(['due_cents'=>10000,'paid_cents'=>15000],['in'=>'0','out'=>'150']);
-        NoticeReconciliation::assertStatement(['due_cents'=>10000,'paid_cents'=>5000],['in'=>'25','out'=>'75']);
+        NoticeReconciliation::assertStatement(['due_cents'=>10000,'paid_cents'=>15000],['debit'=>'0','credit'=>'150']);
+        NoticeReconciliation::assertStatement(['due_cents'=>10000,'paid_cents'=>5000],['debit'=>'25','credit'=>'75']);
         $this->expectExceptionMessage('STATEMENT_BALANCE_MISMATCH');
-        NoticeReconciliation::assertStatement(['due_cents'=>10000,'paid_cents'=>5000],['in'=>'0','out'=>'49.99']);
+        NoticeReconciliation::assertStatement(['due_cents'=>10000,'paid_cents'=>5000],['debit'=>'0','credit'=>'49.99']);
     }
 
     public function test_pending_reversed_and_future_receipts_do_not_reduce_short_amount():void

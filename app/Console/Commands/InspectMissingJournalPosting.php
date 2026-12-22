@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +35,7 @@ final class InspectMissingJournalPosting extends Command
             ->get(['d.id', 'd.account_id', 'd.debit', 'd.credit',
                 'a.project_id as account_project_id']);
         $potentialLegs = DB::table('ledgers')->where('type', 'JV')->where('type_id', $id)
-            ->get(['id', 'project_head_subheads_id', 'amount_in', 'amount_out',
+            ->get(['id', 'project_head_subheads_id', ...array_values(FinancialAmountColumns::columns('ledgers',true)),
                 'voucher_number', 'date', 'reference']);
         $debit = $details->sum(fn ($r) => (int) round((float) $r->debit * 100));
         $credit = $details->sum(fn ($r) => (int) round((float) $r->credit * 100));
@@ -52,7 +54,7 @@ final class InspectMissingJournalPosting extends Command
             ->join('project_head_subheads as a', 'a.id', '=', 'l.project_head_subheads_id')
             ->where('l.type', 'JV')->where('a.project_id', $header->project_id)
             ->where('l.voucher_number', $header->voucher_number)
-            ->get(['l.id', 'l.type_id', 'l.project_head_subheads_id', 'l.amount_in', 'l.amount_out']);
+            ->get(['l.id', 'l.type_id', 'l.project_head_subheads_id', ...FinancialAmountColumns::select('ledgers','l',true)]);
         $candidate = (string) $header->type === 'JV' && $header->deleted_at === null &&
             $details->count() >= 2 && $debit > 0 && $debit === $credit &&
             $validLines && $accountsValid && $potentialLegs->isEmpty() && $potentialCollision === 0;

@@ -66,10 +66,10 @@ final class DealerCommissionPaymentAllocation
         $debit=$legs->firstWhere('id',$debitId);
         $funding=$legs->first(fn($l)=>(int)$l->id!==$debitId);
         try{
-            $amount=$this->money($source->amount_out);
-            if(bccomp($amount,'0',2)<=0||$this->money($source->amount_in)!=='0.00'
-                ||$this->money($debit->amount_in)!==$amount||$this->money($debit->amount_out)!=='0.00'
-                ||$this->money($funding->amount_in)!=='0.00'||$this->money($funding->amount_out)!==$amount
+            $amount=$this->money(FinancialAmountColumns::debit($source,false));
+            if(bccomp($amount,'0',2)<=0||$this->money(FinancialAmountColumns::credit($source,false))!=='0.00'
+                ||$this->money(FinancialAmountColumns::debit($debit,true))!==$amount||$this->money(FinancialAmountColumns::credit($debit,true))!=='0.00'
+                ||$this->money(FinancialAmountColumns::debit($funding,true))!=='0.00'||$this->money(FinancialAmountColumns::credit($funding,true))!==$amount
                 ||(int)$debit->project_head_subheads_id===(int)$funding->project_head_subheads_id)
                 return 'held';
         }catch(\DomainException $e){return 'held';}
@@ -119,7 +119,7 @@ final class DealerCommissionPaymentAllocation
                 $snapshot=DB::table('daily_voucher_edit_snapshots')->where('project_id',$project)
                     ->where('source_id',$sourceId)->where('approval_id',$approval->id)
                     ->orderByDesc('id')->first();
-                $before=$snapshot?json_decode((string)$snapshot->before_snapshot,true):null;
+                $before=$snapshot?FinancialAmountColumns::normalizeVoucherSnapshot(json_decode((string)$snapshot->before_snapshot,true)??[]):null;
                 $expected=match($approval->status){
                     'pending'=>['pending'],'approved'=>['applied','rejected'],'posted'=>['rejected','applied'],default=>[],
                 };
@@ -127,7 +127,7 @@ final class DealerCommissionPaymentAllocation
                     &&($before['commission_metadata_only']??false)===true
                     &&($before['active']??null)===1&&($before['series']??null)===$series
                     &&($before['commission_allocations']??null)===self::snapshot($project,$sourceId)
-                    &&($before['amount_out']??null)===$amount)return 'posted';
+                    &&($before['debit']??null)===$amount)return 'posted';
             }
             return 'held';
         }
@@ -213,7 +213,7 @@ final class DealerCommissionPaymentAllocation
             throw new \DomainException('Commission release requires inactive source and both ledger legs.');
         $releaseId=DB::table(self::RELEASES)->insertGetId([
             'project_id'=>$project,'customer_ledger_id'=>$source,'series'=>$evidence['series'],
-            'amount'=>$evidence['amount_out'],'action'=>$action,'reason'=>$reason,'released_by'=>$actor,
+            'amount'=>$evidence['debit'],'action'=>$action,'reason'=>$reason,'released_by'=>$actor,
             'bank_release_id'=>$bankRelease,'created_at'=>now(),'updated_at'=>now(),
         ]);
         app(\App\Services\Booking\DealerCrmActivity::class)->payment($project,$source,$action,$actor);
@@ -271,11 +271,11 @@ final class DealerCommissionPaymentAllocation
         $legs=DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
             ->where('a.project_id',$project)->where('l.customer_ledger_id',$source)->get(['l.*']);
         $debit=$legs->where('project_head_subheads_id',$account)->values();
-        if(!$payment||$this->money($payment->amount_out)!==$amount||$this->money($payment->amount_in)!=='0.00'
+        if(!$payment||$this->money(FinancialAmountColumns::debit($payment,false))!==$amount||$this->money(FinancialAmountColumns::credit($payment,false))!=='0.00'
             ||$legs->count()!==2||DB::table('ledgers')->where('customer_ledger_id',$source)->count()!==2
-            ||$debit->count()!==1||$this->money($debit[0]->amount_in)!==$amount||$this->money($debit[0]->amount_out)!=='0.00'
+            ||$debit->count()!==1||$this->money(FinancialAmountColumns::debit($debit[0],true))!==$amount||$this->money(FinancialAmountColumns::credit($debit[0],true))!=='0.00'
             ||$legs->contains(fn($l)=>$l->type!==$series)
-            ||$legs->reject(fn($l)=>(int)$l->id===(int)$debit[0]->id)->contains(fn($l)=>$this->money($l->amount_in)!=='0.00'||$this->money($l->amount_out)!==$amount)
+            ||$legs->reject(fn($l)=>(int)$l->id===(int)$debit[0]->id)->contains(fn($l)=>$this->money(FinancialAmountColumns::debit($l,true))!=='0.00'||$this->money(FinancialAmountColumns::credit($l,true))!==$amount)
             ||!in_array((string)$payment->transaction_type,['CP',$series],true)
             ||($series==='DR'?(int)$payment->payment_type!==1:!in_array((int)$payment->payment_type,[2,3],true))
             ||DB::table(self::TABLE)->where('customer_ledger_id',$source)->exists())
@@ -339,11 +339,11 @@ final class DealerCommissionPaymentAllocation
                 throw new \DomainException('Commission allocation target mismatch.');
             $total=bcadd($total,$row['amount'],2);
         }
-        if($this->money($source->amount_out)!==$total||$this->money($source->amount_in)!=='0.00'
-            ||$this->money($debit->amount_in)!==$total||$this->money($debit->amount_out)!=='0.00')
+        if($this->money(FinancialAmountColumns::debit($source,false))!==$total||$this->money(FinancialAmountColumns::credit($source,false))!=='0.00'
+            ||$this->money(FinancialAmountColumns::debit($debit,true))!==$total||$this->money(FinancialAmountColumns::credit($debit,true))!=='0.00')
             throw new \DomainException('Commission payment amount mismatch.');
         $funding=$legs->first(fn($l)=>(int)$l->id!==$debitId);
-        if($this->money($funding->amount_in)!=='0.00'||$this->money($funding->amount_out)!==$total)
+        if($this->money(FinancialAmountColumns::debit($funding,true))!=='0.00'||$this->money(FinancialAmountColumns::credit($funding,true))!==$total)
             throw new \DomainException('Commission funding amount mismatch.');
         $bank=null;
         if($series==='DR'){
@@ -361,7 +361,7 @@ final class DealerCommissionPaymentAllocation
         return [
             'commission_metadata_only'=>true,'commission_allocations'=>$allocations,
             'series'=>$series,'date'=>(string)$source->date,
-            'amount_in'=>$this->money($source->amount_in),'amount_out'=>$total,
+            'credit'=>$this->money(FinancialAmountColumns::credit($source,false)),'debit'=>$total,
             'account_id'=>(int)$legs[0]->project_head_subheads_id,'counter_account_id'=>(int)$legs[1]->project_head_subheads_id,
             'customer_id'=>$source->customer_id,'plot_id'=>$source->plot_id,
             'active'=>(int)$source->is_active,'type'=>(string)$source->transaction_type,'type_id'=>(int)$source->type_id,
@@ -373,12 +373,14 @@ final class DealerCommissionPaymentAllocation
             'ledger_evidence'=>$legs->map(fn($l)=>['id'=>(int)$l->id,'account'=>(int)$l->project_head_subheads_id,
                 'type'=>(string)$l->type,'type_id'=>(int)$l->type_id,'number'=>(string)$l->voucher_number,
                 'date'=>(string)$l->date,'reference'=>(string)$l->reference,'detail'=>(string)$l->detail,
-                'in'=>$this->money($l->amount_in),'out'=>$this->money($l->amount_out)])->all(),
+                'debit'=>$this->money(FinancialAmountColumns::debit($l,true)),'credit'=>$this->money(FinancialAmountColumns::credit($l,true))])->all(),
         ];
     }
 
     public function applyMetadataCorrection(int $project,int $source,array $before,array $next):void
     {
+        $before=FinancialAmountColumns::normalizeVoucherSnapshot($before);
+        $next=FinancialAmountColumns::normalizeVoucherSnapshot($next);
         $current=$this->correctionEvidence($project,$source);
         if($current!==$before)throw new \DomainException('Commission payment evidence changed while correction was pending.');
         self::assertMetadataCorrection($before,$next);
@@ -395,9 +397,9 @@ final class DealerCommissionPaymentAllocation
 
     public static function assertMetadataCorrection(array $before,array $next):void
     {
-        foreach(['date','amount_in','amount_out','account_id','counter_account_id','customer_id','plot_id'] as $key){
+        foreach(['date','credit','debit','account_id','counter_account_id','customer_id','plot_id'] as $key){
             $old=$before[$key]??null;$new=$next[$key]??null;
-            $same=in_array($key,['amount_in','amount_out'],true)
+            $same=in_array($key,['credit','debit'],true)
                 ? bccomp((string)$old,(string)$new,2)===0 : (string)$old===(string)$new;
             if(!$same)throw new \DomainException('Allocated payment financial fields are protected; use allocation-aware reversal and replacement.');
         }

@@ -18,25 +18,24 @@ final class BankVoucherLegIntegrity
             throw new \DomainException('Unsupported bank voucher direction.');
         }
         $incoming=in_array($series,['CR','BOR'],true);
-        $sourceIn=round((float)($source->amount_in ?? 0),2);
-        $sourceOut=round((float)($source->amount_out ?? 0),2);
-        $legIn=round((float)($leg->amount_in ?? 0),2);
-        $legOut=round((float)($leg->amount_out ?? 0),2);
+        $sourceCredit=round((float)FinancialAmountColumns::credit($source,$series==='PPR'),2);
+        $sourceDebit=round((float)FinancialAmountColumns::debit($source,$series==='PPR'),2);
+        $legCredit=round((float)FinancialAmountColumns::credit($leg,false),2);
+        $legDebit=round((float)FinancialAmountColumns::debit($leg,false),2);
         $amount=round($allocationAmount,2);
         if($series==='PPR'){
-            // PPR records the customer's received payment in amount_out,
-            // while its one linked receivable ledger leg is amount_in.
-            if($amount<=0 || $sourceOut!==$amount || $sourceIn!==0.0
-                || $legIn!==$amount || $legOut!==0.0){
+            // Both source and linked receivable represent customer credit.
+            if($amount<=0 || $sourceCredit!==$amount || $sourceDebit!==0.0
+                || $legCredit!==$amount || $legDebit!==0.0){
                 throw new \DomainException('PPR verified bank allocation does not match its receipt ledger.');
             }
             return;
         }
         if ($amount<=0
-            || ($incoming && ($sourceIn!==$amount || $sourceOut!==0.0
-                || $legIn!==$amount || $legOut!==0.0))
-            || (!$incoming && ($sourceOut!==$amount || $sourceIn!==0.0
-                || $legOut!==$amount || $legIn!==0.0))) {
+            || ($incoming && ($sourceCredit!==$amount || $sourceDebit!==0.0
+                || $legCredit!==$amount || $legDebit!==0.0))
+            || (!$incoming && ($sourceDebit!==$amount || $sourceCredit!==0.0
+                || $legDebit!==$amount || $legCredit!==0.0))) {
             throw new \DomainException('Bank voucher posting direction or allocated amount mismatch.');
         }
     }

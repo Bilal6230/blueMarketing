@@ -54,4 +54,47 @@ final class CanonicalLedgerProjectionTest extends TestCase
         self::assertSame('2110.00 Dr',CanonicalAccountBalances::display(211000));
         self::assertSame('50.00 Cr',CanonicalAccountBalances::display(-5000));
     }
+    public function test_original_ppr_is_credit_first_but_typed_receipt_is_debit_first(): void
+    {
+        Schema::dropAllTables();
+        Schema::create('ledgers', function (Blueprint $t): void {
+            $t->id(); $t->integer('project_head_subheads_id'); $t->string('type');
+            $t->integer('customer_ledger_id')->nullable(); $t->decimal('amount_in',15,2); $t->decimal('amount_out',15,2);
+            $t->date('date'); $t->integer('is_active')->default(1);
+        });
+        Schema::create('finance_posting_lines',function (Blueprint $t): void { $t->id(); $t->integer('legacy_ledger_id')->unique(); });
+        Schema::create('project_head_subheads',function (Blueprint $t): void { $t->id();$t->integer('project_id'); });
+        DB::table('project_head_subheads')->insert([['id'=>10,'project_id'=>1],['id'=>20,'project_id'=>1]]);
+        $row=fn($id,$account,$source,$in,$out)=>['id'=>$id,'project_head_subheads_id'=>$account,'type'=>'PPR','customer_ledger_id'=>$source,'amount_in'=>$in,'amount_out'=>$out,'date'=>'2026-12-22'];
+        DB::table('ledgers')->insert([
+            $row(1,10,1,0,100),$row(2,20,1,100,0), // native PPR: funding Dr, party Cr
+            $row(3,10,2,50,0),$row(4,20,2,0,50), // exact typed mirror
+        ]);
+        DB::table('finance_posting_lines')->insert([['legacy_ledger_id'=>3],['legacy_ledger_id'=>4]]);
+        $projection=CanonicalLedgerProjection::expressions();
+        $rows=DB::table('ledgers')->selectRaw("id, {$projection['debit']} AS debit, {$projection['credit']} AS credit")->orderBy('id')->get();
+        self::assertSame([10000,-10000,5000,-5000],$rows->map(fn($r)=>CanonicalLedgerProjection::net((array)$r))->all());
+        self::assertSame(15000,(new CanonicalAccountBalances())->available(1,10,'2026-12-22'));
+        self::assertSame(-15000,(new CanonicalAccountBalances())->available(1,20,'2026-12-22'));
+    }
+
+    public function test_physical_canonical_schema_never_swaps_native_or_typed_directions(): void
+    {
+        Schema::dropAllTables();
+        Schema::create('ledgers',function(Blueprint $t):void{$t->id();$t->integer('project_head_subheads_id');$t->string('type');$t->decimal('debit',15,2);$t->decimal('credit',15,2);$t->date('date');$t->boolean('is_active');});
+        Schema::create('project_head_subheads',function(Blueprint $t):void{$t->id();$t->integer('project_id');});
+        DB::table('project_head_subheads')->insert([['id'=>1,'project_id'=>1],['id'=>2,'project_id'=>1]]);
+        DB::table('ledgers')->insert([
+            ['project_head_subheads_id'=>1,'type'=>'CCR','debit'=>200,'credit'=>0,'date'=>'2026-12-22','is_active'=>1],
+            ['project_head_subheads_id'=>2,'type'=>'CCR','debit'=>0,'credit'=>200,'date'=>'2026-12-22','is_active'=>1],
+            ['project_head_subheads_id'=>1,'type'=>'PPR','debit'=>100,'credit'=>0,'date'=>'2026-12-22','is_active'=>1],
+            ['project_head_subheads_id'=>2,'type'=>'PPR','debit'=>0,'credit'=>100,'date'=>'2026-12-22','is_active'=>1],
+            ['project_head_subheads_id'=>1,'type'=>'CDR','debit'=>0,'credit'=>50,'date'=>'2026-12-22','is_active'=>1],
+            ['project_head_subheads_id'=>2,'type'=>'CDR','debit'=>50,'credit'=>0,'date'=>'2026-12-22','is_active'=>1],
+        ]);
+        self::assertSame(25000,(new CanonicalAccountBalances())->available(1,1,'2026-12-22'));
+        self::assertSame(-25000,(new CanonicalAccountBalances())->available(1,2,'2026-12-22'));
+        self::assertSame(0,(new CanonicalAccountBalances())->available(2,1,'2026-12-22'));
+    }
+
 }

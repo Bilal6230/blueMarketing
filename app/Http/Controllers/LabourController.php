@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Carbon\Carbon;
 use App\Models\Site;
 use App\Models\Labour;
@@ -108,7 +110,8 @@ class LabourController extends Controller
             ? DB::table('customer_ledger')->where('project_id',$selectedProjectId)
                 ->whereIn('id',$sourceIds)->where('transaction_type','CP')
                 ->where('is_active',1)->orderByDesc('id')
-                ->get(['id','date','reference','description','amount_out'])
+                ->get(['id','date','reference','description',...array_values(FinancialAmountColumns::columns('customer_ledger',false))])
+                ->map(fn($row)=>(object)array_merge((array)$row,['debit'=>FinancialAmountColumns::debit($row,false)]))
             : collect();
 
         $x['summary'] = [
@@ -324,8 +327,7 @@ class LabourController extends Controller
                     'project_id' => $selectedProjectId,
                     'customer_id' => $ledgerCustomerId,
                     'contractor_id' => $contractor?->id,
-                    'amount_in' => 0,
-                    'amount_out' => $totalAmount,
+                    ...FinancialAmountColumns::customerAmounts('CP',$totalAmount,0),
                     'description' => $ledgerDetail,
                     'date' => now()->toDateString(),
                     'payment_type' => 1,
@@ -354,8 +356,7 @@ class LabourController extends Controller
                         ->nextLedgerId((int) $selectedProjectId, 'CP'),
                     'project_head_subheads_id' => $postingAccountId,
                     'reference' => $request->reference,
-                    'amount_in' => 0,
-                    'amount_out' => $totalAmount,
+                    ...FinancialAmountColumns::amounts('ledgers',true,0,$totalAmount),
                     'detail' => $ledgerDetail,
                     'date' => now()->toDateString(),
                     'create_by' => auth()->id(),
@@ -1397,8 +1398,7 @@ class LabourController extends Controller
                 'type_id' => $journalVoucher->id,
                 'project_head_subheads_id' => $headSubheadId,
                 'reference' => null,
-                'amount_in' => $amountRaw,
-                'amount_out' => 0,
+                ...FinancialAmountColumns::amounts('ledgers',true,$amountRaw,0),
                 'detail' => $labourAccountDesc,
                 'create_by' => $authUserId,
                 'is_active' => true,
@@ -1435,8 +1435,7 @@ class LabourController extends Controller
                 'type_id' => $journalVoucher->id,
                 'project_head_subheads_id' => $project_head_subheads_id,
                 'reference' => null,
-                'amount_in' => 0,
-                'amount_out' => $amountRaw,
+                ...FinancialAmountColumns::amounts('ledgers',true,0,$amountRaw),
                 'detail' => $labourAccountDesc,
                 'create_by' => $authUserId,
                 'is_active' => true,

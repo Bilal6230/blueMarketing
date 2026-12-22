@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1\Mobile;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Services\Finance\FinancialPendingChangeGuard;
 
 use App\Http\Controllers\Api\V1\Mobile\Concerns\ResolvesMobileProjectAccess;
@@ -505,8 +507,7 @@ class MobileApprovalController extends BaseMobileController
     protected function getCustomerLedgerSyncValues(array $ledgerValues): array
     {
         $allowed = [
-            'amount_in',
-            'amount_out',
+            ...FinancialAmountColumns::allPhysicalNames(),
             'date',
             'reference',
             'delete_reason',
@@ -557,7 +558,7 @@ class MobileApprovalController extends BaseMobileController
         $forbidden = [
             'type', 'type_id', 'voucher_number', 'reference',
             'customer_ledger_id', 'project_head_subheads_id', 'is_active',
-            'status', 'amount_in', 'amount_out', 'date', 'delete_reason',
+            'status', ...FinancialAmountColumns::allPhysicalNames(), 'date', 'delete_reason',
         ];
 
         if (array_intersect($forbidden, array_keys($newValues)) !== []) {

@@ -134,29 +134,29 @@
     </tr>
     @php
         $balance = 0;
-        $total_amount_in = 0;
-        $total_amount_out = 0;
+        $total_debit = 0;
+        $total_credit = 0;
     @endphp
     @foreach ($customer_ledger_record as $record)
         @php
-            $amount_in = $record['amount_in'];
-            $amount_out = $record['amount_out'];
-            $balance += $amount_in - $amount_out;
-            $total_amount_in += $amount_in;
-            $total_amount_out += $amount_out;
+            $debit = $record['debit'];
+            $credit = $record['credit'];
+            $balance += $debit - $credit;
+            $total_debit += $debit;
+            $total_credit += $credit;
         @endphp
         <tr>
             <td style="border:1px dotted #222; padding:1px 3px; text-align:center">{{ $record['date'] }}</td>
             <td style="border:1px dotted #222; padding:1px 3px; text-align:left">{{ $record['details'] }}</td>
-            <td style="border:1px dotted #222; padding:1px 3px; text-align:center">{{ Setting::formatAmount($amount_in) }}</td>
-            <td style="border:1px dotted #222; padding:1px 3px; text-align:center">{{ Setting::formatAmount($amount_out) }}</td>
+            <td style="border:1px dotted #222; padding:1px 3px; text-align:center">{{ Setting::formatAmount($debit) }}</td>
+            <td style="border:1px dotted #222; padding:1px 3px; text-align:center">{{ Setting::formatAmount($credit) }}</td>
             <td style="border:1px dotted #222; padding:1px 3px; text-align:center">{{ Setting::formatAmount($balance) }}</td>
         </tr>
     @endforeach
     <tr class="table-header" style="background-color: rgb(1, 75, 148); color: white;">
         <td colspan="2" style="border:1px dotted #222; padding:1px 3px; text-align:center"><b>Total</b></td>
-        <td style="border:1px dotted #222; padding:1px 3px; text-align:center"><b>{{ Setting::formatAmount($total_amount_in) }}</b></td>
-        <td style="border:1px dotted #222; padding:1px 3px; text-align:center"><b>{{ Setting::formatAmount($total_amount_out) }}</b></td>
+        <td style="border:1px dotted #222; padding:1px 3px; text-align:center"><b>{{ Setting::formatAmount($total_debit) }}</b></td>
+        <td style="border:1px dotted #222; padding:1px 3px; text-align:center"><b>{{ Setting::formatAmount($total_credit) }}</b></td>
         <td style="border:1px dotted #222; padding:1px 3px; text-align:center"><b>{{ Setting::formatAmount($balance) }}</b></td>
     </tr>
 </table>

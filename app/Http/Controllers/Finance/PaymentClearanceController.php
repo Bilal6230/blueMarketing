@@ -196,7 +196,8 @@ class PaymentClearanceController extends Controller
 
         $amountTerm = str_replace(',', '', trim((string) ($terms['amount'] ?? '')));
         if ($amountTerm !== '') {
-            $query->whereRaw("CAST(CASE WHEN amount_out > 0 THEN amount_out ELSE amount_in END AS CHAR) like ?", ['%' . $amountTerm . '%']);
+            $amountSql=\App\Services\Finance\FinancialAmountColumns::sourceMagnitudeSql();
+            $query->whereRaw("CAST({$amountSql} AS CHAR) like ?", ['%' . $amountTerm . '%']);
         }
     }
 
@@ -204,7 +205,7 @@ class PaymentClearanceController extends Controller
     {
         $today = now()->toDateString();
         $sumAmount = function (Builder $builder): float {
-            return (float) (clone $builder)->sum(DB::raw('CASE WHEN amount_out > 0 THEN amount_out ELSE amount_in END'));
+            return (float) (clone $builder)->sum(DB::raw(\App\Services\Finance\FinancialAmountColumns::sourceMagnitudeSql()));
         };
         $countRows = function (Builder $builder): int {
             return (int) (clone $builder)->count();
@@ -318,7 +319,7 @@ class PaymentClearanceController extends Controller
 
     private function resolveAmount(CustomerLedger $customerLedger): float
     {
-        return (float) (($customerLedger->amount_out > 0) ? $customerLedger->amount_out : $customerLedger->amount_in);
+        return (float) \App\Services\Finance\FinancialAmountColumns::sourceMagnitude($customerLedger);
     }
 
     private function statusMeta($status): array

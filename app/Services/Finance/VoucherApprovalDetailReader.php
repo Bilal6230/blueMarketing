@@ -29,7 +29,7 @@ final class VoucherApprovalDetailReader
             $base=array_merge($base,[
                 'number'=>$number,'date'=>$s->date,'reference'=>$s->reference,
                 'description'=>$s->description,
-                'amount'=>max((float)$s->amount_in,(float)$s->amount_out),
+                'amount'=>(float)FinancialAmountColumns::sourceMagnitude($s),
                 'created_at'=>$s->created_at??null,'updated_at'=>$s->updated_at??null,
                 'payment_type'=>[1=>'Cash',2=>'Online',3=>'Cheque'][(int)$s->payment_type]??'Other',
                 'transaction_reference'=>$s->t_number??null,'passing_date'=>$s->passing_date??null,
@@ -75,6 +75,7 @@ final class VoucherApprovalDetailReader
                 $base['bank'] = getBankNameById((int) $s->bank_id) ?: null;
             }
             if (Schema::hasTable('ledgers')) {
+                $direction=CanonicalLedgerProjection::expressions('l');
                 $base['lines']=DB::table('ledgers as l')
                     ->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
                     ->leftJoin('head_accountings as h','h.id','=','a.head_accounting_id')
@@ -84,11 +85,11 @@ final class VoucherApprovalDetailReader
                     // while their canonical linked ledger legs use BOR/BOP.
                     ->whereIn('l.type',array_values(array_unique([$type,(string)$approval->voucher_type])))
                     ->orderBy('l.id')
-                    ->get(['h.name as head','sub.name as child','l.detail as description',
-                        'l.amount_in','l.amount_out','l.is_active'])
+                    ->select(['h.name as head','sub.name as child','l.detail as description','l.is_active'])
+                    ->selectRaw("{$direction['debit']} AS debit, {$direction['credit']} AS credit")->get()
                     ->map(fn($l)=>['account'=>trim(($l->head??'').' / '.($l->child??''),' /'),
-                        'description'=>$l->description,'debit'=>(float)$l->amount_out,
-                        'credit'=>(float)$l->amount_in,'active'=>(int)$l->is_active===1])
+                        'description'=>$l->description,'debit'=>(float)$l->debit,
+                        'credit'=>(float)$l->credit,'active'=>(int)$l->is_active===1])
                     ->all();
             }
         } elseif($approval->source_table==='finance_plot_approval_drafts'
@@ -230,8 +231,8 @@ final class VoucherApprovalDetailReader
                 ->where('project_id',$project)->where('source_id',$approval->source_id)
                 ->orderByDesc('id')->limit(25)->get();
             $base['edit_history']=$snapshots->map(function($snapshot) {
-                $previous=json_decode((string)$snapshot->before_snapshot,true);
-                $proposed=json_decode((string)$snapshot->proposed_snapshot,true);
+                $previous=FinancialAmountColumns::normalizeVoucherSnapshot(json_decode((string)$snapshot->before_snapshot,true)??[]);
+                $proposed=FinancialAmountColumns::normalizeVoucherSnapshot(json_decode((string)$snapshot->proposed_snapshot,true)??[]);
                 return [
                     'status'=>$snapshot->status,'reason'=>$snapshot->reason,
                     'created_at'=>$snapshot->created_at,
@@ -249,7 +250,7 @@ final class VoucherApprovalDetailReader
                     $base['revision_reason']=$snapshot->reason;
                     $base['date']=$p['date']??$base['date'];
                     $base['description']=$p['description']??$base['description'];
-                    $base['amount']=max((float)($p['amount_in']??0),(float)($p['amount_out']??0));
+                    $base['amount']=FinancialAmountColumns::snapshotMagnitude($p);
                     // These are PROPOSED amounts. Original posted ledger lines
                     // remain in the line table and are explicitly labeled.
                     $base['proposed_amount']=$base['amount'];

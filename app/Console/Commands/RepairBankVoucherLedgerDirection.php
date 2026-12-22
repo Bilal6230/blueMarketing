@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Services\Finance\BalancedBankVoucherIntegrity;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -63,19 +65,19 @@ final class RepairBankVoucherLedgerDirection extends Command
                         $blocked[]=['source_id'=>$id,'series'=>$series,'reason'=>$e->getMessage()]; continue;
                     }
                 }
-                $swapped=$legs->map(function($leg){$copy=clone $leg; $copy->amount_in=$leg->amount_out; $copy->amount_out=$leg->amount_in; return $copy;});
+                $swapped=$legs->map(function($leg){$copy=clone $leg; foreach(FinancialAmountColumns::amounts('ledgers',true,FinancialAmountColumns::credit($leg,true),FinancialAmountColumns::debit($leg,true)) as $column=>$value)$copy->$column=$value; return $copy;});
                 try { BalancedBankVoucherIntegrity::assert($project,$series,$source,$a,$swapped); }
                 catch (\DomainException $e) { $blocked[]=['source_id'=>$id,'series'=>$series,'reason'=>$e->getMessage()]; continue; }
                 foreach ($legs as $index=>$leg) {
                     $new=$swapped[$index];
                     $changes[]=['source_id'=>$id,'series'=>$series,'ledger_id'=>$leg->id,'mapping_id'=>$leg->project_head_subheads_id,
-                        'before_in'=>$leg->amount_in,'before_out'=>$leg->amount_out,'after_in'=>$new->amount_in,'after_out'=>$new->amount_out];
+                        'before_debit'=>FinancialAmountColumns::debit($leg,true),'before_credit'=>FinancialAmountColumns::credit($leg,true),'after_debit'=>FinancialAmountColumns::debit($new,true),'after_credit'=>FinancialAmountColumns::credit($new,true)];
                 }
             }
             if ($apply && $blocked) throw new \DomainException('Blocked records exist. Run preview and reconcile before applying.');
             if ($apply) {
                 foreach ($changes as $row) {
-                    DB::table('ledgers')->where('id',$row['ledger_id'])->update(['amount_in'=>$row['after_in'],'amount_out'=>$row['after_out']]);
+                    DB::table('ledgers')->where('id',$row['ledger_id'])->update(FinancialAmountColumns::amounts('ledgers',true,$row['after_debit'],$row['after_credit']));
                 }
                 // The before/after list is retained in the operator's command output.
             }

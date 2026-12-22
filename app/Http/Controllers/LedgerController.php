@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\PendingUpdate;
 use Exception;
 use App\Models\Lead;
@@ -121,7 +123,7 @@ class LedgerController extends Controller
                     ->where('project_id', $project)->where('payment_type', $data['payment_type'])
                     ->whereIn('transaction_type', ['CR', 'PPR'])->first();
                 abort_unless($receipt && \App\Services\Finance\OriginalCustomerWorkflow::money($data['amount'])
-                    === \App\Services\Finance\OriginalCustomerWorkflow::money(max($receipt->amount_in, $receipt->amount_out))
+                    === \App\Services\Finance\OriginalCustomerWorkflow::money(FinancialAmountColumns::sourceMagnitude($receipt))
                     && (string) $receipt->t_number === (string) $data['t_number'] && (int) $receipt->bank_id === (int) $data['bank_id'], 409, 'Selected receipt does not match the clearance.');
                 try {
                     $result = (new \App\Services\Finance\OriginalBankWorkflow())->settle(
@@ -303,8 +305,8 @@ class LedgerController extends Controller
             return response()->json(['status'=>'error','message'=>
                 'An attachment cannot be added while updating an existing pending clearance.'],422);
         }
-        $amount_in = $effectiveVoucherType === 'CR' ? $cleanAmount : 0;
-        $amount_out = $effectiveVoucherType === 'CP' ? $cleanAmount : 0;
+        $creditAmount = $effectiveVoucherType === 'CR' ? $cleanAmount : 0;
+        $debitAmount = $effectiveVoucherType === 'CP' ? $cleanAmount : 0;
 
         $projectHeadSubhead = ProjectHeadSubhead::availableForPosting()->where('head_accounting_id', $request->accounts_id)
             ->where('subhead_accounting_id', $request->subaccounts_id)
@@ -351,8 +353,8 @@ class LedgerController extends Controller
                 $projectHeadSubhead,
                 $effectiveVoucherType,
                 $voucherNumber,
-                $amount_in,
-                $amount_out,
+                $creditAmount,
+                $debitAmount,
                 $isCashOutPendingClearance,
                 $linkedVerifiedSource,$passedKind,$passedSourceId,$voucherPrefix,
                 $uploadedVoucherAttachment
@@ -442,7 +444,7 @@ class LedgerController extends Controller
                     }
 
                     $pendingAmount = $this->normalizeVoucherAmount(
-                        ($pendingCustomerLedger->amount_out > 0) ? $pendingCustomerLedger->amount_out : $pendingCustomerLedger->amount_in
+                        FinancialAmountColumns::sourceMagnitude($pendingCustomerLedger)
                     );
 
                     if (!$this->voucherAmountsMatch($cleanAmount, $pendingAmount)) {
@@ -484,9 +486,7 @@ class LedgerController extends Controller
                             ->first();
 
                         if (!$cashOutClearanceLedger) {
-                            $resolvedAmount = (float) (($pendingCustomerLedger->amount_out > 0)
-                                ? $pendingCustomerLedger->amount_out
-                                : $pendingCustomerLedger->amount_in);
+                            $resolvedAmount = (float)FinancialAmountColumns::sourceMagnitude($pendingCustomerLedger);
                             $sourceReceiptLedger = Ledger::where('customer_ledger_id', $pendingCustomerLedger->id)
                                 ->whereIn('type', ['CR', 'PPR'])
                                 ->orderBy('id')
@@ -506,8 +506,7 @@ class LedgerController extends Controller
                                     ->nextLedgerId((int) $selectedProjectId, 'DR'),
                                 'project_head_subheads_id' => $projectHeadSubhead->id,
                                 'reference' => $clearanceReference,
-                                'amount_in' => 0.00,
-                                'amount_out' => $resolvedAmount,
+                                ...FinancialAmountColumns::amounts('ledgers',true,0,$resolvedAmount),
                                 'is_active' => 1,
                                 'date' => $request->input('passing_date') ?: $request->input('date') ?: now()->toDateString(),
                                 'detail' => $this->buildCashOutClearanceDetail(
@@ -599,8 +598,7 @@ class LedgerController extends Controller
                     'project_id' => $selectedProjectId ?? null,
                     'customer_id' => $customerID ?? null,
                     'plot_id' => $plotID ?? null,
-                    'amount_in' => $amount_in,
-                    'amount_out' => $amount_out,
+                    ...FinancialAmountColumns::amounts('customer_ledger',false,$debitAmount,$creditAmount),
                     'description' => $request->input('detail'),
                     'date' => $request->input('date'),
                     'payment_type' => $paymentType,
@@ -692,11 +690,13 @@ class LedgerController extends Controller
                     $customerLedger->update(['description' => $detail]);
                 }
 
+                $dealerStandardPayment=$standardCounter && in_array($voucherPrefix,['DR','CP'],true)
+                    && \App\Services\Finance\DealerPaymentAccount::dealer((int)$selectedProjectId,(int)$standardCounter->id)!==null;
                 $partyAmounts = $bankCounter
                     ? \App\Services\Finance\BalancedBankVoucherIntegrity::ledgerAmounts($displaySeries,false,$cleanAmount,$dealerDebit)
                     : ($standardCounter
-                        ? \App\Services\Finance\CanonicalVoucherDirection::legacyAmounts($voucherPrefix, false, number_format((float)$cleanAmount, 2, '.', ''))
-                        : ['amount_in'=>$amount_in,'amount_out'=>$amount_out]);
+                        ? \App\Services\Finance\CanonicalVoucherDirection::storedAmounts('ledgers',$voucherPrefix, (bool)$dealerStandardPayment, number_format((float)$cleanAmount, 2, '.', ''),(bool)$dealerStandardPayment)
+                        : FinancialAmountColumns::amounts('ledgers',false,$debitAmount,$creditAmount));
                 $data = Ledger::create([
                     'customer_ledger_id' => $customerLedger->id,
                     'voucher_number' => $resolvedVoucherNumber,
@@ -704,8 +704,7 @@ class LedgerController extends Controller
                     'type_id' => $resolvedVoucherNumber,
                     'project_head_subheads_id' => $projectHeadSubhead->id,
                     'reference' => $request->reference,
-                    'amount_in' => $partyAmounts['amount_in'],
-                    'amount_out' => $partyAmounts['amount_out'],
+                    ...$partyAmounts,
                     'is_active' => 1,
                     'date' => $request->date,
                     'detail' => $detail,
@@ -724,8 +723,7 @@ class LedgerController extends Controller
                         'type'=>$displaySeries,'type_id'=>$resolvedVoucherNumber,
                         'project_head_subheads_id'=>(int)$bankCounter->account_mapping_id,
                         'reference'=>$request->reference,
-                        'amount_in'=>$bankAmounts['amount_in'],
-                        'amount_out'=>$bankAmounts['amount_out'],
+                        ...$bankAmounts,
                         'is_active'=>1,'date'=>$request->date,
                         'detail'=>$detail,'update_by'=>Auth::id(),
                         'create_by'=>Auth::id(),'status'=>0,
@@ -740,7 +738,7 @@ class LedgerController extends Controller
                         'type'=>$displaySeries,'type_id'=>$resolvedVoucherNumber,
                         'project_head_subheads_id'=>$standardCounter->id,
                         'reference'=>$request->reference,
-                        ...\App\Services\Finance\CanonicalVoucherDirection::legacyAmounts($voucherPrefix, true, number_format((float)$cleanAmount, 2, '.', '')),
+                        ...\App\Services\Finance\CanonicalVoucherDirection::storedAmounts('ledgers',$voucherPrefix, !$dealerStandardPayment, number_format((float)$cleanAmount, 2, '.', ''),(bool)$dealerStandardPayment),
                         'is_active'=>1,'date'=>$request->date,
                         'detail'=>$detail,'update_by'=>Auth::id(),
                         'create_by'=>Auth::id(),'status'=>0,
@@ -1048,11 +1046,11 @@ class LedgerController extends Controller
         $cleanAmount = $request->amount ? str_replace(',', '', $request->amount) : 0;
         $voucherValue = $request->input('voucher');
         $firstTwoDigits = substr($voucherValue, 0, 2);
-        $amount_in = $amount_out = 0;
+        $creditAmount = $debitAmount = 0;
         if ($firstTwoDigits === 'CR') {
-            $amount_in = $cleanAmount;
+            $creditAmount = $cleanAmount;
         } elseif ($firstTwoDigits === 'CP') {
-            $amount_out = $cleanAmount;
+            $debitAmount = $cleanAmount;
         }
         DB::beginTransaction();
         try {
@@ -1092,8 +1090,7 @@ class LedgerController extends Controller
                 'reference' => $request->input('reference'),
                 'project_id' => $selectedProjectId,
                 'plot_id' => $request->input('plot_id'),
-                'amount_in' => $amount_in ?? 0,
-                'amount_out' => $amount_out ?? 0,
+                ...FinancialAmountColumns::amounts('draft_ledgers',false,$debitAmount??0,$creditAmount??0),
                 'description' => $request->input('detail'),
                 'date' => $request->input('date'),
                 'payment_type' => $request->input('payment_type'),
@@ -1255,8 +1252,8 @@ class LedgerController extends Controller
         $headAccountingId = $ledger->projectHeadSubhead->head_accounting_id ?? null;
         $subheadAccountingId = $ledger->projectHeadSubhead->subhead_accounting_id ?? null;
         $amountDisplay = $customerLedger
-            ? max((float)$customerLedger->amount_in,(float)$customerLedger->amount_out)
-            : max((float)$ledger->amount_in,(float)$ledger->amount_out);
+            ? (float)FinancialAmountColumns::sourceMagnitude($customerLedger)
+            : (float)FinancialAmountColumns::sourceMagnitude($ledger);
         $displayNumber = app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)
             ->lookup((int) getSelectedTown(), 'customer_ledger', (int) $customerLedger?->id);
 
@@ -1269,8 +1266,8 @@ class LedgerController extends Controller
                 'voucher_number_display' => $displayNumber ?: (($ledger->type === 'CP' ? 'DR' : $ledger->type) . '-' . ($customerLedger?->type_id ?: $ledger->voucher_number)),
                 'date' => $ledger->date,
                 'detail' => $ledger->detail,
-                'amount_in' => (float) ($ledger->amount_in ?? 0),
-                'amount_out' => (float) ($ledger->amount_out ?? 0),
+                ...\App\Services\Finance\CanonicalLedgerProjection::readById((int)$ledger->id),
+                'amount'=>(float)FinancialAmountColumns::sourceMagnitude($ledger),
                 'amount_display' => $amountDisplay,
                 'counter_account_id' => $counterAccountId,
                 'bank_counter_account_id' => $bankCounterAccountId,
@@ -1317,6 +1314,7 @@ class LedgerController extends Controller
     public function draftShow(Request $request)
     {
         $data_list = DraftLedger::with('projectHeadSubhead.headAccounting', 'projectHeadSubhead.subheadAccounting', 'projectHeadSubhead.project')->where(['id' => $request->id])->first();
+        if($data_list) $data_list->setAttribute('amount',FinancialAmountColumns::sourceMagnitude($data_list));
         return response()->json([
             'status' => Response::HTTP_OK,
             'message' => 'Data Project by id',
@@ -1616,8 +1614,8 @@ class LedgerController extends Controller
                 (int) $ledger->is_active !== 1 ||
                 (string) $source->reference !== (string) $ledger->reference ||
                 substr((string) $source->date, 0, 10) !== substr((string) $ledger->date, 0, 10) ||
-                round((float) $source->amount_in, 2) !== round((float) $ledger->amount_in, 2) ||
-                round((float) $source->amount_out, 2) !== round((float) $ledger->amount_out, 2)) {
+                round((float) FinancialAmountColumns::credit($source,false), 2) !== round((float) FinancialAmountColumns::credit($ledger,false), 2) ||
+                round((float) FinancialAmountColumns::debit($source,false), 2) !== round((float) FinancialAmountColumns::debit($ledger,false), 2)) {
                 throw new \DomainException('CASH_VOUCHER_SOURCE_CONFLICT');
             }
 
@@ -1647,16 +1645,15 @@ class LedgerController extends Controller
                 return back()->with('error', $errorMessage)->withInput();
             }
 
-            $amountIn = in_array($ledger->type,['CR','CCR','BOR'],true) ? $cleanAmount : 0;
-            $amountOut = in_array($ledger->type,['CP','DR','CDR','BOP'],true) ? $cleanAmount : 0;
+            $creditAmount = in_array($ledger->type,['CR','CCR','BOR'],true) ? $cleanAmount : 0;
+            $debitAmount = in_array($ledger->type,['CP','DR','CDR','BOP'],true) ? $cleanAmount : 0;
             $tNumber = in_array($paymentType, [2, 3], true) ? $request->input('t_number') : null;
             $bankId = in_array($paymentType, [2, 3], true) ? $request->input('bank_id') : null;
             $passingDate = in_array($paymentType, [2, 3], true) ? $request->input('passing_date') : null;
 
             $ledger->update([
                 'project_head_subheads_id' => $projectHeadSubhead->id,
-                'amount_in' => $amountIn,
-                'amount_out' => $amountOut,
+                ...FinancialAmountColumns::amounts('ledgers',false,$debitAmount,$creditAmount),
                 'date' => $request->input('date'),
                 'detail' => $request->input('detail'),
                 'update_by' => Auth::id(),
@@ -1667,8 +1664,7 @@ class LedgerController extends Controller
                         'project_id' => $selectedProjectId,
                         'customer_id' => $projectHeadSubhead->customer_id,
                         'plot_id' => $projectHeadSubhead->plot_id,
-                        'amount_in' => $amountIn,
-                        'amount_out' => $amountOut,
+                        ...FinancialAmountColumns::amounts('customer_ledger',false,$debitAmount,$creditAmount),
                         'description' => $request->input('detail'),
                         'date' => $request->input('date'),
                         'payment_type' => $paymentType,
@@ -1986,16 +1982,8 @@ class LedgerController extends Controller
                 // Access the sub account name from the relationship
                 return $ledger->projectHeadSubhead->subheadAccounting->name ?? '';
             })
-            ->addColumn('total_amount_in', function ($ledger) {
-                // Access the total amount in for the project_head_subheads_id
-                return $ledger->total_debit ?? '';
-            })
-            ->addColumn('total_amount_out', function ($ledger) {
-                // Access the total amount out for the project_head_subheads_id
-                return $ledger->total_credit ?? '';
-            })
             ->addColumn('balance_amount', function ($ledger) {
-                // Calculate the balance by subtracting total_amount_out from total_amount_in
+                // Canonical debit less credit.
                 return ($ledger->total_debit ?? 0) - ($ledger->total_credit ?? 0);
             })
             ->toJson();
@@ -2028,8 +2016,6 @@ class LedgerController extends Controller
                 ->addColumn('head_account_name', function ($ledger) {
                     return $this->getAccountName($ledger->acct_type); // 👈 map acct_type → readable name
                 })
-                ->addColumn('total_amount_in', fn($ledger) => $ledger->total_debit ?? 0)
-                ->addColumn('total_amount_out', fn($ledger) => $ledger->total_credit ?? 0)
                 ->addColumn('balance_amount', fn($ledger) => ($ledger->total_debit ?? 0) - ($ledger->total_credit ?? 0))
                 ->toJson();
         }
@@ -2047,12 +2033,6 @@ class LedgerController extends Controller
             ->groupBy('project_head_subheads.head_accounting_id', 'head_accountings.name'); // Ensure name is grouped too
 
         return DataTables::of($data)
-            ->addColumn('total_amount_in', function ($ledger) {
-                return $ledger->total_debit ?? '';
-            })
-            ->addColumn('total_amount_out', function ($ledger) {
-                return $ledger->total_credit ?? '';
-            })
             ->addColumn('balance_amount', function ($ledger) {
                 return ($ledger->total_debit ?? 0) - ($ledger->total_credit ?? 0);
             })

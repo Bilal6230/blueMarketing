@@ -15,9 +15,9 @@ final class BookingHistoryReport
         $events=[['date'=>(string)$booking->booking_date,'type'=>'Booking recorded','reference'=>(string)($booking->final_booking_number??$booking->id),'amount'=>(string)$booking->total_price,'note'=>'Recorded sale amount']];
         try {
             $receipts=app(BookingRecoveryReport::class)->receipts($booking);
-            $summary['paid']=$receipts->reduce(fn($sum,$row)=>bcadd($sum,(string)$row->amount_out,2),'0.00');
+            $summary['paid']=$receipts->reduce(fn($sum,$row)=>bcadd($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($row,true),2),'0.00');
             if(!$cancelled)$summary['outstanding']=bcsub($summary['sale'],$summary['paid'],2);
-            foreach($receipts as $receipt)$events[]=['date'=>(string)$receipt->date,'type'=>'Counted plot receipt','reference'=>(string)$receipt->reference,'amount'=>(string)$receipt->amount_out,'note'=>'Included in received total'];
+            foreach($receipts as $receipt)$events[]=['date'=>(string)$receipt->date,'type'=>'Counted plot receipt','reference'=>(string)$receipt->reference,'amount'=>(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),'note'=>'Included in received total'];
             if($cancelled && $booking->lifecycle_status==='approved'){
                 $state=app(FinalBookingRefund::class)->state($booking);
                 foreach(['payable','refunded','remaining'] as $key)$summary[$key]=$state[$key];

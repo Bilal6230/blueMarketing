@@ -42,7 +42,7 @@ final class BookingRecoveryReport
 
     public function paid(Booking $booking): string
     {
-        return $this->receipts($booking)->reduce(fn($sum,$row)=>bcadd($sum,(string)$row->amount_out,2),'0.00');
+        return $this->receipts($booking)->reduce(fn($sum,$row)=>bcadd($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($row,true),2),'0.00');
     }
 
     /** Outstanding scheduled dues and full booking balance, using the same counted receipts. */

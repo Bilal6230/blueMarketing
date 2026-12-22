@@ -58,18 +58,18 @@ foreach ($bookings as $b) {
                 $existing = DB::table('booking_vouchers')->where('customer_ledger_id',$receipt->id)
                     ->get(['id','booking_id','project_id','plot_id','voucher_series']);
                 $physical = DB::table('ledgers as l')->join('project_head_subheads as a','a.id','=','l.project_head_subheads_id')
-                    ->where('l.customer_ledger_id',$receipt->id)->get(['l.id','l.type','l.is_active','l.amount_in','l.amount_out','a.project_id','a.plot_id','a.customer_id']);
+                    ->where('l.customer_ledger_id',$receipt->id)->get(['l.id','l.type','l.is_active',...\App\Services\Finance\FinancialAmountColumns::select('ledgers','l',true),'a.project_id','a.plot_id','a.customer_id']);
                 $typed = array_keys($groups[$receipt->id] ?? []);
                 $reason = $existing->isNotEmpty() ? 'EXISTING_LINK_REVIEW' :
                     ((int)$receipt->customer_id !== (int)$b->customer_id ? 'OWNER_MISMATCH' :
                     (count($owners)!==1 || (int)($owners[0]??0)!==(int)$b->id ? 'AMBIGUOUS_BOOKING_HISTORY' :
                     ($physical->isEmpty() && !$typed ? 'NO_POSTING_EVIDENCE' : 'LEGACY_LINK_CANDIDATE')));
                 echo "PPR EVIDENCE ".json_encode(['booking_id'=>$b->id,'receipt_id'=>$receipt->id,
-                    'reason'=>$reason,'amount'=>(string)$receipt->amount_out,'date'=>$receipt->date,
+                    'reason'=>$reason,'amount'=>(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),'date'=>$receipt->date,
                     'payment_type'=>$receipt->payment_type,'approved'=>$receipt->is_approve,
                     'passing_status'=>$receipt->passing_status,'bank_posted'=>!empty($receipt->bank_post_at),
                     'candidate_booking_ids'=>$owners,'existing_links'=>$existing,'physical_legs'=>$physical->map(fn($leg)=>[
-                        'id'=>$leg->id,'type'=>$leg->type,'active'=>$leg->is_active,'debit'=>$leg->amount_in,'credit'=>$leg->amount_out,
+                        'id'=>$leg->id,'type'=>$leg->type,'active'=>$leg->is_active,'debit'=>\App\Services\Finance\FinancialAmountColumns::debit($leg,true),'credit'=>\App\Services\Finance\FinancialAmountColumns::credit($leg,true),
                         'project_match'=>(int)$leg->project_id===$project,'plot_match'=>(int)$leg->plot_id===(int)$b->plot_id,
                         'customer_match'=>(int)$leg->customer_id===(int)$b->customer_id]),
                     'typed_batches'=>$typed])."\n";
@@ -92,18 +92,18 @@ foreach ($bookings as $b) {
             $effective = substr((string)$r->date,0,10);
             if ($original) {
                 if ($original[0][0]['voucher_series'] !== 'PPR') throw new DomainException('PPR_POSTING_SERIES_MISMATCH');
-                if (bccomp((string)$r->amount_in,'0',2)!==0) throw new DomainException('PPR_DEBIT_REVIEW_REQUIRED');
+                if (bccomp((string)\App\Services\Finance\FinancialAmountColumns::debit($r,true),'0',2)!==0) throw new DomainException('PPR_DEBIT_REVIEW_REQUIRED');
                 $effective = $original[0][0]['effective_date'];
                 $sum = '0.00';
                 foreach ($original[0] as $leg) $sum = bcadd($sum,(string)$leg['debit'],2);
-                if (bccomp($sum,(string)$r->amount_out,2)!==0) throw new DomainException('PPR_AMOUNT_MISMATCH');
+                if (bccomp($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($r,true),2)!==0) throw new DomainException('PPR_AMOUNT_MISMATCH');
                 $state = $reversal ? 'reversed' : ($readiness['eligible'] ? 'verified' : 'unresolved');
             } elseif ((int)$r->is_active !== 1) $state = 'unresolved';
             elseif (in_array((int)$r->payment_type,[2,3],true) && in_array((int)$r->passing_status,[2,3],true)) $state = 'rejected';
             elseif (in_array((int)$r->payment_type,[2,3],true) && (int)$r->passing_status===0 && empty($r->bank_post_at)) $state = 'pending';
             else $state = 'unresolved';
             if (!in_array((int)$r->payment_type,[1,2,3],true)) $state = 'unresolved';
-            $receipts[] = ['id'=>$r->id,'amount'=>(string)$r->amount_out,'effective_date'=>$effective,'state'=>$state];
+            $receipts[] = ['id'=>$r->id,'amount'=>(string)\App\Services\Finance\FinancialAmountColumns::credit($r,true),'effective_date'=>$effective,'state'=>$state];
         }
         $charges = [];
         $chargeLinks = DB::table('finance_extra_charge_sources')->where('booking_id',$b->id)->get();

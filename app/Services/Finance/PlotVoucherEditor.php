@@ -109,7 +109,7 @@ final class PlotVoucherEditor
             if($active){
                 $this->account($project,(int)$line->project_head_subhead_id);
                 $update+=['project_head_subheads_id'=>$line->project_head_subhead_id,
-                    'amount_in'=>$line->debit,'amount_out'=>$line->credit,
+                    ...TypedLedgerStorage::amounts($line->debit,$line->credit),
                     'detail'=>$line->description,'date'=>DB::table('finance_posting_batches')
                         ->where('id',$batchId)->where('project_id',$project)
                         ->value('effective_date')];

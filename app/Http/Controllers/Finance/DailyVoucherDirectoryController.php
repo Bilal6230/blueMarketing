@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -333,6 +335,7 @@ final class DailyVoucherDirectoryController extends Controller
                 $canReverse = $module !== null && auth()->user()?->can('finance '.$module.' reverse')
                     && $reversalBySeries[$reversalSeries];
                 $canRelease = $module !== null && auth()->user()?->can('finance '.$module.' release');
+                $direction=\App\Services\Finance\CanonicalLedgerProjection::expressions('linked');
                 $linkedLines = DB::table('ledgers as linked')
                     ->join('project_head_subheads as a', 'a.id', '=', 'linked.project_head_subheads_id')
                     ->leftJoin('head_accountings as h', 'h.id', '=', 'a.head_accounting_id')
@@ -340,7 +343,8 @@ final class DailyVoucherDirectoryController extends Controller
                     ->where('linked.customer_ledger_id', $source->id)->where('a.project_id', $projectId)
                     ->when((int)$source->is_active===1,
                         fn($q)=>$q->where('linked.is_active',1))
-                    ->orderBy('linked.id')->get(['linked.id', 'a.id as account_id', 'h.name as head_name', 's.name as subhead_name', 'linked.amount_in', 'linked.amount_out', 'linked.detail']);
+                    ->orderBy('linked.id')->select(['linked.id', 'a.id as account_id', 'h.name as head_name', 's.name as subhead_name', 'linked.detail'])
+                    ->selectRaw("{$direction['debit']} AS debit, {$direction['credit']} AS credit")->get();
                 // BOR/BOP use the legacy party-ledger cash-flow convention.
                 // Voucher debit/credit is derived from those persisted legs.
                 $balancedBank = in_array($displayType, ['BOR','BOP'], true)
@@ -369,8 +373,8 @@ final class DailyVoucherDirectoryController extends Controller
                             ? trim(($linkedLines->first()->head_name ? $linkedLines->first()->head_name.' / ' : '').($linkedLines->first()->subhead_name ?: 'Account #'.$linkedLines->first()->account_id))
                             : '—'),
                     'amount' => is_array($proposed)
-                        ? max((float)($proposed['amount_in']??0),(float)($proposed['amount_out']??0))
-                        : (float) max((float) ($source->amount_in ?? 0), (float) ($source->amount_out ?? 0)),
+                        ? FinancialAmountColumns::snapshotMagnitude($proposed)
+                        : (float)FinancialAmountColumns::sourceMagnitude($source),
                     'status' => $commissionRelease ? ($commissionRelease->action==='posted_void_release'?'Voided':'Released') : ($typedPosting && $typedPosting->reversal_id
                         ? 'Reversed'
                         : ($bankRelease
@@ -402,7 +406,7 @@ final class DailyVoucherDirectoryController extends Controller
                         'Last Edit Decision' => ($sourceApprovals[$source->id]['last_edit_status'] ?? '') === 'rejected' ? 'Rejected' : null,
                         'Edit Rejection Reason' => $sourceApprovals[$source->id]['last_edit_reason'] ?? null,
                         'Pending Edit' => $pending ? 'Proposed fields shown; original ledger posting unchanged until decision' : null,
-                        'Original Amount' => $pending ? max((float)$source->amount_in,(float)$source->amount_out) : null,
+                        'Original Amount' => $pending ? (float)FinancialAmountColumns::sourceMagnitude($source) : null,
                     ], fn ($value) => $value !== null && $value !== ''),
                     'release_url' => !$commissionRelease && !$bankRelease
                         && $bankAllocations->has($source->id)
@@ -458,8 +462,8 @@ final class DailyVoucherDirectoryController extends Controller
                         'description' => $balancedBank
                             ? \App\Services\Finance\VerifiedBankVoucherNarration::compact((string)($source->description ?? $line->detail ?? ''))
                             : (string) ($line->detail ?? ''),
-                        'debit' => (float) ($line->amount_in ?? 0),
-                        'credit' => (float) ($line->amount_out ?? 0),
+                        'debit' => (float)$line->debit,
+                        'credit' => (float)$line->credit,
                     ])->all(),
                 ]);
             }
@@ -581,7 +585,7 @@ final class DailyVoucherDirectoryController extends Controller
                 $term = '%'.addcslashes($filters['search'], '%_\\').'%';
                 $query->where(function ($q) use ($term) { $q->where('l.voucher_number', 'like', $term)->orWhere('l.reference', 'like', $term)->orWhere('l.detail', 'like', $term); });
             }
-            $ledgerColumns = ['l.id','l.date','l.type','l.voucher_number','l.reference','l.detail','l.amount_in','l.amount_out','account.subhead_accounting_id', 'head.name as head_name', 'subhead.name as subhead_name'];
+            $ledgerColumns = ['l.id','l.date','l.type','l.voucher_number','l.reference','l.detail',...FinancialAmountColumns::select('ledgers','l',true),'account.subhead_accounting_id', 'head.name as head_name', 'subhead.name as subhead_name'];
             foreach (['create_by', 'update_by'] as $auditColumn) {
                 if (Schema::hasColumn('ledgers', $auditColumn)) $ledgerColumns[] = 'l.'.$auditColumn;
             }
@@ -597,7 +601,7 @@ final class DailyVoucherDirectoryController extends Controller
                     'number' => $identities->lookup($projectId, 'ledger', (int) $ledger->id) ?: trim((string) $ledger->type.'-'.(string) $ledger->voucher_number, '-'),
                     'reference' => (string) ($ledger->reference ?? ''), 'account' => $subheadNames->get($ledger->subhead_accounting_id) ?: '—',
                     'head' => (string) ($ledger->head_name ?? '—'), 'subhead' => (string) ($ledger->subhead_name ?? '—'),
-                    'amount' => (float) max((float) $ledger->amount_in, (float) $ledger->amount_out), 'status' => 'Posted',
+                    'amount' => (float)FinancialAmountColumns::sourceMagnitude($ledger), 'status' => 'Posted',
                     'detail' => (string) ($ledger->detail ?? ''),
                     'lines' => [],
                     'audit' => array_filter([
@@ -898,12 +902,14 @@ final class DailyVoucherDirectoryController extends Controller
             ->first(['source.*', 'customer.first_name', 'customer.last_name', 'customer.business']);
         abort_if(!$source || $projectId < 1, 404);
 
+        [$debit,$credit]=array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions('linked'));
         $lines = DB::table('ledgers as linked')
             ->join('project_head_subheads as a', 'a.id', '=', 'linked.project_head_subheads_id')
             ->leftJoin('head_accountings as h', 'h.id', '=', 'a.head_accounting_id')
             ->leftJoin('subhead_accountings as s', 's.id', '=', 'a.subhead_accounting_id')
             ->where('linked.customer_ledger_id', $customerLedger)->where('a.project_id', $projectId)
-            ->orderBy('linked.id')->get(['h.name as head_name', 's.name as subhead_name', 'linked.amount_in', 'linked.amount_out', 'linked.detail']);
+            ->orderBy('linked.id')->select('h.name as head_name', 's.name as subhead_name', 'linked.detail')
+            ->selectRaw("$debit AS debit, $credit AS credit")->get();
 
         // Typed V2 cash documents never had to mirror their posting lines
         // into legacy ledgers. Render the exact source-verified lines if the
@@ -918,8 +924,8 @@ final class DailyVoucherDirectoryController extends Controller
                 $lines = $typed->map(fn (array $row) => (object) [
                     'head_name' => $row['head_account_name'],
                     'subhead_name' => $row['subhead_account_name'],
-                    'amount_in' => $row['amount_in'],
-                    'amount_out' => $row['amount_out'],
+                    'debit' => $row['debit'],
+                    'credit' => $row['credit'],
                     'detail' => $row['detail'],
                 ])->values();
             } catch (\DomainException $exception) {
@@ -938,7 +944,8 @@ final class DailyVoucherDirectoryController extends Controller
         $onlineLifecycleEvents = app(\App\Services\Finance\OnlineLifecycleHistory::class)
             ->events($projectId, $customerLedger);
 
-        return view('admin.finance.voucher.daily_source_print', compact('source', 'lines', 'displayNumber', 'projectName', 'customerName', 'lifecycleEvents', 'onlineLifecycleEvents'));
+        $sourceAmount=\App\Services\Finance\FinancialAmountColumns::sourceMagnitude($source);
+        return view('admin.finance.voucher.daily_source_print', compact('sourceAmount','source', 'lines', 'displayNumber', 'projectName', 'customerName', 'lifecycleEvents', 'onlineLifecycleEvents'));
     }
 
 }

@@ -199,7 +199,7 @@
                         @forelse($labourPaymentSources as $payment)
                         <tr><td>{{ $payment->id }}</td><td>{{ $payment->date }}</td>
                           <td>{{ $payment->reference }}</td>
-                          <td>{{ number_format((float)$payment->amount_out,2) }}</td>
+                          <td>{{ number_format((float)$payment->debit,2) }}</td>
                           <td>
                             @can('finance cp edit')
                             <button type="button" class="btn btn-sm btn-outline-primary labour-cp-edit"

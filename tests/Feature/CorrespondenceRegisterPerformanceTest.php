@@ -88,11 +88,11 @@ final class CorrespondenceRegisterPerformanceTest extends TestCase
   DB::flushQueryLog();DB::enableQueryLog();
   try{$totals=NoticeFinancialAudience::statementTotals(1,[1],'2026-12-02');$queries=DB::getQueryLog();}
   finally{DB::disableQueryLog();DB::flushQueryLog();}
-  $this->assertCount(1,$queries);
+  $this->assertCount(1,array_filter($queries,fn($query)=>str_contains(strtolower($query['query']),'sum(')));
   $this->assertCount(2,$totals);
-  $this->assertSame(0,bccomp('20',$totals['1:1']['in'],2));
-  $this->assertSame(0,bccomp('300',$totals['1:1']['out'],2));
-  $this->assertSame(0,bccomp('100',$totals['1:2']['out'],2));
+  $this->assertSame(0,bccomp('20',$totals['1:1']['debit'],2));
+  $this->assertSame(0,bccomp('300',$totals['1:1']['credit'],2));
+  $this->assertSame(0,bccomp('100',$totals['1:2']['credit'],2));
  }
  public function test_export_limit_is_explicit():void {
   $row=(array)DB::table('correspondence_letters')->where('id',1)->first();

@@ -17,8 +17,8 @@ final class BankTransferChequeSourceIntegrity
             || $hasLedger || $hasAllocation) {
             throw new \DomainException('V2_BANK_TRANSFER_CHEQUE_ALREADY_POSTED_OR_INELIGIBLE');
         }
-        $incoming = self::cents((string) ($source->amount_in ?? '0'));
-        $outgoing = self::cents((string) ($source->amount_out ?? '0'));
+        $incoming = self::cents((string) FinancialAmountColumns::credit($source,false));
+        $outgoing = self::cents((string) FinancialAmountColumns::debit($source,false));
         if ($incoming !== 0 || $outgoing <= 0) {
             throw new \DomainException('V2_BANK_TRANSFER_CHEQUE_DIRECTION_INVALID');
         }

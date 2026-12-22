@@ -45,7 +45,7 @@ final class RemainingVoucherNumberMilestonesContractTest extends TestCase
         $controller = file_get_contents(base_path('app/Http/Controllers/Finance/VoucherController.php'));
         self::assertStringContainsString("'BOR'=>'Bank Receipt Voucher'", $view);
         self::assertStringContainsString("'BOP'=>'Bank Payment Voucher'", $view);
-        self::assertStringContainsString("['CP','DR','CDR','BOP','BO']", $view);
+        self::assertStringContainsString("FinancialAmountColumns::sourceMagnitude(\$voucher)", $view);
         self::assertStringContainsString('LedgerVoucherDisplayService::class', $controller);
     }
 

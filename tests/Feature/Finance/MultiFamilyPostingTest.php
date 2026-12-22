@@ -162,8 +162,8 @@ final class MultiFamilyPostingTest extends TestCase
         foreach (['PPR', 'EC', 'ECP'] as $offset => $type) {
             DB::table('customer_ledger')->insert([
                 'id' => 20 + $offset, 'project_id' => 1,
-                'transaction_type' => $type, 'amount_in' => '25.00',
-                'amount_out' => '0.00', 'type_id' => 777,
+                'transaction_type' => $type, 'amount_in' => $type==='PPR'?'0.00':'25.00',
+                'amount_out' => $type==='PPR'?'25.00':'0.00', 'type_id' => 777,
                 'date' => '2026-10-30', 'is_active' => 1, 'is_approve' => 1,
             ]);
         }

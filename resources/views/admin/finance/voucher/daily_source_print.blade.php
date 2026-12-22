@@ -16,7 +16,7 @@
         <div class="fact"><strong>Type / status</strong>{{ ['CCR'=>'Cash Receive Voucher (CCR)', 'CDR'=>'Cash Payment Voucher (CDR)'][(string) $source->transaction_type] ?? $source->transaction_type }} / {{ (int) ($source->is_active ?? 0) === 1 ? ((int) ($source->is_approve ?? 0) === 1 ? 'Approved' : 'Posted') : 'Inactive' }}</div>
         <div class="fact"><strong>Customer</strong>{{ $customerName ?: '—' }}</div>
         <div class="fact"><strong>Reference</strong>{{ $source->reference ?: '—' }}</div>
-        <div class="fact"><strong>Amount</strong>{{ number_format(max((float) $source->amount_in, (float) $source->amount_out), 2) }}</div>
+        <div class="fact"><strong>Amount</strong>{{ number_format((float)$sourceAmount, 2) }}</div>
         @if((int) ($source->payment_type ?? 0) === 3)
             <div class="fact"><strong>Cheque purpose</strong>{{ $source->cheque_purpose ?: '—' }}</div>
             <div class="fact"><strong>Cheque status</strong>{{ [0 => 'Pending', 1 => 'Passed / cleared', 2 => 'Returned', 3 => 'Bounced / rejected'][(int) ($source->passing_status ?? 0)] ?? 'Pending' }}</div>
@@ -32,7 +32,7 @@
     <h2 style="font-size:17px">Accounting lines</h2>
     <table><thead><tr><th>Head / account</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     @forelse($lines as $line)
-        <tr><td>{{ trim(($line->head_name ? $line->head_name.' / ' : '').($line->subhead_name ?: 'Account')) }}</td><td>{{ $line->detail ?: '—' }}</td><td class="num">{{ number_format((float) $line->amount_out, 2) }}</td><td class="num">{{ number_format((float) $line->amount_in, 2) }}</td></tr>
+        <tr><td>{{ trim(($line->head_name ? $line->head_name.' / ' : '').($line->subhead_name ?: 'Account')) }}</td><td>{{ $line->detail ?: '—' }}</td><td class="num">{{ number_format((float) $line->debit, 2) }}</td><td class="num">{{ number_format((float) $line->credit, 2) }}</td></tr>
     @empty
         <tr><td colspan="4" class="muted">No posted accounting line is linked to this source.</td></tr>
     @endforelse

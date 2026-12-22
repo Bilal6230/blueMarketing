@@ -54,8 +54,7 @@ final class CashSourceLedgerLinker
                     throw new \DomainException('CASH_LEDGER_INVALID_POSTING_LINE');
                 if((int)($line->is_active??1)===1){$activeDebit+=$debit;$activeCredit+=$credit;}
             }
-            $sourceAmount=max($this->cents($source->amount_in),
-                $this->cents($source->amount_out));
+            $sourceAmount=$this->cents(FinancialAmountColumns::sourceMagnitude($source));
             if($activeDebit!==$activeCredit
                 ||$activeDebit!==$sourceAmount)
                 throw new \DomainException('CASH_LEDGER_SOURCE_TOTAL_MISMATCH');

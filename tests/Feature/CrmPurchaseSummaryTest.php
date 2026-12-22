@@ -27,7 +27,7 @@ final class CrmPurchaseSummaryTest extends TestCase
         Schema::create('customer_ledger',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->integer('customer_id');$t->integer('plot_id');
             $t->string('transaction_type');$t->integer('is_active');$t->integer('payment_type');
-            $t->integer('passing_status')->nullable();$t->date('date');$t->decimal('amount_out',14,2);
+            $t->integer('passing_status')->nullable();$t->date('date');$t->decimal('amount_in',14,2)->default(0);$t->decimal('amount_out',14,2);
         });
         DB::table('bookings')->insert([
             ['id'=>1,'project_id'=>1,'customer_id'=>9,'plot_id'=>10,'total_price'=>'100.10','booking_date'=>'2026-01-01','status'=>'active'],

@@ -13,6 +13,11 @@ class CustomerLedger extends Model
 
     protected $table = 'customer_ledger';
 
+    public function getFillable(): array
+    {
+        return array_merge(parent::getFillable(),\App\Services\Finance\FinancialAmountColumns::allPhysicalNames());
+    }
+
     protected $fillable = [
         'id',
         'customer_id',
@@ -31,8 +36,6 @@ class CustomerLedger extends Model
         'check_history',
         'date',
         'transaction_type',
-        'amount_in',
-        'amount_out',
         'description',
         'is_active',
         'is_approve',
@@ -92,7 +95,7 @@ class CustomerLedger extends Model
             // still progress without rewriting the original posting.
             $immutable = [
                 'project_id', 'customer_id', 'plot_id', 'type_id', 'reference',
-                'date', 'transaction_type', 'amount_in', 'amount_out',
+                'date', 'transaction_type', ...\App\Services\Finance\FinancialAmountColumns::allPhysicalNames(),
                 'payment_type', 't_number', 'bank_id', 'passing_date', 'cheque_purpose',
             ];
             if (array_intersect(array_keys($source->getDirty()), $immutable) !== []) {

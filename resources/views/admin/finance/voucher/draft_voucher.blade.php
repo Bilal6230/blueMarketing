@@ -814,10 +814,10 @@
                         $("#e_voucher").val(data.type + '-0000' + data.type_id);
 
                         if (data.type == 'CR') {
-                            $("#e_amount").val(data.amount_in);
+                            $("#e_amount").val(data.amount);
 
                         } else if (data.type == 'CP') {
-                            $("#e_amount").val(data.amount_out);
+                            $("#e_amount").val(data.amount);
 
                         }
 

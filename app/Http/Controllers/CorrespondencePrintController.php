@@ -1,5 +1,7 @@
 <?php
 namespace App\Http\Controllers;
+
+use App\Services\Finance\FinancialAmountColumns;
 use App\Services\Correspondence\{PrintLayout,PrintSnapshot,PdfRenderer,PrintQr,TemplateContent};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB,Storage};
@@ -41,8 +43,8 @@ final class CorrespondencePrintController extends Controller {
   $project=$this->project();abort_unless(auth()->user()->can('read plot')&&auth()->user()->can('view booking report'),403);
   $plot=DB::table('plots')->where('id',$id)->where('project_id',$project)->whereNull('deleted_at')->first();abort_unless($plot,404);
   $bookings=\App\Models\Booking::with(['customer','plot','project','bookingDetails'])->where('project_id',$project)->where('plot_id',$id)->where('status','active')->where('cancel_status','0')->get();abort_unless($bookings->count()===1,409,'No unique active booking for this plot.');
-  $booking=$bookings->first();abort_unless($booking->customer&&$booking->project&&(int)$booking->customer->project_id===$project,409,'Booking customer context needs review.');$rows=[];foreach($booking->bookingDetails as $d)$rows[]=['date'=>$d->due_date,'details'=>$d->installment_details,'amount_in'=>$d->amount,'amount_out'=>0];
-  foreach(\App\Models\CustomerLedger::where('project_id',$project)->where('plot_id',$id)->where('customer_id',$booking->customer_id)->where('transaction_type','PPR')->where('is_active',1)->get() as $l)$rows[]=['date'=>$l->date,'details'=>'Slip:'.$l->reference.' '.$l->description,'amount_in'=>$l->amount_in,'amount_out'=>$l->amount_out];
+  $booking=$bookings->first();abort_unless($booking->customer&&$booking->project&&(int)$booking->customer->project_id===$project,409,'Booking customer context needs review.');$rows=[];foreach($booking->bookingDetails as $d)$rows[]=['date'=>$d->due_date,'details'=>$d->installment_details,'debit'=>$d->amount,'credit'=>0];
+  foreach(\App\Models\CustomerLedger::where('project_id',$project)->where('plot_id',$id)->where('customer_id',$booking->customer_id)->where('transaction_type','PPR')->where('is_active',1)->get() as $l)$rows[]=['date'=>$l->date,'details'=>'Slip:'.$l->reference.' '.$l->description,...FinancialAmountColumns::read($l,true)];
   usort($rows,fn($a,$b)=>strcmp((string)$a['date'],(string)$b['date']));
   return view('admin.reports.bookings.customer_recovery_by_details',['title'=>'Customer Payment Report','today'=>now()->format('d-m-Y'),'data'=>$booking,'customer_ledger_record'=>$rows]);
  }

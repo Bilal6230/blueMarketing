@@ -1,6 +1,8 @@
 <?php
 namespace App\Support\Crm;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use App\Models\{Lead,User,PendingUpdate,ProjectHeadSubhead};
 use App\Services\Finance\{FinanceWorkflowAccess,FinancialAccountMapping,OriginalJournalWorkflow,DailyVoucherApprovalWorkflow,PostedVoucherLedgerGate};
 use App\Services\Communication\{LeadApprovalNotifications,NotificationRealtime};
@@ -258,8 +260,8 @@ final class RecurringBilling
                 $lines=DB::table('finance_posting_lines')->where('posting_batch_id',$b)->get();
                 $leg=$lines->firstWhere('project_head_subhead_id',$account);
                 if($lines->count()!==2||!$leg||(int)($leg->is_active??1)!==1||bccomp((string)$leg->debit,'0',2)!==0
-                    ||bccomp((string)$leg->credit,(string)$source->amount_in,2)!==0||bccomp((string)$source->amount_out,'0',2)!==0
-                    ||bccomp((string)$source->amount_in,'0',2)<=0)throw new \DomainException('Receipt account mismatch');
+                    ||bccomp((string)$leg->credit,(string)FinancialAmountColumns::credit($source,false),2)!==0||bccomp((string)FinancialAmountColumns::debit($source,false),'0',2)!==0
+                    ||bccomp((string)FinancialAmountColumns::credit($source,false),'0',2)<=0)throw new \DomainException('Receipt account mismatch');
                 if(in_array((int)$source->payment_type,[2,3],true)&&(int)$source->passing_status!==1)continue;
                 $paid=bcadd($paid,(string)$leg->credit,2);
                 $receipts[]=['reference'=>(string)$source->reference,'date'=>(string)$source->date,'amount'=>bcadd((string)$leg->credit,'0',2)];

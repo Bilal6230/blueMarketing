@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -69,7 +71,7 @@ final class RepairMissingGeneralJournalLegs extends Command
                         ->where('l.type', 'JV')->where('l.type_id', $h->id)
                         ->where('l.voucher_number', $h->voucher_number)
                         ->where('l.project_head_subheads_id', $d->account_id)
-                        ->where('l.amount_in', $d->debit)->where('l.amount_out', $d->credit)
+                        ->where('l.'.FinancialAmountColumns::columns('ledgers',true)['debit'], $d->debit)->where('l.'.FinancialAmountColumns::columns('ledgers',true)['credit'], $d->credit)
                         ->count();
                     if ($matches > 1) $reasons[] = 'duplicate_existing_exact_leg';
                     if ($matches === 0) {
@@ -81,7 +83,7 @@ final class RepairMissingGeneralJournalLegs extends Command
                             ->where('a.project_id', $h->project_id)
                             ->where('l.type', 'JV')->where('l.type_id', $h->id)
                             ->where('l.project_head_subheads_id', $d->account_id)
-                            ->where('l.amount_in', $d->debit)->where('l.amount_out', $d->credit)
+                            ->where('l.'.FinancialAmountColumns::columns('ledgers',true)['debit'], $d->debit)->where('l.'.FinancialAmountColumns::columns('ledgers',true)['credit'], $d->credit)
                             ->count();
                         if ($legacyMatches > 0) {
                             $reasons[] = 'legacy_voucher_number_match_requires_reconciliation';
@@ -106,8 +108,8 @@ final class RepairMissingGeneralJournalLegs extends Command
                         $q->from('ledgers as x')
                           ->join('journal_voucher_details as d', function ($join) use ($h) {
                               $join->on('d.account_id','=','x.project_head_subheads_id')
-                                  ->on('d.debit','=','x.amount_in')
-                                  ->on('d.credit','=','x.amount_out')
+                                  ->on('d.debit','=','x.'.FinancialAmountColumns::columns('ledgers',true)['debit'])
+                                  ->on('d.credit','=','x.'.FinancialAmountColumns::columns('ledgers',true)['credit'])
                                   ->where('d.journal_voucher_id','=',$h->id)
                                   ->whereNull('d.deleted_at');
                           })
@@ -133,7 +135,7 @@ final class RepairMissingGeneralJournalLegs extends Command
                         'voucher_number' => $h->voucher_number,
                         'project_head_subheads_id' => $d->account_id,
                         'reference' => $h->reference,
-                        'amount_in' => $d->debit, 'amount_out' => $d->credit,
+                        FinancialAmountColumns::columns('ledgers',true)['debit'] => $d->debit, FinancialAmountColumns::columns('ledgers',true)['credit'] => $d->credit,
                         'detail' => $d->description ?? '',
                         'create_by' => $h->created_by,
                         'is_active' => 1, 'status' => '0', 'date' => $h->date,
@@ -148,7 +150,7 @@ final class RepairMissingGeneralJournalLegs extends Command
                         ->where('type', 'JV')->where('type_id', $h->id)
                         ->where('voucher_number', $h->voucher_number)
                         ->where('project_head_subheads_id', $d->account_id)
-                        ->where('amount_in', $d->debit)->where('amount_out', $d->credit);
+                        ->where(FinancialAmountColumns::columns('ledgers',true)['debit'], $d->debit)->where(FinancialAmountColumns::columns('ledgers',true)['credit'], $d->credit);
                     if ($hasDetailFk) {
                         $posted->where('journal_voucher_detail_id', $d->id);
                     }

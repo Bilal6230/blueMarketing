@@ -650,6 +650,24 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertStringNotContainsString('data-original-posting-fields', view('admin.finance.voucher.typed_posting_fields')->render());
     }
 
+    public function test_canonical_physical_schema_receipt_and_report_use_real_debit_credit(): void
+    {
+        $this->reportSchema();
+        Schema::create('draft_ledgers',function(Blueprint $t){$t->id();$t->decimal('amount_in',15,2)->default(0);$t->decimal('amount_out',15,2)->default(0);});
+        (require database_path('pending-migrations/2026_12_22_230000_rename_financial_direction_columns.php'))->up();
+        $id=$this->withCookie('selected_action','1')->postJson(route('ledger.store',[],false),array_replace($this->cashInput(),['accounts_id'=>20,'subaccounts_id'=>200,'acct_type'=>2,'counter_account_id'=>101]))->assertOk()->json('customer_ledger_id');
+        $this->assertDatabaseHas('customer_ledger',['id'=>$id,'debit'=>0,'credit'=>30]);
+        // Receipt increases funding (debit) and credits the selected party.
+        $this->assertDatabaseHas('ledgers',['customer_ledger_id'=>$id,'project_head_subheads_id'=>101,'debit'=>30,'credit'=>0]);
+        $this->assertDatabaseHas('ledgers',['customer_ledger_id'=>$id,'project_head_subheads_id'=>102,'debit'=>0,'credit'=>30]);
+        $rows=collect($this->withCookie('selected_action','1')->getJson(route('fetch-data-url',[],false).'?draw=1&length=100')
+            ->assertOk()->assertJsonCount(2,'data')->json('data'));
+        $this->assertEquals(30,$rows->sum('debit'));
+        $this->assertEquals(30,$rows->sum('credit'));
+        $this->assertArrayNotHasKey('amount_in',$rows->first());
+        $this->assertArrayNotHasKey('amount_out',$rows->first());
+    }
+
     public function test_normal_erp_ledger_and_group_reports_include_each_physical_leg_once(): void
     {
         $this->reportSchema();
@@ -662,12 +680,12 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
             ->assertOk()->assertJsonPath('scope','normal_erp_unified')->assertJsonCount(3,'data');
         $rows=collect($response->json('data'));
         $this->assertEqualsCanonicalizing(array_merge($ids,[$other]),$rows->pluck('id')->all());
-        $this->assertEquals(30,$rows->sum('amount_in'));
-        $this->assertEquals(30,$rows->sum('amount_out'));
+        $this->assertEquals(30,$rows->sum('debit'));
+        $this->assertEquals(30,$rows->sum('credit'));
         foreach ([['fetch-data_by_party',[]],['fetch_data_by_head',['account_type'=>'account']]] as [$route,$input]) {
             $group=$this->withCookie('selected_action','1')->postJson(route($route,[],false),$input+['length'=>100])->assertOk()->assertJsonCount(2,'data');
-            $this->assertEquals(30,collect($group->json('data'))->sum('total_amount_in'));
-            $this->assertEquals(30,collect($group->json('data'))->sum('total_amount_out'));
+            $this->assertEquals(30,collect($group->json('data'))->sum('total_debit'));
+            $this->assertEquals(30,collect($group->json('data'))->sum('total_credit'));
         }
     }
 
@@ -1055,8 +1073,8 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $legs=DB::table('ledgers')->where('reference','STOCK-ENTRY:'.$id)->orderBy('id')->get();
         $this->assertCount(2,$legs);
-        $this->assertEquals(30,$legs->sum('amount_in'));
-        $this->assertEquals(30,$legs->sum('amount_out'));
+        $this->assertEquals(3000,$legs->sum('amount_in'));
+        $this->assertEquals(3000,$legs->sum('amount_out'));
         $payload = ['request_key' => 'ORIGINAL-STOCK-CREATED-001', 'evidence_reference' => 'OWNER-DOC-CREATED-2026', 'posting_lines' => $this->approval()['posting_lines']];
         $this->assertSame('2026-10-31', (new \App\Services\Finance\StockSourceSnapshot())->read('stock_entry', $id, 1)['date']);
         $this->withCookie('selected_action', '1')->postJson(route('stocks.finance.approve', ['kind' => 'stock_entry', 'id' => $id], false), $payload)->assertStatus(409);
@@ -1090,14 +1108,14 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         $id=$response->json('data.id');
         $this->assertNotNull($id);
         $this->assertDatabaseCount('stock_movements', 1);
-        $this->assertDatabaseHas('stock_movements',['project_id'=>1,'source_id'=>$id,'rate_minor'=>3000,'amount_minor'=>3000]);
+        $this->assertDatabaseHas('stock_movements',['project_id'=>1,'source_id'=>$id,'rate_minor'=>300000,'amount_minor'=>300000]);
         $this->assertDatabaseCount('finance_posting_batches', 0);
         $legs=DB::table('ledgers')->where('reference','STOCK-ENTRY:'.$id)->orderBy('id')->get();
         $this->assertCount(2,$legs);
-        $this->assertEquals(30,$legs->sum('amount_in'));
-        $this->assertEquals(30,$legs->sum('amount_out'));
-        $this->assertDatabaseHas('ledgers',['reference'=>'STOCK-ENTRY:'.$id,'project_head_subheads_id'=>101,'amount_in'=>30,'amount_out'=>0]);
-        $this->assertDatabaseHas('ledgers',['reference'=>'STOCK-ENTRY:'.$id,'project_head_subheads_id'=>102,'amount_in'=>0,'amount_out'=>30]);
+        $this->assertEquals(3000,$legs->sum('amount_in'));
+        $this->assertEquals(3000,$legs->sum('amount_out'));
+        $this->assertDatabaseHas('ledgers',['reference'=>'STOCK-ENTRY:'.$id,'project_head_subheads_id'=>101,'amount_in'=>3000,'amount_out'=>0]);
+        $this->assertDatabaseHas('ledgers',['reference'=>'STOCK-ENTRY:'.$id,'project_head_subheads_id'=>102,'amount_in'=>0,'amount_out'=>3000]);
         $payload = ['project_id' => 1, 'request_key' => 'MOBILE-STOCK-APPROVAL-001',
             'evidence_reference' => 'OWNER-MOBILE-DOC-2026', 'posting_lines' => $this->approval()['posting_lines']];
         $this->postJson('/api/v1/mobile/stock/finance/stock_entry/'.$id.'/approve', $payload)->assertStatus(409);

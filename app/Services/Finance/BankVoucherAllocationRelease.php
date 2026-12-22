@@ -55,7 +55,7 @@ final class BankVoucherAllocationRelease
                 || !in_array($allocation->source_method,['online','cheque'],true)
                 || (($allocation->source_method==='online'?2:3)!==(int)$source->payment_type)
                 || round((float)$allocation->amount,2)!==
-                    round(max((float)$source->amount_in,(float)$source->amount_out),2)) {
+                    round((float)FinancialAmountColumns::sourceMagnitude($source),2)) {
                 throw new \DomainException('Voucher allocation or amount no longer matches.');
             }
             // Lock the original management source after locking project.
@@ -103,7 +103,7 @@ final class BankVoucherAllocationRelease
                 ->where('account.project_id',$projectId)
                 ->where('ledger.customer_ledger_id',$voucherId)
                 ->lockForUpdate()->get(['ledger.id','ledger.type','ledger.is_active',
-                    'ledger.project_head_subheads_id','ledger.amount_in','ledger.amount_out']);
+                    'ledger.project_head_subheads_id',...FinancialAmountColumns::select('ledgers','ledger',true)]);
             $balanced=in_array($series,['BOR','BOP'],true)
                 && (int)($allocation->bank_account_id??0)>0;
             $standardBalanced=in_array($series,['CR','DR'],true)
@@ -129,17 +129,17 @@ final class BankVoucherAllocationRelease
             }elseif($standardBalanced){
                 BalancedStandardVoucherIntegrity::assert($series,$source,$legs);
                 if(round((float)$allocation->amount,2)!==
-                    round(max((float)$source->amount_in,(float)$source->amount_out),2)){
+                    round((float)FinancialAmountColumns::sourceMagnitude($source),2)){
                     throw new \DomainException('Standard two-leg bank allocation mismatch.');
                 }
             }elseif($pprBalanced){
                 BalancedOriginalPprIntegrity::assert($source,$legs,(int)$pprBooking->ledger_id);
-                if(round((float)$allocation->amount,2)!==round((float)$source->amount_out,2)){
+                if(round((float)$allocation->amount,2)!==round((float)FinancialAmountColumns::credit($source,true),2)){
                     throw new \DomainException('PPR balanced verified allocation mismatch.');
                 }
             }else{
                 if((string)$legs->first()->type!==(string)$source->transaction_type
-                    || round(max((float)$legs->first()->amount_in,(float)$legs->first()->amount_out),2)
+                    || round((float)FinancialAmountColumns::sourceMagnitude($legs->first()),2)
                         !==round((float)$allocation->amount,2)){
                     throw new \DomainException('Single-leg project financial integrity check failed.');
                 }

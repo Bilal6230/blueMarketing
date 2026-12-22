@@ -97,8 +97,7 @@ final class RejectedCashVoucherResubmission
             $new=CustomerLedger::create([
                 'transaction_type'=>$type,'type_id'=>$number,'reference'=>$reference,
                 'project_id'=>$projectId,'customer_id'=>$account->customer_id,
-                'plot_id'=>$account->plot_id,'amount_in'=>$type==='CR'?$amount:0,
-                'amount_out'=>$type==='CP'?$amount:0,'description'=>$data['description'],
+                'plot_id'=>$account->plot_id,...FinancialAmountColumns::customerAmounts($type,$type==='CP'?$amount:0,$type==='CR'?$amount:0),'description'=>$data['description'],
                 'date'=>$data['date'],'payment_type'=>$method,
                 't_number'=>$method===1?null:$data['t_number'],
                 'bank_id'=>$method===1?null:(int)$data['bank_id'],
@@ -118,7 +117,7 @@ final class RejectedCashVoucherResubmission
                 'customer_ledger_id'=>$new->id,'voucher_number'=>$number,
                 'type'=>$type,'type_id'=>$number,
                 'project_head_subheads_id'=>$account->id,'reference'=>$reference,
-                'amount_in'=>$type==='CR'?$amount:0,'amount_out'=>$type==='CP'?$amount:0,
+                ...FinancialAmountColumns::amounts('ledgers',false,$type==='CP'?$amount:0,$type==='CR'?$amount:0),
                 'date'=>$data['date'],'detail'=>$data['description'],
                 'create_by'=>$actorId,'is_active'=>$approvalPending?0:1,'status'=>0,
             ]);
@@ -137,7 +136,7 @@ final class RejectedCashVoucherResubmission
                     'original_status'=>$approval->status,
                     'revision_reason'=>$data['revision_reason'],
                     'original_account_id'=>$legs->first()->project_head_subheads_id,
-                    'original_amount_in'=>$old->amount_in,'original_amount_out'=>$old->amount_out,
+                    'original_credit'=>FinancialAmountColumns::credit($old,false),'original_debit'=>FinancialAmountColumns::debit($old,false),
                     'method'=>$method,'original_instrument'=>$old->t_number,
                     'new_instrument'=>$method===1?null:$data['t_number'],
                     'old_bank_id'=>$old->bank_id,'new_bank_id'=>$method===1?null:$data['bank_id'],

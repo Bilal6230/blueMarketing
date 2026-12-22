@@ -67,7 +67,7 @@ final class LegacyCashVoucherCorrection
             unset($base['id'], $base['created_at'], $base['updated_at']);
             $reversalSource = CustomerLedger::create(array_merge($base, [
                 'type_id' => $next, 'reference' => $reversalReference, 'date' => $date,
-                'amount_in' => $source->amount_out, 'amount_out' => $source->amount_in,
+                ...FinancialAmountColumns::amounts('customer_ledger',true,FinancialAmountColumns::credit($source,true),FinancialAmountColumns::debit($source,true)),
                 'description' => 'Correction reversal: '.($source->description ?: $source->reference),
                 // Append-only source keeps the correction reason; original
                 // narration and instrument metadata remain untouched.
@@ -75,7 +75,7 @@ final class LegacyCashVoucherCorrection
                 'is_active' => $postingActive ? 1 : 0,
                 'is_approve' => $postingActive ? 1 : 0,
             ]));
-            $correctionFields = $changes;
+            $correctionFields = FinancialAmountColumns::normalizeSourceChanges($type,$changes);
             unset($correctionFields['edit_reason']);
             $correctedSource = CustomerLedger::create(array_merge($base, $correctionFields, [
                 'type_id' => $correctedSourceId, 'project_id' => $projectId,
@@ -95,14 +95,14 @@ final class LegacyCashVoucherCorrection
             $reversalLedger = Ledger::create(array_merge($common, [
                 'type_id' => $reversalSource->type_id, 'voucher_number' => $reversalVoucherNumber,
                 'customer_ledger_id' => $reversalSource->id, 'reference' => $reversalReference,
-                'amount_in' => $oldLedger->amount_out, 'amount_out' => $oldLedger->amount_in,
+                ...FinancialAmountColumns::amounts('ledgers',true,FinancialAmountColumns::credit($oldLedger,true),FinancialAmountColumns::debit($oldLedger,true)),
                 'detail' => $reversalSource->description,
             ]));
             $correctedLedger = Ledger::create([
                 'type' => $type, 'type_id' => $correctedSource->type_id,
                 'voucher_number' => $correctedVoucherNumber, 'project_head_subheads_id' => $account->id,
                 'customer_ledger_id' => $correctedSource->id, 'reference' => $correctedSource->reference,
-                'amount_in' => $correctedSource->amount_in, 'amount_out' => $correctedSource->amount_out,
+                ...FinancialAmountColumns::amounts('ledgers',false,...array_values(FinancialAmountColumns::customerSource($correctedSource))),
                 'detail' => $this->correctedDetail($correctedSource), 'create_by' => $userId,
                 'is_active' => $postingActive ? 1 : 0, 'status' => '0', 'date' => $date,
             ]);

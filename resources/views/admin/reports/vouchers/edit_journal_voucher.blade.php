@@ -161,8 +161,6 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                                 <td>
                                                     @php
                                                         $headSubHeadAccounts = App\Models\ProjectHeadSubhead::with(['subheadAccounting', 'headAccounting'])
-                                                            ->withSum('ledgers as total_in', 'amount_in')
-                                                            ->withSum('ledgers as total_out', 'amount_out')
                                                             ->where(['head_accounting_id' => $detail->account->head_accounting_id])
                                                             ->where(['project_id' => $selectedProjectId])
                                                             ->get();

@@ -34,6 +34,7 @@ final class AccountGroupMergePreview
             ]);
 
         $mappingIds = $mappings->pluck('id')->map(fn ($id) => (int) $id)->all();
+        [$debit,$credit]=array_values(CanonicalLedgerProjection::expressions());
         $ledgerTotals = $mappingIds === [] ? collect() : DB::table('ledgers')
             ->whereIn('project_head_subheads_id', $mappingIds)
             ->where('is_active', 1)
@@ -41,19 +42,19 @@ final class AccountGroupMergePreview
             ->get([
                 'project_head_subheads_id',
                 DB::raw('COUNT(*) as ledger_count'),
-                DB::raw('SUM(amount_in) as amount_in'),
-                DB::raw('SUM(amount_out) as amount_out'),
+                DB::raw("SUM($debit) as debit"),
+                DB::raw("SUM($credit) as credit"),
             ])->keyBy('project_head_subheads_id');
 
         $projects = [];
-        $global = ['mappings' => 0, 'ledger_rows' => 0, 'amount_in_cents' => 0, 'amount_out_cents' => 0];
+        $global = ['mappings' => 0, 'ledger_rows' => 0, 'debit_cents' => 0, 'credit_cents' => 0];
         foreach ($mappings as $mapping) {
             $projectId = (int) $mapping->project_id;
             $project = $projects[$projectId] ??= [
                 'project_id' => $projectId,
                 'project_name' => $mapping->project_name ?: "Project {$projectId}",
                 'source_heads' => [], 'target_heads' => [],
-                'mappings' => 0, 'ledger_rows' => 0, 'amount_in_cents' => 0, 'amount_out_cents' => 0,
+                'mappings' => 0, 'ledger_rows' => 0, 'debit_cents' => 0, 'credit_cents' => 0,
             ];
             $headId = (int) $mapping->head_accounting_id;
             $side = in_array($headId, $sourceHeadIds, true) ? 'source_heads' : 'target_heads';
@@ -63,14 +64,14 @@ final class AccountGroupMergePreview
             $ledger = $ledgerTotals->get($mapping->id);
             if ($ledger) {
                 $count = (int) $ledger->ledger_count;
-                $in = $this->cents($ledger->amount_in);
-                $out = $this->cents($ledger->amount_out);
+                $in = $this->cents($ledger->debit);
+                $out = $this->cents($ledger->credit);
                 $project['ledger_rows'] += $count;
-                $project['amount_in_cents'] += $in;
-                $project['amount_out_cents'] += $out;
+                $project['debit_cents'] += $in;
+                $project['credit_cents'] += $out;
                 $global['ledger_rows'] += $count;
-                $global['amount_in_cents'] += $in;
-                $global['amount_out_cents'] += $out;
+                $global['debit_cents'] += $in;
+                $global['credit_cents'] += $out;
             }
             $projects[$projectId] = $project;
         }

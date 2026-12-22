@@ -798,11 +798,12 @@ class AccountingController extends Controller
 
     private function accountGroupMergeLedgerSnapshot(array $mappingIds): array
     {
-        if ($mappingIds === []) return ['ledger_rows' => 0, 'amount_in_cents' => 0, 'amount_out_cents' => 0];
+        if ($mappingIds === []) return ['ledger_rows' => 0, 'debit_cents' => 0, 'credit_cents' => 0];
+        [$debit,$credit]=array_values(\App\Services\Finance\CanonicalLedgerProjection::expressions());
         $totals = DB::table('ledgers')->whereIn('project_head_subheads_id', $mappingIds)->where('is_active', 1)
-            ->selectRaw('COUNT(*) as ledger_rows, COALESCE(SUM(amount_in), 0) as amount_in, COALESCE(SUM(amount_out), 0) as amount_out')->first();
-        $amountIn = (string) $totals->amount_in;
-        $amountOut = (string) $totals->amount_out;
+            ->selectRaw("COUNT(*) as ledger_rows, COALESCE(SUM($debit), 0) as debit, COALESCE(SUM($credit), 0) as credit")->first();
+        $totalDebit = (string) $totals->debit;
+        $totalCredit = (string) $totals->credit;
         $toCents = static function (string $amount): int {
             $negative = str_starts_with($amount, '-');
             $amount = ltrim($amount, '-');
@@ -816,8 +817,8 @@ class AccountingController extends Controller
         };
         return [
             'ledger_rows' => (int) $totals->ledger_rows,
-            'amount_in_cents' => $toCents($amountIn),
-            'amount_out_cents' => $toCents($amountOut),
+            'debit_cents' => $toCents($totalDebit),
+            'credit_cents' => $toCents($totalCredit),
         ];
     }
 

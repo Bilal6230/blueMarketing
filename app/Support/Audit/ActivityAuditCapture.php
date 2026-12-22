@@ -2,6 +2,8 @@
 
 namespace App\Support\Audit;
 
+use App\Services\Finance\FinancialAmountColumns;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
@@ -31,8 +33,7 @@ final class ActivityAuditCapture
         'project_head_subhead_id', 'lead_id', 'ntn_available', 'changed_by',
         'voucher_number', 'type', 'status', 'is_active', 'is_approve',
         'date', 'booking_date', 'due_date', 'passing_date',
-        'total_debit', 'total_credit', 'debit', 'credit', 'amount_in',
-        'amount_out', 'total_price', 'plot_rate', 'dicount_value',
+        'total_debit', 'total_credit', ...FinancialAmountColumns::PHYSICAL_NAMES, 'total_price', 'plot_rate', 'dicount_value',
         'is_corner', 'is_park', 'park_facing', 'carner_price',
         'assigned_to', 'priority', 'start_date', 'completed_at',
         'name', 'title',

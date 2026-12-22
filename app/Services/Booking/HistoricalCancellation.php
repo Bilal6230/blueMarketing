@@ -31,7 +31,7 @@ final class HistoricalCancellation
                 abort_unless($mapping && $lines->count()===1,409,'Historical ledger custody invalid.');
                 $line=$lines->first();
                 $d=OriginalCustomerWorkflow::money($detail->debit);$c=OriginalCustomerWorkflow::money($detail->credit);
-                abort_unless($d===OriginalCustomerWorkflow::money($line->amount_in) && $c===OriginalCustomerWorkflow::money($line->amount_out),409,'Historical ledger amount changed.');
+                abort_unless($d===OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::debit($line,true)) && $c===OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::credit($line,true)),409,'Historical ledger amount changed.');
                 $debit=bcadd($debit,$d,2);$credit=bcadd($credit,$c,2);
                 if((int)$mapping->customer_id===(int)$booking->customer_id && (int)$mapping->plot_id===(int)$booking->plot_id){
                     $customerLines++;

@@ -521,11 +521,11 @@
                         $("#date").val(data.date);
                         
                         if (data.type == 'CR') {
-                            $("#amount").val(data.amount_in);
+                            $("#amount").val(data.amount);
                             $("#voucher").val(data.type+'-0000'+data.type_id);
                             
                         } else if(data.type == 'CP') {
-                            $("#amount").val(data.amount_out);
+                            $("#amount").val(data.amount);
                         }
                       
                         $("#detail").val(data.detail);

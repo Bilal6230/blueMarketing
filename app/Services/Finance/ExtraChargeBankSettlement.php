@@ -38,10 +38,10 @@ final class ExtraChargeBankSettlement
         // behind an otherwise balanced ECP pair.
         $legs = Ledger::query()->where('customer_ledger_id', $payment->id)
             ->lockForUpdate()->get();
-        $amount = $this->cents($payment->amount_in);
+        $amount = $this->cents(FinancialAmountColumns::credit($payment,false));
         if ($amount <= 0 || $legs->count() !== 2 ||
-            $this->cents($legs->sum('amount_in')) !== $amount ||
-            $this->cents($legs->sum('amount_out')) !== $amount ||
+            $this->cents($legs->sum(fn($leg)=>TypedLedgerStorage::debit($leg))) !== $amount ||
+            $this->cents($legs->sum(fn($leg)=>TypedLedgerStorage::credit($leg))) !== $amount ||
             $legs->contains(fn ($leg) =>
                 (string) $leg->type !== 'ECP' ||
                 (int) $leg->type_id !== (int) $payment->type_id ||
@@ -69,29 +69,29 @@ final class ExtraChargeBankSettlement
                 ->where('customer_ledger_id', (int) $charge->id)->exists()) {
             return (new ExtraChargeBalance())->read($charge);
         }
-        $due = $this->cents($charge->amount_in);
+        $due = $this->cents(FinancialAmountColumns::debit($charge,true));
         $paid = 0;
         $pending = 0;
         foreach ($this->linked((int) $charge->project_id, (int) $charge->id) as $payment) {
             if ((int) $payment->is_active !== 1 ||
                 (int) $payment->customer_id !== (int) $charge->customer_id ||
                 (int) $payment->plot_id !== (int) $charge->plot_id ||
-                $this->cents($payment->amount_in) <= 0) {
+                $this->cents(FinancialAmountColumns::credit($payment,false)) <= 0) {
                 throw new \DomainException('ECP_BALANCE_SOURCE_CONFLICT');
             }
             $status = $payment->passing_status;
             $kind = (int) $payment->payment_type;
             if ($kind === 1 && ($status === null || (int) $status === 0)) {
                 $this->assertSourceLegs($payment);
-                $paid += $this->cents($payment->amount_in);
+                $paid += $this->cents(FinancialAmountColumns::credit($payment,false));
             } elseif (in_array($kind, [2, 3], true) && (int) $status === 1) {
                 $this->assertSourceLegs($payment);
-                $paid += $this->cents($payment->amount_in);
+                $paid += $this->cents(FinancialAmountColumns::credit($payment,false));
             } elseif (in_array($kind, [2, 3], true) && (int) $status === 0) {
                 if (Ledger::where('customer_ledger_id', $payment->id)->exists()) {
                     throw new \DomainException('ECP_PENDING_HAS_LEDGER');
                 }
-                $pending += $this->cents($payment->amount_in);
+                $pending += $this->cents(FinancialAmountColumns::credit($payment,false));
             } elseif (in_array($kind, [2, 3], true) && (int) $status === 2) {
                 if (Ledger::where('customer_ledger_id', $payment->id)
                     ->where('type', 'ECP')->exists()) {
@@ -147,7 +147,7 @@ final class ExtraChargeBankSettlement
             'date' => $date, 'payment_type' => $kind,
             'bank_id' => $bankId, 't_number' => $transaction,
             'passing_date' => $passingDate, 'passing_status' => 0,
-            'amount_in' => $amount, 'amount_out' => 0,
+            ...FinancialAmountColumns::customerAmounts('ECP','0.00',$amount),
             'description' => 'Pending bank Extra Charge payment for EC #' . $charge->id,
             'is_active' => 1, 'is_approve' => 0,
         ]);
@@ -228,22 +228,22 @@ final class ExtraChargeBankSettlement
                 Ledger::where('customer_ledger_id', $previous->id)->where('type', 'ECP')->exists()) {
                 throw new \DomainException('ECP_PENDING_HAS_LEDGER');
             }
-            $sum += $this->cents($previous->amount_in);
+            $sum += $this->cents(FinancialAmountColumns::credit($previous,false));
         }
-        if ($sum > $this->cents($charge->amount_in)) {
+        if ($sum > $this->cents(FinancialAmountColumns::debit($charge,true))) {
             throw new \DomainException('ECP_CLEARANCE_EXCEEDS_CHARGE');
         }
         foreach ([
-            [$approvedAccount, $payment->amount_in, '0.00'],
-            [(int) $mapping['debit_account_id'], '0.00', $payment->amount_in],
-        ] as [$accountId, $in, $out]) {
+            [$approvedAccount, FinancialAmountColumns::credit($payment,false), '0.00'],
+            [(int) $mapping['debit_account_id'], '0.00', FinancialAmountColumns::credit($payment,false)],
+        ] as [$accountId, $debit, $credit]) {
             Ledger::create([
                 'customer_ledger_id' => $payment->id, 'type' => 'ECP',
                 'type_id' => $payment->type_id,
                 'voucher_number' => $payment->type_id,
                 'project_head_subheads_id' => $accountId,
                 'reference' => $payment->reference,
-                'amount_in' => $in, 'amount_out' => $out,
+                ...TypedLedgerStorage::amounts($debit,$credit),
                 'date' => $date, 'detail' => 'Cleared EC bank payment #' . $chargeId,
                 'is_active' => 1, 'status' => 0,
                 'create_by' => Auth::id(), 'update_by' => Auth::id(),

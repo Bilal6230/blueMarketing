@@ -246,8 +246,8 @@ final class TypedBankVoucherCustody
                         ->where('project_head_subheads_id',$line->project_head_subhead_id)
                         ->where('type',$series)->where('type_id',$voucherId)
                         ->where('is_active',1)->lockForUpdate()->first();
-                    if(!$ledger || $this->cents($ledger->amount_in)!==$this->cents($line->debit)
-                        ||$this->cents($ledger->amount_out)!==$this->cents($line->credit)){
+                    if(!$ledger || $this->cents(TypedLedgerStorage::debit($ledger))!==$this->cents($line->debit)
+                        ||$this->cents(TypedLedgerStorage::credit($ledger))!==$this->cents($line->credit)){
                         throw new \DomainException('Typed bank ledger leg does not match source.');
                     }
                     $debit+=$this->cents($line->debit);

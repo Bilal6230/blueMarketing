@@ -17,9 +17,9 @@ foreach($bookings as $b){
  $owners=$bookings->where('plot_id',$b->plot_id)->count();
  if($history!==1||$owners!==1){echo "BOOKING {$b->id} AMBIGUOUS_OWNERSHIP\n";continue;}
  $q=DB::table('customer_ledger')->where('project_id',$project)->where('plot_id',$b->plot_id)->where('customer_id',$b->customer_id)->where('transaction_type','PPR')->where('is_active',1)->whereDate('date','<=',$today);
- $all=(clone $q)->sum('amount_out');
- $cash=(clone $q)->where('payment_type',1)->where(fn($q)=>$q->whereNull('passing_status')->orWhere('passing_status',0))->sum('amount_out');
- $bank=(clone $q)->whereIn('payment_type',[2,3])->where('passing_status',1)->whereNotNull('bank_post_at')->sum('amount_out');
+ $all=(clone $q)->sum(\App\Services\Finance\FinancialAmountColumns::columns('customer_ledger',true)['credit']);
+ $cash=(clone $q)->where('payment_type',1)->where(fn($q)=>$q->whereNull('passing_status')->orWhere('passing_status',0))->sum(\App\Services\Finance\FinancialAmountColumns::columns('customer_ledger',true)['credit']);
+ $bank=(clone $q)->whereIn('payment_type',[2,3])->where('passing_status',1)->whereNotNull('bank_post_at')->sum(\App\Services\Finance\FinancialAmountColumns::columns('customer_ledger',true)['credit']);
  $candidate=bcadd((string)$cash,(string)$bank,2);
  $due=DB::table('booking_details')->where('booking_id',$b->id)->whereNull('deleted_at')->whereDate('due_date','<=',$today)->sum('amount');
  $short=bcsub((string)$due,$candidate,2);
