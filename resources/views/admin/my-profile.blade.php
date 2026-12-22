@@ -40,7 +40,7 @@
     <button type="button" id="my-profile-avatar-trigger" class="profile-avatar-button"
         aria-label="Change profile picture" title="Click to change profile picture">
         <img id="my-profile-header-avatar" class="profile-photo"
-            src="{{ $user->avatar ? route('my-profile.avatar') : asset('images/default-avatar.png') }}"
+            src="{{ $user->avatar ? route('my-profile.avatar') : asset('images/default-avatar.svg') }}"
             alt="Your profile picture">
         <span class="profile-camera"><i class="fas fa-camera mr-1"></i> Edit</span>
     </button>
