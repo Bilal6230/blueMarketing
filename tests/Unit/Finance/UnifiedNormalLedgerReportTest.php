@@ -55,6 +55,18 @@ final class UnifiedNormalLedgerReportTest extends TestCase
         $this->assertStringContainsString('return $this->mixedLedgerReport($request);', $controller);
     }
 
+    public function test_canonical_fields_support_credit_balance_and_exact_totals(): void
+    {
+        $rows = [
+            ['project_head_subheads_id' => 10, 'debit' => '12.34', 'credit' => '0.00'],
+            ['project_head_subheads_id' => 10, 'debit' => '0.00', 'credit' => '30.01'],
+        ];
+        $total = (new UnifiedNormalLedgerReport())->totals($rows, 'project_head_subheads_id')[0];
+        self::assertSame('12.34', $total['total_debit']);
+        self::assertSame('30.01', $total['total_credit']);
+        self::assertSame('-17.67', $total['balance_amount']);
+    }
+
     public function test_invalid_amount_and_group_are_rejected(): void
     {
         $service = new UnifiedNormalLedgerReport();

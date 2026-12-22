@@ -94,12 +94,12 @@ final class AuditNormalFinanceMerge extends Command
         try {
             $detailDebit = $detailCredit = $groupDebit = $groupCredit = 0;
             foreach ($mixed as $row) {
-                $detailDebit += $moneyCents($row['amount_in']);
-                $detailCredit += $moneyCents($row['amount_out']);
+                $detailDebit += $moneyCents($row['debit']);
+                $detailCredit += $moneyCents($row['credit']);
             }
             foreach ($grouped as $row) {
-                $groupDebit += $moneyCents($row['total_amount_in']);
-                $groupCredit += $moneyCents($row['total_amount_out']);
+                $groupDebit += $moneyCents($row['total_debit']);
+                $groupCredit += $moneyCents($row['total_credit']);
             }
         } catch (\DomainException $e) {
             $this->error($e->getMessage());
@@ -116,8 +116,8 @@ final class AuditNormalFinanceMerge extends Command
         $this->info('PASS: mixed detail-to-account grouping and typed batch/reversal integrity (read-only).');
         $this->table(['Account reconciliation', 'Value'], [
             ['Account groups', (string) count($grouped)],
-            ['Mixed debit / cash in', $format($detailDebit)],
-            ['Mixed credit / cash out', $format($detailCredit)],
+            ['Mixed debit', $format($detailDebit)],
+            ['Mixed credit', $format($detailCredit)],
             ['Net mixed balance', $format($detailDebit - $detailCredit)],
         ]);
         $this->info('PASS: normal ERP mixed ledger source coverage (read-only).');

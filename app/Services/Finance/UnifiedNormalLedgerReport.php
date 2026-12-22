@@ -63,6 +63,9 @@ final class UnifiedNormalLedgerReport
                 'type' => $ledger->type,
                 'voucher_number' => $ledger->voucher_number,
                 'display_voucher_number' => $resolveVoucherDisplay ? $display->display($ledger, $projectId) : '',
+                // Preserve the existing report projection until voucher directions are converted.
+                'debit' => (string) ($ledger->amount_in ?? 0),
+                'credit' => (string) ($ledger->amount_out ?? 0),
                 'amount_in' => (string) ($ledger->amount_in ?? 0),
                 'amount_out' => (string) ($ledger->amount_out ?? 0),
                 'detail' => $ledger->detail ?? '',
@@ -128,12 +131,14 @@ final class UnifiedNormalLedgerReport
                 'debit_cents' => 0,
                 'credit_cents' => 0,
             ];
-            $totals[$key]['debit_cents'] += $this->cents($row['amount_in']);
-            $totals[$key]['credit_cents'] += $this->cents($row['amount_out']);
+            $totals[$key]['debit_cents'] += $this->cents($row['debit'] ?? $row['amount_in']);
+            $totals[$key]['credit_cents'] += $this->cents($row['credit'] ?? $row['amount_out']);
         }
         foreach ($totals as &$entry) {
-            $entry['total_amount_in'] = $this->money($entry['debit_cents']);
-            $entry['total_amount_out'] = $this->money($entry['credit_cents']);
+            $entry['total_debit'] = $this->money($entry['debit_cents']);
+            $entry['total_credit'] = $this->money($entry['credit_cents']);
+            $entry['total_amount_in'] = $entry['total_debit'];
+            $entry['total_amount_out'] = $entry['total_credit'];
             $entry['balance_amount'] = $this->money($entry['debit_cents'] - $entry['credit_cents']);
             if ($group === 'acct_type') {
                 $entry['head_account_name'] = getAccountTypeName($entry['acct_type']);
