@@ -29,7 +29,7 @@ class TypedPlotReceiptBankCustodyTest extends PlotEntryWriterTest
         Schema::create('finance_cheque_intake_actions',function(Blueprint $t){
             $t->id();$t->unsignedBigInteger('project_id');
             $t->unsignedBigInteger('cheque_intake_id');$t->string('action');
-            $t->timestamp('verification_confirmed_at')->nullable();$t->date('action_date');
+            $t->timestamp('verification_confirmed_at')->nullable();$t->date('action_date');$t->unsignedBigInteger('bank_account_id')->nullable();
         });
         Schema::create('finance_cheque_voucher_claims',function(Blueprint $t){
             $t->id();$t->unsignedBigInteger('project_id');
@@ -58,7 +58,7 @@ class TypedPlotReceiptBankCustodyTest extends PlotEntryWriterTest
             'account_mapping_id'=>102,'cheque_number'=>'PPR-TYPED-CHQ77','amount'=>'70.00']);
         DB::table('finance_cheque_intake_actions')->insert([
             'project_id'=>1,'cheque_intake_id'=>77,'action'=>'cleared',
-            'verification_confirmed_at'=>now(),'action_date'=>'2026-11-23',
+            'verification_confirmed_at'=>now(),'action_date'=>'2026-11-23','bank_account_id'=>1,
         ]);
     }
 

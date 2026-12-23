@@ -20,6 +20,10 @@ final class PprVerifiedSourceContractTest extends TestCase
         self::assertStringContainsString("name:'prPassedChoice'", $page);
         self::assertStringContainsString("$('#prOriginalPayment').on('change.pprBankPicker'", $page);
         self::assertStringContainsString("$('#prOriginalForm').on('submit'", $page);
+        self::assertStringContainsString('item.funding_account_mapping_id',$page);
+        self::assertStringNotContainsString('prPassedError',$page);
+        self::assertStringNotContainsString('prPassedError',$form);
+        self::assertStringContainsString('$.blueUiFeedback.outcome(',$page);
     }
 
     public function test_original_ppr_has_a_project_bank_cash_counterpart_with_booking_fk_preserved(): void

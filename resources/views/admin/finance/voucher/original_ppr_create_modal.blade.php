@@ -61,7 +61,6 @@
    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
   <div class="modal-body">
    <input id="prPassedSearch" class="form-control mb-2" placeholder="Search reference or cheque number" maxlength="120">
-   <div id="prPassedError" class="alert alert-danger d-none"></div>
    <div class="table-responsive"><table class="table table-sm table-hover">
     <thead><tr><th>Select</th><th>Reference</th><th>Passing date</th><th>Available</th><th>Bank</th></tr></thead>
     <tbody id="prPassedRows"><tr><td colspan="5" class="text-muted text-center">Choose Online or Cheque to load available sources.</td></tr></tbody>

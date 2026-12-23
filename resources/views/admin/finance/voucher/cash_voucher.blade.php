@@ -354,6 +354,18 @@
         @if(in_array($displaySeries ?? '', ['CCR','CDR'],true))
         #voucherForm .voucher-amount-words-layout > .voucher-amount-words{order:8!important}
         @endif
+        @if(($displaySeries ?? '') === 'CDR')
+        /* CDR row: amount, attachment, and remaining balance. */
+        #voucherForm .voucher-amount-words-layout > .voucher-attachment-field{order:8!important}
+        #voucherForm .voucher-amount-words-layout > .cdr-remaining-field,
+        body.daily-voucher-embedded #voucherForm > .row > .col-10 > .voucher-amount-words-layout > .cdr-remaining-field{
+            grid-column:span 1!important;order:9!important;
+        }
+        #voucherForm .voucher-amount-words-layout > .voucher-amount-words{order:10!important}
+        #voucherForm #cdr-remaining-balance{background:#f1f5f9;color:#20364d;font-weight:600;cursor:default}
+        #voucherForm #cdr-remaining-balance.is-invalid{color:#dc3545!important;border-color:#dc3545!important;background-color:#fff2f2}
+        #voucherForm .cdr-remaining-field:has(.is-invalid) label{color:#dc3545!important}
+        @endif
         @if(in_array($displaySeries ?? '', ['CR','DR','BOR','BOP'],true))
         /* Bank is source-managed for these four families. Keep the legacy
            metadata inputs in DOM for compatibility, not on screen. */
@@ -576,10 +588,6 @@
                                                         <input id="numberInput" oninput="formatAmount(this)" type="text"
                                                             class="form-control form-control-sm @error('amount') is-invalid @enderror"
                                                             placeholder="Amount" name="amount" value="{{ old('amount') }}">
-                                                        @if(($displaySeries ?? '') === 'CDR')
-                                                            <small id="cdr-cash-balance" class="d-block text-muted" aria-live="polite"></small>
-                                                            <small id="cdr-cash-error" class="d-block text-danger" aria-live="polite"></small>
-                                                        @endif
                                                         @error('amount')
                                                             <div class="invalid-feedback d-block">{{ $message }}</div>
                                                         @enderror
@@ -799,6 +807,13 @@
                                                             @unless(in_array($displaySeries ?? '', ['CCR','CDR'], true))
                                                             <small class="text-muted">PDF or image, maximum 5 MB. Optional for every voucher.</small>
                                                             @endunless
+                                                        </div>
+                                                    @endif
+                                                    @if(($displaySeries ?? '') === 'CDR')
+                                                        <div class="col-12 col-md-6 col-lg-4 cdr-remaining-field">
+                                                            <label for="cdr-remaining-balance" class="fbox mb-1">Remaining Balance</label>
+                                                            <input id="cdr-remaining-balance" type="text" class="form-control form-control-sm"
+                                                                readonly placeholder="Select cash account" aria-live="polite">
                                                         </div>
                                                     @endif
                                                     @if (in_array($voucherType, ['CP','DR'], true))
@@ -3053,7 +3068,7 @@
                 const $form=$('#voucherForm');
                 if(!$form.length||$form.data('blue-save-busy'))return;
                 const draft=this.id==='save-draft-button';
-                if (!draft && typeof window.bmCdrCashValid === 'function' && !window.bmCdrCashValid()) return;
+                if (typeof window.bmCdrCashValid === 'function' && !window.bmCdrCashValid(false)) return;
                 const action=draft?@json($voucherDraftAction):@json($voucherCreateAction);
                 $.blueValidationFeedback.clear($form);
                 let isValid = true;
@@ -3160,7 +3175,11 @@
                 if(allocationError){$.blueUiFeedback.notify('error',allocationError,'Validation error');return;}
                 $form.data('blue-save-busy',true);
                 $('#submit-button,#save-draft-button').prop('disabled',true);
-                function unlock(){$form.removeData('blue-save-busy');$('#submit-button,#save-draft-button').prop('disabled',false);}
+                function unlock(){
+                    $form.removeData('blue-save-busy');
+                    if(typeof window.bmCdrCashValid==='function')window.bmCdrCashValid(false);
+                    else $('#submit-button,#save-draft-button').prop('disabled',false);
+                }
                 $.blueUiFeedback.confirm({title:draft?'Save as draft?':'Save voucher?',text:draft?'Save these details as a draft?':'Confirm this voucher and save the record.',confirmText:draft?'Yes, Save Draft':'Yes, Save'}).then(function(confirmed){
                     if(!confirmed){unlock();return;}
                     $form.triggerHandler('blue:confirmed-voucher-save',[action,unlock]);
@@ -3392,24 +3411,43 @@
             @if(($displaySeries ?? '') === 'CDR')
             const balances = @json($cdrCashBalances ?? []);
             const money = cents => (cents / 100).toLocaleString('en-PK', {minimumFractionDigits:2,maximumFractionDigits:2});
-            function validateCash(){
-                const id = String($('#voucher_counter_account').val() || '');
-                const raw = String($('#numberInput').val() || '').replace(/,/g,'').trim();
-                const amount = /^\d+(?:\.\d{1,2})?$/.test(raw) ? Math.round(Number(raw)*100) : 0;
-                const known = Object.prototype.hasOwnProperty.call(balances,id);
-                const available = known ? Number(balances[id]) : 0;
-                const overflow = known && amount > available && amount > 0;
-                const valid = known && amount > 0 && !overflow;
-                $('#cdr-cash-balance').text(known ? 'Available cash: Rs. '+money(available)+' | Remaining: Rs. '+money(available-amount) : 'Select a cash account to view balance.');
-                $('#cdr-cash-error').text(overflow ? 'Insufficient Cash Balance.' : '');
-                $('#numberInput').toggleClass('is-invalid',overflow);
-                $('#submit-button').prop('disabled',!valid || !!$('#voucherForm').data('blue-save-busy'));
+            let wasOverflow=false;
+            function validateCash(notify=true){
+                const $amount=$('#numberInput'),$remaining=$('#cdr-remaining-balance');
+                const id=String($('#voucher_counter_account').val()||'');
+                const raw=String($amount.val()||'').replace(/,/g,'').trim();
+                const parsed=/^\d{1,10}(?:\.\d{0,2})?$/.test(raw)?Math.round(Number(raw)*100):null;
+                const known=Object.prototype.hasOwnProperty.call(balances,id)
+                    && Number.isSafeInteger(Number(balances[id]));
+                const available=known?Number(balances[id]):0;
+                const overflow=known && parsed!==null && parsed>0 && parsed>available;
+                const valid=known && parsed!==null && parsed>0 && !raw.endsWith('.') && !overflow;
+                $remaining.val(known?'Rs. '+money(available-(parsed??0)):'');
+                if(overflow){
+                    $amount.add($remaining).addClass('is-invalid').attr('aria-invalid','true');
+                    if(!wasOverflow && notify){
+                        $.blueValidationFeedback.invalid($amount,false);
+                        $.blueValidationFeedback.invalid($remaining,false);
+                        $.blueValidationFeedback.tone();
+                    }
+                }else if(wasOverflow){
+                    $.blueValidationFeedback.clearField($amount);
+                    $.blueValidationFeedback.clearField($remaining);
+                }
+                wasOverflow=overflow;
+                $('#submit-button,#save-draft-button').prop('disabled',!valid || !!$('#voucherForm').data('blue-save-busy'));
                 return valid;
             }
-            window.bmCdrCashValid = validateCash;
-            $(document).on('input.cdrCash change.cdrCash','#numberInput,#voucher_counter_account',validateCash);
-            validateCash();
-            setTimeout(validateCash,150);
+            window.bmCdrCashValid=validateCash;
+            window.bmCdrRefreshAvailable=function(id,cents){
+                if(Object.prototype.hasOwnProperty.call(balances,String(id)) && Number.isSafeInteger(cents)){
+                    balances[String(id)]=cents;
+                    validateCash(false);
+                }
+            };
+            $(document).on('input.cdrCash change.cdrCash','#numberInput,#voucher_counter_account',()=>validateCash());
+            validateCash(false);
+            setTimeout(()=>validateCash(false),150);
             @endif
         });
         @endif
@@ -3449,6 +3487,17 @@
         @endif
 
         function formatAmount(input) {
+            @if(($displaySeries ?? '') === 'CDR')
+            if(input.id==='numberInput'){
+                // Preserve paisa in CDR rather than treating the decimal as thousands.
+                const raw=input.value.replace(/[^0-9.]/g,'');
+                const dot=raw.indexOf('.');
+                const whole=(dot<0?raw:raw.slice(0,dot)).replace(/^0+(?=\d)/,'');
+                const decimal=dot<0?'':'.'+raw.slice(dot+1).replace(/\./g,'').slice(0,2);
+                input.value=(whole|| (decimal?'0':'')).replace(/\B(?=(\d{3})+(?!\d))/g,',')+decimal;
+                return;
+            }
+            @endif
             let value = input.value.replace(/[^0-9]/g, '').replace(/^0+/, '');
 
             value = value.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -3882,6 +3931,7 @@
                 defaultCreateCounterAccount();
                 @endif
                 if(typeof window.bmRefreshVoucherAmountGate==='function')window.bmRefreshVoucherAmountGate();
+                if(typeof window.bmCdrCashValid==='function')window.bmCdrCashValid(false);
                 persist();
             }
 
@@ -3894,6 +3944,7 @@
             defaultCreateCounterAccount();
             @endif
             if(typeof window.bmRefreshVoucherAmountGate==='function')window.bmRefreshVoucherAmountGate();
+                if(typeof window.bmCdrCashValid==='function')window.bmCdrCashValid(false);
             const restoredVoucherNumber = parseVoucherNumber($('#voucher_number').val());
             if (restoredVoucherNumber === null) {
                 setVoucherNumber(INITIAL_VOUCHER_NUMBER,INITIAL_DISPLAY_VOUCHER_NUMBER);
@@ -4117,6 +4168,10 @@
 
                             setVoucherNumber(INITIAL_VOUCHER_NUMBER,INITIAL_DISPLAY_VOUCHER_NUMBER);
                             refreshDisplayPreview();
+                            @if(($displaySeries ?? '') === 'CDR')
+                            defaultCreateCounterAccount();
+                            if(typeof window.bmCdrCashValid==='function')window.bmCdrCashValid(false);
+                            @endif
 
                             // ✅ Success message
                             Swal.fire({
@@ -4234,6 +4289,9 @@
                             }
                         }
 
+                        if(typeof window.bmCdrRefreshAvailable==='function'){
+                            window.bmCdrRefreshAvailable(response?.cash_account_id,response?.cash_available_cents);
+                        }
                         // Remove the saved tab and keep indices contiguous
                         removeTab(tabNumber);
                         // reindexTabs();
@@ -4260,6 +4318,9 @@
                     error: function(xhr) {
                         const result=xhr.responseJSON||{};
                         const msg=result.message||'Voucher could not be saved. Check the fields and retry.';
+                        if(typeof window.bmCdrRefreshAvailable==='function'){
+                            window.bmCdrRefreshAvailable(result.cash_account_id,result.cash_available_cents);
+                        }
                         $.blueUiFeedback.failure($form,xhr,msg);
                     }
                 });

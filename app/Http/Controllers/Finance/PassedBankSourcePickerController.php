@@ -192,6 +192,20 @@ final class PassedBankSourcePickerController extends Controller
             $row['account_type']=$mapping?(int)$mapping->acct_type:null;
             return $row;
         });
+        if (($input['voucher_series']??null)==='PPR') {
+            $items=$items->map(function(array $row)use($project){
+                try {
+                    $bank=app(\App\Services\Finance\PprBankProfile::class)->resolve($project,$row['method'],$row['id']);
+                    $row['funding_account_mapping_id']=(int)$bank->account_mapping_id;
+                    $row['bank']=(string)($bank->bank_name??$row['bank']);
+                    $row['funding_error']=null;
+                } catch (\DomainException $error) {
+                    $row['funding_account_mapping_id']=null;
+                    $row['funding_error']=$error->getMessage();
+                }
+                return $row;
+            });
+        }
         return response()->json(['data'=>$items,'count'=>$items->count(),'source_only'=>true,
             'message'=>'Verified management records with remaining allocatable balances. Saving a voucher reserves only its selected amount.'])
             ->header('Cache-Control','private, no-store');

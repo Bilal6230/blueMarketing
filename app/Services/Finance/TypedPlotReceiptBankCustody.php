@@ -51,12 +51,14 @@ final class TypedPlotReceiptBankCustody
             $voucherId<1 || $actorId<1){
             throw new \DomainException('Invalid typed PPR verified source identity.');
         }
+        $funding=app(PprBankProfile::class)->resolve($projectId,$method,$sourceId,true);
         DB::table('finance_bank_voucher_allocations')->insert([
             'project_id'=>$projectId,'source_method'=>$method,'source_id'=>$sourceId,
             'voucher_type'=>$type,'voucher_id'=>$voucherId,'amount'=>$amount,
             'allocated_by'=>$actorId,'allocated_at'=>now(),
             'created_at'=>now(),'updated_at'=>now(),
-        ]);
+        ]+(Schema::hasColumn('finance_bank_voucher_allocations','bank_account_id')
+            ? ['bank_account_id'=>(int)$funding->id] : []));
     }
 
     private function evidence(object $entry,int $actorId,string $reason,string $action): int

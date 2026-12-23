@@ -3,6 +3,9 @@
 @section('content')
 <style>
 /* Plot-specific modal allocation UI; directory shell is globally defined. */
+/* Shared error feedback remains above the stacked verified-source picker. */
+.swal2-container{z-index:20000!important}
+#toast-container{z-index:20001!important}
 #plotReceiptApp #prTable td:nth-child(3){color:var(--voucher-accent);font-weight:700}
 #plotReceiptCreateModal .modal-body label{font-size:.83rem;font-weight:700}
 #plotReceiptCreateModal .pr-bookings{max-height:300px;overflow:auto}
@@ -157,7 +160,8 @@
  var money=function(n){return (Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});};
  var key=function(){return 'plotreceipt'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);};
  var notify=function(kind,message){
-  return $.blueUiFeedback.outcome(kind==='danger'?'error':kind,message);
+  var target=$('#prPassedPickerModal').hasClass('show')?document.getElementById('prPassedPickerModal'):undefined;
+  return $.blueUiFeedback.outcome(kind==='danger'?'error':kind,message,undefined,target);
  };
  var ajax=function(url,method,data){
   return $.ajax({url:url,type:method||'GET',dataType:'json',
@@ -492,7 +496,6 @@
   var method=selectedPayment==='2'?'online':(selectedPayment==='3'?'cheque':'');
   if(!method)return;
   if(prVerifiedRequest&&prVerifiedRequest.readyState!==4)prVerifiedRequest.abort();
-  $('#prPassedError').addClass('d-none').text('');
   var $tbody=$('#prPassedRows').empty().append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted',text:'Loading verified sources…'})));
   $('#prApplyPassed').prop('disabled',true);
   prVerifiedRequest=$.ajax({
@@ -515,7 +518,7 @@
   }).fail(function(xhr,status){
    if(status==='abort')return;
    $tbody.empty();
-   $('#prPassedError').removeClass('d-none').text((xhr.responseJSON||{}).message||'Unable to load verified sources.');
+   notify('danger',(xhr.responseJSON||{}).message||'Unable to load verified sources.');
   });
  };
  $('#prOriginalPayment').on('change.pprBankPicker',function(){
@@ -567,24 +570,24 @@
   var id=$('#prPassedRows input[name="prPassedChoice"]:checked').val();
   var item=prVerifiedRows.find(function(row){return String(row.id)===String(id);});
   if(!item)return;
-  var mapping=String(item.account_mapping_id||'');
+  var mapping=String(item.funding_account_mapping_id||'');
   var $posting=prPickerTarget==='typed'?$('#prAccount'):$('#prOriginalCounterAccount');
   var $mapped=$posting.find('option').filter(function(){
    return mapping && String(this.value)===mapping && !this.disabled;
   });
   if(!$mapped.length || !@json($activeBankCounterIds ?? []).map(String).includes(mapping)){
-   $('#prPassedError').removeClass('d-none').text('Verified source has no active project bank posting account. Check its bank mapping in settings.');
+   notify('danger',item.funding_error||'Verified source has no active project bank posting account. Check its bank mapping in Settings.');
    return;
   }
   var narration=$.financeVerifiedSourceNarration.set($('#prOriginalForm [name="detail"]'),item);
   if(!narration.ok){
-   $('#prPassedError').removeClass('d-none').text(narration.message);
+   notify('danger',narration.message);
    return;
   }
   if(prPickerTarget==='typed'){
    var typedNarration=$.financeVerifiedSourceNarration.set($('#prNarration'),item);
    if(!typedNarration.ok){
-    $('#prPassedError').removeClass('d-none').text(typedNarration.message);
+    notify('danger',typedNarration.message);
     return;
    }
    $('#prTypedPassedId').val(item.id);$('#prTypedPassedMethod').val(item.method);

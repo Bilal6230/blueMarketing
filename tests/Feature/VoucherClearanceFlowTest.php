@@ -1340,6 +1340,54 @@ class VoucherClearanceFlowTest extends TestCase
         }
     }
 
+    public function test_partially_allocated_online_source_uses_verified_funding_bank_not_party_mapping(): void
+    {
+        $payload=$this->depositPayload(2);
+        $project=(int)$this->project->id;
+        $bank=(int)$payload['counter_account_id'];
+        $party=(int)DB::table('project_head_subheads')->where('project_id',$project)
+            ->where('id','<>',$bank)->value('id');
+        DB::table('finance_online_intakes')->where('id',1)->update(['account_mapping_id'=>$party,'amount'=>2000]);
+        DB::table('finance_online_confirmation_events')->where('online_intake_id',1)->update(['original_amount'=>2000]);
+        DB::table('finance_bank_voucher_allocations')->insert([
+            'project_id'=>$project,'source_method'=>'online','source_id'=>1,'voucher_type'=>'BOR','voucher_id'=>77,
+            'amount'=>500,'bank_account_id'=>1,'allocated_by'=>$this->user->id,'allocated_at'=>now(),
+            'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        $request=\Illuminate\Http\Request::create('/admin/finance/voucher/passed-sources','GET',[
+            'voucher_series'=>'PPR','method'=>'online','direction'=>'receipt',
+        ]);
+        $request->cookies->set('selected_action',(string)$project);
+        $request->setLaravelSession(app('session.store'));
+        $this->app->instance('request',$request);
+        $result=app(\App\Http\Controllers\Finance\PassedBankSourcePickerController::class)->index($request)->getData(true);
+        $this->assertSame($party,$result['data'][0]['account_mapping_id']);
+        $this->assertSame($bank,$result['data'][0]['funding_account_mapping_id']);
+        $this->assertSame('1500.00',$result['data'][0]['remaining_amount']);
+        $this->callDeposit($payload)->assertStatus(302);
+        $source=CustomerLedger::where('transaction_type','PPR')->firstOrFail();
+        $this->assertDatabaseHas('finance_bank_voucher_allocations',[
+            'project_id'=>$project,'source_method'=>'online','source_id'=>1,'voucher_type'=>'PPR',
+            'voucher_id'=>$source->id,'bank_account_id'=>1,'amount'=>1250,
+        ]);
+        $this->assertSame(1,Ledger::where('customer_ledger_id',$source->id)->where('project_head_subheads_id',$bank)->count());
+    }
+
+    public function test_ppr_rejects_different_active_bank_from_verified_source(): void
+    {
+        $payload=$this->depositPayload(2);
+        $project=(int)$this->project->id;
+        $other=(int)DB::table('project_cash_accounts')->where('project_id',$project)->value('account_mapping_id');
+        DB::table('project_bank_accounts')->insert([
+            'id'=>2,'project_id'=>$project,'account_mapping_id'=>$other,'bank_name'=>'Different Bank',
+            'account_title'=>'Different account','is_active'=>1,
+        ]);
+        $before=DB::table('finance_bank_voucher_allocations')->count();
+        $this->callDeposit(array_replace($payload,['counter_account_id'=>$other]))->assertStatus(302);
+        $this->assertSame(0,CustomerLedger::where('transaction_type','PPR')->count());
+        $this->assertSame($before,DB::table('finance_bank_voucher_allocations')->count());
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('pendingReceiptPaymentTypesProvider')]
     public function test_cr_online_and_check_vouchers_create_ledger_immediately_and_remain_pending(int $paymentType): void
     {

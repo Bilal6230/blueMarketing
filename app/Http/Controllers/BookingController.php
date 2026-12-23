@@ -3231,12 +3231,17 @@ class BookingController extends Controller
 
                         // Reserve the same PPR serial for the original customer
                         // source, booking voucher and its linked ledger.
+                        $pprFundingBank=null;
                         if (!$duplicateLedger && $isPendingBankPayment) {
                             app(\App\Services\Finance\PassedBankVoucherClaim::class)->verify(
                                 $projectId,$passedMethod,$passedId,'receipt',
                                 (int)$payment_type,(float)$rawAmount,(string)$t_number,
                                 0,(string)$request->input('passing_date',''),(int)$bank_id
                             );
+                            $pprFundingBank=app(\App\Services\Finance\PprBankProfile::class)->resolve($projectId,$passedMethod,$passedId,true);
+                            if ((int)$pprFundingBank->account_mapping_id!==(int)$request->input('counter_account_id')) {
+                                throw new \DomainException('Selected posting account does not match the verified source bank. Reselect the source.');
+                            }
                         }
                         $newPprNumber = $duplicateLedger ? null
                             : $this->allocateNextBookingVoucherNumber($projectId, 'PPR');
@@ -3455,7 +3460,8 @@ class BookingController extends Controller
                             // source, booking-voucher and ledger creation.
                             app(\App\Services\Finance\PassedBankVoucherClaim::class)->claim(
                                 $projectId,$passedMethod,$passedId,'PPR',
-                                (int)$customerLedger->id,(int)Auth::id(),(float)$rawAmount
+                                (int)$customerLedger->id,(int)Auth::id(),(float)$rawAmount,
+                                \Illuminate\Support\Facades\Schema::hasColumn('finance_bank_voucher_allocations','bank_account_id')?(int)$pprFundingBank->id:null
                             );
                         }
                         if (!$duplicateLedger) {
@@ -3669,6 +3675,15 @@ class BookingController extends Controller
             }
 
             $safeMessage = 'Unable to save the voucher right now. Please try again.';
+            if ($action === 'deposit' && $e instanceof \DomainException) {
+                $safeMessage = match ($e->getMessage()) {
+                    'Verified source has no unambiguous active project bank posting account. Check its bank mapping in Settings.',
+                    'Selected posting account does not match the verified source bank. Reselect the source.' => $e->getMessage(),
+                    'PPR_VERIFIED_PROJECT_BANK_COUNTER_REQUIRED' => 'Select an active bank account configured for this project.',
+                    'PPR_CASH_COUNTER_ACCOUNT_REQUIRED' => 'Select an active cash account configured for this project.',
+                    default => $safeMessage,
+                };
+            }
             if ($action === 'extra_charge' && $e instanceof \DomainException) {
                 $safeMessage = match ($e->getMessage()) {
                     'EXTRA_CHARGE_SOURCE_ALREADY_POSTED', 'FINANCE_SOURCE_DUPLICATE' =>

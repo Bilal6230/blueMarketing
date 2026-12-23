@@ -39,12 +39,7 @@ final class FinalBookingReceipt
         if($method!=='cash'){
             $instrument=app(\App\Services\Finance\VerifiedBankInstrument::class)->inspectLocked($project,$series,$method,$instrumentId,$amount);
             abort_unless($instrument['passing_date']<=$data['date'],422,'Voucher date cannot precede verified clearance.');
-            $banks=DB::table('project_bank_accounts')->where('project_id',$project)->when($instrument['verified_bank_account_id']>0,
-                    fn($q)=>$q->where('id',$instrument['verified_bank_account_id']),
-                    fn($q)=>$q->where('account_mapping_id',$instrument['account_mapping_id']))
-                ->where('is_active',1)->lockForUpdate()->get();
-            abort_unless($banks->count()===1,409,'Verified instrument requires one active project bank account.');
-            $bank=$banks->first();
+            $bank=app(\App\Services\Finance\PprBankProfile::class)->resolve($project,$method,$instrumentId,true);
             // Legacy customer/booking ledger bank_id references banks, not the project profile.
             $legacyBanks=DB::table('banks')->whereRaw('LOWER(TRIM(display_name)) = ?', [mb_strtolower(trim((string)$bank->bank_name))])->lockForUpdate()->get(['id']);
             abort_if($legacyBanks->count()>1,422,'Project bank profile matches multiple bank master records.');

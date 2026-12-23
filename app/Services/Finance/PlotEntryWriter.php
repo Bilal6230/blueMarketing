@@ -146,6 +146,8 @@ final class PlotEntryWriter
                     ->where('is_active',1)->exists()){
                     throw new \DomainException('PPR_TYPED_BANK_DEBIT_ACCOUNT_REQUIRED');
                 }
+                $funding=app(PprBankProfile::class)->resolve($project,$passedMethod,$passedId,true);
+                if ((int)$funding->account_mapping_id!==$bank) throw new \DomainException('Selected posting account does not match the verified source bank. Reselect the source.');
                 // Approved draft already reserves this capacity. The writer
                 // atomically promotes it after posting rather than double-reserving.
                 if($approvedDraftId===null){

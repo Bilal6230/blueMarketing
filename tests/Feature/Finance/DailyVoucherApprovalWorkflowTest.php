@@ -101,8 +101,14 @@ class DailyVoucherApprovalWorkflowTest extends TestCase
             'role_id'=>1,'model_type'=>\App\Models\User::class,'model_id'=>20,
         ]);
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        Schema::create('projects', fn (Blueprint $t) => $t->id());
+        DB::table('projects')->insert(['id'=>1]);
+        Schema::create('project_cash_accounts', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('account_mapping_id'); $t->boolean('is_active')->default(true);
+        });
         Schema::create('customer_ledger', function (Blueprint $t): void {
             $t->id(); $t->unsignedBigInteger('project_id');
+            $t->date('date')->default('2020-01-01');
             $t->string('transaction_type',12)->default('CR');
             $t->unsignedBigInteger('type_id')->default(0);
             $t->unsignedTinyInteger('payment_type')->default(1);
@@ -114,6 +120,7 @@ class DailyVoucherApprovalWorkflowTest extends TestCase
             $t->id(); $t->unsignedBigInteger('customer_ledger_id')->nullable(); $t->string('type', 12); $t->unsignedBigInteger('type_id');
             $t->unsignedBigInteger('project_head_subheads_id');
             $t->unsignedBigInteger('voucher_number')->default(0);
+            $t->date('date')->default('2020-01-01');
             $t->decimal('amount_in',18,2)->default(0); $t->decimal('amount_out',18,2)->default(0);
             $t->boolean('is_active')->default(false);
         });
@@ -245,6 +252,28 @@ class DailyVoucherApprovalWorkflowTest extends TestCase
                     'amount_in'=>$incoming?0:125,'amount_out'=>$incoming?125:0,'is_active'=>0],
             ]);
             $this->seedPreviouslySubmittedApproval($series,'customer_ledger',$sourceId);
+            if (!$incoming) {
+                // A pending CDR is not a reservation: approval must recheck live
+                // funds, and not bypass an inactive/missing cash mapping.
+                $pending=DailyVoucherApproval::query()->where('source_id',$sourceId)->firstOrFail();
+                try {
+                    app(DailyVoucherApprovalWorkflow::class)->decide($pending,20,'approved');
+                    self::fail('Missing configured funding account accepted.');
+                } catch (\DomainException $e) {
+                    self::assertStringContainsString('configured Cash Account',$e->getMessage());
+                }
+                DB::table('project_cash_accounts')->insert(['project_id'=>1,'account_mapping_id'=>$sourceId*10+2,'is_active'=>1]);
+                try {
+                    app(DailyVoucherApprovalWorkflow::class)->decide($pending,20,'approved');
+                    self::fail('Insufficient cash approved.');
+                } catch (\DomainException $e) {
+                    self::assertStringContainsString('Insufficient Cash Balance',$e->getMessage());
+                }
+                self::assertSame('pending',DB::table('daily_voucher_approvals')->where('source_id',$sourceId)->value('status'));
+                self::assertSame(0,DB::table('ledgers')->where('customer_ledger_id',$sourceId)->where('is_active',1)->count());
+                DB::table('ledgers')->insert(['type'=>'JV','type_id'=>100,'voucher_number'=>100,
+                    'project_head_subheads_id'=>$sourceId*10+2,'amount_in'=>125,'amount_out'=>0,'is_active'=>1]);
+            }
             app(DailyVoucherApprovalWorkflow::class)->decide(
                 DailyVoucherApproval::query()->where('source_id',$sourceId)->firstOrFail(),
                 20,'approved'

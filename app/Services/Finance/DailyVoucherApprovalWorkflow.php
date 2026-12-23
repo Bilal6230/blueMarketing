@@ -65,7 +65,7 @@ final class DailyVoucherApprovalWorkflow
         }
 
         DB::transaction(function () use ($approval, $actorId, $decision, $reason): void {
-            if(($approval->source_table==='commision_vouchers' && $approval->voucher_type==='CV') || ($approval->source_table==='customer_ledger' && in_array($approval->voucher_type,['DR','BOP'],true))) DB::table('projects')->where('id',$approval->project_id)->lockForUpdate()->firstOrFail();
+            if(($approval->source_table==='commision_vouchers' && $approval->voucher_type==='CV') || ($approval->source_table==='customer_ledger' && in_array($approval->voucher_type,['DR','BOP','CDR'],true))) DB::table('projects')->where('id',$approval->project_id)->lockForUpdate()->firstOrFail();
             $locked = DailyVoucherApproval::query()->whereKey($approval->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== 'pending') {
                 throw new \DomainException('DAILY_VOUCHER_APPROVAL_ALREADY_PROCESSED');
@@ -508,13 +508,16 @@ final class DailyVoucherApprovalWorkflow
                     && DB::table('ledgers')->where('customer_ledger_id',$source->id)->count()===2){
                     BalancedStandardVoucherIntegrity::assert(
                         (string)$approval->voucher_type,$source,$legs);
-                    if ($approval->voucher_type==='CDR' && Schema::hasTable('project_cash_accounts')) {
+                    if ($approval->voucher_type==='CDR') {
                         $counter=$legs->sortBy('id')->last();
-                        if (DB::table('project_cash_accounts')->where('project_id',$approval->project_id)
-                            ->where('account_mapping_id',$counter->project_head_subheads_id)->where('is_active',1)->exists()) {
-                            app(CanonicalAccountBalances::class)->assertSufficient((int)$approval->project_id,(int)$counter->project_head_subheads_id,
-                                (string)$source->date,CanonicalLedgerProjection::cents(FinancialAmountColumns::debit($source,false)),'Cash');
+                        if (!Schema::hasTable('project_cash_accounts')
+                            || !DB::table('project_cash_accounts')->where('project_id',$approval->project_id)
+                                ->where('account_mapping_id',$counter->project_head_subheads_id)->where('is_active',1)
+                                ->lockForUpdate()->exists()) {
+                            throw new \DomainException('Select an active configured Cash Account in Settings.');
                         }
+                        app(CanonicalAccountBalances::class)->assertSufficient((int)$approval->project_id,(int)$counter->project_head_subheads_id,
+                            (string)$source->date,CanonicalLedgerProjection::cents(FinancialAmountColumns::debit($source,false)),'Cash');
                     }
                 }else{
                     throw new \DomainException('CASH_ONLY_APPROVAL_LEDGER_CARDINALITY_INVALID');

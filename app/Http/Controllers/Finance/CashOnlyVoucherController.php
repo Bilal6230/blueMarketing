@@ -164,18 +164,28 @@ final class CashOnlyVoucherController extends Controller
                     ]);
                 }
                 return ['source_id'=>$source->id,'number'=>$display ?: $series.'-'.$number,
-                    'pending'=>$pending];
+                    'pending'=>$pending, 'cash_account_id'=>$series==='CDR'?(int)$counterAccount->id:null,
+                    'cash_available_cents'=>$series==='CDR'
+                        ? app(\App\Services\Finance\CanonicalAccountBalances::class)->available($projectId,(int)$counterAccount->id,now()->toDateString())
+                        : null];
             },3);
         } catch(\Throwable $e){
             if($uploadedPath) Storage::disk('local')->delete($uploadedPath);
             if($e instanceof \DomainException) {
-                return response()->json(['status'=>'error','message'=>$e->getMessage()],409);
+                $error=['status'=>'error','message'=>$e->getMessage()];
+                if($series==='CDR' && str_starts_with($e->getMessage(),'Insufficient Cash Balance.')){
+                    $error['cash_account_id']=(int)$counterAccount->id;
+                    $error['cash_available_cents']=app(\App\Services\Finance\CanonicalAccountBalances::class)
+                        ->available($projectId,(int)$counterAccount->id,now()->toDateString());
+                }
+                return response()->json($error,409);
             }
             throw $e;
         }
         return response()->json(['status'=>'success','flow_type'=>$result['pending']?'pending_approval':'posted',
             'message'=>$result['pending']?'Voucher saved Pending Approval.':'Cash voucher saved successfully.',
-            'voucher_display'=>$result['number'],'source_id'=>$result['source_id']]);
+            'voucher_display'=>$result['number'],'source_id'=>$result['source_id'],
+            'cash_account_id'=>$result['cash_account_id'],'cash_available_cents'=>$result['cash_available_cents']]);
     }
 
     /**
@@ -193,10 +203,15 @@ final class CashOnlyVoucherController extends Controller
             'voucher'=>['required','regex:/^(CCR|CDR)-[1-9][0-9]*$/D'],
             'voucher_number'=>['required','same:voucher'],
             'date'=>['required','date'],
-            'amount'=>['required','regex:/^\\d[\\d,]*(?:\\.\\d{1,2})?$/D'],
+            'amount'=>['required',function($key,$value,$fail){
+                $money=str_replace(',','',(string)$value);
+                if(!preg_match('/^\\d{1,10}(?:\\.\\d{1,2})?$/D',$money)||(float)$money<=0)
+                    $fail('Enter a valid amount greater than zero.');
+            }],
             'acct_type'=>['required','integer','min:1'],
             'accounts_id'=>['required','integer','min:1'],
             'subaccounts_id'=>['required','integer','min:1'],
+            'counter_account_id'=>['required_if:display_series,CDR','nullable','integer','min:1'],
             'detail'=>['required','string','max:255'],
             'payment_type'=>['required','in:1'],
             'attachment'=>\App\Services\Finance\VoucherAttachmentRules::optional(),
@@ -215,19 +230,47 @@ final class CashOnlyVoucherController extends Controller
             ->where('subhead_accounting_id',$data['subaccounts_id'])->first();
         abort_unless($account && (int)$account->headAccounting?->acct_type===(int)$data['acct_type'],
             422,'Select a matching project account.');
-        $draft=DraftLedger::create([
-            'project_id'=>$projectId,'transaction_type'=>$series,
-            'type'=>$series,'type_id'=>(int)substr($data['voucher'],strlen($series)+1),
-            'date'=>$data['date'],'description'=>$data['detail'],'detail'=>$data['detail'],
-            'project_head_subheads_id'=>$account->id,
-            'customer_id'=>$account->customer_id,'plot_id'=>$account->plot_id,
-            ...CanonicalVoucherDirection::storedAmounts('draft_ledgers',$series,false,number_format($amount,2,'.','')),
-            'payment_type'=>1,'is_active'=>0,'is_approve'=>0,
-            'create_by'=>Auth::id(),'update_by'=>Auth::id(),'status'=>'draft',
-        ]);
+        // CDR drafts are non-posting, but still need an active project cash
+        // account and a sufficient balance. Posting and approval recheck later.
+        $cashAvailable=null;
+        try {
+            $draft=DB::transaction(function()use($data,$series,$projectId,$account,$amount,&$cashAvailable){
+                if($series==='CDR'){
+                    DB::table('projects')->where('id',$projectId)->lockForUpdate()->first()
+                        ?:throw new \DomainException('Project not found.');
+                    $counterId=(int)$data['counter_account_id'];
+                    if($counterId===(int)$account->id
+                        || !ProjectHeadSubhead::availableForPosting()->where('project_id',$projectId)
+                            ->whereKey($counterId)->lockForUpdate()->exists()
+                        || !Schema::hasTable('project_cash_accounts')
+                        || !DB::table('project_cash_accounts')->where('project_id',$projectId)
+                            ->where('account_mapping_id',$counterId)->where('is_active',1)->lockForUpdate()->exists()){
+                        throw new \DomainException('Select a different active configured Cash Account in Settings.');
+                    }
+                    $reader=app(\App\Services\Finance\CanonicalAccountBalances::class);
+                    $cashAvailable=$reader->available($projectId,$counterId,now()->toDateString());
+                    $reader->assertSufficient($projectId,$counterId,$data['date'],(int)round($amount*100),'Cash');
+                }
+                return DraftLedger::create([
+                    'project_id'=>$projectId,'transaction_type'=>$series,
+                    'type'=>$series,'type_id'=>(int)substr($data['voucher'],strlen($series)+1),
+                    'date'=>$data['date'],'description'=>$data['detail'],'detail'=>$data['detail'],
+                    'project_head_subheads_id'=>$account->id,
+                    'customer_id'=>$account->customer_id,'plot_id'=>$account->plot_id,
+                    ...CanonicalVoucherDirection::storedAmounts('draft_ledgers',$series,false,number_format($amount,2,'.','')),
+                    'payment_type'=>1,'is_active'=>0,'is_approve'=>0,
+                    'create_by'=>Auth::id(),'update_by'=>Auth::id(),'status'=>'draft',
+                ]);
+            },3);
+        } catch(\DomainException $e){
+            return response()->json(['status'=>'error','message'=>$e->getMessage(),
+                'cash_account_id'=>$series==='CDR'?(int)$data['counter_account_id']:null,
+                'cash_available_cents'=>$cashAvailable],409);
+        }
         return response()->json(['status'=>'success','flow_type'=>'draft',
             'message'=>'Cash voucher draft saved. No ledger posting or number reservation occurred.',
-            'draft_id'=>$draft->id]);
+            'draft_id'=>$draft->id,'cash_account_id'=>$series==='CDR'?(int)$data['counter_account_id']:null,
+            'cash_available_cents'=>$cashAvailable]);
     }
 
     public function attachment(int $attachment)
