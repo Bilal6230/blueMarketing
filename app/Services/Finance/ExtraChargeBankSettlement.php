@@ -67,7 +67,7 @@ final class ExtraChargeBankSettlement
         if (\Illuminate\Support\Facades\Schema::hasTable('finance_extra_charge_sources')
             && DB::table('finance_extra_charge_sources')
                 ->where('customer_ledger_id', (int) $charge->id)->exists()) {
-            return (new ExtraChargeBalance())->read($charge);
+            return $this->applyTransferredBalance($charge, (new ExtraChargeBalance())->read($charge));
         }
         $due = $this->cents(FinancialAmountColumns::debit($charge,true));
         $paid = 0;
@@ -104,19 +104,29 @@ final class ExtraChargeBankSettlement
         if ($paid + $pending > $due) {
             throw new \DomainException('ECP_BALANCE_OVERBOOKED');
         }
-        return [
+        return $this->applyTransferredBalance($charge, [
             'charged_cents' => $due,
             'paid_cents' => $paid,
             'pending_cents' => $pending,
             'outstanding_cents' => $due - $paid,
             'available_cents' => $due - $paid - $pending,
-        ];
+        ]);
+    }
+
+    private function applyTransferredBalance(CustomerLedger $charge,array $balance): array
+    {
+        $transferred=\App\Services\Booking\BookingTransferSettlement::transferredChargeCents($charge);
+        if($transferred<0 || $transferred>$balance['available_cents']) throw new \DomainException('EC_TRANSFER_BALANCE_CONFLICT');
+        $balance['transferred_cents']=$transferred;
+        $balance['outstanding_cents']-=$transferred;
+        $balance['available_cents']-=$transferred;
+        return $balance;
     }
 
     public function recordPending(
         Request $request, CustomerLedger $charge, int $projectId,
         array $mapping, string $amount, string $reference, string $date
-    ): void {
+    ): CustomerLedger {
         $kind = (int) $request->input('payment_type');
         $bankId = (int) $request->input('bank_id');
         $transaction = trim((string) $request->input('t_number'));
@@ -154,9 +164,10 @@ final class ExtraChargeBankSettlement
         app(ProjectVoucherDisplayIdentity::class)->assign(
             $projectId, 'customer_ledger', (int) $payment->id, 'ECP', $date
         );
+        return $payment;
     }
 
-    public function resolve(Request $request, int $projectId): void
+    public function resolve(Request $request, int $projectId, ?object $verifiedBank = null): void
     {
         $paymentId = (int) $request->input('extra_charge_payment_id');
         $status = (int) $request->input('passing_status');
@@ -207,8 +218,13 @@ final class ExtraChargeBankSettlement
         }
         $mapping = app(ExtraChargeAccounts::class)->forProject(
             $projectId, (int) $charge->customer_id, (int) $charge->plot_id);
-        $approvedAccount = app(ExtraChargeAccounts::class)
-            ->settlementAccount($projectId, 'Bank');
+        if ($verifiedBank !== null && !DB::table('project_bank_accounts')->where('id',(int)$verifiedBank->id)
+            ->where('project_id',$projectId)->where('is_active',1)
+            ->where('account_mapping_id',(int)$verifiedBank->account_mapping_id)->exists()) {
+            throw new \DomainException('ECP_BANK_ACCOUNT_CONFLICT');
+        }
+        $approvedAccount = $verifiedBank !== null ? (int)$verifiedBank->account_mapping_id
+            : app(ExtraChargeAccounts::class)->settlementAccount($projectId, 'Bank');
         if (in_array($approvedAccount, array_values($mapping), true)) {
             throw new \DomainException('ECP_BANK_ACCOUNT_CONFLICT');
         }

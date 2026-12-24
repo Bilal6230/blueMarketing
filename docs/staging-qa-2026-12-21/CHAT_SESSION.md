@@ -117,3 +117,6 @@ Reviewed the original 20-page staging report, cash/bank reporting addendum, nine
 Integrated gate: 735 tests / 5,629 assertions passed; changed PHP/JS syntax, amount-word JS test, Blade cache and whitespace checks passed. Existing database is retained; the only new migration corrects exact legacy display spellings without deleting master rows.
 
 2026-12-23 browser retest: staging and bluemarketing-original were deployed at fbe17cc2 with both populated conversions and audits passing. PPR funding picker and CDR live balance UX reopened; corrected source-bank identity/feedback and CDR remaining field, real-time overdraft validation and backend guards. 358 targeted tests / 3,332 assertions plus CDR JS contract and Blade compile pass. Staging browser recheck pending; no new migration.
+
+### 2026-12-24
+Owner supplied Project 2 Full Data Test PDF and requested list of remaining defects followed immediately by resolution. Extracted 21 issues plus suggestions; implemented targeted batches and integrated 328 tests / 3,183 assertions. Combined TR slip and optional Party Account phone are current defaults pending owner preference; historical ledger and IDs not rewritten. New migrations and client browser acceptance required.

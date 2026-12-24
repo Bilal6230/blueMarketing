@@ -41,7 +41,7 @@
 </div>
 <div class="card-body table-responsive bm-account-table-wrap">
 <table id="noticeTable" class="table table-bordered bm-account-table"><thead><tr><th class="text-center"><span>Selection</span> <input type="checkbox" id="noticeSelectAll" aria-label="Select all eligible filtered recipients across pages" title="Select all eligible filtered recipients across pages" disabled></th>
-@foreach(['booking_id'=>'Booking ID','plot_no'=>'Plot No','block_name'=>'Block','customer_name'=>'Customer Name','phone'=>'Phone Number','plot_size'=>'Plot Size','booking_date'=>'Booking Date','sale_cents'=>'Total Amount','paid_cents'=>'Verified Paid','pending_cents'=>'Pending Payment','due_cents'=>'Due Amount','short_cents'=>'Short Amount','fine_outstanding_cents'=>'Outstanding Fine','oldest_unpaid_date'=>'Oldest Unpaid Date','overdue_days'=>'Overdue Days','upcoming_cents'=>'Upcoming Amount','next_unpaid_date'=>'Next Unpaid Date','evidence_status'=>'Ledger Status'] as $key=>$label)
+@foreach(['booking_id'=>'Booking ID','plot_no'=>'Plot No','block_name'=>'Block','customer_name'=>'Customer Name','phone'=>'Phone Number','plot_size'=>'Plot Size','booking_date'=>'Booking Date','sale_cents'=>'Total Amount','paid_cents'=>'Verified Paid','transferred_credit_cents'=>'Transferred Credit','pending_cents'=>'Pending Payment','due_cents'=>'Due Amount','short_cents'=>'Short Amount','fine_outstanding_cents'=>'Outstanding Fine','oldest_unpaid_date'=>'Oldest Unpaid Date','overdue_days'=>'Overdue Days','upcoming_cents'=>'Upcoming Amount','next_unpaid_date'=>'Next Unpaid Date','evidence_status'=>'Ledger Status'] as $key=>$label)
 <th><span>{{ $label }}</span><button type="button" class="bm-account-col" data-key="{{ $key }}" aria-label="Sort or filter {{ $label }}" aria-expanded="false"><i class="fas fa-caret-down"></i></button></th>
 @endforeach
 </tr></thead><tbody id="noticeRows">
@@ -82,5 +82,5 @@
 @endsection
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
-<script src="{{ asset('js/correspondence-notices.js') }}?v=101"></script>
+<script src="{{ asset('js/correspondence-notices.js') }}?v=102"></script>
 @endpush

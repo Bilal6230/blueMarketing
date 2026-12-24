@@ -69,7 +69,7 @@ final class LedgerVoucherDisplayService
                         return $display ?: 'DR-'.(int)$source->type_id;
                     }
                 }
-                if (in_array($type,['JV','SV'],true) && (int)$owned->journal_voucher_detail_id > 0
+                if (in_array($type,['JV','SV','TAV'],true) && (int)$owned->journal_voucher_detail_id > 0
                     && Schema::hasTable('journal_voucher_details')
                     && Schema::hasTable('journal_vouchers')) {
                     $header = DB::table('journal_voucher_details as d')
@@ -81,6 +81,11 @@ final class LedgerVoucherDisplayService
                         $display=app(ProjectVoucherDisplayIdentity::class)
                             ->lookup($projectId,'journal_voucher',(int)$header->id);
                         if ($display !== null) return $display;
+                        if ($type==='TAV' && Schema::hasTable('booking_transfer_settlements')) {
+                            $number=DB::table('booking_transfer_settlements')->where('project_id',$projectId)
+                                ->where('adjustment_voucher_id',$header->id)->value('transfer_number');
+                            return $number ? 'TR-'.$number : 'TAV-'.(int)$header->voucher_number;
+                        }
                         return $type === 'JV'
                             ? 'JV-'.str_pad((string)(int)$header->voucher_number,7,'0',STR_PAD_LEFT)
                             : 'SV-'.(int)$header->voucher_number;

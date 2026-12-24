@@ -871,6 +871,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
     });
     Route::controller(App\Http\Controllers\DealerAgreementRevisionController::class)->middleware('permission:read dealer agreement revision')->group(function () {
         Route::get('booking/dealer-agreement-revisions','index')->name('booking.dealer-revisions.index');
+        Route::get('booking/dealer-agreement-revisions/booking/{booking}/initial','initial')->whereNumber('booking')->middleware('permission:approve dealer agreement revision')->name('booking.dealer-revisions.initial');
+        Route::post('booking/dealer-agreement-revisions/booking/{booking}/initial','createInitial')->whereNumber('booking')->middleware('permission:approve dealer agreement revision')->name('booking.dealer-revisions.create-initial');
         Route::get('booking/dealer-agreement-revisions/{id}','show')->whereNumber('id')->name('booking.dealer-revisions.show');
         Route::post('booking/dealer-agreement-revisions/{id}','store')->whereNumber('id')->middleware('permission:request dealer agreement revision')->name('booking.dealer-revisions.store');
         Route::post('booking/dealer-agreement-revisions/{id}/{revision}/decision','decide')->whereNumber(['id','revision'])->middleware('permission:approve dealer agreement revision')->name('booking.dealer-revisions.decide');
@@ -928,6 +930,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::post('booking/drafts/{id}/advance', 'draftAdvance')->middleware(['permission:read booking'])->name('booking.drafts.advance');
         Route::put('booking/drafts/{id}', 'updateDraft')->middleware(['permission:update booking'])->name('booking.drafts.update');
         Route::post('booking/plot/transfer', 'update')->middleware(['permission:update booking'])->name('bookings.transfer');
+        Route::get('booking/plot/transfer-settlements', 'transferSettlements')->middleware(['permission:read booking','permission:view booking report'])->name('booking.transfer.settlements');
+        Route::get('booking/plot/transfer-settlements/{id}/print', 'transferSettlementPrint')->whereNumber('id')->middleware(['permission:read booking','permission:view booking report'])->name('booking.transfer.print');
+        Route::get('booking/plot/transfer-settlements/{id}/affidavit', 'transferAffidavit')->whereNumber('id')->middleware(['permission:read booking','permission:update booking'])->name('booking.transfer.affidavit');
         Route::get('booking/plot/transfer/customer-options', 'fileTransferCustomerOptions')->middleware(['permission:read booking','permission:update booking'])->name('booking.transfer.customer-options');
         Route::post('charge-type-store', 'chargeTypeStore')->middleware(['permission:create booking'])->name('charge-type.store');
 

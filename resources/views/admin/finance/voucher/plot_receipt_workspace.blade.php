@@ -494,14 +494,15 @@
   var selectedPayment=String(prPickerTarget==='typed'
     ?$('#prTypedPayment').val():$('#prOriginalPayment').val());
   var method=selectedPayment==='2'?'online':(selectedPayment==='3'?'cheque':'');
-  if(!method)return;
+  var customer=Number(prPickerTarget==='typed'?$('#prCustomer').val():$('#prOriginalCustomer').val());
+  if(!method||!customer)return;
   if(prVerifiedRequest&&prVerifiedRequest.readyState!==4)prVerifiedRequest.abort();
   var $tbody=$('#prPassedRows').empty().append($('<tr>').append($('<td>',{colspan:5,'class':'text-center text-muted',text:'Loading verified sources…'})));
   $('#prApplyPassed').prop('disabled',true);
   prVerifiedRequest=$.ajax({
    url:@json(url('admin/finance/voucher/passed-sources')),
    type:'GET',dataType:'json',headers:{Accept:'application/json'},
-   data:{method:method,direction:'receipt',voucher_series:'PPR',search:$('#prPassedSearch').val()}
+   data:{method:method,direction:'receipt',voucher_series:'PPR',customer_id:customer,search:$('#prPassedSearch').val()}
   }).done(function(result){
    prVerifiedRows=result.data||[];
    $tbody.empty();
@@ -549,7 +550,9 @@
   if(['2','3'].includes(String($('#prTypedPayment').val())))
    $('#prPassedPickerModal').modal('show');
  });
- $('#prPassedPickerModal').on('show.bs.modal',function(){
+ $('#prPassedPickerModal').on('show.bs.modal',function(event){
+  var customer=Number(prPickerTarget==='typed'?$('#prCustomer').val():$('#prOriginalCustomer').val());
+  if(!customer){event.preventDefault();notify('danger','Select a customer before choosing a verified source.');return;}
   $(this).css('z-index',1065);
   loadPprBankSources();
  }).on('shown.bs.modal',function(){
@@ -674,7 +677,17 @@
    }).always(function(){$save.prop('disabled',!!$form.data('saved'));});
   },function(){$save.prop('disabled',false);});
  });
- $('#prCustomer').on('change',drawBookings);
+ $('#prOriginalCustomer').on('change.pprParty',function(){
+  clearPprBankSource();
+  $.financeVerifiedSourceNarration.set($('#prOriginalForm [name="detail"]'),null);
+ });
+ $('#prCustomer').on('change',function(){
+  if(!editReceiptId){
+   clearTypedPprSource();
+   $.financeVerifiedSourceNarration.set($('#prNarration'),null);
+  }
+  drawBookings();
+ });
  $('#prSearch').on('input',drawBookings);
  $('#prBookingRows').on('change','.pr-check',function(){$(this).closest('tr').toggleClass('pr-picked',$(this).prop('checked'));recalc();})
   .on('input','.pr-amount',recalc);

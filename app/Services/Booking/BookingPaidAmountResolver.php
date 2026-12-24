@@ -12,8 +12,7 @@ final class BookingPaidAmountResolver
 {
     public function resolve(Booking $booking, bool $lock = false, bool $recovery = false): array
     {
-        $history = $recovery && $booking->lifecycle_status === 'approved'
-            ? BookingTransferRecoveryHistory::resolve($booking) : null;
+        $history = $recovery ? BookingTransferRecoveryHistory::forCurrentOwner($booking) : null;
         $links = BookingVoucher::query()
             ->where('booking_id', $booking->id)
             ->where('voucher_series', 'PPR')
@@ -91,6 +90,28 @@ final class BookingPaidAmountResolver
 
         return $result;
     }
+    /** Verify all historical receipt custody, then isolate the current
+     * ownership period and evidence-backed (non-cash) transferred credit. */
+    public function currentPosition(Booking $booking,bool $lock=false): array
+    {
+        $history=BookingTransferRecoveryHistory::forCurrentOwner($booking);
+        $result=$this->resolve($booking,$lock,true);
+        if($history){
+            $ids=collect($result['counted_receipt_ids'])->merge($result['excluded_pending_ids'])
+                ->merge($result['excluded_returned_ids'])->merge($result['excluded_bounced_ids'])->unique();
+            $rows=CustomerLedger::whereIn('id',$ids)->get()->keyBy('id');
+            foreach(['counted_receipt_ids','excluded_pending_ids','excluded_returned_ids','excluded_bounced_ids'] as $key){
+                $result[$key]=array_values(array_filter($result[$key],fn($id)=>BookingTransferRecoveryHistory::currentReceipt($booking,$rows[$id],$history)));
+            }
+            $result['paid_to_date']='0.00';
+            foreach($result['counted_receipt_ids'] as $id)$result['paid_to_date']=bcadd($result['paid_to_date'],
+                (string)\App\Services\Finance\FinancialAmountColumns::credit($rows[$id],true),2);
+        }
+        $result['transferred_credit']=BookingTransferRecoveryHistory::currentCredit($booking,$history);
+        $result['history']=$history;
+        return $result;
+    }
+
     private function assertFinalReceipt(Booking $booking, BookingVoucher $link, CustomerLedger $receipt, ?array $history = null): void
     {
         $db = \Illuminate\Support\Facades\DB::class;

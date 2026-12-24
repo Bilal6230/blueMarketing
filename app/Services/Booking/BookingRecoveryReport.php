@@ -40,6 +40,22 @@ final class BookingRecoveryReport
             ->orderBy('date')->orderBy('id')->get();
     }
 
+    /** Current owner principal recovery, not historical cash collected from
+     * other owners. Mode A leaves prior receipts in historical recovery only. */
+    public function currentReceipts(Booking $booking): \Illuminate\Support\Collection
+    {
+        $history = BookingTransferRecoveryHistory::forCurrentOwner($booking);
+        return $this->receipts($booking)->filter(
+            fn($receipt) => BookingTransferRecoveryHistory::currentReceipt($booking,$receipt,$history)
+        )->values();
+    }
+
+    public function transferredCredit(Booking $booking): string
+    {
+        $history=BookingTransferRecoveryHistory::forCurrentOwner($booking);
+        return BookingTransferRecoveryHistory::currentCredit($booking,$history);
+    }
+
     public function paid(Booking $booking): string
     {
         return $this->receipts($booking)->reduce(fn($sum,$row)=>bcadd($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($row,true),2),'0.00');
@@ -62,7 +78,8 @@ final class BookingRecoveryReport
         foreach(Booking::where('project_id',$project)->where('cancel_status','0')->whereNull('cancel_posted_at')->where('status','active')->cursor() as $booking){
             $received=$this->paid($booking);
             $sale=bcadd($sale,(string)$booking->total_price,2);$paid=bcadd($paid,$received,2);
-            $outstanding=bcsub((string)$booking->total_price,$received,2);
+            $current=$this->currentReceipts($booking)->reduce(fn($sum,$row)=>bcadd($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($row,true),2),'0.00');
+            $outstanding=bcsub(bcsub((string)$booking->total_price,$current,2),$this->transferredCredit($booking),2);
             if(bccomp($outstanding,'0',2)>0)$due=bcadd($due,$outstanding,2);
         }
         return ['sale'=>$sale,'paid'=>$paid,'due'=>$due];

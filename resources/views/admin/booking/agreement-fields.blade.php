@@ -19,8 +19,16 @@ $allowed=auth()->user()->can('update booking agreement')&&(!isset($booking)||aut
 <div class="tab-pane fade" id="bm-booking-dealers-pane" role="tabpanel" aria-labelledby="bm-tab-dealers"><div class="card"><div class="card-header"><h3 class="card-title">Dealer Agreements — Internal Only</h3></div><div class="card-body">
 @if(isset($booking))
 @foreach($savedDealerAgreements??[] as $row)<div class="border rounded p-2 mb-2">{{ $row->dealer_name }} — {{ $row->commission_type }} — {{ number_format((float)$row->agreed_amount,2) }} ({{ $row->basis }})</div>@endforeach
-<small class="text-muted">Existing dealer agreements are retained; revisions require the later authorized agreement workflow.</small>
+<small class="text-muted">Existing dealer agreements are retained; revisions require the authorized agreement workflow.</small>
+@can('approve dealer agreement revision')
+@can('read dealer agreement revision')
+@if($booking->lifecycle_status==='approved' && $booking->status==='active' && (string)$booking->cancel_status==='0' && collect($savedDealerAgreements??[])->isEmpty())
+<div class="mt-2"><a href="{{ route('booking.dealer-revisions.index',['booking'=>$booking->id]) }}" class="btn btn-sm btn-outline-primary">Add initial dealer agreement</a></div>
+@endif
+@endcan
+@endcan
 @elseif($allowed)
+<p class="text-muted">If a dealer introduced this booking, add the agreed fixed amount or percentage here before saving. The recovery eligibility policy is separate from the agreed commission rate.</p>
 <div id="bm-booking-dealers"></div>
 <button type="button" class="btn btn-outline-primary btn-sm bm-add-booking-dealer">+ Add Dealer</button>
 <template id="bm-booking-dealer-template"><div class="border rounded p-2 mb-2 bm-dealer-row"><div class="row">

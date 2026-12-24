@@ -151,8 +151,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
             <th style="background-color:black">Account</th>
             <th style="background-color:black">Sub-Account</th>
             <th style="background-color:black">Description</th>
-            <th style="background-color:black">Debit (Out)</th>
-            <th style="background-color:black">Credit (IN)</th>
+            <th style="background-color:black">Debit</th>
+            <th style="background-color:black">Credit</th>
             <th style="background-color:black">Action</th>
         </tr>
     </thead>
@@ -180,9 +180,9 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                                 </select>
                                             </td>
                                             <td><input type="text" name="line_description[]" value="{{ old('line_description.' . $rowIndex) }}" class="form-control"></td>
-                                            <td><input type="number" name="credit[]" value="{{ old('credit.' . $rowIndex) }}" class="form-control" step="0.01">
-                                            </td>
                                             <td><input type="number" name="debit[]" value="{{ old('debit.' . $rowIndex) }}" class="form-control" step="0.01">
+                                            </td>
+                                            <td><input type="number" name="credit[]" value="{{ old('credit.' . $rowIndex) }}" class="form-control" step="0.01">
                                             </td>
                                             <td>
                                                 <button type="button" class="btn btn-success btn-sm add-row">
@@ -198,8 +198,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                     <tfoot>
                                         <tr>
                                             <td colspan="3" class="text-end"><strong>Total:</strong></td>
-                                            <td><input type="text" id="totalCredit" class="form-control" readonly></td>
                                             <td><input type="text" id="totalDebit" class="form-control" readonly></td>
+                                            <td><input type="text" id="totalCredit" class="form-control" readonly></td>
                                             <td></td>
                                         </tr>
                                     </tfoot>
@@ -252,8 +252,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
                         </select>
                     </td>
                     <td><input type="text" name="line_description[]" class="form-control"></td>
-                    <td><input type="number" name="credit[]" class="form-control" step="0.01"></td>
                     <td><input type="number" name="debit[]" class="form-control" step="0.01"></td>
+                    <td><input type="number" name="credit[]" class="form-control" step="0.01"></td>
                     <td>
                         <button type="button" class="btn btn-danger btn-sm remove-row">
                             <i class="fas fa-trash"></i>

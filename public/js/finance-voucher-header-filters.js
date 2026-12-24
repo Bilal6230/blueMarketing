@@ -269,7 +269,7 @@
                         if($.blueVoucherRegisterActions && $.blueVoucherRegisterActions.enhance)
                             $.blueVoucherRegisterActions.enhance($table);
                     }
-                    var $old=$extra.find('#charge_type'),$fresh=$response.find('#charge_type');
+                    var $old=$('#charge_type'),$fresh=$response.find('#charge_type');
                     if($old.length&&$fresh.length){
                         if($old[0].tomselect)$old[0].tomselect.destroy();
                         $old.empty().append($fresh.children('option').clone());
@@ -340,8 +340,16 @@
                     var message=$.financeVoucherFeedback?
                         $.financeVoucherFeedback.error(xhr,'Unable to save. Check the entered data.'):
                         'Unable to save. Check the entered data.';
-                    $feedback.text(message).removeClass('d-none');
-                    $.blueUiFeedback.failure($entry,xhr,message);
+                    if($entry.is('[data-verified-ecp]')){
+                        var count=$.blueValidationFeedback?$.blueValidationFeedback.showErrors($entry,(xhr.responseJSON||{}).errors||{}):0;
+                        if(count){
+                            if(window.toastr)window.toastr.error(message);
+                            $.blueUiFeedback.notify('error',message);
+                        }else $.blueUiFeedback.outcome('error',message);
+                    }else{
+                        $feedback.text(message).removeClass('d-none');
+                        $.blueUiFeedback.failure($entry,xhr,message);
+                    }
                 }).always(function(){
                     $entry.data('fvc-busy',false);$buttons.prop('disabled',false);
                     if($.financeVoucherFeedback)$.financeVoucherFeedback.skeleton($loadingBody,false);
@@ -351,10 +359,18 @@
             var $chargeTypeForm=$('#modal-charge-type form').first().attr('novalidate','novalidate');
             $chargeTypeForm.on('submit.fvcAjax',function(event){
                 event.preventDefault();
-                confirmExtraSubmit($(this),{title:'Save Charge Type?',text:'Save this extra charge type for the selected project?',confirmText:'Yes, Save'},function(){
+                confirmExtraSubmit($(this),{title:'Save Charge Type?',text:'Save this extra charge type for the selected project?',confirmText:'Yes, Save'},function(response){
+                    var option={value:String(response.id),text:response.name};
+                    $('#charge_type,#fvcExtraCashChargeType,#e_projects_id').each(function(){
+                        if(this.tomselect){
+                            this.tomselect.addOption(option);
+                            this.tomselect.refreshOptions(false);
+                        }else if(!$(this).find('option').filter(function(){return String(this.value)===option.value;}).length){
+                            $(this).append($('<option>',option));
+                        }
+                    });
                     $('#modal-charge-type').modal('hide');
                     $chargeTypeForm[0].reset();
-                    refreshExtraDirectory();
                 });
             });
             var $form=$extra.find('#voucherForm');
@@ -425,6 +441,11 @@
             function syncChequeFields($form){
                 var method=String($form.find('[name="payment_type"]').val()||'');
                 var cheque=method==='3',pending=method==='2'||method==='3';
+                if($form.is('[data-verified-ecp]')){
+                    $form.find('[data-original-posting-fields]').addClass('d-none');
+                    if(window.syncOriginalPostingForm)window.syncOriginalPostingForm($form[0]);
+                    return;
+                }
                 $form.find('.fvc-cheque-purpose').toggleClass('d-none',!cheque);
                 $form.find('[name="cheque_purpose"]').prop('required',cheque);
                 // The payment is only RECORDED here. Posting allocations are
@@ -440,8 +461,51 @@
                 $hint.toggleClass('d-none',!pending);
                 if(window.syncOriginalPostingForm)window.syncOriginalPostingForm($form[0]);
             }
+            function refreshVerifiedEcp($form){
+                var method=String($form.find('[name="payment_type"]').val())==='3'?'cheque':'online';
+                var $source=$form.find('[data-ecp-source]');
+                var prior=$form.data('verified-ecp-request');
+                if(prior&&prior.readyState!==4)prior.abort();
+                $form.find('[name="passed_source_method"]').val(method);
+                $form.find('[data-ecp-bank],[data-ecp-passing-date],[data-ecp-remaining]').val('');
+                $source.empty().append($('<option>',{value:'',text:'Loading verified sources…'})).prop('disabled',true);
+                $form.find('[type="submit"]').prop('disabled',true);
+                var req=$.ajax({
+                    url:$form.attr('data-source-url'),type:'GET',dataType:'json',
+                    headers:{Accept:'application/json'},
+                    data:{voucher_series:'ECP',direction:'receipt',method:method,customer_id:$form.find('[name="customer_id"]').val()}
+                });
+                $form.data('verified-ecp-request',req);
+                req.done(function(result){
+                    if($form.data('verified-ecp-request')!==req)return;
+                    var rows=result.data||[];
+                    $source.empty().append($('<option>',{value:'',text:rows.length?'Choose verified source':'No verified sources for this customer'}));
+                    $.each(rows,function(_,row){
+                        $source.append($('<option>',{value:row.id,text:row.reference+' · '+row.remaining_amount+' · '+row.bank+(row.funding_error?' · '+row.funding_error:''),disabled:!!row.funding_error}).data('source',row));
+                    });
+                    $source.prop('disabled',false);
+                }).fail(function(xhr,status){
+                    if(status==='abort'||$form.data('verified-ecp-request')!==req)return;
+                    $source.empty().append($('<option>',{value:'',text:'Unable to load verified sources'})).prop('disabled',false);
+                    if($.blueUiFeedback)$.blueUiFeedback.outcome('error',(xhr.responseJSON||{}).message||'Unable to load verified sources.');
+                });
+            }
             $paymentModal.on('change.fvcCheque','select[name="payment_type"]',function(){
-                syncChequeFields($(this).closest('form'));
+                var $form=$(this).closest('form');
+                syncChequeFields($form);
+                if($form.is('[data-verified-ecp]'))refreshVerifiedEcp($form);
+            }).on('click.fvcVerified','[data-ecp-refresh]',function(){
+                refreshVerifiedEcp($(this).closest('form'));
+            }).on('change.fvcVerified','[data-ecp-source]',function(){
+                var $form=$(this).closest('form'),source=$(this).find(':selected').data('source');
+                var $amount=$form.find('[name="amount"]');
+                var available=Number($amount.attr('data-charge-max')||$amount.attr('max'));
+                $amount.attr('data-charge-max',available);
+                $form.find('[data-ecp-bank]').val(source?source.bank:'');
+                $form.find('[data-ecp-passing-date]').val(source?String(source.passing_date).slice(0,10):'');
+                $form.find('[data-ecp-remaining]').val(source?source.remaining_amount:'');
+                $amount.attr('max',source?Math.min(available,Number(source.remaining_amount)):available);
+                $form.find('[type="submit"]').prop('disabled',!source);
             });
             // Collection forms are relocated into a modal; submit through
             // the same guarded AJAX writer as Extra creation, not navigation.
@@ -471,6 +535,7 @@
                             // Validate visibly in the delegated AJAX submit handler.
                             $(this).attr('novalidate','novalidate');
                             syncChequeFields($(this));
+                            if($(this).is('[data-verified-ecp]'))refreshVerifiedEcp($(this));
                         });
                         $paymentModal.modal('show');
                     }).prependTo($cell);

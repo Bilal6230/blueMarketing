@@ -12,6 +12,7 @@ class TrialBalanceReportTest extends TestCase
     public function test_it_builds_opening_period_and_closing_hierarchy(): void
     {
         Schema::dropAllTables();
+        Schema::create('projects', function (Blueprint $t): void { $t->id(); $t->text('financial_account_mappings')->nullable(); });
         Schema::create('account_types', function (Blueprint $t): void { $t->id(); $t->string('name'); });
         Schema::create('head_accountings', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->integer('acct_type'); });
         Schema::create('subhead_accountings', function (Blueprint $t): void { $t->id(); $t->string('name'); });
@@ -76,5 +77,16 @@ class TrialBalanceReportTest extends TestCase
         $this->assertSame(16000, $amounts['period_credit']);
         $this->assertSame(0, $amounts['closing_debit']);
         $this->assertSame(3000, $amounts['closing_credit']);
+        DB::table('projects')->insert(['id'=>9,'financial_account_mappings'=>json_encode(['extra_charge.receivable'=>6])]);
+        DB::table('subhead_accountings')->insert(['id'=>7,'name'=>'EC Receivables']);
+        DB::table('project_head_subheads')->insert([
+            ['id'=>6,'project_id'=>9,'head_accounting_id'=>2,'subhead_accounting_id'=>7,'customer_id'=>null],
+            ['id'=>7,'project_id'=>9,'head_accounting_id'=>2,'subhead_accounting_id'=>7,'customer_id'=>4],
+        ]);
+        DB::table('ledgers')->insert(['project_head_subheads_id'=>7,'date'=>'2026-09-20','amount_in'=>50,'amount_out'=>0,'is_active'=>1]);
+        $labelReport = (new TrialBalanceReport())->flatten((new TrialBalanceReport())->build(9,'2026-09-01','2026-09-30')['tree']);
+        self::assertSame('Ali Store',collect($labelReport)->firstWhere('id',5)['name']);
+        self::assertSame('EC - Ali Store',collect($labelReport)->firstWhere('id',7)['name']);
+
     }
 }

@@ -634,6 +634,8 @@
             return;
         }
         if(event.data?.type!=='daily-voucher-saved')return;
+        // Cash payment entry resets inside the iframe; keep it available for the next voucher.
+        if(event.data.keepOpen===true && entryMode==='create'){start=0;load();return;}
         if(window.jQuery)window.jQuery('#dv-entry-modal').modal('hide');
         $('#dv-entry-frame')[0].src='about:blank';start=0;load();
     });

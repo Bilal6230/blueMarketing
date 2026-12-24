@@ -7,6 +7,8 @@ use App\Services\Finance\FinancialAmountColumns;
 use Carbon\Carbon;
 use App\Models\Site;
 use App\Models\Labour;
+use App\Models\LabourProjectAssignment;
+use Illuminate\Validation\ValidationException;
 use App\Models\Ledger;
 use Illuminate\Http\Request;
 use App\Models\HeadAccounting;
@@ -37,8 +39,8 @@ class LabourController extends Controller
         $selectedProjectId = (int) getSelectedTown();
         $x['selectedSiteId'] = null;
         $x['title'] = 'Labour';
-        $x['labours'] = Labour::query()->get();
-        $x['count'] = Labour::query()->count();
+        $x['labours'] = $this->projectLabours($selectedProjectId)->get();
+        $x['count'] = $x['labours']->count();
         $x['sites'] = Site::where('project_id', $selectedProjectId)->get();
         $x['contractors'] = Schema::hasTable('contractors')
             ? Contractor::where('project_id', $selectedProjectId)->where('is_active', true)->orderBy('name')->get()
@@ -64,9 +66,7 @@ class LabourController extends Controller
             $day->addDay();
         }
         $x['attendance_labours'] = auth()->user()?->can('read attendance')
-            ? Labour::query()->whereHas('attendances', function ($query) use ($days, $selectedProjectId) {
-                $query->where('project_id', $selectedProjectId)->whereIn('date', $days)->with('site');
-            })->get()
+            ? $this->attendanceLabours($selectedProjectId, $days)->get()
             : collect();
 
 
@@ -87,7 +87,7 @@ class LabourController extends Controller
     {
         $selectedProjectId = (int) getSelectedTown();
         $x['title'] = 'Labour History';
-        $x['labour'] = $labour = Labour::query()->with([
+        $x['labour'] = $labour = Labour::query()->forProject($selectedProjectId)->with([
             'attendances' => fn($q) => $q->where('status', 'present')->orderBy('date'),
             'labourLedgers' => fn($q) => $q
                 ->when(Schema::hasColumn('labour_ledgers','is_active'),
@@ -239,7 +239,7 @@ class LabourController extends Controller
         $labourIds = collect($request->labours)->pluck('id')->map(fn ($id) => (int) $id)->unique()->values();
         abort_unless(
             $selectedProjectId > 0
-                && Labour::query()->whereIn('id', $labourIds)->count() === $labourIds->count(),
+                && Labour::query()->forProject($selectedProjectId)->whereIn('id', $labourIds)->count() === $labourIds->count(),
             422,
             'One or more selected labour records do not exist.'
         );
@@ -421,7 +421,7 @@ class LabourController extends Controller
             $days[] = $startOfWeek->copy()->addDays($i)->format('Y-m-d');
         }
 
-        $x['personWiseReports'] = $personWiseReports = Labour::query()->select(
+        $x['personWiseReports'] = $personWiseReports = Labour::query()->forProject((int) getSelectedTown())->select(
             'labours.id',
             'labours.name',
             'labours.father_name',
@@ -518,29 +518,80 @@ class LabourController extends Controller
         return view('labours.create');
     }
 
+    private function projectLabours(int $projectId)
+    {
+        return Labour::query()->forProject($projectId)
+            ->with(['projectAssignments' => fn ($q) => $q->where('project_id', $projectId)->with('site')]);
+    }
+
+    private function attendanceLabours(int $projectId, array $days, ?int $siteId = null)
+    {
+        $query = $this->projectLabours($projectId)
+            ->where(function ($scope) use ($projectId, $days) {
+                $scope->where('status', 'active')->orWhereHas('attendances',
+                    fn ($q) => $q->where('project_id', $projectId)->whereIn('date', $days));
+            })
+            ->with(['attendances' => fn ($q) => $q->where('project_id', $projectId)->whereIn('date', $days)
+                ->when($siteId !== null, fn ($q) => $q->where('site_id', $siteId))->with('site')]);
+        if ($siteId !== null) {
+            $query->where(function ($scope) use ($projectId, $days, $siteId) {
+                $scope->whereHas('projectAssignments', fn ($q) => $q->where('project_id', $projectId)->where('site_id', $siteId))
+                    ->orWhereHas('attendances', fn ($q) => $q->where('project_id', $projectId)->whereIn('date', $days)->where('site_id', $siteId));
+            });
+        }
+        return $query;
+    }
+
+    private function validateAssignmentSite(int $projectId, int $siteId): void
+    {
+        $site = Site::where('project_id', $projectId)->whereKey($siteId);
+        if (Schema::hasColumn('sites', 'is_active')) $site->where('is_active', true);
+        if (!$site->exists()) {
+            throw ValidationException::withMessages(['site_id' => 'Select an active site in the selected project.']);
+        }
+    }
+
     public function store(Request $request)
     {
         $selectedProjectId = (int) getSelectedTown();
         abort_unless($selectedProjectId > 0, 422, 'Select a project before adding labour.');
+        abort_unless(Schema::hasTable('labour_project_assignments'), 409, 'Install the labour project assignment migration first.');
+        $existing = $request->boolean('assign_existing');
         $validated = $request->validate([
+            'assign_existing' => 'nullable|boolean',
             'name' => 'required|string|max:255',
             'father_name' => 'required|string|max:255',
-            'cnic' => 'required|string|max:20|unique:labours,cnic',
-            'phone' => 'nullable|string|max:20|unique:labours,phone',
+            'cnic' => $existing ? 'required|string|max:20' : 'required|string|max:20|unique:labours,cnic',
+            'phone' => $existing ? 'nullable|string|max:20' : 'nullable|string|max:20|unique:labours,phone',
             'role' => 'nullable|string|max:20',
-            'daily_wage' => 'required|numeric',
+            'daily_wage' => $existing ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
+            'site_id' => 'required|integer|min:1',
         ]);
-        $validated['join_date'] = date('Y-m-d');
-        // Labour identities are shared by every project. Attendance and
-        // payroll retain their own selected-project relationships.
-        Labour::create($validated);
-        $labours = Labour::query()->get();
-        $view = '';
-        $view .= view('admin.labours.labour', compact('labours'))->render();
-
+        $siteId = (int) $validated['site_id'];
+        DB::transaction(function () use ($selectedProjectId, $siteId, $validated, $existing) {
+            DB::table('projects')->where('id', $selectedProjectId)->lockForUpdate()->firstOrFail();
+            $this->validateAssignmentSite($selectedProjectId, $siteId);
+            if ($existing) {
+                // Operators identify the worker from known details. Never expose
+                // another project's global worker directory or change identity here.
+                $labour = Labour::query()->where('cnic', $validated['cnic'])->lockForUpdate()->first();
+                if (!$labour || strcasecmp(trim($labour->name), trim($validated['name'])) !== 0
+                    || strcasecmp(trim((string) $labour->father_name), trim($validated['father_name'])) !== 0) {
+                    throw ValidationException::withMessages(['cnic' => 'No matching worker identity. Check CNIC, name and father name.']);
+                }
+            } else {
+                $labour = Labour::create(collect($validated)->except(['site_id', 'assign_existing'])->all()
+                    + ['join_date' => now()->toDateString()]);
+            }
+            if (LabourProjectAssignment::where('project_id', $selectedProjectId)->where('labour_id', $labour->id)->exists()) {
+                throw ValidationException::withMessages(['site_id' => 'This worker is already assigned to the selected project. Edit the worker to change the site.']);
+            }
+            LabourProjectAssignment::create(['project_id' => $selectedProjectId, 'labour_id' => $labour->id, 'site_id' => $siteId]);
+        });
+        $labours = $this->projectLabours($selectedProjectId)->get();
         return response()->json([
-            'success' => 'Labour added successfully.',
-            'view' => $view
+            'success' => 'Labour assigned successfully.',
+            'view' => view('admin.labours.labour', compact('labours'))->render(),
         ]);
     }
     public function siteStore(Request $request)
@@ -594,14 +645,9 @@ class LabourController extends Controller
             }
             $needsCode = Schema::hasColumn('sites', 'site_code') && empty($site->site_code);
             if ($needsCode) {
-                // Supply a unique non-null code on the initial INSERT as well.
-                $site->site_code = 'TMP-'.Str::random(20);
+                $site->site_code = app(\App\Services\Numbering\ProjectDocumentSequence::class)->next($selectedProjectId, 'site');
             }
             $site->save();
-            if ($needsCode) {
-                $site->site_code = sprintf('SITE-%d-%06d', $selectedProjectId, $site->id);
-                $site->save();
-            }
              if ($oldStatus !== $newStatus) {
                 abort_unless(Schema::hasTable('account_definition_status_audits'), 409, 'Install the account status audit migration before changing a site status.');
                 app(\App\Services\Finance\AccountDefinitionStatusAudit::class)->record(
@@ -634,7 +680,11 @@ class LabourController extends Controller
             'ratings' => 'nullable',
         ]);
 
-        $labour = Labour::query()->findOrFail($validated['labour_id']);
+        $labour = $this->projectLabours($selectedProjectId)->findOrFail($validated['labour_id']);
+        if (empty($validated['site_id'])) $validated['site_id'] = $labour->assignedSite($selectedProjectId);
+        if (empty($validated['site_id']) && $validated['status'] === 'present') {
+            throw ValidationException::withMessages(['site_id' => 'Select an active site for attendance.']);
+        }
         if (!empty($validated['site_id'])) {
             $siteQuery = Site::where('project_id', $selectedProjectId);
             if (Schema::hasColumn('sites', 'is_active')) {
@@ -683,15 +733,30 @@ class LabourController extends Controller
     public function update(Request $request, Labour $labour)
     {
         $selectedProjectId = (int) getSelectedTown();
-        $request->validate([
+        Labour::query()->forProject($selectedProjectId)->findOrFail($labour->id);
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'father_name' => 'required|string|max:255',
             'cnic' => 'required|string|max:20|unique:labours,cnic,' . $labour->id,
-            'phone' => 'nullable|string|max:20',
-            'daily_wage' => 'required|numeric',
+            'phone' => 'nullable|string|max:20|unique:labours,phone,' . $labour->id,
+            'role' => 'nullable|string|max:20',
+            'daily_wage' => 'required|numeric|min:0',
+            'site_id' => 'required|integer|min:1',
         ]);
-
-        $labour->update($request->only(['name', 'father_name', 'cnic', 'phone', 'role', 'daily_wage']));
-        $labours = Labour::query()->get();
+        DB::transaction(function () use ($selectedProjectId, $labour, $validated) {
+            $this->validateAssignmentSite($selectedProjectId, (int) $validated['site_id']);
+            $assignment = LabourProjectAssignment::where('project_id', $selectedProjectId)
+                ->where('labour_id', $labour->id)->lockForUpdate()->firstOrFail();
+            $labour = Labour::query()->whereKey($labour->id)->lockForUpdate()->firstOrFail();
+            $labour->fill(collect($validated)->except('site_id')->all());
+            if ($labour->isDirty() && $labour->projectAssignments()->count() > 1
+                && !auth()->user()?->hasAnyRole(['superadmin','super-admin'])) {
+                throw ValidationException::withMessages(['name' => 'Worker identity is shared across assigned projects. Only an administrator may change shared identity details.']);
+            }
+            $labour->save();
+            $assignment->update(['site_id' => $validated['site_id']]);
+        });
+        $labours = $this->projectLabours($selectedProjectId)->get();
         $view = '';
         $view .= view('admin.labours.labour', compact('labours'))->render();
 
@@ -703,7 +768,8 @@ class LabourController extends Controller
     }
     public function updateStatus($id)
     {
-        $labour = Labour::query()->findOrFail($id);
+        $labour = Labour::query()->forProject((int) getSelectedTown())->findOrFail($id);
+        abort_if($labour->projectAssignments()->count() > 1, 409, 'This worker is assigned to multiple projects; global status changes require review.');
         $labour->status = $labour->status === 'active' ? 'inactive' : 'active';
         $labour->save();
 
@@ -713,6 +779,8 @@ class LabourController extends Controller
 
     public function destroy(Labour $labour)
     {
+        Labour::query()->forProject((int) getSelectedTown())->findOrFail($labour->id);
+        abort_if($labour->projectAssignments()->count() > 1, 409, 'This worker is assigned to multiple projects; global deletion is not allowed.');
         $labour->delete();
 
         return redirect()->route('labours.index')->with('success', 'Labour deleted successfully.');
@@ -796,7 +864,7 @@ class LabourController extends Controller
             $days[] = $startOfWeek->copy()->addDays($i)->format('Y-m-d');
         }
 
-        $reports = Labour::query()
+        $reports = Labour::query()->forProject((int) getSelectedTown())
             ->select('labours.id', 'labours.name', 'labours.father_name', 'labours.cnic', 'labours.phone as mobile', 'labours.role as designation')
             ->with([
                 'attendances' => function ($query) use ($request, $days, $selectedProjectId) {
@@ -912,7 +980,8 @@ class LabourController extends Controller
     public function checkValidate(Request $request)
     {
         // dd($request->all());
-        $query = Labour::query();
+        $query = Labour::query()->forProject((int) getSelectedTown());
+        if (!$request->filled('cnic') && !$request->filled('phone')) return response()->json(['exists' => false]);
         if ($request->has('name') && $request->name)
             $query->where('name', $request->name);
         if ($request->has('cnic') && $request->cnic)
@@ -1659,7 +1728,10 @@ class LabourController extends Controller
 
                 $labourId  = $request->labour_id;
                 $newRate   = $request->daily_wage;
-                $labour = Labour::query()->lockForUpdate()->findOrFail($labourId);
+                $labour = Labour::query()->forProject($selectedProjectId)->lockForUpdate()->findOrFail($labourId);
+                if ($labour->projectAssignments()->count() > 1 && !auth()->user()?->hasAnyRole(['superadmin','super-admin'])) {
+                    throw new \DomainException('Worker rate belongs to a shared identity. Contact an administrator before changing it.');
+                }
 
                 $applyFrom = Carbon::parse($request->apply_from_date)->startOfDay();
                 $today     = Carbon::today()->endOfDay();
@@ -1729,51 +1801,32 @@ class LabourController extends Controller
 
     private function loadAttendance($request)
     {
-        $x['week'] = $weekInput = $request->week;
+        $request->validate(['week' => 'required|regex:/^[0-9]{4}-W[0-9]{2}$/D',
+            'start_date' => 'required|date_format:Y-m-d', 'site_id' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:255']);
         $x['selectedSiteId'] = $request->site_id;
-        // Parse ISO week from input (2025-W05)
-        [$year, $week] = explode('-W', $weekInput);
-        $startOfWeek = Carbon::parse($request->start_date);
-        $endOfWeekDate = Carbon::now()->setISODate($year, $week)->endOfWeek(Carbon::SUNDAY)->toDateString();
+        $startOfWeek = Carbon::parse($request->start_date)->startOfWeek(Carbon::FRIDAY);
         $days = [];
         for ($i = 0; $i < 7; $i++) {
             $days[] = $startOfWeek->copy()->addDays($i)->format('Y-m-d');
         }
         // LABOUR FILTER
         $selectedProjectId = (int) getSelectedTown();
-        $query = Labour::query();
-
-        if ($request->has('search') && $request->search) {
+        $siteId = $request->filled('site_id') ? (int) $request->site_id : null;
+        if ($siteId !== null) Site::where('project_id', $selectedProjectId)->findOrFail($siteId);
+        $query = $this->attendanceLabours($selectedProjectId, $days, $siteId);
+        if ($request->filled('search')) {
             $search = $request->search;
-
             $query->where(function ($q) use ($search) {
-                // If search has any digit, search in phone or cnic
                 if (preg_match('/\d/', $search)) {
-                    $q->where('phone', 'like', "%{$search}%")
-                        ->orWhere('cnic', 'like', "%{$search}%");
+                    $q->where('phone', 'like', "%{$search}%")->orWhere('cnic', 'like', "%{$search}%");
                 } else {
-                    // Otherwise search in name
                     $q->where('name', 'like', "%{$search}%");
                 }
             });
-        } else {
-            $query->whereHas('attendances', function ($query) use ($days, $request) {
-                $query->whereIn('date', $days)
-                    ->where('project_id', getSelectedTown());
-            });
-            if ($request->has('site_id') && $request->site_id) {
-                $query->whereHas('attendances', function ($query) use ($days, $request) {
-                    if ($request->has('site_id') && $request->site_id) {
-                        $query->where('site_id', $request->site_id)
-                            ->where('project_id', getSelectedTown());
-                    }
-                });
-            }
         }
 
-
         $x['attendance_labours'] = $query->get();
-        $x['week'] = $endOfWeekDate;
+        $x['week'] = $startOfWeek->toDateString();
         return $x;
     }
 }

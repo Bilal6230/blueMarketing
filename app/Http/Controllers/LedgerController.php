@@ -901,13 +901,7 @@ class LedgerController extends Controller
             return 'Unknown Plot';
         }
 
-        $prefix = match ((int) ($plot->type ?? 0)) {
-            1 => 'R-',
-            2 => 'C-',
-            default => '',
-        };
-
-        return 'Plot ' . trim($prefix . trim((string) ($plot->name ?? '')));
+        return 'Plot ' . \App\Support\PlotLabel::display((int) ($plot->type ?? 0), (string) ($plot->name ?? ''));
     }
 
     private function formatPartyName(?Lead $customer): string

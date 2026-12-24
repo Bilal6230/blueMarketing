@@ -75,7 +75,8 @@ final class Milestone03OwnerBrowserRepairBatchContractTest extends TestCase
         $migration=$this->source('database/migrations/2026_11_24_120000_make_labours_global_master.php');
         self::assertStringNotContainsString("Labour::where('project_id'",$controller);
         self::assertStringNotContainsString("Labour::where('labours.project_id'",$controller);
-        self::assertStringContainsString("Labour::query()->get()",$controller);
+        self::assertStringContainsString("projectLabours(", $controller);
+        self::assertStringContainsString("Labour::query()->forProject(", $controller);
         self::assertStringContainsString("Site::where('project_id'",$controller);
         self::assertStringContainsString("subhead_accounting_id +", $view);
         self::assertStringContainsString("dropColumn('project_id')",$migration);

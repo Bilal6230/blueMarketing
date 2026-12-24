@@ -64,6 +64,17 @@ final class EmployeeDefinitionController extends Controller
             ->with('title', 'Departments & Roles');
     }
 
+    private function assertUniqueDefinitionName(int $projectId, string $kind, string $name, ?int $exceptId = null): void
+    {
+        $normalized = mb_strtolower(trim($name));
+        $duplicate = EmployeeDefinition::where('project_id', $projectId)->where('kind', $kind)
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->whereRaw('LOWER(TRIM(name)) = ?', [$normalized])->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['name' => ucfirst($kind).' name already exists in this project.']);
+        }
+    }
+
     public function storeDefinition(Request $request)
     {
         $this->requireSchema();
@@ -77,6 +88,7 @@ final class EmployeeDefinitionController extends Controller
         DB::transaction(function () use ($projectId, $data, $request): void {
             abort_unless(DB::table('projects')->where('id', $projectId)->lockForUpdate()->first(), 404,
                 'Selected project was not found.');
+            $this->assertUniqueDefinitionName($projectId, $data['kind'], $data['name']);
             $code = \App\Support\Employees\ProjectEmployeeCode::nextDefinition($projectId, $data['kind']);
             $definition = EmployeeDefinition::create([
                 'project_id' => $projectId, 'kind' => $data['kind'], 'code' => $code,
@@ -106,7 +118,12 @@ final class EmployeeDefinitionController extends Controller
         ]);
 
         DB::transaction(function () use ($projectId, $definitionId, $data, $request): void {
+            DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
             $definition = EmployeeDefinition::where('project_id', $projectId)->lockForUpdate()->findOrFail($definitionId);
+            if (mb_strtolower(trim($data['name'])) !== mb_strtolower(trim($definition->name))
+                || (!$definition->is_active && $data['is_active'])) {
+                $this->assertUniqueDefinitionName($projectId, $definition->kind, $data['name'], $definitionId);
+            }
             $old = $definition->only(['name', 'is_active']);
             $definition->name = trim($data['name']);
             $definition->is_active = (bool) $data['is_active'];

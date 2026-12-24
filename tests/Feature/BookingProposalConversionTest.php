@@ -17,6 +17,10 @@ final class BookingProposalConversionTest extends TestCase
         config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
         DB::purge('sqlite');
         DB::reconnect('sqlite');
+        Schema::create('project_document_sequences', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
+            $t->primary(['project_id','kind']);
+        });
         Schema::create('users',function(Blueprint $t){
             $t->id();$t->string('name');$t->string('email')->unique();$t->string('password');
             $t->timestamp('email_verified_at')->nullable();$t->rememberToken();$t->integer('status_id');

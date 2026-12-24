@@ -126,8 +126,7 @@ final class ApprovedSourcePostingWriter
                     throw new \DomainException('V2_LABOUR_ALREADY_INCLUDED_IN_PAYROLL');
                 }
                 if ((int) $source->project_id !== $projectId
-                    || !DB::table('labours')->where('id', $source->labour_id)
-                        ->where('project_id', $projectId)->exists()) {
+                    || !\App\Models\Labour::withTrashed()->whereKey($source->labour_id)->forProject($projectId)->exists()) {
                     throw new \DomainException('V2_LABOUR_PROJECT_SOURCE_MISMATCH');
                 }
                 $total = $this->cents($source->amount);

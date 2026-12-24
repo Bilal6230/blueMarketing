@@ -115,20 +115,23 @@ class BookingController extends Controller
             ->get();
 
         $x['recoveryRows']=[];
-        $x['sum_due_amount']='0.00';$x['sum_received']='0.00';$x['sum_balance']='0.00';$x['unreconciled']=0;
+        $x['sum_due_amount']='0.00';$x['sum_received']='0.00';$x['sum_transferred']='0.00';$x['sum_balance']='0.00';$x['unreconciled']=0;
         foreach($x['data'] as $booking){
             $due=number_format((float)getSumDueAmount($booking->id),2,'.','');
             try {
-                $paid=app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
-                $balances=\App\Services\Booking\BookingRecoveryReport::balances($due,(string)$booking->total_price,$paid);
+                $report=app(\App\Services\Booking\BookingRecoveryReport::class);
+                $paid=$report->currentReceipts($booking)->reduce(fn($sum,$receipt)=>bcadd($sum,(string)FinancialAmountColumns::credit($receipt,true),2),'0.00');
+                $shift=$report->transferredCredit($booking);
+                $balances=\App\Services\Booking\BookingRecoveryReport::balances($due,(string)$booking->total_price,bcadd($paid,$shift,2));
                 $balance=$balances['balance'];
-                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>$paid]+$balances;
+                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>$paid,'transferred'=>$shift]+$balances;
                 $x['sum_due_amount']=bcadd($x['sum_due_amount'],$due,2);
                 $x['sum_received']=bcadd($x['sum_received'],$paid,2);
+                $x['sum_transferred']=bcadd($x['sum_transferred'],$shift,2);
                 $x['sum_balance']=bcadd($x['sum_balance'],$balance,2);
             }catch(\DomainException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|\Illuminate\Validation\ValidationException $e){
                 $x['unreconciled']++;
-                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>null,'balance'=>null,'overall_balance'=>null];
+                $x['recoveryRows'][$booking->id]=['due'=>$due,'paid'=>null,'transferred'=>null,'balance'=>null,'overall_balance'=>null];
             }
         }
 
@@ -171,6 +174,7 @@ class BookingController extends Controller
         $data = $request->validate(['q'=>['nullable','string','max:100'],'id'=>['nullable','integer','min:1']]);
         $term = trim($data['q'] ?? '');
         $query = Lead::query()->where('project_id',$projectId)->where('is_active',1);
+        $query->bookingBuyers();
         if (!empty($data['id'])) $query->whereKey($data['id']);
         elseif ($term !== '') {
             $query->where(function ($q) use ($term) {
@@ -426,6 +430,16 @@ class BookingController extends Controller
         $brokers = app(\App\Services\Booking\BookingBrokerOptions::class)->options((int)getSelectedTown(), $booking->broker_id === null ? null : (int)$booking->broker_id);
 
         $x['brokers'] = $brokers;
+        $x['settlementEnabled'] = Schema::hasTable('booking_transfer_settlements');
+        $x['transferReceiptTotal']=null;
+        if($x['settlementEnabled']){
+            try {
+                $report=app(\App\Services\Booking\BookingRecoveryReport::class);
+                $x['transferReceiptTotal']=bcadd($report->currentReceipts($booking)->reduce(fn($sum,$receipt)=>bcadd($sum,(string)FinancialAmountColumns::credit($receipt,true),2),'0.00'),$report->transferredCredit($booking),2);
+            } catch(\DomainException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+                // Never guess an unreconciled customer balance.
+            }
+        }
 
         return view('admin.booking.file_transfer', $x);
     }
@@ -444,7 +458,7 @@ class BookingController extends Controller
         abort_unless($actor && ($actor->hasRole('superadmin') || (int) $actor->project_id === $projectId), 403);
         $data = $request->validate(['q' => ['nullable','string','max:100']]);
         $term = trim($data['q'] ?? '');
-        $query = Lead::query()->where('project_id', $projectId);
+        $query = Lead::query()->where('project_id', $projectId)->where('is_active',1)->bookingBuyers();
         if ($term !== '') {
             $query->where(function ($q) use ($term) {
                 foreach (['first_name','last_name','father_name','nic_number','phone_number','mobile_number'] as $field) {
@@ -520,7 +534,7 @@ class BookingController extends Controller
             abort_unless(!$plot->holdPlots()->exists(), 409, 'This plot is on hold and cannot be booked.');
             abort_unless((int)$plot->type === (int)$request->input('plot_type'), 422, 'Selected plot type does not match inventory.');
             $customer = Lead::query()->whereKey((int) $request->input('customer_id'))
-                ->where('project_id', $projectId)->where('is_active',1)->lockForUpdate()->firstOrFail();
+                ->where('project_id', $projectId)->where('is_active',1)->bookingBuyers()->lockForUpdate()->firstOrFail();
             $bookingDate = Carbon::parse($request->input('booking_date'))->toDateString();
             $configuredRate = $this->effectivePlotRate($projectId, $plot, $bookingDate);
             $inventory = \App\Services\Booking\InventoryBookingPricing::resolve(
@@ -637,7 +651,7 @@ class BookingController extends Controller
     private function postBookingSale(Booking $booking, Plot $plot, Lead $customer): void
     {
         $projectId = (int) $booking->project_id;
-        $plotType = (int) $booking->plot_type === 1 ? 'R-' : 'C-';
+        $plotType = $this->plotTypePrefix((int) $booking->plot_type, (string) $plot->name);
         $priorSale=null;
         if($booking->lifecycle_status==='approved'){
             $priorSale=Booking::withTrashed()->where('project_id',$projectId)->where('plot_id',$plot->id)
@@ -722,7 +736,7 @@ class BookingController extends Controller
             ]);
 
             // Ensure credit account exists
-            $creditAccountId = app(\App\Services\Finance\FinancialAccountMapping::class)->resolve((int)$booking->project_id,'booking.sales');
+            $creditAccountId = app(\App\Services\Finance\FinancialAccountMapping::class)->bookingSale((int)$booking->project_id,(int)$booking->plot_type);
 
             // Create credit ledger entry
             $this->recordSalesVoucherEntry($salesVoucher, [
@@ -1209,6 +1223,9 @@ class BookingController extends Controller
     public function update(Request $request)
     {
         if ($request->filled('party_fee')) $request->merge(['party_fee'=>str_replace(',','',(string)$request->input('party_fee'))]);
+        foreach (['shift_amount','refund_amount'] as $field) {
+            if ($request->filled($field)) $request->merge([$field=>str_replace(',','',(string)$request->input($field))]);
+        }
         $validator = Validator::make($request->all(), [
             'project_id' => 'required|exists:projects,id',
             'customer_id' => 'required|exists:leads,id',
@@ -1237,6 +1254,18 @@ class BookingController extends Controller
             'expected_broker_id' => 'present|nullable|integer',
             'party' => 'nullable|in:old,new',
             'party_fee' => ['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'transfer_mode' => 'nullable|in:refund,shift,mixed',
+            'shift_amount' => ['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'refund_amount' => ['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'refund_method' => 'nullable|required_if:transfer_mode,refund,mixed|in:cash,bank,cheque',
+            'refund_due_date' => 'nullable|required_if:transfer_mode,refund,mixed|date|after_or_equal:booking_date',
+            'fee_method' => 'nullable|in:cash,bank,cheque,on_account',
+            'affidavit_number' => 'nullable|required_if:transfer_mode,shift,mixed|string|max:100',
+            'affidavit_date' => 'nullable|required_if:transfer_mode,shift,mixed|date|before_or_equal:booking_date',
+            'affidavit_scan' => 'nullable|required_if:transfer_mode,shift,mixed|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'original_slips_received' => 'accepted_if:transfer_mode,shift,mixed',
+            'extra_charge_policy' => 'nullable|required_with:transfer_mode|in:clear,shift',
+            'transfer_note' => 'nullable|string|max:3000',
 
         ]);
 
@@ -1251,8 +1280,9 @@ class BookingController extends Controller
         // Money (sanitize)
         $newTotalPrice = $this->sanitizeMoney($request->input('total_price'));
         $newPlotRate = $this->sanitizeMoney($request->input('plot_rate'));
+        $affidavitPath = null;
         try {
-            DB::transaction(function () use ($request, $userId, $newTotalPrice, $newPlotRate) {
+            DB::transaction(function () use ($request, $userId, $newTotalPrice, $newPlotRate, &$affidavitPath) {
                 if (empty($request->id)) {
                     throw new \RuntimeException('Transfer update requires an existing booking record.');
                 }
@@ -1270,16 +1300,32 @@ class BookingController extends Controller
                 $oldCustomerId = (int) $existingBooking->customer_id;
                 $oldPlotId = (int) $existingBooking->plot_id;
                 $newCustomerId = (int) $request->input('customer_id');
-                if (!Lead::where('project_id', $oldProjectId)->whereKey($newCustomerId)->exists()) {
+                if (!Lead::where('project_id', $oldProjectId)->whereKey($newCustomerId)
+                    ->when($oldCustomerId!==$newCustomerId && Schema::hasColumn('leads','type'),fn($q)=>$q->bookingBuyers())
+                    ->when($oldCustomerId!==$newCustomerId && Schema::hasColumn('leads','is_active'),fn($q)=>$q->where('is_active',1))->exists()) {
                     throw ValidationException::withMessages(['customer_id' => 'Select a customer from the current project.']);
                 }
                 $isTransfer = $oldCustomerId !== $newCustomerId;
+                $settlementEnabled = Schema::hasTable('booking_transfer_settlements');
+                $transferReceipts = [];
+                if ($settlementEnabled) {
+                    if (!$isTransfer || !$request->filled('transfer_mode')) {
+                        throw ValidationException::withMessages(['transfer_mode'=>'Select a new customer and a transfer settlement method.']);
+                    }
+                    if ($request->filled('party_fee') && bccomp((string)$request->input('party_fee'),'0',2)>0 && !$request->filled('fee_method')) {
+                        throw ValidationException::withMessages(['fee_method'=>'Select how the transfer fee will be paid.']);
+                    }
+                    $transferReceipts = app(\App\Services\Booking\BookingTransferSettlement::class)->sourceReceipts($existingBooking);
+                    if ($request->hasFile('affidavit_scan')) {
+                        $affidavitPath = $request->file('affidavit_scan')->store('private/booking-transfer/'.$oldProjectId, 'local');
+                        if (!$affidavitPath) throw ValidationException::withMessages(['affidavit_scan'=>'Affidavit could not be stored.']);
+                    }
+                }
                 if (bccomp((string)($request->input('party_fee') ?: '0'),'0',2)>0
                     && (!$isTransfer || !$request->filled('party'))) {
                     throw ValidationException::withMessages(['party_fee'=>'A transfer fee requires a new customer and an old/new party payer.']);
                 }
 
-                $plotType = $this->plotTypePrefix((int) $existingBooking->plot_type);
                 $transferDate = Carbon::parse($request->input('booking_date'))->format('Y-m-d');
 
                 // 1) Upsert booking
@@ -1313,6 +1359,7 @@ class BookingController extends Controller
                 if (!$plotName) {
                     throw new \Exception('Plot not found for booking.');
                 }
+                $plotType = $this->plotTypePrefix((int) $booking->plot_type, $plotName);
 
                 $customer = Lead::findOrFail($booking->customer_id);
 
@@ -1353,7 +1400,8 @@ class BookingController extends Controller
                         'project_id' => (int) $booking->project_id,
                         'reference' => $transferReference,
                         'date' => $transferDate,
-                        'description' => 'File Transfer: Plot ' . $plotType . $plotName . ' transferred from ' . ($oldCustomerName ?: 'Old Customer') . ' to ' . ($newCustomerName ?: 'New Customer'),
+                        'description' => 'File Transfer: Plot ' . $plotType . $plotName . ' transferred from ' . ($oldCustomerName ?: 'Old Customer') . ' to ' . ($newCustomerName ?: 'New Customer')
+                            . ($settlementEnabled ? ' | '.($booking->final_booking_number ?? ('Booking #'.$booking->id)).' | '.strtoupper((string)$request->input('transfer_mode')) : ''),
                         'total_amount' => $newAmount,
                         'source_type' => 'TRANSFER',
                         'source_id' => $booking->id,
@@ -1371,15 +1419,21 @@ class BookingController extends Controller
                         $salesVoucher,
                         $transferDate
                     );
+                    $this->attechCustomerToOldProjectSale($oldProjectId, $oldCustomerId, $oldPlotId, $salesVoucher);
+                    if ($settlementEnabled) {
+                        app(\App\Services\Booking\BookingTransferSettlement::class)->settle(
+                            $booking, $oldCustomerId, $salesVoucher, $request, $transferReceipts, $userId, $affidavitPath
+                        );
+                    }
                 }
-
-                $this->attechCustomerToOldProjectSale($oldProjectId, $oldCustomerId, $oldPlotId);
             });
             session(['last_submit_date' => $request->booking_date]);
             Alert::success('Notification', 'Data updated successfully')->toToast()->toHtml();
         } catch (ValidationException $exception) {
+            if ($affidavitPath) \Illuminate\Support\Facades\Storage::disk('local')->delete($affidavitPath);
             throw $exception;
         } catch (\Throwable $th) {
+            if ($affidavitPath) \Illuminate\Support\Facades\Storage::disk('local')->delete($affidavitPath);
             Log::error('Booking update failed', [
                 'booking_id' => $request->id ?? null,
                 'project_id' => $request->project_id ?? null,
@@ -1397,6 +1451,41 @@ class BookingController extends Controller
             return response()->json(['success' => true, 'message' => 'File transfer completed successfully.']);
         }
         return back();
+    }
+
+    public function transferSettlements()
+    {
+        $project=(int)getSelectedTown();
+        $rows=DB::table('booking_transfer_settlements as s')
+            ->join('leads as old','old.id','=','s.old_customer_id')
+            ->join('leads as new','new.id','=','s.new_customer_id')
+            ->where('s.project_id',$project)->select('s.*','old.first_name as old_first','old.last_name as old_last',
+                'new.first_name as new_first','new.last_name as new_last')->orderByDesc('s.id')->get();
+        $balances=app(\App\Services\Finance\CanonicalAccountBalances::class)->totals($project,$rows->pluck('old_account_id')->all(),now()->toDateString());
+        foreach($rows as $row){
+            $amount=$balances[$row->old_account_id] ?? ['debit'=>0,'credit'=>0];
+            $row->refund_pending=\App\Services\Finance\CanonicalAccountBalances::money(min(
+                \App\Services\Finance\CanonicalLedgerProjection::cents($row->refund_amount),max(0,$amount['credit']-$amount['debit'])));
+        }
+        return view('admin.booking.transfer_settlements',['title'=>'File Transfer Settlements','rows'=>$rows]);
+    }
+
+    public function transferSettlementPrint(int $id)
+    {
+        $project=(int)getSelectedTown();
+        $row=DB::table('booking_transfer_settlements')->where('project_id',$project)->where('id',$id)->first();
+        abort_unless($row,404);
+        $booking=Booking::withTrashed()->where('project_id',$project)->whereKey($row->booking_id)->firstOrFail();
+        $old=Lead::where('project_id',$project)->whereKey($row->old_customer_id)->firstOrFail();
+        $new=Lead::where('project_id',$project)->whereKey($row->new_customer_id)->firstOrFail();
+        return view('admin.booking.transfer_settlement_print',compact('row','booking','old','new'));
+    }
+
+    public function transferAffidavit(int $id)
+    {
+        $path=DB::table('booking_transfer_settlements')->where('project_id',(int)getSelectedTown())->where('id',$id)->value('affidavit_path');
+        abort_unless($path && \Illuminate\Support\Facades\Storage::disk('local')->exists($path),404);
+        return \Illuminate\Support\Facades\Storage::disk('local')->download($path);
     }
 
     private function validateFileTransferSnapshot(Request $request, Booking $booking): void
@@ -1584,13 +1673,9 @@ class BookingController extends Controller
         ])->save();
     }
 
-    private function plotTypePrefix(int $plotType): string
+    private function plotTypePrefix(int $plotType, string $plotName = ''): string
     {
-        if ($plotType === 1)
-            return 'R-';
-        if ($plotType === 2)
-            return 'C-';
-        return '';
+        return \App\Support\PlotLabel::prefix($plotType, $plotName);
     }
 
     /**
@@ -1607,22 +1692,17 @@ class BookingController extends Controller
      * For File Transfer Fee we allow auto-create.
      * For Party Profit we do NOT auto-create (since you said it was added already).
      */
-    private function attechCustomerToOldProjectSale(int $projectId, int $customerId, int $plotId): int
+    private function attechCustomerToOldProjectSale(int $projectId, int $customerId, int $plotId, JournalVoucher $transfer): int
     {
         $headId = app(\App\Services\Finance\FinancialAccountMapping::class)->head($projectId,'booking.old_sale');
 
-        $phs = ProjectHeadSubhead::updateOrCreate(
-            // 🔹 Find record by these fields (DO NOT change them)
-            [
-                'project_id' => $projectId,
-                'plot_id' => $plotId,
-                'customer_id' => $customerId,
-            ],
-            // 🔹 Only this field will be updated
-            [
-                'head_accounting_id' => $headId,
-            ]
-        );
+        $receivableHead = app(\App\Services\Finance\FinancialAccountMapping::class)->head($projectId,'booking.receivable');
+        $ids=$transfer->details()->where('description','like','Old Party Credit  - %')->pluck('account_id');
+        $matches = ProjectHeadSubhead::whereIn('id',$ids)->where('project_id',$projectId)->where('plot_id',$plotId)
+            ->where('customer_id',$customerId)->where('head_accounting_id',$receivableHead)->lockForUpdate()->get();
+        if ($matches->count() !== 1) throw new \DomainException('TRANSFER_CUSTOMER_ACCOUNT_AMBIGUOUS');
+        $phs = $matches->first();
+        $phs->update(['head_accounting_id'=>$headId]);
 
         return (int) $phs->id;
     }
@@ -1632,12 +1712,26 @@ class BookingController extends Controller
     }
 
     /**
-     * Your existing Total Sale account mapping (keeps 123 fallback).
-     * If you ever change 123, you only update here.
+     * Keep settlement/reversal tied to the original sale's account, even after
+     * a project separates residential and commercial mappings. Old records
+     * without an identifiable sale voucher retain the historical mapping only.
      */
-    private function totalSaleAccountId(int $projectId): int
+    private function totalSaleAccountId(Booking $booking): int
     {
-        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId,'booking.sales');
+        $project = (int) $booking->project_id;
+        $vouchers = JournalVoucher::query()->where('project_id',$project)
+            ->where('type','SV')->where('reference','BOOKING-'.$booking->id)->get();
+        if ($vouchers->isNotEmpty()) {
+            abort_unless($vouchers->count() === 1,409,'Original sales voucher is ambiguous; reconciliation required.');
+            $ids = $vouchers->first()->details()->pluck('account_id');
+            $accounts = ProjectHeadSubhead::query()->where('project_id',$project)
+                ->whereIn('id',$ids)->whereNull('plot_id')->whereNull('customer_id')->get();
+            abort_unless($accounts->count() === 1,409,'Original sales account is ambiguous; reconciliation required.');
+            return (int) $accounts->first()->id;
+        }
+        // Compatibility with historical non-lifecycle sales only.
+        abort_if($booking->lifecycle_status === 'approved',409,'Original sales voucher was not found; reconciliation required.');
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($project,'booking.sales');
     }
 
     /**
@@ -1653,7 +1747,11 @@ class BookingController extends Controller
         string $phone,
         int $userId
     ): ProjectHeadSubhead {
+        $extraMapping=app(\App\Services\Finance\FinancialAccountMapping::class)->values($projectId)['extra_charge.receivable'] ?? null;
+        $extraAnchor=$extraMapping ? ProjectHeadSubhead::where('project_id',$projectId)->find($extraMapping) : null;
         $existing = ProjectHeadSubhead::where('project_id', $projectId)
+            ->when($extraAnchor && (int)$extraAnchor->head_accounting_id===$headAccountingId,
+                fn($q)=>$q->where('subhead_accounting_id','!=',$extraAnchor->subhead_accounting_id))
             ->where('head_accounting_id', $headAccountingId)
             ->where('plot_id', $plotId)
             ->where('customer_id', $customerId)
@@ -1704,7 +1802,7 @@ class BookingController extends Controller
         }
 
         // System accounts (Project Sale head = 16)
-        $totalSalePhsId = $this->totalSaleAccountId((int) $booking->project_id);
+        $totalSalePhsId = $this->totalSaleAccountId($booking);
         $partyProfitPhsId = null;
 
         if (bccomp($profit, '0.00', 2) === 1) {
@@ -1798,7 +1896,7 @@ class BookingController extends Controller
             'customer_ledger_id' => $oldPrincipalCL->id,
             'debit'=>0,'credit'=>$oldAmount,'legacy_debit_first'=>false,
             'date' => $transferDate,
-            'description' => "Old Party Credit  - {$plotType}{$plotName}",
+            'description' => "Old Party Credit  - {$plotType}{$plotName}".($request->filled('transfer_mode') ? " | New owner: ".trim($newLead->first_name." ".$newLead->last_name)." | ".($booking->final_booking_number ?? $booking->id)." | ".strtoupper($request->input('transfer_mode')) : ""),
             'update_by' => $userId,
             'create_by' => $userId,
             'status' => 0,
@@ -2198,7 +2296,7 @@ class BookingController extends Controller
         $projectId = $request->input('project_id');
 
         // Query the database to get customers associated with the project
-        $customers = Lead::where('project_id', $projectId)->get();
+        $customers = Lead::where('project_id', $projectId)->bookingBuyers()->get();
 
         // Return customers as JSON response
         return response()->json($customers);
@@ -2526,7 +2624,7 @@ class BookingController extends Controller
 
         $plotLookup = Plot::whereIn('id', $plotIds)->get()->keyBy('id');
         $plotLabels = $plotLookup->mapWithKeys(function ($plot) {
-            $label = trim($this->plotTypePrefix((int) ($plot->type ?? 0)) . ($plot->name ?? ''));
+            $label = trim($this->plotTypePrefix((int) ($plot->type ?? 0), (string) ($plot->name ?? '')) . ($plot->name ?? ''));
             return [$plot->id => $label !== '' ? $label : '—'];
         })->toArray();
 
@@ -2828,6 +2926,7 @@ class BookingController extends Controller
             if ($item->transaction_type === 'EC') {
                 $balance = $settlement->balances($item);
                 $item->received_amount = $balance['paid_cents'] / 100;
+                $item->transferred_amount = ($balance['transferred_cents'] ?? 0) / 100;
                 $item->pending_amount = $balance['pending_cents'] / 100;
                 $item->outstanding_amount = $balance['outstanding_cents'] / 100;
                 $item->available_amount = $balance['available_cents'] / 100;
@@ -2854,7 +2953,7 @@ class BookingController extends Controller
         // The canonical customer_ledger.bank_id FK references banks.id, not a
         // project_bank_accounts identifier or a free-form numeric value.
         $x['receiptBanks'] = Schema::hasTable('banks')
-            ? DB::table('banks')
+            ? DB::table('banks')->where('is_active',1)
                 ->when(Schema::hasColumn('banks','project_id'), function ($query) use ($projectId) {
                     $query->where('project_id',$projectId);
                 })->orderBy('id')->get()
@@ -2863,7 +2962,7 @@ class BookingController extends Controller
             ? \App\Models\ProjectBankAccount::query()->where('project_id', $projectId)->where('is_active', 1)->orderBy('bank_name')->orderBy('account_title')->get()
             : collect();
 
-        $chargeTypes = ChargeType::get();
+        $chargeTypes = ChargeType::forProject((int)$projectId)->orderBy('name')->get();
         $x['chargeTypes'] = $chargeTypes;
 
         return view('admin.booking.extra_charge', $x);
@@ -2917,6 +3016,21 @@ class BookingController extends Controller
 
     public function deposit(Request $request)
     {
+        if ($request->input('action')==='extra_charge_payment'
+            && in_array((int)$request->input('payment_type'),[2,3],true)
+            && ($request->exists('passed_source_method') || $request->exists('passed_source_id'))) {
+            try {
+                $result=app(\App\Services\Finance\VerifiedExtraChargeReceipt::class)
+                    ->post($request,(int)getSelectedTown(),(int)Auth::id());
+            } catch (\DomainException $e) {
+                return $request->expectsJson()
+                    ? response()->json(['message'=>$e->getMessage()],422)
+                    : back()->withErrors(['msg'=>$e->getMessage()])->withInput();
+            }
+            return $request->expectsJson()
+                ? response()->json(['status'=>'success','message'=>'Extra Charge payment saved.','data'=>$result])
+                : back()->with('success','Extra Charge payment saved.');
+        }
         // Normal ERP mode is a shared UI, NOT a licence to overwrite V2
         // posting history. A previously V2-created EC/ECP retains its
         // claim-backed financial writer, while fresh ECs use the standard
@@ -3238,6 +3352,8 @@ class BookingController extends Controller
                                 (int)$payment_type,(float)$rawAmount,(string)$t_number,
                                 0,(string)$request->input('passing_date',''),(int)$bank_id
                             );
+                            app(\App\Services\Finance\VerifiedReceiptParty::class)
+                                ->assertSource($projectId,(int)$customer_id,$passedMethod,$passedId);
                             $pprFundingBank=app(\App\Services\Finance\PprBankProfile::class)->resolve($projectId,$passedMethod,$passedId,true);
                             if ((int)$pprFundingBank->account_mapping_id!==(int)$request->input('counter_account_id')) {
                                 throw new \DomainException('Selected posting account does not match the verified source bank. Reselect the source.');
@@ -3598,7 +3714,7 @@ class BookingController extends Controller
                             $parsedDate->format('Y-m-d') !== $date ||
                             $reference === '' || !in_array((int) $request->input('payment_type'), [0, 1], true) ||
                             trim((string) $request->input('detail')) === '' ||
-                            !ChargeType::whereKey($chargeTypeId)->exists()) {
+                            !ChargeType::forProject($projectId)->whereKey($chargeTypeId)->exists()) {
                             throw new \DomainException('EXTRA_CHARGE_INPUT_OR_PAYMENT_UNSUPPORTED');
                         }
 
@@ -3678,7 +3794,8 @@ class BookingController extends Controller
             if ($action === 'deposit' && $e instanceof \DomainException) {
                 $safeMessage = match ($e->getMessage()) {
                     'Verified source has no unambiguous active project bank posting account. Check its bank mapping in Settings.',
-                    'Selected posting account does not match the verified source bank. Reselect the source.' => $e->getMessage(),
+                    'Selected posting account does not match the verified source bank. Reselect the source.',
+                    'Verified source does not belong to the selected customer.' => $e->getMessage(),
                     'PPR_VERIFIED_PROJECT_BANK_COUNTER_REQUIRED' => 'Select an active bank account configured for this project.',
                     'PPR_CASH_COUNTER_ACCOUNT_REQUIRED' => 'Select an active cash account configured for this project.',
                     default => $safeMessage,
@@ -3856,7 +3973,10 @@ class BookingController extends Controller
 
                     // dd($x['data']);
                     abort_unless($x['data'],404);
-                    $sumAmountOut=app(\App\Services\Booking\BookingRecoveryReport::class)->paid($x['data']);
+                    $report=app(\App\Services\Booking\BookingRecoveryReport::class);
+                    $x['actual_recovery']=$report->currentReceipts($x['data'])->reduce(fn($sum,$receipt)=>bcadd($sum,(string)FinancialAmountColumns::credit($receipt,true),2),'0.00');
+                    $x['transferred_credit']=$report->transferredCredit($x['data']);
+                    $sumAmountOut=bcadd($x['actual_recovery'],$x['transferred_credit'],2);
                     // dd($sumAmountOut);
 
                     $x['recovery'] = $sumAmountOut;
@@ -3893,11 +4013,15 @@ class BookingController extends Controller
                     $x['data'] = $booking;
 
                     abort_unless($booking,404);
-                    $customerLedgers=app(\App\Services\Booking\BookingRecoveryReport::class)->receipts($booking);
+                    $customerLedgers=app(\App\Services\Booking\BookingRecoveryReport::class)->currentReceipts($booking);
                     $bookingDetails = BookingDetail::where('booking_id', $booking->id)->whereDate('due_date', '<=', $today)->get();
 
                     $customer_ledger_record = [];
-
+                    $shift=app(\App\Services\Booking\BookingRecoveryReport::class)->transferredCredit($booking);
+                    if(bccomp($shift,'0',2)>0){
+                        $transfer=DB::table('booking_transfer_settlements')->where('project_id',$booking->project_id)->where('booking_id',$booking->id)->latest('id')->first();
+                        $customer_ledger_record[]=['date'=>$transfer->transfer_date,'details'=>'TR-'.$transfer->transfer_number.' Transferred credit','debit'=>0,'credit'=>$shift];
+                    }
 
                     // Combine data from $customerLedgers and $bookingDetails
 
@@ -3956,11 +4080,15 @@ class BookingController extends Controller
                     $x['data'] = $booking;
 
                     abort_unless($booking,404);
-                    $customerLedgers=app(\App\Services\Booking\BookingRecoveryReport::class)->receipts($booking);
+                    $customerLedgers=app(\App\Services\Booking\BookingRecoveryReport::class)->currentReceipts($booking);
                     $bookingDetails = BookingDetail::where('booking_id', $booking->id)->get();
 
                     $customer_ledger_record = [];
-
+                    $shift=app(\App\Services\Booking\BookingRecoveryReport::class)->transferredCredit($booking);
+                    if(bccomp($shift,'0',2)>0){
+                        $transfer=DB::table('booking_transfer_settlements')->where('project_id',$booking->project_id)->where('booking_id',$booking->id)->latest('id')->first();
+                        $customer_ledger_record[]=['date'=>$transfer->transfer_date,'details'=>'TR-'.$transfer->transfer_number.' Transferred credit','debit'=>0,'credit'=>$shift];
+                    }
 
                     // Combine data from $customerLedgers and $bookingDetails
 
@@ -4109,6 +4237,17 @@ class BookingController extends Controller
             ->lookup($projectId, 'customer_ledger', (int) $customerLedger->id)
             ?: (($customerLedger->transaction_type ?: 'PPR') . '-' . ($customerLedger->type_id ?: $id));
 
+        $x['transferMarks'] = [];
+        if (Schema::hasTable('booking_transfer_settlements')) {
+            foreach(DB::table('booking_transfer_settlements')->where('project_id',$projectId)->where('old_customer_id',$customerLedger->customer_id)->get() as $settlement) {
+                foreach(json_decode($settlement->source_receipts,true,512,JSON_THROW_ON_ERROR) as $receipt){
+                    if((int)($receipt['source_id']??0)===(int)$customerLedger->id && bccomp($receipt['shifted_amount'],'0',2)>0){
+                        $new=Lead::where('project_id',$projectId)->find($settlement->new_customer_id);
+                        $x['transferMarks'][]='Transferred to '.trim(($new?->first_name??'').' '.($new?->last_name??'')).' | TR-'.$settlement->transfer_number.' | Rs. '.$receipt['shifted_amount'];
+                    }
+                }
+            }
+        }
         $today = Carbon::today()->toDateString();
 
         $bookingQuery = Booking::withTrashed()->where('project_id',$projectId)->where('customer_id',$customerLedger->customer_id)
@@ -4125,7 +4264,8 @@ class BookingController extends Controller
         }
 
         $ledgerAmountIn=0;
-        $ledgerAmountOut=(float)app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
+        $report=app(\App\Services\Booking\BookingRecoveryReport::class);
+        $ledgerAmountOut=(float)bcadd($report->currentReceipts($booking)->reduce(fn($sum,$receipt)=>bcadd($sum,(string)FinancialAmountColumns::credit($receipt,true),2),'0.00'),$report->transferredCredit($booking),2);
 
         $allBookingAmount = (float) BookingDetail::where('booking_id', $booking->id)
             ->sum('amount');
@@ -4290,7 +4430,7 @@ class BookingController extends Controller
             $resolvedType = (int) $plot->type;
         }
 
-        $prefix = $resolvedType !== null ? $this->plotTypePrefix($resolvedType) : '';
+        $prefix = $resolvedType !== null ? $this->plotTypePrefix($resolvedType, (string) ($plot->name ?? '')) : '';
         $plotName = trim((string) ($plot->name ?? ''));
 
         return 'Plot ' . trim($prefix . $plotName);
@@ -4727,7 +4867,7 @@ class BookingController extends Controller
                 }
                 // Resolve plot label (for detail)
                 $plotName = Plot::where('id', $booking->plot_id)->value('name') ?: '';
-                $plotPrefix = $this->plotTypePrefix((int) $booking->plot_type); // "R-" / "C-"
+                $plotPrefix = $this->plotTypePrefix((int) $booking->plot_type, $plotName); // "R-" / "C-" if not already present
                 $customerName = trim(optional($booking->customer)->first_name . ' ' . optional($booking->customer)->last_name);
                 $cancelReference = 'CANCEL-' . $booking->id . '-' . strtoupper($request->action_type);
                 $cancelDescription = 'Booking Cancellation: Plot ' . $plotPrefix . $plotName . ' cancelled for ' . ($customerName ?: 'Customer');
@@ -4748,7 +4888,7 @@ class BookingController extends Controller
                 }
 
                 // System accounts under Project Sale (head=16)
-                $totalSaleId = $refundSummary!==null ? (int)$refundSummary['original_sale_account_id'] : $this->totalSaleAccountId((int) $booking->project_id);
+                $totalSaleId = $refundSummary!==null ? (int)$refundSummary['original_sale_account_id'] : $this->totalSaleAccountId($booking);
                 if($refundSummary!==null)abort_unless((int)$totalSaleId===(int)$refundSummary['original_sale_account_id'] && (int)$phsCustomer->id===(int)$refundSummary['original_customer_account_id'],409,'Original sale account mapping changed.');
                 // Marker to avoid duplicates (optional but safe)
                 $marker = 'CANCEL#' . $booking->id;
@@ -4859,7 +4999,7 @@ class BookingController extends Controller
                     // Keep the exact customer receivable mapping for refund
                     // reconciliation rather than moving historical ledger rows.
                 } else {
-                    $this->attechCustomerToOldProjectSale($booking->project_id, $booking->customer_id, $booking->plot_id);
+                    $phsCustomer->update(['head_accounting_id'=>app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.old_sale')]);
                 }
             });
 
@@ -4912,13 +5052,23 @@ class BookingController extends Controller
         $input = $request->validate([
             'name' => ['required', 'string', 'max:150'],
         ]);
-        $charge = ChargeType::create([
-            'name' => trim($input['name']),
-        ]);
+        $project=(int)getSelectedTown();
+        $charge = DB::transaction(function () use ($project,$input) {
+            abort_unless(DB::table('projects')->where('id',$project)->lockForUpdate()->exists(),403);
+            $name=trim($input['name']);
+            if ($name==='') throw ValidationException::withMessages(['name'=>'Enter a charge type name.']);
+            if (ChargeType::forProject($project)->whereRaw('LOWER(TRIM(name)) = ?',[mb_strtolower($name)])->exists()) {
+                throw ValidationException::withMessages(['name'=>'Charge type already exists in this project.']);
+            }
+            $charge=ChargeType::create(['name'=>$name]);
+            DB::table('project_charge_types')->insert(['project_id'=>$project,'charge_type_id'=>$charge->id]);
+            return $charge;
+        });
         if ($request->expectsJson()) {
             return response()->json([
                 'status' => 'success',
                 'id' => $charge->id,
+                'name' => $charge->name,
                 'message' => 'Charge type saved.',
             ]);
         }

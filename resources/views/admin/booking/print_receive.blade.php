@@ -346,6 +346,8 @@
                 <div class="field">
                     <div class="label medium">SR Number</div>
                     <div class="value center">{{ $receiptNo }}</div>
+                    @foreach($transferMarks ?? [] as $mark)<div class="small">{{ $mark }}</div>@endforeach
+
                 </div>
             </div>
         </div>

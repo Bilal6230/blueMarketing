@@ -77,6 +77,7 @@ final class PlotVoucherApprovalDraftWriter
                         ->exists()){
                         throw new \DomainException('PPR_TYPED_BANK_DEBIT_ACCOUNT_REQUIRED');
                     }
+                    app(VerifiedReceiptParty::class)->assertSource($projectId,(int)($data['customer_id']??0),$method,$intakeId);
                     app(VerifiedBankInstrument::class)->inspectLocked(
                         $projectId,'PPR',$method,$intakeId,(string)$data['amount']);
                 }

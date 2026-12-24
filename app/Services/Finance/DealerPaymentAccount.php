@@ -22,7 +22,7 @@ final class DealerPaymentAccount
             ->filter(fn($d)=>$accounts->has($d->project_head_subhead_id))
             ->map(function($d)use($accounts){
                 $a=$accounts->get($d->project_head_subhead_id);
-                return ['id'=>(int)$d->id,'name'=>$d->name,'mapping'=>(int)$a->id,
+                return ['id'=>(int)$d->id,'name'=>$d->name,'code'=>$d->dealer_code ?? 'DLR-'.str_pad((string)$d->id,7,'0',STR_PAD_LEFT),'mapping'=>(int)$a->id,
                     'type'=>(int)$a->headAccounting->acct_type,'head'=>(int)$a->head_accounting_id,
                     'sub'=>(int)$a->subhead_accounting_id,'head_name'=>$a->headAccounting->name,
                     'sub_name'=>$a->subheadAccounting->name];

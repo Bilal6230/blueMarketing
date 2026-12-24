@@ -16,7 +16,11 @@ final class BookingHistoryReport
         try {
             $receipts=app(BookingRecoveryReport::class)->receipts($booking);
             $summary['paid']=$receipts->reduce(fn($sum,$row)=>bcadd($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($row,true),2),'0.00');
-            if(!$cancelled)$summary['outstanding']=bcsub($summary['sale'],$summary['paid'],2);
+            if(!$cancelled){
+                $summary['current_paid']=app(BookingRecoveryReport::class)->currentReceipts($booking)->reduce(fn($sum,$row)=>bcadd($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($row,true),2),'0.00');
+                $summary['transferred_credit']=app(BookingRecoveryReport::class)->transferredCredit($booking);
+                $summary['outstanding']=bcsub(bcsub($summary['sale'],$summary['current_paid'],2),$summary['transferred_credit'],2);
+            }
             foreach($receipts as $receipt)$events[]=['date'=>(string)$receipt->date,'type'=>'Counted plot receipt','reference'=>(string)$receipt->reference,'amount'=>(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),'note'=>'Included in received total'];
             if($cancelled && $booking->lifecycle_status==='approved'){
                 $state=app(FinalBookingRefund::class)->state($booking);
@@ -34,7 +38,7 @@ final class BookingHistoryReport
                 $events[]=['date'=>(string)($v['date']??$audit->created_at),'type'=>ucfirst(str_replace('_',' ',$audit->operation)),'reference'=>(string)($v['reference']??$audit->journal_voucher_id??''),'amount'=>$v['amount']??null,'note'=>(string)$audit->reason.' (recorded audit; not an additional receipt)'];
             }
         }
-        foreach(JournalVoucher::where('project_id',$booking->project_id)->where('reference','TRANSFER-'.$booking->id)->get() as $journal){
+        foreach(JournalVoucher::where('project_id',$booking->project_id)->where(fn($q)=>$q->where('reference','TRANSFER-'.$booking->id)->orWhere('reference','like','TRANSFER-'.$booking->id.'-%'))->get() as $journal){
             $events[]=['date'=>(string)$journal->date,'type'=>'File transfer journal','reference'=>(string)$journal->reference,'amount'=>(string)$journal->total_debit,'note'=>'Recorded journal: '.$journal->status];
         }
         usort($events,fn($a,$b)=>strcmp($b['date'],$a['date']));

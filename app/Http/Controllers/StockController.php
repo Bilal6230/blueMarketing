@@ -78,11 +78,14 @@ class StockController extends Controller
             ->get();
         $x['headaccounts'] = $data_list;
         // The shared page embeds posting account options. Do not leak
-        // these through Items-only / Parties-only read access.
+        // these through Items-only / Parties-only read access; party editing
+        // itself also requires access to the eligible linked accounts.
         $mayEditPosting = $x['stockAbilities']['entries']['create']
             || $x['stockAbilities']['entries']['edit']
             || $x['stockAbilities']['billing']['create']
-            || $x['stockAbilities']['billing']['edit'];
+            || $x['stockAbilities']['billing']['edit']
+            || $x['stockAbilities']['parties']['create']
+            || $x['stockAbilities']['parties']['edit'];
         $x['partyAccountOptions'] = $mayEditPosting ? ProjectHeadSubhead::availableForPosting()
             ->where('project_id', (int) $selectedProjectId)->whereNull('plot_id')->whereNull('customer_id')
             ->with(['headAccounting:id,name', 'subheadAccounting:id,name'])->get()
@@ -425,7 +428,9 @@ class StockController extends Controller
      * ============================================================ */
     public function nextSlip()
     {
-        $slip = $this->peekSlipNumber();
+        $projectId = (int)getSelectedTown();
+        abort_unless($projectId > 0, 422, 'Select a project before requesting a stock number.');
+        $slip = app(\App\Services\Numbering\ProjectDocumentSequence::class)->preview($projectId, 'stock_slip');
         return response()->json(['status' => 'success', 'data' => ['slip_no' => $slip]]);
     }
 
@@ -436,75 +441,11 @@ class StockController extends Controller
             $type = 'purchase';
         }
 
-        $bill = 'B-'.str_pad((string) $this->peekBillNumber(), 5, '0', STR_PAD_LEFT);
+        $projectId = (int)getSelectedTown();
+        abort_unless($projectId > 0, 422, 'Select a project before requesting a stock number.');
+        $bill = app(\App\Services\Numbering\ProjectDocumentSequence::class)->preview($projectId, 'stock_bill');
 
         return response()->json(['status' => 'success', 'data' => ['bill_no' => $bill, 'type' => $type]]);
-    }
-
-    private function nextCounterNumber(string $key, string $prefix = '', int $pad = 5): string
-    {
-        DB::table('stock_counters')->insertOrIgnore([
-            'key' => $key,
-            'next_number' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        $row = DB::table('stock_counters')->where('key', $key)->lockForUpdate()->firstOrFail();
-
-        $minNext = null;
-        if ($key === 'slip_no') {
-            $maxSlip = DB::table('stock_entries')->max('slip_no');
-            $minNext = $this->parseSlipNumber($maxSlip) + 1;
-        }
-
-        if ($key === 'bill_no') $minNext = $this->peekBillNumber();
-
-        if ($minNext !== null && $row->next_number < $minNext) {
-            DB::table('stock_counters')
-                ->where('key', $key)
-                ->update([
-                    'next_number' => $minNext,
-                    'updated_at' => now(),
-                ]);
-            $row->next_number = $minNext;
-        }
-
-        $next = (int) $row->next_number;
-
-        DB::table('stock_counters')
-            ->where('key', $key)
-            ->update([
-                'next_number' => $next + 1,
-                'updated_at' => now(),
-            ]);
-
-        return $prefix . str_pad((string) $next, $pad, '0', STR_PAD_LEFT);
-    }
-
-    private function peekBillNumber(): int
-    {
-        $latest = DB::table('stock_bills')->where('bill_no', 'like', 'B-%')
-            ->orderByRaw('LENGTH(bill_no) DESC')->orderByDesc('bill_no')->value('bill_no');
-        $next = DB::table('stock_counters')->whereIn('key', ['bill_no', 'bill_purchase', 'bill_sale'])->max('next_number');
-        return max(1, (int)$next, $this->parseSlipNumber($latest)+1);
-    }
-
-    private function parseSlipNumber(?string $slip): int
-    {
-        if (!$slip) {
-            return 0;
-        }
-        $digits = preg_replace('/\D+/', '', $slip);
-        return $digits === '' ? 0 : (int) $digits;
-    }
-
-    private function peekSlipNumber(): string
-    {
-        $maxSlip = DB::table('stock_entries')->max('slip_no');
-        $maxInt = $this->parseSlipNumber($maxSlip);
-        $counterNext = DB::table('stock_counters')->where('key', 'slip_no')->value('next_number');
-        $next = max((int) ($counterNext ?? 1), $maxInt + 1);
-        return str_pad((string) $next, 2, '0', STR_PAD_LEFT);
     }
 
     /* ============================================================
@@ -946,6 +887,9 @@ class StockController extends Controller
         $q = DB::table('stock_entry_lines as l')
             ->join('stock_entries as e', 'e.id', '=', 'l.entry_id')
             ->join('stock_items as i', 'i.id', '=', 'l.item_id')
+            ->leftJoin('stock_project_item_definitions as d', function ($join) {
+                $join->on('d.item_id', '=', 'l.item_id')->on('d.project_id', '=', 'e.project_id');
+            })
             ->join('stock_parties as p', 'p.id', '=', 'e.party_id')
             ->select([
                 'e.id as id',
@@ -960,8 +904,8 @@ class StockController extends Controller
                 'p.type as party_type',
 
                 'i.id as item_id',
-                'i.name as item_name',
-                'i.unit as item_unit',
+                DB::raw('COALESCE(d.name, i.name) as item_name'),
+                DB::raw('COALESCE(d.unit, i.unit) as item_unit'),
 
                 'l.id as line_id',
                 'l.qty',
@@ -993,7 +937,8 @@ class StockController extends Controller
                 $w->where('e.slip_no', 'like', "%{$search}%")
                     ->orWhere('e.reason', 'like', "%{$search}%")
                     ->orWhere('p.name', 'like', "%{$search}%")
-                    ->orWhere('i.name', 'like', "%{$search}%");
+                    ->orWhere('i.name', 'like', "%{$search}%")
+                    ->orWhere('d.name', 'like', "%{$search}%");
             });
         }
 
@@ -1007,11 +952,12 @@ class StockController extends Controller
                 't'
             )
             ->selectRaw("
-            COALESCE(SUM(CASE WHEN flow='IN'  THEN qty ELSE 0 END),0) as in_qty,
+            item_unit, COALESCE(SUM(CASE WHEN flow='IN'  THEN qty ELSE 0 END),0) as in_qty,
             COALESCE(SUM(CASE WHEN flow='OUT' THEN qty ELSE 0 END),0) as out_qty,
             COUNT(*) as line_count
         ")
-            ->first();
+            ->groupBy('item_unit')->get();
+        $groups = \App\Services\Finance\StockQuantityReport::byUnit($kpi, ['in_qty', 'out_qty']);
 
         $rows = collect($page->items())->map(function ($r) {
             return [
@@ -1028,6 +974,7 @@ class StockController extends Controller
 
                 'item_id' => (int) $r->item_id,
                 'item_name' => $r->item_name,
+                'item_unit' => $r->item_unit,
                 'qty' => $r->qty,
                 'rate' => StockMoney::toMajor((int) $r->rate_minor),
                 'amount' => StockMoney::toMajor((int) $r->amount_minor),
@@ -1042,9 +989,10 @@ class StockController extends Controller
                 'page' => (int) $page->currentPage(),
                 'per_page' => (int) $page->perPage(),
                 'kpi' => [
-                    'in_qty' => (int) ($kpi->in_qty ?? 0),
-                    'out_qty' => (int) ($kpi->out_qty ?? 0),
-                    'line_count' => (int) ($kpi->line_count ?? 0),
+                    'by_unit' => $groups,
+                    'in_qty' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'in_qty'),
+                    'out_qty' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'out_qty'),
+                    'line_count' => (int) $kpi->sum('line_count'),
                 ],
             ],
         ]);
@@ -1188,85 +1136,19 @@ class StockController extends Controller
         $projectId = (int) getSelectedTown();
         abort_unless($projectId > 0 && Schema::hasTable('stock_project_item_balances') && Schema::hasColumn('stock_movements', 'project_id'), 409, 'Project stock balances are not installed yet.');
 
-        // If dates missing => show current balances (works with your JS too)
-        if (!$from || !$to) {
-            $rowsQ = DB::table('stock_project_item_balances as b')
-                ->join('stock_items as i', 'i.id', '=', 'b.item_id')
-                ->select([
-                    'i.id as item_id',
-                    'i.name as item_name',
-                    'i.unit as item_unit',
-                    DB::raw('0 as purchase_qty'),
-                    DB::raw('0 as sale_qty'),
-                    DB::raw('b.on_hand_qty as available'),
-                ])->where('b.project_id', $projectId)
-                ->orderBy('i.name');
-
-            if ($itemId)
-                $rowsQ->where('i.id', $itemId);
-
-            $rows = $rowsQ->get();
-
-            return response()->json([
-                'status' => 'success',
-                'data' => [
-                    'rows' => $rows,
-                    'kpi' => [
-                        'items' => $rows->count(),
-                        'in_qty' => 0,
-                        'out_qty' => 0,
-                        'available' => (int) $rows->sum('available'),
-                    ],
-                ],
-            ]);
-        }
-
-        // IN/OUT in range from movements
-        $movQ = DB::table('stock_movements as m')
-            ->join('stock_items as i', 'i.id', '=', 'm.item_id')
-            ->when(Schema::hasColumn('stock_movements','is_active'),
-                fn($q)=>$q->where('m.is_active',1))
-            ->select([
-                'm.item_id',
-                'i.name as item_name',
-                'i.unit as item_unit',
-                DB::raw("SUM(CASE WHEN m.direction='IN'  THEN m.qty ELSE 0 END) as purchase_qty"),
-                DB::raw("SUM(CASE WHEN m.direction='OUT' THEN m.qty ELSE 0 END) as sale_qty"),
-            ])
-            ->where('m.project_id', $projectId)
-            ->whereBetween(DB::raw('DATE(m.movement_date)'), [$from, $to])
-            ->groupBy('m.item_id', 'i.name', 'i.unit')
-            ->orderBy('i.name');
-
-        if ($itemId)
-            $movQ->where('m.item_id', $itemId);
-
-        $rows = $movQ->get();
-
-        // current available (from balances)
-        $balances = DB::table('stock_project_item_balances')->where('project_id', $projectId)->pluck('on_hand_qty', 'item_id');
-
-        $rows = $rows->map(function ($r) use ($balances) {
-            $avail = (int) ($balances[$r->item_id] ?? 0);
-            return [
-                'item_id' => (int) $r->item_id,
-                'item_name' => $r->item_name,
-                'item_unit' => $r->item_unit,
-                'purchase_qty' => (int) $r->purchase_qty,
-                'sale_qty' => (int) $r->sale_qty,
-                'available' => $avail,
-            ];
-        });
+        $rows = (new \App\Services\Finance\StockQuantityReport())->rows($projectId, $from, $to, $itemId);
+        $groups = \App\Services\Finance\StockQuantityReport::byUnit($rows, ['purchase_qty', 'sale_qty', 'available']);
 
         return response()->json([
             'status' => 'success',
             'data' => [
                 'rows' => $rows,
                 'kpi' => [
-                    'items' => $rows->count(),
-                    'in_qty' => (int) $rows->sum('purchase_qty'),
-                    'out_qty' => (int) $rows->sum('sale_qty'),
-                    'available' => (int) $rows->sum('available'),
+                    'items' => count($rows),
+                    'by_unit' => $groups,
+                    'in_qty' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'purchase_qty'),
+                    'out_qty' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'sale_qty'),
+                    'available' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'available'),
                 ],
             ],
         ]);
@@ -1757,7 +1639,7 @@ class StockController extends Controller
 
                 $this->applyStockAdjustments($projectId, $totalsByItem, $flow, $itemNames);
 
-                $slipNo = $this->nextCounterNumber('slip_no', '', 2);
+                $slipNo = app(\App\Services\Numbering\ProjectDocumentSequence::class)->next($projectId, 'stock_slip');
 
                 $entry = StockEntry::create([
                     'project_id' => $projectId,
@@ -1941,7 +1823,7 @@ class StockController extends Controller
 
                 $this->applyStockAdjustments($projectId, $totalsByItem, $direction, $itemNames);
 
-                $billNo = $this->nextCounterNumber('bill_no', 'B-', 5);
+                $billNo = app(\App\Services\Numbering\ProjectDocumentSequence::class)->next($projectId, 'stock_bill');
 
                 $bill = StockBill::create([
                     'project_id' => $projectId,

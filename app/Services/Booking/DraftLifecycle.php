@@ -16,7 +16,7 @@ final class DraftLifecycle
         abort_unless((int) $booking->plot_id === (int) $plot->id && (int) $booking->project_id === (int) $plot->project_id, 409);
         abort_if($plot->sold || !$plot->is_active || $plot->holdPlots()->exists() || $booking->lifecycle_status !== null, 409);
         $booking->lifecycle_status = 'draft';
-        $booking->draft_number = 'DRF-'.$booking->project_id.'-'.str_pad((string) $booking->id, 8, '0', STR_PAD_LEFT);
+        $booking->draft_number = app(\App\Services\Numbering\ProjectDocumentSequence::class)->next((int)$booking->project_id, 'booking');
         $booking->save();
         $hold = new HoldPlot(['plot_id' => $plot->id, 'reason' => 'Booking '.$booking->draft_number, 'user_id' => $actor]);
         $hold->booking_id = $booking->id;
@@ -45,7 +45,11 @@ final class DraftLifecycle
         abort_unless($holds->count() === 1 && (int) $holds->first()->booking_id === (int) $booking->id, 409, 'Booking hold ownership changed.');
         if ($action === 'approve') {
             abort_unless($plot->is_active && (int) $plot->type === (int) $booking->plot_type && bccomp((string) $plot->size, (string) $booking->plot_size, 4) === 0, 409, 'Plot definition changed.');
-            $booking->final_booking_number = 'BK-'.$booking->project_id.'-'.str_pad((string) $booking->id, 8, '0', STR_PAD_LEFT);
+            // Approval retains the serial already reserved by the draft.
+            $prefix = 'DRF-'.$booking->project_id.'-';
+            abort_unless(str_starts_with((string)$booking->draft_number, $prefix)
+                && preg_match('/^[0-9]+$/D', substr($booking->draft_number, strlen($prefix))), 409, 'Invalid draft number.');
+            $booking->final_booking_number = 'BK-'.substr($booking->draft_number, 4);
             $booking->lifecycle_status = 'approved';
             app(DealerCommissionPolicy::class)->freezeAtApproval($booking);
             $booking->save();

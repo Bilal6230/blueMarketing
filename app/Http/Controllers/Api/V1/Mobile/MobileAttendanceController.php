@@ -244,7 +244,11 @@ class MobileAttendanceController extends BaseMobileController
         $perPage = (int) ($validated['per_page'] ?? 20);
         $today = now()->toDateString();
 
-        $query = Labour::query()->where('project_id', $projectId);
+        $query = Labour::query()->forProject($projectId);
+        if (!empty($validated['site_id']) && \Illuminate\Support\Facades\Schema::hasTable('labour_project_assignments')) {
+            $query->whereHas('projectAssignments', fn ($assignment) => $assignment->where('project_id', $projectId)
+                ->where('site_id', (int) $validated['site_id']));
+        }
 
         if (!empty($validated['status'])) {
             $query->where('status', $validated['status']);
@@ -322,7 +326,7 @@ class MobileAttendanceController extends BaseMobileController
         foreach ($validated['records'] as $record) {
             $labour = Labour::query()
                 ->where('id', $record['labour_id'])
-                ->where('project_id', $projectId)
+                ->forProject($projectId)
                 ->first();
 
             if (!$labour) {
@@ -350,7 +354,7 @@ class MobileAttendanceController extends BaseMobileController
             foreach ($validated['records'] as $record) {
                 $labour = Labour::query()
                     ->where('id', $record['labour_id'])
-                    ->where('project_id', $projectId)
+                    ->forProject($projectId)
                     ->first();
 
                 $existing = $this->findLabourAttendanceRecord(
@@ -432,7 +436,7 @@ class MobileAttendanceController extends BaseMobileController
         if (!empty($validated['labour_id'])) {
             $labourExists = Labour::query()
                 ->where('id', $validated['labour_id'])
-                ->where('project_id', $projectId)
+                ->forProject($projectId)
                 ->exists();
 
             if (!$labourExists) {
@@ -443,7 +447,7 @@ class MobileAttendanceController extends BaseMobileController
         $perPage = (int) ($validated['per_page'] ?? 20);
 
         $attendanceQuery = LabourAttendance::query()
-            ->with(['labour:id,name,project_id'])
+            ->with(['labour:id,name'])
             ->where('project_id', $projectId)
             ->where('status', 'present');
 
@@ -514,7 +518,7 @@ class MobileAttendanceController extends BaseMobileController
         if (!empty($validated['labour_id'])) {
             $labourExists = Labour::query()
                 ->where('id', $validated['labour_id'])
-                ->where('project_id', $projectId)
+                ->forProject($projectId)
                 ->exists();
 
             if (!$labourExists) {
@@ -523,7 +527,7 @@ class MobileAttendanceController extends BaseMobileController
         }
 
         $attendanceQuery = LabourAttendance::query()
-            ->with(['labour:id,name,project_id'])
+            ->with(['labour:id,name'])
             ->where('project_id', $projectId)
             ->where('status', 'present')
             ->where('voucher_status', 'notcreated')

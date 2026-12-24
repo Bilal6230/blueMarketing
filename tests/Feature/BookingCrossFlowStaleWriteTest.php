@@ -188,6 +188,51 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         return [['old',20],['new',21]];
     }
 
+    public function test_transfer_settlement_posts_balanced_non_cash_shift_and_preserves_original_payment(): void
+    {
+        (require database_path('migrations/2026_12_24_110000_create_booking_transfer_settlements.php'))->up();
+        foreach(['ledgers','customer_ledger'] as $table){
+            Schema::table($table,function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
+        }
+        // Arrange actual prior-owner payable and new-owner receivable after SV.
+        DB::table('project_head_subheads')->where('id',1)->update(['head_accounting_id'=>50]);
+        DB::table('bookings')->where('id',$this->booking->id)->update(['customer_id'=>21]);
+        $booking=$this->booking->fresh();
+        $transfer=\App\Models\JournalVoucher::create(['project_id'=>10,'type'=>'SV','voucher_number'=>1,
+            'reference'=>'TRANSFER-'.$booking->id,'description'=>'Old to new','date'=>'2026-09-09','total_debit'=>5000000,'total_credit'=>5000000,'created_by'=>1,'status'=>'pending']);
+        DB::table('journal_voucher_details')->insert([
+            ['journal_voucher_id'=>$transfer->id,'account_id'=>1,'debit'=>0,'credit'=>5000000,'description'=>'Old Party Credit  - A-1'],
+            ['journal_voucher_id'=>$transfer->id,'account_id'=>2,'debit'=>5000000,'credit'=>0,'description'=>'New Party Payment OUT - A-1'],
+        ]);
+        DB::table('ledgers')->insert([
+            ['type'=>'PPR','type_id'=>1,'voucher_number'=>1,'project_head_subheads_id'=>1,'reference'=>$booking->id,'debit'=>0,'credit'=>800000,'detail'=>'Original PPR','date'=>'2026-09-08','is_active'=>1],
+            ['type'=>'PPR','type_id'=>1,'voucher_number'=>1,'project_head_subheads_id'=>3,'reference'=>$booking->id,'debit'=>800000,'credit'=>0,'detail'=>'Original PPR bank','date'=>'2026-09-08','is_active'=>1],
+            ['type'=>'SV','type_id'=>1,'voucher_number'=>1,'project_head_subheads_id'=>2,'reference'=>$booking->id,'debit'=>5000000,'credit'=>0,'detail'=>'New owner principal','date'=>'2026-09-09','is_active'=>1],
+            ['type'=>'SV','type_id'=>1,'voucher_number'=>1,'project_head_subheads_id'=>3,'reference'=>$booking->id,'debit'=>0,'credit'=>5000000,'detail'=>'New owner sale','date'=>'2026-09-09','is_active'=>1],
+        ]);
+        $before=DB::table('ledgers')->where('type','PPR')->get()->all();
+        $request=Request::create('/','POST',['transfer_mode'=>'mixed','shift_amount'=>'600000.00','refund_amount'=>'200000.00',
+            'refund_method'=>'cash','refund_due_date'=>'2026-09-10','affidavit_number'=>'AFF-1','affidavit_date'=>'2026-09-09','extra_charge_policy'=>'clear']);
+        $id=DB::transaction(fn()=>app(\App\Services\Booking\BookingTransferSettlement::class)->settle($booking,20,$transfer,$request,
+            [['source_id'=>12,'number'=>'PPR-1','date'=>'2026-09-08','method'=>'Cash','amount'=>'800000.00']],1,'private/test.pdf'));
+        $row=DB::table('booking_transfer_settlements')->where('id',$id)->first();
+        $this->assertEquals(600000,$row->shift_amount);
+        $this->assertEquals(200000,$row->refund_amount);
+        $this->assertEquals(600000,DB::table('ledgers')->where('type','TAV')->where('project_head_subheads_id',1)->sum('debit'));
+        $this->assertEquals(600000,DB::table('ledgers')->where('type','TAV')->where('project_head_subheads_id',2)->sum('credit'));
+        $this->assertEquals($before,DB::table('ledgers')->where('type','PPR')->get()->all());
+        $this->assertEquals(DB::table('ledgers')->sum('debit'),DB::table('ledgers')->sum('credit'));
+        $this->assertEquals('600000.00',json_decode($row->source_receipts,true)[0]['shifted_amount']);
+        $this->assertEquals(600000,DB::table('booking_transfer_receipt_links')->where('settlement_id',$id)->where('customer_ledger_id',12)->value('shifted_amount'));
+        try {
+            \App\Services\Booking\DraftAdvanceProtection::source(10,12);
+            $this->fail('Original payment must remain protected after transfer.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('file transfer settlement',$e->getMessage());
+        }
+
+    }
+
     public function test_repeat_file_transfer_uses_independent_sales_voucher(): void
     {
         $first = $this->callTransfer($this->trueTransferPayload());

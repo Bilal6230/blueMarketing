@@ -881,6 +881,7 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                                     <th>Name</th>
                                     <th>Mobile</th>
                                     <th>Designation</th>
+                                    <th>Assigned Site</th>
                                     <th class="right">Rate</th>
                                     <th class="right">Advance</th>
                                     <th>Actions</th>
@@ -898,6 +899,9 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
 @can('create labour')<div class="modal" id="new-labour-modal" aria-hidden="true"><div class="panel"><div class="hd"><b>Add Labour</b><button type="button" class="btn ghost blue-definition-close">✕</button></div><div class="bd"><form action="{{ route('labours.store') }}" method="post" id="addLabourForm">
                             @csrf
                             <div class="row">
+                                <label><input type="checkbox" name="assign_existing" value="1" id="assignExistingLabour"> Assign an existing worker by CNIC, name and father name</label>
+                            </div>
+                            <div class="row">
                                 <div class="col"><label>Name</label><input id="labName" name="name"
                                         placeholder="e.g., John Peter" required />
                                     <small class="text-danger error error-name d-none">Name is already exist</small>
@@ -909,11 +913,11 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                             </div>
                             <div class="row">
                                 <div class="col"><label>Mobile</label><input class="" id="labMobile" name="phone"
-                                        placeholder="0300 1234567" required />
+                                        placeholder="0300 1234567" />
                                     <small class="text-danger error error-phone d-none">Mobile is already exist</small>
                                 </div>
                                 <div class="col"><label>Designation</label><input id="labRole" name="role"
-                                        placeholder="Mason / Helper" required />
+                                        placeholder="Mason / Helper" />
                                     <small class="text-danger error"></small>
                                 </div>
 
@@ -928,9 +932,17 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                                     <small class="text-danger error error-cnic d-none">CNIC is already exist</small>
                                 </div>
                             </div>
+                            <div class="row">
+                                <div class="col"><label>Project Site *</label><select name="site_id" required>
+                                    <option value="">Select site</option>
+                                    @foreach($sites as $site)
+                                        @if($site->is_active ?? true)<option value="{{ $site->id }}">{{ $site->site_name }}</option>@endif
+                                    @endforeach
+                                </select></div>
+                            </div>
                             <div class="row" style="margin-top:10px">
                                 <button class="btn pri" id="btnAddLabour">Add Labour</button>
-                                <span class="help">Labour is registered once and available to all projects. Attendance and payments are project-specific.</span>
+                                <span class="help">This worker is assigned only to the selected project and site. Existing global identities can be assigned without changing the original worker record.</span>
                             </div>
                         </form></div></div></div>@endcan
 </section>
@@ -1270,6 +1282,7 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                         <div class="col-md-4 col-12 form-group mb-2">
                             <label>Site</label>
                             <select class="form-control" id="mSite" name="site_id" required>
+                                <option value="">Select site</option>
                                 @foreach ($sites as $site)
                                     @if ($site->is_active ?? true)
                                         <option value="{{ $site->id }}">{{ $site->site_name }}</option>
@@ -1374,6 +1387,12 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                     </div>
                 </div>
                 <div class="row">
+                    <div class="col"><label>Project Site *</label><select id="editLabourSite" name="site_id" required>
+                        <option value="">Select site</option>
+                        @foreach($sites as $site)
+                            @if($site->is_active ?? true)<option value="{{ $site->id }}">{{ $site->site_name }}</option>@endif
+                        @endforeach
+                    </select></div>
                     <div class="col"><label>Advance</label><input id="editlabadvance" name="advance" type="number"
                             placeholder="1000" />
                         {{-- <small class="text-danger error"></small> --}}
@@ -1381,8 +1400,7 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                 </div>
                 <div class="row" style="margin-top:10px">
                     <button class="btn pri" id="editBtnAddLabour">Update Labour</button>
-                    <span class="help">Adds into in-memory list for demo. Replace with AJAX to save to
-                        server.</span>
+                    <span class="help">Changes site assignment for the selected project; attendance history remains unchanged.</span>
                 </div>
             </form>
         </div>
@@ -1901,11 +1919,20 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                     .fail(xhr=>$.blueUiFeedback.failure($form,xhr,'Unable to create voucher.')).always(finish);
                 },finish);
             });
-            $('#labName, #labMobile, #cnic').on('keyup', debounce(function() {
+            $('#assignExistingLabour').on('change', function() {
+                const existing=this.checked;
+                $('#labRate').prop('required',!existing);
+                $('#labRate,#labMobile,#labRole').prop('disabled',existing);
+                $('#cnic,#labMobile').removeClass('validate-border');
+                $('.error-cnic,.error-phone').addClass('d-none');
+                $('#btnAddLabour').prop('disabled',false);
+            });
+            $('#labMobile, #cnic').on('keyup', debounce(function() {
+                if ($('#assignExistingLabour').is(':checked') || !$(this).val()) return;
                 let formData = new FormData();
                 let $this = $(this);
-                let name = $this.attr('name');
-                formData.append(name, $this.val());
+                let name = $this.attr('name'), checkedValue=$this.val();
+                formData.append(name, checkedValue);
                 formData.append('_token', '{{ csrf_token() }}'); // REQUIRED
 
                 $.ajax({
@@ -1915,6 +1942,7 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                     processData: false,
                     contentType: false,
                     success: function(res) {
+                        if ($('#assignExistingLabour').is(':checked') || $this.val()!==checkedValue) return;
                         if (res.exists == true) {
                             $this.addClass('validate-border');
                             $('.error-' + name).removeClass('d-none');
@@ -1922,7 +1950,7 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                         } else {
                             $('.error-' + name).addClass('d-none');
                             $this.removeClass('validate-border');
-                            $('#btnAddLabour').prop('disabled', false);
+                            $('#btnAddLabour').prop('disabled', $('#addLabourForm .validate-border').length > 0);
                         }
                     },
                     error: function(xhr) {
@@ -1956,10 +1984,10 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                     return;
                 }
 
-                // Determine site (priority: record → filter → default:1)
+                // Determine site from existing attendance, current assignment or site filter.
                 let site = obj.site && obj.site != "" ?
                     obj.site :
-                    ($('#attnSiteFilter').val() || 1);
+                    ($('#attnSiteFilter').val() || '');
 
                 // Fill modal fields
                 $('#mLabourid').val(obj.id);
@@ -2020,6 +2048,7 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                 $('#editlabRate').val(labour.daily_wage);
                 $('#editcnic').val(labour.cnic);
                 $('#editlabadvance').val(labour.advance);
+                $('#editLabourSite').val(labour.project_assignments?.[0]?.site_id || '');
 
                 // Dynamic Form Action
                 let updateUrl = "{{ route('labours.update', ':id') }}";
@@ -2188,7 +2217,8 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                         $.blueActionMenu.enhance($fresh.find('td:last-child'));
                         definitionDirectories[kind].replace($fresh);
                         $('#'+(kind==='site'?'siteCount':'labCount')).text(total);
-                        if(!editing)$form[0].reset();$form.closest('.modal').modal('hide');
+                        if(!editing){$form[0].reset();$('#assignExistingLabour').trigger('change');}$form.closest('.modal').modal('hide');
+                        if(kind==='labour' && $('#attnWeek').length && $('#attStartDate').val())loadWeekData();
                         $.blueUiFeedback.notify('success',res.message||'Saved successfully.');
                     }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to save '+kind+'.');}).always(function(){stop();finish();});
                 },finish);

@@ -18,6 +18,7 @@ final class VerifiedBankInstrument
         'BOR' => 'receipt', 'BOP' => 'payment',
         'BD' => 'receipt', 'BW' => 'payment',
         'PPR' => 'receipt',
+        'ECP' => 'receipt',
     ];
 
     public static function direction(string $series): string

@@ -143,7 +143,7 @@ final class ExtraChargeCashEditor
                 if($bookings->count()!==1)
                     throw new \DomainException('Customer and Plot need one active booking in the selected project.');
                 $bookingId=(int)$bookings->first()->id;
-                if($chargeTypeId!==null&&!DB::table('charge_types')->where('id',$chargeTypeId)->exists())
+                if($chargeTypeId!==null&&!\App\Models\ChargeType::forProject($projectId)->whereKey($chargeTypeId)->exists())
                     throw new \DomainException('Extra Charge type was not found.');
                 $mapping=app(ExtraChargeAccounts::class)->forProject($projectId,$customerId,$plotId);
             }

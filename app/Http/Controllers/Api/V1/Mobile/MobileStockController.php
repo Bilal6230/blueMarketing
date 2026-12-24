@@ -98,7 +98,7 @@ class MobileStockController extends BaseMobileController
         return $this->successResponse('Stock meta loaded.', [
             'items' => $items,
             'parties' => $parties,
-            'next_slip_no' => $this->peekSlipNumber(),
+            'next_slip_no' => app(\App\Services\Numbering\ProjectDocumentSequence::class)->preview($projectId, 'stock_slip'),
             'units' => $units,
         ], [
             'selected_project_id' => $projectId,
@@ -528,7 +528,7 @@ class MobileStockController extends BaseMobileController
 
                 $this->applyStockMovements($projectId, $totalsByItem, $flow, $itemNames);
 
-                $slipNo = $this->nextSlipNumber();
+                $slipNo = app(\App\Services\Numbering\ProjectDocumentSequence::class)->next($projectId, 'stock_slip');
 
                 $entry = StockEntry::create([
                     'project_id' => $projectId,
@@ -823,79 +823,6 @@ class MobileStockController extends BaseMobileController
     protected function formatQty(float $qty): string
     {
         return number_format($qty, 3, '.', '');
-    }
-
-    protected function peekSlipNumber(): string
-    {
-        $maxSlip = DB::table('stock_entries')->max('slip_no');
-        $maxInt = $this->parseSlipNumber($maxSlip);
-        $counterNext = DB::table('stock_counters')->where('key', 'slip_no')->value('next_number');
-        $next = max((int) ($counterNext ?? 1), $maxInt + 1);
-
-        return str_pad((string) $next, 2, '0', STR_PAD_LEFT);
-    }
-
-    protected function nextSlipNumber(): string
-    {
-        return DB::transaction(function () {
-            return $this->nextCounterNumber('slip_no', '', 2);
-        });
-    }
-
-    protected function nextCounterNumber(string $key, string $prefix = '', int $pad = 2): string
-    {
-        $row = DB::table('stock_counters')
-            ->where('key', $key)
-            ->lockForUpdate()
-            ->first();
-
-        if (!$row) {
-            DB::table('stock_counters')->insert([
-                'key' => $key,
-                'next_number' => 1,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-            $row = (object) ['next_number' => 1];
-        }
-
-        $minNext = null;
-        if ($key === 'slip_no') {
-            $maxSlip = DB::table('stock_entries')->max('slip_no');
-            $minNext = $this->parseSlipNumber($maxSlip) + 1;
-        }
-
-        if ($minNext !== null && $row->next_number < $minNext) {
-            DB::table('stock_counters')
-                ->where('key', $key)
-                ->update([
-                    'next_number' => $minNext,
-                    'updated_at' => now(),
-                ]);
-            $row->next_number = $minNext;
-        }
-
-        $next = (int) $row->next_number;
-
-        DB::table('stock_counters')
-            ->where('key', $key)
-            ->update([
-                'next_number' => $next + 1,
-                'updated_at' => now(),
-            ]);
-
-        return $prefix . str_pad((string) $next, $pad, '0', STR_PAD_LEFT);
-    }
-
-    protected function parseSlipNumber(?string $slip): int
-    {
-        if (!$slip) {
-            return 0;
-        }
-
-        $digits = preg_replace('/\D+/', '', $slip);
-
-        return $digits === '' ? 0 : (int) $digits;
     }
 
     protected function ensureAvailableStock(int $projectId, array $totalsByItem, array $itemNames): void

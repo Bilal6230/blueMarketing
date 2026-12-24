@@ -144,7 +144,7 @@ class DashboardController extends Controller
         $x['attendance_metrics'] = $metrics->attendance($selectedProjectId);
         $x['payment_metrics'] = $x['may_read_instruments'] ? $metrics->paymentInstruments($selectedProjectId) : ['cheques'=>[],'online'=>[]];
         $x['recovery_monthly'] = $financeProjectAccess && $actor->can('read booking') ? $metrics->monthlyRecovery($selectedProjectId) : [];
-        $x['task_metrics'] = $metrics->employeeTasks($selectedProjectId, in_array($power, ['superadmin','admin'], true) ? null : $post_by);
+        $x['task_metrics'] = $metrics->employeeTasks($selectedProjectId, \App\Models\EmployeeTask::canManageFor($actor) ? null : $post_by);
         $x['crm_projects'] = $power === 'superadmin'
             ? \App\Models\Project::query()->orderBy('project')->get(['id', 'project'])
             : \App\Models\Project::query()->whereKey($selectedProjectId)->get(['id', 'project']);

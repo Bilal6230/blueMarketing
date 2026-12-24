@@ -28,7 +28,7 @@
                 <!-- Summary Cards -->
                 <div class="row bm-directory-summary">
                     <!-- Card 1 -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="card shadow" style="background-color: #fd7e14; color: #fff; border-radius: 10px;">
                             <div class="card-body text-center">
                                 <h5 style="font-weight: bold;">Reconciled Due Amount ({{ \Carbon\Carbon::today()->format('d M Y') }})</h5>
@@ -38,7 +38,7 @@
                     </div>
 
                     <!-- Card 2 -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="card shadow" style="background-color: #4caf50; color: #fff; border-radius: 10px;">
                             <div class="card-body text-center">
                                 <h5 style="font-weight: bold;">Counted Receipts</h5>
@@ -47,8 +47,9 @@
                         </div>
                     </div>
 
+                    <div class="col-md-3"><div class="card shadow" style="background-color:#607d8b;color:#fff;border-radius:10px"><div class="card-body text-center"><h5 style="font-weight:bold">Transferred Credit</h5><p class="h4">{{ Setting::roundformatAmount($sum_transferred ?? 0) }}</p></div></div></div>
                     <!-- Card 3 -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="card shadow" style="background-color: #2196f3; color: #fff; border-radius: 10px;">
                             <div class="card-body text-center">
                                 <h5 style="font-weight: bold;">Outstanding Due</h5>
@@ -75,13 +76,13 @@
                                             <th data-filter="choices">Customer</th>
                                             <th>Phone</th>
                                             <th>Due Amount</th>
-                                            <th>Received</th>
+                                            <th>Received</th><th>Transferred Credit</th>
                                             <th>Short Balance</th>
                                             <th>Overall Balance</th>
                                         </tr>
                                     </thead>
                                     <tbody>
- @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,75,65,85,75,75,75,75,75]])
+ @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,75,65,85,75,75,75,75,75,75]])
                                         @foreach ($data as $i)
                                             <tr>
                                                 <td>{{ $loop->iteration }}</td>
@@ -92,6 +93,7 @@
                                                 <td>{{ $i->customer->phone_number ?? 'N/A' }}</td>
                                                 <td>{{ Setting::roundformatAmount($recoveryRows[$i->id]['due']) }}</td>
                                                 <td>{{ $recoveryRows[$i->id]['paid']===null?'Reconciliation required':Setting::roundformatAmount($recoveryRows[$i->id]['paid']) }}</td>
+                                                <td>{{ $recoveryRows[$i->id]['transferred']===null?'Unavailable':Setting::roundformatAmount($recoveryRows[$i->id]['transferred']) }}</td>
                                                 <td>{{ $recoveryRows[$i->id]['balance']===null?'Unavailable':Setting::roundformatAmount($recoveryRows[$i->id]['balance']) }}</td>
                                                 <td>{{ $recoveryRows[$i->id]['overall_balance']===null?'Unavailable':Setting::roundformatAmount($recoveryRows[$i->id]['overall_balance']) }}</td>
                                             </tr>

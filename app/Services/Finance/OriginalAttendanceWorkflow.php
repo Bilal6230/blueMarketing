@@ -25,7 +25,7 @@ final class OriginalAttendanceWorkflow
             if ($rows->count() !== count($ids)) { throw new \DomainException('V2_ATTENDANCE_SOURCE_INVALID'); }
             $total = 0;
             foreach ($rows as $row) {
-                if (!\App\Models\Labour::query()->whereKey($row->labour_id)->where('project_id', $projectId)->lockForUpdate()->first(['id'])) {
+                if (!\App\Models\Labour::query()->whereKey($row->labour_id)->forProject($projectId)->lockForUpdate()->first(['id'])) {
                     throw new \DomainException('V2_ATTENDANCE_WORKER_INVALID');
                 }
                 $amount = OriginalCustomerWorkflow::money($row->amount);

@@ -138,9 +138,9 @@
                             <span style="display: inline-block; width: 100px;" >Sale Value:</span>&nbsp;&nbsp;<span>{{ Setting::formatAmount($data->total_price)  }}<i class="fa fa-address-book" aria-hidden="true"></i></span>
                         </div>
                         <div style="margin-left: 10px">
-                            <span style="display: inline-block; width: 100px;" >Total Received:</span>&nbsp;&nbsp;<span>{{ Setting::formatAmount($recovery)  }}<i class="fa fa-address-book" aria-hidden="true"></i></span>
+                            <span style="display: inline-block; width: 100px;" >Total Received:</span>&nbsp;&nbsp;<span>{{ Setting::formatAmount($actual_recovery ?? $recovery)  }}<i class="fa fa-address-book" aria-hidden="true"></i></span>
                         </div>
-                        
+                        @if(bccomp((string)($transferred_credit ?? '0'),'0',2)>0)<div style="margin-left:10px">Transferred credit: {{ Setting::formatAmount($transferred_credit) }}</div>@endif
                     </td>
                     
                 </tr>

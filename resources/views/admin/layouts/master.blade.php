@@ -744,7 +744,7 @@
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-system.css') }}?v=3">
 <link rel="stylesheet" href="{{ asset('css/finance-voucher-components.css') }}?v=15">
 
-<script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=19"></script>
+<script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=20"></script>
 <script src="{{ asset('js/finance-voucher-heading-columns.js') }}?v=4"></script>
 <script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=11"></script>
     <script src="{{ asset('js/bm-notification-inbox.js') }}?v=6"></script>

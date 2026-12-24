@@ -311,9 +311,9 @@
                             <!-- NIC Number Field -->
                             <div class="col-md-6">
                                 <div class="form-group">
-                                    <label>CNIC Number</label>
+                                    <label>CNIC Number <span class="text-danger">*</span></label>
                                     <input type="text" inputmode="text" maxlength="15" class="form-control @error('nic_number') is-invalid @enderror"
-                                        placeholder="12345-1234567-1" name="nic_number" value="{{ old('nic_number') }}">
+                                        placeholder="12345-1234567-1" name="nic_number" value="{{ old('nic_number') }}" required>
                                     @error('nic_number')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror

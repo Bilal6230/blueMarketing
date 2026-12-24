@@ -135,6 +135,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         try {
             $this->callDeposit($this->depositPayload(1, [
                 'action' => 'extra_charge', 'charge_type_id' => 1,
@@ -156,6 +157,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-SECURE-SOURCE',
@@ -176,6 +178,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-STRICT-LEDGER',
@@ -209,6 +212,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1, 'reference' => 'EC-MIX-DUE',
         ]))->assertSessionHasNoErrors();
@@ -260,6 +264,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-BANK-DUE',
@@ -315,6 +320,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-CHEQUE-DUE',
@@ -354,6 +360,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-DUE-1',
@@ -399,6 +406,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-AUTO-CASH',
@@ -431,6 +439,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'AUTO-EC-1',
@@ -823,6 +832,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $otherAccount = ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 16,
@@ -869,6 +879,7 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
         DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
         $otherAccount = ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 16,
@@ -1266,6 +1277,49 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public function test_commercial_sale_requires_separate_mapping_and_posts_only_there(): void
+    {
+        config(['booking.lifecycle_enabled'=>false]);
+        $this->plot->update(['type'=>'2','name'=>'C-201']);
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values($this->project->id);
+        $ids=[];
+        foreach(['Residential Sales','Commercial Sales'] as $name){
+            $sub=DB::table('subhead_accountings')->insertGetId(['name'=>$name,'is_active'=>1]);
+            $ids[]=ProjectHeadSubhead::create(['project_id'=>$this->project->id,'head_accounting_id'=>16,'subhead_accounting_id'=>$sub])->id;
+        }
+        $mappings['booking.sales']=$ids[0];
+        DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        $request=Request::create('/admin/booking','POST',[
+            'project_id'=>$this->project->id,'customer_id'=>$this->customer->id,'plot_id'=>$this->plot->id,
+            'plot_type'=>2,'plot_size'=>'5','plot_rate'=>'100000','total_price'=>'500000',
+            'booking_date'=>'2026-05-17','status'=>'active',
+        ]);
+        $request->cookies->set('selected_action',(string)$this->project->id);
+        $request->setLaravelSession($this->app['session.store']);
+        $this->app->instance('request',$request);
+        try {
+            app(BookingController::class)->store($request);
+            self::fail('Commercial booking fell back to residential revenue.');
+        }catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e){
+            self::assertSame(409,$e->getStatusCode());self::assertStringContainsString('Commercial Property Sales Account',$e->getMessage());
+        }
+        self::assertSame(1,DB::table('bookings')->count());
+        self::assertSame(0,DB::table('journal_voucher_details')->count());
+        self::assertSame(0,(int)$this->plot->fresh()->sold);
+        $mappings['booking.sales_commercial']=$ids[1];
+        DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        app(BookingController::class)->store($request);
+        self::assertSame(2,DB::table('bookings')->count());
+        self::assertEquals(500000, DB::table('journal_voucher_details')->where('account_id',$ids[1])->sum('debit'));
+        self::assertSame(0, DB::table('journal_voucher_details')->where('account_id',$ids[0])->count());
+        $booking=Booking::latest('id')->first();
+        $resolve=new \ReflectionMethod(BookingController::class,'totalSaleAccountId');
+        // Changing mappings later cannot move the historical sale's reversal.
+        $mappings['booking.sales_commercial']=$ids[0];
+        DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        self::assertSame((int)$ids[1],$resolve->invoke(app(BookingController::class),$booking));
+    }
+
     public static function canonicalBookingStatuses(): array
     {
         return ['active' => ['active'], 'inactive' => ['inactive']];
@@ -1355,7 +1409,7 @@ class VoucherClearanceFlowTest extends TestCase
             'created_at'=>now(),'updated_at'=>now(),
         ]);
         $request=\Illuminate\Http\Request::create('/admin/finance/voucher/passed-sources','GET',[
-            'voucher_series'=>'PPR','method'=>'online','direction'=>'receipt',
+            'voucher_series'=>'PPR','method'=>'online','direction'=>'receipt','customer_id'=>$this->customer->id,
         ]);
         $request->cookies->set('selected_action',(string)$project);
         $request->setLaravelSession(app('session.store'));
@@ -1371,6 +1425,53 @@ class VoucherClearanceFlowTest extends TestCase
             'voucher_id'=>$source->id,'bank_account_id'=>1,'amount'=>1250,
         ]);
         $this->assertSame(1,Ledger::where('customer_ledger_id',$source->id)->where('project_head_subheads_id',$bank)->count());
+    }
+
+    public function test_ppr_picker_and_post_reject_another_customers_verified_source(): void
+    {
+        $payload=$this->depositPayload(2);
+        $project=(int)$this->project->id;
+        $other=DB::table('leads')->insertGetId(['project_id'=>$project,'first_name'=>'Other']);
+        $foreign=DB::table('project_head_subheads')->insertGetId([
+            'project_id'=>$project,'head_accounting_id'=>16,'subhead_accounting_id'=>20,'customer_id'=>$other,
+        ]);
+        DB::table('finance_online_intakes')->where('id',1)->update(['account_mapping_id'=>$foreign]);
+        $request=Request::create('/admin/finance/voucher/passed-sources','GET',[
+            'voucher_series'=>'PPR','method'=>'online','direction'=>'receipt','customer_id'=>$this->customer->id,
+        ]);
+        $request->cookies->set('selected_action',(string)$project);
+        $request->setLaravelSession(app('session.store'));
+        $this->app->instance('request',$request);
+        $result=app(\App\Http\Controllers\Finance\PassedBankSourcePickerController::class)->index($request)->getData(true);
+        $this->assertSame([], $result['data']);
+        $this->callDeposit($payload)->assertSessionHasErrors('msg');
+        $this->assertSame(0,CustomerLedger::where('transaction_type','PPR')->count());
+        $this->assertSame(0,DB::table('finance_bank_voucher_allocations')->count());
+    }
+
+    public function test_ecp_verified_online_receipt_allocates_bank_balance_once(): void
+    {
+        Schema::create('charge_types',function(Blueprint $t){$t->id();$t->string('name');$t->timestamps();});
+        DB::table('charge_types')->insert(['id'=>1,'name'=>'Test charge']);
+        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        $this->callDeposit($this->depositPayload(1,[
+            'action'=>'extra_charge','charge_type_id'=>1,'reference'=>'EC-VERIFIED-BANK','amount'=>'1000.00',
+        ]))->assertSessionHasNoErrors();
+        $charge=CustomerLedger::where('transaction_type','EC')->firstOrFail();
+        $this->seedVerifiedReceiptInstrument(2,'TXN-001');
+        $payload=$this->depositPayload(2,[
+            'action'=>'extra_charge_payment','extra_charge_id'=>$charge->id,'reference'=>'ECP-VERIFIED-BANK',
+            'date'=>'2026-05-18','amount'=>'400.00','passed_source_method'=>'online','passed_source_id'=>1,
+        ]);
+        $this->callDeposit($payload)->assertSessionHasNoErrors();
+        $payment=CustomerLedger::where('transaction_type','ECP')->firstOrFail();
+        $this->assertSame(1,(int)$payment->passing_status);
+        $this->assertDatabaseHas('finance_bank_voucher_allocations',['project_id'=>$this->project->id,
+            'voucher_type'=>'ECP','voucher_id'=>$payment->id,'source_id'=>1,'amount'=>400,'bank_account_id'=>1]);
+        $this->assertSame(60000,app(\App\Services\Finance\ExtraChargeBankSettlement::class)->balances($charge)['available_cents']);
+        $this->callDeposit($payload)->assertSessionHasNoErrors();
+        $this->assertSame(1,CustomerLedger::where('transaction_type','ECP')->count());
+        $this->assertSame(1,DB::table('finance_bank_voucher_allocations')->count());
     }
 
     public function test_ppr_rejects_different_active_bank_from_verified_source(): void
@@ -2648,7 +2749,16 @@ class VoucherClearanceFlowTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('project_charge_types', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('charge_type_id');
+            $t->primary(['project_id','charge_type_id']);
+        });
+        Schema::create('banks', function (Blueprint $t) {
+            $t->id(); $t->string('display_name'); $t->boolean('is_active')->default(true); $t->timestamps();
+        });
+        DB::table('banks')->insert(['id'=>1,'display_name'=>'Bank Alfalah','is_active'=>1]);
         Schema::create('leads', function (Blueprint $table) {
+            $table->integer('type')->nullable();
             $table->id();
             $table->unsignedBigInteger('project_id')->nullable();
             $table->string('first_name')->nullable();
@@ -3028,7 +3138,7 @@ class VoucherClearanceFlowTest extends TestCase
                 $t->id(); $t->unsignedBigInteger('project_id'); $t->string('status');
                 $t->string('type'); $t->string('reference'); $t->decimal('amount',18,2);
                 $t->unsignedBigInteger('account_mapping_id'); $t->string('sending_bank')->nullable();
-                $t->string('receiving_bank')->nullable(); $t->date('transaction_date'); $t->text('purpose')->nullable();
+                $t->string('receiving_bank')->nullable(); $t->string('receiving_account')->nullable(); $t->date('transaction_date'); $t->text('purpose')->nullable();
             });
             Schema::create('finance_online_confirmation_events',function(Blueprint $t){
                 $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('online_intake_id');
@@ -3047,19 +3157,19 @@ class VoucherClearanceFlowTest extends TestCase
             Schema::create('finance_cheque_intake_actions',function(Blueprint $t){
                 $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('cheque_intake_id');
                 $t->string('action'); $t->date('action_date'); $t->timestamp('verification_confirmed_at')->nullable();
-                $t->string('bank_name')->nullable();
+                $t->string('bank_name')->nullable(); $t->unsignedBigInteger('bank_account_id')->nullable();
             });
             Schema::create('finance_cheque_voucher_claims',function(Blueprint $t){
                 $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('cheque_intake_id');
             });
         }
         $project=$this->project->id;
-        $mapping=app(\App\Services\Finance\FinancialAccountMapping::class)->values($project)['extra_charge.bank'];
+        $mapping=$this->bookingReceiptAccount->id;
         if($paymentType===2 && !DB::table('finance_online_intakes')->where('id',1)->exists()){
             DB::table('finance_online_intakes')->insert([
                 'id'=>1,'project_id'=>$project,'status'=>'confirmed','type'=>'receipt',
                 'reference'=>$number,'amount'=>'1250.00','account_mapping_id'=>$mapping,
-                'sending_bank'=>'Fixture bank','receiving_bank'=>'Bank Alfalah','transaction_date'=>'2026-05-17',
+                'sending_bank'=>'Fixture bank','receiving_bank'=>'Bank Alfalah','receiving_account'=>'Fixture bank','transaction_date'=>'2026-05-17',
             ]);
             DB::table('finance_online_confirmation_events')->insert([
                 'project_id'=>$project,'online_intake_id'=>1,'from_status'=>'pending','to_status'=>'confirmed',
@@ -3074,7 +3184,7 @@ class VoucherClearanceFlowTest extends TestCase
             ]);
             DB::table('finance_cheque_intake_actions')->insert([
                 'project_id'=>$project,'cheque_intake_id'=>1,'action'=>'cleared','action_date'=>'2026-05-18',
-                'verification_confirmed_at'=>'2026-05-18 10:00:00','bank_name'=>'Bank Alfalah',
+                'verification_confirmed_at'=>'2026-05-18 10:00:00','bank_name'=>'Bank Alfalah','bank_account_id'=>1,
             ]);
         }
     }

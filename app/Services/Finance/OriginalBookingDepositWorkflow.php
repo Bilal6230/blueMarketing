@@ -25,7 +25,7 @@ final class OriginalBookingDepositWorkflow
                     'instrument_id'=>(int)($data['passed_source_id']??0),
                 ],(int)$actor);
             }
-            if ($series === 'EC' && (!\App\Models\ChargeType::whereKey($data['charge_type_id'])->exists() || !in_array((int) $data['payment_type'], [0, 1], true))) {
+            if ($series === 'EC' && (!\App\Models\ChargeType::forProject($project)->whereKey($data['charge_type_id'])->exists() || !in_array((int) $data['payment_type'], [0, 1], true))) {
                 throw new \DomainException('V2_CHARGE_TYPE_OR_PAYMENT_INVALID');
             }
             if ($series === 'ECP') {

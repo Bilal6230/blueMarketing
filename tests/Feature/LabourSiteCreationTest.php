@@ -28,6 +28,10 @@ final class LabourSiteCreationTest extends TestCase
             $t->unsignedBigInteger('subhead_accounting_id'); $t->softDeletes();
         });
         DB::table('project_head_subheads')->insert(['id'=>10,'project_id'=>1,'head_accounting_id'=>1,'subhead_accounting_id'=>1]);
+        Schema::create('project_document_sequences', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
+            $t->primary(['project_id','kind']);
+        });
         Schema::create('sites', function(Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('project_id');
             $t->unsignedBigInteger('head_accounting_id'); $t->unsignedBigInteger('subhead_accounting_id');
@@ -53,6 +57,16 @@ final class LabourSiteCreationTest extends TestCase
         $this->assertStringContainsString('Qa Site',$response->getData(true)['view']);
         $this->assertDatabaseHas('sites',['id'=>1,'project_id'=>1,'subhead_accounting_id'=>1,
             'project_head_subhead_id'=>10,'site_code'=>'SITE-1-000001','is_active'=>1]);
+    }
+
+    public function test_site_serial_starts_at_one_in_each_project(): void
+    {
+        DB::table('project_head_subheads')->insert(['id'=>20,'project_id'=>2,'head_accounting_id'=>1,'subhead_accounting_id'=>1]);
+        $this->save();
+        $this->save(['site_name'=>'Other project site'],2);
+        $this->save(['site_name'=>'Second site'],1);
+        $this->assertDatabaseHas('sites',['id'=>2,'project_id'=>2,'site_code'=>'SITE-2-000001']);
+        $this->assertDatabaseHas('sites',['id'=>3,'project_id'=>1,'site_code'=>'SITE-1-000002']);
     }
 
     public function test_invalid_mapping_and_oversize_address_fail_validation_before_write(): void

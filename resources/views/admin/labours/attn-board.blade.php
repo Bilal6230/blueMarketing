@@ -107,7 +107,7 @@
                                 'status' => $status,
                                 'hours' => $attendance->hours ?? 8,
                                 'ot' => $attendance->ot_hours ?? 0,
-                                'site' => $attendance->site_id ?? null,
+                                'site' => $attendance->site_id ?? $labour->assignedSite((int)getSelectedTown()),
                                 'rate' => $labour->daily_wage,
                                 'amount' => $attendance->amount ?? $labour->daily_wage,
                             ];

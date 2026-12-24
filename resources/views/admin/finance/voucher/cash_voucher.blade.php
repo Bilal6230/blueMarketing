@@ -770,7 +770,7 @@
                                                         <select id="dealer_payment_id" name="dealer_payment_id" class="js-tomselect">
                                                             <option value="">General payment / no dealer selection</option>
                                                             @foreach($dealerPaymentOptions ?? [] as $dealerOption)
-                                                                <option value="{{ $dealerOption['id'] }}">DLR-{{ str_pad((string)$dealerOption['id'],7,'0',STR_PAD_LEFT) }} — {{ $dealerOption['name'] }} — {{ $dealerOption['sub_name'] }}</option>
+                                                                <option value="{{ $dealerOption['id'] }}">{{ $dealerOption['code'] }} — {{ $dealerOption['name'] }} — {{ $dealerOption['sub_name'] }}</option>
                                                             @endforeach
                                                         </select>
                                                         <small id="dealer-payment-context" class="text-muted d-block" aria-live="polite"></small>
@@ -4305,7 +4305,7 @@
                         $.blueUiFeedback.notify('success',response?.message || 'Voucher saved successfully.','Saved!');
                         @if($embeddedVoucher ?? false)
                             if (window.parent && window.parent !== window) {
-                                window.parent.postMessage({ type: 'daily-voucher-saved' }, window.location.origin);
+                                window.parent.postMessage({ type: 'daily-voucher-saved', keepOpen: VOUCHER_TYPE === 'CDR' }, window.location.origin);
                             }
                         @endif
                         // $form.trigger('reset');

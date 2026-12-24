@@ -80,7 +80,8 @@
     .stock-module-wrapper .pv-view .pv-scroll table{margin-bottom:0}
     .stock-module-wrapper .stock-kpi-row{flex:0 0 auto;width:100%;margin:0!important;display:flex;flex-wrap:nowrap}
     .stock-module-wrapper .stock-kpi-row>[class*=col-]{flex:1 1 0;min-width:0;padding:0 4px}
-    .stock-module-wrapper .stock-kpi-row .pv-kpi{height:58px;padding:7px 10px}
+    .stock-module-wrapper .stock-kpi-row .pv-kpi{height:auto;min-height:58px;padding:7px 10px}
+    .stock-module-wrapper .stock-kpi-row .pv-kpi .n{overflow-wrap:anywhere}
     .stock-module-wrapper #view-stock .pv-cardhead{align-items:center}
     .stock-module-wrapper .stock-date-controls{display:flex;gap:9px;align-items:end}
     .stock-module-wrapper .stock-date-controls label{font-size:11px;color:var(--pv-muted);margin:0;font-weight:600}
@@ -944,10 +945,12 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                           <th class="stock-excel-heading"><span>Pur Qty</span><button type="button" class="stock-excel-trigger" data-stock-kind="stock" data-stock-column="1" data-stock-label="Pur Qty" aria-label="Sort and filter Pur Qty" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Pur Qty"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
                           <th class="stock-excel-heading"><span>Sale Qty</span><button type="button" class="stock-excel-trigger" data-stock-kind="stock" data-stock-column="2" data-stock-label="Sale Qty" aria-label="Sort and filter Sale Qty" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Sale Qty"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
                           <th class="stock-excel-heading"><span>Available Stock</span><button type="button" class="stock-excel-trigger" data-stock-kind="stock" data-stock-column="3" data-stock-label="Available Stock" aria-label="Sort and filter Available Stock" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Available Stock"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
+                          <th class="stock-excel-heading"><span>Unit</span><button type="button" class="stock-excel-trigger" data-stock-kind="stock" data-stock-column="4" data-stock-label="Unit" aria-label="Sort and filter Unit" aria-haspopup="dialog" aria-expanded="false" title="Sort and filter Unit"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
                         </tr>
 
                       </thead>
                       <tbody id="stockTbody"></tbody>
+                      <tfoot id="stockUnitTotals"></tfoot>
                     </table>
                   </div>
                 </div>
@@ -1243,6 +1246,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
                         <select class="form-control select2" name="subhead" id="subaccounts_id" required>
                           <option value="">Select Sub Head</option>
                         </select>
+                        <small class="text-muted">Supplier account missing? Join its Party Account to the appropriate Head Account in this project's accounting settings, then refresh this page.</small>
                       </div>
                     </div>
 
@@ -1528,7 +1532,6 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         }
       });
     }
-    let stockSubheadRequest = null;
     function stockSetSubheads(items,placeholder){
       const $select=$('#subaccounts_id'),el=$select[0],selected='';
       if(!el)return;
@@ -1546,31 +1549,14 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
     }
     $(document).on('change', '#accounts_id', function(){
       const accountID=$(this).val();
-      if(stockSubheadRequest && stockSubheadRequest.readyState!==4)stockSubheadRequest.abort();
-      stockSetSubheads([],accountID?'Loading subheads...':'Select Sub Head');
-      if(!accountID)return;
-      stockSubheadRequest=$.ajax({
-        url: @json(route('get_account')),
-        method:'POST',dataType:'json',
-        headers:{Accept:'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},
-        data:{projectID:{{ getSelectedTown() }},accountID:accountID,action:'get_child',active_only:true}
-      }).done(function(response){
-        // Laravel endpoints may return a plain list or a {data:[...]} resource.
-        const list=$.isArray(response)?response:($.isArray(response?.data)?response.data:($.isArray(response?.results)?response.results:[]));
-        const rows=$.map(list,function(item){
-          const nested=item.subhead_accounting||item.subheadAccounting||item.subhead||{};
-          // Preserve the exact project account row, never infer a mapping from its label.
-          if(item.plot_id!=null || item.customer_id!=null)return null;
-          const name=nested.name||item.subhead_name;
-          const value=item.id;
-          return name&&value!=null?{value:String(value),name:String(name)}:null;
-        });
-        stockSetSubheads(rows,rows.length?'Select Sub Head':'No active subheads found');
-      }).fail(function(xhr,status){
-        if(status==='abort')return;
-        stockSetSubheads([],'Unable to load subheads');
-        handleApiError({data:xhr.responseJSON||{}},'Unable to load Sub Head Accounts.');
+      // The exact active project mappings have already been authorized and
+      // loaded for this page. No second generic lookup or name-based fallback.
+      const rows=$.map(partyAccountOptions,function(item){
+        if(String(item.head_id)!==String(accountID))return null;
+        const value=item.id;
+        return {value:String(value),name:String(item.subhead_name)};
       });
+      stockSetSubheads(rows,rows.length?'Select Sub Head':'No active linked subheads found');
     });
     function withId(templateUrl, id) {
       return templateUrl.replace(/\/0$/, `/${id}`);
@@ -1616,6 +1602,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(
         Number(n || 0)
       );
+    const fmtQty = (n) => new Intl.NumberFormat("en-US", {maximumFractionDigits:3}).format(Number(n || 0));
+    const unitTotalsText = (groups, key) => (groups || []).map(group => fmtQty(group[key])+' '+group.unit).join(' · ') || '0';
     const fmtMoney = (n) => new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n||0));
     const fmtPKR = (n) => "PKR " + fmtMoney(n);
 
@@ -2221,7 +2209,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
     const stockSkeletonCounts={};
     const stockSkeletonHosts={entry:'#entryTbody',bill:'#billTbody',stock:'#stockTbody',
       item:'#itemTbody',party:'#partyTbody',history:'#itemImportHistoryBody'};
-    const stockSkeletonColumns={entry:11,bill:7,stock:4,item:6,party:10,history:5};
+    const stockSkeletonColumns={entry:11,bill:7,stock:5,item:6,party:10,history:5};
     function stockSkeletonShow(kind){
       const $body=$(stockSkeletonHosts[kind]);
       if(!$body.length)return;
@@ -2513,7 +2501,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
               <td class="text-truncate" style="max-width:220px;">${en.reason || "—"
           }</td>
               <td>${en.item_name || "—"}</td>
-              <td>${Number(en.qty||0).toLocaleString("en-US",{maximumFractionDigits:3})}</td>
+              <td>${fmtQty(en.qty)} ${importHtml(en.item_unit || '')}</td>
               <td>${fmtPKR(en.rate || 0)}</td>
               <td>${fmtPKR(en.amount || 0)}</td>
               <td>${billingPill}</td>
@@ -2529,12 +2517,8 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       stockEnhanceRowActions(tbody);
       stockFilterRows("entry");
       const kpi = state.entries.kpi || {};
-      $('#kpiInQty')[0].textContent = fmtInt(
-        kpi.in_qty || 0
-      );
-      $('#kpiOutQty')[0].textContent = fmtInt(
-        kpi.out_qty || 0
-      );
+      $('#kpiInQty').text(unitTotalsText(kpi.by_unit,'in_qty'));
+      $('#kpiOutQty').text(unitTotalsText(kpi.by_unit,'out_qty'));
       $('#kpiLines')[0].textContent = fmtInt(
         kpi.line_count || 0
       );
@@ -2591,12 +2575,11 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         $(tbody).append(
           `
             <tr>
-              <td>${r.item_name || "—"}</td>
-              <td>${fmtInt(r.purchase_qty || 0)}</td>
-              <td>${fmtInt(r.sale_qty || 0)}</td>
-              <td><span class="pv-pill ${Number(r.available) < 0 ? "bad" : "ok"}">${fmtInt(
-            r.available || 0
-          )}</span></td>
+              <td>${importHtml(r.item_name || "—")}</td>
+              <td>${fmtQty(r.purchase_qty)}</td>
+              <td>${fmtQty(r.sale_qty)}</td>
+              <td><span class="pv-pill ${Number(r.available) < 0 ? "bad" : "ok"}">${fmtQty(r.available)}</span></td>
+              <td>${importHtml(r.item_unit || 'Unspecified')}</td>
             </tr>
           `
         );
@@ -2607,15 +2590,19 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       $('#kpiStockItems')[0].textContent = fmtInt(
         kpi.items || 0
       );
-      $('#kpiStockIn')[0].textContent = fmtInt(
-        kpi.in_qty || 0
-      );
-      $('#kpiStockOut')[0].textContent = fmtInt(
-        kpi.out_qty || 0
-      );
-      $('#kpiStockAvail')[0].textContent = fmtInt(
-        kpi.available || 0
-      );
+      $('#kpiStockIn').text(unitTotalsText(kpi.by_unit,'purchase_qty'));
+      $('#kpiStockOut').text(unitTotalsText(kpi.by_unit,'sale_qty'));
+      $('#kpiStockAvail').text(unitTotalsText(kpi.by_unit,'available'));
+      const $totals=$('#stockUnitTotals').empty();
+      $.each(kpi.by_unit || [],function(_,group){
+        $totals.append($('<tr class="fw-bold">').append(
+          $('<td>').text('Total ('+group.unit+')'),
+          $('<td>').text(fmtQty(group.purchase_qty)),
+          $('<td>').text(fmtQty(group.sale_qty)),
+          $('<td>').text(fmtQty(group.available)),
+          $('<td>').text(group.unit)
+        ));
+      });
 
       const chip = $('#stockRangeChip')[0];
       chip.textContent = `Range: ${from || "—"} → ${to || "—"}`;

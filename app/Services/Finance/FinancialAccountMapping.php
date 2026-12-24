@@ -19,7 +19,8 @@ final class FinancialAccountMapping
         'extra_charge.bank' => 'Extra Charges Bank Settlement Account',
         'service.receivable' => 'Service Customer Receivable Account Group',
         'service.income' => 'Service Revenue Account',
-        'booking.sales' => 'Property Sales Account',
+        'booking.sales' => 'Residential Property Sales Account',
+        'booking.sales_commercial' => 'Commercial Property Sales Account',
         'booking.receivable' => 'Customer Booking Receivable Account',
         'booking.deduction' => 'Booking Cancellation Deduction Account',
         'booking.resale_profit' => 'Project Resale Profit Account',
@@ -57,6 +58,20 @@ final class FinancialAccountMapping
         if (!Schema::hasColumn('projects','financial_account_mappings')) return [];
         $raw=DB::table('projects')->where('id',$project)->value('financial_account_mappings');
         return $raw === null ? [] : json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+    }
+
+    /** Resolve the sales role from the persisted inventory type, not from labels. */
+    public function bookingSale(int $project, int $plotType): int
+    {
+        $key = match ($plotType) {
+            1 => 'booking.sales',
+            2 => 'booking.sales_commercial',
+            default => throw new \InvalidArgumentException('Unknown plot type for sales posting.'),
+        };
+        $account = $this->resolve($project, $key);
+        $other = $this->values($project)[$plotType === 1 ? 'booking.sales_commercial' : 'booking.sales'] ?? null;
+        abort_if($other !== null && (int) $other === $account, 409, 'Residential and commercial sales must use distinct project accounts.');
+        return $account;
     }
 
     public function optionalHead(int $project,string $key): ?int

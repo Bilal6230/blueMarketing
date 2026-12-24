@@ -20,7 +20,33 @@ final class DealerAgreementRevisionController extends Controller
         $rows=DB::table('booking_dealer_agreements as a')->join('bookings as b','b.id','=','a.booking_id')
             ->leftJoin('plots as pl','pl.id','=','b.plot_id')->where('b.project_id',$p)->whereNull('b.deleted_at')
             ->where('b.lifecycle_status','approved')->when($r->filled('agreement'),fn($q)=>$q->where('a.id',(int)$r->query('agreement')))->select('a.*','b.final_booking_number','pl.name as plot_name','b.status as booking_status','b.cancel_status')->orderByDesc('a.id')->get();
-        return response()->view('admin.booking.dealer-agreement-revisions',['rows'=>$rows,'title'=>'Dealer Agreement Revisions'])->header('Cache-Control','private, no-store');
+        $missing=collect();
+        if(!$r->filled('agreement') && $r->user()->can('approve dealer agreement revision')){
+            $missing=DB::table('bookings as b')->leftJoin('plots as pl','pl.id','=','b.plot_id')
+                ->leftJoin('subhead_accountings as broker','broker.id','=','b.broker_id')
+                ->where('b.project_id',$p)->whereNull('b.deleted_at')->where('b.lifecycle_status','approved')
+                ->where('b.status','active')->where('b.cancel_status','0')->whereNull('b.cancel_posted_at')
+                ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('booking_dealer_agreements as a')->whereColumn('a.booking_id','b.id'))
+                ->when($r->filled('booking'),fn($q)=>$q->where('b.id',(int)$r->query('booking')))
+                ->select('b.id','b.final_booking_number','pl.name as plot_name','broker.name as dealer_name')
+                ->orderByDesc('b.id')->get();
+        }
+        return response()->view('admin.booking.dealer-agreement-revisions',['rows'=>$rows,'missing'=>$missing,'title'=>'Dealer Agreement Revisions'])->header('Cache-Control','private, no-store');
+    }
+    public function initial(Request $r,Revision $service,int $booking)
+    {
+        $p=$this->project($r);abort_unless($r->user()->can('approve dealer agreement revision'),403);
+        $booking=$service->initialBooking($p,$booking);
+        $dealers=$service->initialDealers($booking)->get(['id','name']);
+        $employees=DB::table('users')->where('project_id',$p)->whereNull('deleted_at')->orderBy('name')->get(['id','name']);
+        $version=$service->initialVersion($booking);
+        return response()->view('admin.booking.partials.dealer-agreement-initial',compact('booking','dealers','employees','version'))->header('Cache-Control','private, no-store');
+    }
+    public function createInitial(Request $r,Revision $service,int $booking)
+    {
+        $p=$this->project($r);abort_unless($r->user()->can('approve dealer agreement revision'),403);
+        $id=$service->createInitial($p,$booking,$r->all(),(int)$r->user()->id);
+        return response()->json(['message'=>'Initial dealer agreement authorized.','id'=>$id,'reload'=>true],201);
     }
     public function show(Request $r,Revision $service,int $id)
     {

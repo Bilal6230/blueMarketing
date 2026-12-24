@@ -20,7 +20,7 @@
         </div><!-- /.content-header -->
 
         <!-- Main content -->
-        <form id="booking-transfer-form" method="POST" novalidate data-ajax="off" action="{{ route('bookings.transfer') }}">
+        <form id="booking-transfer-form" method="POST" enctype="multipart/form-data" novalidate data-ajax="off" action="{{ route('bookings.transfer') }}">
             <section class="content">
                 <div class="container-fluid">
                     <div class="row">
@@ -281,6 +281,43 @@
                                         </div>
                                     </div>
 
+                                    @if($settlementEnabled ?? false)
+                                    <h5 class="mt-3">Transfer settlement</h5>
+                                    <div class="row">
+                                        <div class="col-md-6 form-group">
+                                            <label for="transfer_mode">Transfer method <span class="text-danger">*</span></label>
+                                            <select id="transfer_mode" name="transfer_mode" class="form-control" required>
+                                                <option value="">Select method</option>
+                                                <option value="refund">Refund + new payment slip</option>
+                                                <option value="shift">Direct payment shift</option>
+                                                <option value="mixed">Partial refund + direct shift</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6 form-group">
+                                            <label for="extra_charge_policy">Outstanding extra charges <span class="text-danger">*</span></label>
+                                            <select id="extra_charge_policy" name="extra_charge_policy" class="form-control" required>
+                                                <option value="clear">Clear before transfer</option>
+                                                <option value="shift">Shift outstanding to new owner</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    @if($transferReceiptTotal !== null)<p class="small">Verified current owner receipts and transferred credit: <strong>Rs. {{ $transferReceiptTotal }}</strong></p>@else<p class="small text-warning">Receipt balance requires reconciliation.</p>@endif
+                                    <p class="small text-muted">Refund and shifted amounts must equal the prior owner's verified payable. Refunds are added to the pending refund register; no cash or bank payment is assumed.</p>
+                                    <div class="row transfer-refund d-none">
+                                        <div class="col-md-4 form-group"><label for="refund_amount">Refund amount (Rs.) *</label><input class="form-control" name="refund_amount" id="refund_amount" inputmode="decimal" disabled></div>
+                                        <div class="col-md-4 form-group"><label for="refund_method">Refund method *</label><select class="form-control" name="refund_method" id="refund_method" disabled><option value="">Select</option><option value="cash">Cash</option><option value="bank">Bank</option><option value="cheque">Cheque</option></select></div>
+                                        <div class="col-md-4 form-group"><label for="refund_due_date">Refund date *</label><input type="date" class="form-control" name="refund_due_date" id="refund_due_date" disabled></div>
+                                    </div>
+                                    <div class="row transfer-shift d-none">
+                                        <div class="col-md-6 form-group"><label for="shift_amount">Shift amount (Rs.) *</label><input class="form-control" name="shift_amount" id="shift_amount" inputmode="decimal" disabled></div>
+                                        <div class="col-md-6 form-group"><label for="affidavit_number">Affidavit number *</label><input class="form-control" name="affidavit_number" id="affidavit_number" maxlength="100" disabled></div>
+                                        <div class="col-md-6 form-group"><label for="affidavit_date">Affidavit date *</label><input type="date" class="form-control" name="affidavit_date" id="affidavit_date" disabled></div>
+                                        <div class="col-md-6 form-group"><label for="affidavit_scan">Affidavit scan *</label><input type="file" class="form-control" name="affidavit_scan" id="affidavit_scan" accept=".pdf,.jpg,.jpeg,.png" disabled></div>
+                                        <div class="col-12 form-group"><label><input type="checkbox" name="original_slips_received" value="1" disabled> Original payment slips received back *</label></div>
+                                    </div>
+                                    <div class="form-group"><label for="transfer_note">Transfer note</label><textarea class="form-control" name="transfer_note" id="transfer_note" maxlength="3000"></textarea></div>
+                                    <div class="form-group"><label for="fee_method">Transfer fee payment method</label><select class="form-control" id="fee_method" name="fee_method"><option value="on_account">On account (pay separately)</option><option value="cash">Cash (pay separately)</option><option value="bank">Bank (pay separately)</option><option value="cheque">Cheque (pay separately)</option></select></div>
+                                    @endif
                                     <div class="row">
                                         <div class="col-md-3">
                                             <div class="form-group">
@@ -393,6 +430,12 @@ $(function(){
                 .always(function(){setBusy(false);});
         },function(){setBusy(false);});
     }
+    $('#transfer_mode').on('change.blueTransfer',function(){
+        const mode=$(this).val();
+        [['.transfer-refund',mode==='refund'||mode==='mixed'],['.transfer-shift',mode==='shift'||mode==='mixed']].forEach(function(pair){
+            $(pair[0]).toggleClass('d-none',!pair[1]).find(':input').prop('disabled',!pair[1]).prop('required',pair[1]);
+        });
+    }).trigger('change.blueTransfer');
     $form.on('submit.blueTransfer',submitTransfer);
     $button.on('click.blueTransfer',submitTransfer);
 });

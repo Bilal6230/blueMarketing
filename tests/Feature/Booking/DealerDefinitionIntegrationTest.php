@@ -26,7 +26,11 @@ final class DealerDefinitionIntegrationTest extends TestCase
         foreach(['head_accountings','subhead_accountings'] as $table)Schema::create($table,function(Blueprint $t)use($table){$t->id();$t->string('name');$t->boolean('is_active');$t->unsignedBigInteger('create_by');if($table==='head_accountings')$t->unsignedBigInteger('acct_type')->nullable();$t->timestamps();$t->softDeletes();});
         Schema::create('project_head_account_types',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('head_accounting_id');$t->unsignedBigInteger('account_type_id');$t->timestamps();});
         Schema::create('project_head_subheads',function(Blueprint $t){$t->id();foreach(['project_id','head_accounting_id','subhead_accounting_id'] as $c)$t->unsignedBigInteger($c);$t->unsignedBigInteger('plot_id')->nullable();$t->unsignedBigInteger('customer_id')->nullable();$t->timestamps();$t->softDeletes();});
-        Schema::create('dealers',function(Blueprint $t){$t->id();foreach(['project_id','project_head_subhead_id','lead_id','changed_by'] as $c)$t->unsignedBigInteger($c);foreach(['name','phone','phone_key'] as $c)$t->string($c);foreach(['agency_name','whatsapp','address','ntn_number','cnic','cnic_key','remarks','visiting_card','photograph','agreement'] as $c)$t->string($c)->nullable();$t->boolean('ntn_available');$t->boolean('is_active');$t->timestamps();$t->unique(['project_id','phone_key']);$t->unique(['project_id','lead_id']);$t->unique('project_head_subhead_id');});
+        Schema::create('project_document_sequences', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
+            $t->primary(['project_id','kind']);
+        });
+        Schema::create('dealers',function(Blueprint $t){$t->id();foreach(['project_id','project_head_subhead_id','lead_id','changed_by'] as $c)$t->unsignedBigInteger($c);foreach(['name','phone','phone_key'] as $c)$t->string($c);foreach(['agency_name','whatsapp','address','ntn_number','cnic','cnic_key','remarks','visiting_card','photograph','agreement','dealer_code'] as $c)$t->string($c)->nullable();$t->boolean('ntn_available');$t->boolean('is_active');$t->timestamps();$t->unique(['project_id','phone_key']);$t->unique(['project_id','lead_id']);$t->unique('project_head_subhead_id');});
         Schema::create('ledgers',fn(Blueprint $t)=>$t->id());
         Schema::create('bookings',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('broker_id')->nullable();});
         DB::table('projects')->insert([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1]]);
@@ -89,7 +93,7 @@ final class DealerDefinitionIntegrationTest extends TestCase
         DB::table('bookings')->insert(['id'=>1,'project_id'=>1,'broker_id'=>55]);
         $this->store($this->input());
         $dealer=Dealer::firstOrFail();
-        self::assertSame('DLR-0000001',$dealer->code);
+        self::assertSame('DLR-1-0000001',$dealer->code);
         self::assertSame(11,(int)$dealer->lead_id);
         self::assertSame(9,(int)DB::table('project_head_account_types')->value('account_type_id'));
         self::assertSame('Configured Dealer Liabilities',DB::table('head_accountings')->value('name'));
@@ -97,6 +101,15 @@ final class DealerDefinitionIntegrationTest extends TestCase
         self::assertSame(55,(int)DB::table('bookings')->value('broker_id'));
         self::assertSame(0,DB::table('ledgers')->count());
     }
+    public function test_new_dealer_project_serial_starts_at_one_for_each_project(): void
+    {
+        $this->configureDealerGroup();
+        $this->configureDealerGroup(2);
+        $this->store($this->input());
+        (new DealerController())->store($this->requestFor($this->input(['lead_id'=>21]),2,2),new DealerAccountService());
+        self::assertSame(['DLR-1-0000001','DLR-2-0000001'], Dealer::orderBy('id')->get()->pluck('code')->all());
+    }
+
     public function test_uncoded_exact_global_category_is_reused_and_tagged(): void
     {
         $this->configureDealerGroup();

@@ -44,6 +44,10 @@ final class StockRupeePostingTest extends TestCase
         Schema::create('stock_project_item_definitions', function (Blueprint $t) { $t->id(); $t->bigInteger('project_id'); $t->bigInteger('item_id'); $t->string('name'); $t->string('unit'); $t->bigInteger('default_rate_minor'); $t->boolean('is_active')->default(true); $t->softDeletes(); $t->timestamps(); });
         DB::table('stock_project_item_definitions')->insert(['project_id'=>1,'item_id'=>9,'name'=>'Cement','unit'=>'Bag','default_rate_minor'=>140000]);
         Schema::create('stock_project_item_balances', function (Blueprint $t) { $t->id(); $t->bigInteger('project_id'); $t->bigInteger('item_id'); $t->decimal('on_hand_qty', 16, 3); $t->timestamps(); });
+        Schema::create('project_document_sequences', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
+            $t->primary(['project_id','kind']);
+        });
         Schema::create('stock_counters', function (Blueprint $t) { $t->id(); $t->string('key')->unique(); $t->bigInteger('next_number'); $t->timestamps(); });
         foreach (['stock_entries','stock_bills'] as $table) {
             Schema::create($table, function (Blueprint $t) use ($table) {
@@ -102,8 +106,8 @@ final class StockRupeePostingTest extends TestCase
         $this->assertDatabaseHas('ledgers',['project_head_subheads_id'=>101,'amount_in'=>0,'amount_out'=>42000]);
         $controller=new StockController();
         $preview=$controller->nextBill($this->requestFor(['type'=>'purchase'],'GET'))->getData(true)['data']['bill_no'];
-        self::assertSame('B-00001',$preview);
-        self::assertFalse(DB::table('stock_counters')->where('key','bill_no')->exists());
+        self::assertSame('B-1-00001',$preview);
+        self::assertFalse(DB::table('project_document_sequences')->where('project_id',1)->where('kind','stock_bill')->exists());
         $response=$controller->storeBill($this->requestFor([
             'date'=>'2026-12-22','party_id'=>7,'type'=>'purchase',
             'lines'=>[['item_id'=>9,'qty'=>'20','rate'=>'1400']]
@@ -114,7 +118,7 @@ final class StockRupeePostingTest extends TestCase
         $this->assertDatabaseHas('ledgers',['project_head_subheads_id'=>102,'amount_in'=>0,'amount_out'=>28000]);
         $this->assertDatabaseHas('ledgers',['project_head_subheads_id'=>101,'amount_in'=>28000,'amount_out'=>0]);
         self::assertSame(0,DB::table('ledgers')->where('project_head_subheads_id',104)->count());
-        self::assertSame('B-00002',$controller->nextBill($this->requestFor(['type'=>'sale'],'GET'))->getData(true)['data']['bill_no']);
+        self::assertSame('B-1-00002',$controller->nextBill($this->requestFor(['type'=>'sale'],'GET'))->getData(true)['data']['bill_no']);
         self::assertSame(90.0,(float)DB::table('stock_project_item_balances')->value('on_hand_qty'));
         $metrics=(new \App\Services\Dashboard\ModuleMetrics())->stock(1);
         self::assertSame(126000.0,$metrics['value']);

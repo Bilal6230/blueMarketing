@@ -19,7 +19,7 @@ final class DealerController extends Controller
         $project=$this->project();
         $f=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|in:active,inactive']);
         $dealers=Dealer::where('project_id',$project)->with(['account.subheadAccounting','lead'])
-            ->when($f['q']??null,fn($q,$s)=>$q->where(fn($x)=>$x->where('name','like','%'.$s.'%')->orWhere('agency_name','like','%'.$s.'%')->orWhere('phone','like','%'.$s.'%')->orWhere('id',ctype_digit(preg_replace('/^DLR-/i','',$s))?(int)preg_replace('/^DLR-/i','',$s):0)))
+            ->when($f['q']??null,fn($q,$s)=>$q->where(fn($x)=>$x->where('name','like','%'.$s.'%')->orWhere('agency_name','like','%'.$s.'%')->orWhere('phone','like','%'.$s.'%')->orWhere('dealer_code','like','%'.$s.'%')->orWhere('id',ctype_digit(preg_replace('/^DLR-/i','',$s))?(int)preg_replace('/^DLR-/i','',$s):0)))
             ->when($f['status']??null,fn($q,$s)=>$q->where('is_active',$s==='active'))->orderBy('id')->get();
         $mayCreate=$r->user()->can('create dealer')&&$r->user()->can('dealer link');
         return view('admin.dealers.index',['dealers'=>$dealers,'mayCreate'=>$mayCreate]);
@@ -82,6 +82,7 @@ final class DealerController extends Controller
                     abort_unless($r->user()->can('dealer link'),403);
                     if(!$this->eligibleLeads($project)->where('id',$data['lead_id'])->lockForUpdate()->first())
                         throw ValidationException::withMessages(['lead_id'=>'Select an unused active CRM account in this project.']);
+                    $dealer->dealer_code=app(\App\Services\Numbering\ProjectDocumentSequence::class)->next($project,'dealer');
                     $dealer->fill(['project_id'=>$project,'lead_id'=>$data['lead_id'],'project_head_subhead_id'=>$accounts->resolve($project,$data,(int)$r->user()->id),'is_active'=>true]);
                 }
                 unset($data['lead_id'],$data['account_mode'],$data['account_id']);

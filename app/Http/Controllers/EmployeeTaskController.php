@@ -21,19 +21,16 @@ class EmployeeTaskController extends Controller
     }
     private function manager(): bool
     {
-        return auth()->user()->hasAnyRole(['superadmin','super-admin','admin']) || ($this->canTask('create') && $this->canTask('update'));
+        return EmployeeTask::canManageFor(auth()->user());
     }
     private function scope()
     {
         $q = EmployeeTask::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id','creator:id,name'])->where('project_id', (int) getSelectedTown());
-        return $this->manager() ? $q : $q->where(function ($query) {
-            $query->where('assigned_to', auth()->id())
-                ->orWhereHas('staffAssignee',fn ($staff) => $staff->where('user_id',auth()->id()));
-        });
+        return $this->manager() ? $q : $q->assignedToUser((int) auth()->id());
     }
     public function index(Request $request)
     {
-        $data = $request->validate(['status'=>['nullable','in:new,pending,in_progress,completed,rework,cancelled,overdue,due_today'],
+        $data = $request->validate(['status'=>['nullable','in:new,pending,pending_work,in_progress,completed,rework,cancelled,overdue,due_today'],
             'employee_id'=>['nullable','integer','min:1'],
             'search'=>['nullable','string','max:150'],
             'from_date'=>['nullable','date'],'to_date'=>['nullable','date','after_or_equal:from_date'],
@@ -44,6 +41,7 @@ class EmployeeTaskController extends Controller
         $q = $this->scope();
         if (($data['status'] ?? null) === 'overdue') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date','<',now());
         elseif (($data['status'] ?? null) === 'due_today') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date',now());
+        elseif (($data['status'] ?? null) === 'pending_work') $q->whereIn('status', EmployeeTask::PENDING_STATES);
         elseif (!empty($data['status'])) $q->where('status',$data['status']);
         if ($this->manager() && !empty($data['employee_id'])) $q->where('employee_profile_id',$data['employee_id']);
         if(!empty($data['priority'])) $q->where('priority',$data['priority']);

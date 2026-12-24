@@ -182,3 +182,37 @@ Explicit residual scope: client policy on manual SV/approval without advance, hi
 
 ### 2026-12-23 deployed browser QA retest — PPR and cash payment
 The owner deployed fbe17cc2 to staging and bluemarketing-original. Both existing MySQL conversions succeeded (126 and 24,670 ledger rows preserved respectively; 129 audit triggers valid in each; 3/8 project posting audits clean). Both sites returned HTTP 200 after restoring deployment-directory permissions to 755. Browser checks reopened PPR (report p2 urgent #5, p3 round 2 #3) and cash payment UX (p2 round 2 #2). The PPR picker confused the verified intake's party mapping with the funding-bank mapping. Resolve the exact active project bank profile via unreleased allocation evidence, verified cheque clearance, exact mapping, or exact bank/account identity; ambiguous sources stay blocked. The original, finalized-booking and typed receipt paths recheck the funding profile at posting. Picker failures use shared SweetAlert2, toast and error sound rather than a modal-top banner. CDR displays remaining balance beside attachment; real-time overdraft marks and shakes both fields, emits one error sound and disables saving until valid. Draft, post and approval paths enforce the active project cash balance. Integrated targeted gate: 358 tests / 3,332 assertions, CDR JavaScript contract, PHP syntax, Blade compile and whitespace checks passed. No new migration or historical data mutation. Await staging browser recheck of the two reopened issues before production deployment.
+
+### Client Project 2 browser QA — 2026-12-24 (21 report entries)
+
+Reference: “Project 2 Full Data Test - Results, Bugs aur Tajaweez”, 10 pages. Client verified previous stock scaling, ReSale cancellation, post-dated cheque, overdraft, Add Site, PPR verified picker and balanced Trial Balance. This batch is code/test verified only, not deployed or browser accepted.
+
+| ID | Client issue | Implementation / acceptance |
+|---|---|---|
+| P2-01 | Transferred booking outstanding absent | Canonical ownership history plus current-owner PPR + exact noncash transfer credit; historical cash remains historical; verify Plot & Sale, Customer-wise and Notices. |
+| P2-02 | Commercial posted to Residential | Distinct Commercial Property Sales financial mapping; historical original sale account retained for reversals. Configure new mapping per project before commercial approval. Existing 86 lakh historical posting requires an authorized accounting reclassification, not a rewrite. |
+| P2-03 | No dealer agreement | Approved bookings lacking agreement eligible for initial agreement in Dealer Agreement Revisions with explicit terms, dealer, employee and reason; frozen policy required; no fake commission posting. |
+| P2-04 | Labour absent in attendance | Explicit project/site assignment, historical evidence-only backfill, authorized assignment of existing identity; attendance, dashboard and mobile scoped. |
+| P2-05 | Booking/draft shared serial | Transactional project document sequence; new project first number 1, existing numbers untouched. |
+| P2-06 | Notice review errors | Verify exact posted EC/ECP and transferred owner PPR context; genuine unresolved evidence and fine mapping still require review. |
+| P2-07 | Pending tasks dashboard zero | Dashboard uses report-aligned scope/status. |
+| P2-08 | Extra charge stays old | Transfer offers clear before transfer or shift outstanding using immutable linked EC adjustment (no duplicate income); pending charges blocked. Existing already-transferred historical EC requires explicit reconciliation. |
+| P2-09 | Cross-customer PPR picker | Exact project/party intake filter and under-lock posting validation. |
+| P2-10 | Old ECP bank selector | Verified online/cheque source picker and atomic settlement; correct bank profile identity. |
+| P2-11 | Cross-project labour / charge types | Project membership and explicit evidence-only backfill; unused global historical types preserved, not exposed as project-owned without evidence. |
+| P2-12 | Duplicate departments | Case-insensitive normalized per-project uniqueness validation, no historical merge. |
+| P2-13 | Shared DLR/stock/site serial | Same transactional project allocator across web/mobile; preserve old codes. |
+| P2-14 | Party phone / user CNIC | Both Party Account paths already nullable; explicit optional label; User create CNIC required marker. Phone policy can be changed if owner requests. |
+| P2-15 | R-R-201 duplicate prefix | Idempotent display/new account label; original accounting names not rewritten. |
+| P2-16 | JV Credit first | Debit then Credit for headers, inputs, dynamic rows and totals. |
+| P2-17 | Hold status Open | Held label. |
+| P2-18 | Mixed inventory quantities | Unit-wise grouping for report and dashboard; no cross-unit arithmetic. |
+| P2-19 | CDR closes after Save | Keep entry modal available after successful reset; existing balance guard retained. |
+| P2-20 | Charge type requires reload | Project-scoped AJAX refresh. |
+| P2-21 | Dealers as booking customers | Buyer-only selector and backend scope; historical existing identity preserved. |
+
+New File Transfer workflow: refund (record a pending payable and selected method/date; payment voucher is separate), direct shift (affidavit number/date/private scan + original-slip confirmation; exact balanced noncash TAV Dr old payable / Cr new receivable), mixed (refund plus shifted credit equals verified payable), transfer fee payer/payment intent and note, combined TR reference receipt showing original slip amount and shifted portion, scoped download, original slip reprint transfer notice. Pending refund register available from Plot Sales > Transfer Settlements. Original movements unchanged; transfer evidence protected against ordinary deletion/reversal. Credit applies towards installments separately from cash recovery. Do not infer that a fee or refund payment was made merely because a method was selected. Refund remains pending until an actual voucher settles the old account. Existing legacy or ambiguous sources fail closed; subsequent cancellation/price corrections with unreconciled transfer evidence require separate review. Historical 86 lakh commercial sales and existing already-transferred extra charges are not automatically moved.
+
+Migration required: project document sequences, labour project assignments, booking transfer settlements/receipt/charge links, project charge types (all 2026-12-24). No existing transaction IDs, numbers or amounts rewritten. New project setup wizard and chart-of-accounts head reclassification are suggestions, not completed bug fixes; confirm account classification with owner before changing existing chart. Owner decisions requested on combined vs separate TR receipt and optional vs mandatory party phone; current implementation retains existing optional phone contract and produces combined reference receipt.
+
+Verification: merged targeted suite 328 tests / 3,183 assertions PASS, Blade caching, PHP/JS syntax and CDR JS contract PASS. Targeted tests include transfer shift/no cash double count, exact receipt custody, cross-project scoping, serial rollback, approved agreement creation, ReSale, EC/ECP verified intake and notice evidence. Two separately observed stale static contract sets reproduced on pristine baseline; no claim all unrelated tests or MySQL/browser acceptance are green. Staging-first deployment; run migrations and finance audit, then browser client retest before bluemarketing-original.

@@ -90,7 +90,7 @@
                                             <th data-filter="choices">Unit Name</th>
                                             <th data-filter="choices">Size</th>
                                             <th data-filter="choices">Road</th>
-                                            <th data-filter="choices">Sold</th>
+                                            <th data-filter="choices">Booking Status</th>
                                             <th data-filter="choices">Status</th>
                                             <th>Reason</th>
                                             <th data-filter="choices">Hold Source</th>
@@ -113,7 +113,7 @@
 
                                                 <td>{{ $i->size }} {{ Setting::getUnitTypes($i->unit) }}</td>
                                                 <td>{{ Setting::getRoadSide($i->road_id) }} </td>
-                                                <td>{{ Setting::sale_status($i->sold) }}</td>
+                                                <td>{{ $i->sold ? 'Sold' : 'Held' }}</td>
                                                 <td>{{ Setting::getStatus($i->is_active) }}</td>
                                                 <td>{{ $i?->holdPlots?->reason ?? '' }}</td>
 <td>{{ $i->holdPlots?->booking_id !== null ? 'Booking' : 'Manual' }}</td>

@@ -21,7 +21,7 @@ final class OriginalPayrollWorkflow
             foreach ($workers as $worker) {
                 $id = (int) $worker['id'];
                 if (isset($canonical[$id]) || !\App\Models\Labour::query()->whereKey($id)
-                    ->where('project_id', $projectId)->lockForUpdate()->first(['id'])) {
+                    ->forProject($projectId)->lockForUpdate()->first(['id'])) {
                     throw new \DomainException('V2_PAYROLL_WORKER_INVALID');
                 }
                 $amount = OriginalCustomerWorkflow::money($worker['amount']);

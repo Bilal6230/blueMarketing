@@ -98,8 +98,7 @@ final class SourceApprovalReadiness
         } elseif ($kind === 'labour') {
             $sourceSeries = 'LAB';
             if ((int) $source->project_id !== $projectId
-                || !DB::table('labours')->where('id', $source->labour_id)
-                    ->where('project_id', $projectId)->exists()) {
+                || !\App\Models\Labour::withTrashed()->whereKey($source->labour_id)->forProject($projectId)->exists()) {
                 $reason = 'LABOUR_SOURCE_PROJECT_INVALID';
             }
         } else {

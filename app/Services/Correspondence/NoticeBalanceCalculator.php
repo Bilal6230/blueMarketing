@@ -34,7 +34,7 @@ final class NoticeBalanceCalculator
      * kind (fine/other), charged, paid; already net of verified reversals.
      * This is a current snapshot, not a historical approval reconstruction.
      */
-    public function calculate(string $sale, array $schedule, array $receipts, array $charges, string $today, int $upcomingDays = 7): array
+    public function calculate(string $sale, array $schedule, array $receipts, array $charges, string $today, int $upcomingDays = 7, string $transferredCredit = '0.00'): array
     {
         $asOf = $this->date($today);
         if ($upcomingDays < 1 || $upcomingDays > 365) {
@@ -55,7 +55,8 @@ final class NoticeBalanceCalculator
             if ($r['state'] === 'pending') $pending += $amount;
         }
         usort($schedule, fn ($a, $b) => [$a['due_date'], $a['id']] <=> [$b['due_date'], $b['id']]);
-        $credit = $paid;
+        $shift = $this->cents($transferredCredit);
+        $credit = $paid + $shift;
         $oldest = null;
         $next = null;
         $nextDue = null;
@@ -93,9 +94,9 @@ final class NoticeBalanceCalculator
             else throw new DomainException('NOTICE_UNCLASSIFIED_CHARGE');
         }
         return [
-            'sale_cents'=>$total, 'paid_cents'=>$paid, 'pending_cents'=>$pending,
+            'sale_cents'=>$total, 'paid_cents'=>$paid, 'transferred_credit_cents'=>$shift, 'pending_cents'=>$pending,
             'due_cents'=>$due, 'short_cents'=>$short,
-            'remaining_cents'=>max(0,$total-$paid), 'advance_cents'=>max(0,$paid-$total),
+            'remaining_cents'=>max(0,$total-$paid-$shift), 'advance_cents'=>max(0,$paid+$shift-$total),
             'next_due_date'=>$nextDue?->format('Y-m-d'), 'upcoming_cents'=>$upcoming, 'next_unpaid_date'=>$next?->format('Y-m-d'), 'oldest_unpaid_date'=>$oldest?->format('Y-m-d'),
             'overdue_days'=>$oldest ? (int) $oldest->diff($asOf)->days : 0,
             'fine_cents'=>$fine, 'fine_paid_cents'=>$finePaid,

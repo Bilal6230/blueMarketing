@@ -18,11 +18,14 @@
 @foreach($rows as $row)
 <tr><td>{{ $loop->iteration }}</td><td>{{ $row->final_booking_number??$row->booking_id }}</td><td>{{ $row->plot_name }}</td><td>{{ $row->dealer_name }}</td><td>{{ ucfirst($row->commission_type) }}</td><td>{{ ucfirst(str_replace('_',' ',$row->basis)) }}</td><td>{{ number_format($row->agreed_amount,2) }}</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary revision-open" data-blue-action-label="View / revise agreement" data-blue-action-type="view" data-url="{{ route('booking.dealer-revisions.show',$row->id) }}"><i class="fas fa-eye"></i></button></td></tr>
 @endforeach
+@foreach($missing??[] as $row)
+<tr><td>{{ $rows->count()+$loop->iteration }}</td><td>{{ $row->final_booking_number??$row->id }}</td><td>{{ $row->plot_name }}</td><td>{{ $row->dealer_name??'Select dealer' }}</td><td><span class="badge badge-warning">No agreement</span></td><td>—</td><td>—</td><td class="blue-actions-cell"><button type="button" class="btn btn-sm btn-outline-primary revision-open" data-blue-action-label="Add initial agreement" data-url="{{ route('booking.dealer-revisions.initial',$row->id) }}"><i class="fas fa-plus"></i> Add agreement</button></td></tr>
+@endforeach
 </tbody></table></div><div class="bm-account-footer bm-account-footer-placeholder"><small>Loading records...</small></div></div></div></div></div></section>
 <div class="modal fade" id="dealer-revision-modal" tabindex="-1" role="dialog" aria-label="Dealer agreement revision" data-backdrop="static"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Dealer agreement</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div><div class="modal-body"></div><div class="modal-footer"><button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button></div></div></div></div>
 </div>
 @endsection
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=revision1"></script>
-<script src="{{ asset('js/dealer-agreement-revisions.js') }}?v=2"></script>
+<script src="{{ asset('js/dealer-agreement-revisions.js') }}?v=3"></script>
 @endsection

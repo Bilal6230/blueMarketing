@@ -106,23 +106,19 @@ final class ModuleMetrics
     public function stock(int $projectId): array
     {
         if (!Schema::hasTable('stock_items') || !Schema::hasTable('stock_project_item_balances') || !Schema::hasTable('stock_project_item_definitions')) {
-            return ['items' => 0, 'quantity' => 0, 'value' => 0, 'inward' => 0, 'outward' => 0];
+            return ['items' => 0, 'quantity' => 0, 'value' => 0, 'inward' => 0, 'outward' => 0, 'by_unit' => []];
         }
-        $inventory = DB::table('stock_project_item_definitions as d')
-            ->join('stock_items as i', 'i.id', '=', 'd.item_id')
-            ->leftJoin('stock_project_item_balances as b', function ($join) {
-                $join->on('b.item_id', '=', 'd.item_id')->on('b.project_id', '=', 'd.project_id');
-            })
-            ->where('d.project_id', $projectId)->where('d.is_active', 1)
-            ->whereNull('d.deleted_at')->whereNull('i.deleted_at')
-            ->selectRaw('COUNT(d.item_id) items, COALESCE(SUM(b.on_hand_qty),0) quantity, COALESCE(SUM(b.on_hand_qty*d.default_rate_minor),0) value_minor')->first();
-        $today = Schema::hasTable('stock_movements') ? DB::table('stock_movements')->where('project_id', $projectId)->whereDate('movement_date', now()->toDateString())
-            ->when(Schema::hasColumn('stock_movements','deleted_at'), fn($q)=>$q->whereNull('deleted_at'))
-            ->when(Schema::hasColumn('stock_movements','is_active'), fn($q)=>$q->where('is_active',1))
-            ->groupBy('direction')->selectRaw('direction, COALESCE(SUM(qty),0) qty')->pluck('qty', 'direction') : collect();
-        return ['items' => (int) $inventory->items, 'quantity' => (float) $inventory->quantity,
-            'value' => (float) $inventory->value_minor / 100, 'inward' => (float) ($today['IN'] ?? 0),
-            'outward' => (float) ($today['OUT'] ?? 0)];
+        $today = now()->toDateString();
+        $rows = (new \App\Services\Finance\StockQuantityReport())->rows($projectId, $today, $today);
+        $groups = \App\Services\Finance\StockQuantityReport::byUnit($rows, ['available', 'purchase_qty', 'sale_qty']);
+        return [
+            'items' => count($rows),
+            'quantity' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'available'),
+            'value' => (float) collect($rows)->sum('value_minor') / 100,
+            'inward' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'purchase_qty'),
+            'outward' => \App\Services\Finance\StockQuantityReport::singleUnitTotal($groups, 'sale_qty'),
+            'by_unit' => $groups,
+        ];
     }
 
     public function labour(int $projectId): array
@@ -131,10 +127,8 @@ final class ModuleMetrics
             return ['active' => 0, 'present' => 0, 'pending_bills' => 0, 'payable' => 0, 'cost' => 0];
         }
         $attendance = DB::table('labour_attendances')->where('project_id', $projectId);
-        // Labour identities were made global: newer databases no longer have
-        // labours.project_id. Count only workers linked to this project's
-        // attendance instead of querying a removed column or counting all
-        // workers from unrelated projects.
+        // Labour identities are global; count explicit project memberships,
+        // including newly assigned workers who have no attendance yet.
         $labours = DB::table('labours');
         if (Schema::hasColumn('labours', 'deleted_at')) {
             $labours->whereNull('labours.deleted_at');
@@ -142,7 +136,13 @@ final class ModuleMetrics
         if (Schema::hasColumn('labours', 'status')) {
             $labours->where('labours.status', 'active');
         }
-        if (Schema::hasColumn('labours', 'project_id')) {
+        if (Schema::hasTable('labour_project_assignments')) {
+            $labours->whereExists(function ($query) use ($projectId): void {
+                $query->selectRaw('1')->from('labour_project_assignments as assignment')
+                    ->whereColumn('assignment.labour_id', 'labours.id')
+                    ->where('assignment.project_id', $projectId);
+            });
+        } elseif (Schema::hasColumn('labours', 'project_id')) {
             $labours->where('labours.project_id', $projectId);
         } else {
             $labours->whereExists(function ($query) use ($projectId): void {
@@ -252,10 +252,18 @@ final class ModuleMetrics
     {
         if (!Schema::hasTable('employee_tasks')) return ['metrics'=>array_fill_keys(['total','new','pending','in_progress','completed','due_today','overdue','rework','cancelled'],0),'performance'=>[]];
         $q = DB::table('employee_tasks as et')->whereNull('et.deleted_at')->where('et.project_id',$projectId)
-            ->when($employeeId, fn($x)=>$x->where('et.assigned_to',$employeeId));
+            ->when($employeeId, function ($x) use ($employeeId) {
+                $x->where(function ($assigned) use ($employeeId) {
+                    $assigned->where('et.assigned_to', $employeeId);
+                    if (Schema::hasColumn('employee_tasks','employee_profile_id') && Schema::hasTable('employee_profiles')) {
+                        $assigned->orWhereExists(fn ($staff) => $staff->selectRaw('1')->from('employee_profiles as ep')
+                            ->whereColumn('ep.id', 'et.employee_profile_id')->where('ep.user_id', $employeeId));
+                    }
+                });
+            });
         $metrics = [
             'total'=>(clone $q)->count(), 'new'=>(clone $q)->where('status','new')->count(),
-            'pending'=>(clone $q)->where('status','pending')->count(), 'in_progress'=>(clone $q)->where('status','in_progress')->count(),
+            'pending'=>(clone $q)->whereIn('status', \App\Models\EmployeeTask::PENDING_STATES)->count(), 'in_progress'=>(clone $q)->where('status','in_progress')->count(),
             'completed'=>(clone $q)->where('status','completed')->count(), 'due_today'=>(clone $q)->whereNotIn('status',['completed','cancelled'])->whereDate('due_date',now())->count(),
             'overdue'=>(clone $q)->whereNotIn('status',['completed','cancelled'])->whereDate('due_date','<',now())->count(),
             'rework'=>(clone $q)->where('status','rework')->count(), 'cancelled'=>(clone $q)->where('status','cancelled')->count(),
@@ -263,7 +271,7 @@ final class ModuleMetrics
         $performance = (clone $q)->join('users','users.id','=','et.assigned_to')
             ->groupBy('users.id','users.name')->orderByDesc(DB::raw("SUM(status='completed')"))->limit(10)
             ->get(['users.name', DB::raw('COUNT(*) assigned'),
-                DB::raw("SUM(status='completed') completed"), DB::raw("SUM(status IN ('new','pending','rework')) pending"),
+                DB::raw("SUM(status='completed') completed"), DB::raw("SUM(status IN ('new','pending')) pending"),
                 DB::raw("SUM(status='in_progress') in_progress"),
                 DB::raw("SUM(status NOT IN ('completed','cancelled') AND due_date < CURRENT_DATE) overdue"),
                 DB::raw("SUM(status='completed' AND due_date IS NOT NULL AND completed_at <= CONCAT(due_date,' 23:59:59')) on_time")])

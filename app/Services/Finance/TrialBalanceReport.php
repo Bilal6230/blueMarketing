@@ -36,6 +36,10 @@ final class TrialBalanceReport
             $accountSelect[] = 'account_group.name as account_group_name';
         }
         $accounts = $accountQuery->get($accountSelect)->keyBy('id');
+        // The exact configured EC anchor distinguishes receivable kinds without
+        // changing historical posting identity or guessing from account names.
+        $ecAnchorId = app(FinancialAccountMapping::class)->values($projectId)['extra_charge.receivable'] ?? null;
+        $ecAnchor = $ecAnchorId ? $accounts->get((int) $ecAnchorId) : null;
         $groupsById = $hasGroups ? DB::table('account_groups')->get(['id', 'parent_id', 'name'])->keyBy('id') : collect();
         foreach ($accounts as $account) {
             $account->group_path = $this->groupPath($account, $groupsById);
@@ -114,7 +118,7 @@ final class TrialBalanceReport
             $tree[$typeKey]['heads'][$headKey]['subheads'][$subKey]['name'] = $account->subhead_name;
             $tree[$typeKey]['heads'][$headKey]['subheads'][$subKey]['accounts'][] = [
                 'id' => (int) $id,
-                'name' => $this->accountName($account),
+                'name' => $this->accountName($account, $ecAnchor),
                 'group_path' => $account->group_path,
                 'amounts' => $amounts,
             ];
@@ -225,10 +229,17 @@ final class TrialBalanceReport
         return ['types' => $types, 'totals' => $this->totals($types)];
     }
 
-    private function accountName(object $account): string
+    private function accountName(object $account, ?object $ecAnchor = null): string
     {
         $person = trim(implode(' ', array_filter([$account->first_name, $account->last_name])));
-        return $person ?: ($account->business ?: ($account->plot_name ?: $account->subhead_name));
+        $name = $person ?: ($account->business ?: ($account->plot_name ?: $account->subhead_name));
+        if (($person || $account->business) && $ecAnchor
+            && (int) $ecAnchor->head_id === (int) $account->head_id
+            && (int) $ecAnchor->subhead_id === (int) $account->subhead_id) {
+            return 'EC - '.$name;
+        }
+
+        return $name;
     }
 
     private function groupPath(object $account, $groupsById): ?string

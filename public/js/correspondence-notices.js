@@ -4,7 +4,7 @@ $(function(){
  const root=$('#noticeAudience');if(!root.length)return;
  $('body').addClass('bm-account-directory-page');
  const table=$('#noticeTable'),rows=$('#noticeRows'),size=$('#noticeSize'),summary=$('#noticeCount');
- const keys=['booking_id','plot_no','block_name','customer_name','phone','plot_size','booking_date','sale_cents','paid_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','oldest_unpaid_date','overdue_days','upcoming_cents','next_unpaid_date','evidence_status'];
+ const keys=['booking_id','plot_no','block_name','customer_name','phone','plot_size','booking_date','sale_cents','paid_cents','transferred_credit_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','oldest_unpaid_date','overdue_days','upcoming_cents','next_unpaid_date','evidence_status'];
  const moneyKeys=keys.filter(k=>k.endsWith('_cents'));
  const display=(r,k)=>r[k]===null||r[k]===undefined?'—':moneyKeys.includes(k)?(Number(r[k])/100).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2}):String(r[k]);
  let filters={},sort='booking_id',direction='desc',page=1,seq=0,pending=null,timer=null,exportRows=[];

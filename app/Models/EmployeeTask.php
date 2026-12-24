@@ -10,6 +10,20 @@ class EmployeeTask extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const PENDING_STATES = ['new', 'pending'];
+
+    public static function canManageFor(User $user): bool
+    {
+        return $user->hasAnyRole(['superadmin','super-admin','admin'])
+            || ($user->can('create employee task') && $user->can('update employee task'));
+    }
+
+    public function scopeAssignedToUser($q, int $userId)
+    {
+        return $q->where(fn ($query) => $query->where('assigned_to', $userId)
+            ->orWhereHas('staffAssignee', fn ($staff) => $staff->where('user_id', $userId)));
+    }
+
     protected $fillable = ['project_id','assigned_to','employee_profile_id','created_by','title','description','priority','status',
         'start_date','due_date','completed_at','completion_note','recurrence_id','scheduled_for'];
     protected $casts = ['start_date'=>'date','due_date'=>'date','completed_at'=>'datetime','scheduled_for'=>'datetime','execution_history'=>'array','timer_started_at'=>'datetime'];

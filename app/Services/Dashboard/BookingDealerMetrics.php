@@ -41,7 +41,8 @@ final class BookingDealerMetrics
                         if(isset($months[$month]))$months[$month]['recovery']=bcadd($months[$month]['recovery'],(string)\App\Services\Finance\FinancialAmountColumns::credit($receipt,true),2);
                     }
                     $totals['recovery']=bcadd($totals['recovery'],$paid,2);
-                    $due=bcsub($sale,$paid,2);
+                    $current=app(BookingRecoveryReport::class)->currentReceipts($booking)->reduce(fn($sum,$row)=>bcadd($sum,(string)\App\Services\Finance\FinancialAmountColumns::credit($row,true),2),'0.00');
+                    $due=bcsub(bcsub($sale,$current,2),app(BookingRecoveryReport::class)->transferredCredit($booking),2);
                     if(bccomp($due,'0',2)>0)$totals['customer_due']=bcadd($totals['customer_due'],$due,2);
                 }catch(\DomainException $e){
                     $bookingIncomplete++;

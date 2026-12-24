@@ -352,6 +352,101 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         }
     }
 
+    public function test_canonical_transfer_reports_current_owner_without_counting_old_receipts(): void
+    {
+        $booking=$this->prepare();
+        Schema::create('draft_ledgers',function(Blueprint $t){$t->id();$t->decimal('amount_in',15,2)->default(0);$t->decimal('amount_out',15,2)->default(0);});
+        (require database_path('pending-migrations/2026_12_22_230000_rename_financial_direction_columns.php'))->up();
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode(['booking.sales'=>103,'booking.receivable'=>108])]);
+        $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001']);
+        $source=$this->source('Bo','sale',500,0);
+        $this->journal('BOOKING-1',[[104,500,0],[103,0,500]],$source);
+        DB::transaction(fn()=>app(DraftAdvance::class)->settle($booking,7));
+        $final=app(FinalBookingReceipt::class);
+        DB::transaction(fn()=>$final->post($booking,$this->movement('old-receipt','100.00'),7));
+        DB::table('project_head_subheads')->insert(['id'=>109,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>124,'customer_id'=>10,'plot_id'=>9]);
+        $oldSource=$this->source('Bo','old-principal-credit',0,500);
+        $newSource=$this->source('Bo','new-principal-debit',500,0);
+        DB::table('customer_ledger')->where('id',$newSource)->update(['customer_id'=>10]);
+        $transfer=DB::table('journal_vouchers')->insertGetId(['project_id'=>1,'type'=>'SV','reference'=>'TRANSFER-1','voucher_number'=>2,'date'=>'2026-12-02','status'=>'pending','total_debit'=>1000,'total_credit'=>1000,'created_at'=>'2026-12-02 00:00:00']);
+        foreach([[104,0,500,'Old Party Credit  - R-9',$oldSource],[109,500,0,'New Party Payment OUT - R-9',$newSource],[103,500,0,'Sale cancellation',null],[103,0,500,'New sale',null]] as [$account,$d,$c,$description,$sid]){
+            $detail=DB::table('journal_voucher_details')->insertGetId(['journal_voucher_id'=>$transfer,'account_id'=>$account,'debit'=>$d,'credit'=>$c,'description'=>$description]);
+            DB::table('ledgers')->insert(['type'=>'SV','type_id'=>$transfer,'voucher_number'=>2,'reference'=>'1','journal_voucher_detail_id'=>$detail,'customer_ledger_id'=>$sid,'project_head_subheads_id'=>$account,'debit'=>$d,'credit'=>$c,'is_active'=>1]);
+        }
+        $booking->customer_id=10;
+        $report=app(\App\Services\Booking\BookingRecoveryReport::class);
+        self::assertSame('100.00',$report->paid($booking)); // actual cash from former owner
+        self::assertCount(0,$report->currentReceipts($booking));
+        self::assertSame('0.00',$report->transferredCredit($booking));
+        $position=app(BookingPaidAmountResolver::class)->currentPosition($booking);
+        self::assertSame('0.00',$position['paid_to_date']);
+        // New owner can actually receive a new installment after Mode A.
+        $data=array_replace($this->movement('new-receipt','75.00'),['date'=>'2026-12-03']);
+        self::assertSame('75.00',DB::transaction(fn()=>$final->post($booking,$data,7))['paid']);
+        self::assertCount(1,$report->currentReceipts($booking));
+        self::assertSame('175.00',$report->paid($booking));
+        self::assertSame(10,(int)$report->currentReceipts($booking)->first()->customer_id);
+        self::assertSame('75.00',app(BookingPaidAmountResolver::class)->currentPosition($booking)['paid_to_date']);
+        Schema::table('projects',fn(Blueprint $t)=>$t->boolean('is_active')->default(true));
+        Schema::create('bookings',function(Blueprint $t){$t->id();foreach(['project_id','customer_id','plot_id'] as $f)$t->integer($f);
+            $t->string('status');$t->string('cancel_status');$t->string('lifecycle_status');$t->date('booking_date');$t->decimal('total_price',15,2);
+            $t->string('final_booking_number');$t->timestamp('cancel_posted_at')->nullable();$t->softDeletes();});
+        Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('name');$t->integer('type');$t->decimal('size',12,2);$t->boolean('is_active');$t->boolean('sold');$t->softDeletes();});
+        Schema::create('hold_plots',function(Blueprint $t){$t->id();$t->integer('plot_id');$t->softDeletes();});
+        Schema::create('leads',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name');});
+        DB::table('bookings')->insert(['id'=>1,'project_id'=>1,'customer_id'=>10,'plot_id'=>9,'status'=>'active','cancel_status'=>'0','lifecycle_status'=>'approved','booking_date'=>'2026-12-01','total_price'=>500,'final_booking_number'=>'BK-1-00000001']);
+        DB::table('plots')->insert(['id'=>9,'project_id'=>1,'name'=>'R-9','type'=>1,'size'=>5,'is_active'=>1,'sold'=>1]);
+        DB::table('leads')->insert(['id'=>10,'project_id'=>1,'first_name'=>'New','last_name'=>'Owner']);
+        foreach([\App\Services\Dashboard\CustomerWiseReport::class,\App\Services\Dashboard\PlotSaleReport::class] as $service){
+            $row=app($service)->report(1)[0];
+            self::assertSame('75.00',$row['recovery']);
+            self::assertSame('425.00',$row['outstanding']);
+            self::assertNull($row['details'][0]['issue']);
+        }
+
+        Schema::create('booking_details',function(Blueprint $t){$t->id();$t->integer('booking_id');$t->date('due_date');$t->decimal('amount',15,2);$t->softDeletes();});
+        Schema::create('finance_extra_charge_sources',function(Blueprint $t){$t->id();$t->integer('booking_id');$t->integer('customer_ledger_id');});
+        Schema::create('finance_extra_charge_payment_sources',function(Blueprint $t){$t->id();$t->integer('charge_customer_ledger_id');$t->integer('customer_ledger_id');});
+        DB::table('booking_details')->insert(['booking_id'=>1,'due_date'=>'2026-12-04','amount'=>500]);
+        $notice=app(\App\Services\Correspondence\NoticeEvidenceReader::class);
+        $balance=$notice->read(1,DB::table('bookings')->first(),'2026-12-05',7,$notice->groups(1,'2026-12-05'));
+        self::assertSame(7500,$balance['paid_cents']);
+        self::assertSame(42500,$balance['remaining_cents']);
+        // Direct shift credits the current owner but never increases PPR recovery.
+        Schema::create('booking_transfer_settlements',function(Blueprint $t){
+            $t->id();foreach(['project_id','booking_id','transfer_voucher_id','adjustment_voucher_id','old_customer_id','new_customer_id','old_account_id','new_account_id'] as $f)$t->integer($f)->nullable();
+            $t->decimal('shift_amount',15,2);$t->decimal('refund_amount',15,2);$t->date('transfer_date');$t->json('source_receipts');
+        });
+        $adjustment=DB::table('journal_vouchers')->insertGetId(['project_id'=>1,'type'=>'TAV','reference'=>'TRANSFER-ADJUSTMENT-'.$transfer,
+            'voucher_number'=>3,'date'=>'2026-12-02','status'=>'approved','total_debit'=>100,'total_credit'=>100]);
+        foreach([[104,100,0],[109,0,100]] as [$account,$d,$c]){
+            $detail=DB::table('journal_voucher_details')->insertGetId(['journal_voucher_id'=>$adjustment,'account_id'=>$account,'debit'=>$d,'credit'=>$c]);
+            DB::table('ledgers')->insert(['type'=>'TAV','type_id'=>$adjustment,'voucher_number'=>3,'reference'=>'1',
+                'journal_voucher_detail_id'=>$detail,'project_head_subheads_id'=>$account,'debit'=>$d,'credit'=>$c,'is_active'=>1]);
+        }
+        $originalReceipt=DB::table('customer_ledger')->where('transaction_type','PPR')->where('customer_id',8)->first();
+        DB::table('booking_transfer_settlements')->insert(['project_id'=>1,'booking_id'=>1,'transfer_voucher_id'=>$transfer,
+            'adjustment_voucher_id'=>$adjustment,'old_customer_id'=>8,'new_customer_id'=>10,'old_account_id'=>104,'new_account_id'=>109,
+            'shift_amount'=>100,'refund_amount'=>0,'transfer_date'=>'2026-12-02','source_receipts'=>json_encode([['source_id'=>$originalReceipt->id,'number'=>'PPR-1','date'=>'2026-12-01','method'=>'Cash','amount'=>'100.00','shifted_amount'=>'100.00']])]);
+        self::assertSame('100.00',$report->transferredCredit($booking));
+        self::assertSame('175.00',$report->paid($booking));
+        foreach([\App\Services\Dashboard\CustomerWiseReport::class,\App\Services\Dashboard\PlotSaleReport::class] as $service){
+            $row=app($service)->report(1)[0];
+            self::assertSame('75.00',$row['recovery']);
+            self::assertSame('100.00',$row['transferred_credit']);
+            self::assertSame('325.00',$row['outstanding']);
+        }
+        $balance=$notice->read(1,DB::table('bookings')->first(),'2026-12-05',7,$notice->groups(1,'2026-12-05'));
+        self::assertSame(7500,$balance['paid_cents']);
+        self::assertSame(10000,$balance['transferred_credit_cents']);
+        self::assertSame(32500,$balance['remaining_cents']);
+
+        // Corrupt transfer direction cannot silently turn historical receipts into current credit.
+        DB::table('journal_voucher_details')->where('journal_voucher_id',$transfer)->where('account_id',104)->update(['debit'=>500,'credit'=>0]);
+        $this->expectExceptionMessage('TRANSFER_HISTORY_RECONCILIATION_REQUIRED');
+        $report->currentReceipts($booking);
+    }
+
     private function commissionSchema():void
     {
         Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('name');$t->integer('type');$t->decimal('size',12,2);$t->boolean('is_active');$t->boolean('sold');$t->softDeletes();});

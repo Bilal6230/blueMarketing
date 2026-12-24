@@ -155,7 +155,7 @@ final class LegacyCashVoucherCorrection
         $source->loadMissing(['customer_list', 'plot_list']);
         $plot = $source->plot_list;
         $plotLabel = $plot
-            ? 'Plot '.(match ((int) $plot->type) { 1 => 'R-', 2 => 'C-', default => '' }).trim((string) $plot->name)
+            ? 'Plot '.\App\Support\PlotLabel::display((int) $plot->type, (string) $plot->name)
             : 'Unknown Plot';
         $customer = $source->customer_list;
         $customerName = trim((string) ($customer?->first_name ?? '').' '.(string) ($customer?->last_name ?? ''));

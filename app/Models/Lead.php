@@ -76,6 +76,14 @@ class Lead extends Model
 
 
     // Fetch only active bookings by default
+    /** New booking / transfer customers cannot be dealer or sub-dealer leads. */
+    public function scopeBookingBuyers($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('leads.type')->orWhereNotIn('leads.type', [1, 2]);
+        });
+    }
+
     public function bookings()
     {
         return $this->hasMany(Booking::class)->where('cancel_status', '0')->orderBy("id", "desc");

@@ -22,16 +22,20 @@ final class FinalBookingReceipt
         abort_unless(in_array($method,['cash','online','cheque'],true) && ($method==='cash'?$instrumentId===0:$instrumentId>0),422,'Select valid payment source.');
         $key='final-receipt-'.hash('sha256',$project.':'.$booking->id.':'.$data['request_key']);
         $previous=BookingEditAudit::where('project_id',$project)->where('booking_id',$booking->id)->where('request_key',$key)->first();
-        $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
+        $paid=app(BookingPaidAmountResolver::class)->currentPosition($booking,true);
         if($previous){
             $v=$previous->new_values;
             abort_unless($previous->operation==='final_receipt' && $v['amount']===$amount && $v['method']===$method && (int)$v['instrument_id']===$instrumentId && $v['date']===$data['date'] && $previous->reason===$data['reason'] && in_array($v['source_id'],$paid['counted_receipt_ids']),409,'Receipt replay changed.');
             return ['source_id'=>$v['source_id'],'paid'=>$paid['paid_to_date'],'replayed'=>true];
         }
-        abort_if($amount==='0.00'||count($paid['excluded_pending_ids'])>0||bccomp(bcadd($paid['paid_to_date'],$amount,2),(string)$booking->total_price,2)>0,422,'Receipt exceeds available outstanding or pending receipts require review.');
-        $original=app(BookingSalesAccountingResolver::class)->resolve($booking);
+        abort_if($amount==='0.00'||count($paid['excluded_pending_ids'])>0||bccomp(bcadd(bcadd($paid['paid_to_date'],$paid['transferred_credit'],2),$amount,2),(string)$booking->total_price,2)>0,422,'Receipt exceeds available outstanding or pending receipts require review.');
+        $original=app(BookingSalesAccountingResolver::class)->resolve($paid['history']['original']??$booking);
         abort_unless($original->isStructurallyValid() && $original->amountsConsistent,409,'Original sale requires reconciliation.');
         $accountId=(int)$original->data['customer_pivot_id'];
+        if($paid['history']){
+            $periods=$paid['history']['periods'];$last=end($periods);
+            $accountId=(int)$last['new_account_id'];
+        }
         $receipt=true;$operation='final_receipt';
         $project=(int)$booking->project_id;
         $series='PPR';
@@ -39,6 +43,8 @@ final class FinalBookingReceipt
         if($method!=='cash'){
             $instrument=app(\App\Services\Finance\VerifiedBankInstrument::class)->inspectLocked($project,$series,$method,$instrumentId,$amount);
             abort_unless($instrument['passing_date']<=$data['date'],422,'Voucher date cannot precede verified clearance.');
+            app(\App\Services\Finance\VerifiedReceiptParty::class)
+                ->assertSource($project,(int)$booking->customer_id,$method,$instrumentId);
             $bank=app(\App\Services\Finance\PprBankProfile::class)->resolve($project,$method,$instrumentId,true);
             // Legacy customer/booking ledger bank_id references banks, not the project profile.
             $legacyBanks=DB::table('banks')->whereRaw('LOWER(TRIM(display_name)) = ?', [mb_strtolower(trim((string)$bank->bank_name))])->lockForUpdate()->get(['id']);
@@ -104,7 +110,7 @@ final class FinalBookingReceipt
         BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>$actor,'operation'=>$operation,'reason'=>$data['reason'],'request_key'=>$key,
             'old_values'=>['paid'=>$paid['paid_to_date']],'new_values'=>['paid'=>$next,'source_id'=>$row->id,'batch_id'=>$result['posting_batch_id'],'amount'=>$amount,'method'=>$method,'instrument_id'=>$instrumentId,'date'=>$data['date'],'cash_id'=>$cashId,'account_id'=>$accountId,'posting_key'=>$postingKey,'reference'=>$reference],
             'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
-        $verified=app(BookingPaidAmountResolver::class)->resolve($booking,true);
+        $verified=app(BookingPaidAmountResolver::class)->currentPosition($booking,true);
         abort_unless($verified['paid_to_date']===$next && in_array((int)$row->id,$verified['counted_receipt_ids']),409,'Receipt reconciliation failed.');
         return ['source_id'=>$row->id,'paid'=>$next,'replayed'=>false];
     }

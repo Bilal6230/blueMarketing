@@ -11,7 +11,7 @@ function finish(){$f.removeData('busy');$btn.prop('disabled',false);}
 $.blueUiFeedback.confirm({title:'Save dealer agreement revision?',confirmText:'Yes, Save'}).then(function(ok){
 if(!ok){finish();return;}
 $.ajax({url:$f.attr('action'),method:'POST',data:new FormData($f[0]),processData:false,contentType:false,dataType:'json'})
-.done(function(r){$.blueUiFeedback.notify('success',r.message);$(document).trigger('bm:account-refresh',[true]);load();})
+.done(function(r){$.blueUiFeedback.notify('success',r.message);$(document).trigger('bm:account-refresh',[true]);if(r.reload){location.reload();return;}load();})
 .fail(function(x){$.blueUiFeedback.failure($f,x,'Unable to save revision.');}).always(finish);
 },finish);
 });

@@ -9,6 +9,7 @@
     <td><a href="{{ Route('labour.history', $labour->id) }}" target="_blank">{{ $labour->name ?? '' }}</a></td>
     <td>{{ $labour->phone ?? '' }}</td>
     <td>{{ $labour->role ?? '' }}</td>
+    <td>{{ $labour->projectAssignments->first()?->site?->site_name ?? 'Unassigned site' }}</td>
     <td class="right">PKR {{ $labour->daily_wage ?? '' }}</td>
     <td class="right">PKR {{ $labour->advance ?? '' }}</td>
 

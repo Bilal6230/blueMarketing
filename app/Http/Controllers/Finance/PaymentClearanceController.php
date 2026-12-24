@@ -312,9 +312,7 @@ class PaymentClearanceController extends Controller
             return '';
         }
 
-        $prefix = (int) $customerLedger->plot_list->type === 1 ? 'R' : ((int) $customerLedger->plot_list->type === 2 ? 'C' : '');
-
-        return trim($prefix !== '' ? $prefix . '-' . $customerLedger->plot_list->name : $customerLedger->plot_list->name);
+        return \App\Support\PlotLabel::display((int) $customerLedger->plot_list->type, (string) $customerLedger->plot_list->name);
     }
 
     private function resolveAmount(CustomerLedger $customerLedger): float

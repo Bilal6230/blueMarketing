@@ -9,8 +9,8 @@ use DomainException;
 /** Read-only current-date financial audience. Unreconciled rows never become zero balances. */
 final class NoticeFinancialAudience
 {
-    public const MONEY=['sale_cents','paid_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','upcoming_cents'];
-    public const FIELDS=['sale_cents','paid_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','upcoming_cents','oldest_unpaid_date','next_unpaid_date','overdue_days','block_name','evidence_status'];
+    public const MONEY=['sale_cents','paid_cents','transferred_credit_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','upcoming_cents'];
+    public const FIELDS=['sale_cents','paid_cents','transferred_credit_cents','pending_cents','due_cents','short_cents','fine_outstanding_cents','upcoming_cents','oldest_unpaid_date','next_unpaid_date','overdue_days','block_name','evidence_status'];
 
     public static function matches(array $row,array $filters):bool
     {
@@ -75,6 +75,19 @@ final class NoticeFinancialAudience
                     $result=$reader->read($project,$booking,$today,(int)($filters['upcoming_days']??7),$groups);
                     // Verify parity independently with the existing report's active PPR balance.
                     $totals=$statementTotals[$booking->plot_id.':'.$booking->customer_id]??['debit'=>'0','credit'=>'0'];
+                    if(isset($result['current_receipt_ids'])){
+                        // Returning owners can have receipts in multiple
+                        // periods; sum the independent active, approved source
+                        // columns for the current period only.
+                        $current=DB::table('customer_ledger')->where('project_id',$project)
+                            ->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)
+                            ->whereIn('id',$result['current_receipt_ids'])->where('transaction_type','PPR')
+                            ->where('is_active',1)->whereDate('date','<=',$today)->where('is_approve',1)
+                            ->where(function($q)use($today){$q->where('payment_type',1)->orWhere(fn($b)=>$b->whereIn('payment_type',[2,3])->where('passing_status',1)->whereNotNull('bank_post_at')->whereDate('bank_post_at','<=',$today));})
+                            ->selectRaw(FinancialAmountColumns::sourceSumsSql(true))->first();
+                        $totals=['debit'=>(string)$current->total_debit,'credit'=>(string)$current->total_credit];
+                        unset($result['current_receipt_ids']);
+                    }
                     NoticeReconciliation::assertStatement($result,$totals);
                     $row=array_replace($row,$result,['evidence_status'=>'Verified','evidence_reason'=>null]);
                 }catch(DomainException $e){

@@ -114,7 +114,7 @@
                                             <div class="row">
                                                 <div class="col-sm-6">
                                                     <div class="input-group">
-                                                        <label class="fbox">Phone Number</label>
+                                                        <label class="fbox">Phone Number (optional)</label>
                                                         <div class="input-group">
                                                             <div class="input-group-prepend">
                                                                 <span class="input-group-text"><i
@@ -122,7 +122,7 @@
                                                             </div>
                                                             <input type="text"
                                                                 class="form-control @error('phone') is-invalid @enderror"
-                                                                placeholder="Phone Number" name="phone" maxlength="30"
+                                                                placeholder="Phone Number (optional)" name="phone" maxlength="30"
                                                                 value="{{ old('phone') }}">
                                                             @error('phone')
                                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -423,11 +423,11 @@
                             </div>
                             <div class="col-sm-4">
                                 <div class="input-group">
-                                    <label class="fbox">Phone Number</label>
+                                    <label class="fbox">Phone Number (optional)</label>
                                     <div class="input-group">
                                         <input id="phone" type="text"
                                             class="form-control @error('phone') is-invalid @enderror"
-                                            placeholder="Phone Number" name="phone" maxlength="30" value="{{ old('phone') }}">
+                                            placeholder="Phone Number (optional)" name="phone" maxlength="30" value="{{ old('phone') }}">
                                         @error('phone')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror

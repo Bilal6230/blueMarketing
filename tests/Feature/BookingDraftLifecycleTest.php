@@ -20,6 +20,10 @@ final class BookingDraftLifecycleTest extends TestCase
         config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
         DB::purge('sqlite');
         DB::reconnect('sqlite');
+        Schema::create('project_document_sequences', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
+            $t->primary(['project_id','kind']);
+        });
         Schema::create('plots', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('project_id'); $t->integer('type');
             $t->decimal('size',10,4); $t->boolean('sold'); $t->boolean('is_active');
@@ -54,6 +58,19 @@ final class BookingDraftLifecycleTest extends TestCase
     private function transition(string $action, ?string $reason=null, ?callable $post=null): void
     {
         DB::transaction(fn()=>app(DraftLifecycle::class)->transition(Booking::lifecycleQuery()->lockForUpdate()->findOrFail(1),Plot::query()->lockForUpdate()->findOrFail(1),$action,$reason,7,$post??static function(){throw new \LogicException('Unexpected posting');}));
+    }
+
+    public function test_fresh_project_uses_local_serial_independent_of_booking_ids(): void
+    {
+        DB::table('plots')->insert(['id'=>100,'project_id'=>6,'type'=>1,'size'=>5,'sold'=>0,'is_active'=>1]);
+        DB::table('bookings')->insert(['id'=>400,'project_id'=>6,'plot_id'=>100,'plot_type'=>1,'plot_size'=>5,'total_price'=>500000]);
+        $this->reserve();
+        DB::transaction(fn()=>app(DraftLifecycle::class)->reserve(Booking::lifecycleQuery()->findOrFail(400),Plot::query()->lockForUpdate()->findOrFail(100),7));
+        self::assertSame('DRF-6-00000001', Booking::lifecycleQuery()->findOrFail(400)->draft_number);
+        DB::transaction(fn()=>app(DraftLifecycle::class)->transition(Booking::lifecycleQuery()->lockForUpdate()->findOrFail(400),Plot::query()->lockForUpdate()->findOrFail(100),'submit',null,7,fn()=>null));
+        DB::transaction(fn()=>app(DraftLifecycle::class)->transition(Booking::lifecycleQuery()->lockForUpdate()->findOrFail(400),Plot::query()->lockForUpdate()->findOrFail(100),'approve',null,7,fn()=>DB::table('plots')->where('id',100)->update(['sold'=>1])));
+        self::assertSame('BK-6-00000001', Booking::lifecycleQuery()->findOrFail(400)->final_booking_number);
+        self::assertSame('DRF-5-00000001', Booking::lifecycleQuery()->findOrFail(1)->draft_number);
     }
 
     public function test_reserve_submit_return_and_cancel_preserve_hold_until_release(): void

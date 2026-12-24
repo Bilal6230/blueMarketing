@@ -24,10 +24,11 @@ final class PassedBankSourcePickerController extends Controller
             // Shared custody picker contract for all seven requested families.
             // Existing CR/DR/BOR/BOP callers may omit voucher_series until
             // migrated; supplying it validates the requested debit/credit side.
-            'voucher_series'=>['nullable',Rule::in(['CR','DR','BOR','BOP','BD','BW','PPR'])],
+            'voucher_series'=>['nullable',Rule::in(['CR','DR','BOR','BOP','BD','BW','PPR','ECP'])],
             'method'=>['required',Rule::in(['online','cheque'])],
             'direction'=>['required',Rule::in(['receipt','payment'])],
             'search'=>['nullable','string','max:120'],
+            'customer_id'=>['required_if:voucher_series,PPR,ECP','nullable','integer','min:1'],
             'draft_booking_id'=>['nullable','integer','min:1'],
         ]);
         abort_unless(Schema::hasTable('finance_bank_voucher_allocations')
@@ -38,11 +39,21 @@ final class PassedBankSourcePickerController extends Controller
         $seriesDirection=[
             'CR'=>'receipt','DR'=>'payment',
             'BOR'=>'receipt','BOP'=>'payment',
-            'BD'=>'receipt','BW'=>'payment','PPR'=>'receipt',
+            'BD'=>'receipt','BW'=>'payment','PPR'=>'receipt','ECP'=>'receipt',
         ];
         if(!empty($input['voucher_series'])
             && ($seriesDirection[$input['voucher_series']]??null)!==$direction) {
             abort(422,'Selected voucher series and bank source direction do not match.');
+        }
+
+        $customerAccounts=null;
+        if (in_array($input['voucher_series']??null,['PPR','ECP'],true)) {
+            try {
+                $customerAccounts=app(\App\Services\Finance\VerifiedReceiptParty::class)
+                    ->accountIds($project,(int)$input['customer_id']);
+            } catch (\DomainException $e) {
+                abort(422,$e->getMessage());
+            }
         }
 
         if($input['method']==='online'){
@@ -71,6 +82,7 @@ final class PassedBankSourcePickerController extends Controller
                     $q->selectRaw('1')->from('finance_online_voucher_claims as c')
                         ->whereColumn('c.online_intake_id','i.id')->where('c.project_id',$project);
                 });
+            if($customerAccounts!==null)$rows->whereIn('i.account_mapping_id',$customerAccounts);
             if($search!=='')$rows->where('i.reference','like','%'.$search.'%');
             $items=$rows->orderByDesc('i.id')->limit(100)->get([
                 'i.id','i.reference','i.transaction_date','i.amount','i.sending_bank',
@@ -110,6 +122,7 @@ final class PassedBankSourcePickerController extends Controller
                         ->where('a.action','cleared')
                         ->whereNotNull('a.verification_confirmed_at');
                 });
+            if($customerAccounts!==null)$rows->whereIn('c.account_mapping_id',$customerAccounts);
             if($search!=='')$rows->where('c.cheque_number','like','%'.$search.'%');
             $items=$rows->orderByDesc('c.id')->limit(100)->get([
                 'c.id','c.cheque_number','c.cheque_title','c.cheque_date','c.amount','c.bank_name',
@@ -192,7 +205,7 @@ final class PassedBankSourcePickerController extends Controller
             $row['account_type']=$mapping?(int)$mapping->acct_type:null;
             return $row;
         });
-        if (($input['voucher_series']??null)==='PPR') {
+        if (in_array($input['voucher_series']??null,['PPR','ECP'],true)) {
             $items=$items->map(function(array $row)use($project){
                 try {
                     $bank=app(\App\Services\Finance\PprBankProfile::class)->resolve($project,$row['method'],$row['id']);

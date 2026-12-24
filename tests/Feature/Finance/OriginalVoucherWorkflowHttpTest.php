@@ -108,6 +108,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::create('labour_attendances', fn (Blueprint $t) => $t->id());
         Schema::create('bookings', fn (Blueprint $t) => $t->id());
         Schema::create('charge_types', fn (Blueprint $t) => $t->id());
+        Schema::create('project_charge_types',function(Blueprint $t){$t->integer('project_id');$t->integer('charge_type_id');});
         Schema::table('customer_ledger', function (Blueprint $t): void {
             $t->string('reference')->nullable(); $t->text('description')->nullable(); $t->string('cheque_purpose')->nullable();
             $t->integer('customer_id')->nullable(); $t->integer('plot_id')->nullable();
@@ -523,6 +524,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         DB::table('project_head_subheads')->insert(['id'=>103,'project_id'=>1,'head_accounting_id'=>20,'subhead_accounting_id'=>200,'customer_id'=>11,'plot_id'=>12]);
         DB::table('bookings')->insert(['id' => 13, 'project_id' => 1, 'customer_id' => 11, 'plot_id' => 12, 'status' => 'active', 'cancel_status' => '0']);
         DB::table('charge_types')->insert(['id' => 5]);
+        DB::table('project_charge_types')->insert(['project_id'=>1,'charge_type_id'=>5]);
         DB::table('subhead_accountings')->insert(['id'=>300,'name'=>'Extra charge income']);
         DB::table('project_head_subheads')->insert(['id'=>104,'project_id'=>1,'head_accounting_id'=>20,'subhead_accounting_id'=>300]);
         $mappings=json_decode(DB::table('projects')->where('id',1)->value('financial_account_mappings'),true);
@@ -1047,6 +1049,10 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         });
         Schema::create('stock_items', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->string('unit'); $t->unsignedBigInteger('default_rate_minor')->default(0); $t->boolean('is_active')->default(1); $t->softDeletes(); $t->timestamps(); });
         Schema::create('stock_parties', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->string('type'); $t->boolean('is_active')->default(1); $t->softDeletes(); $t->timestamps(); });
+        Schema::create('project_document_sequences', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
+            $t->primary(['project_id','kind']);
+        });
         Schema::create('stock_counters', function (Blueprint $t): void { $t->string('key')->primary(); $t->integer('next_number'); $t->timestamps(); });
         Schema::create('stock_item_balances', function (Blueprint $t): void { $t->integer('item_id')->primary(); $t->decimal('on_hand_qty', 18, 3); $t->timestamps(); });
         Schema::create('stock_project_item_balances', function (Blueprint $t): void { $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('item_id'); $t->decimal('on_hand_qty', 18, 3)->default(0); $t->timestamps(); $t->primary(['project_id', 'item_id']); });

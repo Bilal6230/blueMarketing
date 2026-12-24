@@ -138,8 +138,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                             <th>Account</th>
                                             <th>Sub-Account</th>
                                             <th>Description</th>
-                                            <th>Debit (Out)</th>
-                                            <th>Credit (IN)</th>
+                                            <th>Debit</th>
+                                            <th>Credit</th>
                                             <th>Action</th>
                                         </tr>
                                     </thead>
@@ -182,12 +182,12 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                                         value="{{ $detail->description }}">
                                                 </td>
                                                 <td>
-                                                    <input type="number" name="credit[]" class="form-control" step="0.01"
-                                                        value="{{ $detail->credit }}">
-                                                </td>
-                                                <td>
                                                     <input type="number" name="debit[]" class="form-control" step="0.01"
                                                         value="{{ $detail->debit }}">
+                                                </td>
+                                                <td>
+                                                    <input type="number" name="credit[]" class="form-control" step="0.01"
+                                                        value="{{ $detail->credit }}">
                                                 </td>
 
                                                 <td>
@@ -204,10 +204,10 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                     <tfoot>
                                         <tr>
                                             <td colspan="3" class="text-end"><strong>Total:</strong></td>
-                                            <td><input type="text" id="totalCredit" class="form-control"
-                                                    value="{{ $voucher->total_credit }}" readonly></td>
                                             <td><input type="text" id="totalDebit" class="form-control"
                                                     value="{{ $voucher->total_debit }}" readonly></td>
+                                            <td><input type="text" id="totalCredit" class="form-control"
+                                                    value="{{ $voucher->total_credit }}" readonly></td>
                                             <td></td>
                                         </tr>
                                     </tfoot>
@@ -270,8 +270,8 @@ html body .main-content.page-content > .content-wrapper .card-body{
                                     </select>
                                 </td>
                                 <td><input type="text" name="line_description[]" class="form-control"></td>
-                                <td><input type="number" name="credit[]" class="form-control" step="0.01"></td>
                                 <td><input type="number" name="debit[]" class="form-control" step="0.01"></td>
+                                <td><input type="number" name="credit[]" class="form-control" step="0.01"></td>
                                 <td>
                                     <button type="button" class="btn btn-danger btn-sm remove-row">
                                         <i class="fas fa-trash"></i>

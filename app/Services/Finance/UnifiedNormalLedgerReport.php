@@ -3,7 +3,7 @@
 namespace App\Services\Finance;
 
 use App\Models\Ledger;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\{Schema,DB};
 
 /**
  * Read-only mixed-ledger adapter for the existing LOCAL normal ERP.
@@ -57,7 +57,22 @@ final class UnifiedNormalLedgerReport
         $legacy->select('ledgers.*')->selectRaw("$debit AS canonical_debit, $credit AS canonical_credit");
         $display = app(LedgerVoucherDisplayService::class);
         $rows = [];
-        foreach ($legacy->get() as $ledger) {
+        $legacyRows=$legacy->get();
+        $receiptSources=collect();
+        if(Schema::hasTable('customer_ledger') && Schema::hasColumn('customer_ledger','payment_type')){
+            $ids=$legacyRows->where('type','PPR')->pluck('customer_ledger_id')->filter()->unique();
+            if($ids->isNotEmpty()) $receiptSources=DB::table('customer_ledger')->where('project_id',$projectId)->where('transaction_type','PPR')->whereIn('id',$ids)->get()->keyBy('id');
+        }
+        $bankNames=Schema::hasTable('banks')&&Schema::hasColumn('banks','display_name')?DB::table('banks')->whereIn('id',$receiptSources->pluck('bank_id')->filter()->unique())->pluck('display_name','id'):collect();
+        foreach ($legacyRows as $ledger) {
+            $detail=$ledger->detail ?? '';
+            $source=$receiptSources->get($ledger->customer_ledger_id);
+            if($ledger->type==='PPR' && $source && !str_contains($detail,'Method:')){
+                $method=match((int)$source->payment_type){
+                    1=>'Cash',2=>'Online '.($source->t_number??'').' '.($bankNames[$source->bank_id]??''),
+                    3=>'Cheque #'.($source->t_number??'').' '.($bankNames[$source->bank_id]??''),default=>null};
+                if($method!==null)$detail.=' | Method: '.trim($method);
+            }
             $account = $ledger->projectHeadSubhead;
             $rows[] = [
                 'id' => $ledger->id,
@@ -70,7 +85,7 @@ final class UnifiedNormalLedgerReport
                 'display_voucher_number' => $resolveVoucherDisplay ? $display->display($ledger, $projectId) : '',
                 'debit' => (string) $ledger->canonical_debit,
                 'credit' => (string) $ledger->canonical_credit,
-                'detail' => $ledger->detail ?? '',
+                'detail' => $detail,
                 'reference' => $ledger->reference ?? '',
                 'project_head_subheads_id' => (int) $ledger->project_head_subheads_id,
                 'head_accounting_id' => $account?->head_accounting_id,

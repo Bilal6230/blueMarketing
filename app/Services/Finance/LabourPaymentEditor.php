@@ -90,8 +90,7 @@ final class LabourPaymentEditor
         }
         $total=0;
         foreach($members as $member){
-            if(!DB::table('labours')->where('id',$member->labour_id)
-                ->where('project_id',$projectId)->exists())
+            if(!\App\Models\Labour::withTrashed()->whereKey($member->labour_id)->forProject($projectId)->exists())
                 throw new \DomainException('Labour payment member belongs to another project.');
             $total+=$this->cents($member->amount);
         }
@@ -144,8 +143,7 @@ final class LabourPaymentEditor
                 if($labourId<1||$amount<1
                     ||isset($workers[$labourId])
                     ||($detailId&&(!$old->has($detailId)||isset($used[$detailId])))
-                    ||!DB::table('labours')->where('id',$labourId)
-                        ->where('project_id',$projectId)->exists()) {
+                    ||!\App\Models\Labour::withTrashed()->whereKey($labourId)->forProject($projectId)->exists()) {
                     throw new \DomainException('Labour payment row ID, worker, or amount invalid.');
                 }
                 if($detailId&&(int)$old[$detailId]->labour_id!==$labourId)

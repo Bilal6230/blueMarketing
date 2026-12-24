@@ -191,6 +191,11 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             <div class="bm-booking-card" id="bmBookingCard">
                 <div class="bm-booking-toolbar">
                     <div id="bmBookingExports" class="bm-booking-actions"></div>
+                    @can('view booking report')
+                        @if(\Illuminate\Support\Facades\Schema::hasTable('booking_transfer_settlements'))
+                        <a href="{{ route('booking.transfer.settlements') }}" class="btn btn-outline-secondary btn-sm">Transfer Settlements</a>
+                        @endif
+                    @endcan
                     @can('create booking')
                         <a href="{{ route('booking.plot.sale') }}" class="btn btn-success btn-sm font-weight-bold bm-booking-modal-launch bm-booking-new" data-booking-modal-title="New Booking"><i class="fas fa-plus mr-1"></i> New Booking</a>
                     @endcan
@@ -349,7 +354,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
 
                                                             @if(config('booking.lifecycle_enabled',false) && $i->lifecycle_status==='approved' && (int)$i->cancel_status===0 && $i->status==='active')
                                                             @can('finance plot-receipt create')
-                                                            <button type="button" class="btn btn-xs btn-outline-primary bm-final-receipt" data-id="{{ $i->id }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}" data-post-url="{{ route('booking.final.receipt',$i->id) }}" data-blue-action-label="Installment Receipt" title="Installment Receipt"><i class="fas fa-money-bill"></i></button>
+                                                            <button type="button" class="btn btn-xs btn-outline-primary bm-final-receipt" data-id="{{ $i->id }}" data-customer-id="{{ $i->customer_id }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}" data-post-url="{{ route('booking.final.receipt',$i->id) }}" data-blue-action-label="Installment Receipt" title="Installment Receipt"><i class="fas fa-money-bill"></i></button>
                                                             @endcan
                                                             @endif
                                                             @can('delete booking')
@@ -605,7 +610,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
         $(document).on('click','.bm-final-receipt',function(){
             if(saving)return;
             if(request)request.abort();if(sourceRequest)sourceRequest.abort();
-            state=null;$f[0].reset();$f.attr('action',$(this).attr('data-post-url'));
+            state=null;$f[0].reset();$f.attr('action',$(this).attr('data-post-url'));$f.attr('data-customer-id',$(this).attr('data-customer-id'));
             $f.find('[name=request_key]').val(crypto.randomUUID());
             $f.find('[data-error]').text('');$f.find('[data-sale],[data-paid],[data-outstanding]').text('Loading...');
             $source.empty().prop('disabled',true).prop('required',false);$f.find('[data-source-group]').prop('hidden',true);
@@ -620,7 +625,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             const method=this.value;
             $source.empty().prop('disabled',true).prop('required',false);$f.find('[data-source-group]').prop('hidden',method==='cash');preview();
             if(method==='cash')return;
-            const req=$.getJSON(@json(route('finance.voucher.passed_sources')),{method:method,direction:'receipt',voucher_series:'PPR'});sourceRequest=req;
+            const req=$.getJSON(@json(route('finance.voucher.passed_sources')),{method:method,direction:'receipt',voucher_series:'PPR',customer_id:$f.attr('data-customer-id')});sourceRequest=req;
             req.done(function(result){if(sourceRequest!==req)return;$source.append($('<option>',{value:'',text:'Select verified source'}));$.each(result.data||[],function(i,item){$source.append($('<option>',{value:item.id,text:item.reference+' — '+item.remaining_amount+' — '+item.bank}).data('item',item));});$source.prop('disabled',false).prop('required',true);preview();})
             .fail(function(xhr,status){if(status!=='abort'&&sourceRequest===req)$f.find('[data-error]').text(xhr.responseJSON?.message||'Unable to load verified sources.');});
         });

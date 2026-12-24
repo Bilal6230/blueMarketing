@@ -11,8 +11,9 @@ final class NoticeReconciliation
 {
     public static function assertStatement(array $result,array $totals):void
     {
-        $statement=bcsub(bcadd(bcdiv((string)$result['due_cents'],'100',2),$totals['debit'],2),$totals['credit'],2);
-        $candidate=bcdiv((string)($result['due_cents']-$result['paid_cents']),'100',2);
+        $shift=(int)($result['transferred_credit_cents']??0);
+        $statement=bcsub(bcsub(bcadd(bcdiv((string)$result['due_cents'],'100',2),$totals['debit'],2),$totals['credit'],2),bcdiv((string)$shift,'100',2),2);
+        $candidate=bcdiv((string)($result['due_cents']-$result['paid_cents']-$shift),'100',2);
         if(bccomp($statement,$candidate,2)!==0)throw new DomainException('STATEMENT_BALANCE_MISMATCH');
     }
 

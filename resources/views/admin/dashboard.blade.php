@@ -427,7 +427,18 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
   <div class="bm-panel-body bm-module-metrics">
    @can('stock module')
    @foreach(['quantity'=>'On-hand Quantity','value'=>'Stock Value (Rs)','inward'=>"Today's Inward",'outward'=>"Today's Outward"] as $key=>$label)
-    <a class="bm-module-metric" href="{{ route('stocks.index') }}"><strong>{{ number_format($stock_metrics[$key],$key==='quantity'||$key==='inward'||$key==='outward'?3:($key==='value'?2:0)) }}</strong><span>{{ $label }}</span></a>
+    <a class="bm-module-metric" href="{{ route('stocks.index') }}"><strong>
+     @if($key === 'value')
+       {{ number_format($stock_metrics[$key], 2) }}
+     @else
+       @php($column = ['quantity'=>'available','inward'=>'purchase_qty','outward'=>'sale_qty'][$key])
+       @forelse($stock_metrics['by_unit'] ?? [] as $unit)
+         <span class="d-block">{{ number_format($unit[$column], 3) }} {{ $unit['unit'] }}</span>
+       @empty
+         0
+       @endforelse
+     @endif
+    </strong><span>{{ $label }}</span></a>
    @endforeach
    @endcan
    @can('labour module')
@@ -477,7 +488,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
   <div class="bm-panel-heading"><h5>Employee Tasks</h5><a href="{{ route('employee-tasks.index') }}">Task management</a></div>
   <div class="bm-panel-body bm-module-metrics">
    @foreach(['pending'=>'Pending','completed'=>'Completed','overdue'=>'Overdue','rework'=>'Rework','cancelled'=>'Cancelled'] as $key=>$label)
-    <a class="bm-module-metric" href="{{ route('employee-tasks.index',['status'=>in_array($key,['total'])?'':$key]) }}"><strong>{{ $task_metrics['metrics'][$key] }}</strong><span>{{ $label }}</span></a>
+    <a class="bm-module-metric" href="{{ route('employee-tasks.index',['status'=>$key==='pending'?'pending_work':($key==='total'?'':$key)]) }}"><strong>{{ $task_metrics['metrics'][$key] }}</strong><span>{{ $label }}</span></a>
    @endforeach
   </div>
  </section>
