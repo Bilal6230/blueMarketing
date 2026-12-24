@@ -413,10 +413,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(7500,$balance['paid_cents']);
         self::assertSame(42500,$balance['remaining_cents']);
         // Direct shift credits the current owner but never increases PPR recovery.
-        Schema::create('booking_transfer_settlements',function(Blueprint $t){
-            $t->id();foreach(['project_id','booking_id','transfer_voucher_id','adjustment_voucher_id','old_customer_id','new_customer_id','old_account_id','new_account_id'] as $f)$t->integer($f)->nullable();
-            $t->decimal('shift_amount',15,2);$t->decimal('refund_amount',15,2);$t->date('transfer_date');$t->json('source_receipts');
-        });
+        Schema::table('journal_vouchers',fn(Blueprint $t)=>$t->json('transfer_settlement')->nullable());
         $adjustment=DB::table('journal_vouchers')->insertGetId(['project_id'=>1,'type'=>'TAV','reference'=>'TRANSFER-ADJUSTMENT-'.$transfer,
             'voucher_number'=>3,'date'=>'2026-12-02','status'=>'approved','total_debit'=>100,'total_credit'=>100]);
         foreach([[104,100,0],[109,0,100]] as [$account,$d,$c]){
@@ -425,9 +422,30 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                 'journal_voucher_detail_id'=>$detail,'project_head_subheads_id'=>$account,'debit'=>$d,'credit'=>$c,'is_active'=>1]);
         }
         $originalReceipt=DB::table('customer_ledger')->where('transaction_type','PPR')->where('customer_id',8)->first();
-        DB::table('booking_transfer_settlements')->insert(['project_id'=>1,'booking_id'=>1,'transfer_voucher_id'=>$transfer,
+        $settlement=['project_id'=>1,'booking_id'=>1,'transfer_voucher_id'=>$transfer,
             'adjustment_voucher_id'=>$adjustment,'old_customer_id'=>8,'new_customer_id'=>10,'old_account_id'=>104,'new_account_id'=>109,
-            'shift_amount'=>100,'refund_amount'=>0,'transfer_date'=>'2026-12-02','source_receipts'=>json_encode([['source_id'=>$originalReceipt->id,'number'=>'PPR-1','date'=>'2026-12-01','method'=>'Cash','amount'=>'100.00','shifted_amount'=>'100.00']])]);
+            'transfer_number'=>1,'shift_amount'=>'100.00','refund_amount'=>'0.00','transfer_date'=>'2026-12-02',
+            'source_receipts'=>json_encode([['source_id'=>$originalReceipt->id,'number'=>'PPR-1','date'=>'2026-12-01','method'=>'Cash','amount'=>'100.00','shifted_amount'=>'100.00']]),
+            'receipt_ids'=>[(int)$originalReceipt->id],'charge_links'=>[],'old_charge_ids'=>[],'new_charge_ids'=>[]];
+        DB::table('journal_vouchers')->where('id',$transfer)->update(['transfer_settlement'=>json_encode($settlement,JSON_THROW_ON_ERROR)]);
+        // The metadata references existing records, not extra settlement or link tables.
+        self::assertFalse(Schema::hasTable('booking_transfer_settlements'));
+        self::assertFalse(Schema::hasTable('booking_transfer_receipt_links'));
+        self::assertFalse(Schema::hasTable('booking_transfer_charge_links'));
+        foreach([[$transfer,'journal'],[$adjustment,'journal'],[$originalReceipt->id,'source']] as [$protectedId,$method]){
+            try {
+                \App\Services\Booking\DraftAdvanceProtection::{$method}(1,(int)$protectedId);
+                self::fail('Transfer evidence became editable.');
+            } catch (\DomainException $e){self::assertStringContainsString('transfer',strtolower($e->getMessage()));}
+        }
+        $store=\App\Services\Booking\TransferSettlementStore::class;
+        self::assertNull($store::find(2,$transfer));
+        self::assertNull($store::forAdjustment(2,$adjustment));
+        self::assertCount(0,$store::forReceipt(2,(int)$originalReceipt->id));
+        Schema::table('ledgers',fn(Blueprint $t)=>$t->integer('commision_voucher_detail_id')->nullable());
+        $tavLeg=DB::table('ledgers')->where('type','TAV')->where('type_id',$adjustment)->first();
+        self::assertSame('TR-1',app(\App\Services\Finance\LedgerVoucherDisplayService::class)->display($tavLeg,1));
+        self::assertSame('TAV-3',app(\App\Services\Finance\LedgerVoucherDisplayService::class)->display($tavLeg,2));
         self::assertSame('100.00',$report->transferredCredit($booking));
         self::assertSame('175.00',$report->paid($booking));
         foreach([\App\Services\Dashboard\CustomerWiseReport::class,\App\Services\Dashboard\PlotSaleReport::class] as $service){

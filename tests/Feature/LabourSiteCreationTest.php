@@ -17,6 +17,8 @@ final class LabourSiteCreationTest extends TestCase
         parent::setUp();
         self::assertSame('sqlite', DB::getDefaultConnection());
         self::assertSame(':memory:', DB::connection()->getDatabaseName());
+        Schema::create('projects', fn(Blueprint $t) => $t->id());
+        DB::table('projects')->insert([['id'=>1],['id'=>2]]);
         foreach (['head_accountings','subhead_accountings'] as $table) {
             Schema::create($table, function(Blueprint $t) {
                 $t->id(); $t->string('name'); $t->boolean('is_active')->default(true);
@@ -28,9 +30,9 @@ final class LabourSiteCreationTest extends TestCase
             $t->unsignedBigInteger('subhead_accounting_id'); $t->softDeletes();
         });
         DB::table('project_head_subheads')->insert(['id'=>10,'project_id'=>1,'head_accounting_id'=>1,'subhead_accounting_id'=>1]);
-        Schema::create('project_document_sequences', function (Blueprint $t) {
-            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
-            $t->primary(['project_id','kind']);
+        Schema::create('ledger_voucher_counters', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('voucher_type',16); $t->unsignedBigInteger('last_number')->default(0);
+            $t->timestamps(); $t->primary(['project_id','voucher_type']);
         });
         Schema::create('sites', function(Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('project_id');

@@ -11,19 +11,18 @@ use Illuminate\Support\Facades\DB;
 final class ProjectDocumentSequence
 {
     private const DEFINITIONS = [
-        'booking' => ['DRF', 8, 'bookings', ['draft_number','final_booking_number']],
-        'dealer' => ['DLR', 7, 'dealers', ['dealer_code']],
-        'stock_bill' => ['B', 5, 'stock_bills', ['bill_no']],
-        'stock_slip' => ['S', 2, 'stock_entries', ['slip_no']],
-        'site' => ['SITE', 6, 'sites', ['site_code']],
+        'booking' => ['DRF', 8, 'bookings', ['draft_number','final_booking_number'], 'DOC:BOOKING'],
+        'dealer' => ['DLR', 7, 'dealers', ['dealer_code'], 'DOC:DEALER'],
+        'stock_bill' => ['B', 5, 'stock_bills', ['bill_no'], 'DOC:STOCKBILL'],
+        'stock_slip' => ['S', 2, 'stock_entries', ['slip_no'], 'DOC:STOCKSLIP'],
+        'site' => ['SITE', 6, 'sites', ['site_code'], 'DOC:SITE'],
     ];
 
     public function preview(int $projectId, string $kind): string
     {
         $this->definition($projectId, $kind);
-        $next = $this->counter($projectId, $kind)->value('next_number');
-        return $this->format($projectId, $kind, $next === null
-            ? $this->baseline($projectId, $kind) + 1 : (int) $next);
+        $last = $this->counter($projectId, $kind)->value('last_number');
+        return $this->format($projectId, $kind, ((int)$last === 0 ? $this->baseline($projectId, $kind) : (int)$last) + 1);
     }
 
     public function next(int $projectId, string $kind): string
@@ -35,23 +34,23 @@ final class ProjectDocumentSequence
 
         // The unique composite primary key serializes even the first writer.
         // A second writer waits for the first source + counter transaction.
-        // Upsert the unchanged kind rather than using INSERT IGNORE,
+        // Upsert the unchanged namespace rather than using INSERT IGNORE,
         // which can take a shared duplicate-key lock before the exclusive lock.
-        DB::table('project_document_sequences')->upsert([
-            ['project_id'=>$projectId, 'kind'=>$kind, 'next_number'=>1],
-        ], ['project_id','kind'], ['kind']);
+        $namespace = $this->definition($projectId, $kind)[4];
+        DB::table('ledger_voucher_counters')->upsert([
+            ['project_id'=>$projectId,'voucher_type'=>$namespace,'last_number'=>0,'created_at'=>now(),'updated_at'=>now()],
+        ], ['project_id','voucher_type'], ['voucher_type']);
         $row = $this->counter($projectId, $kind)->lockForUpdate()->firstOrFail();
-        $next = (int) $row->next_number;
-        if ($next === 1) {
-            $next = $this->baseline($projectId, $kind) + 1;
-        }
-        $this->counter($projectId, $kind)->update(['next_number'=>$next + 1]);
+        $last = (int)$row->last_number;
+        $next = ($last === 0 ? $this->baseline($projectId, $kind) : $last) + 1;
+        $this->counter($projectId, $kind)->update(['last_number'=>$next,'updated_at'=>now()]);
         return $this->format($projectId, $kind, $next);
     }
 
     private function counter(int $projectId, string $kind)
     {
-        return DB::table('project_document_sequences')->where('project_id',$projectId)->where('kind',$kind);
+        return DB::table('ledger_voucher_counters')->where('project_id',$projectId)
+            ->where('voucher_type',$this->definition($projectId,$kind)[4]);
     }
 
     private function definition(int $projectId, string $kind): array

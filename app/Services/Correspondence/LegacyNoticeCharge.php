@@ -3,6 +3,7 @@
 namespace App\Services\Correspondence;
 
 use App\Services\Finance\FinancialAmountColumns;
+use App\Services\Booking\TransferSettlementStore;
 use DomainException;
 use Illuminate\Support\Facades\{DB,Schema};
 
@@ -40,14 +41,12 @@ final class LegacyNoticeCharge
 
     private function transferredType(int $project,object $booking,object $charge,object $oldCredit): int
     {
-        if(!Schema::hasTable('booking_transfer_charge_links') || !Schema::hasTable('booking_transfer_settlements'))
+        if(!TransferSettlementStore::available())
             throw new DomainException('UNATTRIBUTED_EC');
-        $links=DB::table('booking_transfer_charge_links as c')->join('booking_transfer_settlements as s','s.id','=','c.settlement_id')
-            ->where('c.project_id',$project)->where('s.project_id',$project)->where('c.booking_id',$booking->id)
-            ->where('s.booking_id',$booking->id)->where('c.new_charge_id',$charge->id)
-            ->get(['c.old_charge_id','c.amount','s.old_customer_id','s.new_customer_id','s.transfer_voucher_id','s.transfer_date','c.settlement_id']);
-        if($links->count()!==1)throw new DomainException('UNATTRIBUTED_EC');
-        $link=$links->first();
+        $link=TransferSettlementStore::chargeLinkForNew($project,(int)$charge->id);
+        if(!$link || (int)$link->booking_id!==(int)$booking->id ||
+            (int)$link->new_charge_id!==(int)$charge->id)
+            throw new DomainException('UNATTRIBUTED_EC');
         if((int)$link->old_charge_id>=(int)$charge->id || (int)$link->new_customer_id!==(int)$booking->customer_id ||
             (int)$oldCredit->customer_id!==(int)$link->old_customer_id || (int)$oldCredit->plot_id!==(int)$booking->plot_id ||
             bccomp((string)$link->amount,(string)FinancialAmountColumns::debit($charge,true),2)!==0 ||

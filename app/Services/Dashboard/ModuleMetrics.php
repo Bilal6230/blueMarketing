@@ -136,12 +136,8 @@ final class ModuleMetrics
         if (Schema::hasColumn('labours', 'status')) {
             $labours->where('labours.status', 'active');
         }
-        if (Schema::hasTable('labour_project_assignments')) {
-            $labours->whereExists(function ($query) use ($projectId): void {
-                $query->selectRaw('1')->from('labour_project_assignments as assignment')
-                    ->whereColumn('assignment.labour_id', 'labours.id')
-                    ->where('assignment.project_id', $projectId);
-            });
+        if (Schema::hasColumn('labours', 'project_assignments')) {
+            $labours->whereJsonContainsKey('labours.project_assignments->'.$projectId);
         } elseif (Schema::hasColumn('labours', 'project_id')) {
             $labours->where('labours.project_id', $projectId);
         } else {

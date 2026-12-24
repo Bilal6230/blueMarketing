@@ -1,4 +1,5 @@
 @foreach ($labours as $labour)
+@php($assignedSiteId = $labour->assignedSite((int)getSelectedTown()))
 <tr data-id="{{ $labour->id }}"
     data-name="{{ $labour->name }}"
     data-mobile="{{ $labour->phone }}"
@@ -9,7 +10,7 @@
     <td><a href="{{ Route('labour.history', $labour->id) }}" target="_blank">{{ $labour->name ?? '' }}</a></td>
     <td>{{ $labour->phone ?? '' }}</td>
     <td>{{ $labour->role ?? '' }}</td>
-    <td>{{ $labour->projectAssignments->first()?->site?->site_name ?? 'Unassigned site' }}</td>
+    <td>{{ $sites->firstWhere('id',$assignedSiteId)?->site_name ?? 'Unassigned site' }}</td>
     <td class="right">PKR {{ $labour->daily_wage ?? '' }}</td>
     <td class="right">PKR {{ $labour->advance ?? '' }}</td>
 
@@ -20,6 +21,7 @@
                 class="icon-btn editLabourBtn"
                 title="Edit Labour"
                 data-id="{{ $labour->id }}"
+                data-assigned-site="{{ $assignedSiteId }}"
                 labourData='@json($labour)'>
             <i class="fa fa-edit"></i>
         </button>

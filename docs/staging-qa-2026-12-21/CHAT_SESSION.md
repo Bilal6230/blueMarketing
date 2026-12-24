@@ -120,3 +120,5 @@ Integrated gate: 735 tests / 5,629 assertions passed; changed PHP/JS syntax, amo
 
 ### 2026-12-24
 Owner supplied Project 2 Full Data Test PDF and requested list of remaining defects followed immediately by resolution. Extracted 21 issues plus suggestions; implemented targeted batches and integrated 328 tests / 3,183 assertions. Owner confirmed combined TR slip and optional Party Account phone for every account; historical ledger and IDs not rewritten. New migrations and client browser acceptance required.
+
+Owner requested no additional tables; confirmed no pull or local migrations had been run. Replaced the proposed table creation migrations before deployment using existing table columns and the existing voucher counter. Future schema changes should reuse safe existing structures where practical.

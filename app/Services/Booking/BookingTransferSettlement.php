@@ -31,8 +31,7 @@ final class BookingTransferSettlement
                 $this->fail('transfer_mode','Resolve pending PPR receipts before transferring this booking.');
             }
         }
-        $latest = DB::table('booking_transfer_settlements')->where('project_id',$booking->project_id)
-            ->where('booking_id',$booking->id)->latest('id')->first();
+        $latest = TransferSettlementStore::forBooking((int)$booking->project_id,(int)$booking->id)->last();
         if ($latest && (int)$latest->new_customer_id!==(int)$booking->customer_id) $latest=null;
         $receipts=[];
         // Retain a previous noncash transfer as a distinct evidence line; never
@@ -100,7 +99,7 @@ final class BookingTransferSettlement
             $remaining-=$allocated;
         }
         unset($receipt);
-        $transferNumber=1+(int)DB::table('booking_transfer_settlements')->where('project_id',$project)->max('transfer_number');
+        $transferNumber=1+(int)TransferSettlementStore::forProject($project)->max('transfer_number');
         $adjustment=null;
         if($shift>0){
             $amount=CanonicalAccountBalances::money($shift);
@@ -117,22 +116,18 @@ final class BookingTransferSettlement
                     ...FinancialAmountColumns::amounts('ledgers',true,$debit,$credit),'is_active'=>1,'status'=>0,'create_by'=>$actor,'update_by'=>$actor]);
             }
         }
-        $id=DB::table('booking_transfer_settlements')->insertGetId([
+        $id=(int)$transfer->id;
+        $chargeLinks=$this->settleCharges($booking,$oldCustomer,$id,$request->input('extra_charge_policy'),$date,$actor);
+        TransferSettlementStore::write($project,$id,[
             'project_id'=>$project,'booking_id'=>$booking->id,'transfer_number'=>$transferNumber,'transfer_voucher_id'=>$transfer->id,'adjustment_voucher_id'=>$adjustment?->id,
             'old_customer_id'=>$oldCustomer,'new_customer_id'=>$booking->customer_id,'old_account_id'=>$old,'new_account_id'=>$new,
             'mode'=>$mode,'transfer_date'=>$date,'shift_amount'=>CanonicalAccountBalances::money($shift),'refund_amount'=>CanonicalAccountBalances::money($refund),
             'refund_method'=>$refund>0?$request->input('refund_method'):null,'refund_due_date'=>$refund>0?$request->input('refund_due_date'):null,
             'fee_method'=>$request->input('fee_method'),'affidavit_number'=>$request->input('affidavit_number'),'affidavit_date'=>$request->input('affidavit_date'),
             'affidavit_path'=>$affidavitPath,'original_slips_received'=>$shift>0,'source_receipts'=>json_encode($receipts,JSON_THROW_ON_ERROR),
-            'extra_charge_policy'=>$request->input('extra_charge_policy'),'note'=>$request->input('transfer_note'),'created_by'=>$actor,'created_at'=>now(),'updated_at'=>now(),
+            'extra_charge_policy'=>$request->input('extra_charge_policy'),'note'=>$request->input('transfer_note'),'created_by'=>$actor,
+            'receipt_ids'=>array_column($receipts,'source_id'),'charge_links'=>$chargeLinks,
         ]);
-        foreach($receipts as $receipt){
-            if(!empty($receipt['source_id'])){
-                DB::table('booking_transfer_receipt_links')->insert(['project_id'=>$project,'settlement_id'=>$id,
-                    'customer_ledger_id'=>$receipt['source_id'],'shifted_amount'=>$receipt['shifted_amount'],'created_at'=>now(),'updated_at'=>now()]);
-            }
-        }
-        $this->settleCharges($booking,$oldCustomer,$id,$request->input('extra_charge_policy'),$date,$actor);
         return $id;
     }
 
@@ -146,9 +141,10 @@ final class BookingTransferSettlement
         return (int)$rows->first()->id;
     }
 
-    private function settleCharges(Booking $booking,int $oldCustomer,int $settlement,string $policy,string $date,int $actor): void
+    private function settleCharges(Booking $booking,int $oldCustomer,int $settlement,string $policy,string $date,int $actor): array
     {
         $project=(int)$booking->project_id;$plot=(int)$booking->plot_id;
+        $links=[];
         $charges=CustomerLedger::where('project_id',$project)->where('plot_id',$plot)->where('customer_id',$oldCustomer)
             ->where('transaction_type','EC')->where('is_active',1)->orderBy('id')->lockForUpdate()->get();
         foreach($charges as $charge){
@@ -176,22 +172,19 @@ final class BookingTransferSettlement
                     'project_head_subheads_id'=>$account,'reference'=>$reference,'date'=>$date,'detail'=>$detail,
                     ...FinancialAmountColumns::amounts('ledgers',false,$debit,$credit),'is_active'=>1,'status'=>0,'create_by'=>$actor,'update_by'=>$actor]);
             }
-            DB::table('booking_transfer_charge_links')->insert(['project_id'=>$project,'booking_id'=>$booking->id,'settlement_id'=>$settlement,
-                'old_charge_id'=>$charge->id,'new_charge_id'=>$source->id,'amount'=>$amount,'created_at'=>now(),'updated_at'=>now()]);
+            $links[]=['old_charge_id'=>(int)$charge->id,'new_charge_id'=>(int)$source->id,'amount'=>$amount];
         }
+        return $links;
     }
 
     public static function transferredChargeCents(CustomerLedger $charge): int
     {
-        if(!Schema::hasTable('booking_transfer_charge_links')) return 0;
-        $link=DB::table('booking_transfer_charge_links')->where('project_id',$charge->project_id)
-            ->where('old_charge_id',$charge->id)->first();
+        $link=TransferSettlementStore::chargeLinkForOld((int)$charge->project_id,(int)$charge->id);
         if(!$link) return 0;
-        $settlement=DB::table('booking_transfer_settlements')->where('project_id',$charge->project_id)
-            ->where('booking_id',$link->booking_id)->where('id',$link->settlement_id)->first();
+        $settlement=TransferSettlementStore::find((int)$charge->project_id,(int)$link->settlement_id);
         $new=CustomerLedger::where('project_id',$charge->project_id)->whereKey($link->new_charge_id)->first();
         $amount=CanonicalLedgerProjection::cents($link->amount);
-        if(!$settlement || !$new || (int)$settlement->old_customer_id!==(int)$charge->customer_id
+        if(!$settlement || (int)$settlement->booking_id!==(int)$link->booking_id || !$new || (int)$settlement->old_customer_id!==(int)$charge->customer_id
             || (int)$settlement->new_customer_id!==(int)$new->customer_id || (int)$new->plot_id!==(int)$charge->plot_id
             || $new->transaction_type!=='EC' || (int)$new->is_active!==1
             || $new->reference!=='EC_TRANSFER#'.$charge->id.'#'.$link->settlement_id

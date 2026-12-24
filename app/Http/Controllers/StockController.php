@@ -1604,6 +1604,8 @@ class StockController extends Controller
 
         try {
             $result = DB::transaction(function () use ($data, $flow, $linesInput, $itemNames, $itemMeta, $projectId) {
+                // Use the same project-first lock as finance before touching the shared counter.
+                DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
                 $itemMeta = $this->lockStockMasters($projectId, (int) $data['party_id'], array_column($linesInput, 'item_id'));
                 $now = now();
 
@@ -1788,6 +1790,7 @@ class StockController extends Controller
 
         try {
             $result = DB::transaction(function () use ($data, $direction, $linesInput, $itemNames, $itemMeta, $entryId, $projectId) {
+                DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
                 $itemMeta = $this->lockStockMasters($projectId, (int) $data['party_id'], array_column($linesInput, 'item_id'));
                 $now = now();
 

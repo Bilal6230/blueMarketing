@@ -26,9 +26,9 @@ final class DealerDefinitionIntegrationTest extends TestCase
         foreach(['head_accountings','subhead_accountings'] as $table)Schema::create($table,function(Blueprint $t)use($table){$t->id();$t->string('name');$t->boolean('is_active');$t->unsignedBigInteger('create_by');if($table==='head_accountings')$t->unsignedBigInteger('acct_type')->nullable();$t->timestamps();$t->softDeletes();});
         Schema::create('project_head_account_types',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('head_accounting_id');$t->unsignedBigInteger('account_type_id');$t->timestamps();});
         Schema::create('project_head_subheads',function(Blueprint $t){$t->id();foreach(['project_id','head_accounting_id','subhead_accounting_id'] as $c)$t->unsignedBigInteger($c);$t->unsignedBigInteger('plot_id')->nullable();$t->unsignedBigInteger('customer_id')->nullable();$t->timestamps();$t->softDeletes();});
-        Schema::create('project_document_sequences', function (Blueprint $t) {
-            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
-            $t->primary(['project_id','kind']);
+        Schema::create('ledger_voucher_counters', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('voucher_type',16); $t->unsignedBigInteger('last_number')->default(0);
+            $t->timestamps(); $t->primary(['project_id','voucher_type']);
         });
         Schema::create('dealers',function(Blueprint $t){$t->id();foreach(['project_id','project_head_subhead_id','lead_id','changed_by'] as $c)$t->unsignedBigInteger($c);foreach(['name','phone','phone_key'] as $c)$t->string($c);foreach(['agency_name','whatsapp','address','ntn_number','cnic','cnic_key','remarks','visiting_card','photograph','agreement','dealer_code'] as $c)$t->string($c)->nullable();$t->boolean('ntn_available');$t->boolean('is_active');$t->timestamps();$t->unique(['project_id','phone_key']);$t->unique(['project_id','lead_id']);$t->unique('project_head_subhead_id');});
         Schema::create('ledgers',fn(Blueprint $t)=>$t->id());

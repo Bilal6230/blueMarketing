@@ -192,7 +192,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                 <div class="bm-booking-toolbar">
                     <div id="bmBookingExports" class="bm-booking-actions"></div>
                     @can('view booking report')
-                        @if(\Illuminate\Support\Facades\Schema::hasTable('booking_transfer_settlements'))
+                        @if(\App\Services\Booking\TransferSettlementStore::available())
                         <a href="{{ route('booking.transfer.settlements') }}" class="btn btn-outline-secondary btn-sm">Transfer Settlements</a>
                         @endif
                     @endcan

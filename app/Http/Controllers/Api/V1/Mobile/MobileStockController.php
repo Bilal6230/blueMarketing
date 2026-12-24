@@ -484,6 +484,7 @@ class MobileStockController extends BaseMobileController
 
         try {
             $result = DB::transaction(function () use ($validated, $flow, $linesInput, $itemMeta, $itemNames, $user, $projectId) {
+                DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
                 if (!StockParty::query()->whereKey($validated['party_id'])->where('is_active', 1)->lockForUpdate()->first(['id'])) {
                     throw new HttpException(422, 'Stock party is missing or archived.');
                 }

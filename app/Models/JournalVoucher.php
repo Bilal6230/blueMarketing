@@ -14,6 +14,9 @@ class JournalVoucher extends Model
 
     protected $table = 'journal_vouchers';
 
+    // Affidavit location and transfer evidence are scoped by TransferSettlementStore.
+    protected $hidden = ['transfer_settlement'];
+
     protected $fillable = [
         'voucher_number',
         'type',

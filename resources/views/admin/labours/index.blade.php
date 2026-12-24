@@ -2048,7 +2048,7 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                 $('#editlabRate').val(labour.daily_wage);
                 $('#editcnic').val(labour.cnic);
                 $('#editlabadvance').val(labour.advance);
-                $('#editLabourSite').val(labour.project_assignments?.[0]?.site_id || '');
+                $('#editLabourSite').val($(this).attr('data-assigned-site') || '');
 
                 // Dynamic Form Action
                 let updateUrl = "{{ route('labours.update', ':id') }}";

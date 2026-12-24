@@ -25,21 +25,32 @@ final class ProjectChargeTypeScopeTest extends TestCase
             $t->string('type');$t->string('detail');$t->integer('charge_type_id')->nullable();
         });
         Schema::create('finance_extra_charge_sources',function(Blueprint $t){$t->id();$t->integer('customer_ledger_id');$t->integer('charge_type_id');});
-        DB::table('projects')->insert([['id'=>1],['id'=>2]]);
-        DB::table('charge_types')->insert([['id'=>10,'name'=>'Project One Charge'],['id'=>11,'name'=>'Project Two Charge'],['id'=>12,'name'=>'Unattributed type']]);
-        DB::table('customer_ledger')->insert([['id'=>20,'project_id'=>1,'transaction_type'=>'EC'],['id'=>21,'project_id'=>2,'transaction_type'=>'EC']]);
+        DB::table('projects')->insert([['id'=>1],['id'=>2],['id'=>11]]);
+        DB::table('charge_types')->insert([['id'=>10,'name'=>'Project One Charge'],['id'=>11,'name'=>'Project Two Charge'],['id'=>12,'name'=>'Unattributed type'],['id'=>13,'name'=>'Shared historical type'],['id'=>14,'name'=>'Project 11 only']]);
+        DB::table('customer_ledger')->insert([['id'=>20,'project_id'=>1,'transaction_type'=>'EC'],['id'=>21,'project_id'=>2,'transaction_type'=>'EC'],['id'=>22,'project_id'=>11,'transaction_type'=>'EC']]);
         DB::table('project_head_subheads')->insert([['id'=>30,'project_id'=>1],['id'=>31,'project_id'=>2]]);
         DB::table('ledgers')->insert([
             ['id'=>1,'customer_ledger_id'=>20,'project_head_subheads_id'=>30,'type'=>'EC','detail'=>'EC | ChargeType:10 | Booking:41 | Charge','charge_type_id'=>null],
             // Foreign project account evidence must not seed membership.
             ['id'=>2,'customer_ledger_id'=>20,'project_head_subheads_id'=>31,'type'=>'EC','detail'=>'EC | ChargeType:12 | Booking:41 | Charge','charge_type_id'=>null],
         ]);
-        DB::table('finance_extra_charge_sources')->insert(['customer_ledger_id'=>21,'charge_type_id'=>11]);
-        $migration=require database_path('migrations/2026_12_24_120000_create_project_charge_types.php');
+        DB::table('finance_extra_charge_sources')->insert([
+            ['customer_ledger_id'=>21,'charge_type_id'=>11],
+            ['customer_ledger_id'=>20,'charge_type_id'=>13],
+            ['customer_ledger_id'=>21,'charge_type_id'=>13],
+            ['customer_ledger_id'=>22,'charge_type_id'=>14],
+        ]);
+        $beforeTables=Schema::getTableListing();
+        $migration=require database_path('migrations/2026_12_24_120000_scope_existing_charge_types_to_projects.php');
         $migration->up();
-        $this->assertSame([10],ChargeType::forProject(1)->pluck('id')->all());
-        $this->assertSame([11],ChargeType::forProject(2)->pluck('id')->all());
-        $this->assertSame(3,DB::table('charge_types')->count());
+        $this->assertSame($beforeTables,Schema::getTableListing());
+        $this->assertSame([10,13],ChargeType::forProject(1)->orderBy('id')->pluck('id')->all());
+        $this->assertSame([11,13],ChargeType::forProject(2)->orderBy('id')->pluck('id')->all());
+        $this->assertSame([14],ChargeType::forProject(11)->pluck('id')->all());
+        $this->assertNull(ChargeType::findOrFail(12)->project_ids);
+        $this->assertSame([1,2],ChargeType::findOrFail(13)->project_ids);
+        $this->assertArrayNotHasKey('project_ids',ChargeType::findOrFail(13)->toArray());
+        $this->assertSame(5,DB::table('charge_types')->count());
         $this->assertSame(2,DB::table('ledgers')->count());
     }
 

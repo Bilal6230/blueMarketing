@@ -7,7 +7,6 @@ use App\Services\Finance\FinancialAmountColumns;
 use Carbon\Carbon;
 use App\Models\Site;
 use App\Models\Labour;
-use App\Models\LabourProjectAssignment;
 use Illuminate\Validation\ValidationException;
 use App\Models\Ledger;
 use Illuminate\Http\Request;
@@ -520,8 +519,7 @@ class LabourController extends Controller
 
     private function projectLabours(int $projectId)
     {
-        return Labour::query()->forProject($projectId)
-            ->with(['projectAssignments' => fn ($q) => $q->where('project_id', $projectId)->with('site')]);
+        return Labour::query()->forProject($projectId);
     }
 
     private function attendanceLabours(int $projectId, array $days, ?int $siteId = null)
@@ -535,7 +533,7 @@ class LabourController extends Controller
                 ->when($siteId !== null, fn ($q) => $q->where('site_id', $siteId))->with('site')]);
         if ($siteId !== null) {
             $query->where(function ($scope) use ($projectId, $days, $siteId) {
-                $scope->whereHas('projectAssignments', fn ($q) => $q->where('project_id', $projectId)->where('site_id', $siteId))
+                $scope->forAssignedSite($projectId, $siteId)
                     ->orWhereHas('attendances', fn ($q) => $q->where('project_id', $projectId)->whereIn('date', $days)->where('site_id', $siteId));
             });
         }
@@ -555,7 +553,7 @@ class LabourController extends Controller
     {
         $selectedProjectId = (int) getSelectedTown();
         abort_unless($selectedProjectId > 0, 422, 'Select a project before adding labour.');
-        abort_unless(Schema::hasTable('labour_project_assignments'), 409, 'Install the labour project assignment migration first.');
+        abort_unless(Schema::hasColumn('labours', 'project_assignments'), 409, 'Install the labour project assignment migration first.');
         $existing = $request->boolean('assign_existing');
         $validated = $request->validate([
             'assign_existing' => 'nullable|boolean',
@@ -583,15 +581,16 @@ class LabourController extends Controller
                 $labour = Labour::create(collect($validated)->except(['site_id', 'assign_existing'])->all()
                     + ['join_date' => now()->toDateString()]);
             }
-            if (LabourProjectAssignment::where('project_id', $selectedProjectId)->where('labour_id', $labour->id)->exists()) {
+            if ($labour->hasProjectAssignment($selectedProjectId)) {
                 throw ValidationException::withMessages(['site_id' => 'This worker is already assigned to the selected project. Edit the worker to change the site.']);
             }
-            LabourProjectAssignment::create(['project_id' => $selectedProjectId, 'labour_id' => $labour->id, 'site_id' => $siteId]);
+            $labour->assignProjectSite($selectedProjectId, $siteId);
         });
         $labours = $this->projectLabours($selectedProjectId)->get();
+        $sites = Site::where('project_id', $selectedProjectId)->get();
         return response()->json([
             'success' => 'Labour assigned successfully.',
-            'view' => view('admin.labours.labour', compact('labours'))->render(),
+            'view' => view('admin.labours.labour', compact('labours','sites'))->render(),
         ]);
     }
     public function siteStore(Request $request)
@@ -619,6 +618,7 @@ class LabourController extends Controller
         }
 
         DB::transaction(function () use ($validated, $selectedProjectId, $mapping) {
+            DB::table('projects')->where('id', $selectedProjectId)->lockForUpdate()->firstOrFail();
             $oldStatus = 1;
             if (!empty($validated['site_id'])) {
                 $site = Site::where('project_id', $selectedProjectId)->lockForUpdate()->findOrFail($validated['site_id']);
@@ -745,20 +745,18 @@ class LabourController extends Controller
         ]);
         DB::transaction(function () use ($selectedProjectId, $labour, $validated) {
             $this->validateAssignmentSite($selectedProjectId, (int) $validated['site_id']);
-            $assignment = LabourProjectAssignment::where('project_id', $selectedProjectId)
-                ->where('labour_id', $labour->id)->lockForUpdate()->firstOrFail();
-            $labour = Labour::query()->whereKey($labour->id)->lockForUpdate()->firstOrFail();
+            $labour = Labour::query()->forProject($selectedProjectId)->whereKey($labour->id)->lockForUpdate()->firstOrFail();
             $labour->fill(collect($validated)->except('site_id')->all());
-            if ($labour->isDirty() && $labour->projectAssignments()->count() > 1
+            if ($labour->isDirty() && $labour->projectAssignmentCount() > 1
                 && !auth()->user()?->hasAnyRole(['superadmin','super-admin'])) {
                 throw ValidationException::withMessages(['name' => 'Worker identity is shared across assigned projects. Only an administrator may change shared identity details.']);
             }
-            $labour->save();
-            $assignment->update(['site_id' => $validated['site_id']]);
+            $labour->assignProjectSite($selectedProjectId, (int)$validated['site_id']);
         });
         $labours = $this->projectLabours($selectedProjectId)->get();
+        $sites = Site::where('project_id', $selectedProjectId)->get();
         $view = '';
-        $view .= view('admin.labours.labour', compact('labours'))->render();
+        $view .= view('admin.labours.labour', compact('labours','sites'))->render();
 
         return response()->json([
             'success' => 'Labour added successfully.',
@@ -768,10 +766,12 @@ class LabourController extends Controller
     }
     public function updateStatus($id)
     {
-        $labour = Labour::query()->forProject((int) getSelectedTown())->findOrFail($id);
-        abort_if($labour->projectAssignments()->count() > 1, 409, 'This worker is assigned to multiple projects; global status changes require review.');
-        $labour->status = $labour->status === 'active' ? 'inactive' : 'active';
-        $labour->save();
+        DB::transaction(function () use ($id) {
+            $labour = Labour::query()->forProject((int)getSelectedTown())->lockForUpdate()->findOrFail($id);
+            abort_if($labour->projectAssignmentCount() > 1, 409, 'This worker is assigned to multiple projects; global status changes require review.');
+            $labour->status = $labour->status === 'active' ? 'inactive' : 'active';
+            $labour->save();
+        });
 
         return redirect()->route('labours.index')->with('success', 'Status updated successfully!');
     }
@@ -779,9 +779,11 @@ class LabourController extends Controller
 
     public function destroy(Labour $labour)
     {
-        Labour::query()->forProject((int) getSelectedTown())->findOrFail($labour->id);
-        abort_if($labour->projectAssignments()->count() > 1, 409, 'This worker is assigned to multiple projects; global deletion is not allowed.');
-        $labour->delete();
+        DB::transaction(function () use ($labour) {
+            $labour = Labour::query()->forProject((int)getSelectedTown())->lockForUpdate()->findOrFail($labour->id);
+            abort_if($labour->projectAssignmentCount() > 1, 409, 'This worker is assigned to multiple projects; global deletion is not allowed.');
+            $labour->delete();
+        });
 
         return redirect()->route('labours.index')->with('success', 'Labour deleted successfully.');
     }
@@ -1729,7 +1731,7 @@ class LabourController extends Controller
                 $labourId  = $request->labour_id;
                 $newRate   = $request->daily_wage;
                 $labour = Labour::query()->forProject($selectedProjectId)->lockForUpdate()->findOrFail($labourId);
-                if ($labour->projectAssignments()->count() > 1 && !auth()->user()?->hasAnyRole(['superadmin','super-admin'])) {
+                if ($labour->projectAssignmentCount() > 1 && !auth()->user()?->hasAnyRole(['superadmin','super-admin'])) {
                     throw new \DomainException('Worker rate belongs to a shared identity. Contact an administrator before changing it.');
                 }
 

@@ -8,11 +8,9 @@ final class DraftAdvanceProtection
 {
     public static function source(int $project,int $id): void
     {
-        if(Schema::hasTable('booking_transfer_receipt_links') && DB::table('booking_transfer_receipt_links')
-            ->where('project_id',$project)->where('customer_ledger_id',$id)->exists())
+        if(TransferSettlementStore::available() && TransferSettlementStore::forReceipt($project,$id)->isNotEmpty())
             throw new \DomainException('This receipt is evidence in a file transfer settlement; reconcile the transfer before modifying the original.');
-        if(Schema::hasTable('booking_transfer_charge_links') && DB::table('booking_transfer_charge_links')
-            ->where('project_id',$project)->where(fn($q)=>$q->where('old_charge_id',$id)->orWhere('new_charge_id',$id))->exists())
+        if(TransferSettlementStore::available() && (TransferSettlementStore::chargeLinkForOld($project,$id) || TransferSettlementStore::chargeLinkForNew($project,$id)))
             throw new \DomainException('This charge is part of a file transfer settlement; reconcile the transfer first.');
         if (!Schema::hasTable('customer_ledger') || !Schema::hasColumn('customer_ledger','reference')) return;
         if(DB::table('customer_ledger')->where('project_id',$project)->where('id',$id)->where('reference','like','DA-%')->exists())
@@ -21,8 +19,7 @@ final class DraftAdvanceProtection
 
     public static function journal(int $project,int $id): void
     {
-        if(Schema::hasTable('booking_transfer_settlements') && DB::table('booking_transfer_settlements')
-            ->where('project_id',$project)->where(fn($q)=>$q->where('transfer_voucher_id',$id)->orWhere('adjustment_voucher_id',$id))->exists())
+        if(TransferSettlementStore::available() && (TransferSettlementStore::find($project,$id) || TransferSettlementStore::forAdjustment($project,$id)))
             throw new \DomainException('File transfer settlement and adjustment journals are protected.');
         if (!Schema::hasTable('journal_vouchers') || !Schema::hasColumn('journal_vouchers','reference')) return;
         $journal=DB::table('journal_vouchers')->where('project_id',$project)->where('id',$id)->first();

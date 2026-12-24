@@ -131,11 +131,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         try {
             $this->callDeposit($this->depositPayload(1, [
                 'action' => 'extra_charge', 'charge_type_id' => 1,
@@ -153,11 +153,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-SECURE-SOURCE',
@@ -174,11 +174,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-STRICT-LEDGER',
@@ -208,11 +208,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1, 'reference' => 'EC-MIX-DUE',
         ]))->assertSessionHasNoErrors();
@@ -260,11 +260,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-BANK-DUE',
@@ -316,11 +316,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-CHEQUE-DUE',
@@ -356,11 +356,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-DUE-1',
@@ -402,11 +402,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'EC-AUTO-CASH',
@@ -435,11 +435,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1, [
             'action' => 'extra_charge', 'charge_type_id' => 1,
             'reference' => 'AUTO-EC-1',
@@ -828,11 +828,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $otherAccount = ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 16,
@@ -875,11 +875,11 @@ class VoucherClearanceFlowTest extends TestCase
     {
         Schema::create('charge_types', function (Blueprint $table) {
             $table->id();
+            $table->json('project_ids')->nullable();
             $table->string('name');
             $table->timestamps();
         });
-        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        DB::table('charge_types')->insert(['id' => 1, 'name' => 'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $otherAccount = ProjectHeadSubhead::create([
             'project_id' => $this->project->id,
             'head_accounting_id' => 16,
@@ -1449,11 +1449,38 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertSame(0,DB::table('finance_bank_voucher_allocations')->count());
     }
 
+    public function test_charge_type_creation_is_project_owned_and_foreign_type_cannot_post(): void
+    {
+        Schema::create('charge_types',function(Blueprint $t){$t->id();$t->string('name');$t->json('project_ids')->nullable();$t->timestamps();});
+        $other=(int)$this->otherProject->id;
+        $project=(int)$this->project->id;
+        DB::table('charge_types')->insert(['id'=>1,'name'=>'Project Charge','project_ids'=>json_encode([$other])]);
+        $request=Request::create('/admin/charge-type-store','POST',[
+            'name'=>'Project Charge','project_ids'=>[$other],
+        ],[],[],['HTTP_ACCEPT'=>'application/json']);
+        $request->cookies->set('selected_action',(string)$project);
+        $request->setLaravelSession(app('session.store'));
+        $this->app->instance('request',$request);
+        $result=app(BookingController::class)->chargeTypeStore($request)->getData(true);
+        $id=(int)$result['id'];
+        $this->assertSame([$project],\App\Models\ChargeType::findOrFail($id)->project_ids);
+        $this->assertSame([$id],\App\Models\ChargeType::forProject($project)->pluck('id')->all());
+        $this->assertSame([1],\App\Models\ChargeType::forProject($other)->pluck('id')->all());
+        $this->callDeposit($this->depositPayload(1,[
+            'action'=>'extra_charge','charge_type_id'=>1,'reference'=>'EC-CROSS-PROJECT',
+        ]))->assertSessionHasErrors('msg');
+        $this->assertSame(0,CustomerLedger::where('transaction_type','EC')->count());
+        $this->app['session.store']->forget('errors');
+        $this->callDeposit($this->depositPayload(1,[
+            'action'=>'extra_charge','charge_type_id'=>$id,'reference'=>'EC-OWN-PROJECT',
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame(1,CustomerLedger::where('transaction_type','EC')->count());
+    }
+
     public function test_ecp_verified_online_receipt_allocates_bank_balance_once(): void
     {
-        Schema::create('charge_types',function(Blueprint $t){$t->id();$t->string('name');$t->timestamps();});
-        DB::table('charge_types')->insert(['id'=>1,'name'=>'Test charge']);
-        DB::table('project_charge_types')->insert(['project_id'=>$this->project->id,'charge_type_id'=>1]);
+        Schema::create('charge_types',function(Blueprint $t){$t->id();$t->string('name');$t->json('project_ids')->nullable();$t->timestamps();});
+        DB::table('charge_types')->insert(['id'=>1,'name'=>'Test charge','project_ids'=>json_encode([$this->project->id])]);
         $this->callDeposit($this->depositPayload(1,[
             'action'=>'extra_charge','charge_type_id'=>1,'reference'=>'EC-VERIFIED-BANK','amount'=>'1000.00',
         ]))->assertSessionHasNoErrors();
@@ -2747,11 +2774,6 @@ class VoucherClearanceFlowTest extends TestCase
             $table->integer('is_active')->default(1);
             $table->integer('create_by')->nullable();
             $table->timestamps();
-        });
-
-        Schema::create('project_charge_types', function (Blueprint $t) {
-            $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('charge_type_id');
-            $t->primary(['project_id','charge_type_id']);
         });
         Schema::create('banks', function (Blueprint $t) {
             $t->id(); $t->string('display_name'); $t->boolean('is_active')->default(true); $t->timestamps();

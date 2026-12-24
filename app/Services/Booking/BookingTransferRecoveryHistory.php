@@ -8,7 +8,6 @@ use App\Models\JournalVoucherDetail;
 use App\Models\Ledger;
 use App\Models\ProjectHeadSubhead;
 use DomainException;
-use Illuminate\Support\Facades\{DB,Schema};
 use App\Services\Finance\FinancialAmountColumns;
 
 /** Read-only ownership history. Transfer drafts are operational ownership
@@ -42,8 +41,7 @@ final class BookingTransferRecoveryHistory
     public static function forCurrentOwner(Booking $booking): ?array
     {
         if($booking->lifecycle_status==='approved')return self::resolve($booking);
-        if(Schema::hasTable('booking_transfer_settlements') && DB::table('booking_transfer_settlements')
-            ->where('project_id',$booking->project_id)->where('booking_id',$booking->id)->exists()){
+        if(TransferSettlementStore::available() && TransferSettlementStore::forBooking((int)$booking->project_id,(int)$booking->id)->isNotEmpty()){
             $history=self::resolve($booking);
             if(!$history)throw new DomainException('TRANSFER_HISTORY_RECONCILIATION_REQUIRED');
             return $history;
@@ -54,14 +52,12 @@ final class BookingTransferRecoveryHistory
     /** A payment shift is evidence-backed credit, not collected cash. */
     public static function currentCredit(Booking $booking, ?array $history): string
     {
-        if(!$history || !Schema::hasTable('booking_transfer_settlements')) return '0.00';
+        if(!$history || !TransferSettlementStore::available()) return '0.00';
         $periods=$history['periods'];$last=end($periods);
-        $rows=DB::table('booking_transfer_settlements')->where('project_id',$booking->project_id)
-            ->where('booking_id',$booking->id)->where('transfer_voucher_id',$last['transfer_journal_id'])->get();
-        if($rows->isEmpty())return '0.00'; // historical refund-only transfer
+        $row=TransferSettlementStore::find((int)$booking->project_id,(int)$last['transfer_journal_id']);
+        if(!$row)return '0.00'; // historical refund-only transfer
         $fail=static function():never { throw new DomainException('TRANSFER_ADJUSTMENT_RECONCILIATION_REQUIRED'); };
-        if($rows->count()!==1)$fail();
-        $row=$rows->first();
+        if((int)$row->booking_id!==(int)$booking->id || (int)$row->transfer_voucher_id!==(int)$last['transfer_journal_id'])$fail();
         if((int)$row->old_customer_id!==$last['customer_id'] || (int)$row->new_customer_id!==$last['next_customer_id'] ||
             (int)$row->old_account_id!==$last['old_account_id'] || (int)$row->new_account_id!==$last['new_account_id'])
             $fail();

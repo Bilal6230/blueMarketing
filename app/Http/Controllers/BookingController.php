@@ -430,7 +430,7 @@ class BookingController extends Controller
         $brokers = app(\App\Services\Booking\BookingBrokerOptions::class)->options((int)getSelectedTown(), $booking->broker_id === null ? null : (int)$booking->broker_id);
 
         $x['brokers'] = $brokers;
-        $x['settlementEnabled'] = Schema::hasTable('booking_transfer_settlements');
+        $x['settlementEnabled'] = \App\Services\Booking\TransferSettlementStore::available();
         $x['transferReceiptTotal']=null;
         if($x['settlementEnabled']){
             try {
@@ -1306,7 +1306,7 @@ class BookingController extends Controller
                     throw ValidationException::withMessages(['customer_id' => 'Select a customer from the current project.']);
                 }
                 $isTransfer = $oldCustomerId !== $newCustomerId;
-                $settlementEnabled = Schema::hasTable('booking_transfer_settlements');
+                $settlementEnabled = \App\Services\Booking\TransferSettlementStore::available();
                 $transferReceipts = [];
                 if ($settlementEnabled) {
                     if (!$isTransfer || !$request->filled('transfer_mode')) {
@@ -1456,11 +1456,14 @@ class BookingController extends Controller
     public function transferSettlements()
     {
         $project=(int)getSelectedTown();
-        $rows=DB::table('booking_transfer_settlements as s')
-            ->join('leads as old','old.id','=','s.old_customer_id')
-            ->join('leads as new','new.id','=','s.new_customer_id')
-            ->where('s.project_id',$project)->select('s.*','old.first_name as old_first','old.last_name as old_last',
-                'new.first_name as new_first','new.last_name as new_last')->orderByDesc('s.id')->get();
+        $rows=\App\Services\Booking\TransferSettlementStore::forProject($project)->sortByDesc('id')->values();
+        $leadIds=$rows->pluck('old_customer_id')->merge($rows->pluck('new_customer_id'))->unique();
+        $leads=Lead::where('project_id',$project)->whereIn('id',$leadIds)->get(['id','first_name','last_name'])->keyBy('id');
+        foreach($rows as $row){
+            $old=$leads->get($row->old_customer_id);$new=$leads->get($row->new_customer_id);
+            $row->old_first=$old?->first_name??'';$row->old_last=$old?->last_name??'';
+            $row->new_first=$new?->first_name??'';$row->new_last=$new?->last_name??'';
+        }
         $balances=app(\App\Services\Finance\CanonicalAccountBalances::class)->totals($project,$rows->pluck('old_account_id')->all(),now()->toDateString());
         foreach($rows as $row){
             $amount=$balances[$row->old_account_id] ?? ['debit'=>0,'credit'=>0];
@@ -1473,7 +1476,7 @@ class BookingController extends Controller
     public function transferSettlementPrint(int $id)
     {
         $project=(int)getSelectedTown();
-        $row=DB::table('booking_transfer_settlements')->where('project_id',$project)->where('id',$id)->first();
+        $row=\App\Services\Booking\TransferSettlementStore::find($project,$id);
         abort_unless($row,404);
         $booking=Booking::withTrashed()->where('project_id',$project)->whereKey($row->booking_id)->firstOrFail();
         $old=Lead::where('project_id',$project)->whereKey($row->old_customer_id)->firstOrFail();
@@ -1483,7 +1486,7 @@ class BookingController extends Controller
 
     public function transferAffidavit(int $id)
     {
-        $path=DB::table('booking_transfer_settlements')->where('project_id',(int)getSelectedTown())->where('id',$id)->value('affidavit_path');
+        $path=\App\Services\Booking\TransferSettlementStore::find((int)getSelectedTown(),$id)?->affidavit_path;
         abort_unless($path && \Illuminate\Support\Facades\Storage::disk('local')->exists($path),404);
         return \Illuminate\Support\Facades\Storage::disk('local')->download($path);
     }
@@ -4019,7 +4022,7 @@ class BookingController extends Controller
                     $customer_ledger_record = [];
                     $shift=app(\App\Services\Booking\BookingRecoveryReport::class)->transferredCredit($booking);
                     if(bccomp($shift,'0',2)>0){
-                        $transfer=DB::table('booking_transfer_settlements')->where('project_id',$booking->project_id)->where('booking_id',$booking->id)->latest('id')->first();
+                        $transfer=\App\Services\Booking\TransferSettlementStore::forBooking((int)$booking->project_id,(int)$booking->id)->last();
                         $customer_ledger_record[]=['date'=>$transfer->transfer_date,'details'=>'TR-'.$transfer->transfer_number.' Transferred credit','debit'=>0,'credit'=>$shift];
                     }
 
@@ -4086,7 +4089,7 @@ class BookingController extends Controller
                     $customer_ledger_record = [];
                     $shift=app(\App\Services\Booking\BookingRecoveryReport::class)->transferredCredit($booking);
                     if(bccomp($shift,'0',2)>0){
-                        $transfer=DB::table('booking_transfer_settlements')->where('project_id',$booking->project_id)->where('booking_id',$booking->id)->latest('id')->first();
+                        $transfer=\App\Services\Booking\TransferSettlementStore::forBooking((int)$booking->project_id,(int)$booking->id)->last();
                         $customer_ledger_record[]=['date'=>$transfer->transfer_date,'details'=>'TR-'.$transfer->transfer_number.' Transferred credit','debit'=>0,'credit'=>$shift];
                     }
 
@@ -4238,8 +4241,8 @@ class BookingController extends Controller
             ?: (($customerLedger->transaction_type ?: 'PPR') . '-' . ($customerLedger->type_id ?: $id));
 
         $x['transferMarks'] = [];
-        if (Schema::hasTable('booking_transfer_settlements')) {
-            foreach(DB::table('booking_transfer_settlements')->where('project_id',$projectId)->where('old_customer_id',$customerLedger->customer_id)->get() as $settlement) {
+        if (\App\Services\Booking\TransferSettlementStore::available()) {
+            foreach(\App\Services\Booking\TransferSettlementStore::forReceipt($projectId,(int)$customerLedger->id)->where('old_customer_id',$customerLedger->customer_id) as $settlement) {
                 foreach(json_decode($settlement->source_receipts,true,512,JSON_THROW_ON_ERROR) as $receipt){
                     if((int)($receipt['source_id']??0)===(int)$customerLedger->id && bccomp($receipt['shifted_amount'],'0',2)>0){
                         $new=Lead::where('project_id',$projectId)->find($settlement->new_customer_id);
@@ -5060,8 +5063,11 @@ class BookingController extends Controller
             if (ChargeType::forProject($project)->whereRaw('LOWER(TRIM(name)) = ?',[mb_strtolower($name)])->exists()) {
                 throw ValidationException::withMessages(['name'=>'Charge type already exists in this project.']);
             }
-            $charge=ChargeType::create(['name'=>$name]);
-            DB::table('project_charge_types')->insert(['project_id'=>$project,'charge_type_id'=>$charge->id]);
+            // The selected project is server-owned and locked above. Never
+            // accept membership from the request or reuse another project's type.
+            $charge=new ChargeType(['name'=>$name]);
+            $charge->project_ids=[$project];
+            $charge->save();
             return $charge;
         });
         if ($request->expectsJson()) {

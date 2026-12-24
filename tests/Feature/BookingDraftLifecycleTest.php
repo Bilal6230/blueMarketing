@@ -20,9 +20,9 @@ final class BookingDraftLifecycleTest extends TestCase
         config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
         DB::purge('sqlite');
         DB::reconnect('sqlite');
-        Schema::create('project_document_sequences', function (Blueprint $t) {
-            $t->unsignedBigInteger('project_id'); $t->string('kind',32); $t->unsignedBigInteger('next_number');
-            $t->primary(['project_id','kind']);
+        Schema::create('ledger_voucher_counters', function (Blueprint $t) {
+            $t->unsignedBigInteger('project_id'); $t->string('voucher_type',16); $t->unsignedBigInteger('last_number')->default(0);
+            $t->timestamps(); $t->primary(['project_id','voucher_type']);
         });
         Schema::create('plots', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('project_id'); $t->integer('type');

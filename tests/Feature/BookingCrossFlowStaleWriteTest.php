@@ -190,7 +190,7 @@ class BookingCrossFlowStaleWriteTest extends TestCase
 
     public function test_transfer_settlement_posts_balanced_non_cash_shift_and_preserves_original_payment(): void
     {
-        (require database_path('migrations/2026_12_24_110000_create_booking_transfer_settlements.php'))->up();
+        (require database_path('migrations/2026_12_24_110000_add_transfer_settlement_to_journal_vouchers.php'))->up();
         foreach(['ledgers','customer_ledger'] as $table){
             Schema::table($table,function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
         }
@@ -215,7 +215,10 @@ class BookingCrossFlowStaleWriteTest extends TestCase
             'refund_method'=>'cash','refund_due_date'=>'2026-09-10','affidavit_number'=>'AFF-1','affidavit_date'=>'2026-09-09','extra_charge_policy'=>'clear']);
         $id=DB::transaction(fn()=>app(\App\Services\Booking\BookingTransferSettlement::class)->settle($booking,20,$transfer,$request,
             [['source_id'=>12,'number'=>'PPR-1','date'=>'2026-09-08','method'=>'Cash','amount'=>'800000.00']],1,'private/test.pdf'));
-        $row=DB::table('booking_transfer_settlements')->where('id',$id)->first();
+        $row=\App\Services\Booking\TransferSettlementStore::find(10,$id);
+        $this->assertSame((int)$transfer->id,$id);
+        $this->assertArrayNotHasKey('transfer_settlement',\App\Models\JournalVoucher::findOrFail($id)->toArray());
+        foreach(['booking_transfer_settlements','booking_transfer_receipt_links','booking_transfer_charge_links'] as $table) $this->assertFalse(Schema::hasTable($table));
         $this->assertEquals(600000,$row->shift_amount);
         $this->assertEquals(200000,$row->refund_amount);
         $this->assertEquals(600000,DB::table('ledgers')->where('type','TAV')->where('project_head_subheads_id',1)->sum('debit'));
@@ -223,7 +226,9 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertEquals($before,DB::table('ledgers')->where('type','PPR')->get()->all());
         $this->assertEquals(DB::table('ledgers')->sum('debit'),DB::table('ledgers')->sum('credit'));
         $this->assertEquals('600000.00',json_decode($row->source_receipts,true)[0]['shifted_amount']);
-        $this->assertEquals(600000,DB::table('booking_transfer_receipt_links')->where('settlement_id',$id)->where('customer_ledger_id',12)->value('shifted_amount'));
+        $this->assertSame([$id],\App\Services\Booking\TransferSettlementStore::forReceipt(10,12)->pluck('id')->all());
+        $this->assertTrue(\App\Services\Booking\TransferSettlementStore::forReceipt(11,12)->isEmpty());
+        $this->assertSame($id,\App\Services\Booking\TransferSettlementStore::forAdjustment(10,(int)$row->adjustment_voucher_id)->id);
         try {
             \App\Services\Booking\DraftAdvanceProtection::source(10,12);
             $this->fail('Original payment must remain protected after transfer.');

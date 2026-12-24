@@ -81,9 +81,10 @@ final class LedgerVoucherDisplayService
                         $display=app(ProjectVoucherDisplayIdentity::class)
                             ->lookup($projectId,'journal_voucher',(int)$header->id);
                         if ($display !== null) return $display;
-                        if ($type==='TAV' && Schema::hasTable('booking_transfer_settlements')) {
-                            $number=DB::table('booking_transfer_settlements')->where('project_id',$projectId)
-                                ->where('adjustment_voucher_id',$header->id)->value('transfer_number');
+                        if ($type==='TAV') {
+                            $settlement=\App\Services\Booking\TransferSettlementStore::available()
+                                ? \App\Services\Booking\TransferSettlementStore::forAdjustment($projectId,(int)$header->id) : null;
+                            $number=$settlement?->transfer_number;
                             return $number ? 'TR-'.$number : 'TAV-'.(int)$header->voucher_number;
                         }
                         return $type === 'JV'

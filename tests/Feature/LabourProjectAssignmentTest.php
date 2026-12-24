@@ -50,8 +50,10 @@ final class LabourProjectAssignmentTest extends TestCase
         DB::table('labour_attendances')->insert([
             'project_id'=>8,'labour_id'=>1,'site_id'=>10,'date'=>'2026-12-01','status'=>'present',
         ]);
-        $migration = require database_path('migrations/2026_12_24_110000_create_labour_project_assignments.php');
+        $migration = require database_path('migrations/2026_12_24_110000_add_labour_project_assignments_column.php');
         $migration->up();
+        self::assertFalse(Schema::hasTable('labour_project_assignments'));
+        self::assertTrue(Schema::hasColumn('labours','project_assignments'));
     }
 
     private function request(int $projectId, array $data, string $method = 'POST'): Request
@@ -90,6 +92,44 @@ final class LabourProjectAssignmentTest extends TestCase
             'labour_id'=>3,'date'=>'2026-12-24','status'=>'present','hours'=>8,'rate'=>1200,
         ]));
         self::assertDatabaseHas('labour_attendances',['labour_id'=>3,'project_id'=>9,'site_id'=>20,'amount'=>1200]);
+    }
+
+    public function test_multi_project_worker_assignment_is_preserved_and_not_serialized(): void
+    {
+        $controller = app(LabourController::class);
+        $controller->store($this->request(9, [
+            'assign_existing'=>1,'name'=>'Historic Worker','father_name'=>'Parent','cnic'=>'cnic-0','site_id'=>21,
+        ]));
+        $worker = Labour::findOrFail(1);
+        self::assertSame(10,$worker->assignedSite(8));
+        self::assertSame(21,$worker->assignedSite(9));
+        self::assertArrayNotHasKey('project_assignments',$worker->toArray());
+        self::assertSame([1], Labour::query()->forProject(9)->forAssignedSite(9,21)->pluck('id')->all());
+        self::assertSame([], Labour::query()->forProject(9)->forAssignedSite(9,10)->pluck('id')->all());
+        $controller->update($this->request(9, [
+            'name'=>'Historic Worker','father_name'=>'Parent','cnic'=>'cnic-0','daily_wage'=>1000,'site_id'=>20,
+        ],'PUT'),$worker);
+        $worker->refresh();
+        self::assertSame(10,$worker->assignedSite(8));
+        self::assertSame(20,$worker->assignedSite(9));
+        // Retried migration must preserve operator-approved site assignments.
+        $migration = require database_path('migrations/2026_12_24_110000_add_labour_project_assignments_column.php');
+        $migration->up();
+        self::assertSame(20,$worker->refresh()->assignedSite(9));
+    }
+
+    public function test_mysql_json_paths_target_exact_object_keys(): void
+    {
+        // Compile production SQL without connecting to any live database.
+        $mysql = new \Illuminate\Database\MySqlConnection(fn () => throw new \LogicException('No live DB'), 'compile_only');
+        $query = $mysql->table('labours')
+            ->whereJsonContainsKey('labours.project_assignments->9')
+            ->where('labours.project_assignments->9->site_id', 21);
+        $sql = $query->toSql();
+        self::assertStringContainsString('json_contains_path', $sql);
+        self::assertStringContainsString('$."9"', $sql);
+        self::assertStringContainsString('$."9"."site_id"', $sql);
+        self::assertSame([21], $query->getBindings());
     }
 
     public function test_cross_project_site_and_worker_rejected_and_existing_worker_assignment_preserves_identity(): void

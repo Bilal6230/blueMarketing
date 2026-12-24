@@ -245,9 +245,8 @@ class MobileAttendanceController extends BaseMobileController
         $today = now()->toDateString();
 
         $query = Labour::query()->forProject($projectId);
-        if (!empty($validated['site_id']) && \Illuminate\Support\Facades\Schema::hasTable('labour_project_assignments')) {
-            $query->whereHas('projectAssignments', fn ($assignment) => $assignment->where('project_id', $projectId)
-                ->where('site_id', (int) $validated['site_id']));
+        if (!empty($validated['site_id']) && \Illuminate\Support\Facades\Schema::hasColumn('labours', 'project_assignments')) {
+            $query->forAssignedSite($projectId, (int)$validated['site_id']);
         }
 
         if (!empty($validated['status'])) {

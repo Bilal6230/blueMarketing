@@ -70,4 +70,42 @@ final class LegacyNoticeChargeEvidenceTest extends TestCase
         $this->expectExceptionMessage('UNATTRIBUTED_EC');
         $this->read();
     }
+    public function test_transferred_charge_uses_existing_sv_metadata_and_exact_source_pair():void
+    {
+        Schema::create('journal_vouchers',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->string('type');$t->string('reference');
+            $t->string('status');$t->date('date');$t->json('transfer_settlement')->nullable();$t->softDeletes();
+        });
+        $settlement=['project_id'=>1,'booking_id'=>10,'transfer_voucher_id'=>20,'transfer_number'=>1,
+            'adjustment_voucher_id'=>null,'old_customer_id'=>9,'new_customer_id'=>11,'old_account_id'=>1,'new_account_id'=>4,
+            'transfer_date'=>'2026-12-03','shift_amount'=>'0.00','refund_amount'=>'0.00','source_receipts'=>'[]',
+            'receipt_ids'=>[],'charge_links'=>[['old_charge_id'=>1,'new_charge_id'=>3,'amount'=>'75.00']],
+            'old_charge_ids'=>[1],'new_charge_ids'=>[3]];
+        DB::table('journal_vouchers')->insert(['id'=>20,'project_id'=>1,'type'=>'SV',
+            'reference'=>'TRANSFER-10','status'=>'pending','date'=>'2026-12-03','transfer_settlement'=>json_encode($settlement,JSON_THROW_ON_ERROR)]);
+        DB::table('project_head_subheads')->insert(['id'=>4,'project_id'=>1,'customer_id'=>11,'plot_id'=>8]);
+        DB::table('customer_ledger')->insert(['id'=>3,'project_id'=>1,'customer_id'=>11,'plot_id'=>8,'type_id'=>2,
+            'transaction_type'=>'EC','payment_type'=>null,'reference'=>'EC_TRANSFER#1#20','date'=>'2026-12-03','debit'=>75,'credit'=>0,'is_active'=>1,'is_approve'=>0]);
+        foreach([[4,75,0],[1,0,75]] as [$account,$debit,$credit])DB::table('ledgers')->insert([
+            'customer_ledger_id'=>3,'type_id'=>2,'voucher_number'=>2,'project_head_subheads_id'=>$account,
+            'is_active'=>1,'type'=>'EC','reference'=>'EC_TRANSFER#1#20','detail'=>'EC | Booking:10 | Transferred from EC-1 | Development',
+            'debit'=>$debit,'credit'=>$credit]);
+        Schema::create('finance_extra_charge_sources',function(Blueprint $t){$t->id();$t->integer('customer_ledger_id');$t->integer('booking_id');$t->integer('charge_type_id');});
+        $reader=new LegacyNoticeCharge;
+        $booking=(object)['id'=>10,'customer_id'=>11,'plot_id'=>8];
+        $result=$reader->read(1,$booking,DB::table('customer_ledger')->find(3),'2026-12-04');
+        self::assertSame(['id'=>3,'kind'=>'other','charged'=>'75.00','paid'=>'0.00'],$result['charge']);
+        foreach([1,3] as $id){
+            try{
+                \App\Services\Booking\DraftAdvanceProtection::source(1,$id);
+                self::fail('Transfer charge history became editable.');
+            }catch(\DomainException $e){self::assertStringContainsString('transfer',strtolower($e->getMessage()));}
+        }
+        self::assertFalse(Schema::hasTable('booking_transfer_charge_links'));
+        // A copied EC source or wrong settlement identity cannot create verified credit.
+        DB::table('customer_ledger')->where('id',3)->update(['reference'=>'EC_TRANSFER#1#999']);
+        DB::table('ledgers')->where('customer_ledger_id',3)->update(['reference'=>'EC_TRANSFER#1#999']);
+        $this->expectExceptionMessage('UNATTRIBUTED_EC');
+        $reader->read(1,$booking,DB::table('customer_ledger')->find(3),'2026-12-04');
+    }
 }

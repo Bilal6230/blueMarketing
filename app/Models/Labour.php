@@ -21,30 +21,55 @@ class Labour extends Model
         'role',
         'status',
     ];
-    public function projectAssignments()
-    {
-        return $this->hasMany(LabourProjectAssignment::class);
-    }
+    // Project membership is maintained in an existing-table JSON column,
+    // with exact project keys. Never serialize unrelated project assignments.
+    protected $casts = ['project_assignments' => 'array'];
+    protected $hidden = ['project_assignments'];
 
     public function scopeForProject($query, int $projectId)
     {
         if ($projectId < 1) return $query->whereRaw('1 = 0');
-        if (Schema::hasTable('labour_project_assignments')) {
-            return $query->whereHas('projectAssignments', fn ($assignment) =>
-                $assignment->where('project_id', $projectId));
+        if (Schema::hasColumn('labours', 'project_assignments')) {
+            return $query->whereJsonContainsKey('labours.project_assignments->'.$projectId);
         }
-        // Compatibility while the migration is being installed / legacy tests.
         if (Schema::hasColumn('labours', 'project_id')) {
             return $query->where('labours.project_id', $projectId);
         }
         return $query->whereRaw('1 = 0');
     }
 
+    public function scopeForAssignedSite($query, int $projectId, int $siteId)
+    {
+        if ($projectId < 1 || $siteId < 1 || !Schema::hasColumn('labours','project_assignments')) {
+            return $query->whereRaw('1 = 0');
+        }
+        return $query->where('labours.project_assignments->'.$projectId.'->site_id', $siteId);
+    }
+
+    public function hasProjectAssignment(int $projectId): bool
+    {
+        return array_key_exists($projectId, $this->project_assignments ?? []);
+    }
+
+    public function projectAssignmentCount(): int
+    {
+        return count($this->project_assignments ?? []);
+    }
+
     public function assignedSite(int $projectId): ?int
     {
-        if (!Schema::hasTable('labour_project_assignments')) return null;
-        $site = $this->projectAssignments->firstWhere('project_id', $projectId)?->site_id;
+        $site = ($this->project_assignments ?? [])[$projectId]['site_id'] ?? null;
         return $site === null ? null : (int) $site;
+    }
+
+    /** Caller must hold this worker's row lock within a transaction. */
+    public function assignProjectSite(int $projectId, int $siteId): void
+    {
+        if ($projectId < 1 || $siteId < 1) throw new \InvalidArgumentException('Invalid project or site.');
+        $assignments = $this->project_assignments ?? [];
+        $assignments[$projectId] = ['site_id'=>$siteId];
+        $this->project_assignments = $assignments;
+        $this->save();
     }
 
     public function attendances()
