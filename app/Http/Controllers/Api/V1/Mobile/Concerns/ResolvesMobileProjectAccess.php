@@ -15,6 +15,7 @@ trait ResolvesMobileProjectAccess
         $query = Project::query()
             ->select('id', 'project')
             ->where('is_active', 1)
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('projects','deleted_at'),fn($query)=>$query->whereNull('deleted_at'))
             ->orderBy('project');
 
         if ($user->hasRole('superadmin')) {

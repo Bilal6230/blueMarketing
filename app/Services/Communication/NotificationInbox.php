@@ -251,7 +251,12 @@ final class NotificationInbox
                 'id' => $item->id, 'module' => $module, 'priority' => $priority, 'event' => $event,
                 'title' => is_string($data['title'] ?? null) ? mb_substr($data['title'], 0, 255) : 'Notification',
                 'message' => is_string($data['message'] ?? null) ? mb_substr($data['message'], 0, 1000) : '',
-                'url' => $url, 'read_at' => $item->read_at?->toISOString(),
+                'url' => $url, 'target' => match ($module) {
+                    'tasks' => ['screen'=>'task','id'=>$data['task_id']],
+                    'attendance' => ['screen'=>'attendance'],
+                    'crm' => ['screen'=>'crm','id'=>is_int($data['lead_id']??null) && $url===route('lead.work',['id'=>$data['lead_id'],'status'=>1],false) ? $data['lead_id'] : null],
+                    default => ['screen'=>'notifications'],
+                }, 'read_at' => $item->read_at?->toISOString(),
                 'created_at' => $item->created_at?->toISOString(),
                 'activity_at' => is_string($data['activity_at'] ?? null) ? $data['activity_at'] : $item->created_at?->toISOString(),
                 'revision' => is_string($data['revision'] ?? null) ? $data['revision'] : 'initial',
@@ -304,6 +309,13 @@ final class NotificationInbox
     {
         usort($rows, fn ($a, $b) => strcmp($b['activity_at'] ?? '', $a['activity_at'] ?? '') ?: strcmp($b['id'], $a['id']));
         return array_slice($rows, 0, $limit);
+    }
+
+    public function find(User $user, int $project, string $id): array
+    {
+        $this->authorize($user,$project);
+        foreach ($this->visible($user,$project,$id) as [$item,$row]) return $row;
+        abort(404);
     }
 
     public function unreadCount(User $user, int $project): int

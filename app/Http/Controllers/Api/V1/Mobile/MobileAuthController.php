@@ -25,13 +25,13 @@ class MobileAuthController extends BaseMobileController
             return $this->errorResponse('invalid_credentials', 'Invalid email or password.', 401);
         }
 
-        if ((int) ($user->status_id ?? 1) === 0) {
+        if ((int) ($user->status_id ?? 0) !== 1) {
             return $this->errorResponse('forbidden', 'Your account is inactive.', 403);
         }
 
         $projects = $this->allowedProjects($user);
         $selectedProjectId = $this->resolveSelectedProjectId($request, $user);
-        $token = $user->createToken('blue_marketing_android')->plainTextToken;
+        $token = $user->createToken('blue_marketing_android', ['mobile:employee'])->plainTextToken;
 
         return $this->successResponse('Login successful.', [
             'token' => $token,
@@ -64,7 +64,13 @@ class MobileAuthController extends BaseMobileController
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()?->delete();
+        $token=$request->user()->currentAccessToken();
+        if ($token instanceof \App\Models\PersonalAccessToken) {
+            if (\Illuminate\Support\Facades\Schema::hasColumns('personal_access_tokens',['mobile_push_token','mobile_push_token_hash','mobile_push_state'])) {
+                app(\App\Services\Communication\MobilePush::class)->remove($request->user());
+            }
+            $token->delete();
+        }
 
         return $this->successResponse('Logged out successfully.');
     }

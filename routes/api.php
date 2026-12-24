@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\V1\Mobile\MobileDashboardController;
 use App\Http\Controllers\Api\V1\Mobile\MobileProjectController;
 use App\Http\Controllers\Api\V1\Mobile\MobileReportsController;
 use App\Http\Controllers\Api\V1\Mobile\MobileStockController;
+use App\Http\Controllers\Api\V1\Mobile\MobileTaskController;
+use App\Http\Controllers\Api\V1\Mobile\MobileNotificationController;
 
 
 /*
@@ -65,11 +67,32 @@ Route::prefix('v1/mobile')->group(function () {
     Route::post('auth/login', [MobileAuthController::class, 'login'])
         ->middleware('throttle:5,1');
 
-    Route::middleware(['auth:sanctum', \App\Http\Middleware\RecordActivityAudit::class])->group(function () {
+    Route::middleware(['auth:sanctum', \App\Http\Middleware\RecordActivityAudit::class, \App\Http\Middleware\AuthorizeMobileEmployee::class])->group(function () {
         Route::get('auth/me', [MobileAuthController::class, 'me']);
         Route::post('auth/logout', [MobileAuthController::class, 'logout']);
         Route::get('projects', [MobileProjectController::class, 'index']);
         Route::get('dashboard', [MobileDashboardController::class, 'index']);
+
+        Route::prefix('tasks')->group(function () {
+            Route::get('/', [MobileTaskController::class, 'index']);
+            Route::get('summary', [MobileTaskController::class, 'summary']);
+            Route::get('{task}', [MobileTaskController::class, 'show'])->whereNumber('task');
+            Route::patch('{task}/status', [MobileTaskController::class, 'status'])->whereNumber('task');
+            Route::post('{task}/timer', [MobileTaskController::class, 'timer'])->whereNumber('task');
+        });
+
+        Route::prefix('notifications')->group(function () {
+            Route::get('/', [MobileNotificationController::class, 'index']);
+            Route::get('unread-count', [MobileNotificationController::class, 'count']);
+            Route::get('realtime', [MobileNotificationController::class, 'realtime']);
+            Route::post('channel-auth', [MobileNotificationController::class, 'channelAuth'])->middleware('throttle:60,1');
+            Route::post('read-all', [MobileNotificationController::class, 'readAll']);
+            Route::get('{notification}', [MobileNotificationController::class, 'show'])->whereUuid('notification');
+            Route::patch('{notification}/read', [MobileNotificationController::class, 'update'])->whereUuid('notification');
+        });
+
+        Route::post('devices', [MobileNotificationController::class, 'registerDevice'])->middleware('throttle:20,1');
+        Route::delete('devices/current', [MobileNotificationController::class, 'removeDevice']);
 
         Route::prefix('crm')->group(function () {
             Route::get('catalog', [MobileCrmController::class, 'catalog']);
@@ -104,6 +127,7 @@ Route::prefix('v1/mobile')->group(function () {
             Route::post('staff/check-in', [MobileAttendanceController::class, 'staffCheckIn']);
             Route::post('staff/check-out', [MobileAttendanceController::class, 'staffCheckOut']);
             Route::get('staff/history', [MobileAttendanceController::class, 'staffHistory']);
+            Route::get('staff/summary', [MobileAttendanceController::class, 'staffSummary']);
 
             Route::get('labour', [MobileAttendanceController::class, 'labourIndex']);
             Route::post('labour/mark', [MobileAttendanceController::class, 'markLabour']);

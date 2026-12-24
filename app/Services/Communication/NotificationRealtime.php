@@ -248,8 +248,9 @@ final class NotificationRealtime
     }
 
     /** Schedule only after successful outer transaction; rollback emits nothing. */
-    public function changed(User $user): void
+    public function changed(User $user, bool $push = true): void
     {
+        if ($push) app(MobilePush::class)->changed($user);
         if ($this->configuration() === null) return;
         $id = $user->getKey();
         $connection = $user->getConnection();

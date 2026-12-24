@@ -1,0 +1,194 @@
+<?php
+
+namespace App\Services\Communication;
+
+use App\Jobs\DeliverMobileInboxPush;
+use App\Models\PersonalAccessToken;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+
+/** The existing inbox is the only source of notification content and access.
+ * FCM transports a generic wake signal; it never transports employee/lead data.
+ */
+final class MobilePush
+{
+    public function enabled(): bool
+    {
+        return (bool)config('mobile_push.enabled')
+            && is_string(config('mobile_push.service_account_file'))
+            && is_readable(config('mobile_push.service_account_file'));
+    }
+
+    private function available(): bool
+    {
+        return Schema::hasColumns('personal_access_tokens',['mobile_push_token','mobile_push_token_hash','mobile_push_state']);
+    }
+
+    private function binding(User $user): PersonalAccessToken
+    {
+        $token=$user->currentAccessToken();
+        abort_unless($token instanceof PersonalAccessToken && $token->tokenable_type === $user->getMorphClass()
+            && (int)$token->tokenable_id === (int)$user->id,403,'A mobile access token is required.');
+        abort_unless($this->available(),503,'Mobile notification registration migration is required.');
+        return $token;
+    }
+
+    private function emptyBinding(): array
+    {
+        return ['mobile_push_token'=>null,'mobile_push_token_hash'=>null,'mobile_push_state'=>null];
+    }
+
+    public function register(User $user,string $fcmToken): void
+    {
+        $access=$this->binding($user);
+        $hash=hash('sha256',$fcmToken);
+        DB::transaction(function() use($access,$hash,$fcmToken){
+            // The same installation may switch accounts. A token belongs to only
+            // one authenticated session at a time, including archived PAT rows.
+            PersonalAccessToken::withTrashed()->where('mobile_push_token_hash',$hash)
+                ->where('id','!=',$access->id)->update($this->emptyBinding());
+            $current=PersonalAccessToken::query()->lockForUpdate()->findOrFail($access->id);
+            if ($current->mobile_push_token_hash === $hash && $current->mobile_push_token) return;
+            $current->forceFill([
+                'mobile_push_token'=>Crypt::encryptString($fcmToken),
+                'mobile_push_token_hash'=>$hash,
+                'mobile_push_state'=>json_encode(['registered_at'=>now()->utc()->format('Y-m-d\TH:i:s.000000\Z'),'projects'=>[]],JSON_THROW_ON_ERROR),
+            ])->save();
+        },3);
+    }
+
+    public function remove(User $user): void
+    {
+        $access=$this->binding($user);
+        PersonalAccessToken::query()->whereKey($access->id)->update($this->emptyBinding());
+    }
+
+    public function changed(User $user): void
+    {
+        if (!$this->enabled()) return;
+        $id=(int)$user->id;
+        $dispatch=function()use($id){
+            try {
+                if ($this->available() && PersonalAccessToken::query()->where('tokenable_type',(new User)->getMorphClass())
+                    ->where('tokenable_id',$id)->whereNotNull('mobile_push_token')->exists()) {
+                    DeliverMobileInboxPush::dispatch($id);
+                }
+            } catch (\Throwable) { Log::warning('Mobile push dispatch unavailable.'); }
+        };
+        if (DB::transactionLevel()>0) DB::afterCommit($dispatch); else $dispatch();
+    }
+
+    public function deliver(int $userId): void
+    {
+        if (!$this->enabled() || !$this->available()) return;
+        $user=User::query()->whereKey($userId)->where('status_id',1)->first();
+        if (!$user) return;
+        $projects=Project::query()->where('is_active',1)->whereNull('deleted_at')
+            ->when(!$user->hasAnyRole(['superadmin','super-admin']),fn($q)=>$q->whereKey($user->project_id))
+            ->pluck('id');
+        $inbox=app(NotificationInbox::class);
+        // Recheck access using the exact web inbox, not raw notification records.
+        $latest=[];
+        foreach ($projects as $id) {
+            $row=$inbox->listing($user,(int)$id,1,1,'unread')['data'][0]??null;
+            if ($row) $latest[(string)$id]=$row;
+        }
+        if (!$latest) return;
+        $tokenIds=PersonalAccessToken::query()->where('tokenable_type',$user->getMorphClass())
+            ->where('tokenable_id',$userId)->whereNotNull('mobile_push_token')->pluck('id');
+        foreach ($tokenIds as $id) {
+            foreach ($latest as $project=>$row) {
+                DB::transaction(function() use($id,$userId,$project,$row,$inbox) {
+                    $access=PersonalAccessToken::query()->whereKey($id)->where('tokenable_id',$userId)->lockForUpdate()->first();
+                    if (!$access || !$access->mobile_push_token || ($access->expires_at && $access->expires_at->isPast())
+                        || (config('sanctum.expiration') && $access->created_at->lte(now()->subMinutes((int)config('sanctum.expiration'))))) return;
+                    $user=User::query()->whereKey($userId)->where('status_id',1)->first();
+                    if (!$user || (!$user->hasAnyRole(['superadmin','super-admin']) && (int)$user->project_id!==(int)$project))return;
+                    if (!DB::table('projects')->where('id',$project)->where('is_active',1)->whereNull('deleted_at')->exists())return;
+                    $state=json_decode((string)$access->mobile_push_state,true);
+                    if (!is_array($state)||!is_string($state['registered_at']??null))return;
+                    // Match the current authorized row and revision again at delivery.
+                    $current=$inbox->listing($user,(int)$project,1,1,'unread')['data'][0]??null;
+                    if (!$current || $current['id']!==$row['id'] || $current['revision']!==$row['revision'])return;
+                    $activity=$this->timestamp($current['activity_at']);
+                    if ($activity===null || strcmp($activity,$state['registered_at'])<0)return;
+                    $key=$activity.'|'.$current['id'].'|'.$current['revision'];
+                    $old=$state['projects'][(string)$project]??null;
+                    if (is_string($old) && strcmp($key,$old)<=0)return;
+                    $outcome=$this->send(Crypt::decryptString($access->mobile_push_token),$current['id'],(string)$project,$current['revision']);
+                    if ($outcome==='unregistered') {
+                        $access->forceFill($this->emptyBinding())->save();
+                        return;
+                    }
+                    $state['projects'][(string)$project]=$key;
+                    $access->forceFill(['mobile_push_state'=>json_encode($state,JSON_THROW_ON_ERROR)])->save();
+                });
+            }
+        }
+    }
+
+    private function timestamp(?string $time): ?string
+    {
+        if (!$time) return null;
+        try { return \Carbon\CarbonImmutable::parse($time)->utc()->format('Y-m-d\TH:i:s.u\Z'); }
+        catch (\Throwable) { return null; }
+    }
+
+    private function serviceAccount(): array
+    {
+        $data=json_decode((string)file_get_contents(config('mobile_push.service_account_file')),true);
+        if (!is_array($data) || !is_string($data['project_id']??null) || !preg_match('/^[a-z0-9-]{1,100}$/D',$data['project_id'])
+            || !is_string($data['client_email']??null) || !is_string($data['private_key']??null)) {
+            throw new \RuntimeException('Mobile push provider configuration invalid.');
+        }
+        return $data;
+    }
+
+    private function base64Url(string $s): string { return rtrim(strtr(base64_encode($s),'+/','-_'),'='); }
+
+    private function oauth(array $account): string
+    {
+        return Cache::remember('mobile-fcm-oauth:'.hash('sha256',$account['client_email'].'|'.$account['private_key']),3000,function()use($account){
+            $now=now()->timestamp;
+            $claims=['iss'=>$account['client_email'],'scope'=>'https://www.googleapis.com/auth/firebase.messaging',
+                'aud'=>'https://oauth2.googleapis.com/token','iat'=>$now,'exp'=>$now+3600];
+            $unsigned=$this->base64Url(json_encode(['alg'=>'RS256','typ'=>'JWT'],JSON_THROW_ON_ERROR)).'.'.$this->base64Url(json_encode($claims,JSON_THROW_ON_ERROR));
+            if (!openssl_sign($unsigned,$signature,$account['private_key'],OPENSSL_ALGO_SHA256)) {
+                throw new \RuntimeException('Mobile push provider signature unavailable.');
+            }
+            $response=Http::asForm()->connectTimeout(2)->timeout(8)->withOptions(['allow_redirects'=>false])
+                ->post('https://oauth2.googleapis.com/token',['grant_type'=>'urn:ietf:params:oauth:grant-type:jwt-bearer','assertion'=>$unsigned.'.'.$this->base64Url($signature)]);
+            $token=$response->json('access_token');
+            if (!$response->successful() || !is_string($token) || $token==='') throw new \RuntimeException('Mobile push provider authentication failed.');
+            return $token;
+        });
+    }
+
+    private function send(string $token,string $notification,string $project,string $revision): string
+    {
+        $account=$this->serviceAccount();
+        try {
+            $response=Http::withToken($this->oauth($account))->connectTimeout(2)->timeout(8)->withOptions(['allow_redirects'=>false])
+                ->post('https://fcm.googleapis.com/v1/projects/'.$account['project_id'].'/messages:send',[
+                    'message'=>['token'=>$token,
+                        'notification'=>['title'=>'BlueMarketing','body'=>'You have a new notification.'],
+                        'data'=>['notification_id'=>$notification,'project_id'=>$project,'revision'=>$revision],
+                        'android'=>['priority'=>'high','notification'=>['tag'=>'bluemarketing-inbox-'.$project]],
+                    ],
+                ]);
+            if ($response->successful()) return 'sent';
+            foreach ((array)$response->json('error.details',[]) as $detail) {
+                if (($detail['errorCode']??null)==='UNREGISTERED') return 'unregistered';
+            }
+        } catch (\Throwable) {
+            // Never expose provider responses, device tokens, signed requests or private keys.
+        }
+        throw new \RuntimeException('Mobile push delivery unavailable.');
+    }
+}

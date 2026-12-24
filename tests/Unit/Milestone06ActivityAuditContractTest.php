@@ -113,7 +113,7 @@ class Milestone06ActivityAuditContractTest extends TestCase
     {
         $routes = $this->source('routes/api.php');
         $this->assertStringContainsString(
-            "Route::middleware(['auth:sanctum', \\App\\Http\\Middleware\\RecordActivityAudit::class])->group",
+            "Route::middleware(['auth:sanctum', \\App\\Http\\Middleware\\RecordActivityAudit::class, \\App\\Http\\Middleware\\AuthorizeMobileEmployee::class])->group",
             $routes
         );
         $this->assertStringContainsString(

@@ -17,204 +17,130 @@ class MobileAttendanceController extends BaseMobileController
 {
     use ResolvesMobileProjectAccess;
 
+    private function ownPunches(User $user)
+    {
+        return Punch::query()->where(function ($query) use ($user) {
+            $query->where('user_id',$user->id);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('punches','employee_profile_id')) {
+                $query->orWhereHas('employee',fn($profile)=>$profile->where('user_id',$user->id)
+                    ->whereColumn('employee_profiles.project_id','punches.project_id'));
+            }
+        });
+    }
+
+    private function selectedStaffProject(Request $request, bool $required = true): ?int
+    {
+        $request->validate(['project_id'=>'nullable|integer|min:1']);
+        return $this->resolveAttendanceProjectId($request,$request->user(),$required);
+    }
+
+    private function staffPayload(?Punch $punch, string $today, bool $otherProject = false): array
+    {
+        $out = $punch && $punch->punch_out;
+        return [
+            'date'=>$today,'status'=>$otherProject?'another_project':($punch?($out?'checked_out':'checked_in'):'not_checked_in'),
+            'check_in_time'=>$punch?$this->formatDateTime($punch->punch_in):null,
+            'check_out_time'=>$out?$this->formatDateTime($punch->punch_out):null,
+            'can_check_in'=>!$punch&&!$otherProject,'can_check_out'=>$punch&&!$out&&!$otherProject,
+        ];
+    }
+
     public function staffToday(Request $request)
     {
-        $user = $request->user();
-        $today = now()->toDateString();
-        $projectId = $this->resolveAttendanceProjectId($request, $user);
-
-        $punchQuery = Punch::query()
-            ->where('user_id', $user->id)
-            ->whereDate('punch_in', $today);
-
-        if ($projectId !== null) {
-            $punchQuery->where('project_id', $projectId);
-        } else {
-            $punchQuery->whereIn('project_id', $this->allowedProjects($user)->pluck('id')->all());
-        }
-
-        $punch = $punchQuery->orderByDesc('punch_in')->first();
-
-        if (!$punch) {
-            return $this->successResponse('Today attendance loaded.', [
-                'date' => $today,
-                'status' => 'not_checked_in',
-                'check_in_time' => null,
-                'check_out_time' => null,
-                'can_check_in' => true,
-                'can_check_out' => false,
-            ]);
-        }
-
-        $hasCheckOut = !empty($punch->punch_out);
-
-        return $this->successResponse('Today attendance loaded.', [
-            'date' => $today,
-            'status' => $hasCheckOut ? 'checked_out' : 'checked_in',
-            'check_in_time' => $this->formatDateTime($punch->punch_in),
-            'check_out_time' => $hasCheckOut ? $this->formatDateTime($punch->punch_out) : null,
-            'can_check_in' => false,
-            'can_check_out' => !$hasCheckOut,
-        ]);
+        $user=$request->user();
+        $project=$this->selectedStaffProject($request);
+        $today=now()->toDateString();
+        $query=$this->ownPunches($user)->whereDate('punch_in',$today);
+        $punch=(clone $query)->where('project_id',$project)->orderByDesc('punch_in')->first();
+        // Preserve one attendance cycle per employee/day across mobile projects.
+        $otherProject=!$punch && (clone $query)->where('project_id','!=',$project)->exists();
+        return $this->successResponse('Today attendance loaded.',$this->staffPayload($punch,$today,$otherProject),
+            ['selected_project_id'=>$project])->header('Cache-Control','private, no-store');
     }
 
     public function staffCheckIn(Request $request)
     {
-        $user = $request->user();
-
-        $validated = $request->validate([
-            'project_id' => ['required', 'integer'],
-            'latitude' => ['nullable'],
-            'longitude' => ['nullable'],
-            'remarks' => ['nullable', 'string'],
-        ]);
-
-        $projectId = $this->resolveAttendanceProjectId($request, $user, true);
-
-        $existingPunch = Punch::query()
-            ->where('user_id', $user->id)
-            ->whereDate('punch_in', now()->toDateString())
-            ->first();
-
-        if ($existingPunch && empty($existingPunch->punch_out)) {
-            return $this->errorResponse(
-                'validation_error',
-                'You have already checked in for today.',
-                422,
-                ['check_in' => ['You have already checked in for today.']]
-            );
-        }
-
-        if ($existingPunch && !empty($existingPunch->punch_out)) {
-            return $this->errorResponse(
-                'validation_error',
-                'You have already completed attendance for today.',
-                422,
-                ['check_in' => ['You have already completed attendance for today.']]
-            );
-        }
-
-        $punch = Punch::create([
-            'user_id' => $user->id,
-            'project_id' => $projectId,
-            'punch_in' => now(),
-            'post_by' => $user->id,
-        ]);
-
+        $user=$request->user();
+        $request->validate(['project_id'=>'required|integer|min:1']);
+        $project=$this->selectedStaffProject($request);
+        $today=now()->toDateString();
+        $punch=DB::transaction(function()use($user,$project,$today){
+            User::whereKey($user->id)->where('status_id',1)->lockForUpdate()->firstOrFail();
+            abort_unless($this->allowedProjects($user->fresh())->contains('id',$project),403);
+            if($this->ownPunches($user)->whereDate('punch_in',$today)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['check_in'=>'You have already recorded attendance for today.']);
+            }
+            $data=['user_id'=>$user->id,'project_id'=>$project,'punch_in'=>now(),'post_by'=>$user->id];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('punches','employee_profile_id')) {
+                $profiles=\App\Models\EmployeeProfile::where('project_id',$project)->where('user_id',$user->id)
+                    ->where('is_active',true)->limit(2)->pluck('id');
+                if($profiles->count()>1) throw \Illuminate\Validation\ValidationException::withMessages(['check_in'=>'Employee profile assignment is ambiguous. Contact an administrator.']);
+                if($profiles->count()===1)$data['employee_profile_id']=$profiles->first();
+            }
+            return Punch::create($data);
+        },3);
         app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'in');
-
-        return $this->successResponse('Check-in recorded successfully.', [
-            'date' => now()->toDateString(),
-            'status' => 'checked_in',
-            'check_in_time' => $this->formatDateTime($punch->punch_in),
-            'check_out_time' => null,
-            'can_check_in' => false,
-            'can_check_out' => true,
-        ], [
-            'selected_project_id' => $projectId,
-        ]);
+        return $this->successResponse('Check-in recorded successfully.',$this->staffPayload($punch,$today),['selected_project_id'=>$project]);
     }
 
     public function staffCheckOut(Request $request)
     {
-        $user = $request->user();
-
-        $request->validate([
-            'latitude' => ['nullable'],
-            'longitude' => ['nullable'],
-            'remarks' => ['nullable', 'string'],
-        ]);
-
-        $today = now()->toDateString();
-
-        $punch = Punch::query()
-            ->where('user_id', $user->id)
-            ->whereDate('punch_in', $today)
-            ->whereNull('punch_out')
-            ->orderByDesc('punch_in')
-            ->first();
-
-        if (!$punch) {
-            return $this->errorResponse(
-                'validation_error',
-                'You must check in before checking out.',
-                422,
-                ['check_out' => ['You must check in before checking out.']]
-            );
-        }
-
-        $punch->update([
-            'punch_out' => now(),
-            'post_by' => $user->id,
-        ]);
-
+        $user=$request->user();
+        $project=$this->selectedStaffProject($request);
+        $today=now()->toDateString();
+        $punch=DB::transaction(function()use($user,$project,$today){
+            User::whereKey($user->id)->where('status_id',1)->lockForUpdate()->firstOrFail();
+            abort_unless($this->allowedProjects($user->fresh())->contains('id',$project),403);
+            $punch=$this->ownPunches($user)->where('project_id',$project)->whereDate('punch_in',$today)
+                ->whereNull('punch_out')->lockForUpdate()->orderByDesc('punch_in')->first();
+            if(!$punch)throw \Illuminate\Validation\ValidationException::withMessages(['check_out'=>'You must check in on this project before checking out.']);
+            $punch->update(['punch_out'=>now(),'post_by'=>$user->id]);
+            return $punch;
+        },3);
         app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'out');
+        return $this->successResponse('Check-out recorded successfully.',$this->staffPayload($punch,$today),['selected_project_id'=>$project]);
+    }
 
-        return $this->successResponse('Check-out recorded successfully.', [
-            'date' => $today,
-            'status' => 'checked_out',
-            'check_in_time' => $this->formatDateTime($punch->punch_in),
-            'check_out_time' => $this->formatDateTime($punch->punch_out),
-            'can_check_in' => false,
-            'can_check_out' => false,
-        ], [
-            'selected_project_id' => (int) $punch->project_id,
-        ]);
+    private function staffHistoryQuery(Request $request,array $validated): array
+    {
+        $user=$request->user();
+        $project=$this->selectedStaffProject($request);
+        $query=$this->ownPunches($user)->where('project_id',$project);
+        if(!empty($validated['date_from']))$query->whereDate('punch_in','>=',$validated['date_from']);
+        if(!empty($validated['date_to']))$query->whereDate('punch_in','<=',$validated['date_to']);
+        return [$query,$project];
     }
 
     public function staffHistory(Request $request)
     {
-        $user = $request->user();
-
-        $validated = $request->validate([
-            'project_id' => ['nullable', 'integer'],
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
-            'page' => ['nullable', 'integer', 'min:1'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        $validated=$request->validate([
+            'date_from'=>'nullable|date_format:Y-m-d','date_to'=>'nullable|date_format:Y-m-d|after_or_equal:date_from',
+            'page'=>'nullable|integer|min:1','per_page'=>'nullable|integer|min:1|max:100',
         ]);
+        [$query,$project]=$this->staffHistoryQuery($request,$validated);
+        $punches=$query->orderByDesc('punch_in')->orderByDesc('id')->paginate((int)($validated['per_page']??20));
+        return $this->successResponse('Attendance history loaded.',collect($punches->items())->map(fn(Punch $punch)=>[
+            'id'=>$punch->id,'project_id'=>(int)$punch->project_id,'date'=>Carbon::parse($punch->punch_in)->toDateString(),
+            'check_in_time'=>$this->formatDateTime($punch->punch_in),'check_out_time'=>$this->formatDateTime($punch->punch_out),
+            'status'=>$punch->punch_out?'checked_out':'checked_in',
+        ])->all(),['current_page'=>$punches->currentPage(),'per_page'=>$punches->perPage(),
+            'last_page'=>$punches->lastPage(),'total'=>$punches->total(),'selected_project_id'=>$project])
+            ->header('Cache-Control','private, no-store');
+    }
 
-        $projectId = $this->resolveAttendanceProjectId($request, $user);
-        $perPage = (int) ($validated['per_page'] ?? 20);
-
-        $query = Punch::query()
-            ->where('user_id', $user->id)
-            ->orderByDesc('punch_in');
-
-        if ($projectId !== null) {
-            $query->where('project_id', $projectId);
-        } else {
-            $query->whereIn('project_id', $this->allowedProjects($user)->pluck('id')->all());
-        }
-
-        if (!empty($validated['date_from'])) {
-            $query->whereDate('punch_in', '>=', $validated['date_from']);
-        }
-
-        if (!empty($validated['date_to'])) {
-            $query->whereDate('punch_in', '<=', $validated['date_to']);
-        }
-
-        $punches = $query->paginate($perPage);
-
-        return $this->successResponse(
-            'Attendance history loaded.',
-            collect($punches->items())->map(fn (Punch $punch) => [
-                'id' => $punch->id,
-                'project_id' => (int) $punch->project_id,
-                'date' => Carbon::parse($punch->punch_in)->toDateString(),
-                'check_in_time' => $this->formatDateTime($punch->punch_in),
-                'check_out_time' => $punch->punch_out ? $this->formatDateTime($punch->punch_out) : null,
-                'status' => $punch->punch_out ? 'checked_out' : 'checked_in',
-            ])->all(),
-            [
-                'current_page' => $punches->currentPage(),
-                'per_page' => $punches->perPage(),
-                'last_page' => $punches->lastPage(),
-                'total' => $punches->total(),
-                'selected_project_id' => $projectId,
-            ]
-        );
+    public function staffSummary(Request $request)
+    {
+        $validated=$request->validate(['date_from'=>'nullable|date_format:Y-m-d','date_to'=>'nullable|date_format:Y-m-d|after_or_equal:date_from']);
+        $validated['date_from']=$validated['date_from']??now()->startOfMonth()->toDateString();
+        $validated['date_to']=$validated['date_to']??now()->toDateString();
+        if($validated['date_from']>$validated['date_to'])throw \Illuminate\Validation\ValidationException::withMessages(['date_to'=>'End date must be after start date.']);
+        [$query,$project]=$this->staffHistoryQuery($request,$validated);
+        return $this->successResponse('Attendance summary loaded.',[
+            'date_from'=>$validated['date_from'],'date_to'=>$validated['date_to'],
+            'recorded_days'=>(clone $query)->selectRaw('COUNT(DISTINCT DATE(punch_in)) AS total')->value('total')??0,
+            'completed_punches'=>(clone $query)->whereNotNull('punch_out')->count(),
+            'open_punches'=>(clone $query)->whereNull('punch_out')->count(),
+        ],['selected_project_id'=>$project])->header('Cache-Control','private, no-store');
     }
 
     public function labourIndex(Request $request)

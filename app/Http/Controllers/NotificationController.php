@@ -52,14 +52,14 @@ final class NotificationController extends Controller
     {
         $request->validate(['read'=>'required|boolean']);
         $inbox->update($request->user(), (int) getSelectedTown(), $notification, $request->boolean('read'));
-        app(NotificationRealtime::class)->changed($request->user());
+        app(NotificationRealtime::class)->changed($request->user(), false);
         return response()->json(['success'=>true])->header('Cache-Control','private, no-store');
     }
 
     public function readAll(Request $request, NotificationInbox $inbox)
     {
         $updated = $inbox->readAll($request->user(), (int) getSelectedTown());
-        if ($updated > 0) app(NotificationRealtime::class)->changed($request->user());
+        if ($updated > 0) app(NotificationRealtime::class)->changed($request->user(), false);
         return response()->json(['updated'=>$updated])
             ->header('Cache-Control','private, no-store');
     }

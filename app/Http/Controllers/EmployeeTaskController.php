@@ -134,13 +134,20 @@ class EmployeeTaskController extends Controller
     }
     public function status(Request $request, EmployeeTask $employeeTask)
     {
-        abort_unless($employeeTask->project_id==(int)getSelectedTown() && (($this->manager() && $this->canTask('update')) || ($this->canTask('read') && ($employeeTask->assigned_to===auth()->id()
-            || $employeeTask->staffAssignee?->user_id===auth()->id()))),403);
+        return $this->statusInProject($request, $employeeTask, (int)getSelectedTown());
+    }
+
+    /** Shared web/mobile transition; mobile callers supply a validated project and require own assignment. */
+    public function statusInProject(Request $request, EmployeeTask $employeeTask, int $projectId, bool $ownOnly = false)
+    {
+        abort_unless((int)$employeeTask->project_id === $projectId && (($this->manager() && $this->canTask('update')) || ($this->canTask('read') && $this->assignedToActor($employeeTask))),403);
+        if ($ownOnly) abort_unless($this->canTask('read') && $this->assignedToActor($employeeTask), 403);
         $allowed=($this->manager() && $this->canTask('update'))?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'];
         $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>['nullable','string','max:2000'], 'proof'=>['nullable','string','max:2000'], 'delay_reason'=>['nullable','string','max:2000']]);
-        [$employeeTask,$previousStatus,$changed]=DB::transaction(function()use($employeeTask,$data){
-            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
-            abort_unless(($this->manager() && $this->canTask('update'))||($this->canTask('read')&&((int)$task->assigned_to===(int)auth()->id()||(int)$task->staffAssignee?->user_id===(int)auth()->id())),403);
+        [$employeeTask,$previousStatus,$changed]=DB::transaction(function()use($employeeTask,$data,$projectId,$ownOnly){
+            $task=EmployeeTask::where('project_id',$projectId)->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_unless(($this->manager() && $this->canTask('update'))||($this->canTask('read')&&$this->assignedToActor($task)),403);
+            if ($ownOnly) abort_unless($this->canTask('read') && $this->assignedToActor($task), 403);
             $previous=$task->status;
             $changed=\App\Support\Crm\TaskEnforcement::status($task,(int)auth()->id(),($this->manager() && $this->canTask('update')),$data);
             return [$task,$previous,$changed];
@@ -173,14 +180,26 @@ class EmployeeTaskController extends Controller
             ? response()->json(['success'=>true,'message'=>'Task status updated.'])
             : back()->with('success','Task status updated.');
     }
+    private function assignedToActor(EmployeeTask $task): bool
+    {
+        return (int)$task->assigned_to === (int)auth()->id()
+            || ((int)$task->staffAssignee?->project_id === (int)$task->project_id
+                && (int)$task->staffAssignee?->user_id === (int)auth()->id());
+    }
+
     public function timer(Request $request,EmployeeTask $employeeTask)
+    {
+        return $this->timerInProject($request, $employeeTask, (int)getSelectedTown());
+    }
+
+    public function timerInProject(Request $request, EmployeeTask $employeeTask, int $projectId)
     {
         $data=$request->validate(['action'=>'required|in:start,pause,stop,manual','request_key'=>'required|uuid',
             'minutes'=>'required_if:action,manual|nullable|integer|min:1|max:1440','note'=>'required_if:action,manual|nullable|string|max:1000']);
-        $task=DB::transaction(function()use($employeeTask,$data){
+        $task=DB::transaction(function()use($employeeTask,$data,$projectId){
             User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
-            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
-            abort_unless($this->canTask('read')&&((int)$task->assigned_to===(int)auth()->id()||(int)$task->staffAssignee?->user_id===(int)auth()->id()),403);
+            $task=EmployeeTask::where('project_id',$projectId)->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_unless($this->canTask('read') && $this->assignedToActor($task),403);
             \App\Support\Crm\TaskEnforcement::timer($task,(int)auth()->id(),$data);
             return $task;
         },3);

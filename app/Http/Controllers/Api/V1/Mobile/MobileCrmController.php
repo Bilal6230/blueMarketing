@@ -33,13 +33,14 @@ class MobileCrmController extends BaseMobileController
         $query = $this->scopedLeadsQuery($user, $selectedProjectId);
         $query = $this->applyCreatedAtDateRange($query, $validated['date_from'] ?? null, $validated['date_to'] ?? null);
         $today = now()->toDateString();
+        $open = (clone $query)->where('is_active',1)->whereIn('follow_status',\App\Services\Crm\FollowUpStatus::OPEN);
 
         $data = [
             'total_leads' => (clone $query)->count(),
             'active_leads' => (clone $query)->where('is_active', 1)->count(),
-            'today_followups' => (clone $query)->whereDate('follow_up', $today)->count(),
-            'overdue_followups' => (clone $query)->whereDate('follow_up', '<', $today)->count(),
-            'completed_or_future_followups' => (clone $query)->whereDate('follow_up', '>', $today)->count(),
+            'today_followups' => (clone $open)->whereDate('follow_up', $today)->count(),
+            'overdue_followups' => (clone $open)->where('follow_up', '<', now())->count(),
+            'completed_or_future_followups' => (clone $query)->where(fn($q)=>$q->whereNotIn('follow_status',\App\Services\Crm\FollowUpStatus::OPEN)->orWhere('follow_up','>',now()))->count(),
         ];
 
         return $this->successResponse('CRM summary loaded.', $data, [
@@ -262,7 +263,7 @@ class MobileCrmController extends BaseMobileController
 
         DB::transaction(function () use ($lead, $changes, $validated, $user) {
             app(\App\Support\Crm\IntakeWorkflow::class)->lock();
-            $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            $lead = $this->scopedLeadsQuery($user, (int)$lead->project_id)->lockForUpdate()->findOrFail($lead->id);
             \App\Support\Crm\LeadRecordAccess::require($user,$lead,'update');
             app(\App\Support\Crm\IntakeWorkflow::class)->validateIdentityEdit($lead,$changes);
             app(LeadCatalog::class)->validateChanges(\Illuminate\Support\Arr::only($changes,LeadCatalog::FIELDS),$lead);
@@ -282,6 +283,7 @@ class MobileCrmController extends BaseMobileController
             }
         });
 
+        $this->refreshLead($lead);
         return $this->successResponse('Lead updated successfully.', [
             'id' => $lead->id,
         ]);
@@ -295,14 +297,15 @@ class MobileCrmController extends BaseMobileController
         $lead = $this->resolveAccessibleLead($user, $lead->id);
 
         $validated = $request->validate([
-            'follow_up_date' => ['required', 'date'],
+            'follow_up_date' => ['required', 'date', 'after:now'],
             'status' => ['nullable', 'integer', Rule::in(\App\Services\Crm\FollowUpStatus::VALUES)],
             'remarks' => ['nullable', 'string'],
         ]);
 
         DB::transaction(function () use ($lead, $validated, $user) {
-            $lead = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            $lead = $this->scopedLeadsQuery($user, (int)$lead->project_id)->lockForUpdate()->findOrFail($lead->id);
             \App\Support\Crm\LeadRecordAccess::require($user,$lead,'follow_up');
+            abort_unless((int)$lead->is_active===1,404);
             $previous=$lead->follow_status;
             $lead->follow_up = Carbon::parse($validated['follow_up_date']);
 
@@ -330,6 +333,8 @@ class MobileCrmController extends BaseMobileController
             }
         });
 
+        $lead->refresh();
+        $this->refreshLead($lead);
         return $this->successResponse('Follow-up updated successfully.', [
             'id' => $lead->id,
             'follow_up' => $this->formatDateTime($lead->follow_up),
@@ -363,8 +368,9 @@ class MobileCrmController extends BaseMobileController
         $this->authorizePermission($user,'read lead');
         $lead=$this->resolveAccessibleLead($user,$lead->id);
         $work=app(\App\Support\Crm\StructuredActivity::class)->record($request,$user,fn()=>
-            $this->scopedLeadsQuery($user)->where('is_active',1)->crmAccessible((int)$user->id)
+            $this->scopedLeadsQuery($user,(int)$lead->project_id)->where('is_active',1)
                 ->lockForUpdate()->findOrFail($lead->id));
+        $this->refreshLead($lead);
         return $this->successResponse('Activity saved successfully.',['id'=>$work->id]);
     }
 
@@ -417,7 +423,7 @@ class MobileCrmController extends BaseMobileController
         $assignedUserId = $this->resolveAssignableUserId((int) $validated['assigned_user_id'], (int) $lead->project_id);
 
         DB::transaction(function () use ($user, $lead, $assignedUserId) {
-            $locked = $this->scopedLeadsQuery($user)->lockForUpdate()->findOrFail($lead->id);
+            $locked = $this->scopedLeadsQuery($user, (int)$lead->project_id)->lockForUpdate()->findOrFail($lead->id);
             \App\Support\Crm\LeadRecordAccess::require($user,$locked,'share');
             $this->resolveAssignableUserId($assignedUserId, (int) $locked->project_id);
             \App\Support\Crm\PrimaryLeadOwner::preserve($locked,[$assignedUserId]);
@@ -425,11 +431,18 @@ class MobileCrmController extends BaseMobileController
             if($locked->primary_owner_id===null)\App\Support\Crm\PrimaryLeadOwner::establish($locked,$user,$assignedUserId);
         });
         $lead->load(['users:id,name', 'project:id,project']);
+        $this->refreshLead($lead);
 
         return $this->successResponse('Lead assigned successfully.', [
             'id' => $lead->id,
             'assigned_user' => $this->transformAssignedUser($lead),
         ]);
+    }
+
+    private function refreshLead(Lead $lead): void
+    {
+        app(\App\Services\Communication\NotificationRealtime::class)->leadChanged((int)$lead->project_id,
+            $lead->users()->pluck('users.id')->map(fn($id)=>(int)$id)->all());
     }
 
     protected function authorizePermission(User $user, string $permission): void
@@ -498,7 +511,8 @@ class MobileCrmController extends BaseMobileController
 
     protected function resolveAccessibleLead(User $user, int $leadId): Lead
     {
-        return $this->scopedLeadsQuery($user)
+        request()->validate(['project_id'=>'nullable|integer|min:1']);
+        return $this->scopedLeadsQuery($user, $this->resolveSelectedProjectId(request(),$user))
             ->with([
                 'project:id,project',
                 'users:id,name',
@@ -521,12 +535,10 @@ class MobileCrmController extends BaseMobileController
             throw new AuthorizationException('You do not have permission to perform this action.');
         }
 
-        if ($assignedUser->hasRole('superadmin')) {
-            return $assignedUser->id;
-        }
-
-        if ((int) $assignedUser->project_id !== $projectId) {
-            throw new AuthorizationException('You do not have permission to perform this action.');
+        if ((int) $assignedUser->project_id !== $projectId || !$assignedUser->can('read lead')
+            || !$assignedUser->can('create lead')
+            || !\App\Services\Communication\LeadApprovalNotifications::projectAccess($assignedUser,$projectId)) {
+            throw new AuthorizationException('Select an eligible active employee in this project.');
         }
 
         return $assignedUser->id;
