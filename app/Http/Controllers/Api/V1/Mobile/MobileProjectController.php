@@ -13,6 +13,6 @@ class MobileProjectController extends BaseMobileController
     {
         $projects = $this->allowedProjects($request->user());
 
-        return $this->successResponse('Projects loaded.', $this->transformProjects($projects));
+        return $this->successResponse('Projects loaded.', $this->transformProjects($projects))->header('Cache-Control','private, no-store');
     }
 }

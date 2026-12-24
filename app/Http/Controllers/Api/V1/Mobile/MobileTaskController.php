@@ -8,6 +8,7 @@ use App\Models\EmployeeTask;
 use App\Models\User;
 use App\Support\Crm\TaskEnforcement;
 use App\Support\Crm\TaskClock;
+use App\Support\Mobile\EmployeeScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
@@ -24,12 +25,26 @@ final class MobileTaskController extends BaseMobileController
         return (int)$project;
     }
 
-    private function ownTasks(User $user, int $project)
+    private function projectTasks(int $project)
     {
         return EmployeeTask::query()->where('project_id', $project)
-            ->where(fn($q) => $q->where('assigned_to', $user->id)
-                ->orWhereHas('staffAssignee', fn($staff) => $staff->where('project_id', $project)->where('user_id', $user->id)))
-            ->with(['assignee:id,name', 'staffAssignee:id,name,employee_code,user_id,project_id', 'creator:id,name']);
+            ->with([
+                'assignee'=>fn($q)=>$q->where('project_id',$project)->select('id','name'),
+                'staffAssignee'=>fn($q)=>$q->where('project_id',$project)->select('id','name','employee_code','user_id','project_id'),
+                'creator:id,name',
+            ]);
+    }
+
+    private function readTasks(Request $request, int $project)
+    {
+        $employee=EmployeeScope::readEmployee($request,$request->user(),$project,'tasks');
+        return $this->projectTasks($project)->when($employee!==null,fn($q)=>$q->assignedToUser($employee));
+    }
+
+    private function actionTasks(User $actor,int $project,bool $timer=false)
+    {
+        $manager=!$timer && EmployeeTask::canManageFor($actor) && $actor->can('update employee task');
+        return $this->projectTasks($project)->when(!$manager,fn($q)=>$q->assignedToUser((int)$actor->id));
     }
 
     public function index(Request $request)
@@ -44,7 +59,7 @@ final class MobileTaskController extends BaseMobileController
             'from_date'=>'nullable|date_format:Y-m-d',
             'to_date'=>'nullable|date_format:Y-m-d|after_or_equal:from_date',
         ]);
-        $q = $this->ownTasks($request->user(), $project);
+        $q = $this->readTasks($request, $project);
         $today = now()->toDateString();
         $status = $data['status'] ?? null;
         match ($status) {
@@ -71,7 +86,7 @@ final class MobileTaskController extends BaseMobileController
     public function summary(Request $request)
     {
         $project = $this->project($request);
-        $q = $this->ownTasks($request->user(), $project);
+        $q = $this->readTasks($request, $project);
         return $this->successResponse('Task summary loaded.', [
             'total'=>(clone $q)->count(),
             'pending'=>(clone $q)->whereIn('status',EmployeeTask::PENDING_STATES)->count(),
@@ -84,7 +99,7 @@ final class MobileTaskController extends BaseMobileController
     public function show(Request $request, int $task)
     {
         $project = $this->project($request);
-        $task = $this->ownTasks($request->user(),$project)->findOrFail($task);
+        $task = $this->readTasks($request,$project)->findOrFail($task);
         return $this->successResponse('Task loaded.', $this->transform($task,$request->user(),true))
             ->header('Cache-Control','private, no-store');
     }
@@ -92,20 +107,20 @@ final class MobileTaskController extends BaseMobileController
     public function status(Request $request, int $task, EmployeeTaskController $actions)
     {
         $project = $this->project($request);
-        $task = $this->ownTasks($request->user(),$project)->findOrFail($task);
+        $task = $this->actionTasks($request->user(),$project)->findOrFail($task);
         // Always request the JSON response from the shared web action.
         $request->headers->set('Accept','application/json');
-        $response = $actions->statusInProject($request,$task,$project,true);
-        $task = $this->ownTasks($request->user(),$project)->findOrFail($task->id);
+        $response = $actions->statusInProject($request,$task,$project,false);
+        $task = $this->actionTasks($request->user(),$project)->findOrFail($task->id);
         return $this->successResponse($response->getData(true)['message'], $this->transform($task,$request->user(),true));
     }
 
     public function timer(Request $request, int $task, EmployeeTaskController $actions)
     {
         $project = $this->project($request);
-        $task = $this->ownTasks($request->user(),$project)->findOrFail($task);
+        $task = $this->actionTasks($request->user(),$project,true)->findOrFail($task);
         $response = $actions->timerInProject($request,$task,$project);
-        $task = $this->ownTasks($request->user(),$project)->findOrFail($task->id);
+        $task = $this->actionTasks($request->user(),$project,true)->findOrFail($task->id);
         return $this->successResponse($response->getData(true)['message'], $this->transform($task,$request->user(),true));
     }
 
@@ -116,8 +131,9 @@ final class MobileTaskController extends BaseMobileController
         $ownTimer = $running && (int)$task->timer_actor_id === (int)$user->id;
         $clock = TaskClock::snapshot($task, $now ?? TaskClock::now());
         $overdue = $clock['overdue'];
-        $manager = EmployeeTask::canManageFor($user) && ($user->can('update employee task') || $user->hasAnyRole(['superadmin','super-admin']));
-        $statuses = $running || $final ? [] : ($manager ? ['new','pending','in_progress','completed','rework','cancelled'] : ['pending','in_progress','completed']);
+        $manager = EmployeeTask::canManageFor($user) && $user->can('update employee task');
+        $assigned = EmployeeScope::ownsTask($user,$task);
+        $statuses = $running || $final || (!$manager&&!$assigned) ? [] : ($manager ? ['new','pending','in_progress','completed','rework','cancelled'] : ['pending','in_progress','completed']);
         if (!$running && $task->status === 'completed' && $manager) $statuses = ['rework'];
         $statuses = array_values(array_diff($statuses,[$task->status]));
         $data = [
@@ -127,11 +143,12 @@ final class MobileTaskController extends BaseMobileController
             'start_date'=>$task->start_date?->toDateString(),'due_date'=>$task->due_date?->toDateString(),
             'completed_at'=>$task->completed_at?->toISOString(),'completion_note'=>$task->completion_note,
             'assigned_to'=>$task->staffAssignee?->name ?? $task->assignee?->name,
+            'assigned_user_id'=>$task->staffAssignee?->user_id ?? $task->assignee?->id,
             'created_by'=>$task->creator?->name,
             'recurring'=>$task->recurrence_id !== null,
             ...$clock,
             'allowed_statuses'=>$statuses,
-            'timer_actions'=>$final ? [] : ($running ? ($ownTimer ? ['pause','stop'] : []) : ['start','manual']),
+            'timer_actions'=>$final || !$assigned ? [] : ($running ? ($ownTimer ? ['pause','stop'] : []) : ['start','manual']),
             'delay_reason_required'=>(bool)$overdue,
         ];
         if ($detail) {

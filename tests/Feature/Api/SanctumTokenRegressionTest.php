@@ -28,6 +28,9 @@ class SanctumTokenRegressionTest extends TestCase
             $table->timestamp('email_verified_at')->nullable();
             $table->rememberToken();
             $table->string('password');
+            // Mobile API deliberately denies inactive/missing status accounts.
+            $table->unsignedInteger('status_id')->default(1);
+            $table->softDeletes();
             $table->timestamps();
         });
 

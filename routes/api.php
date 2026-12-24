@@ -73,6 +73,10 @@ Route::prefix('v1/mobile')->group(function () {
         Route::get('auth/me', [MobileAuthController::class, 'me']);
         Route::post('auth/logout', [MobileAuthController::class, 'logout']);
         Route::get('projects', [MobileProjectController::class, 'index']);
+        Route::get('employees', [\App\Http\Controllers\Api\V1\Mobile\MobileEmployeeController::class, 'index']);
+        Route::post('profile', [\App\Http\Controllers\Api\V1\Mobile\MobileProfileController::class, 'update'])->middleware('throttle:20,1,mobile-profile:');
+        Route::post('profile/password', [\App\Http\Controllers\Api\V1\Mobile\MobileProfileController::class, 'password'])->middleware('throttle:5,1,mobile-password:');
+        Route::get('profile/avatar', [\App\Http\Controllers\Api\V1\Mobile\MobileProfileController::class, 'avatar'])->name('mobile.profile.avatar');
         Route::get('dashboard', [MobileDashboardController::class, 'index']);
 
         Route::prefix('tasks')->group(function () {

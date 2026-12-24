@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 
 
 class AuthController extends Controller
@@ -21,51 +22,55 @@ class AuthController extends Controller
             'projects_id' => 'required',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        // Legacy mobile token creation shares the user lock with v1 password
+        // changes; retain the existing legacy response and session rules.
+        return DB::transaction(function () use ($request) {
+            $user = User::where('email', $request->email)->lockForUpdate()->first();
 
-        if (!$user || !Hash::check($request->password, $user->password)) {
+            if (!$user || !Hash::check($request->password, $user->password)) {
+                return response()->json([
+                    'message' => 'Invalid credentials',
+                ], 401);
+            }
+
+            if (!$user->hasRole('superadmin') && $user->project_id != $request->projects_id) {
+                return response()->json([
+                    'message' => 'Unauthorized project access',
+                ], 403);
+            }
+
+            // ❌ Delete all previous tokens for this user
+            $user->tokens()->update(['deleted_at' => now()]);
+
+            $projects = Project::where('is_active', 1 )->get();
+
+
+            // ✅ Create new token
+            $token = $user->createToken('flutter_token')->plainTextToken;
+
             return response()->json([
-                'message' => 'Invalid credentials',
-            ], 401);
-        }
-
-        if (!$user->hasRole('superadmin') && $user->project_id != $request->projects_id) {
-            return response()->json([
-                'message' => 'Unauthorized project access',
-            ], 403);
-        }
-
-        // ❌ Delete all previous tokens for this user
-        $user->tokens()->update(['deleted_at' => now()]);
-
-        $projects = Project::where('is_active', 1 )->get();
-
-
-        // ✅ Create new token
-        $token = $user->createToken('flutter_token')->plainTextToken;
-
-        return response()->json([
-            'message' => 'Login successful',
-            'token' => $token,
-            'user_id' => $user->id,
-            // 'project_id' => $user->project_id,
-            'status' => true,
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'gender' => $user->gender,
-                'nic_number' => $user->nic_number,
-                'phone_number' => $user->phone_number,
-                'department' => $user->department,
-                'status_id' => $user->status_id,
-                'project_id' => $user->project_id,
-                'address' => $user->address,
-                'avatar' => $user->avatar,
-                'roles' => $user->getRoleNames(),
-            ],
-            // 'projectList' => $projects,
-        ]);
+                'message' => 'Login successful',
+                'token' => $token,
+                'user_id' => $user->id,
+                // 'project_id' => $user->project_id,
+                'status' => true,
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'gender' => $user->gender,
+                    'nic_number' => $user->nic_number,
+                    'phone_number' => $user->phone_number,
+                    'department' => $user->department,
+                    'status_id' => $user->status_id,
+                    'project_id' => $user->project_id,
+                    'address' => $user->address,
+                    'avatar' => $user->avatar,
+                    'roles' => $user->getRoleNames(),
+                ],
+                // 'projectList' => $projects,
+            ]);
+        },3);
     }
 
 

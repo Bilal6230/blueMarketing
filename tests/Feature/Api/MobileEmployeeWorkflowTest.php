@@ -32,9 +32,12 @@ final class MobileEmployeeWorkflowTest extends TestCase
         self::assertSame(':memory:',DB::connection()->getDatabaseName());
         config(['broadcasting.default'=>'null','mobile_push.enabled'=>false,'cache.default'=>'array']);
         Schema::create('projects',fn(Blueprint $t)=>[$t->id(),$t->string('project'),$t->boolean('is_active'),$t->softDeletes()]);
-        Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');$t->string('email');$t->string('password')->nullable();$t->unsignedBigInteger('project_id');$t->integer('status_id');$t->timestamps();$t->softDeletes();});
+        Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');$t->string('email');$t->string('password')->nullable();$t->string('avatar')->nullable();$t->rememberToken();$t->unsignedBigInteger('project_id');$t->integer('status_id');$t->timestamps();$t->softDeletes();});
         Schema::create('roles',fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->string('guard_name')]);
         Schema::create('model_has_roles',fn(Blueprint $t)=>[$t->unsignedBigInteger('role_id'),$t->string('model_type'),$t->unsignedBigInteger('model_id')]);
+        Schema::create('permissions',fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->string('guard_name')]);
+        Schema::create('model_has_permissions',fn(Blueprint $t)=>[$t->unsignedBigInteger('permission_id'),$t->string('model_type'),$t->unsignedBigInteger('model_id')]);
+        Schema::create('role_has_permissions',fn(Blueprint $t)=>[$t->unsignedBigInteger('permission_id'),$t->unsignedBigInteger('role_id')]);
         Schema::create('employee_profiles',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('user_id')->nullable();$t->string('name');$t->string('employee_code');$t->boolean('is_active');});
         Schema::create('employee_tasks',function(Blueprint $t){
             $t->id();foreach(['project_id','assigned_to','employee_profile_id','created_by','recurrence_id','timer_actor_id'] as $key)$t->unsignedBigInteger($key)->nullable();
@@ -350,6 +353,169 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->getJson(self::BASE.'notifications?project_id=1')->assertOk()->assertJsonPath('meta.unread_count',1)
             ->assertJsonPath('data.0.target.id',$task->id)->assertJsonPath('data.0.event','task.assigned');
         $this->getJson(self::BASE.'tasks/'.$task->id.'?project_id=1')->assertOk()->assertJsonPath('data.title','New task from web');
+    }
+
+    public function test_superadmin_project_aggregate_employee_filter_and_real_actor_actions(): void
+    {
+        DB::table('roles')->insert(['id'=>1,'name'=>'superadmin','guard_name'=>'web']);
+        DB::table('model_has_roles')->insert(['role_id'=>1,'model_type'=>User::class,'model_id'=>8]);
+        DB::table('users')->insert(['id'=>11,'name'=>'Project B Employee','email'=>'b2@example.test','project_id'=>2,'status_id'=>1]);
+        DB::table('employee_profiles')->where('id',21)->update(['user_id'=>9,'name'=>'Project B Machine']);
+        DB::table('employee_tasks')->insert([
+            ['id'=>6,'project_id'=>2,'assigned_to'=>9,'created_by'=>8,'title'=>'Project B first','status'=>'new'],
+            ['id'=>7,'project_id'=>2,'assigned_to'=>11,'created_by'=>8,'title'=>'Project B second','status'=>'new'],
+        ]);
+        foreach ([
+            [1,1,7,'Project A'],[2,2,9,'Project B First'],[3,2,11,'Project B Second'],
+        ] as [$id,$project,$employee,$name]) {
+            DB::table('leads')->insert(['id'=>$id,'project_id'=>$project,'first_name'=>$name,'last_name'=>'Lead',
+                'is_active'=>1,'follow_status'=>2,'follow_up'=>now()->addHour()->toDateTimeString()]);
+            DB::table('lead_user')->insert(['lead_id'=>$id,'user_id'=>$employee]);
+        }
+        DB::table('punches')->insert([
+            ['id'=>10,'project_id'=>2,'user_id'=>9,'employee_profile_id'=>null,'punch_in'=>now()->startOfDay()->addHour()->toDateTimeString(),'punch_out'=>now()->toDateTimeString()],
+            ['id'=>11,'project_id'=>2,'user_id'=>null,'employee_profile_id'=>21,'punch_in'=>now()->toDateTimeString(),'punch_out'=>null],
+            ['id'=>12,'project_id'=>2,'user_id'=>11,'employee_profile_id'=>null,'punch_in'=>now()->toDateTimeString(),'punch_out'=>null],
+            ['id'=>13,'project_id'=>1,'user_id'=>7,'employee_profile_id'=>null,'punch_in'=>now()->toDateTimeString(),'punch_out'=>null],
+            ['id'=>14,'project_id'=>2,'user_id'=>7,'employee_profile_id'=>null,'punch_in'=>now()->toDateTimeString(),'punch_out'=>null],
+        ]);
+
+        $this->authenticate(User::findOrFail(8));
+        $this->getJson(self::BASE.'auth/me?project_id=2')->assertOk()
+            ->assertJsonPath('data.can_switch_project',true)->assertJsonPath('data.selected_project_id',2)
+            ->assertJsonPath('data.supervision.tasks',true)->assertJsonPath('data.supervision.attendance',true)
+            ->assertJsonPath('data.supervision.crm',true)->assertJsonCount(2,'data.projects');
+        $directory=$this->getJson(self::BASE.'employees?project_id=2')->assertOk()->assertJsonPath('meta.total',2)
+            ->assertJsonPath('data.0.id',9)->assertJsonPath('data.0.employee_profile_id',21)
+            ->assertJsonPath('data.1.id',11);
+        $this->assertSame(['id','name','employee_profile_id'],array_keys($directory->json('data.0')));
+        $this->getJson(self::BASE.'employees?project_id=2&search=Employee')->assertOk()->assertJsonPath('meta.total',1);
+        $this->getJson(self::BASE.'employees?project_id=3')->assertForbidden();
+        $this->getJson(self::BASE.'employees')->assertUnprocessable();
+
+        $this->getJson(self::BASE.'tasks?project_id=2')->assertOk()->assertJsonPath('meta.total',3);
+        $this->getJson(self::BASE.'tasks?project_id=2&employee_id=9')->assertOk()->assertJsonPath('meta.total',1)
+            ->assertJsonPath('data.0.id',6)->assertJsonPath('data.0.assigned_user_id',9)
+            ->assertJsonPath('data.0.timer_actions',[]);
+        $this->getJson(self::BASE.'tasks/summary?project_id=2&employee_id=9')->assertOk()->assertJsonPath('data.total',1);
+        $this->getJson(self::BASE.'tasks/6?project_id=2&employee_id=9')->assertOk()->assertJsonPath('data.id',6);
+        $this->getJson(self::BASE.'tasks/7?project_id=2&employee_id=9')->assertNotFound();
+        $this->getJson(self::BASE.'tasks/1?project_id=2')->assertNotFound();
+        $this->getJson(self::BASE.'tasks?project_id=2&employee_id=7')->assertForbidden();
+        $this->postJson(self::BASE.'tasks/6/timer',['project_id'=>2,'action'=>'start','request_key'=>(string)Str::uuid(),'employee_id'=>9])->assertNotFound();
+        $this->patchJson(self::BASE.'tasks/6/status',['project_id'=>2,'status'=>'pending','employee_id'=>9])
+            ->assertOk()->assertJsonPath('data.status','pending');
+        $this->assertSame(8,EmployeeTask::findOrFail(6)->execution_history[0]['actor_id']);
+
+        $this->getJson(self::BASE.'attendance/staff/today?project_id=2')->assertOk()
+            ->assertJsonPath('data.status','project_summary')->assertJsonPath('data.recorded_employees',2)
+            ->assertJsonPath('data.open_punches',2)->assertJsonPath('data.completed_punches',1);
+        $this->getJson(self::BASE.'attendance/staff/today?project_id=2&employee_id=9')->assertOk()
+            ->assertJsonPath('data.status','checked_in')->assertJsonPath('data.can_check_in',false);
+        $this->getJson(self::BASE.'attendance/staff/history?project_id=2&employee_id=9')->assertOk()
+            ->assertJsonPath('meta.total',2)->assertJsonPath('data.0.employee_id',9)
+            ->assertJsonPath('data.0.employee_name','Project B Machine');
+        $this->getJson(self::BASE.'attendance/staff/history?project_id=2')->assertOk()->assertJsonPath('meta.total',3);
+        $this->getJson(self::BASE.'attendance/staff/summary?project_id=2&employee_id=9')->assertOk()
+            ->assertJsonPath('data.recorded_days',1)->assertJsonPath('data.completed_punches',1)->assertJsonPath('data.open_punches',1);
+        $this->getJson(self::BASE.'attendance/staff/history?project_id=2&employee_id=7')->assertForbidden();
+        $this->postJson(self::BASE.'attendance/staff/check-in',['project_id'=>2,'employee_id'=>9])->assertForbidden();
+
+        $this->getJson(self::BASE.'crm/leads?project_id=2')->assertOk()->assertJsonPath('meta.total',2);
+        $this->getJson(self::BASE.'crm/leads?project_id=2&employee_id=9')->assertOk()->assertJsonPath('meta.total',1)->assertJsonPath('data.0.id',2);
+        $this->getJson(self::BASE.'crm/summary?project_id=2&employee_id=9')->assertOk()->assertJsonPath('data.total_leads',1);
+        $this->getJson(self::BASE.'crm/leads/2?project_id=2&employee_id=9')->assertOk()->assertJsonPath('data.id',2);
+        $this->getJson(self::BASE.'crm/leads/3?project_id=2&employee_id=9')->assertNotFound();
+        $this->getJson(self::BASE.'crm/leads/1/history?project_id=2')->assertNotFound();
+        $this->getJson(self::BASE.'crm/leads?project_id=2&employee_id=7')->assertForbidden();
+        $this->getJson(self::BASE.'crm/leads')->assertUnprocessable();
+
+        $this->getJson(self::BASE.'dashboard?project_id=2')->assertOk()
+            ->assertJsonPath('data.tasks.total',3)->assertJsonPath('data.crm.total_leads',2)
+            ->assertJsonPath('data.attendance.status','project_summary');
+        $this->getJson(self::BASE.'dashboard?project_id=2&employee_id=9')->assertOk()
+            ->assertJsonPath('data.tasks.total',1)->assertJsonPath('data.crm.total_leads',1)
+            ->assertJsonPath('data.attendance.employee_id',9)->assertJsonPath('meta.employee_id',9);
+        $this->getJson(self::BASE.'dashboard?project_id=1&employee_id=10')->assertForbidden();
+
+        $this->authenticate($this->actor);
+        $this->getJson(self::BASE.'auth/me')->assertOk()->assertJsonPath('data.can_switch_project',false)
+            ->assertJsonPath('data.supervision.tasks',false)->assertJsonPath('data.supervision.crm',false)
+            ->assertJsonPath('data.supervision.attendance',false)->assertJsonCount(1,'data.projects');
+        $this->getJson(self::BASE.'employees?project_id=1')->assertForbidden();
+        $this->getJson(self::BASE.'tasks?project_id=1&employee_id=8')->assertForbidden();
+        $this->getJson(self::BASE.'attendance/staff/history?project_id=1&employee_id=8')->assertForbidden();
+        $this->getJson(self::BASE.'crm/leads?project_id=1&employee_id=8')->assertForbidden();
+        $this->getJson(self::BASE.'dashboard?project_id=1&employee_id=8')->assertForbidden();
+        $this->getJson(self::BASE.'tasks?project_id=2')->assertForbidden();
+        $this->getJson(self::BASE.'attendance/staff/today?project_id=1')->assertOk()
+            ->assertJsonPath('data.status','checked_in')->assertJsonPath('data.employee_id',7);
+    }
+
+    public function test_dashboard_employee_filter_does_not_show_unpermitted_module_stats(): void
+    {
+        // User 8 can manage tasks via create+update grants but has no admin
+        // role for CRM or attendance supervision.
+        $this->authenticate($this->manager);
+        $this->getJson(self::BASE.'dashboard?project_id=1&employee_id=7')->assertOk()
+            ->assertJsonPath('data.tasks.total',2)->assertJsonPath('data.crm',null)
+            ->assertJsonPath('data.attendance',null)->assertJsonPath('meta.supervision.tasks',true)
+            ->assertJsonPath('meta.supervision.crm',false)->assertJsonPath('meta.supervision.attendance',false);
+        $this->getJson(self::BASE.'crm/leads?project_id=1&employee_id=7')->assertForbidden();
+        $this->getJson(self::BASE.'attendance/staff/history?project_id=1&employee_id=7')->assertForbidden();
+    }
+
+    public function test_self_profile_avatar_and_password_security_current_token_preserved(): void
+    {
+        $storage=\Illuminate\Support\Facades\Storage::fake('public');
+        $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+YP3sAAAAASUVORK5CYII=');
+        $storage->put('avatar/old.png',$png);
+        DB::table('users')->where('id',7)->update(['avatar'=>'avatar/old.png','password'=>\Illuminate\Support\Facades\Hash::make('OldPassword!')]);
+        $this->actor=User::findOrFail(7);
+        $access=$this->loginToken($this->actor);
+        $other=$this->actor->createToken('blue_marketing_android',['mobile:employee'])->accessToken;
+        $legacy=$this->actor->createToken('flutter_token',['*'])->accessToken;
+        $integration=$this->actor->createToken('crm-adapter',['crm:integration'])->accessToken;
+        $wildcard=$this->actor->createToken('independent-service',['*'])->accessToken;
+        $other->forceFill(['mobile_push_token'=>'encrypted fixture','mobile_push_token_hash'=>hash('sha256','second-device'),
+            'mobile_push_state'=>'{}'])->save();
+        $image=\Illuminate\Http\UploadedFile::fake()->createWithContent('portrait.png',$png);
+        $profile=$this->post(self::BASE.'profile',[
+            'name'=>'Updated Employee','avatar'=>$image,'id'=>8,'user_id'=>8,'project_id'=>2,
+            'email'=>'tamper@example.test','role'=>'superadmin','password'=>'TamperedPassword!',
+        ],['Accept'=>'application/json'])->assertOk()->assertJsonPath('data.user.id',7)
+            ->assertJsonPath('data.user.name','Updated Employee')->assertJsonPath('data.user.email','a@example.test');
+        $saved=User::findOrFail(7);
+        $this->assertSame(1,(int)$saved->project_id);
+        $this->assertFalse($saved->hasRole('superadmin'));
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('OldPassword!',$saved->password));
+        $this->assertSame('Manager',User::findOrFail(8)->name);
+        $storage->assertExists($saved->avatar);$storage->assertMissing('avatar/old.png');
+        $this->assertStringContainsString('/api/v1/mobile/profile/avatar?v=',$profile->json('data.user.avatar_url'));
+        $this->get(self::BASE.'profile/avatar?user_id=8')->assertOk()
+            ->assertHeader('Content-Type','image/png')->assertHeader('X-Content-Type-Options','nosniff');
+        $this->postJson(self::BASE.'profile',['name'=>'<script>alert(1)</script>'])->assertUnprocessable();
+        $this->post(self::BASE.'profile',['name'=>'Invalid','avatar'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('evil.jpg','<html>not an image</html>')],['Accept'=>'application/json'])->assertUnprocessable();
+        $this->post(self::BASE.'profile',['name'=>'Invalid','avatar'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('large.png',$png)->size(2049)],['Accept'=>'application/json'])->assertUnprocessable();
+        $this->assertSame('Updated Employee',User::findOrFail(7)->name);
+        $this->postJson(self::BASE.'profile/password',['current_password'=>'WrongPassword','password'=>'NewPassword!','password_confirmation'=>'NewPassword!'])->assertUnprocessable();
+        $this->postJson(self::BASE.'profile/password',['current_password'=>'OldPassword!','password'=>'NewPassword!','password_confirmation'=>'DifferentPassword'])->assertUnprocessable();
+        $this->postJson(self::BASE.'profile/password',['current_password'=>'OldPassword!','password'=>'NewPassword!','password_confirmation'=>'NewPassword!'])->assertOk()->assertJsonPath('data.password_changed',true);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('NewPassword!',User::findOrFail(7)->password));
+        $archived=PersonalAccessToken::withTrashed()->findOrFail($other->id);
+        $this->assertNotNull($archived->deleted_at);$this->assertNull($archived->mobile_push_token);
+        $this->assertNotNull(PersonalAccessToken::withTrashed()->findOrFail($legacy->id)->deleted_at);
+        $this->assertNotNull(PersonalAccessToken::find($integration->id));
+        $this->assertNotNull(PersonalAccessToken::find($wildcard->id));
+        $this->assertNotNull(PersonalAccessToken::find($access->id));
+        $this->getJson(self::BASE.'auth/me')->assertOk()->assertJsonPath('data.user.name','Updated Employee');
+        $this->postJson(self::BASE.'auth/login',['email'=>'a@example.test','password'=>'OldPassword!','project_id'=>1])->assertUnauthorized();
+        $this->postJson('/api/login',['email'=>'a@example.test','password'=>'OldPassword!','projects_id'=>1])->assertUnauthorized();
+        $this->postJson(self::BASE.'auth/login',['email'=>'a@example.test','password'=>'NewPassword!','project_id'=>2])->assertForbidden();
+        $this->postJson(self::BASE.'auth/login',['email'=>'a@example.test','password'=>'NewPassword!','project_id'=>1])->assertOk()
+            ->assertJsonPath('data.user.name','Updated Employee')->assertJsonPath('data.selected_project_id',1)
+            ->assertJsonPath('data.supervision.tasks',false);
+        $this->assertNotNull(PersonalAccessToken::find($access->id));
     }
 
     public function test_inactive_and_integration_token_denied(): void

@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1\Mobile;
 
 use App\Http\Controllers\Api\V1\Mobile\Concerns\ResolvesMobileProjectAccess;
 use App\Models\User;
+use App\Support\Mobile\EmployeeScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 
 class MobileAuthController extends BaseMobileController
 {
@@ -15,32 +17,38 @@ class MobileAuthController extends BaseMobileController
     {
         $validated = $request->validate([
             'email' => ['required', 'email'],
-            'password' => ['required'],
+            'password' => ['required','string','max:1024'],
             'project_id' => ['nullable', 'integer'],
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
+        // Serialize credential check and token creation against the profile
+        // password change's user lock so old credentials cannot race revocation.
+        return DB::transaction(function () use ($request,$validated) {
+            $user = User::where('email', $validated['email'])->lockForUpdate()->first();
 
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
-            return $this->errorResponse('invalid_credentials', 'Invalid email or password.', 401);
-        }
+            if (!$user || !Hash::check($validated['password'], $user->password)) {
+                return $this->errorResponse('invalid_credentials', 'Invalid email or password.', 401);
+            }
 
-        if ((int) ($user->status_id ?? 0) !== 1) {
-            return $this->errorResponse('forbidden', 'Your account is inactive.', 403);
-        }
+            if ((int) ($user->status_id ?? 0) !== 1) {
+                return $this->errorResponse('forbidden', 'Your account is inactive.', 403);
+            }
 
-        $projects = $this->allowedProjects($user);
-        $selectedProjectId = $this->resolveSelectedProjectId($request, $user);
-        $token = $user->createToken('blue_marketing_android', ['mobile:employee'])->plainTextToken;
+            $projects = $this->allowedProjects($user);
+            $selectedProjectId = $this->resolveSelectedProjectId($request, $user);
+            $token = $user->createToken('blue_marketing_android', ['mobile:employee'])->plainTextToken;
 
-        return $this->successResponse('Login successful.', [
-            'token' => $token,
-            'user' => $this->transformUser($user),
-            'role_names' => $this->roleNames($user),
-            'permissions' => $this->permissionNames($user),
-            'projects' => $this->transformProjects($projects),
-            'selected_project_id' => $selectedProjectId,
-        ]);
+            return $this->successResponse('Login successful.', [
+                'token' => $token,
+                'user' => $this->transformUser($user),
+                'role_names' => $this->roleNames($user),
+                'permissions' => $this->permissionNames($user),
+                'projects' => $this->transformProjects($projects),
+                'selected_project_id' => $selectedProjectId,
+                'can_switch_project' => $user->hasRole('superadmin') && $projects->count() > 1,
+                'supervision' => EmployeeScope::capabilities($user),
+            ])->header('Cache-Control','private, no-store');
+        },3);
     }
 
     public function me(Request $request)
@@ -59,7 +67,9 @@ class MobileAuthController extends BaseMobileController
             'permissions' => $this->permissionNames($user),
             'projects' => $this->transformProjects($projects),
             'selected_project_id' => $selectedProjectId,
-        ]);
+            'can_switch_project' => $user->hasRole('superadmin') && $projects->count() > 1,
+            'supervision' => EmployeeScope::capabilities($user),
+        ])->header('Cache-Control','private, no-store');
     }
 
     public function logout(Request $request)

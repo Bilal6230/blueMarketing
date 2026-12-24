@@ -13,6 +13,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use App\Models\Permission;
+use App\Support\Mobile\EmployeeScope;
+use Illuminate\Validation\ValidationException;
 
 class MobileCrmController extends BaseMobileController
 {
@@ -29,8 +31,9 @@ class MobileCrmController extends BaseMobileController
         ]);
 
         $user = $request->user();
-        $selectedProjectId = $this->resolveSelectedProjectId($request, $user);
-        $query = $this->scopedLeadsQuery($user, $selectedProjectId);
+        $selectedProjectId = $this->resolveRequiredProjectId($request, $user);
+        $employee = $this->crmEmployeeFilter($request,$user,$selectedProjectId);
+        $query = $this->filterEmployeeLeads($this->scopedLeadsQuery($user, $selectedProjectId),$employee);
         $query = $this->applyCreatedAtDateRange($query, $validated['date_from'] ?? null, $validated['date_to'] ?? null);
         $today = now()->toDateString();
         $open = (clone $query)->where('is_active',1)->whereIn('follow_status',\App\Services\Crm\FollowUpStatus::OPEN);
@@ -45,7 +48,8 @@ class MobileCrmController extends BaseMobileController
 
         return $this->successResponse('CRM summary loaded.', $data, [
             'selected_project_id' => $selectedProjectId,
-        ]);
+            'employee_id' => $employee,
+        ])->header('Cache-Control','private, no-store');
     }
 
     public function index(Request $request)
@@ -59,7 +63,8 @@ class MobileCrmController extends BaseMobileController
             'follow_up_scope' => ['nullable', Rule::in(['due_today', 'overdue'])],
             'follow_up_from' => ['nullable', 'date'],
             'follow_up_to' => ['nullable', 'date', 'after_or_equal:follow_up_from'],
-            'assigned_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_user_id' => ['nullable', 'integer', 'min:1'],
+            'employee_id' => ['nullable','integer','min:1'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'sort_by' => ['nullable', Rule::in(['follow_up', 'created_at', 'first_name', 'last_name'])],
@@ -67,15 +72,16 @@ class MobileCrmController extends BaseMobileController
         ]);
 
         $user = $request->user();
-        $selectedProjectId = $this->resolveSelectedProjectId($request, $user);
+        $selectedProjectId = $this->resolveRequiredProjectId($request, $user);
+        $employee = $this->crmEmployeeFilter($request,$user,$selectedProjectId);
         $perPage = (int) ($validated['per_page'] ?? 20);
         $sortBy = $validated['sort_by'] ?? 'follow_up';
         $sortOrder = $validated['sort_order'] ?? 'asc';
 
-        $query = $this->scopedLeadsQuery($user, $selectedProjectId)
+        $query = $this->filterEmployeeLeads($this->scopedLeadsQuery($user, $selectedProjectId),$employee)
             ->with([
                 'project:id,project',
-                'users:id,name',
+                'users'=>fn($q)=>$q->where('users.project_id',$selectedProjectId)->select('users.id','users.name'),
             ]);
 
         if (!empty($validated['search'])) {
@@ -122,13 +128,6 @@ class MobileCrmController extends BaseMobileController
             $query->whereDate('follow_up', '<=', $validated['follow_up_to']);
         }
 
-        if (!empty($validated['assigned_user_id'])) {
-            $this->ensurePrivilegedLeadReadFilter($user);
-            $query->whereHas('users', function ($builder) use ($validated) {
-                $builder->where('users.id', $validated['assigned_user_id']);
-            });
-        }
-
         $leads = $query
             ->orderBy($sortBy, $sortOrder)
             ->paginate($perPage);
@@ -142,8 +141,9 @@ class MobileCrmController extends BaseMobileController
                 'last_page' => $leads->lastPage(),
                 'total' => $leads->total(),
                 'selected_project_id' => $selectedProjectId,
+                'employee_id' => $employee,
             ]
-        );
+        )->header('Cache-Control','private, no-store');
     }
 
     public function catalog(Request $request, LeadCatalog $catalog)
@@ -237,7 +237,7 @@ class MobileCrmController extends BaseMobileController
 
         $lead = $this->resolveAccessibleLead($request->user(), $lead->id);
 
-        return $this->successResponse('Lead detail loaded.', $this->transformLeadDetail($lead));
+        return $this->successResponse('Lead detail loaded.', $this->transformLeadDetail($lead))->header('Cache-Control','private, no-store');
     }
 
     public function update(Request $request, Lead $lead)
@@ -405,14 +405,15 @@ class MobileCrmController extends BaseMobileController
         return $this->successResponse(
             'Lead history loaded.',
             $lead->comments->map(fn (Work $work) => $this->transformHistoryItem($work))->values()->all()
-        );
+        )->header('Cache-Control','private, no-store');
     }
 
     public function requestAccess(Request $request,Lead $lead)
     {
         $actor=$request->user();
         $this->authorizePermission($actor,'lead search');
-        $pending=app(\App\Support\Crm\LeadAccessRequest::class)->submit($actor,(int)$actor->project_id,(int)$lead->id,$request->all());
+        $project=$this->resolveRequiredProjectId($request,$actor);
+        $pending=app(\App\Support\Crm\LeadAccessRequest::class)->submit($actor,$project,(int)$lead->id,$request->all());
         return $this->successResponse('Access request recorded.',['id'=>$pending->id,'status'=>$pending->status]);
     }
 
@@ -483,11 +484,23 @@ class MobileCrmController extends BaseMobileController
         }
     }
 
-    protected function ensurePrivilegedLeadReadFilter(User $user): void
+    private function crmEmployeeFilter(Request $request, User $actor, int $project): ?int
     {
-        if (!$user->hasAnyRole(['admin', 'superadmin'])) {
-            throw new AuthorizationException('You do not have permission to perform this action.');
+        $data=$request->validate(['employee_id'=>'nullable|integer|min:1','assigned_user_id'=>'nullable|integer|min:1']);
+        $employee=$data['employee_id']??$data['assigned_user_id']??null;
+        if ($employee===null) return null;
+        if (isset($data['employee_id'],$data['assigned_user_id']) && (int)$data['employee_id']!==(int)$data['assigned_user_id']) {
+            throw ValidationException::withMessages(['employee_id'=>'Choose only one employee.']);
         }
+        abort_unless(EmployeeScope::canSupervise($actor,'crm'),403,'Employee supervision is not permitted.');
+        return EmployeeScope::validateMember($project,(int)$employee);
+    }
+
+    private function filterEmployeeLeads($query, ?int $employee)
+    {
+        // Actor visibility stays intact: this is an additional assignee
+        // filter, never another employee's authority or a delegated login.
+        return $query->when($employee!==null,fn($q)=>$q->whereHas('users',fn($users)=>$users->where('users.id',$employee)));
     }
 
     protected function resolveRequiredProjectId(Request $request, User $user): int
@@ -525,11 +538,14 @@ class MobileCrmController extends BaseMobileController
 
     protected function resolveAccessibleLead(User $user, int $leadId): Lead
     {
-        request()->validate(['project_id'=>'nullable|integer|min:1']);
-        return $this->scopedLeadsQuery($user, $this->resolveSelectedProjectId(request(),$user))
+        $request=request();
+        $request->validate(['project_id'=>'nullable|integer|min:1']);
+        $project=$this->resolveRequiredProjectId($request,$user);
+        $employee=$request->isMethod('GET')?$this->crmEmployeeFilter($request,$user,$project):null;
+        return $this->filterEmployeeLeads($this->scopedLeadsQuery($user,$project),$employee)
             ->with([
                 'project:id,project',
-                'users:id,name',
+                'users'=>fn($q)=>$q->where('users.project_id',$project)->select('users.id','users.name'),
                 'comments' => function ($builder) {
                     $builder->latest()->with('user:id,name');
                 },
@@ -590,6 +606,7 @@ class MobileCrmController extends BaseMobileController
             'crm_priority' => $lead->crm_priority,
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'assigned_user' => $this->transformAssignedUser($lead),
+            'assigned_users' => $lead->users->map(fn($employee)=>['id'=>(int)$employee->id,'name'=>$employee->name])->values()->all(),
             'created_at' => optional($lead->created_at)->toDateTimeString(),
         ];
     }
@@ -624,6 +641,7 @@ class MobileCrmController extends BaseMobileController
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'remarks' => optional($lead->comments->first())->comment,
             'assigned_user' => $this->transformAssignedUser($lead),
+            'assigned_users' => $lead->users->map(fn($employee)=>['id'=>(int)$employee->id,'name'=>$employee->name])->values()->all(),
             'created_at' => optional($lead->created_at)->toDateTimeString(),
             'updated_at' => optional($lead->updated_at)->toDateTimeString(),
         ];

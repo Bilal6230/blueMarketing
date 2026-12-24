@@ -8,6 +8,7 @@ use App\Models\LabourAttendance;
 use App\Models\Punch;
 use App\Models\Site;
 use App\Models\User;
+use App\Support\Mobile\EmployeeScope;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
@@ -17,15 +18,30 @@ class MobileAttendanceController extends BaseMobileController
 {
     use ResolvesMobileProjectAccess;
 
-    private function ownPunches(User $user)
+    private function projectPunches(int $project, ?int $employee)
     {
-        return Punch::query()->where(function ($query) use ($user) {
-            $query->where('user_id',$user->id);
-            if (\Illuminate\Support\Facades\Schema::hasColumn('punches','employee_profile_id')) {
-                $query->orWhereHas('employee',fn($profile)=>$profile->where('user_id',$user->id)
-                    ->whereColumn('employee_profiles.project_id','punches.project_id'));
-            }
-        });
+        $profiles=\Illuminate\Support\Facades\Schema::hasColumn('punches','employee_profile_id');
+        $query=Punch::query()->where('project_id',$project);
+        if ($employee!==null) {
+            $query->where(function ($q) use ($employee,$project,$profiles) {
+                $q->where(fn($direct)=>$direct->where('user_id',$employee)
+                    ->when($profiles,fn($row)=>$row->whereNull('employee_profile_id')));
+                if ($profiles) $q->orWhereHas('employee',fn($profile)=>$profile->where('user_id',$employee)->where('project_id',$project));
+            });
+        } else {
+            // The project aggregate excludes corrupt foreign identity links,
+            // but retains legitimate standalone staff machine records.
+            $query->where(function($q) use ($project,$profiles) {
+                $q->where(fn($direct)=>$direct->whereHas('user',fn($user)=>$user->where('project_id',$project))
+                    ->when($profiles,fn($row)=>$row->whereNull('employee_profile_id')));
+                if ($profiles) $q->orWhereHas('employee',fn($profile)=>$profile->where('project_id',$project));
+            });
+        }
+        $query->with(['user'=>fn($q)=>$q->where('project_id',$project)->select('id','name')]);
+        if ($profiles) $query->with(['employee'=>fn($q)=>$q->where('project_id',$project)
+            ->select('id','name','employee_code','user_id','project_id')
+            ->with(['user'=>fn($user)=>$user->where('project_id',$project)->select('id','name')])]);
+        return $query;
     }
 
     private function selectedStaffProject(Request $request, bool $required = true): ?int
@@ -34,11 +50,20 @@ class MobileAttendanceController extends BaseMobileController
         return $this->resolveAttendanceProjectId($request,$request->user(),$required);
     }
 
-    private function staffPayload(?Punch $punch, string $today, bool $otherProject = false): array
+    private function staffIdentity(Punch $punch): array
+    {
+        $profile=$punch->relationLoaded('employee')?$punch->employee:null;
+        $user=$profile?$profile->user:$punch->user;
+        return ['employee_id'=>$user?(int)$user->id:null,
+            'employee_profile_id'=>$profile?(int)$profile->id:null,
+            'employee_name'=>$profile?->name ?? $user?->name ?? 'Employee'];
+    }
+
+    private function staffPayload(?Punch $punch, string $today): array
     {
         $out = $punch && $punch->punch_out;
         return [
-            'date'=>$today,'status'=>$otherProject?'another_project':($punch?($out?'checked_out':'checked_in'):'not_checked_in'),
+            'date'=>$today,'status'=>$punch?($out?'checked_out':'checked_in'):'not_checked_in',
             'check_in_time'=>$punch?$this->formatDateTime($punch->punch_in):null,
             'check_out_time'=>$out?$this->formatDateTime($punch->punch_out):null,
             'can_check_in'=>false,'can_check_out'=>false,
@@ -47,15 +72,24 @@ class MobileAttendanceController extends BaseMobileController
 
     public function staffToday(Request $request)
     {
-        $user=$request->user();
-        $project=$this->selectedStaffProject($request);
+        $project=(int)$this->selectedStaffProject($request);
+        $employee=EmployeeScope::readEmployee($request,$request->user(),$project,'attendance');
         $today=now()->toDateString();
-        $query=$this->ownPunches($user)->whereDate('punch_in',$today);
-        $punch=(clone $query)->where('project_id',$project)->orderByDesc('punch_in')->first();
-        // Preserve existing attendance display across accessible project records.
-        $otherProject=!$punch && (clone $query)->where('project_id','!=',$project)->exists();
-        return $this->successResponse('Today attendance loaded.',$this->staffPayload($punch,$today,$otherProject),
-            ['selected_project_id'=>$project])->header('Cache-Control','private, no-store');
+        $query=$this->projectPunches($project,$employee)->whereDate('punch_in',$today);
+        if ($employee===null) {
+            $rows=$query->get();
+            $identities=$rows->map(fn(Punch $punch)=>$this->staffIdentity($punch));
+            $recorded=$identities->map(fn($identity)=>$identity['employee_id']!==null
+                ? 'user:'.$identity['employee_id'] : 'profile:'.$identity['employee_profile_id'])->unique()->count();
+            $payload=['date'=>$today,'status'=>'project_summary','check_in_time'=>null,'check_out_time'=>null,
+                'can_check_in'=>false,'can_check_out'=>false,'recorded_employees'=>$recorded,
+                'open_punches'=>$rows->whereNull('punch_out')->count(),'completed_punches'=>$rows->whereNotNull('punch_out')->count()];
+        } else {
+            $punch=$query->orderByDesc('punch_in')->orderByDesc('id')->first();
+            $payload=$this->staffPayload($punch,$today)+['employee_id'=>$employee];
+        }
+        return $this->successResponse('Today attendance loaded.',$payload,
+            ['selected_project_id'=>$project,'employee_id'=>$employee])->header('Cache-Control','private, no-store');
     }
 
     public function staffCheckIn(Request $request)
@@ -70,12 +104,12 @@ class MobileAttendanceController extends BaseMobileController
 
     private function staffHistoryQuery(Request $request,array $validated): array
     {
-        $user=$request->user();
-        $project=$this->selectedStaffProject($request);
-        $query=$this->ownPunches($user)->where('project_id',$project);
+        $project=(int)$this->selectedStaffProject($request);
+        $employee=EmployeeScope::readEmployee($request,$request->user(),$project,'attendance');
+        $query=$this->projectPunches($project,$employee);
         if(!empty($validated['date_from']))$query->whereDate('punch_in','>=',$validated['date_from']);
         if(!empty($validated['date_to']))$query->whereDate('punch_in','<=',$validated['date_to']);
-        return [$query,$project];
+        return [$query,$project,$employee];
     }
 
     public function staffHistory(Request $request)
@@ -84,14 +118,15 @@ class MobileAttendanceController extends BaseMobileController
             'date_from'=>'nullable|date_format:Y-m-d','date_to'=>'nullable|date_format:Y-m-d|after_or_equal:date_from',
             'page'=>'nullable|integer|min:1','per_page'=>'nullable|integer|min:1|max:100',
         ]);
-        [$query,$project]=$this->staffHistoryQuery($request,$validated);
+        [$query,$project,$employee]=$this->staffHistoryQuery($request,$validated);
         $punches=$query->orderByDesc('punch_in')->orderByDesc('id')->paginate((int)($validated['per_page']??20));
         return $this->successResponse('Attendance history loaded.',collect($punches->items())->map(fn(Punch $punch)=>[
             'id'=>$punch->id,'project_id'=>(int)$punch->project_id,'date'=>Carbon::parse($punch->punch_in)->toDateString(),
             'check_in_time'=>$this->formatDateTime($punch->punch_in),'check_out_time'=>$this->formatDateTime($punch->punch_out),
             'status'=>$punch->punch_out?'checked_out':'checked_in',
+            ...$this->staffIdentity($punch),
         ])->all(),['current_page'=>$punches->currentPage(),'per_page'=>$punches->perPage(),
-            'last_page'=>$punches->lastPage(),'total'=>$punches->total(),'selected_project_id'=>$project])
+            'last_page'=>$punches->lastPage(),'total'=>$punches->total(),'selected_project_id'=>$project,'employee_id'=>$employee])
             ->header('Cache-Control','private, no-store');
     }
 
@@ -101,13 +136,13 @@ class MobileAttendanceController extends BaseMobileController
         $validated['date_from']=$validated['date_from']??now()->startOfMonth()->toDateString();
         $validated['date_to']=$validated['date_to']??now()->toDateString();
         if($validated['date_from']>$validated['date_to'])throw \Illuminate\Validation\ValidationException::withMessages(['date_to'=>'End date must be after start date.']);
-        [$query,$project]=$this->staffHistoryQuery($request,$validated);
+        [$query,$project,$employee]=$this->staffHistoryQuery($request,$validated);
         return $this->successResponse('Attendance summary loaded.',[
             'date_from'=>$validated['date_from'],'date_to'=>$validated['date_to'],
             'recorded_days'=>(clone $query)->selectRaw('COUNT(DISTINCT DATE(punch_in)) AS total')->value('total')??0,
             'completed_punches'=>(clone $query)->whereNotNull('punch_out')->count(),
             'open_punches'=>(clone $query)->whereNull('punch_out')->count(),
-        ],['selected_project_id'=>$project])->header('Cache-Control','private, no-store');
+        ],['selected_project_id'=>$project,'employee_id'=>$employee])->header('Cache-Control','private, no-store');
     }
 
     public function labourIndex(Request $request)
