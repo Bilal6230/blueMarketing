@@ -243,10 +243,17 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->postJson(self::BASE.'devices',['token'=>'rotated-device-token','platform'=>'android'])->assertOk();
         $this->assertSame(hash('sha256','rotated-device-token'),$access->fresh()->mobile_push_token_hash);
 
-        $key=openssl_pkey_new(['private_key_bits'=>2048]);openssl_pkey_export($key,$pem);
+        // Windows/Laragon may not have a discoverable system openssl.cnf.
+        // Use a temporary test-only config and key; never rely on developer/server credentials.
+        $opensslConfig=tempnam(sys_get_temp_dir(),'bm-openssl-');
         $file=tempnam(sys_get_temp_dir(),'bm-fcm-');
-        file_put_contents($file,json_encode(['project_id'=>'fixture-fcm','client_email'=>'fixture@example.test','private_key'=>$pem]));
         try {
+            file_put_contents($opensslConfig,"[req]\ndistinguished_name = req_distinguished_name\n[req_distinguished_name]\nCN = BlueMarketing Test\n");
+            $options=['config'=>$opensslConfig,'private_key_bits'=>2048,'private_key_type'=>OPENSSL_KEYTYPE_RSA];
+            $key=openssl_pkey_new($options);
+            $this->assertNotFalse($key,'Failed to generate a disposable RSA key.');
+            $this->assertTrue(openssl_pkey_export($key,$pem,null,$options),'Failed to export the disposable RSA key.');
+            file_put_contents($file,json_encode(['project_id'=>'fixture-fcm','client_email'=>'fixture@example.test','private_key'=>$pem]));
             config(['mobile_push.enabled'=>true,'mobile_push.service_account_file'=>$file]);
             Http::fake(['https://oauth2.googleapis.com/token'=>Http::response(['access_token'=>'fake-oauth'],200),
                 'https://fcm.googleapis.com/*'=>Http::response(['name'=>'fake-message'],200)]);
@@ -267,6 +274,6 @@ final class MobileEmployeeWorkflowTest extends TestCase
             $this->postJson(self::BASE.'auth/logout')->assertOk();
             $this->assertNull(PersonalAccessToken::withTrashed()->find($access->id)->mobile_push_token);
             $this->assertNotNull(PersonalAccessToken::withTrashed()->find($access->id)->deleted_at);
-        } finally { unlink($file); }
+        } finally { unlink($file); unlink($opensslConfig); }
     }
 }
