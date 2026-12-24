@@ -179,7 +179,12 @@ final class MobilePush
                     'message'=>['token'=>$token,
                         'notification'=>['title'=>config('app.product_name'),'body'=>'You have a new notification.'],
                         'data'=>['notification_id'=>$notification,'project_id'=>$project,'revision'=>$revision],
-                        'android'=>['priority'=>'high','notification'=>['tag'=>'bluemarketing-inbox-'.$project]],
+                        'android'=>['priority'=>'high','notification'=>[
+                            'tag'=>'sde-inbox-'.$notification.'-'.$revision,
+                            'channel_id'=>'smart_developer_erp_alerts',
+                            'sound'=>'default','default_sound'=>true,
+                            'notification_priority'=>'PRIORITY_HIGH',
+                        ]],
                     ],
                 ]);
             if ($response->successful()) return 'sent';

@@ -41,7 +41,7 @@ class MobileAttendanceController extends BaseMobileController
             'date'=>$today,'status'=>$otherProject?'another_project':($punch?($out?'checked_out':'checked_in'):'not_checked_in'),
             'check_in_time'=>$punch?$this->formatDateTime($punch->punch_in):null,
             'check_out_time'=>$out?$this->formatDateTime($punch->punch_out):null,
-            'can_check_in'=>!$punch&&!$otherProject,'can_check_out'=>$punch&&!$out&&!$otherProject,
+            'can_check_in'=>false,'can_check_out'=>false,
         ];
     }
 
@@ -52,7 +52,7 @@ class MobileAttendanceController extends BaseMobileController
         $today=now()->toDateString();
         $query=$this->ownPunches($user)->whereDate('punch_in',$today);
         $punch=(clone $query)->where('project_id',$project)->orderByDesc('punch_in')->first();
-        // Preserve one attendance cycle per employee/day across mobile projects.
+        // Preserve existing attendance display across accessible project records.
         $otherProject=!$punch && (clone $query)->where('project_id','!=',$project)->exists();
         return $this->successResponse('Today attendance loaded.',$this->staffPayload($punch,$today,$otherProject),
             ['selected_project_id'=>$project])->header('Cache-Control','private, no-store');
@@ -60,45 +60,12 @@ class MobileAttendanceController extends BaseMobileController
 
     public function staffCheckIn(Request $request)
     {
-        $user=$request->user();
-        $request->validate(['project_id'=>'required|integer|min:1']);
-        $project=$this->selectedStaffProject($request);
-        $today=now()->toDateString();
-        $punch=DB::transaction(function()use($user,$project,$today){
-            User::whereKey($user->id)->where('status_id',1)->lockForUpdate()->firstOrFail();
-            abort_unless($this->allowedProjects($user->fresh())->contains('id',$project),403);
-            if($this->ownPunches($user)->whereDate('punch_in',$today)->exists()) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['check_in'=>'You have already recorded attendance for today.']);
-            }
-            $data=['user_id'=>$user->id,'project_id'=>$project,'punch_in'=>now(),'post_by'=>$user->id];
-            if (\Illuminate\Support\Facades\Schema::hasColumn('punches','employee_profile_id')) {
-                $profiles=\App\Models\EmployeeProfile::where('project_id',$project)->where('user_id',$user->id)
-                    ->where('is_active',true)->limit(2)->pluck('id');
-                if($profiles->count()>1) throw \Illuminate\Validation\ValidationException::withMessages(['check_in'=>'Employee profile assignment is ambiguous. Contact an administrator.']);
-                if($profiles->count()===1)$data['employee_profile_id']=$profiles->first();
-            }
-            return Punch::create($data);
-        },3);
-        app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'in');
-        return $this->successResponse('Check-in recorded successfully.',$this->staffPayload($punch,$today),['selected_project_id'=>$project]);
+        return $this->errorResponse('attendance_machine_only', 'Attendance is recorded by the attendance machine only.', 403);
     }
 
     public function staffCheckOut(Request $request)
     {
-        $user=$request->user();
-        $project=$this->selectedStaffProject($request);
-        $today=now()->toDateString();
-        $punch=DB::transaction(function()use($user,$project,$today){
-            User::whereKey($user->id)->where('status_id',1)->lockForUpdate()->firstOrFail();
-            abort_unless($this->allowedProjects($user->fresh())->contains('id',$project),403);
-            $punch=$this->ownPunches($user)->where('project_id',$project)->whereDate('punch_in',$today)
-                ->whereNull('punch_out')->lockForUpdate()->orderByDesc('punch_in')->first();
-            if(!$punch)throw \Illuminate\Validation\ValidationException::withMessages(['check_out'=>'You must check in on this project before checking out.']);
-            $punch->update(['punch_out'=>now(),'post_by'=>$user->id]);
-            return $punch;
-        },3);
-        app(\App\Services\Communication\AttendanceNotifications::class)->recorded($punch,'out');
-        return $this->successResponse('Check-out recorded successfully.',$this->staffPayload($punch,$today),['selected_project_id'=>$project]);
+        return $this->errorResponse('attendance_machine_only', 'Attendance is recorded by the attendance machine only.', 403);
     }
 
     private function staffHistoryQuery(Request $request,array $validated): array

@@ -154,23 +154,38 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->assertCount(2,EmployeeTask::find(1)->execution_history);
     }
 
-    public function test_attendance_linked_profile_history_and_one_daily_punch(): void
+    public function test_attendance_machine_records_are_read_only_on_mobile_and_browser(): void
     {
         $this->authenticate();
         DB::table('punches')->insert(['project_id'=>1,'employee_profile_id'=>20,'punch_in'=>now()->subDay()->toDateTimeString(),'punch_out'=>now()->subDay()->addHour()->toDateTimeString()]);
         DB::table('punches')->insert(['project_id'=>1,'user_id'=>8,'punch_in'=>now()->toDateTimeString()]);
         $this->getJson(self::BASE.'attendance/staff/history?project_id=1')->assertOk()->assertJsonPath('meta.total',1);
-        $this->getJson(self::BASE.'attendance/staff/today?project_id=1')->assertOk()->assertJsonPath('data.can_check_in',true);
-        $this->postJson(self::BASE.'attendance/staff/check-in',['project_id'=>2])->assertForbidden();
-        $this->postJson(self::BASE.'attendance/staff/check-in',['project_id'=>1,'user_id'=>8])->assertOk()->assertJsonPath('data.status','checked_in');
-        $this->assertDatabaseHas('punches',['user_id'=>7,'project_id'=>1,'employee_profile_id'=>20]);
-        $this->postJson(self::BASE.'attendance/staff/check-in',['project_id'=>1])->assertUnprocessable();
-        $this->postJson(self::BASE.'attendance/staff/check-out',['project_id'=>2])->assertForbidden();
-        $this->postJson(self::BASE.'attendance/staff/check-out',['project_id'=>1])->assertOk()->assertJsonPath('data.status','checked_out');
-        $this->postJson(self::BASE.'attendance/staff/check-out',['project_id'=>1])->assertUnprocessable();
+        $this->getJson(self::BASE.'attendance/staff/today?project_id=1')->assertOk()
+            ->assertJsonPath('data.status','not_checked_in')->assertJsonPath('data.can_check_in',false)->assertJsonPath('data.can_check_out',false);
+        $this->getJson(self::BASE.'attendance/staff/today?project_id=2')->assertForbidden();
+        $before=DB::table('punches')->orderBy('id')->get()->toArray();
+        foreach ([1,2] as $project) {
+            $this->postJson(self::BASE.'attendance/staff/check-in',['project_id'=>$project,'user_id'=>8])
+                ->assertForbidden()->assertJsonPath('error_key','attendance_machine_only');
+            $this->postJson(self::BASE.'attendance/staff/check-out',['project_id'=>$project])
+                ->assertForbidden()->assertJsonPath('error_key','attendance_machine_only');
+        }
+        $this->assertEquals($before,DB::table('punches')->orderBy('id')->get()->toArray());
+        // Simulate an existing machine-linked record, not a manual employee submission.
+        DB::table('punches')->insert(['project_id'=>1,'employee_profile_id'=>20,'punch_in'=>now()->toDateTimeString()]);
+        $this->getJson(self::BASE.'attendance/staff/today?project_id=1')->assertOk()->assertJsonPath('data.status','checked_in')
+            ->assertJsonPath('data.can_check_in',false)->assertJsonPath('data.can_check_out',false);
+        $before=DB::table('punches')->orderBy('id')->get()->toArray();
+        $this->postJson(self::BASE.'attendance/staff/check-out',['project_id'=>1])->assertForbidden();
+        $this->actingAs($this->actor,'web');
+        $this->postJson('/admin/punch',['user_id'=>7])->assertForbidden();
+        $this->postJson('/admin/punch',['user_id'=>8])->assertForbidden();
+        $this->assertEquals($before,DB::table('punches')->orderBy('id')->get()->toArray());
+        $this->assertDatabaseCount('notifications',0);
+        $this->authenticate();
         $this->getJson(self::BASE.'attendance/staff/summary?project_id=1&date_from='.now()->subDay()->toDateString())
-            ->assertOk()->assertJsonPath('data.recorded_days',2)->assertJsonPath('data.completed_punches',2);
-        $this->getJson(self::BASE.'notifications?project_id=1')->assertOk()->assertJsonPath('meta.unread_count',2);
+            ->assertOk()->assertJsonPath('data.recorded_days',2)->assertJsonPath('data.completed_punches',1)->assertJsonPath('data.open_punches',1);
+        $this->assertStringNotContainsString('action="/admin/punch"',file_get_contents(resource_path('views/admin/dashboard.blade.php')));
     }
 
     public function test_dashboard_leads_and_notifications_are_own_and_current_project_only(): void
@@ -310,6 +325,12 @@ final class MobileEmployeeWorkflowTest extends TestCase
                 && $request['message']['data']['notification_id']===$id
                 && $request['message']['token']==='rotated-device-token'
                 && $request['message']['notification']['title']==='Smart Developer ERP'
+                && $request['message']['android']['notification']['tag']==='sde-inbox-'.$id.'-'.$request['message']['data']['revision']
+                && $request['message']['android']['priority']==='high'
+                && $request['message']['android']['notification']['channel_id']==='smart_developer_erp_alerts'
+                && $request['message']['android']['notification']['sound']==='default'
+                && $request['message']['android']['notification']['default_sound']===true
+                && $request['message']['android']['notification']['notification_priority']==='PRIORITY_HIGH'
                 && !str_contains($request->body(),'Private task contents'));
             $this->deleteJson(self::BASE.'devices/current')->assertOk();
             $this->assertNull($access->fresh()->mobile_push_token);

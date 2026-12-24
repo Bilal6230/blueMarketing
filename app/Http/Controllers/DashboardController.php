@@ -6,9 +6,7 @@ use App\Models\Dasticash;
 use App\Models\Punch;
 use App\Models\User;
 use App\Models\Work;
-use RealRashid\SweetAlert\Facades\Alert;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\Permission;
@@ -298,62 +296,9 @@ class DashboardController extends Controller
 
     public function punch(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'user_id' => ['required'],
-        ]);
-
-        $power = Auth::user()->roles[0]->name;
-
-        if ($validator->fails()) {
-            return back()->withErrors($validator)->withInput();
-        }
-
-        // Determine punch_time based on user role
-        if ($power !== 'superadmin') {
-            $punch_time = now(); // Set current date and time
-        } else {
-            $punch_time = $request->input('punch_time'); // Get punch time from request
-        }
-
-        $user_id = $request->input('user_id');
-        $selectedProjectId = getSelectedTown();
-        $post_by = Auth::user()->id;
-
-        // Check if a punch record exists for today
-        $existingPunch = Punch::where('user_id', $user_id)
-            ->where('project_id', $selectedProjectId)
-            ->whereDate('punch_in', now()->toDateString()) // Check for today's date
-            ->first();
-
-        if ($existingPunch) {
-            // If both punch_in and punch_out are already set, do not allow an update
-            if ($existingPunch->punch_out) {
-                Alert::error('Error', 'You have already submitted both punch-in and punch-out for today.')->toToast()->toHtml();
-                return redirect()->back();
-            }
-
-            // Update only the punch_out field, keep punch_in unchanged
-            $existingPunch->update([
-                'punch_out' => $punch_time,
-                'post_by' => $post_by,
-            ]);
-
-            Alert::success('Notification', 'Punch-out time has been updated successfully.')->toToast()->toHtml();
-        } else {
-            // Create a new record with punch_in
-            Punch::create([
-                'user_id' => $user_id,
-                'punch_in' => $punch_time,
-                'project_id' => $selectedProjectId,
-                'post_by' => $post_by,
-            ]);
-
-            Alert::success('Notification', 'Punch-in time has been saved successfully.')->toToast()->toHtml();
-        }
-
-        return redirect()->back(); // Redirects the user back to the previous page
+        // Legacy browser self-punch route is intentionally read-only now.
+        abort(403, 'Attendance is recorded by the attendance machine only.');
     }
-
 
     public function printLeadsByUsersReport2()
     {

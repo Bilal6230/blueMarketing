@@ -514,11 +514,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
  <section class="bm-panel bm-punches" id="today-punch-records">
   <div class="bm-panel-heading"><h5>Punch-in Records for Today</h5><span>Today · Employee records</span></div>
   <div class="bm-panel-body bm-table-scroll">
-  <form method="POST" action="/admin/punch" enctype="multipart/form-data" class="bm-punch-inline">@csrf
-   <select class="form-control form-control-sm" name="user_id">@foreach($users_list as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach</select>
-   @if($display_date)<input type="datetime-local" class="form-control form-control-sm" name="punch_time" id="date_time">@endif
-   <button type="submit" class="btn btn-primary btn-sm" id="punch_button"><i class="fas fa-plus"></i> Punch In</button><div id="soft-alert" class="alert" style="display:none"></div>
-  </form>
+  <p class="text-muted small mb-2"><i class="fas fa-fingerprint mr-1"></i> Attendance is recorded by the attendance machine only.</p>
   <table class="table table-hover"><thead><tr><th>Date</th><th>User Name</th><th>Punch In</th><th>Punch Out</th><th>Total Hours</th></tr></thead><tbody>
   @foreach($today_punches as $punch)
   <tr><td>{{ date('Y-m-d',strtotime($punch->punch_in)) }}</td><td>{{ $punch->user?->name ?? 'Deleted / Unassigned User' }}</td><td>{{ date('H:i:s',strtotime($punch->punch_in)) }}</td><td>{{ $punch->punch_out ? date('H:i:s',strtotime($punch->punch_out)) : 'N/A' }}</td><td>
