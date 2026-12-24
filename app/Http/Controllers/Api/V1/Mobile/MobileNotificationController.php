@@ -88,8 +88,8 @@ final class MobileNotificationController extends BaseMobileController
 
     public function registerDevice(Request $request, MobilePush $push)
     {
-        $input=$request->validate(['token'=>['required','string','max:4096','regex:/^[\x21-\x7E]+$/D'],'platform'=>'required|in:android']);
-        $push->register($request->user(),$input['token']);
+        $input=$request->validate(['token'=>['required','string','max:4096','regex:/^[\x21-\x7E]+$/D'],'platform'=>'required|in:android','notification_channel_version'=>'nullable|integer|in:1,2']);
+        $push->register($request->user(),$input['token'],(int)($input['notification_channel_version']??1));
         return $this->successResponse('Device registered.',['push_enabled'=>$push->enabled()])
             ->header('Cache-Control','private, no-store');
     }

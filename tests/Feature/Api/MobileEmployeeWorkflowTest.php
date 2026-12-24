@@ -96,12 +96,12 @@ final class MobileEmployeeWorkflowTest extends TestCase
         return $token->accessToken;
     }
 
-    private function item(User $user,int $task,?string $revision=null): string
+    private function item(User $user,int $task,?string $revision=null,string $priority='medium',string $title='Task received',string $message='Private task contents'): string
     {
         $id=(string)Str::uuid();
         $user->notifications()->create(['id'=>$id,'type'=>EmployeeTaskNotification::class,
-            'data'=>['project_id'=>1,'task_id'=>$task,'title'=>'Task received','message'=>'Private task contents',
-                'type'=>'task.assigned','priority'=>'medium','revision'=>$revision??(string)Str::uuid(),
+            'data'=>['project_id'=>1,'task_id'=>$task,'title'=>$title,'message'=>$message,'internal_secret'=>'Unrelated internal metadata',
+                'type'=>'task.assigned','priority'=>$priority,'revision'=>$revision??(string)Str::uuid(),
                 'activity_at'=>now()->utc()->format('Y-m-d\TH:i:s.u\Z')],'read_at'=>null]);
         return $id;
     }
@@ -152,6 +152,73 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->patchJson(self::BASE.'tasks/1/status',['project_id'=>1,'status'=>'completed','completion_note'=>'Done','proof'=>'Reference','delay_reason'=>'Late'])->assertUnprocessable();
         $this->postJson(self::BASE.'tasks/1/timer',['project_id'=>1,'action'=>'pause','request_key'=>(string)Str::uuid()])->assertOk()->assertJsonPath('data.timer_started_at',null);
         $this->assertCount(2,EmployeeTask::find(1)->execution_history);
+    }
+
+    public function test_task_clock_matches_date_only_deadline_and_elapsed_across_actions(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-24 01:34:30', 'Asia/Karachi'));
+        DB::table('employee_tasks')->where('id', 1)->update(['due_date'=>'2026-12-24', 'tracked_seconds'=>30]);
+        DB::table('employee_tasks')->where('id', 4)->update(['due_date'=>'2026-12-24', 'status'=>'completed']);
+        $this->authenticate();
+        $this->getJson(self::BASE.'tasks?project_id=1')->assertOk()
+            ->assertJsonPath('data.0.remaining_seconds', null)
+            ->assertJsonPath('data.0.overdue', false)
+            ->assertJsonPath('data.1.server_now', '2026-12-23T20:34:30.000000Z')
+            ->assertJsonPath('data.1.deadline_at', '2026-12-24T19:00:00.000000Z')
+            ->assertJsonPath('data.1.remaining_seconds', 80730)
+            ->assertJsonPath('data.1.elapsed_seconds', 30);
+        $detail = self::BASE.'tasks/1?project_id=1';
+        $this->postJson(self::BASE.'tasks/1/timer', ['project_id'=>1,'action'=>'start','request_key'=>(string)Str::uuid()])
+            ->assertOk()->assertJsonPath('data.elapsed_seconds',30)
+            ->assertJsonPath('data.timer_started_at','2026-12-23T20:34:30.000000Z')
+            ->assertJsonPath('data.status','in_progress');
+        $this->travel(25)->seconds();
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.elapsed_seconds',55)
+            ->assertJsonPath('data.remaining_seconds',80705)->assertJsonPath('data.overdue',false);
+        $this->postJson(self::BASE.'tasks/1/timer',['project_id'=>1,'action'=>'pause','request_key'=>(string)Str::uuid()])
+            ->assertOk()->assertJsonPath('data.timer_started_at',null)->assertJsonPath('data.elapsed_seconds',55);
+        $this->travel(25)->seconds();
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.elapsed_seconds',55)
+            ->assertJsonPath('data.remaining_seconds',80680);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-25 00:00:00','Asia/Karachi'));
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.remaining_seconds',0)
+            ->assertJsonPath('data.overdue',true)->assertJsonPath('data.display_status','overdue');
+        DB::table('employee_tasks')->where('id',1)->update(['due_date'=>null]);
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.deadline_at',null)
+            ->assertJsonPath('data.remaining_seconds',null)->assertJsonPath('data.overdue',false);
+        $this->travelBack();
+    }
+
+    public function test_web_task_list_renders_separate_running_and_deadline_clocks(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-24 01:34:30', 'Asia/Karachi'));
+        DB::table('employee_tasks')->where('id',1)->update([
+            'due_date'=>'2026-12-24','status'=>'in_progress','tracked_seconds'=>30,
+            'timer_started_at'=>'2026-12-24 01:34:05','timer_actor_id'=>7,
+        ]);
+        // Render the real authorized route and Blade body without the unrelated
+        // dashboard/navigation settings tables in this disposable fixture.
+        $layout=sys_get_temp_dir().'/task-clock-view-'.Str::uuid();
+        mkdir($layout.'/admin/layouts',0700,true);
+        file_put_contents($layout.'/admin/layouts/master.blade.php','@yield("content") @stack("style") @stack("script")');
+        $this->app['view']->getFinder()->prependLocation($layout);
+        try {
+            $this->actingAs($this->actor,'web');
+            $response=$this->withCredentials()->withCookie('selected_action','1')->get('/admin/employee-tasks');
+            $response->assertOk()->assertSee('data-task-clock-now="2026-12-23T20:34:30.000000Z"',false)
+                ->assertSee('data-task-clock-id="1"',false)
+                ->assertSee('data-task-clock-start="2026-12-23T20:34:05.000000Z"',false)
+                ->assertSee('data-task-clock-deadline="2026-12-24T19:00:00.000000Z"',false)
+                ->assertSee('data-task-clock-elapsed-value>00:00:55</span>',false)
+                ->assertSee('data-task-clock-deadline-value>22:25:30</span>',false)
+                ->assertDontSee('data-task-clock-id="2"',false)
+                ->assertDontSee('data-task-clock-id="3"',false)
+                ->assertDontSee('data-task-clock-id="5"',false);
+        } finally {
+            unlink($layout.'/admin/layouts/master.blade.php');
+            rmdir($layout.'/admin/layouts'); rmdir($layout.'/admin'); rmdir($layout);
+            $this->travelBack();
+        }
     }
 
     public function test_attendance_machine_records_are_read_only_on_mobile_and_browser(): void
@@ -332,6 +399,46 @@ final class MobileEmployeeWorkflowTest extends TestCase
                 && $request['message']['android']['notification']['default_sound']===true
                 && $request['message']['android']['notification']['notification_priority']==='PRIORITY_HIGH'
                 && !str_contains($request->body(),'Private task contents'));
+            $previousState=json_decode($access->fresh()->mobile_push_state,true);
+            $this->postJson(self::BASE.'devices',['token'=>'rotated-device-token','platform'=>'android','notification_channel_version'=>3])->assertUnprocessable();
+            $this->postJson(self::BASE.'devices',['token'=>'rotated-device-token','platform'=>'android','notification_channel_version'=>2])->assertOk();
+            $state=json_decode($access->fresh()->mobile_push_state,true);
+            $this->assertSame(2,$state['notification_channel_version']);
+            $this->assertSame($previousState['projects'],$state['projects']);
+            $this->assertSame($previousState['registered_at'],$state['registered_at']);
+            app(MobilePush::class)->deliver(7);
+            Http::assertSentCount(2); // Same installation upgrade did not replay.
+            foreach (['urgent'=>'high','high'=>'high','medium'=>'medium','low'=>'normal'] as $priority=>$group) {
+                $this->travel(2)->seconds();
+                $next=$this->item($this->actor,1,null,$priority,'<b>Review site plan</b>',"Please review the updated plan.\n<em>Reply by Friday.</em>");
+                app(MobilePush::class)->deliver(7);
+                Http::assertSent(fn($request)=>str_contains($request->url(),'fcm.googleapis.com')
+                    && $request['message']['data']['notification_id']===$next
+                    && $request['message']['data']['priority']===$priority
+                    && $request['message']['android']['notification']['channel_id']==='smart_developer_erp_priority_'.$group
+                    && $request['message']['android']['notification']['visibility']==='PRIVATE'
+                    && $request['message']['notification']['title']==='Review site plan'
+                    && $request['message']['notification']['body']==='Please review the updated plan. Reply by Friday.'
+                    && count($request['message']['data'])===4
+                    && !str_contains($request->body(),'Unrelated internal metadata')
+                    && !str_contains($request->body(),'Private task contents'));
+            }
+            Http::assertSentCount(6);
+            $this->travel(2)->seconds();
+            $this->item($this->actor,2,null,'urgent','Unauthorized coworker record','Do not deliver this');
+            $this->item($this->actor,3,null,'urgent','Unauthorized foreign project record','Do not deliver this');
+            app(MobilePush::class)->deliver(7);
+            Http::assertSentCount(6); // No coworker or foreign project contents.
+            $this->travel(2)->seconds();
+            $longTitle=str_repeat('a',150);
+            $longBody=str_repeat('b',250);
+            $long=$this->item($this->actor,1,null,'medium',$longTitle,$longBody);
+            app(MobilePush::class)->deliver(7);
+            Http::assertSent(fn($request)=>str_contains($request->url(),'fcm.googleapis.com')
+                && $request['message']['data']['notification_id']===$long
+                && mb_strlen($request['message']['notification']['title'])===100
+                && mb_strlen($request['message']['notification']['body'])===220);
+            Http::assertSentCount(7);
             $this->deleteJson(self::BASE.'devices/current')->assertOk();
             $this->assertNull($access->fresh()->mobile_push_token);
             $this->postJson(self::BASE.'devices',['token'=>'new-token','platform'=>'android'])->assertOk();

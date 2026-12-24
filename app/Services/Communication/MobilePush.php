@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /** The existing inbox is the only source of notification content and access.
- * FCM transports a generic wake signal; it never transports employee/lead data.
+ * Legacy registrations receive a generic wake signal. Channel-v2 devices receive
+ * only the bounded, authorized inbox presentation text (PRIVATE visibility).
  */
 final class MobilePush
 {
@@ -44,21 +45,31 @@ final class MobilePush
         return ['mobile_push_token'=>null,'mobile_push_token_hash'=>null,'mobile_push_state'=>null];
     }
 
-    public function register(User $user,string $fcmToken): void
+    public function register(User $user,string $fcmToken,int $channelVersion = 1): void
     {
         $access=$this->binding($user);
         $hash=hash('sha256',$fcmToken);
-        DB::transaction(function() use($access,$hash,$fcmToken){
+        $channelVersion=$channelVersion===2?2:1;
+        DB::transaction(function() use($access,$hash,$fcmToken,$channelVersion){
             // The same installation may switch accounts. A token belongs to only
             // one authenticated session at a time, including archived PAT rows.
             PersonalAccessToken::withTrashed()->where('mobile_push_token_hash',$hash)
                 ->where('id','!=',$access->id)->update($this->emptyBinding());
             $current=PersonalAccessToken::query()->lockForUpdate()->findOrFail($access->id);
-            if ($current->mobile_push_token_hash === $hash && $current->mobile_push_token) return;
+            if ($current->mobile_push_token_hash === $hash && $current->mobile_push_token) {
+                // In-place app upgrades negotiate channels without replaying old inbox rows.
+                $state=json_decode((string)$current->mobile_push_state,true);
+                if (!is_array($state) || !is_string($state['registered_at']??null)) return;
+                if ((int)($state['notification_channel_version']??1)!==$channelVersion) {
+                    $state['notification_channel_version']=$channelVersion;
+                    $current->forceFill(['mobile_push_state'=>json_encode($state,JSON_THROW_ON_ERROR)])->save();
+                }
+                return;
+            }
             $current->forceFill([
                 'mobile_push_token'=>Crypt::encryptString($fcmToken),
                 'mobile_push_token_hash'=>$hash,
-                'mobile_push_state'=>json_encode(['registered_at'=>now()->utc()->format('Y-m-d\TH:i:s.000000\Z'),'projects'=>[]],JSON_THROW_ON_ERROR),
+                'mobile_push_state'=>json_encode(['registered_at'=>now()->utc()->format('Y-m-d\TH:i:s.000000\Z'),'projects'=>[],'notification_channel_version'=>$channelVersion],JSON_THROW_ON_ERROR),
             ])->save();
         },3);
     }
@@ -121,7 +132,7 @@ final class MobilePush
                     $key=$activity.'|'.$current['id'].'|'.$current['revision'];
                     $old=$state['projects'][(string)$project]??null;
                     if (is_string($old) && strcmp($key,$old)<=0)return;
-                    $outcome=$this->send(Crypt::decryptString($access->mobile_push_token),$current['id'],(string)$project,$current['revision']);
+                    $outcome=$this->send(Crypt::decryptString($access->mobile_push_token),$current,(string)$project,(int)($state['notification_channel_version']??1));
                     if ($outcome==='unregistered') {
                         $access->forceFill($this->emptyBinding())->save();
                         return;
@@ -170,20 +181,56 @@ final class MobilePush
         });
     }
 
-    private function send(string $token,string $notification,string $project,string $revision): string
+    /** Use only authorized inbox display text, never its raw source data. */
+    private function trayText(?string $value, int $limit, string $fallback): string
+    {
+        $plain=strip_tags(html_entity_decode($value??'',ENT_QUOTES|ENT_HTML5,'UTF-8'));
+        $plain=trim(preg_replace('/[\p{Cc}\p{Cf}\p{Z}]+/u',' ',$plain)??'');
+        if ($plain==='') return $fallback;
+
+        return mb_strlen($plain)>$limit?mb_substr($plain,0,$limit-1).'…':$plain;
+    }
+
+    private function trayFallback(array $row): string
+    {
+        return match($row['event']??null) {
+            'task.assigned'=>'Task assigned', 'task.completed'=>'Task completed',
+            'task.updated'=>'Task updated', 'task.rework'=>'Task requires rework',
+            'lead.overdue'=>'Follow-up overdue', 'lead.request'=>'Lead approval requested',
+            'lead.approved'=>'Lead update approved', 'lead.rejected'=>'Lead update rejected',
+            'attendance.in'=>'Attendance recorded', 'attendance.out'=>'Attendance recorded',
+            'voucher.request','erp.request'=>'Approval requested',
+            'voucher.approved','erp.approved'=>'Approval completed',
+            'voucher.rejected','erp.rejected'=>'Approval rejected',
+            default=>'New notification',
+        };
+    }
+
+    private function send(string $token,array $row,string $project,int $channelVersion): string
     {
         $account=$this->serviceAccount();
+        $notification=$row['id'];
+        $revision=$row['revision'];
+        $priority=in_array($row['priority']??null,['low','medium','high','urgent'],true)?$row['priority']:'medium';
+        $group=match($priority) {'high','urgent'=>'high','medium'=>'medium',default=>'normal'};
+        $modern=$channelVersion===2;
+        $channel=$modern?'smart_developer_erp_priority_'.$group:'smart_developer_erp_alerts';
+        $title=$modern?$this->trayText($row['title']??null,100,$this->trayFallback($row)):config('app.product_name');
+        $body=$modern?$this->trayText($row['message']??null,220,$this->trayFallback($row).'. Open Smart ERP for details.'):'You have a new notification.';
+        $data=['notification_id'=>$notification,'project_id'=>$project,'revision'=>$revision];
+        if ($modern) $data['priority']=$priority;
         try {
             $response=Http::withToken($this->oauth($account))->connectTimeout(2)->timeout(8)->withOptions(['allow_redirects'=>false])
                 ->post('https://fcm.googleapis.com/v1/projects/'.$account['project_id'].'/messages:send',[
                     'message'=>['token'=>$token,
-                        'notification'=>['title'=>config('app.product_name'),'body'=>'You have a new notification.'],
-                        'data'=>['notification_id'=>$notification,'project_id'=>$project,'revision'=>$revision],
+                        'notification'=>['title'=>$title,'body'=>$body],
+                        'data'=>$data,
                         'android'=>['priority'=>'high','notification'=>[
                             'tag'=>'sde-inbox-'.$notification.'-'.$revision,
-                            'channel_id'=>'smart_developer_erp_alerts',
+                            'channel_id'=>$channel,
                             'sound'=>'default','default_sound'=>true,
                             'notification_priority'=>'PRIORITY_HIGH',
+                            'visibility'=>'PRIVATE',
                         ]],
                     ],
                 ]);

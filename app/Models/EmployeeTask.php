@@ -21,7 +21,8 @@ class EmployeeTask extends Model
     public function scopeAssignedToUser($q, int $userId)
     {
         return $q->where(fn ($query) => $query->where('assigned_to', $userId)
-            ->orWhereHas('staffAssignee', fn ($staff) => $staff->where('user_id', $userId)));
+            ->orWhereHas('staffAssignee', fn ($staff) => $staff->where('user_id', $userId)
+                ->whereColumn('employee_profiles.project_id','employee_tasks.project_id')));
     }
 
     protected $fillable = ['project_id','assigned_to','employee_profile_id','created_by','title','description','priority','status',

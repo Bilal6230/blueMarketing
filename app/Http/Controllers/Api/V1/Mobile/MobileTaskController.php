@@ -7,6 +7,8 @@ use App\Http\Controllers\EmployeeTaskController;
 use App\Models\EmployeeTask;
 use App\Models\User;
 use App\Support\Crm\TaskEnforcement;
+use App\Support\Crm\TaskClock;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 final class MobileTaskController extends BaseMobileController
@@ -58,8 +60,9 @@ final class MobileTaskController extends BaseMobileController
         if (!empty($data['from_date'])) $q->whereDate('start_date','>=',$data['from_date']);
         if (!empty($data['to_date'])) $q->whereDate('due_date','<=',$data['to_date']);
         $tasks = $q->orderByDesc('id')->paginate((int)($data['per_page'] ?? 20));
+        $now = TaskClock::now();
         return $this->successResponse('Tasks loaded.', collect($tasks->items())
-            ->map(fn(EmployeeTask $task) => $this->transform($task, $request->user()))->all(), [
+            ->map(fn(EmployeeTask $task) => $this->transform($task, $request->user(), false, $now))->all(), [
                 'selected_project_id'=>$project,'current_page'=>$tasks->currentPage(),
                 'last_page'=>$tasks->lastPage(),'per_page'=>$tasks->perPage(),'total'=>$tasks->total(),
             ])->header('Cache-Control','private, no-store');
@@ -106,12 +109,13 @@ final class MobileTaskController extends BaseMobileController
         return $this->successResponse($response->getData(true)['message'], $this->transform($task,$request->user(),true));
     }
 
-    private function transform(EmployeeTask $task, User $user, bool $detail = false): array
+    private function transform(EmployeeTask $task, User $user, bool $detail = false, ?CarbonImmutable $now = null): array
     {
         $final = TaskEnforcement::finalized($task);
-        $running = $task->timer_started_at !== null;
+        $running = !$final && $task->timer_started_at !== null;
         $ownTimer = $running && (int)$task->timer_actor_id === (int)$user->id;
-        $overdue = !$final && $task->due_date && $task->due_date->toDateString() < now()->toDateString();
+        $clock = TaskClock::snapshot($task, $now ?? TaskClock::now());
+        $overdue = $clock['overdue'];
         $manager = EmployeeTask::canManageFor($user) && ($user->can('update employee task') || $user->hasAnyRole(['superadmin','super-admin']));
         $statuses = $running || $final ? [] : ($manager ? ['new','pending','in_progress','completed','rework','cancelled'] : ['pending','in_progress','completed']);
         if (!$running && $task->status === 'completed' && $manager) $statuses = ['rework'];
@@ -125,9 +129,7 @@ final class MobileTaskController extends BaseMobileController
             'assigned_to'=>$task->staffAssignee?->name ?? $task->assignee?->name,
             'created_by'=>$task->creator?->name,
             'recurring'=>$task->recurrence_id !== null,
-            'tracked_seconds'=>(int)$task->tracked_seconds,
-            'timer_started_at'=>$task->timer_started_at?->toISOString(),
-            'elapsed_seconds'=>(int)$task->tracked_seconds+($running ? max(0,now()->timestamp-$task->timer_started_at->timestamp) : 0),
+            ...$clock,
             'allowed_statuses'=>$statuses,
             'timer_actions'=>$final ? [] : ($running ? ($ownTimer ? ['pause','stop'] : []) : ['start','manual']),
             'delay_reason_required'=>(bool)$overdue,

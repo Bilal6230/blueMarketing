@@ -184,3 +184,14 @@ body.bm-task-viewport .bm-task-page .bm-task-foot{
 .bm-standard-task-page .bm-task-preview{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #bm-task-view .bm-task-view-text{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 #bm-task-view [data-detail=description],#bm-task-view [data-detail=completion_note]{min-height:48px}
+
+/* Live task clocks share the existing directory/detail visual language. */
+.bm-task-clock{display:flex;align-items:center;gap:.33rem;width:max-content;max-width:100%;margin-top:4px;padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;line-height:1.35;white-space:nowrap;background:#edf2f7;color:#41566c;font-variant-numeric:tabular-nums}
+.bm-task-clock[hidden]{display:none!important}
+.bm-task-clock.is-running{background:#e1f7f1;color:#12684d}
+.bm-task-clock-deadline{background:#fff3d6;color:#85500a}
+.bm-task-clock-deadline.is-overdue{background:#fce8e7;color:#9e2432}
+.bm-task-page .bm-task-tag.bm-task-status-overdue{background:#fce8e7;color:#9e2432}
+.bm-task-clock-panel{border:1px solid #c2d0df;border-radius:8px;background:#f7faff;padding:12px}
+.bm-task-clock-panel .bm-task-clock{font-size:15px;padding:6px 10px}
+.bm-task-clock-panel .bm-task-clock-elapsed [data-task-clock-elapsed-value]{font-size:21px;font-weight:750}

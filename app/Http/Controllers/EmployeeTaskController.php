@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Carbon\CarbonImmutable;
 use App\Models\User;
 use App\Notifications\EmployeeTaskNotification;
+use App\Support\Crm\TaskClock;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -25,7 +26,7 @@ class EmployeeTaskController extends Controller
     }
     private function scope()
     {
-        $q = EmployeeTask::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id','creator:id,name'])->where('project_id', (int) getSelectedTown());
+        $q = EmployeeTask::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id,project_id','creator:id,name'])->where('project_id', (int) getSelectedTown());
         return $this->manager() ? $q : $q->assignedToUser((int) auth()->id());
     }
     public function index(Request $request)
@@ -61,7 +62,7 @@ class EmployeeTaskController extends Controller
         $tasks=$q->orderBy($sort,$direction)->get();
         $actorIds=$tasks->flatMap(fn($task)=>collect($task->execution_history??[])->pluck('actor_id'))->filter()->unique();
         $actorNames=User::withTrashed()->whereIn('id',$actorIds)->pluck('name','id');
-        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$tasks,'actorNames'=>$actorNames,
+        return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$tasks,'actorNames'=>$actorNames,'taskClockNow'=>TaskClock::now(),
             'employees'=>EmployeeProfile::where('project_id',getSelectedTown())->where('is_active',true)
                 ->orderBy('name')->get(['id','name','employee_code','user_id']),
             'canManage'=>$this->manager(),

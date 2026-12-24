@@ -97,8 +97,8 @@
 .bm-repeat-page .bm-account-col{float:right;border:0;background:transparent;color:#405a78}
 .bm-repeat-page .dv-page-btn{border:1px solid #c1d3ea;background:white;color:#2563eb;border-radius:4px;padding:4px 8px}
 .bm-repeat-page .dv-page-btn.active{background:#2563eb;color:white}
-</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=7">@endpush
+</style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=10">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=12"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=13"></script>
 @endpush
