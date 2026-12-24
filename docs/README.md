@@ -1,3 +1,7 @@
+## Dashboard on-time task metric portability — 2026-12-24
+
+Replaced MySQL-specific CONCAT in the employee performance metric with DATE(completed_at) <= DATE(due_date), supported by SQLite and MySQL. Completed tasks on or before the due calendar date count as on time; next-day, unscheduled and missing-completion tasks do not. Regression simulates SQLite without CONCAT and verifies cutoff, project and staff identity. No schema migration.
+
 ## Machine-only attendance and Android notification channel — 2026-12-24
 
 Staff attendance is read-only in both mobile and browser dashboard. Legacy `POST /api/v1/mobile/attendance/staff/check-in` and `staff/check-out` reject all callers with HTTP 403 and error_key attendance_machine_only; `POST /admin/punch` rejects with HTTP 403. Existing staff today/history/summary and project/identity authorization remain unchanged; no historical records are altered. Dedicated authorized machine import and labour attendance operations remain intact.

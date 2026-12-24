@@ -270,7 +270,7 @@ final class ModuleMetrics
                 DB::raw("SUM(status='completed') completed"), DB::raw("SUM(status IN ('new','pending')) pending"),
                 DB::raw("SUM(status='in_progress') in_progress"),
                 DB::raw("SUM(status NOT IN ('completed','cancelled') AND due_date < CURRENT_DATE) overdue"),
-                DB::raw("SUM(status='completed' AND due_date IS NOT NULL AND completed_at <= CONCAT(due_date,' 23:59:59')) on_time")])
+                DB::raw("SUM(status='completed' AND due_date IS NOT NULL AND DATE(completed_at) <= DATE(due_date)) on_time")])
             ->map(fn($r)=>['employee'=>$r->name,'assigned'=>(int)$r->assigned,'completed'=>(int)$r->completed,
                 'pending'=>(int)$r->pending,'in_progress'=>(int)$r->in_progress,'overdue'=>(int)$r->overdue,
                 'on_time'=>(int)$r->on_time,'completion_rate'=>$r->assigned?round($r->completed/$r->assigned*100,1):0])->all();
