@@ -15,7 +15,8 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => \App\Support\ProductBranding::displayName(env('APP_NAME')),
+    'product_name' => \App\Support\ProductBranding::NAME,
 
     /*
     |--------------------------------------------------------------------------

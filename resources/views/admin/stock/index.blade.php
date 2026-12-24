@@ -626,7 +626,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
   <div class="content-wrapper stock-module-wrapper"><div class="pv-shell">
     <!-- Sidebar (visual only) -->
     <aside class="pv-sidebar" aria-hidden="true">
-      <div class="pv-brand" title="ERP">
+      <div class="pv-brand" title="{{ config('app.product_name') }}">
         <i class="bi bi-boxes text-white"></i>
       </div>
 

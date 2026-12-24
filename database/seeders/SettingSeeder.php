@@ -16,13 +16,13 @@ class SettingSeeder extends Seeder
     public function run()
     {
         Setting::withoutGlobalScopes()->firstOrCreate(['key' => 'app_name'], [
-            'value'     => 'ERP System',
+            'value'     => \App\Support\ProductBranding::NAME,
             'name'      => 'Application Short Name',
             'type'      => 'text',
             'category'  => 'information'
         ]);
         Setting::withoutGlobalScopes()->firstOrCreate(['key' => 'app_short_name'], [
-            'value'     => 'ERP',
+            'value'     => \App\Support\ProductBranding::NAME,
             'name'      => 'Application Name',
             'type'      => 'text',
             'category'  => 'information'

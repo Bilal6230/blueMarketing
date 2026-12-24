@@ -250,7 +250,7 @@
                 <span id="bm-capsule-symbol" class="bm-capsule-symbol"></span>
                 <div>
                     <div id="bm-capsule-title" class="bm-capsule-title"></div>
-                    <div class="bm-capsule-caption">ERP navigation</div>
+                    <div class="bm-capsule-caption">{{ config('app.product_name') }} navigation</div>
                 </div>
                 <span id="bm-capsule-pin" class="bm-capsule-pin">Hover preview</span>
             </div>

@@ -46,7 +46,7 @@ final class MobileEmployeeWorkflowTest extends TestCase
         });
         Schema::create('notifications',fn(Blueprint $t)=>[$t->uuid('id')->primary(),$t->string('type'),$t->morphs('notifiable'),$t->text('data'),$t->timestamp('read_at')->nullable(),$t->timestamps()]);
         Schema::create('punches',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('user_id')->nullable();$t->unsignedBigInteger('employee_profile_id')->nullable();$t->dateTime('punch_in');$t->dateTime('punch_out')->nullable();$t->unsignedBigInteger('post_by')->nullable();$t->timestamps();});
-        Schema::create('leads',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->string('first_name');$t->string('last_name');$t->string('phone_number')->nullable();$t->string('mobile_number')->nullable();$t->string('nic_number')->nullable();$t->boolean('is_active');$t->integer('follow_status');$t->dateTime('follow_up')->nullable();$t->timestamps();$t->softDeletes();});
+        Schema::create('leads',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->string('first_name');$t->string('last_name');$t->string('phone_number')->nullable();$t->string('mobile_number')->nullable();$t->string('nic_number')->nullable();$t->boolean('is_active');$t->integer('follow_status');$t->string('crm_priority')->nullable();$t->dateTime('follow_up')->nullable();$t->timestamps();$t->softDeletes();});
         Schema::create('lead_user',fn(Blueprint $t)=>[$t->unsignedBigInteger('lead_id'),$t->unsignedBigInteger('user_id'),$t->string('crm_access_level')->nullable()]);
         Schema::create('works',function(Blueprint $t){
             $t->id();$t->unsignedBigInteger('lead_id');$t->unsignedBigInteger('user_id');$t->integer('type')->nullable();
@@ -194,6 +194,48 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->assertNull(DB::table('notifications')->where('id',$foreign)->value('read_at'));
     }
 
+    public function test_crm_follow_up_scope_matches_summary_before_pagination_and_preserves_record_access(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-24 12:00:00', 'Asia/Karachi'));
+        // id, project, assigned user, active, status, PKT follow-up
+        foreach ([
+            [1,1,7,1,2,'2026-12-24 09:00:00'], // overdue today
+            [2,1,7,1,3,'2026-12-24 15:00:00'], // due later today
+            [3,1,7,1,6,'2026-12-23 23:00:00'], // overdue yesterday
+            [4,1,7,1,2,'2026-12-25 09:00:00'], // future
+            [5,1,7,1,5,'2026-12-24 09:00:00'], // closed
+            [6,1,7,0,2,'2026-12-24 09:00:00'], // inactive
+            [7,1,8,1,2,'2026-12-24 09:00:00'], // unauthorized coworker's lead
+            [8,2,7,1,2,'2026-12-24 09:00:00'], // foreign project
+            [9,1,7,1,2,null], // unscheduled
+            [10,1,7,1,2,'2026-12-24 12:00:00'], // exact now, not overdue
+        ] as [$id,$project,$assignee,$active,$status,$followUp]) {
+            DB::table('leads')->insert(['id'=>$id,'project_id'=>$project,'first_name'=>'Lead '.$id,
+                'last_name'=>'Scope','is_active'=>$active,'follow_status'=>$status,'follow_up'=>$followUp,'crm_priority'=>$id===1?'high':null]);
+            DB::table('lead_user')->insert(['lead_id'=>$id,'user_id'=>$assignee]);
+        }
+        $this->authenticate();
+        $this->getJson(self::BASE.'crm/summary?project_id=1')->assertOk()
+            ->assertJsonPath('data.today_followups',3)->assertJsonPath('data.overdue_followups',2);
+        $this->getJson(self::BASE.'crm/leads?project_id=1&follow_up_scope=due_today&per_page=1')
+            ->assertOk()->assertJsonPath('meta.total',3)->assertJsonPath('meta.last_page',3)
+            ->assertJsonPath('data.0.id',1)->assertJsonPath('data.0.follow_status',2)
+            ->assertJsonPath('data.0.follow_status_label','Interested')->assertJsonPath('data.0.crm_priority','high')
+            ->assertJsonPath('data.0.follow_up_status','Overdue');
+        $this->getJson(self::BASE.'crm/leads?project_id=1&follow_up_scope=due_today&per_page=1&page=2')
+            ->assertOk()->assertJsonPath('data.0.id',10)->assertJsonPath('data.0.follow_up_status','Due Today')->assertJsonPath('data.0.crm_priority',null);
+        $this->getJson(self::BASE.'crm/leads?project_id=1&follow_up_scope=overdue')
+            ->assertOk()->assertJsonPath('meta.total',2)->assertJsonPath('data.0.id',3)
+            ->assertJsonPath('data.1.id',1);
+        $this->getJson(self::BASE.'crm/leads?project_id=1&follow_up_scope=overdue&search=Lead%201')
+            ->assertOk()->assertJsonPath('meta.total',1)->assertJsonPath('data.0.id',1);
+        $this->getJson(self::BASE.'crm/leads?project_id=2&follow_up_scope=overdue')->assertForbidden();
+        $this->getJson(self::BASE.'crm/leads?project_id=1&follow_up_scope=unknown')->assertUnprocessable();
+        $this->getJson(self::BASE.'crm/leads/1?project_id=1')->assertOk()
+            ->assertJsonPath('data.follow_status',2)->assertJsonPath('data.follow_status_label','Interested')
+            ->assertJsonPath('data.follow_up_status','Overdue')->assertJsonPath('data.crm_priority','high');
+    }
+
     public function test_mobile_lead_followup_and_structured_activity_reuse_record_permissions(): void
     {
         DB::table('leads')->insert([
@@ -267,6 +309,7 @@ final class MobileEmployeeWorkflowTest extends TestCase
             Http::assertSent(fn($request)=>str_contains($request->url(),'fcm.googleapis.com')
                 && $request['message']['data']['notification_id']===$id
                 && $request['message']['token']==='rotated-device-token'
+                && $request['message']['notification']['title']==='Smart Developer ERP'
                 && !str_contains($request->body(),'Private task contents'));
             $this->deleteJson(self::BASE.'devices/current')->assertOk();
             $this->assertNull($access->fresh()->mobile_push_token);

@@ -177,7 +177,7 @@ final class MobilePush
             $response=Http::withToken($this->oauth($account))->connectTimeout(2)->timeout(8)->withOptions(['allow_redirects'=>false])
                 ->post('https://fcm.googleapis.com/v1/projects/'.$account['project_id'].'/messages:send',[
                     'message'=>['token'=>$token,
-                        'notification'=>['title'=>'BlueMarketing','body'=>'You have a new notification.'],
+                        'notification'=>['title'=>config('app.product_name'),'body'=>'You have a new notification.'],
                         'data'=>['notification_id'=>$notification,'project_id'=>$project,'revision'=>$revision],
                         'android'=>['priority'=>'high','notification'=>['tag'=>'bluemarketing-inbox-'.$project]],
                     ],

@@ -19,7 +19,11 @@ class SettingHelper
 {
     public static function getValue(string $key)
     {
-        return Setting::where(['key' => $key])->first()->value;
+        $setting = Setting::where(['key' => $key])->first();
+        if (in_array($key, ['app_name', 'app_short_name'], true)) {
+            return \App\Support\ProductBranding::displayName($setting?->value);
+        }
+        return $setting->value;
     }
 
     public static function getName(string $key)

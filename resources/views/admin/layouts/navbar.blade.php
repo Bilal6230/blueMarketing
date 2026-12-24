@@ -43,7 +43,7 @@
     </ul>
 
     {{-- Menu categories are constructed from the existing permission-filtered sidebar. --}}
-    <div id="bm-capsule-tabs" class="bm-capsule-tabs" role="toolbar" aria-label="ERP module navigation"></div>
+    <div id="bm-capsule-tabs" class="bm-capsule-tabs" role="toolbar" aria-label="{{ config('app.product_name') }} module navigation"></div>
 
     <!-- Right navbar links -->
     <ul class="navbar-nav ml-auto">

@@ -56,6 +56,7 @@ class MobileCrmController extends BaseMobileController
             'project_id' => ['nullable', 'integer'],
             'search' => ['nullable', 'string'],
             'status' => ['nullable'],
+            'follow_up_scope' => ['nullable', Rule::in(['due_today', 'overdue'])],
             'follow_up_from' => ['nullable', 'date'],
             'follow_up_to' => ['nullable', 'date', 'after_or_equal:follow_up_from'],
             'assigned_user_id' => ['nullable', 'integer', 'exists:users,id'],
@@ -97,6 +98,19 @@ class MobileCrmController extends BaseMobileController
                 $query->where('is_active', 1);
             } elseif ($status === 'inactive') {
                 $query->where('is_active', 0);
+            }
+        }
+
+        if (!empty($validated['follow_up_scope'])) {
+            // Match summary/dashboard counters before pagination. In particular,
+            // due_today includes earlier scheduled follow-ups on today's date.
+            $query->where('is_active', 1)
+                ->whereIn('follow_status', \App\Services\Crm\FollowUpStatus::OPEN)
+                ->whereNotNull('follow_up');
+            if ($validated['follow_up_scope'] === 'due_today') {
+                $query->whereDate('follow_up', now()->toDateString());
+            } else {
+                $query->where('follow_up', '<', now());
             }
         }
 
@@ -570,6 +584,10 @@ class MobileCrmController extends BaseMobileController
             'phone_number' => $lead->phone_number,
             'mobile_number' => $lead->mobile_number,
             'follow_up' => $this->formatDateTime($lead->follow_up),
+            'follow_status' => $lead->follow_status,
+            'follow_status_label' => \App\Services\Crm\FollowUpStatus::name($lead->follow_status),
+            'follow_up_status' => $this->leadFollowUpStatus($lead),
+            'crm_priority' => $lead->crm_priority,
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'assigned_user' => $this->transformAssignedUser($lead),
             'created_at' => optional($lead->created_at)->toDateTimeString(),
@@ -593,18 +611,32 @@ class MobileCrmController extends BaseMobileController
             'crm_category'=>$lead->crm_category, 'email'=>$lead->email,
             'whatsapp_number'=>$lead->whatsapp_number, 'registration_number'=>$lead->registration_number,
             'city'=>$lead->city, 'customer_notes'=>$lead->customer_notes,
-            'crm_product'=>$lead->crm_product,'crm_campaign'=>$lead->crm_campaign,'crm_priority'=>$lead->crm_priority,
+            'crm_product'=>$lead->crm_product,'crm_campaign'=>$lead->crm_campaign,
             'crm_expected_value'=>$lead->crm_expected_value===null?null:(string)$lead->crm_expected_value,
-            'follow_status'=>$lead->follow_status,'created_by'=>$lead->create_by,
+            'created_by'=>$lead->create_by,
             'primary_owner'=>\App\Support\Crm\PrimaryLeadOwner::describe($lead),
             'capabilities'=>\App\Support\Crm\LeadRecordAccess::capabilities(auth()->user(),$lead),
             'follow_up' => $this->formatDateTime($lead->follow_up),
+            'follow_status' => $lead->follow_status,
+            'follow_status_label' => \App\Services\Crm\FollowUpStatus::name($lead->follow_status),
+            'follow_up_status' => $this->leadFollowUpStatus($lead),
+            'crm_priority' => $lead->crm_priority,
             'status' => (int) $lead->is_active === 1 ? 'active' : 'inactive',
             'remarks' => optional($lead->comments->first())->comment,
             'assigned_user' => $this->transformAssignedUser($lead),
             'created_at' => optional($lead->created_at)->toDateTimeString(),
             'updated_at' => optional($lead->updated_at)->toDateTimeString(),
         ];
+    }
+
+    protected function leadFollowUpStatus(Lead $lead): string
+    {
+        if ((int) $lead->is_active !== 1) {
+            return 'Inactive';
+        }
+
+        return \App\Services\Crm\FollowUpStatus::label((int)$lead->follow_status,
+            $lead->follow_up ? Carbon::parse($lead->follow_up, 'Asia/Karachi') : null);
     }
 
     protected function transformHistoryItem(Work $work): array

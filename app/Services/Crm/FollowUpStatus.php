@@ -16,10 +16,15 @@ final class FollowUpStatus
     // actual transition; an unknown prior legacy value is not rewritten.
     public static function transition(int|string|null $from,int $to): string
     {
+        $previous=self::name($from);
+        return 'Status changed: '.$previous.' ('.($from??'unset').') -> '.self::name($to).' ('.$to.')';
+    }
+
+    public static function name(int|string|null $status): string
+    {
         $labels=[1=>'Invalid Number',2=>'Interested',3=>'Schedule Later',4=>'Not Interested',
             5=>'Sale Done',6=>'New Lead',7=>'Town Visit',8=>'Outside Meeting'];
-        $previous=$labels[$from]??'Unknown';
-        return 'Status changed: '.$previous.' ('.($from??'unset').') -> '.$labels[$to].' ('.$to.')';
+        return $labels[$status]??'Unknown';
     }
 
     public static function isOpen(int $status): bool

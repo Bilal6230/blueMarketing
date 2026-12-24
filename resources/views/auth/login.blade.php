@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Login - {{ ENV('APP_NAME') }}</title>
+    <title>Login - {{ config('app.product_name') }}</title>
     <link rel="icon" href="{{ asset('favicon.png') }}" type="image/png" />
     <!-- Google Font: Inter (modern alternative to Source Sans Pro) -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -60,7 +60,7 @@
                             <img src="{{ asset('images/logo/blue-marketing-logo.png') }}" alt="logo">
                         </div>
                     </div>
-                    <h1 class="text-2xl font-bold text-gray-800">Welcome to {{ ENV('APP_NAME') }}</h1>
+                    <h1 class="text-2xl font-bold text-gray-800">Welcome to {{ config('app.product_name') }}</h1>
                     <p class="text-gray-600 mt-2">Sign in to your property management account</p>
                 </div>
 
