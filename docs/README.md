@@ -1,3 +1,7 @@
+## Super Admin Employee App Icon selection — 2026-12-24
+
+System Settings → Employee App Icon exposes the four approved, APK-bundled launcher icon variants (default, erp_dashboard, smart_buildings, erp_network), with original artwork previews and shared confirmation/feedback. Only superadmin with update setting permission can save. A reserved global settings row employee_app_launcher_icon stores only the allowlisted ID, without project scope, new tables or schema changes. Generic settings show/update/delete cannot bypass it. GET /api/v1/mobile/app-branding is deliberately public, throttled and no-store; data contains only launcher_icon with default fallback for missing/invalid/archived rows. Native Android client selects the pre-installed launcher alias on successful sync; existing website branding, projects and other settings are untouched. Browser/device acceptance remains separate.
+
 ## Dashboard on-time task metric portability — 2026-12-24
 
 Replaced MySQL-specific CONCAT in the employee performance metric with DATE(completed_at) <= DATE(due_date), supported by SQLite and MySQL. Completed tasks on or before the due calendar date count as on time; next-day, unscheduled and missing-completion tasks do not. Regression simulates SQLite without CONCAT and verifies cutoff, project and staff identity. No schema migration.

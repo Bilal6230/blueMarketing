@@ -280,6 +280,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
 
     Route::get('filemanager', [FileManagerController::class, 'index'])->middleware(['permission:filemanager'])->name('filemanager');
 
+    Route::post('setting/employee-app-icon', [\App\Http\Controllers\EmployeeAppBrandingController::class, 'save'])
+        ->middleware(['permission:update setting','throttle:20,1'])->name('setting.employee-app-icon.save');
     Route::get('setting/service-integrations',[\App\Http\Controllers\ServiceIntegrationController::class,'index'])->middleware('permission:read setting')->name('setting.service-integrations.index');
     Route::post('setting/service-integrations/{key}',[\App\Http\Controllers\ServiceIntegrationController::class,'save'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai')->middleware(['permission:update setting','throttle:service-integration-save'])->name('setting.service-integrations.save');
     Route::post('setting/service-integrations/{key}/test',[\App\Http\Controllers\ServiceIntegrationController::class,'test'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai')->middleware(['permission:update setting','throttle:service-integration-test'])->name('setting.service-integrations.test');

@@ -119,6 +119,9 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     <li class="nav-item"><a class="nav-link {{ $financialMappingTabActive ? 'active' : '' }}" href="#financial-account-mapping" data-toggle="tab">Financial Account Mapping</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $voucherSettingsTabActive ? 'active' : '' }}" href="#voucher-settings" data-toggle="tab">Voucher Display</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $plotSettingsTabActive ? 'active' : '' }}" href="#plot-settings" data-toggle="tab">Plot Settings</a></li>
+                                    @if($canViewEmployeeAppIcon ?? false)
+                                    <li class="nav-item"><a class="nav-link {{ $employeeAppIconTabActive ? 'active' : '' }}" href="#employee-app-icon" data-toggle="tab">Employee App Icon</a></li>
+                                    @endif
                                     @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
                                     <li class="nav-item"><a class="nav-link" href="#service-integrations" data-toggle="tab">Service Integrations</a></li>
                                     @endif
@@ -128,13 +131,16 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                 <div class="tab-content">
                                     @include('admin.finance.settings-voucher-display')
                                     @include('admin.finance.settings-financial-mapping')
+                                    @if($canViewEmployeeAppIcon ?? false)
+                                    @include('admin.settings.employee-app-icon')
+                                    @endif
                                     <div class="tab-pane {{ $activeSettingsTab === 'information' ? 'active' : '' }}" id="information" data-settings-direct="1" style="position:relative">
                                         <div class="settings-s1-busy" aria-live="polite"><div class="settings-s1-busy-card"><div class="settings-s1-busy-preview"><i class="far fa-image fa-lg"></i></div><div><strong>Saving settings</strong><div class="text-muted">Updating information without reloading...</div></div></div></div>
                                         <form id="settings-information-form" novalidate data-ajax="off" class="settings-info-form" action="{{ route('setting.update') }}" method="POST" enctype="multipart/form-data">
                                             @csrf
                                             @method('PUT')
                                             @foreach(['information'=>'Application Information','contact'=>'Contact Details'] as $groupName=>$groupTitle)
-                                                @php($groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog'])->where('category',$groupName)->get())
+                                                @php($groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog',\App\Support\EmployeeAppBranding::TYPE])->where('key','!=',\App\Support\EmployeeAppBranding::KEY)->where('category',$groupName)->get())
                                                 @if($groupSettings->isNotEmpty())
                                                     <h4 class="settings-section-title">{{ $groupTitle }}</h4>
                                                     <div class="settings-info-grid">
