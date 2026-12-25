@@ -29,8 +29,8 @@ $(function(){
  $avatar.on('change',function(){
   var file=this.files&&this.files[0];
   if(!file){$preview.attr('src',oldPreview);return;}
-  if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>2*1024*1024){
-   $avatar.val('');errors({avatar:['Choose a JPG, PNG or WebP image up to 2 MB.']});
+  if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>5*1024*1024){
+   $avatar.val('');errors({avatar:['Choose a JPG, PNG or WebP image up to 5 MB.']});
    $preview.attr('src',oldPreview);return;
   }
   var reader=new FileReader();

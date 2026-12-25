@@ -66,6 +66,8 @@ Route::middleware('form.token.auth')->group(function () {
 Route::prefix('v1/mobile')->group(function () {
     Route::get('app-branding', [\App\Http\Controllers\EmployeeAppBrandingController::class, 'show'])
         ->middleware('throttle:120,1');
+    Route::get('app-branding/assets/{slot}/{sha}', [\App\Http\Controllers\EmployeeAppBrandingController::class, 'asset'])
+        ->where(['slot'=>'logo|high|medium|normal|error','sha'=>'[a-f0-9]{64}'])->middleware('throttle:120,1')->name('mobile.branding.asset');
     Route::post('auth/login', [MobileAuthController::class, 'login'])
         ->middleware('throttle:5,1');
 

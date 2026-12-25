@@ -41,7 +41,7 @@ final class MyProfileSelfServiceContractTest extends TestCase
         $this->assertStringContainsString("'confirmed'", $controller);
         $this->assertStringContainsString('Hash::make(', $controller);
         $this->assertStringContainsString("'mimes:jpg,jpeg,png,webp'", $controller);
-        $this->assertStringContainsString("'max:2048'", $controller);
+        $this->assertStringContainsString("'max:5120'", $controller);
         $this->assertStringContainsString("->store('avatar', 'public')", $controller);
         $this->assertStringContainsString('Storage::disk(\'public\')->delete($newAvatar)', $controller);
         $this->assertStringNotContainsString('$user->email =', $controller);

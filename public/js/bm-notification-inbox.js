@@ -48,7 +48,7 @@ $(function(){
  function soundLabel(){soundButton.text(muted?'Sound off':'Sound on').attr('aria-pressed',String(!muted));}
  soundLabel();
  let pendingTone=null;
- async function unlock(){if(muted)return false;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;if(!audio||audio.state==='closed'){audio=new C();audioUntil=0;}if(audio.state!=='running')await audio.resume();if(audio.state==='running'){if(pendingTone){const key=pendingTone;pendingTone=null;tone(key);}return true;}}catch(_){}return false;}
+ async function unlock(){if(muted)return false;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;if(!audio||audio.state==='closed'){audio=new C();audioUntil=0;}if(audio.state!=='running')await audio.resume();if(audio.state==='running'){if($.blueAppMedia)$.blueAppMedia.prepare(audio);if(pendingTone){const args=pendingTone;pendingTone=null;tone(...args);}return true;}}catch(_){}return false;}
  $(document).on('pointerdown.bmInboxAudio keydown.bmInboxAudio',unlock);
  $(window).on('storage.bmInboxAudio',e=>{const event=e.originalEvent;if(event&&event.key===muteKey){muted=event.newValue==='1';if(muted)pendingTone=null;soundLabel();}});
  soundButton.on('click',()=>{muted=!muted;if(muted)pendingTone=null;try{localStorage.setItem(muteKey,muted?'1':'0');}catch(_){}soundLabel();unlock();});
@@ -73,10 +73,11 @@ $(function(){
   'task.rework':{wave:'triangle',notes:[[659,0,.2],[440,.23,.2],[587,.5,.2],[494,.76,.42]]}
  };
  let audioUntil=0;
- function tone(key){
+ function tone(key,group){
   if(muted)return;
-  if(!audio||audio.state!=='running'){pendingTone=key;unlock();return;}
+  if(!audio||audio.state!=='running'){pendingTone=[key,group];unlock();return;}
   const motif=melodies[key]||melodies.medium,base=Math.max(audio.currentTime+.02,audioUntil);
+  if($.blueAppMedia){const duration=$.blueAppMedia.play(audio,group,base);if(duration!==null){audioUntil=base+duration+.08;return;}}
   try{motif.notes.forEach(([hz,offset,duration])=>{
    const o=audio.createOscillator(),g=audio.createGain(),t=base+offset;
    o.type=motif.wave;o.frequency.value=hz;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(motif.wave==='sawtooth' ? .09 : .18,t+.025);
@@ -132,7 +133,7 @@ $(function(){
     if(!highest||rank(priority(n.priority))>rank(priority(highest.priority)))highest=n;
     toast(n);
    }
-   if(any&&!stopped){triggers.addClass('bm-inbox-shaking');clearTimeout(shakeTimer);shakeTimer=setTimeout(()=>triggers.removeClass('bm-inbox-shaking'),1100);tone(eventKey(highest));}
+   if(any&&!stopped){triggers.addClass('bm-inbox-shaking');clearTimeout(shakeTimer);shakeTimer=setTimeout(()=>triggers.removeClass('bm-inbox-shaking'),1100);tone(eventKey(highest),['high','urgent'].includes(priority(highest.priority))?'high':priority(highest.priority)==='low'?'normal':'medium');}
   }finally{
    presenting=false;
    if(seen.size>1000)seen=new Set([...seen].slice(-500));

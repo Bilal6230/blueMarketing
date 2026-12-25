@@ -28,7 +28,9 @@ final class MobileProfileController extends BaseMobileController
     {
         $data=$request->validate([
             'name'=>['required','string','max:255','not_regex:/[<>\x00-\x1F\x7F]/u'],
-            'avatar'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:2048','dimensions:max_width=4096,max_height=4096'],
+            'gender'=>['sometimes','required','in:male,female,other'],
+            'phone_number'=>['sometimes','required','string','max:30','regex:/^[0-9+\-() ]+$/D'],
+            'avatar'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:5120','dimensions:max_width=4096,max_height=4096'],
         ]);
         $name=trim($data['name']);
         if ($name==='') throw ValidationException::withMessages(['name'=>'Enter your name.']);
@@ -48,10 +50,13 @@ final class MobileProfileController extends BaseMobileController
             }
         }
         try {
-            [$user,$previous]=DB::transaction(function () use ($actor,$newAvatar,$name) {
+            [$user,$previous]=DB::transaction(function () use ($actor,$newAvatar,$name,$data) {
                 $user=User::query()->where('status_id',1)->lockForUpdate()->findOrFail($actor->id);
                 $previous=$user->avatar;
                 $user->name=$name;
+                // Preserve missing fields from installed legacy APKs.
+                if (array_key_exists('gender',$data)) $user->gender=$data['gender'];
+                if (array_key_exists('phone_number',$data)) $user->phone_number=trim($data['phone_number']);
                 if ($newAvatar!==null) $user->avatar=$newAvatar;
                 $user->save();
                 return [$user,$previous];

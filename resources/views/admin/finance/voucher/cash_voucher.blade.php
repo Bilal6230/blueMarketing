@@ -2134,6 +2134,7 @@
             $(document).one('pointerdown.voucherAudio keydown.voucherAudio touchstart.voucherAudio',unlockVoucherErrorAudio);
             let lastVoucherErrorToneAt=0;
             function playVoucherErrorTone(){
+                if($.blueValidationFeedback){$.blueValidationFeedback.tone();return;}
                 // The validation handler and SweetAlert wrapper may fire together.
                 // One audible alert per action avoids duplicate overlapping tones.
                 const nowMs=Date.now();

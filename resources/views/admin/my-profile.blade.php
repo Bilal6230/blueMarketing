@@ -49,7 +49,7 @@
    <form id="my-profile-form" method="POST" action="{{ route('my-profile.update') }}" enctype="multipart/form-data" data-ajax="off" novalidate>
     @csrf
     <input type="file" id="my-profile-avatar" name="avatar" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-label="Choose profile picture">
-    <div class="profile-avatar-error"><div class="profile-error" data-error-for="avatar"></div><small class="profile-help profile-avatar-help">Click the picture above to change it (JPG, PNG or WebP, max 2 MB). Save Changes to upload.</small></div>
+    <div class="profile-avatar-error"><div class="profile-error" data-error-for="avatar"></div><small class="profile-help profile-avatar-help">Click the picture above to change it (JPG, PNG or WebP, max 5 MB). Save Changes to upload.</small></div>
     <div class="profile-fields">
      <div><label for="my-profile-name">Full Name *</label><input id="my-profile-name" type="text" class="form-control" name="name" value="{{ $user->name }}" maxlength="255" required><div class="profile-error" data-error-for="name"></div></div>
      <div><label for="my-profile-gender">Gender *</label><select id="my-profile-gender" class="form-control" name="gender" required><option value="">Select gender</option><option value="male" @selected($user->gender==='male')>Male</option><option value="female" @selected($user->gender==='female')>Female</option><option value="other" @selected($user->gender==='other')>Other</option></select><div class="profile-error" data-error-for="gender"></div></div>
@@ -70,5 +70,5 @@
 @endsection
 
 @push('script')
-<script src="{{ asset('js/my-profile.js') }}?v=2"></script>
+<script src="{{ asset('js/my-profile.js') }}?v=3"></script>
 @endpush

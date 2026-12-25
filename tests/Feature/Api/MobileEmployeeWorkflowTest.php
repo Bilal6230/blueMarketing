@@ -32,7 +32,7 @@ final class MobileEmployeeWorkflowTest extends TestCase
         self::assertSame(':memory:',DB::connection()->getDatabaseName());
         config(['broadcasting.default'=>'null','mobile_push.enabled'=>false,'cache.default'=>'array']);
         Schema::create('projects',fn(Blueprint $t)=>[$t->id(),$t->string('project'),$t->boolean('is_active'),$t->softDeletes()]);
-        Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');$t->string('email');$t->string('password')->nullable();$t->string('avatar')->nullable();$t->rememberToken();$t->unsignedBigInteger('project_id');$t->integer('status_id');$t->timestamps();$t->softDeletes();});
+        Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');$t->string('email');$t->string('password')->nullable();$t->string('avatar')->nullable();$t->string('gender')->nullable();$t->string('phone_number')->nullable();$t->rememberToken();$t->unsignedBigInteger('project_id');$t->integer('status_id');$t->timestamps();$t->softDeletes();});
         Schema::create('roles',fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->string('guard_name')]);
         Schema::create('model_has_roles',fn(Blueprint $t)=>[$t->unsignedBigInteger('role_id'),$t->string('model_type'),$t->unsignedBigInteger('model_id')]);
         Schema::create('permissions',fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->string('guard_name')]);
@@ -479,12 +479,13 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $wildcard=$this->actor->createToken('independent-service',['*'])->accessToken;
         $other->forceFill(['mobile_push_token'=>'encrypted fixture','mobile_push_token_hash'=>hash('sha256','second-device'),
             'mobile_push_state'=>'{}'])->save();
-        $image=\Illuminate\Http\UploadedFile::fake()->createWithContent('portrait.png',$png);
+        $image=\Illuminate\Http\UploadedFile::fake()->createWithContent('portrait.png',$png)->size(4096);
         $profile=$this->post(self::BASE.'profile',[
-            'name'=>'Updated Employee','avatar'=>$image,'id'=>8,'user_id'=>8,'project_id'=>2,
+            'name'=>'Updated Employee','gender'=>'female','phone_number'=>'+92 321-1234567','avatar'=>$image,'id'=>8,'user_id'=>8,'project_id'=>2,
             'email'=>'tamper@example.test','role'=>'superadmin','password'=>'TamperedPassword!',
         ],['Accept'=>'application/json'])->assertOk()->assertJsonPath('data.user.id',7)
-            ->assertJsonPath('data.user.name','Updated Employee')->assertJsonPath('data.user.email','a@example.test');
+            ->assertJsonPath('data.user.name','Updated Employee')->assertJsonPath('data.user.email','a@example.test')
+            ->assertJsonPath('data.user.gender','female')->assertJsonPath('data.user.phone_number','+92 321-1234567');
         $saved=User::findOrFail(7);
         $this->assertSame(1,(int)$saved->project_id);
         $this->assertFalse($saved->hasRole('superadmin'));
@@ -496,7 +497,10 @@ final class MobileEmployeeWorkflowTest extends TestCase
             ->assertHeader('Content-Type','image/png')->assertHeader('X-Content-Type-Options','nosniff');
         $this->postJson(self::BASE.'profile',['name'=>'<script>alert(1)</script>'])->assertUnprocessable();
         $this->post(self::BASE.'profile',['name'=>'Invalid','avatar'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('evil.jpg','<html>not an image</html>')],['Accept'=>'application/json'])->assertUnprocessable();
-        $this->post(self::BASE.'profile',['name'=>'Invalid','avatar'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('large.png',$png)->size(2049)],['Accept'=>'application/json'])->assertUnprocessable();
+        $this->post(self::BASE.'profile',['name'=>'Invalid','avatar'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('large.png',$png)->size(5121)],['Accept'=>'application/json'])->assertUnprocessable();
+        $this->postJson(self::BASE.'profile',['name'=>'Updated Employee','gender'=>'administrator','phone_number'=>'invalid'])->assertUnprocessable()->assertJsonValidationErrors(['gender','phone_number']);
+        $this->postJson(self::BASE.'profile',['name'=>'Updated Employee'])->assertOk()
+            ->assertJsonPath('data.user.gender','female')->assertJsonPath('data.user.phone_number','+92 321-1234567');
         $this->assertSame('Updated Employee',User::findOrFail(7)->name);
         $this->postJson(self::BASE.'profile/password',['current_password'=>'WrongPassword','password'=>'NewPassword!','password_confirmation'=>'NewPassword!'])->assertUnprocessable();
         $this->postJson(self::BASE.'profile/password',['current_password'=>'OldPassword!','password'=>'NewPassword!','password_confirmation'=>'DifferentPassword'])->assertUnprocessable();
@@ -605,6 +609,35 @@ final class MobileEmployeeWorkflowTest extends TestCase
                 && mb_strlen($request['message']['notification']['title'])===100
                 && mb_strlen($request['message']['notification']['body'])===220);
             Http::assertSentCount(7);
+            Schema::create('settings',function(Blueprint $t){$t->id();$t->string('key')->unique();$t->text('value');
+                $t->string('name');$t->string('type');$t->string('category');$t->timestamps();$t->softDeletes();});
+            \Illuminate\Support\Facades\Storage::fake('managed-media');
+            $tone=new \Illuminate\Http\UploadedFile(base_path('tests/Fixtures/branding-test-tone.mp3'),'custom.mp3',null,null,true);
+            \App\Support\EmployeeAppBranding::upload('high',$tone);
+            $channel=\App\Support\EmployeeAppBranding::descriptor('high')['channel_id'];
+            $this->postJson(self::BASE.'devices',['token'=>'rotated-device-token','platform'=>'android',
+                'notification_channel_version'=>2,'sound_channels'=>['high'=>'smart_developer_erp_priority_high_000000000000']])->assertOk();
+            $this->assertSame([],json_decode($access->fresh()->mobile_push_state,true)['sound_channels']??[]);
+            $this->travel(2)->seconds();
+            $fallback=$this->item($this->actor,1,null,'high');
+            app(MobilePush::class)->deliver(7);
+            Http::assertSent(fn($r)=>($r['message']['data']['notification_id']??null)===$fallback
+                && $r['message']['android']['notification']['channel_id']==='smart_developer_erp_priority_high');
+            $this->postJson(self::BASE.'devices',['token'=>'rotated-device-token','platform'=>'android',
+                'notification_channel_version'=>2,'sound_channels'=>['high'=>$channel]])->assertOk();
+            $this->assertSame(['high'=>$channel],json_decode($access->fresh()->mobile_push_state,true)['sound_channels']);
+            $this->travel(2)->seconds();
+            $custom=$this->item($this->actor,1,null,'urgent');
+            app(MobilePush::class)->deliver(7);
+            Http::assertSent(fn($r)=>($r['message']['data']['notification_id']??null)===$custom
+                && $r['message']['android']['notification']['channel_id']===$channel
+                && !array_key_exists('default_sound',$r['message']['android']['notification']));
+            \App\Support\EmployeeAppBranding::reset('high');
+            $this->travel(2)->seconds();
+            $reset=$this->item($this->actor,1,null,'high');
+            app(MobilePush::class)->deliver(7);
+            Http::assertSent(fn($r)=>($r['message']['data']['notification_id']??null)===$reset
+                && $r['message']['android']['notification']['channel_id']==='smart_developer_erp_priority_high');
             $this->deleteJson(self::BASE.'devices/current')->assertOk();
             $this->assertNull($access->fresh()->mobile_push_token);
             $this->postJson(self::BASE.'devices',['token'=>'new-token','platform'=>'android'])->assertOk();

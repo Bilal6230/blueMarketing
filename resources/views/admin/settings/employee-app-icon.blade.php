@@ -10,7 +10,7 @@
         #employee-app-icon .employee-icon-status{color:#39536d;background:#eef5fa;border:1px solid #d0e0ef;border-radius:8px;padding:11px 13px;margin-bottom:15px}
         @media(prefers-reduced-motion:reduce){#employee-app-icon .employee-icon-choice{transition:none}}
     </style>
-    <h4 class="settings-section-title">Employee App Icon</h4>
+    <h4 class="settings-section-title">App Customization</h4>
     <p class="text-muted">Select a launcher icon for all employees and projects on this installation. Compatible installed apps apply the selected icon after connecting to the server. This does not change your website logo, project branding or favicon.</p>
     <form method="POST" action="{{ route('setting.employee-app-icon.save') }}" id="employee-app-icon-form" data-ajax="off" novalidate data-current="{{ $employeeAppIcon }}">
         @csrf
@@ -32,6 +32,39 @@
             </div>
         @endif
     </form>
+    <h5 class="settings-section-title mt-4">App logo and shared sounds</h5>
+    <p class="text-muted">Upload the logo displayed inside the employee app, and the same audio files for browser and mobile alerts. Launcher icons remain limited to choices installed with the APK. Existing alert sounds remain the fallback until devices sync.</p>
+    <div class="employee-icon-grid" style="grid-template-columns:repeat(auto-fit,minmax(245px,1fr))">
+        @php($branding = $employeeAppBranding ?? ['logo'=>null,'sounds'=>[]])
+        @foreach(\App\Support\EmployeeAppBranding::MEDIA as $slot => $label)
+            @php($currentAsset = $slot === 'logo' ? $branding['logo'] : ($branding['sounds'][$slot] ?? null))
+            <form class="employee-icon-status mb-0" data-app-media-form data-slot="{{ $slot }}" method="POST"
+                enctype="multipart/form-data" action="{{ route('setting.employee-app-media.save',['slot'=>$slot]) }}" data-ajax="off" novalidate>
+                @csrf
+                <h6 class="font-weight-bold mb-2">{{ $label }}</h6>
+                <p class="small mb-2"><span data-app-media-status>{{ $currentAsset ? 'Custom asset active' : 'Using built-in default' }}</span></p>
+                @if($slot === 'logo')
+                    <img data-app-media-preview data-default-src="{{ asset('images/employee-app-icons/default.png') }}"
+                        src="{{ $currentAsset['url'] ?? asset('images/employee-app-icons/default.png') }}"
+                        alt="App logo preview" style="height:88px;max-width:100%;object-fit:contain;border-radius:8px;background:white">
+                @else
+                    <audio controls preload="none" data-app-media-preview {{ $currentAsset ? '' : 'hidden' }}
+                        @if($currentAsset) src="{{ $currentAsset['url'] }}" @endif style="width:100%;max-width:290px"></audio>
+                    <p data-app-media-default class="small text-muted mb-2" {{ $currentAsset ? 'hidden' : '' }}>Built-in alert sound (device sound settings apply).</p>
+                @endif
+                <small class="d-block text-muted my-2">{{ $slot === 'logo' ? 'PNG, max 2 MB / 2048 × 2048' : 'MP3 or OGG, max 1 MB / 15 seconds' }}</small>
+                @if($canManageEmployeeAppIcon)
+                    <label class="sr-only" for="employee-media-{{ $slot }}">Upload {{ $label }}</label>
+                    <input id="employee-media-{{ $slot }}" name="media" type="file" class="form-control form-control-sm mb-2"
+                           accept="{{ $slot === 'logo' ? '.png,image/png' : '.mp3,.ogg,audio/mpeg,audio/ogg' }}">
+                    <div class="d-flex flex-wrap" style="gap:6px">
+                        <button class="btn btn-sm btn-primary" type="submit" disabled><i class="fas fa-upload mr-1"></i> Save Upload</button>
+                        <button class="btn btn-sm btn-outline-secondary" type="button" data-app-media-reset @disabled(!$currentAsset)>Reset to Default</button>
+                    </div>
+                @endif
+            </form>
+        @endforeach
+    </div>
 </div>
 @push('script')
 <script>
@@ -83,6 +116,75 @@
         });
         refresh();
     }
+    function bindMediaForms(){
+        $('[data-app-media-form]').each(function(){
+            const $form=$(this);if($form.data('mediaBound'))return;
+            $form.data('mediaBound',true);
+            const slot=$form.attr('data-slot'),$input=$form.find('input[type=file]'),$save=$form.find('button[type=submit]'),
+                $reset=$form.find('[data-app-media-reset]'),$preview=$form.find('[data-app-media-preview]'),$status=$form.find('[data-app-media-status]');
+            if(!$input.length)return;
+            let saved=$status.text()==='Custom asset active'?($preview.attr('src')||null):null,
+                selected=null,objectUrl=null,busy=false;
+            function restore(){
+                if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
+                if(selected){objectUrl=URL.createObjectURL(selected);}
+                const src=objectUrl||saved||$preview.attr('data-default-src');
+                if(slot!=='logo'&&$preview[0]){try{$preview[0].pause();}catch(_){}}
+                if(src)$preview.attr('src',src);else $preview.removeAttr('src');
+                if(slot!=='logo'){$preview.prop('hidden',!src);$form.find('[data-app-media-default]').prop('hidden',!!src);}
+                $status.text(selected?'Previewing upload (not saved)':saved?'Custom asset active':'Using built-in default');
+                $save.prop('disabled',busy||!selected);$reset.prop('disabled',busy||(!saved&&!selected));$input.prop('disabled',busy);
+            }
+            $input.on('change',function(){
+                selected=this.files&&this.files[0]||null;
+                if(selected){
+                    const extension=slot==='logo'?/\.png$/i:/\.(mp3|ogg)$/i,limit=(slot==='logo'?2:1)*1024*1024;
+                    if(!extension.test(selected.name)||selected.size===0||selected.size>limit){
+                        const message=slot==='logo'?'Choose a PNG image up to 2 MB.':'Choose an MP3 or OGG tone up to 1 MB.';
+                        $input.val('');selected=null;
+                        $.blueValidationFeedback.showErrors($form,{media:[message]});
+                        $.blueUiFeedback.outcome('error',message);
+                    }
+                }
+                restore();
+            });
+            function submit(operation){
+                if(busy||(operation==='upload'&&!selected))return;
+                if(operation==='reset'&&!saved){selected=null;$input.val('');restore();return;}
+                busy=true;restore();
+                $.blueUiFeedback.confirm({
+                    title:operation==='reset'?'Reset to Default?':'Publish Custom Asset?',
+                    text:'This setting applies to all employees and projects on this installation.',
+                    confirmText:operation==='reset'?'Reset':'Save Upload'
+                }).then(function(ok){
+                    if(!ok){busy=false;restore();return;}
+                    const data=new FormData();data.append('_token',$form.find('[name=_token]').val());
+                    data.append('operation',operation);if(operation==='upload')data.append('media',selected);
+                    $.blueUiFeedback.processing('Saving app customization…');
+                    $.ajax({url:$form.attr('action'),method:'POST',data:data,processData:false,contentType:false,dataType:'json',
+                        headers:{Accept:'application/json'}})
+                    .done(function(response){
+                        if(!response.success||response.slot!==slot||
+                            (operation==='upload'&&!(response.asset&&response.asset.url))){
+                            $.blueUiFeedback.outcome('error','Save was not confirmed.');return;
+                        }
+                        saved=response.asset&&response.asset.url||null;selected=null;$input.val('');
+                        if($.blueAppMedia)$.blueAppMedia.refresh();
+                        $.blueUiFeedback.outcome('success',response.message);
+                    }).fail(function(xhr){
+                        const data=xhr.responseJSON||{},errors=data.errors||{};
+                        $.blueValidationFeedback.showErrors($form,errors);
+                        $.blueUiFeedback.outcome('error',(errors.media||[])[0]||data.message||'Unable to save the asset.');
+                    }).always(function(){busy=false;restore();});
+                },function(){busy=false;restore();});
+            }
+            $form.on('submit',function(event){event.preventDefault();event.stopImmediatePropagation();submit('upload');});
+            $reset.on('click',function(){submit('reset');});
+            restore();
+        });
+    }
+    $(bindMediaForms);
+    $(document).on('ajax:panel-updated.employeeAppMedia',bindMediaForms);
     $(bindEmployeeAppIcon);
     $(document).on('ajax:panel-updated.employeeAppIcon',bindEmployeeAppIcon);
 })(jQuery);

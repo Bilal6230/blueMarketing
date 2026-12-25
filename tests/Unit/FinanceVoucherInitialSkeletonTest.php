@@ -11,15 +11,15 @@ final class FinanceVoucherInitialSkeletonTest extends TestCase
         $root = dirname(__DIR__, 2);
         $views = [
             'bank_transfer_workspace.blade.php' => ['#transferRows', 'columns:9'],
-            'plot_receipt_workspace.blade.php' => ['#prHistoryRows', 'columns:8'],
+            'plot_receipt_workspace.blade.php' => ['#prHistoryRows', 'columns:9'],
             'plot_purchase_workspace.blade.php' => ['#ppHistory', 'columns:8'],
         ];
 
         foreach ($views as $filename => [$target, $columns]) {
             $view = file_get_contents($root.'/resources/views/admin/finance/voucher/'.$filename);
             self::assertIsString($view);
-            self::assertStringContainsString('$.blueTableSkeleton.show(', $view, $filename);
-            self::assertStringContainsString('$.blueTableSkeleton.clear(', $view, $filename);
+            self::assertStringContainsString('$.blueTableSkeleton.begin(', $view, $filename);
+            self::assertStringContainsString('stop();', $view, $filename);
             self::assertStringContainsString($target, $view, $filename);
             self::assertStringContainsString($columns, $view, $filename);
         }
@@ -69,16 +69,17 @@ final class FinanceVoucherInitialSkeletonTest extends TestCase
         $root = dirname(__DIR__, 2);
         foreach ([
             'bank_transfer_workspace.blade.php' => 9,
-            'plot_receipt_workspace.blade.php' => 8,
+            'plot_receipt_workspace.blade.php' => 9,
             'plot_purchase_workspace.blade.php' => 8,
         ] as $name => $columns) {
             $view = file_get_contents($root.'/resources/views/admin/finance/voucher/'.$name);
             self::assertIsString($view);
-            self::assertStringContainsString("voucher-skeleton-rows', ['columns' => ".$columns."]", $view);
+            self::assertSame(1, preg_match("/table-skeleton-rows', \[\'columnWidths\' => \[([0-9, ]+)\]\]/", $view, $match), $name);
+            self::assertCount($columns, explode(',', $match[1]), $name);
             self::assertStringNotContainsString('Loading vouchers…</td>', $view);
             self::assertStringNotContainsString('Loading purchases…</td>', $view);
         }
-        $partial = file_get_contents($root.'/resources/views/components/finance/voucher-skeleton-rows.blade.php');
+        $partial = file_get_contents($root.'/resources/views/admin/partials/table-skeleton-rows.blade.php');
         self::assertIsString($partial);
         self::assertStringContainsString('bm-skeleton-row bm-skeleton-neutral', $partial);
         self::assertStringContainsString('bm-skeleton-bar', $partial);

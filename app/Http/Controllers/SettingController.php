@@ -27,14 +27,17 @@ class SettingController extends Controller
         $x['types'] = collect(\App\Services\Finance\VoucherAvailability::FAMILIES)
             ->keys()->merge(\App\Services\Finance\ProjectVoucherDisplay::SERIES)
             ->merge(Ledger::distinct()->pluck('type'))->unique()->values()->all();
-        $x['category']  = Setting::whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->where('key','!=',EmployeeAppBranding::KEY)->select('category')->groupBy('category')->get();
+        $x['category']  = Setting::whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->whereNotIn('key',EmployeeAppBranding::protectedKeys())->select('category')->groupBy('category')->get();
         $categoryNames = $x['category']->pluck('category')->all();
         $requestedTab = (string) request()->query('tab', '');
         $x['canViewEmployeeAppIcon'] = auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting');
         $x['canManageEmployeeAppIcon'] = $x['canViewEmployeeAppIcon'] && auth()->user()->can('update setting');
         $x['employeeAppIconTabActive'] = $requestedTab === 'employee-app-icon';
         if ($x['employeeAppIconTabActive']) abort_unless($x['canViewEmployeeAppIcon'],403);
-        if ($x['canViewEmployeeAppIcon']) $x['employeeAppIcon'] = EmployeeAppBranding::current();
+        if ($x['canViewEmployeeAppIcon']) {
+            $x['employeeAppIcon'] = EmployeeAppBranding::current();
+            $x['employeeAppBranding'] = EmployeeAppBranding::payload();
+        }
 
         $x['activeSettingsTab'] = in_array($requestedTab, ['','information','contact'], true)
             ? 'information'
@@ -619,16 +622,15 @@ class SettingController extends Controller
         $keys = array_values($validated['key'] ?? []);
         $values = array_values($validated['value'] ?? []);
         // This reserved key may only be changed by the dedicated super-admin endpoint.
-        abort_if(in_array(EmployeeAppBranding::KEY, $keys, true)
-            || array_key_exists(EmployeeAppBranding::KEY, $validated['toggles'] ?? [])
-            || array_key_exists(EmployeeAppBranding::KEY, $request->file('setting_images', [])),403);
+        abort_if(collect(array_merge($keys,array_keys($validated['toggles'] ?? []),array_keys($request->file('setting_images', []))))
+            ->contains(fn($key)=>EmployeeAppBranding::protectedKey((string)$key)),403);
 
         if (count($keys) !== count($values)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'value' => ['Every setting must have a corresponding value.'],
             ]);
         }
-        $available = Setting::query()->whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->where('key','!=',EmployeeAppBranding::KEY)->get()->keyBy('key');
+        $available = Setting::query()->whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->whereNotIn('key',EmployeeAppBranding::protectedKeys())->get()->keyBy('key');
         // Permit headers for supported voucher families before their first posting.
         $allowedReceiptTypes = collect(array_keys(\App\Services\Finance\VoucherAvailability::FAMILIES))
             ->merge(\App\Services\Finance\ProjectVoucherDisplay::SERIES)

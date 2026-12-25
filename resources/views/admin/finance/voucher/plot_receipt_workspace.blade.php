@@ -42,14 +42,14 @@
   <div id="prListError" class="alert alert-danger d-none m-2" role="alert"></div>
   <div class="bm-voucher-table-scroll pr-table-wrap">
    <table id="prTable" class="table bm-table bm-voucher-table table-bordered table-hover table-sm w-100">
-    <colgroup><col style="width:48px"><col style="width:115px"><col style="width:140px"><col style="width:230px"><col><col style="width:120px"><col style="width:100px"><col style="width:80px"></colgroup>
+    <colgroup><col style="width:48px"><col style="width:115px"><col style="width:140px"><col style="width:200px"><col style="width:115px"><col><col style="width:120px"><col style="width:100px"><col style="width:80px"></colgroup>
     <thead><tr><th>#</th>
-     @foreach(['date'=>'Date','number'=>'Voucher #','customer'=>'Customer','detail'=>'Details','amount'=>'Amount','status'=>'Status'] as $field=>$label)
+     @foreach(['date'=>'Date','number'=>'Voucher #','customer'=>'Customer','plot'=>'Plot #','detail'=>'Details','amount'=>'Amount','status'=>'Status'] as $field=>$label)
      <th class="dv-filter-heading" data-field="{{ $field }}"><span>{{ $label }}</span><button type="button" class="dv-excel-trigger" data-column="{{ $field }}" aria-label="Sort or filter {{ $label }}" aria-expanded="false" aria-haspopup="dialog" title="Sort and filter {{ $label }}"><i class="fas fa-caret-down" aria-hidden="true"></i></button></th>
      @endforeach
      <th>Actions</th>
     </tr></thead>
-    <tbody id="prHistoryRows" aria-busy="true">@include('admin.partials.table-skeleton-rows', ['columnWidths' => [40, 70, 72, 75, 82, 66, 58, 48]])</tbody>
+    <tbody id="prHistoryRows" aria-busy="true">@include('admin.partials.table-skeleton-rows', ['columnWidths' => [40, 70, 72, 75, 64, 82, 66, 58, 48]])</tbody>
    </table>
   </div>
   <div class="bm-voucher-table-footer pr-footer"><span id="prSummary" class="bm-voucher-count pr-count">Loading records…</span><div id="prPages" class="d-flex align-items-center flex-wrap" style="gap:4px"></div></div>
@@ -170,7 +170,7 @@
    headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')}});
  };
  var getValue=function(row,field){
-  var map={date:row.date,number:row.number,customer:row.customer,detail:row.narration,
+  var map={date:row.date,number:row.number,customer:row.customer,plot:row.plot,detail:row.narration,
    amount:row.amount,status:row.legacy
     ?(row.approval_status==='approved'?'Posted':'Pending approval')
     :row.approval_draft_id
@@ -230,7 +230,7 @@
  var filtered=function(){
   var quick=$.trim($('#prQuickSearch').val()).toLowerCase();
   var rows=history.filter(function(r){
-   var hay=[r.number,r.date,r.customer,r.narration,r.amount].join(' ').toLowerCase();
+   var hay=[r.number,r.date,r.customer,r.plot,r.narration,r.amount].join(' ').toLowerCase();
    return (!filters.from||r.date>=filters.from)&&(!filters.to||r.date<=filters.to)
     &&(!filters.customer||r.customer===filters.customer)
     &&(!filters.search||hay.includes(filters.search))
@@ -243,12 +243,12 @@
   page=Math.min(page,totalPages);var start=(page-1)*length,visible=rows.slice(start,start+length);
   if($.blueActionMenu)$.blueActionMenu.close();
   var $body=$('#prHistoryRows').empty();
-  if(!visible.length)$body.append($('<tr>').append($('<td>',{colspan:8,'class':'text-center text-muted py-4',text:'No matching plot receipts'})));
+  if(!visible.length)$body.append($('<tr>').append($('<td>',{colspan:9,'class':'text-center text-muted py-4',text:'No matching plot receipts'})));
   visible.forEach(function(r,index){
    var $row=$('<tr>');
    $row.append($('<td>').text(start+index+1),$('<td>').text(r.date));
    $row.append($('<td>').append($('<strong>').text(r.number)));
-   $row.append($('<td>').text(r.customer),$('<td>').text(r.narration));
+   $row.append($('<td>').text(r.customer),$('<td>').text(r.plot||'—'),$('<td>').text(r.narration));
    var status=r.legacy ? (r.approval_status==='approved'?'Posted':'Pending approval') : r.approval_draft_id
       ?(r.approval_status==='rejected'?'Rejected':'Pending')
       :(r.reversed?'Reversed':'Posted');
@@ -291,7 +291,7 @@
  var loadHistory=function(){
   $('#prListError').addClass('d-none').empty();
   $('#prHistoryRows > .bm-cell-skeleton-row').remove();
-  var stop=$.blueTableSkeleton.begin('#prHistoryRows',{rows:10,columns:8,directory:true,widths:[40,70,72,75,82,66,58,48]});
+  var stop=$.blueTableSkeleton.begin('#prHistoryRows',{rows:10,columns:9,directory:true,widths:[40,70,72,75,64,82,66,58,48]});
   return ajax($root.attr('data-history-url'),'GET').done(function(res){
    history=res.data||[];var names={};
    history.forEach(function(r){if(r.customer)names[r.customer]=true;});

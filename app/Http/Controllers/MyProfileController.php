@@ -45,10 +45,10 @@ final class MyProfileController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', 'not_regex:/[<>\x00-\x1F\x7F]/u'],
             'gender' => ['required', 'in:male,female,other'],
             'phone_number' => ['required', 'string', 'max:30', 'regex:/^[0-9+\-() ]+$/'],
-            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120','dimensions:max_width=4096,max_height=4096'],
             'current_password' => ['nullable', 'required_with:password', 'string', 'current_password'],
             'password' => ['nullable', 'string', 'confirmed', Password::min(8)],
             'password_confirmation' => ['nullable', 'string'],
@@ -91,7 +91,8 @@ final class MyProfileController extends Controller
         // Only clean up our own managed upload files, never arbitrary disk paths.
         if ($newAvatar !== null && $previousAvatar
             && preg_match('~^avatar/[A-Za-z0-9._-]+$~D', $previousAvatar)
-            && $previousAvatar !== $newAvatar) {
+            && $previousAvatar !== $newAvatar
+            && !\App\Models\User::withTrashed()->where('avatar',$previousAvatar)->exists()) {
             Storage::disk('public')->delete($previousAvatar);
         }
 

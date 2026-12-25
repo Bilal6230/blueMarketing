@@ -1448,20 +1448,28 @@ class VoucherController extends Controller
             ->get(['receipt.id', 'receipt.receipt_number', 'receipt.receipt_date', 'receipt.amount', 'receipt.narration',
                 'customer.first_name', 'customer.last_name', 'customer.business', 'void_batch.id as reversal_batch_id']);
         $reversalEnabled=app(\App\Services\Finance\VoucherReversalPolicy::class)->enabled($projectId,'PPR');
+        $plotReader=app(\App\Services\Finance\PlotReceiptHistoryPlots::class);
+        $postedPlots=$plotReader->posted($projectId,$rows->pluck('id'));
         $active=$rows->map(fn ($row) => [
             'id' => (int) $row->id, 'number' => (string) $row->receipt_number, 'date' => substr((string) $row->receipt_date, 0, 10),
             'customer' => trim((string) $row->first_name.' '.(string) $row->last_name) ?: (string) ($row->business ?? 'Customer'),
+            'plot' => $postedPlots->get($row->id,''),
             'amount' => (string) $row->amount, 'narration' => (string) $row->narration,
             'reversed' => $row->reversal_batch_id !== null,
             'can_reverse' => $reversalEnabled && $row->reversal_batch_id === null,
         ]);
         $pending=collect();
         if(Schema::hasTable('finance_plot_approval_drafts')){
-            $pending=DB::table('finance_plot_approval_drafts')
+            $drafts=DB::table('finance_plot_approval_drafts')
                 ->where('project_id',$projectId)->where('voucher_type','PPR')
-                ->whereIn('status',['pending','rejected'])->orderByDesc('id')->get()
-                ->map(function($draft)use($projectId){
-                    $payload=json_decode((string)$draft->payload_json,true)?:[];
+                ->whereIn('status',['pending','rejected'])->orderByDesc('id')->get();
+            $payloads=$drafts->mapWithKeys(function($draft){
+                $decoded=json_decode((string)$draft->payload_json,true);
+                return [$draft->id=>is_array($decoded)?$decoded:[]];
+            });
+            $draftPlots=$plotReader->drafts($projectId,$payloads);
+            $pending=$drafts->map(function($draft)use($projectId,$payloads,$draftPlots){
+                    $payload=$payloads->get($draft->id,[]);
                     $customer=DB::table('leads')->where('id',(int)($payload['customer_id']??0))
                         ->where('project_id',$projectId)->first(['first_name','last_name','business']);
                     return ['id'=>null,'approval_draft_id'=>(int)$draft->id,
@@ -1469,6 +1477,7 @@ class VoucherController extends Controller
                         'date'=>(string)$draft->effective_date,
                         'customer'=>trim(($customer->first_name??'').' '.($customer->last_name??''))
                             ?:($customer->business??'Customer'),
+                        'plot'=>$draftPlots->get($draft->id,''),
                         'amount'=>(string)($payload['amount']??'0'),
                         'narration'=>(string)($payload['narration']??''),
                         'approval_status'=>(string)$draft->status,'reversed'=>false];
@@ -1481,12 +1490,42 @@ class VoucherController extends Controller
         if (Schema::hasTable('booking_vouchers')) {
             $legacy = DB::table('booking_vouchers as bv')
                 ->leftJoin('leads as customer', 'customer.id', '=', 'bv.customer_id')
+                ->leftJoin('plots as voucher_plot', function($join){
+                    $join->on('voucher_plot.id','=','bv.plot_id')
+                        ->on('voucher_plot.project_id','=','bv.project_id');
+                })
+                // Original customer-ledger custody is historical evidence too:
+                // a transferred booking may now belong to a different customer.
+                ->leftJoin('customer_ledger as receipt_ledger', function($join){
+                    $join->on('receipt_ledger.id','=','bv.customer_ledger_id')
+                        ->on('receipt_ledger.project_id','=','bv.project_id')
+                        ->on('receipt_ledger.customer_id','=','bv.customer_id')
+                        ->where('receipt_ledger.transaction_type','PPR')
+                        ->whereNull('bv.plot_id');
+                })
+                ->leftJoin('plots as source_plot', function($join){
+                    $join->on('source_plot.id','=','receipt_ledger.plot_id')
+                        ->on('source_plot.project_id','=','bv.project_id');
+                })
+                // When neither voucher nor ledger stores a plot, only the
+                // exact same-project/customer booking may supply the missing plot.
+                ->leftJoin('bookings as receipt_booking', function($join){
+                    $join->on('receipt_booking.id','=','bv.booking_id')
+                        ->on('receipt_booking.project_id','=','bv.project_id')
+                        ->on('receipt_booking.customer_id','=','bv.customer_id')
+                        ->whereNull('bv.plot_id')->whereNull('receipt_ledger.plot_id');
+                })
+                ->leftJoin('plots as booking_plot', function($join){
+                    $join->on('booking_plot.id','=','receipt_booking.plot_id')
+                        ->on('booking_plot.project_id','=','bv.project_id');
+                })
                 ->where('bv.project_id', $projectId)->where('bv.voucher_series', 'PPR')
                 ->where('bv.is_active', 1)
                 ->orderByDesc('bv.receipt_date')->orderByDesc('bv.id')
                 ->get(['bv.id','bv.customer_ledger_id','bv.voucher_number','bv.receipt_date','bv.amount',
                     'bv.description','bv.is_approve','customer.first_name',
-                    'customer.last_name','customer.business'])
+                    'customer.last_name','customer.business','voucher_plot.name as voucher_plot_name',
+                    'source_plot.name as source_plot_name','booking_plot.name as booking_plot_name'])
                 ->map(fn($row) => [
                     'id'=>null,'legacy_id'=>(int)$row->id,
                     'print_source_id'=>$row->customer_ledger_id ? (int)$row->customer_ledger_id : null,
@@ -1494,6 +1533,7 @@ class VoucherController extends Controller
                     'date'=>substr((string)$row->receipt_date,0,10),
                     'customer'=>trim((string)$row->first_name.' '.(string)$row->last_name)
                         ?: (string)($row->business??'Customer'),
+                    'plot'=>trim((string)($row->voucher_plot_name??$row->source_plot_name??$row->booking_plot_name??'')),
                     'amount'=>(string)$row->amount,'narration'=>(string)$row->description,
                     'reversed'=>false,'legacy'=>true,
                     'approval_status'=>(int)$row->is_approve===1?'approved':'pending',

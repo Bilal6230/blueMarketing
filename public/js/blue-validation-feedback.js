@@ -8,6 +8,7 @@ function unlock(){
   if(!Context)return null;
   audio=audio||new Context();
   if(audio.state==='suspended')audio.resume().catch(()=>{});
+  if($.blueAppMedia)$.blueAppMedia.prepare(audio);
   return audio;
  }catch(e){return null;}
 }
@@ -17,6 +18,7 @@ function tone(success=false){
  last=Date.now();
  const context=unlock();if(!context)return;
  const play=function(){
+  if(!success&&$.blueAppMedia&&$.blueAppMedia.play(context,'error')!==null)return;
   try{
    $.each([0,0.17],function(index,delay){
     const osc=context.createOscillator(),gain=context.createGain(),t=context.currentTime+delay;

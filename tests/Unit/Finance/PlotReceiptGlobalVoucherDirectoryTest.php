@@ -91,6 +91,17 @@ final class PlotReceiptGlobalVoucherDirectoryTest extends TestCase
         $this->assertStringNotContainsString('#plotReceiptApp .pr-table-card{flex:', $view);
     }
 
+    public function test_plot_column_precedes_details_and_uses_shared_filter_rendering(): void
+    {
+        $view = $this->voucherSource();
+        self::assertStringContainsString("'customer'=>'Customer','plot'=>'Plot #','detail'=>'Details'", $view);
+        self::assertStringContainsString('customer:row.customer,plot:row.plot,detail:row.narration', $view);
+        self::assertStringContainsString('r.number,r.date,r.customer,r.plot,r.narration,r.amount', $view);
+        self::assertStringContainsString("text(r.customer),$('<td>').text(r.plot||'—'),$('<td>').text(r.narration)", $view);
+        self::assertStringContainsString('colspan:9', $view);
+        self::assertStringContainsString('columns:9,directory:true', $view);
+    }
+
     public function test_original_project_scoped_api_and_plot_print_routes_are_preserved(): void
     {
         $view = $this->voucherSource();
@@ -108,7 +119,8 @@ final class PlotReceiptGlobalVoucherDirectoryTest extends TestCase
     public function test_verified_bank_source_selects_exact_active_project_posting_mapping(): void
     {
         $view = file_get_contents(dirname(__DIR__, 3).'/resources/views/admin/finance/voucher/plot_receipt_workspace.blade.php');
-        self::assertStringContainsString("String(item.account_mapping_id||'')", $view);
+        self::assertStringContainsString("String(item.funding_account_mapping_id||'')", $view);
+        self::assertStringNotContainsString("String(item.account_mapping_id||'')", $view);
         self::assertStringContainsString('String(this.value)===mapping && !this.disabled', $view);
         self::assertStringContainsString('.map(String).includes(mapping)', $view);
         self::assertStringContainsString('prOriginalMapping=mapping', $view);

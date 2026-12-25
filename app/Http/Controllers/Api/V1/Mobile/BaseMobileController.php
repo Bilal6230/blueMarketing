@@ -40,6 +40,8 @@ class BaseMobileController extends Controller
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
+            'gender' => $user->gender,
+            'phone_number' => $user->phone_number,
             'avatar' => $user->avatar,
             'avatar_url' => is_string($user->avatar) && preg_match('~^avatar/[A-Za-z0-9._-]+$~D',$user->avatar)
                 ? route('mobile.profile.avatar',['v'=>sha1($user->avatar)]) : null,

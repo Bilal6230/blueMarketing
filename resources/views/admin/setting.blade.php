@@ -120,7 +120,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     <li class="nav-item"><a class="nav-link {{ $voucherSettingsTabActive ? 'active' : '' }}" href="#voucher-settings" data-toggle="tab">Voucher Display</a></li>
                                     <li class="nav-item"><a class="nav-link {{ $plotSettingsTabActive ? 'active' : '' }}" href="#plot-settings" data-toggle="tab">Plot Settings</a></li>
                                     @if($canViewEmployeeAppIcon ?? false)
-                                    <li class="nav-item"><a class="nav-link {{ $employeeAppIconTabActive ? 'active' : '' }}" href="#employee-app-icon" data-toggle="tab">Employee App Icon</a></li>
+                                    <li class="nav-item"><a class="nav-link {{ $employeeAppIconTabActive ? 'active' : '' }}" href="#employee-app-icon" data-toggle="tab">App Customization</a></li>
                                     @endif
                                     @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
                                     <li class="nav-item"><a class="nav-link" href="#service-integrations" data-toggle="tab">Service Integrations</a></li>
@@ -140,7 +140,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                             @csrf
                                             @method('PUT')
                                             @foreach(['information'=>'Application Information','contact'=>'Contact Details'] as $groupName=>$groupTitle)
-                                                @php($groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog',\App\Support\EmployeeAppBranding::TYPE])->where('key','!=',\App\Support\EmployeeAppBranding::KEY)->where('category',$groupName)->get())
+                                                @php($groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog',\App\Support\EmployeeAppBranding::TYPE])->whereNotIn('key',\App\Support\EmployeeAppBranding::protectedKeys())->where('category',$groupName)->get())
                                                 @if($groupSettings->isNotEmpty())
                                                     <h4 class="settings-section-title">{{ $groupTitle }}</h4>
                                                     <div class="settings-info-grid">

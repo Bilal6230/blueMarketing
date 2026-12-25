@@ -6,6 +6,7 @@ use App\Jobs\DeliverMobileInboxPush;
 use App\Models\PersonalAccessToken;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\EmployeeAppBranding;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -45,12 +46,13 @@ final class MobilePush
         return ['mobile_push_token'=>null,'mobile_push_token_hash'=>null,'mobile_push_state'=>null];
     }
 
-    public function register(User $user,string $fcmToken,int $channelVersion = 1): void
+    public function register(User $user,string $fcmToken,int $channelVersion = 1,array $soundChannels=[]): void
     {
         $access=$this->binding($user);
         $hash=hash('sha256',$fcmToken);
         $channelVersion=$channelVersion===2?2:1;
-        DB::transaction(function() use($access,$hash,$fcmToken,$channelVersion){
+        $soundChannels=$channelVersion===2?EmployeeAppBranding::readyChannels($soundChannels):[];
+        DB::transaction(function() use($access,$hash,$fcmToken,$channelVersion,$soundChannels){
             // The same installation may switch accounts. A token belongs to only
             // one authenticated session at a time, including archived PAT rows.
             PersonalAccessToken::withTrashed()->where('mobile_push_token_hash',$hash)
@@ -60,8 +62,10 @@ final class MobilePush
                 // In-place app upgrades negotiate channels without replaying old inbox rows.
                 $state=json_decode((string)$current->mobile_push_state,true);
                 if (!is_array($state) || !is_string($state['registered_at']??null)) return;
-                if ((int)($state['notification_channel_version']??1)!==$channelVersion) {
+                if ((int)($state['notification_channel_version']??1)!==$channelVersion
+                    || ($state['sound_channels']??[])!==$soundChannels) {
                     $state['notification_channel_version']=$channelVersion;
+                    $state['sound_channels']=$soundChannels;
                     $current->forceFill(['mobile_push_state'=>json_encode($state,JSON_THROW_ON_ERROR)])->save();
                 }
                 return;
@@ -69,7 +73,7 @@ final class MobilePush
             $current->forceFill([
                 'mobile_push_token'=>Crypt::encryptString($fcmToken),
                 'mobile_push_token_hash'=>$hash,
-                'mobile_push_state'=>json_encode(['registered_at'=>now()->utc()->format('Y-m-d\TH:i:s.000000\Z'),'projects'=>[],'notification_channel_version'=>$channelVersion],JSON_THROW_ON_ERROR),
+                'mobile_push_state'=>json_encode(['registered_at'=>now()->utc()->format('Y-m-d\TH:i:s.000000\Z'),'projects'=>[],'notification_channel_version'=>$channelVersion,'sound_channels'=>$soundChannels],JSON_THROW_ON_ERROR),
             ])->save();
         },3);
     }
@@ -132,7 +136,7 @@ final class MobilePush
                     $key=$activity.'|'.$current['id'].'|'.$current['revision'];
                     $old=$state['projects'][(string)$project]??null;
                     if (is_string($old) && strcmp($key,$old)<=0)return;
-                    $outcome=$this->send(Crypt::decryptString($access->mobile_push_token),$current,(string)$project,(int)($state['notification_channel_version']??1));
+                    $outcome=$this->send(Crypt::decryptString($access->mobile_push_token),$current,(string)$project,(int)($state['notification_channel_version']??1),(array)($state['sound_channels']??[]));
                     if ($outcome==='unregistered') {
                         $access->forceFill($this->emptyBinding())->save();
                         return;
@@ -206,7 +210,7 @@ final class MobilePush
         };
     }
 
-    private function send(string $token,array $row,string $project,int $channelVersion): string
+    private function send(string $token,array $row,string $project,int $channelVersion,array $soundChannels=[]): string
     {
         $account=$this->serviceAccount();
         $notification=$row['id'];
@@ -215,6 +219,9 @@ final class MobilePush
         $group=match($priority) {'high','urgent'=>'high','medium'=>'medium',default=>'normal'};
         $modern=$channelVersion===2;
         $channel=$modern?'smart_developer_erp_priority_'.$group:'smart_developer_erp_alerts';
+        $ready=$modern?EmployeeAppBranding::readyChannels($soundChannels):[];
+        $custom=isset($ready[$group]);
+        if ($custom) $channel=$ready[$group];
         $title=$modern?$this->trayText($row['title']??null,100,$this->trayFallback($row)):config('app.product_name');
         $body=$modern?$this->trayText($row['message']??null,220,$this->trayFallback($row).'. Open Smart ERP for details.'):'You have a new notification.';
         $data=['notification_id'=>$notification,'project_id'=>$project,'revision'=>$revision];
@@ -228,7 +235,7 @@ final class MobilePush
                         'android'=>['priority'=>'high','notification'=>[
                             'tag'=>'sde-inbox-'.$notification.'-'.$revision,
                             'channel_id'=>$channel,
-                            'sound'=>'default','default_sound'=>true,
+                            ...($custom?[]:['sound'=>'default','default_sound'=>true]),
                             'notification_priority'=>'PRIORITY_HIGH',
                             'visibility'=>'PRIVATE',
                         ]],
