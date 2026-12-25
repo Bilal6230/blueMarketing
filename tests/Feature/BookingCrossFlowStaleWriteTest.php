@@ -48,7 +48,7 @@ class BookingCrossFlowStaleWriteTest extends TestCase
             ['id'=>5,'project_id'=>10,'head_accounting_id'=>50,'subhead_accounting_id'=>123,'plot_id'=>null,'customer_id'=>null],
         ]);
         DB::table('projects')->where('id',10)->update(['financial_account_mappings'=>json_encode([
-            'booking.receivable'=>3, 'booking.sales'=>3, 'booking.old_sale'=>5, 'booking.party_profit'=>4,
+            'booking.receivable'=>3, 'booking.sales'=>3, 'booking.old_sale'=>5, 'booking.party_profit'=>4, 'booking.resale_profit'=>4,
         ], JSON_THROW_ON_ERROR)]);
         $actor = new \App\Models\User();
         $actor->forceFill(['id' => 1]);
@@ -294,6 +294,7 @@ class BookingCrossFlowStaleWriteTest extends TestCase
     {
         DB::statement("CREATE TRIGGER fail_old_sale_attachment BEFORE UPDATE ON project_head_subheads BEGIN SELECT RAISE(FAIL, 'forced attachment failure'); END");
         $payload = $this->trueTransferPayload();
+        $payload['plot_rate'] = '510000.00';
         $payload['total_price'] = '5100000.00';
         $this->assertNotSame((int) $payload['expected_customer_id'], (int) $payload['customer_id']);
 
@@ -308,6 +309,177 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         $this->assertSame(0, DB::table('ledgers')->count());
         $this->assertSame(0, DB::table('customer_ledger')->count());
         $this->assertSame(5, DB::table('project_head_subheads')->count());
+    }
+
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('combinedTransferModes')]
+    public function test_transfer_posts_explicit_customer_profit_margin_and_fee_once(string $new,string $profit,string $payer,string $margin):void
+    {
+        foreach(['ledgers','customer_ledger'] as $table)
+            Schema::table($table,function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
+        Schema::table('customer_ledger',function(Blueprint $t){
+            $t->string('reference')->nullable();$t->integer('payment_type')->nullable();$t->string('t_number')->nullable();
+            $t->integer('bank_id')->nullable();$t->date('passing_date')->nullable();
+        });
+        DB::table('subhead_accountings')->insert(['id'=>125,'name'=>'Transfer Fee Income','is_active'=>1]);
+        DB::table('project_head_subheads')->insert(['id'=>6,'project_id'=>10,'head_accounting_id'=>16,'subhead_accounting_id'=>125,'customer_id'=>null,'plot_id'=>null]);
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values(10);
+        $mappings['booking.transfer_fee']=6;
+        DB::table('projects')->where('id',10)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        $this->booking->update(['plot_rate'=>'300000.00','total_price'=>'3000000.00']);
+        $this->booking=$this->booking->fresh();
+        $payload=array_replace($this->trueTransferPayload(),[
+            'expected_plot_rate'=>'300000.00','expected_total_price'=>'3000000.00','plot_rate'=>bcdiv($new,'10',2),'total_price'=>$new,
+            'customer_profit_method'=>bccomp($profit,'0',2)>0?'fixed':'none','customer_profit_value'=>$profit,
+            'expected_customer_profit'=>$profit,'party'=>$payer,'party_fee'=>'25000.01'
+        ]);
+        $response=$this->callTransfer($payload);
+        self::assertSame(200,$response->getStatusCode(),$response->getContent());
+        self::assertSame(1,DB::table('journal_vouchers')->where('type','SV')->count());
+        $journal=DB::table('journal_vouchers')->first();
+        $lines=DB::table('ledgers')->where('type','SV')->where('type_id',$journal->id)->get();
+        $sum=static function($rows,string $field):string{return $rows->reduce(fn($v,$line)=>bcadd($v,(string)$line->{$field},2),'0.00');};
+        self::assertSame($sum($lines,'debit'),$sum($lines,'credit'));
+        self::assertSame($sum($lines,'debit'),bcadd((string)$journal->total_debit,'0',2));
+        self::assertSame('3000000.00',$sum($lines->where('project_head_subheads_id',3),'debit'));
+        self::assertSame('3000000.00',$sum($lines->where('project_head_subheads_id',3),'credit'));
+        $customerProfit=DB::table('project_head_subheads as ps')->join('subhead_accountings as sa','sa.id','=','ps.subhead_accounting_id')
+            ->where('ps.project_id',10)->where('ps.head_accounting_id',16)->where('sa.name','Customer Profit')->value('ps.id');
+        if(bccomp($profit,'0',2)>0){
+            self::assertNotNull($customerProfit);
+            self::assertSame($profit,$sum($lines->where('project_head_subheads_id',$customerProfit),'debit'));
+            self::assertSame($profit,$sum($lines->where('project_head_subheads_id',$customerProfit),'credit'));
+        }else self::assertNull($customerProfit);
+        self::assertSame(bccomp($margin,'0',2)>0?$margin:'0.00',$sum($lines->where('project_head_subheads_id',4),'credit'));
+        self::assertSame(bccomp($margin,'0',2)<0?bcsub('0',$margin,2):'0.00',$sum($lines->where('project_head_subheads_id',4),'debit'));
+        // Customer credit/debit sums match the client example; principal,
+        // profit and fee retain independently traceable source records.
+        self::assertSame(bcadd('3000000.00',$profit,2),$sum($lines->where('project_head_subheads_id',1),'credit'));
+        self::assertSame($payer==='old'?'25000.01':'0.00',$sum($lines->where('project_head_subheads_id',1),'debit'));
+        self::assertSame(bcadd($new,$payer==='new'?'25000.01':'0',2),$sum($lines->where('project_head_subheads_id',2),'debit'));
+        self::assertSame('25000.01',$sum($lines->where('project_head_subheads_id',6),'credit'));
+        self::assertSame(50,(int)DB::table('project_head_subheads')->where('id',1)->value('head_accounting_id'));
+        self::assertSame(16,(int)DB::table('project_head_subheads')->where('id',2)->value('head_accounting_id'));
+        foreach($lines as $line){
+            foreach(['Plot R-A-1','File Transfer','Old Customer','New Customer','sale value Rs. '.rtrim(rtrim($new,'0'),'.')] as $part)
+                self::assertStringContainsString($part,$line->detail);
+        }
+    }
+    public static function combinedTransferModes():array
+    {
+        return [
+            'client fixed customer profit and new fee'=>['4000000.00','500000.00','new','500000.00'],
+            'prior owner fee and customer profit'=>['4000000.00','500000.00','old','500000.00'],
+            'resale loss despite prior profit'=>['2800000.00','50000.00','new','-250000.00'],
+            'no customer profit'=>['3500000.00','0.00','old','500000.00'],
+        ];
+    }
+
+    public function test_transfer_profit_percentage_is_exact_and_requires_verified_receipts():void
+    {
+        $terms=\App\Services\Booking\BookingTransferFinancialTerms::class;
+        self::assertSame('80000.00',$terms::profit('percentage','10','800000.00'));
+        self::assertSame('0.01',$terms::profit('percentage','50','0.01'));
+        self::assertSame('0.00',$terms::profit('none','0',null));
+        try{$terms::profit('percentage','10',null);self::fail('Missing receipt evidence accepted');}
+        catch(ValidationException $error){self::assertArrayHasKey('customer_profit_value',$error->errors());}
+        try{
+            $this->callTransfer($this->trueTransferPayload()+['customer_profit_method'=>'percentage','customer_profit_value'=>'10']);
+            self::fail('Expected missing receipt evidence before posting');
+        }catch(ValidationException $error){self::assertArrayHasKey('customer_profit_value',$error->errors());}
+        self::assertSame(0,DB::table('journal_vouchers')->count());
+    }
+
+    public function test_transfer_rejects_stale_profit_quote_before_posting():void
+    {
+        try{
+            $this->callTransfer($this->trueTransferPayload()+['customer_profit_method'=>'fixed','customer_profit_value'=>'200','expected_customer_profit'=>'199.99']);
+            self::fail('Expected stale quote rejection');
+        }catch(ValidationException $error){self::assertArrayHasKey('customer_profit_value',$error->errors());}
+        self::assertSame(20,(int)$this->booking->fresh()->customer_id);
+        self::assertSame(0,DB::table('journal_vouchers')->count());
+    }
+
+
+    public function test_transfer_percentage_uses_real_receipts_and_keeps_evidence():void
+    {
+        (require database_path('migrations/2026_12_24_110000_add_transfer_settlement_to_journal_vouchers.php'))->up();
+        foreach(['ledgers','customer_ledger'] as $table)
+            Schema::table($table,function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
+        Schema::table('customer_ledger',function(Blueprint $t){
+            $t->string('reference')->nullable();$t->integer('payment_type')->nullable();$t->integer('passing_status')->nullable();
+            $t->string('t_number')->nullable();$t->integer('bank_id')->nullable();$t->date('passing_date')->nullable();
+        });
+        Schema::table('booking_vouchers',function(Blueprint $t){$t->integer('customer_ledger_id')->nullable();$t->string('voucher_number')->nullable();});
+        DB::table('subhead_accountings')->insert(['id'=>125,'name'=>'Transfer Fee Income','is_active'=>1]);
+        DB::table('project_head_subheads')->insert(['id'=>6,'project_id'=>10,'head_accounting_id'=>16,'subhead_accounting_id'=>125]);
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values(10);
+        $mappings['booking.transfer_fee']=6;
+        DB::table('projects')->where('id',10)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        $sale=DB::table('journal_vouchers')->insertGetId(['project_id'=>10,'type'=>'SV','voucher_number'=>91,
+            'reference'=>'BOOKING-'.$this->booking->id,'description'=>'Original sale','date'=>'2026-09-08',
+            'total_debit'=>5000000,'total_credit'=>5000000,'created_by'=>1,'status'=>'pending']);
+        foreach([[1,5000000,0],[3,0,5000000]] as [$account,$debit,$credit]){
+            $line=DB::table('journal_voucher_details')->insertGetId(['journal_voucher_id'=>$sale,'account_id'=>$account,
+                'description'=>'Original sale','debit'=>$debit,'credit'=>$credit]);
+            DB::table('ledgers')->insert(['type'=>'SV','type_id'=>$sale,'voucher_number'=>91,'reference'=>$this->booking->id,
+                'journal_voucher_detail_id'=>$line,'project_head_subheads_id'=>$account,'detail'=>'Original sale','date'=>'2026-09-08','debit'=>$debit,'credit'=>$credit,'is_active'=>1]);
+        }
+        $receipt=DB::table('customer_ledger')->insertGetId(['customer_id'=>20,'project_id'=>10,'plot_id'=>30,'transaction_type'=>'PPR','type_id'=>19,
+            'date'=>'2026-09-08','description'=>'Original PPR','debit'=>0,'credit'=>'800000.01','payment_type'=>1,
+            'is_active'=>1,'is_approve'=>1,'created_at'=>'2026-09-08 10:00:00']);
+        DB::table('booking_vouchers')->insert(['booking_id'=>$this->booking->id,'voucher_series'=>'PPR','voucher_number'=>19,'customer_ledger_id'=>$receipt]);
+        foreach([[1,'0','800000.01'],[5,'800000.01','0']] as [$account,$debit,$credit])
+            DB::table('ledgers')->insert(['type'=>'PPR','type_id'=>19,'voucher_number'=>19,'reference'=>$this->booking->id,'customer_ledger_id'=>$receipt,
+                'project_head_subheads_id'=>$account,'detail'=>'Original PPR','date'=>'2026-09-08','debit'=>$debit,'credit'=>$credit,'is_active'=>1]);
+        $before=DB::table('ledgers')->where('type','PPR')->get()->all();
+        $payload=array_replace($this->trueTransferPayload(),['plot_rate'=>'600000.00','total_price'=>'6000000.00','customer_profit_method'=>'percentage',
+            'customer_profit_value'=>'10','expected_customer_profit'=>'80000.00','expected_received_amount'=>'800000.01',
+            'party'=>'old','party_fee'=>'25000.01','fee_method'=>'on_account','transfer_mode'=>'refund',
+            'refund_amount'=>'855000.00','refund_method'=>'cash','refund_due_date'=>'2026-09-10','extra_charge_policy'=>'clear']);
+        try{
+            $this->callTransfer(array_replace($payload,['expected_received_amount'=>'800000.00']));
+            self::fail('Expected stale receipt quote rejection');
+        }catch(ValidationException $error){self::assertArrayHasKey('customer_profit_value',$error->errors());}
+        self::assertSame(1,DB::table('journal_vouchers')->count());
+        $response=$this->callTransfer($payload);
+        self::assertSame(200,$response->getStatusCode(),$response->getContent());
+        self::assertSame(2,DB::table('journal_vouchers')->where('type','SV')->count());
+        self::assertSame(0,DB::table('journal_vouchers')->where('type','TAV')->count());
+        self::assertEquals($before,DB::table('ledgers')->where('type','PPR')->get()->all());
+        $transfer=DB::table('journal_vouchers')->where('reference','TRANSFER-'.$this->booking->id)->first();
+        $evidence=\App\Services\Booking\TransferSettlementStore::find(10,(int)$transfer->id);
+        self::assertEquals(855000,$evidence->refund_amount);
+        self::assertSame('percentage',$evidence->financial_terms['customer_profit_method']);
+        self::assertSame('80000.00',$evidence->financial_terms['customer_profit_amount']);
+        self::assertSame([$receipt],$evidence->receipt_ids);
+        $history=\App\Services\Booking\BookingTransferRecoveryHistory::resolve($this->booking->fresh());
+        self::assertSame('6000000.00',$history['periods'][0]['new_principal']);
+        self::assertSame('0.00',$history['periods'][0]['new_fee']);
+        self::assertSame(3,$history['periods'][0]['sales_account_id']);
+        self::assertEquals(855000,-app(\App\Services\Finance\CanonicalAccountBalances::class)->available(10,1,'2026-09-09')/100);
+        self::assertEquals(6000000,app(\App\Services\Finance\CanonicalAccountBalances::class)->available(10,2,'2026-09-09')/100);
+    }
+
+    public function test_transfer_history_reads_buyer_principal_even_when_original_resale_posted_loss():void
+    {
+        // New resale vouchers have a loss debit in addition to customer debit.
+        foreach(['ledgers','customer_ledger'] as $table)
+            Schema::table($table,function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
+        $response=$this->callTransfer(array_replace($this->trueTransferPayload(),['plot_rate'=>'450000.00','total_price'=>'4500000.00']));
+        self::assertSame(200,$response->getStatusCode(),$response->getContent());
+        // Arrange the prior split sale evidence to exercise historical
+        // ownership parsing independently of sale-posting implementation.
+        $sale=DB::table('journal_vouchers')->insertGetId(['project_id'=>10,'type'=>'SV','voucher_number'=>90,
+            'reference'=>'BOOKING-'.$this->booking->id,'description'=>'Resale Booking','date'=>'2026-09-08',
+            'total_debit'=>6000000,'total_credit'=>6000000,'created_by'=>1,'status'=>'pending']);
+        foreach([[1,5000000,0],[4,1000000,0],[3,0,6000000]] as [$account,$d,$c])
+            DB::table('journal_voucher_details')->insert(['journal_voucher_id'=>$sale,'account_id'=>$account,'debit'=>$d,'credit'=>$c,'description'=>'Resale Booking']);
+        $history=\App\Services\Booking\BookingTransferRecoveryHistory::resolve($this->booking->fresh());
+        self::assertSame(20,(int)$history['original']->customer_id);
+        self::assertEquals(5000000,$history['original']->total_price);
+        self::assertSame('4500000.00',$history['periods'][0]['new_principal']);
+        self::assertSame(3,$history['periods'][0]['sales_account_id']);
     }
 
     private function callTransfer(array $payload)
@@ -407,6 +579,6 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         Schema::create('journal_voucher_details', function (Blueprint $t) {$t->id();$t->integer('journal_voucher_id');$t->integer('account_id');$t->decimal('debit',10,2);$t->decimal('credit',10,2);$t->text('description');$t->timestamps();$t->softDeletes();});
         Schema::create('customer_ledger', function (Blueprint $t) {$t->id();$t->integer('customer_id');$t->integer('project_id');$t->integer('plot_id');$t->integer('type_id')->nullable();$t->date('date');$t->string('transaction_type');$t->decimal('amount_in',10,2);$t->decimal('amount_out',10,2);$t->text('description');$t->integer('is_active');$t->integer('is_approve');$t->timestamps();});
         Schema::create('ledgers', function (Blueprint $t) {$t->id();$t->string('type');$t->integer('type_id');$t->integer('voucher_number');$t->integer('project_head_subheads_id');$t->integer('customer_ledger_id')->nullable();$t->unsignedBigInteger('journal_voucher_detail_id')->nullable()->unique();$t->integer('reference');$t->decimal('amount_in',10,2);$t->decimal('amount_out',10,2);$t->text('detail');$t->date('date');$t->integer('is_active')->default(1);$t->integer('create_by')->nullable();$t->integer('update_by')->nullable();$t->integer('status')->default(0);$t->timestamps();});
-        Schema::create('booking_edit_audits', function (Blueprint $t) {$t->id();});
+        Schema::create('booking_edit_audits', function (Blueprint $t) {$t->id();$t->integer('project_id');$t->integer('booking_id');$t->integer('user_id')->nullable();$t->string('operation');$t->json('old_values')->nullable();$t->json('new_values')->nullable();$t->decimal('old_total',15,2)->nullable();$t->decimal('new_total',15,2)->nullable();$t->decimal('delta',15,2)->nullable();$t->timestamps();});
     }
 }

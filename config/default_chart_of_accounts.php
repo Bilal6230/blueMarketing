@@ -64,5 +64,8 @@ return [
         ['head' => 'Project Sale', 'child' => 'Deduction', 'category' => 'SALES & OTHER INCOME'],
         ['head' => 'Project Sale', 'child' => 'Resale Profit', 'category' => 'SALES & OTHER INCOME'],
         ['head' => 'Project Sale', 'child' => 'Party Profit', 'category' => 'SALES & OTHER INCOME'],
+        // New client report: separate project/head mappings for Customer Profit.
+        ['head' => 'Residential Plot Sales', 'child' => 'Customer Profit', 'category' => 'SALES & OTHER INCOME'],
+        ['head' => 'Commercial Plot Sales', 'child' => 'Customer Profit', 'category' => 'SALES & OTHER INCOME'],
     ],
 ];

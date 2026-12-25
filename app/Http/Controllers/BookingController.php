@@ -410,7 +410,7 @@ class BookingController extends Controller
     public function fileTransfer($id)
     {
         $x['title'] = 'File Transfer';
-        $x['data'] = Plot::get();
+        $x['data'] = Plot::where('project_id',getSelectedTown())->get();
         $x['role'] = Role::get();
         $x['installments'] = Installment::get();
         $projects = Project::where('id', getSelectedTown())->get();
@@ -421,10 +421,7 @@ class BookingController extends Controller
         $x['plots'] = Plot::whereDoesntHave('holdPlots')
             ->where('type', $booking->plot_type)
             ->where('project_id', getSelectedTown())
-            ->where(function ($query) use ($booking) {
-                $query->where('sold', 0)
-                    ->orWhere('id', $booking->plot_id); // include id = 2 even if sold = 1
-            })
+            ->whereKey($booking->plot_id)
             ->get();
         // Retrieve the joined data from project_head_subheads and subhead_accountings
         $brokers = app(\App\Services\Booking\BookingBrokerOptions::class)->options((int)getSelectedTown(), $booking->broker_id === null ? null : (int)$booking->broker_id);
@@ -434,9 +431,9 @@ class BookingController extends Controller
         $x['transferReceiptTotal']=null;
         if($x['settlementEnabled']){
             try {
-                $report=app(\App\Services\Booking\BookingRecoveryReport::class);
-                $x['transferReceiptTotal']=bcadd($report->currentReceipts($booking)->reduce(fn($sum,$receipt)=>bcadd($sum,(string)FinancialAmountColumns::credit($receipt,true),2),'0.00'),$report->transferredCredit($booking),2);
-            } catch(\DomainException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+                $receipts=app(\App\Services\Booking\BookingTransferSettlement::class)->sourceReceipts($booking);
+                $x['transferReceiptTotal']=collect($receipts)->reduce(fn($sum,$receipt)=>bcadd($sum,(string)$receipt['amount'],2),'0.00');
+            } catch(\DomainException|\Illuminate\Validation\ValidationException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
                 // Never guess an unreconciled customer balance.
             }
         }
@@ -469,8 +466,10 @@ class BookingController extends Controller
             });
         }
         return response()->json(['items' => $query->orderBy('first_name')->orderBy('id')->limit(30)
-            ->get(['id','first_name','last_name','relate','father_name','phone_number','mobile_number'])
+            ->get(['id','first_name','last_name','relate','father_name','nic_number','phone_number','mobile_number','home_address','office_address','email','whatsapp_number'])
             ->map(fn ($lead) => [
+                ...\App\Services\Booking\BookingAgreementFields::snapshot($lead),
+                'whatsapp'=>$lead->whatsapp_number,
                 'id' => (string) $lead->id,
                 'text' => '#'.$lead->id.' — '.trim($lead->first_name.' '.$lead->last_name.' '.$lead->relate.' '.$lead->father_name).' — '.($lead->phone_number ?: $lead->mobile_number),
             ])->values()]);
@@ -653,7 +652,7 @@ class BookingController extends Controller
         $projectId = (int) $booking->project_id;
         $plotType = $this->plotTypePrefix((int) $booking->plot_type, (string) $plot->name);
         $priorSale=null;
-        if($booking->lifecycle_status==='approved'){
+        {
             $priorSale=Booking::withTrashed()->where('project_id',$projectId)->where('plot_id',$plot->id)
                 ->where('id','<>',$booking->id)->where('cancel_status','1')->orderByDesc('cancel_posted_at')->orderByDesc('id')->lockForUpdate()->first();
             if($priorSale){
@@ -661,7 +660,9 @@ class BookingController extends Controller
                 if($priorSale->lifecycle_status==='approved'){
                     app(\App\Services\Booking\FinalBookingRefund::class)->state($priorSale);
                 }else{
-                    app(\App\Services\Booking\HistoricalCancellation::class)->assertReconciled($priorSale);
+                    $historical=app(\App\Services\Booking\HistoricalCancellation::class);
+                    if($historical->genuineUnposted($priorSale))$priorSale=null;
+                    else $historical->assertReconciled($priorSale);
                 }
             }
         }
@@ -712,12 +713,24 @@ class BookingController extends Controller
 
 
 
+            $description='New Booking: Plot '.$plotType.$plotName.' booked by '.trim($customer->first_name.' '.$customer->last_name);
+            $creditAccountId=app(\App\Services\Finance\FinancialAccountMapping::class)->bookingSale($projectId,(int)$booking->plot_type);
+            $split=null;
+            if($priorSale){
+                $priorName=trim(optional($priorSale->customer)->first_name.' '.optional($priorSale->customer)->last_name);
+                $description='Resale Booking: Plot '.$plotType.$plotName.', previous customer '.$priorName.', new customer '.trim($customer->first_name.' '.$customer->last_name).', sale value '.$booking->total_price;
+                $profit=$priorSale->cancel_effect==='give_profit'?(string)$priorSale->cancel_adjustment_amount:'0';
+                $split=\App\Services\Booking\ResaleAmounts::allocation((string)$priorSale->cancel_sale_amount,(string)$booking->total_price,$profit);
+            }
+
+            if($customerLedger && $split)$customerLedger->update(['description'=>$description]);
+
             $salesVoucher = $this->createSalesVoucher([
                 'project_id' => (int) $booking->project_id,
                 'reference' => 'BOOKING-' . $booking->id,
                 'date' => $booking->booking_date,
-                'description' => 'New Booking: Plot ' . $plotType . $plotName . ' booked by ' . trim($customer->first_name . ' ' . $customer->last_name),
-                'total_amount' => $booking->total_price,
+                'description' => $description,
+                'total_amount' => $split['journal_total'] ?? $booking->total_price,
                 'source_type' => 'BOOKING',
                 'source_id' => $booking->id,
             ]);
@@ -729,27 +742,46 @@ class BookingController extends Controller
                 'customer_ledger_id' => $customerLedger?->id,
                 'debit'=>$booking->total_price,'credit'=>0,'legacy_debit_first'=>$booking->lifecycle_status==='approved',
                 'date' => $booking->booking_date,
-                'description' => 'Booking for plot ' . $plotType . $plotName,
+                'description' => $description,
                 'update_by' => Auth::user()->id,
                 'create_by' => Auth::user()->id,
                 'status' => 0,
             ]);
 
-            // Ensure credit account exists
-            $creditAccountId = app(\App\Services\Finance\FinancialAccountMapping::class)->bookingSale((int)$booking->project_id,(int)$booking->plot_type);
-
-            // Create credit ledger entry
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $creditAccountId,
-                'reference' => $booking->id,
-                'customer_ledger_id' => $customerLedger?->id,
-                'debit'=>0,'credit'=>$booking->total_price,'legacy_debit_first'=>$booking->lifecycle_status==='approved',
-                'date' => $booking->booking_date,
-                'description' => 'Booking for plot ' . $plotType . $plotName,
-                'update_by' => Auth::user()->id,
-                'create_by' => Auth::user()->id,
-                'status' => 0,
-            ]);
+            $legs=[$creditAccountId=>['0.00',$split['principal']??(string)$booking->total_price]];
+            $customerProfitAccount=null;$resaleProfitAccount=null;
+            if($split){
+                if($split['customer_profit']!=='0.00'){
+                    // Reverse the exact prior cancellation profit account, including historic
+                    // configured Party Profit identities; no historical leg is rewritten.
+                    $account=$customerProfitAccount=$this->priorCancellationProfitAccount($priorSale,$split['customer_profit']);
+                    abort_if(isset($legs[$account])||$account===(int)$pivot->id,409,'Customer Profit account must differ from sale and customer.');
+                    $legs[$account]=['0.00',$split['customer_profit']];
+                }
+                if($split['margin']!=='0.00'){
+                    $account=$resaleProfitAccount=$this->bookingSystemAccount($projectId,'booking.resale_profit');
+                    abort_if(isset($legs[$account])||$account===(int)$pivot->id,409,'Resale Profit/Loss account must differ from sale and customer.');
+                    $legs[$account]=bccomp($split['margin'],'0',2)<0?[bcsub('0',$split['margin'],2),'0.00']:['0.00',$split['margin']];
+                }
+            }
+            foreach($legs as $account=>[$debit,$credit]){
+                $this->recordSalesVoucherEntry($salesVoucher,[
+                    'account_id'=>$account,'reference'=>$booking->id,'customer_ledger_id'=>$account===$creditAccountId?$customerLedger?->id:null,
+                    'debit'=>$debit,'credit'=>$credit,'legacy_debit_first'=>$booking->lifecycle_status==='approved',
+                    'date'=>$booking->booking_date,'description'=>$description,
+                    'update_by'=>Auth::id(),'create_by'=>Auth::id(),'status'=>0,
+                ]);
+            }
+            if($split){
+                \App\Models\BookingEditAudit::create([
+                    'booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>Auth::id(),
+                    'operation'=>'resale_sale_split','new_values'=>['prior_booking_id'=>$priorSale->id,
+                        'journal_id'=>$salesVoucher->id,'customer_account_id'=>$pivot->id,
+                        'sales_account_id'=>$creditAccountId,'customer_profit_account_id'=>$customerProfitAccount,'resale_profit_account_id'=>$resaleProfitAccount,
+                        'legs'=>$legs,'sale'=>(string)$booking->total_price]+$split,
+                    'old_total'=>'0.00','new_total'=>$booking->total_price,'delta'=>$booking->total_price,'journal_voucher_id'=>$salesVoucher->id,
+                ]);
+            }
             if($booking->lifecycle_status==='approved'){
                 $salesVoucher->forceFill(['status'=>'approved'])->save();
                 $batch=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($projectId,(int)$salesVoucher->id,'booking-sale-'.hash('sha256',$projectId.':'.$booking->id),(int)Auth::id());
@@ -758,8 +790,7 @@ class BookingController extends Controller
                 \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>Auth::id(),
                     'operation'=>'final_sale_posted','new_values'=>['journal_id'=>$salesVoucher->id,'batch_id'=>$batch,'customer_source_id'=>$customerLedger?->id,'customer_account_id'=>$pivot->id,'prior_booking_id'=>$priorSale?->id,'prior_sale_amount'=>$priorSale?->total_price],
                     'old_total'=>'0.00','new_total'=>$booking->total_price,'delta'=>$booking->total_price,'journal_voucher_id'=>$salesVoucher->id]);
-                if($priorSale) $this->postLifecycleResaleAllocation($booking,$priorSale,(int)$creditAccountId);
-            }else $this->postResaleProfitSplit($booking, $creditAccountId, $plotType, $plotName, $salesVoucher);
+            }
 
     }
 
@@ -794,17 +825,24 @@ class BookingController extends Controller
 
     public function finalPaymentState(Request $request,int $id)
     {
-        abort_unless(config('booking.lifecycle_enabled',false),404);
+        // The cancellation preview is read-only for both historical and
+        // lifecycle bookings even when new draft-sale workflows are disabled.
         $this->authorizeLifecycleProject($request);
         abort_unless($request->user()->can('read booking'),403);
-        $booking=Booking::lifecycleQuery()->where('project_id',(int)getSelectedTown())->where('lifecycle_status','approved')->findOrFail($id);
-        $original=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
-        abort_unless($original->isStructurallyValid() && $original->amountsConsistent,409,'Original booking sale requires reconciliation.');
-        $paid=app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
+        $booking=Booking::lifecycleQuery()->where('project_id',(int)getSelectedTown())->when(Schema::hasColumn('bookings','lifecycle_status'),fn($q)=>$q->where(function($s){$s->where('lifecycle_status','approved')->orWhereNull('lifecycle_status');}))->findOrFail($id);
+        try{
+            if($booking->lifecycle_status==='approved'||JournalVoucher::withTrashed()->where('project_id',$booking->project_id)->where('type','SV')->where('reference','BOOKING-'.$booking->id)->exists()){
+                $paid=\App\Services\Booking\BookingCurrentSale::state($booking,true)['paid'];
+            }else{
+                $paid=app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
+            }
+        }catch(\DomainException $e){
+            abort(409,'Received payments require reconciliation before cancellation.');
+        }
         return response()->json(['sale'=>(string)$booking->total_price,'paid'=>$paid['paid_to_date'],
             'outstanding'=>bcsub((string)$booking->total_price,$paid['paid_to_date'],2),
             'pending'=>count($paid['excluded_pending_ids']),'cancelled'=>(int)$booking->cancel_status===1,
-            'version'=>\App\Services\Booking\DraftLifecycle::editVersion($booking)])->header('Cache-Control','private, no-store');
+            'version'=>Schema::hasTable('booking_edit_audits')?\App\Services\Booking\DraftLifecycle::editVersion($booking):null])->header('Cache-Control','private, no-store');
     }
 
     public function finalRefund(Request $request,int $id)
@@ -1039,43 +1077,8 @@ class BookingController extends Controller
         $last = (int) (getLastLedgerIdByType($type) ?? 0);
         return $last + 1;
     }
-    private function ensureProjectSaleSystemAccountId(int $projectId, string $subheadName): int
-    {
-        $key = match ($subheadName) {
-            'Party Profit' => 'booking.party_profit',
-            'Resale Profit' => 'booking.resale_profit',
-            default => throw new \LogicException('Unknown resale account role.'),
-        };
-        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($projectId,$key);
-    }
-    private function postLifecycleResaleAllocation(Booking $booking, Booking $prior, int $saleAccount): void
-    {
-        $split=\App\Services\Booking\ResaleAmounts::split((string)$prior->cancel_sale_amount,(string)$booking->total_price,
-            $prior->cancel_effect==='give_profit'?(string)$prior->cancel_adjustment_amount:'0');
-        if($split['difference']==='0.00')return;
-        $project=(int)$booking->project_id;
-        $voucher=$this->createSalesVoucher(['project_id'=>$project,'reference'=>'RESALE-ALLOCATION-'.$booking->id,
-            'date'=>$booking->booking_date,'description'=>'Resale profit reclassification','total_amount'=>$split['difference']]);
-        abort_if($voucher->details()->exists(),409,'Resale allocation already exists.');
-        $legs=[$saleAccount=>[$split['difference'],'0.00']];
-        foreach(['party_profit'=>'Party Profit','resale_profit'=>'Resale Profit'] as $key=>$name){
-            if($split[$key]==='0.00')continue;
-            $account=$this->ensureProjectSaleSystemAccountId($project,$name);
-            abort_if(isset($legs[$account]),409,'Resale accounts must differ.');
-            $legs[$account]=['0.00',$split[$key]];
-        }
-        foreach($legs as $account=>[$debit,$credit]){
-            $this->recordSalesVoucherEntry($voucher,['account_id'=>$account,'reference'=>$booking->id,
-                'debit'=>$debit,'credit'=>$credit,'legacy_debit_first'=>true,'date'=>$booking->booking_date,'description'=>'RESALE_PROFIT#'.$booking->id]);
-        }
-        $voucher->forceFill(['status'=>'approved'])->save();
-        $batch=app(\App\Services\Finance\PostingGateway::class)->postSalesVoucher($project,(int)$voucher->id,
-            'booking-resale-'.hash('sha256',$project.':'.$booking->id),(int)Auth::id());
-        \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$project,'user_id'=>Auth::id(),
-            'operation'=>'resale_allocation','new_values'=>['prior_booking_id'=>$prior->id,'journal_id'=>$voucher->id,'batch_id'=>$batch,'legs'=>$legs]+$split,
-            'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00','journal_voucher_id'=>$voucher->id]);
-    }
-
+    /** Reverse existing historical reclassification postings only; new sales
+     * post one already-balanced BOOKING voucher and never create this source. */
     private function reverseLifecycleResaleAllocation(Booking $booking): void
     {
         $project=(int)$booking->project_id;
@@ -1109,95 +1112,23 @@ class BookingController extends Controller
             'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00','journal_voucher_id'=>$voucher->id]);
     }
 
-    private function postResaleProfitSplit($booking, int $totalSaleAccountId, string $plotType, string $plotName, JournalVoucher $salesVoucher): void
+    /** The prior cancellation itself owns the historical profit-account identity. */
+    private function priorCancellationProfitAccount(Booking $prior,string $profit): int
     {
-        // Find latest cancelled booking for this plot (excluding current booking)
-        $lastCancelled = Booking::where('project_id', $booking->project_id)->where('plot_id', $booking->plot_id)
-            ->where('cancel_status', 1)
-            ->whereNotNull('cancel_posted_at')
-            ->where('id', '!=', $booking->id)
-            ->orderByDesc('cancel_posted_at')->orderByDesc('id')
-            ->first();
-
-        if (!$lastCancelled) {
-            return; // no previous cancellation => no resale profit case
+        if($prior->lifecycle_status==='approved'){
+            $audit=\App\Models\BookingEditAudit::where('project_id',$prior->project_id)->where('booking_id',$prior->id)
+                ->where('operation','final_cancellation')->sole();
+            $v=$audit->new_values;
+            abort_unless($v['effect']==='give_profit' && bccomp($v['adjustment'],$profit,2)===0 && !empty($v['adjustment_account_id']),409,'Prior cancellation profit evidence missing.');
+            return (int)$v['adjustment_account_id'];
         }
-
-        $lastSale = $this->pvMoneyToDecimal2cancel($lastCancelled->cancel_sale_amount ?: $lastCancelled->total_price);
-        $newSale = $this->pvMoneyToDecimal2cancel($booking->total_price);
-
-        // diff = new - last
-        $diff = bcsub($newSale, $lastSale, 2);
-
-        // If diff <= 0 => no profit
-        if (bccomp($diff, '0.00', 2) !== 1) {
-            return;
-        }
-
-        // Idempotency guard: prevent double posting if store called again for same booking
-        $marker = 'RESALE_PROFIT#' . $booking->id;
-        $exists = Ledger::where('reference', $booking->id)
-            ->where('detail', 'like', $marker . '%')
-            ->exists();
-
-        if ($exists) {
-            return;
-        }
-
-        // Split logic
-        $partyProfitCredit = '0.00';
-        $resaleProfitCredit = $diff;
-
-        $effect = $lastCancelled->cancel_effect; // charge_customer | give_profit | null
-        if ($effect === 'give_profit') {
-            $priorProfit = $this->pvMoneyToDecimal2($lastCancelled->cancel_adjustment_amount);
-
-            // partyProfit = min(priorProfit, diff)
-            $partyProfitCredit = (bccomp($priorProfit, $diff, 2) === 1) ? $diff : $priorProfit;
-
-            // resaleProfit = diff - partyProfit
-            $resaleProfitCredit = bcsub($diff, $partyProfitCredit, 2);
-        }
-
-        // Ensure system accounts exist
-        $resaleProfitAccId = $this->ensureProjectSaleSystemAccountId((int) $booking->project_id, 'Resale Profit');
-
-        $partyProfitAccId = null;
-        if (bccomp($partyProfitCredit, '0.00', 2) === 1) {
-            $partyProfitAccId = $this->ensureProjectSaleSystemAccountId((int) $booking->project_id, 'Party Profit');
-        }
-
-        $userId = Auth::id();
-        $date = $booking->booking_date;
-
-
-        // 2) CR Party Profit (optional)
-        if ($partyProfitAccId && bccomp($partyProfitCredit, '0.00', 2) === 1) {
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $partyProfitAccId,
-                'reference' => $booking->id,
-                'debit'=>0,'credit'=>$partyProfitCredit,'legacy_debit_first'=>false,
-                'date' => $date,
-                'description' => $marker . " | Party Profit Credit | {$plotType}{$plotName}",
-                'update_by' => $userId,
-                'create_by' => $userId,
-                'status' => 0,
-            ]);
-        }
-
-        // 3) CR Resale Profit
-        if (bccomp($resaleProfitCredit, '0.00', 2) === 1) {
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $resaleProfitAccId,
-                'reference' => $booking->id,
-                'debit'=>0,'credit'=>$resaleProfitCredit,'legacy_debit_first'=>false,
-                'date' => $date,
-                'description' => $marker . " | Resale Profit Credit | {$plotType}{$plotName}",
-                'update_by' => $userId,
-                'create_by' => $userId,
-                'status' => 0,
-            ]);
-        }
+        $journal=JournalVoucher::where('project_id',$prior->project_id)->where('type','SV')
+            ->where('reference','like','CANCEL-'.$prior->id.'-%')->sole();
+        $matches=$journal->details()->where('description','like','%Profit Debit%')->get();
+        abort_unless($matches->count()===1,409,'Historical customer profit account requires reconciliation.');
+        $detail=$matches->first();
+        abort_unless(ProjectHeadSubhead::availableForPosting()->where('project_id',$prior->project_id)->whereKey($detail->account_id)->whereNull('customer_id')->whereNull('plot_id')->exists(),409,'Historical Customer Profit account unavailable.');
+        return (int)$detail->account_id;
     }
 
 
@@ -1222,8 +1153,7 @@ class BookingController extends Controller
 
     public function update(Request $request)
     {
-        if ($request->filled('party_fee')) $request->merge(['party_fee'=>str_replace(',','',(string)$request->input('party_fee'))]);
-        foreach (['shift_amount','refund_amount'] as $field) {
+        foreach (['party_fee','customer_profit_value','expected_received_amount','expected_customer_profit','shift_amount','refund_amount','plot_rate','total_price','park_facing','carner_price','discount_value','other_charges'] as $field) {
             if ($request->filled($field)) $request->merge([$field=>str_replace(',','',(string)$request->input($field))]);
         }
         $validator = Validator::make($request->all(), [
@@ -1232,8 +1162,23 @@ class BookingController extends Controller
             'plot_id' => 'required|string',
             'plot_type' => 'required',
             'plot_size' => 'required',
-            'plot_rate' => 'required',
-            'total_price' => 'required',
+            'plot_rate' => ['required','regex:/^\d{1,10}(?:\.\d{1,2})?$/D','numeric','gt:0'],
+            'total_price' => ['required','regex:/^\d{1,10}(?:\.\d{1,2})?$/D','numeric','gt:0'],
+            'park_facing' => ['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'carner_price' => ['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'discount_value' => ['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'discount_type'=>'nullable|in:fixed,percentage',
+            'discount_percentage'=>'nullable|numeric|decimal:0,4|min:0|max:100',
+            'discount_reason'=>'nullable|string|max:1000',
+            'other_charges'=>['nullable','regex:/^\d{1,8}(?:\.\d{1,2})?$/D'],
+            'other_charges_reason'=>'nullable|string|max:1000',
+            'is_corner'=>'nullable|boolean',
+            'is_park'=>'nullable|boolean',
+            'broker_id'=>'nullable|integer|min:1',
+            'customer_profit_method'=>'nullable|in:none,fixed,percentage',
+            'customer_profit_value'=>['nullable','required_if:customer_profit_method,fixed,percentage','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'expected_received_amount'=>['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
+            'expected_customer_profit'=>['nullable','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
             'booking_date' => 'required|date',
             'status' => 'required|string',
             'expected_updated_at' => 'present|nullable|string',
@@ -1266,6 +1211,8 @@ class BookingController extends Controller
             'original_slips_received' => 'accepted_if:transfer_mode,shift,mixed',
             'extra_charge_policy' => 'nullable|required_with:transfer_mode|in:clear,shift',
             'transfer_note' => 'nullable|string|max:3000',
+            'reference' => 'nullable|string|max:255',
+            'details' => 'nullable|string|max:3000',
 
         ]);
 
@@ -1300,12 +1247,22 @@ class BookingController extends Controller
                 $oldCustomerId = (int) $existingBooking->customer_id;
                 $oldPlotId = (int) $existingBooking->plot_id;
                 $newCustomerId = (int) $request->input('customer_id');
+                $newBrokerId = $request->filled('broker_id') ? (int)$request->input('broker_id') : null;
+                $oldBrokerId = $existingBooking->broker_id === null ? null : (int)$existingBooking->broker_id;
+                if ($newBrokerId !== null && $newBrokerId !== $oldBrokerId
+                    && !app(\App\Services\Booking\BookingBrokerOptions::class)->valid($oldProjectId,$newBrokerId)) {
+                    throw ValidationException::withMessages(['broker_id'=>'Select an active dealer from the current project; this field cannot be changed during File Transfer to a foreign or inactive dealer.']);
+                }
+                if ($newCustomerId === $oldCustomerId) {
+                    throw ValidationException::withMessages(['customer_id'=>'Select a different new customer.']);
+                }
                 if (!Lead::where('project_id', $oldProjectId)->whereKey($newCustomerId)
                     ->when($oldCustomerId!==$newCustomerId && Schema::hasColumn('leads','type'),fn($q)=>$q->bookingBuyers())
                     ->when($oldCustomerId!==$newCustomerId && Schema::hasColumn('leads','is_active'),fn($q)=>$q->where('is_active',1))->exists()) {
                     throw ValidationException::withMessages(['customer_id' => 'Select a customer from the current project.']);
                 }
                 $isTransfer = $oldCustomerId !== $newCustomerId;
+                $oldAccountId=$this->fileTransferOldAccountId($existingBooking);
                 $settlementEnabled = \App\Services\Booking\TransferSettlementStore::available();
                 $transferReceipts = [];
                 if ($settlementEnabled) {
@@ -1327,6 +1284,56 @@ class BookingController extends Controller
                 }
 
                 $transferDate = Carbon::parse($request->input('booking_date'))->format('Y-m-d');
+                // The print preview may be stale or manipulated. Derive profit only
+                // from the server's verified, immutable receipt evidence under the same lock.
+                $profitMethod = $request->input('customer_profit_method') ?: 'none';
+                $received = $settlementEnabled ? collect($transferReceipts)->reduce(
+                    fn($total,$receipt) => bcadd($total,(string)$receipt['amount'],2),'0.00'
+                ) : null;
+                $profit = \App\Services\Booking\BookingTransferFinancialTerms::profit(
+                    $profitMethod, (string)($request->input('customer_profit_value') ?: '0'), $received
+                );
+                if(($request->filled('expected_received_amount') && ($received===null || bccomp($received,(string)$request->input('expected_received_amount'),2)!==0))
+                    || ($request->filled('expected_customer_profit') && bccomp($profit,(string)$request->input('expected_customer_profit'),2)!==0)){
+                    throw ValidationException::withMessages(['customer_profit_value'=>'Verified receipts or customer profit changed after this quote. Reopen File Transfer and review the updated figures.']);
+                }
+                // Recompute from locked size + submitted sale terms and verify exact paisa.
+                // Existing historical records with older pricing data fail closed on a mismatched new quote.
+                $oldAgreement=$existingBooking->agreement_details??[];
+                $oldBuyerSnapshot=$existingBooking->buyer_snapshot??null;
+                $other=bcadd((string)($request->input('other_charges')?:'0'),'0',2);
+                $oldOther=bcadd((string)($oldAgreement['other_charges']['amount']??'0'),'0',2);
+                $otherReason=trim((string)$request->input('other_charges_reason',''));
+                if(bccomp($other,$oldOther,2)!==0){
+                    abort_unless(auth()->user()->can('update booking price'),403,'Additional property charges require booking price permission.');
+                }
+                if(bccomp($other,'0',2)>0 && $otherReason==='')throw ValidationException::withMessages(['other_charges_reason'=>'Specify additional property charges.']);
+                try {
+                    $calculator=app(\App\Services\Booking\BookingPriceCalculator::class);
+                    $gross=$calculator->calculate((string)$existingBooking->plot_size,$newPlotRate,
+                        $request->input('is_park',0),$request->input('park_facing')?:'0',
+                        $request->input('is_corner',0),$request->input('carner_price')?:'0','0',$other);
+                    $discountAmount=bcadd((string)($request->input('discount_value')?:'0'),'0',2);
+                    $discountType=$request->input('discount_type')?:'fixed';
+                    if($discountType==='percentage'){
+                        $discountAmount=$calculator->roundMoneyHalfUp(bcdiv(bcmul($gross->grossAmount,(string)($request->input('discount_percentage')?:'0'),6),'100',6));
+                    }
+                    $discountReason=trim((string)$request->input('discount_reason',''));
+                    $changedDiscount=bccomp($discountAmount,(string)$existingBooking->dicount_value,2)!==0
+                        || $discountType!==($oldAgreement['pricing_discount']['type']??'fixed');
+                    if($changedDiscount && (bccomp($discountAmount,'0',2)>0 || bccomp((string)$existingBooking->dicount_value,'0',2)>0)){
+                        abort_unless(auth()->user()->can('update booking price'),403,'Discount changes require booking price permission.');
+                    }
+                    if(bccomp($discountAmount,'0',2)>0&&$discountReason==='')throw ValidationException::withMessages(['discount_reason'=>'Enter the approved discount reason.']);
+                    $price=$calculator->calculate((string)$existingBooking->plot_size,$newPlotRate,
+                        $request->input('is_park',0),$request->input('park_facing')?:'0',
+                        $request->input('is_corner',0),$request->input('carner_price')?:'0',$discountAmount,$other);
+                } catch (\InvalidArgumentException $exception) {
+                    throw ValidationException::withMessages(['total_price'=>'Review the plot rate, charges and total sale value.']);
+                }
+                if (bccomp($price->totalPrice,$newTotalPrice,2)!==0) {
+                    throw ValidationException::withMessages(['total_price'=>'The sale value does not match the plot rate, charges and discount. Refresh and review.']);
+                }
 
                 // 1) Upsert booking
                 $booking = Booking::updateOrCreate(
@@ -1340,11 +1347,11 @@ class BookingController extends Controller
                         'plot_rate' => $newPlotRate,
                         'is_corner' => $request->input('is_corner') ?? 0,
                         'is_park' => $request->input('is_park') ?? 0,
-                        'park_facing' => $this->sanitizeMoney($request->input('park_facing') ?? 0),
-                        'carner_price' => $this->sanitizeMoney($request->input('carner_price') ?? 0),
-                        'dicount_value' => $this->sanitizeMoney($request->input('discount_value') ?? 0),
-                        'total_price' => $newTotalPrice,
-                        'broker_id' => $existingBooking->broker_id,
+                        'park_facing' => $price->parkCharge,
+                        'carner_price' => $price->cornerCharge,
+                        'dicount_value' => $price->discount,
+                        'total_price' => $price->totalPrice,
+                        'broker_id' => $newBrokerId,
                         'booking_date' => $existingBooking->booking_date,
                         'status' => $existingBooking->status,
                         'user_id' => $userId,
@@ -1352,16 +1359,26 @@ class BookingController extends Controller
                 );
 
                 // 2) Mark plot sold
-                Plot::where('id', $booking->plot_id)->update(['sold' => 1]);
+                Plot::where('project_id',$oldProjectId)->whereKey($booking->plot_id)->update(['sold' => 1]);
 
                 // 3) Load plot name + customer
-                $plotName = Plot::where('id', $booking->plot_id)->value('name');
+                $plotName = Plot::where('project_id',$oldProjectId)->whereKey($booking->plot_id)->value('name');
                 if (!$plotName) {
                     throw new \Exception('Plot not found for booking.');
                 }
                 $plotType = $this->plotTypePrefix((int) $booking->plot_type, $plotName);
 
-                $customer = Lead::findOrFail($booking->customer_id);
+                $customer = Lead::where('project_id',$oldProjectId)->findOrFail($booking->customer_id);
+                if(Schema::hasColumn('bookings','buyer_snapshot'))$booking->buyer_snapshot=\App\Services\Booking\BookingAgreementFields::snapshot($customer);
+                if(Schema::hasColumn('bookings','agreement_details')){
+                    $agreement=$oldAgreement;
+                    $agreement['other_charges']=['amount'=>$other,'reason'=>$otherReason];
+                    $agreement['pricing_discount']=['type'=>$discountType,'percentage'=>$request->input('discount_percentage'),
+                        'amount'=>$price->discount,'reason'=>$discountReason,'approved_by'=>$changedDiscount?$userId:($oldAgreement['pricing_discount']['approved_by']??null),
+                        'gross'=>$price->grossAmount,'effective_rate'=>bcadd(bcadd(bcdiv($price->totalPrice,$price->plotSize,4),'0.005',4),'0',2)];
+                    $booking->agreement_details=$agreement;
+                }
+                if($booking->isDirty())$booking->save();
 
                 // 4) Ensure NEW customer pivot exists (for ledger mapping)
                 $this->ensureCustomerAccountPivot(
@@ -1401,7 +1418,7 @@ class BookingController extends Controller
                         'reference' => $transferReference,
                         'date' => $transferDate,
                         'description' => 'File Transfer: Plot ' . $plotType . $plotName . ' transferred from ' . ($oldCustomerName ?: 'Old Customer') . ' to ' . ($newCustomerName ?: 'New Customer')
-                            . ($settlementEnabled ? ' | '.($booking->final_booking_number ?? ('Booking #'.$booking->id)).' | '.strtoupper((string)$request->input('transfer_mode')) : ''),
+                            . ' | Sale value Rs. '.$newAmount . ($settlementEnabled ? ' | '.($booking->final_booking_number ?? ('Booking #'.$booking->id)).' | '.strtoupper((string)$request->input('transfer_mode')) : ''),
                         'total_amount' => $newAmount,
                         'source_type' => 'TRANSFER',
                         'source_id' => $booking->id,
@@ -1417,12 +1434,23 @@ class BookingController extends Controller
                         $request,
                         $userId,
                         $salesVoucher,
-                        $transferDate
+                        $transferDate,
+                        $profit,
+                        $profitMethod,
+                        $received,
+                        $oldAccountId
                     );
                     $this->attechCustomerToOldProjectSale($oldProjectId, $oldCustomerId, $oldPlotId, $salesVoucher);
                     if ($settlementEnabled) {
                         app(\App\Services\Booking\BookingTransferSettlement::class)->settle(
-                            $booking, $oldCustomerId, $salesVoucher, $request, $transferReceipts, $userId, $affidavitPath
+                            $booking, $oldCustomerId, $salesVoucher, $request, $transferReceipts, $userId, $affidavitPath,
+                            ['previous_sale_value'=>$oldAmount,'new_sale_value'=>$newAmount,'customer_profit_method'=>$profitMethod,
+                                'customer_profit_value'=>(string)($request->input('customer_profit_value')?:'0'),
+                                'customer_profit_amount'=>$profit,'received_amount'=>$received,
+                                'file_transfer_fee'=>(string)($request->input('party_fee')?:'0'),'fee_payer'=>$request->input('party'),
+                                'old_broker_id'=>$oldBrokerId,'new_broker_id'=>$newBrokerId,'previous_buyer_snapshot'=>$oldBuyerSnapshot,
+                                'reference'=>$request->input('reference'),'details'=>$request->input('details'),
+                                'previous_pricing'=>array_intersect_key($oldAgreement,array_flip(['other_charges','pricing_discount'])),'new_pricing'=>$price->toArray()]
                         );
                     }
                 }
@@ -1434,6 +1462,7 @@ class BookingController extends Controller
             throw $exception;
         } catch (\Throwable $th) {
             if ($affidavitPath) \Illuminate\Support\Facades\Storage::disk('local')->delete($affidavitPath);
+            if ($th instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) throw $th;
             Log::error('Booking update failed', [
                 'booking_id' => $request->id ?? null,
                 'project_id' => $request->project_id ?? null,
@@ -1534,7 +1563,8 @@ class BookingController extends Controller
             'plot_id' => (int) $request->input('plot_id'),
             'plot_type' => (int) $request->input('plot_type'),
             'plot_size' => trim((string) $request->input('plot_size')),
-            'broker_id' => $request->filled('broker_id') ? (int) $request->input('broker_id') : null,
+            'is_park'=>(int)$request->input('is_park',0),
+            'is_corner'=>(int)$request->input('is_corner',0),
             'status' => trim((string) $request->input('status')),
         ];
         $persisted = [
@@ -1542,7 +1572,8 @@ class BookingController extends Controller
             'plot_id' => (int) $booking->plot_id,
             'plot_type' => (int) $booking->plot_type,
             'plot_size' => trim((string) $booking->plot_size),
-            'broker_id' => $booking->broker_id === null ? null : (int) $booking->broker_id,
+            'is_park'=>(int)$booking->is_park,
+            'is_corner'=>(int)$booking->is_corner,
             'status' => trim((string) $booking->status),
         ];
 
@@ -1697,7 +1728,7 @@ class BookingController extends Controller
      */
     private function attechCustomerToOldProjectSale(int $projectId, int $customerId, int $plotId, JournalVoucher $transfer): int
     {
-        $headId = app(\App\Services\Finance\FinancialAccountMapping::class)->head($projectId,'booking.old_sale');
+        $headId = \App\Services\Booking\BookingSalesAccounts::oldBuyerHead($projectId);
 
         $receivableHead = app(\App\Services\Finance\FinancialAccountMapping::class)->head($projectId,'booking.receivable');
         $ids=$transfer->details()->where('description','like','Old Party Credit  - %')->pluck('account_id');
@@ -1726,6 +1757,15 @@ class BookingController extends Controller
             ->where('type','SV')->where('reference','BOOKING-'.$booking->id)->get();
         if ($vouchers->isNotEmpty()) {
             abort_unless($vouchers->count() === 1,409,'Original sales voucher is ambiguous; reconciliation required.');
+            $split=Schema::hasTable('booking_edit_audits')?\App\Models\BookingEditAudit::where('project_id',$project)->where('booking_id',$booking->id)
+                ->where('operation','resale_sale_split')->get():collect();
+            if($split->isNotEmpty()){
+                abort_unless($split->count()===1 && (int)$split->first()->new_values['journal_id']===(int)$vouchers->first()->id,409,'Original resale sale evidence is ambiguous.');
+                $id=(int)$split->first()->new_values['sales_account_id'];
+                abort_unless(ProjectHeadSubhead::where('project_id',$project)->whereKey($id)->whereNull('plot_id')->whereNull('customer_id')->exists()
+                    && $vouchers->first()->details()->where('account_id',$id)->exists(),409,'Original sales account requires reconciliation.');
+                return $id;
+            }
             $ids = $vouchers->first()->details()->pluck('account_id');
             $accounts = ProjectHeadSubhead::query()->where('project_id',$project)
                 ->whereIn('id',$ids)->whereNull('plot_id')->whereNull('customer_id')->get();
@@ -1734,7 +1774,7 @@ class BookingController extends Controller
         }
         // Compatibility with historical non-lifecycle sales only.
         abort_if($booking->lifecycle_status === 'approved',409,'Original sales voucher was not found; reconciliation required.');
-        return app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($project,'booking.sales');
+        return app(\App\Services\Finance\FinancialAccountMapping::class)->bookingSale($project,(int)$booking->plot_type);
     }
 
     /**
@@ -1786,6 +1826,61 @@ class BookingController extends Controller
             'customer_id' => $customerId,
         ]);
     }
+    /** Resolve the actual prior owner's posting pivot while the original
+     * booking still identifies them; never create a new account for transfer
+     * credit if the old ledger is missing or ambiguous. */
+    private function fileTransferOldAccountId(Booking $booking): int
+    {
+        $project=(int)$booking->project_id;
+        $head=app(\App\Services\Finance\FinancialAccountMapping::class)->head($project,'booking.receivable');
+        $history=\App\Services\Booking\BookingTransferRecoveryHistory::forCurrentOwner($booking);
+        $id=null;
+        if($history){
+            $periods=$history['periods'];$last=end($periods);
+            $id=(int)$last['new_account_id'];
+        }elseif($booking->lifecycle_status==='approved'){
+            $sale=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
+            if(!$sale->isStructurallyValid()||!$sale->amountsConsistent)
+                throw ValidationException::withMessages(['customer_id'=>'Original sales posting requires reconciliation before transfer.']);
+            $id=(int)$sale->data['customer_pivot_id'];
+        }
+        $extra=app(\App\Services\Finance\FinancialAccountMapping::class)->values($project)['extra_charge.receivable']??null;
+        $extraAnchor=$extra?ProjectHeadSubhead::where('project_id',$project)->find($extra):null;
+        $rows=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)->where('head_accounting_id',$head)
+            ->where('plot_id',$booking->plot_id)->where('customer_id',$booking->customer_id)
+            ->when($extraAnchor && (int)$extraAnchor->head_accounting_id===$head,fn($q)=>$q->where('subhead_accounting_id','!=',$extraAnchor->subhead_accounting_id))
+            ->when($id!==null,fn($q)=>$q->whereKey($id))->lockForUpdate()->get();
+        if($rows->count()!==1) throw ValidationException::withMessages(['customer_id'=>'The previous customer ledger is missing or ambiguous; reconcile the existing account before transfer.']);
+        return (int)$rows->first()->id;
+    }
+
+    private function fileTransferIncomeAccount(int $project,string $key): int
+    {
+        $id=app(\App\Services\Finance\FinancialAccountMapping::class)->resolve($project,$key);
+        // The mapping is the authoritative role. Where the project has the
+        // standard income category, ensure the configured subhead actually
+        // belongs to that category rather than an asset/payable head.
+        if(Schema::hasTable('account_types')&&Schema::hasTable('project_head_account_types')){
+            $category=\App\Services\Finance\DefaultChartOfAccountsService::defaultCode('category','SALES & OTHER INCOME');
+            $incomeTypes=DB::table('account_types')->where(function($q)use($category){
+                $q->where('name','SALES & OTHER INCOME');
+                if(Schema::hasColumn('account_types','default_code'))$q->orWhere('default_code',$category);
+            })->pluck('id');
+            if($incomeTypes->isNotEmpty()){
+                $head=ProjectHeadSubhead::where('project_id',$project)->whereKey($id)->value('head_accounting_id');
+                $type=DB::table('project_head_account_types')->where('project_id',$project)->where('head_accounting_id',$head)->value('account_type_id')
+                    ?? DB::table('head_accountings')->where('id',$head)->value('acct_type');
+                abort_unless($incomeTypes->contains((int)$type),409,'File Transfer Fee and Resale Profit/Loss mappings must belong to Sales & Other Income. Review Financial Account Mapping.');
+            }
+        }
+        return $id;
+    }
+
+    /**
+     * Exactly one SV for the transfer. The old/new principal keeps its source
+     * identity for recovery history; fee and owner profit are explicit legs on
+     * the same voucher, never separate cash/refund documents.
+     */
     private function postFileTransferEntries(
         Booking $booking,
         int $oldCustomerId,
@@ -1796,273 +1891,100 @@ class BookingController extends Controller
         Request $request,
         int $userId,
         JournalVoucher $salesVoucher,
-        string $transferDate
+        string $transferDate,
+        string $profit,
+        string $profitMethod,
+        ?string $received,
+        int $oldAccountId
     ): void {
-        // Profit = new - old (only if positive)
-        $profit = bcsub($newAmount, $oldAmount, 2);
-        if (bccomp($profit, '0.00', 2) < 0) {
-            $profit = '0.00';
-        }
-
-        // System accounts (Project Sale head = 16)
-        $totalSalePhsId = $this->totalSaleAccountId($booking);
-        $partyProfitPhsId = null;
-
-        if (bccomp($profit, '0.00', 2) === 1) {
-            // Party Profit must exist as per your seniors; we do NOT auto-create
-            $partyProfitPhsId = $this->bookingSystemAccount((int) $booking->project_id, 'booking.party_profit');
-        }
-
-
-        // Customer pivots
-        $oldLead = Lead::findOrFail($oldCustomerId);
-        $oldCustomerPivot = $this->ensureCustomerAccountPivot(
-            (int) $booking->project_id,
-            app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable'),
-            $booking->plot_id,
-            $oldCustomerId,
-            '(' . $plotType . $plotName . ') ' . trim($oldLead->first_name . ' ' . $oldLead->last_name),
-            $oldLead->nic_number ?? '00000',
-            $oldLead->phone_number ?? '00000',
-            $userId
+        $project=(int)$booking->project_id;
+        $mapping=app(\App\Services\Finance\FinancialAccountMapping::class);
+        $sales=$this->totalSaleAccountId($booking);
+        $margin=bcsub(bcsub($newAmount,$oldAmount,2),$profit,2);
+        $profitAccount=bccomp($profit,'0',2)>0
+            ? \App\Services\Booking\BookingSalesAccounts::customerProfit($project,(int)$booking->plot_type) : null;
+        $marginAccount=bccomp($margin,'0',2)!==0 ? $this->fileTransferIncomeAccount($project,'booking.resale_profit') : null;
+        $oldLead=Lead::where('project_id',$project)->findOrFail($oldCustomerId);
+        $newLead=Lead::where('project_id',$project)->findOrFail((int)$booking->customer_id);
+        $oldName=trim($oldLead->first_name.' '.$oldLead->last_name);
+        $newName=trim($newLead->first_name.' '.$newLead->last_name);
+        $context="File Transfer: Plot {$plotType}{$plotName}, {$oldName} → {$newName}, sale value Rs. {$newAmount}";
+        $receiptHead=$mapping->head($project,'booking.receivable');
+        $oldCustomerPivot=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)->whereKey($oldAccountId)->lockForUpdate()->firstOrFail();
+        $newCustomerPivot=$this->ensureCustomerAccountPivot(
+            $project,$receiptHead,$booking->plot_id,(int)$booking->customer_id,
+            "({$plotType}{$plotName}) {$newName}",$newLead->nic_number??'00000',$newLead->phone_number??'00000',$userId
         );
-
-        $newLead = Lead::findOrFail((int) $booking->customer_id);
-        $newCustomerPivot = $this->ensureCustomerAccountPivot(
-            (int) $booking->project_id,
-            app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable'),
-            $booking->plot_id,
-            (int) $booking->customer_id,
-            '(' . $plotType . $plotName . ') ' . trim($newLead->first_name . ' ' . $newLead->last_name),
-            $newLead->nic_number ?? '00000',
-            $newLead->phone_number ?? '00000',
-            $userId
-        );
-        /**
-         * ==============================================
-         * SYSTEM ACCOUNTS: settle OUT to old party (CP)
-         * ==============================================
-         * 50 lac Total Sale Debit
-         * 10 lac Party Profit Debit
-         */
-        $this->recordSalesVoucherEntry($salesVoucher, [
-            'account_id' => $totalSalePhsId,
-            'reference' => $booking->id,
-            'debit'=>$oldAmount,'credit'=>0,'legacy_debit_first'=>false,
-            'date' => $transferDate,
-            'description' => "Total Sale Settlement OUT (Old Party) - {$plotType}{$plotName}",
-            'update_by' => $userId,
-            'create_by' => $userId,
-            'status' => 0,
-        ]);
-
-        if ($partyProfitPhsId && bccomp($profit, '0.00', 2) === 1) {
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $partyProfitPhsId,
-                'reference' => $booking->id,
-                'debit'=>$profit,'credit'=>0,'legacy_debit_first'=>false,
-                'date' => $transferDate,
-                'description' => "Party Profit Settlement OUT (Old Party) - {$plotType}{$plotName}",
-                'update_by' => $userId,
-                'create_by' => $userId,
-                'status' => 0,
+        $leg=function(int $account,string $description,string $debit,string $credit,?int $source=null)use($booking,$salesVoucher,$transferDate,$userId):void{
+            if((bccomp($debit,'0',2)>0)===(bccomp($credit,'0',2)>0))throw new \DomainException('INVALID_TRANSFER_LEG');
+            $this->recordSalesVoucherEntry($salesVoucher,[
+                'account_id'=>$account,'reference'=>$booking->id,'customer_ledger_id'=>$source,
+                'debit'=>$debit,'credit'=>$credit,'legacy_debit_first'=>false,'date'=>$transferDate,
+                'description'=>$description,'update_by'=>$userId,'create_by'=>$userId,'status'=>0,
             ]);
-        }
-
-        /**
-         * ============================
-         * OLD PARTY (incoming credits)
-         * ============================
-         * 50 lac Old Party credit (plot payment)
-         * 10 lac Old Party credit (profit) IF profit > 0
-         */
-
-        // Principal credit to old party
-        $oldPrincipalCL = CustomerLedger::create([
-            'customer_id' => $oldCustomerId,
-            'transaction_type' => 'Bo', // keep your existing booking-type for compatibility
-            'type_id' => get_new_typeID('Bo'),
-            'project_id' => $booking->project_id,
-            'plot_id' => $booking->plot_id,
-            ...FinancialAmountColumns::amounts('customer_ledger',false,0,$oldAmount),
-            'description' => "Plot Transfer Principal Credit ({$plotType}{$plotName})",
-            'date' => $transferDate,
-            'is_approve' => 1,
-            'is_active' => 1,
-        ]);
-        app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
-            (int) $booking->project_id, 'customer_ledger', (int) $oldPrincipalCL->id, 'BO', $transferDate
-        );
-        $this->recordSalesVoucherEntry($salesVoucher, [
-            'account_id' => $oldCustomerPivot->id,
-            'reference' => $booking->id,
-            'customer_ledger_id' => $oldPrincipalCL->id,
-            'debit'=>0,'credit'=>$oldAmount,'legacy_debit_first'=>false,
-            'date' => $transferDate,
-            'description' => "Old Party Credit  - {$plotType}{$plotName}".($request->filled('transfer_mode') ? " | New owner: ".trim($newLead->first_name." ".$newLead->last_name)." | ".($booking->final_booking_number ?? $booking->id)." | ".strtoupper($request->input('transfer_mode')) : ""),
-            'update_by' => $userId,
-            'create_by' => $userId,
-            'status' => 0,
-        ]);
-
-        // Profit credit to old party
-        if (bccomp($profit, '0.00', 2) === 1) {
-            $oldProfitCL = CustomerLedger::create([
-                'customer_id' => $oldCustomerId,
-                'transaction_type' => 'Bo',
-                'type_id' => get_new_typeID('Bo'),
-                'project_id' => $booking->project_id,
-                'plot_id' => $booking->plot_id,
-                ...FinancialAmountColumns::amounts('customer_ledger',false,0,$profit),
-                'description' => "Plot Transfer Profit Credit ({$plotType}{$plotName})",
-                'date' => $transferDate,
-                'is_approve' => 1,
-                'is_active' => 1,
-            ]);
+        };
+        $partySource=function(int $customer,string $debit,string $credit,string $description,string $type='Bo')use($booking,$project,$transferDate,$request):int{
+            $data=[
+                'customer_id'=>$customer,'transaction_type'=>$type,'type_id'=>get_new_typeID($type),
+                'project_id'=>$project,'plot_id'=>$booking->plot_id,
+                ...FinancialAmountColumns::amounts('customer_ledger',false,$debit,$credit),
+                'description'=>$description,'date'=>$transferDate,'is_approve'=>$type==='Bo'?1:0,'is_active'=>1,
+            ];
+            if($type==='CP') $data+=['reference'=>$request->input('reference'),'payment_type'=>$request->input('payment_type')??'1',
+                't_number'=>null,'bank_id'=>null,'passing_date'=>$request->input('passing_date')];
+            $source=CustomerLedger::create($data);
             app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
-                (int) $booking->project_id, 'customer_ledger', (int) $oldProfitCL->id, 'BO', $transferDate
+                $project,'customer_ledger',(int)$source->id,$type==='Bo'?'BO':'CP',$transferDate
             );
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $oldCustomerPivot->id,
-                'reference' => $booking->id,
-                'customer_ledger_id' => $oldProfitCL->id,
-                'debit'=>0,'credit'=>$profit,'legacy_debit_first'=>false,
-                'date' => $transferDate,
-                'description' => "Old Party Credit (Profit) - {$plotType}{$plotName}",
-                'update_by' => $userId,
-                'create_by' => $userId,
-                'status' => 0,
-            ]);
+            return (int)$source->id;
+        };
+
+        // Sales reverses and rebooks the same previous sale value. Profit
+        // granted to the customer is separately debited/credited and clears.
+        $leg($sales,"{$context} | Sales debit",$oldAmount,'0');
+        if($profitAccount){
+            $method=$profitMethod==='percentage'
+                ? " ({$request->input('customer_profit_value')}% of Rs. {$received})" : ' (fixed amount)';
+            $leg($profitAccount,"{$context} | Customer Profit debit{$method}",$profit,'0');
+        }
+        $source=$partySource($oldCustomerId,'0',$oldAmount,"Plot Transfer Principal Credit | {$context}");
+        // Existing immutable source-recovery readers rely on these prefixes.
+        $leg((int)$oldCustomerPivot->id,"Old Party Credit  - {$context}",'0',$oldAmount,$source);
+        if($profitAccount){
+            $source=$partySource($oldCustomerId,'0',$profit,"Plot Transfer Profit Credit | {$context}");
+            $leg((int)$oldCustomerPivot->id,"Old Party Credit (Profit) - {$context}{$method}",'0',$profit,$source);
+        }
+        $source=$partySource((int)$booking->customer_id,$newAmount,'0',"Plot Transfer Payment | {$context}");
+        $leg((int)$newCustomerPivot->id,"New Party Payment OUT - {$context}",$newAmount,'0',$source);
+        $leg($sales,"{$context} | Sales credit",'0',$oldAmount);
+        if($profitAccount) $leg($profitAccount,"{$context} | Customer Profit credit{$method}",'0',$profit);
+        if($marginAccount){
+            if(bccomp($margin,'0',2)>0) $leg($marginAccount,"{$context} | Resale Profit",'0',$margin);
+            else $leg($marginAccount,"{$context} | Resale Loss",bcsub('0',$margin,2),'0');
+        }
+        $partyFee=$this->sanitizeMoney($request->input('party_fee'));
+        if(bccomp($partyFee,'0',2)>0){
+            $old=$request->input('party')==='old';
+            $payer=$old?$oldCustomerId:(int)$booking->customer_id;
+            $account=$old?(int)$oldCustomerPivot->id:(int)$newCustomerPivot->id;
+            $source=$partySource($payer,$partyFee,'0',"File Transfer Fee | {$context}",'CP');
+            $leg($account,"File Transfer Fee OUT - {$context} | Debit (".($old?'previous':'new')." customer)",$partyFee,'0',$source);
+            $feeAccount=$this->fileTransferIncomeAccount($project,'booking.transfer_fee');
+            $leg($feeAccount,"{$context} | File Transfer Fee Income",'0',$partyFee);
         }
 
-        /**
-         * ===============================
-         * NEW CUSTOMER (payment outgoing)
-         * ===============================
-         * 60 lac Project Sale Debit New Party  (means customer pays out)
-         */
-        $newCL = CustomerLedger::create([
-            'customer_id' => (int) $booking->customer_id,
-            'transaction_type' => 'Bo',
-            'type_id' => get_new_typeID('Bo'),
-            'project_id' => $booking->project_id,
-            'plot_id' => $booking->plot_id,
-            ...FinancialAmountColumns::amounts('customer_ledger',false,$newAmount,0),
-            'description' => "Plot Transfer Payment ({$plotType}{$plotName})",
-            'date' => $transferDate,
-            'is_approve' => 1,
-            'is_active' => 1,
-        ]);
-        app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
-            (int) $booking->project_id, 'customer_ledger', (int) $newCL->id, 'BO', $transferDate
-        );
-        $this->recordSalesVoucherEntry($salesVoucher, [
-            'account_id' => $newCustomerPivot->id,
-            'reference' => $booking->id,
-            'customer_ledger_id' => $newCL->id,
-            'debit'=>$newAmount,'credit'=>0,'legacy_debit_first'=>false,
-            'date' => $transferDate,
-            'description' => "New Party Payment OUT - {$plotType}{$plotName}",
-            'update_by' => $userId,
-            'create_by' => $userId,
-            'status' => 0,
-        ]);
-
-        /**
-         * ============================================
-         * SYSTEM ACCOUNTS: settle IN from new customer
-         * ============================================
-         * 50 lac Total Sale Credit
-         * 10 lac Party Profit Credit
-         */
-        $this->recordSalesVoucherEntry($salesVoucher, [
-            'account_id' => $totalSalePhsId,
-            'reference' => $booking->id,
-            'debit'=>0,'credit'=>$oldAmount,'legacy_debit_first'=>false,
-            'date' => $transferDate,
-            'description' => "Total Sale Settlement IN (New Party) - {$plotType}{$plotName}",
-            'update_by' => $userId,
-            'create_by' => $userId,
-            'status' => 0,
-        ]);
-
-        if ($partyProfitPhsId && bccomp($profit, '0.00', 2) === 1) {
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $partyProfitPhsId,
-                'reference' => $booking->id,
-                'debit'=>0,'credit'=>$profit,'legacy_debit_first'=>false,
-                'date' => $transferDate,
-                'description' => "Party Profit Settlement IN (New Party) - {$plotType}{$plotName}",
-                'update_by' => $userId,
-                'create_by' => $userId,
-                'status' => 0,
-            ]);
+        // Guard account aliasing (a misconfigured mapping can otherwise make
+        // the voucher look balanced while corrupting the account classification).
+        $systemAccounts=array_filter([$sales,$profitAccount,$marginAccount,$feeAccount??null]);
+        if(count($systemAccounts)!==count(array_unique($systemAccounts))
+           || in_array((int)$oldCustomerPivot->id,$systemAccounts,true)
+           || in_array((int)$newCustomerPivot->id,$systemAccounts,true)) {
+            throw new \DomainException('TRANSFER_SYSTEM_ACCOUNT_MAPPING_CONFLICT');
         }
-
-
-
-        /**
-         * =========================================
-         * FILE TRANSFER FEE (debit party + credit fee account)
-         * =========================================
-         */
-        $partyFee = $this->sanitizeMoney($request->input('party_fee'));
-        if ($request->filled('party') && bccomp($partyFee, '0.00', 2) === 1) {
-
-            $feePayerCustomerId = ($request->input('party') === 'old')
-                ? $oldCustomerId
-                : (int) $booking->customer_id;
-            // Debit payer (CP)
-            $feePayerPivot = ($feePayerCustomerId === $oldCustomerId) ? $oldCustomerPivot : $newCustomerPivot;
-
-            $feeCL = CustomerLedger::create([
-                'customer_id' => $feePayerCustomerId,
-                'transaction_type' => 'CP', // you already use CP in your fee logic
-                'type_id' => get_new_typeID('CP'),
-                'reference' => $request->input('reference'),
-                'project_id' => $booking->project_id,
-                'plot_id' => $booking->plot_id,
-                ...FinancialAmountColumns::amounts('customer_ledger',false,$partyFee,0),
-                'description' => $request->input('details') ?: "File Transfer Fee ({$plotType}{$plotName})",
-                'date' => $transferDate,
-                'payment_type' => $request->input('payment_type') ?? '1',
-                't_number' => null,
-                'bank_id' => null,
-                'is_active' => 1,
-                'is_approve' => 0,
-                'passing_date' => $request->input('passing_date'),
-            ]);
-            app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
-                (int) $booking->project_id, 'customer_ledger', (int) $feeCL->id, 'CP', $transferDate
-            );
-
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $feePayerPivot->id,
-                'reference' => $booking->id,
-                'customer_ledger_id' => $feeCL->id,
-                'debit'=>$partyFee,'credit'=>0,'legacy_debit_first'=>false,
-                'date' => $transferDate,
-                'description' => "File Transfer Fee OUT - {$plotType}{$plotName}",
-                'update_by' => $userId,
-                'create_by' => $userId,
-                'status' => 0,
-            ]);
-
-            // Credit File Transfer Fee account (CR) (auto-create allowed)
-            $feeAccountId = $this->bookingSystemAccount((int) $booking->project_id, 'booking.transfer_fee');
-            $this->recordSalesVoucherEntry($salesVoucher, [
-                'account_id' => $feeAccountId,
-                'reference' => $booking->id,
-                'debit'=>0,'credit'=>$partyFee,'legacy_debit_first'=>false,
-                'date' => $transferDate,
-                'description' => "File Transfer Fee IN - {$plotType}{$plotName}",
-                'update_by' => $userId,
-                'create_by' => $userId,
-                'status' => 0,
-            ]);
-        }
+        $salesVoucher->refresh();
+        if(bccomp((string)$salesVoucher->total_debit,(string)$salesVoucher->total_credit,2)!==0
+            || bccomp((string)$salesVoucher->total_debit,'0',2)<=0)throw new \DomainException('TRANSFER_VOUCHER_UNBALANCED');
     }
-
 
     //         }
     //         DB::commit();
@@ -4679,7 +4601,11 @@ class BookingController extends Controller
             'action_type' => 'required|in:payment_not_received,plot_purchase,re_sale,resale',
             'reason' => 'nullable|string|max:2000',
             'cancel_effect' => 'required|in:charge_customer,give_profit,none',
-            'deduction_amount' => 'nullable|string', // "100,000"
+            'deduction_amount' => 'nullable|string', // fixed amount or percentage input
+            'adjustment_method' => 'nullable|in:fixed,percentage',
+            'expected_received_amount'=>'nullable|required_with:expected_net_amount,expected_refund_payable|regex:/^\d{1,10}(?:\.\d{1,2})?$/D',
+            'expected_net_amount'=>'nullable|required_with:expected_received_amount,expected_refund_payable|regex:/^\d{1,10}(?:\.\d{1,2})?$/D',
+            'expected_refund_payable'=>'nullable|required_with:expected_received_amount,expected_net_amount|regex:/^\d{1,10}(?:\.\d{1,2})?$/D',
         ]);
 
         if ($validator->fails()) {
@@ -4690,6 +4616,9 @@ class BookingController extends Controller
         }
 
         if ($request->input('action_type') === 'resale') $request->merge(['action_type'=>'re_sale']);
+        if($request->input('action_type')==='payment_not_received' && $request->input('cancel_effect')==='give_profit'){
+            return response()->json(['message'=>'Payment not received does not allow Customer Profit.'],422);
+        }
         // Do not allow permissive decimal normalization to turn malformed
         // cancellation adjustments into valid financial postings.
         $rawAdjustment = trim((string) $request->input('deduction_amount', ''));
@@ -4720,30 +4649,54 @@ class BookingController extends Controller
                     return;
                 }
                 abort_if($booking->cancel_posted_at!==null,409,'Recorded cancellation requires reconciliation before any further action.');
-                $refundSummary=null;
+                $refundSummary=null;$current=null;
                 if ($booking->lifecycle_status === 'approved') {
                     $this->authorizeLifecycleProject($request);
                     abort_unless(trim((string)$request->reason) !== '', 422, 'Cancellation reason is required.');
                     abort_unless($request->user()->can('approve booking draft'), 403, 'Booking cancellation approval permission required.');
-                    $original = app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($booking);
-                    abort_unless($original->isStructurallyValid() && $original->amountsConsistent, 409, 'Original booking sale must reconcile before cancellation.');
+                    $current=\App\Services\Booking\BookingCurrentSale::state($booking,true);
                     // Even an unpaid approved booking owns an actual sale journal and must reverse it.
-                    $paid=app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
+                    $paid=$current['paid'];
                     abort_if(count($paid['excluded_pending_ids'])>0,409,'Resolve pending receipts before cancellation.');
                     \App\Services\Booking\DraftLifecycle::assertReviewVersion($booking,(string)$request->input('expected_version',''));
+                    $method=(string)$request->input('adjustment_method','fixed');
+                    $input=$this->pvMoneyToDecimal2($request->input('deduction_amount'));
+                    $amount=\App\Services\Booking\CancellationAmounts::adjustment($paid['paid_to_date'],(string)$request->cancel_effect,$method,$input);
                     $refundSummary=\App\Services\Booking\CancellationAmounts::calculate(
-                        (string)$booking->total_price,$paid['paid_to_date'],(string)$request->cancel_effect,
-                        $this->pvMoneyToDecimal2($request->input('deduction_amount')));
-                    abort_if($request->input('action_type')==='payment_not_received' && ($paid['paid_to_date']!=='0.00' || $request->cancel_effect!=='none'),422,'Unpaid cancellation requires zero receipts and no adjustment.');
+                        (string)$booking->total_price,$paid['paid_to_date'],(string)$request->cancel_effect,$amount);
+                    $refundSummary['adjustment_method']=$method;
+                    $refundSummary['adjustment_input']=$input;
                     $refundSummary['receipt_ids']=$paid['counted_receipt_ids'];
-                    $refundSummary['original_journal_id']=$original->data['voucher_id'];
-                    $refundSummary['original_customer_account_id']=$original->data['customer_pivot_id'];
-                    $refundSummary['original_sale_account_id']=$original->data['total_sale_pivot_id'];
+                    $refundSummary['original_journal_id']=$current['journal_id'];
+                    $refundSummary['original_customer_account_id']=$current['customer_account_id'];
+                    $refundSummary['original_sale_account_id']=$current['sales_account_id'];
+                    $refundSummary['cash_paid']=$current['cash_paid'];
+                    $refundSummary['transferred_credit']=$current['transferred_credit'];
+                }
+
+                // A pre-existing cancellation posting with an unmarked booking is
+                // a reconciliation conflict. Never change booking/plot state and
+                // then return early while leaving the source ledger ambiguous.
+                if (Ledger::query()
+                        ->where('reference', $booking->id)
+                        ->where('detail', 'like', 'CANCEL#' . $booking->id . '%')
+                        ->exists()) {
+                    throw new \DomainException('CANCEL_PRIOR_POSTING_CONFLICT');
+                }
+
+                // A posted historical BOOKING sale must be reversed using its
+                // validated exact account and current owner, for any action.
+                if($refundSummary===null && JournalVoucher::withTrashed()->where('project_id',$projectId)->where('type','SV')
+                    ->where('reference','BOOKING-'.$booking->id)->exists()){
+                    $current=\App\Services\Booking\BookingCurrentSale::state($booking,true);
+                }
+                if($refundSummary===null && $current===null && $request->input('action_type')!=='payment_not_received'){
+                    abort(409,'Original booking sale is missing. Reconcile it before cancellation.');
                 }
 
                 // No-payment cancellation must not silently hide an existing
                 // financial source; paid bookings require the reversal workflow.
-                if ($refundSummary===null && $request->input('action_type') === 'payment_not_received') {
+                if ($refundSummary===null && $current===null && $request->input('action_type') === 'payment_not_received') {
                     $hasCustomerSource = CustomerLedger::query()
                         ->where('project_id', $projectId)
                         ->where('customer_id', $booking->customer_id)
@@ -4769,15 +4722,23 @@ class BookingController extends Controller
                     }
                 }
 
-                // A pre-existing cancellation posting with an unmarked booking is
-                // a reconciliation conflict. Never change booking/plot state and
-                // then return early while leaving the source ledger ambiguous.
-                if (($refundSummary!==null || $request->input('action_type') !== 'payment_not_received') &&
-                    Ledger::query()
-                        ->where('reference', $booking->id)
-                        ->where('detail', 'like', 'CANCEL#' . $booking->id . '%')
-                        ->exists()) {
-                    throw new \DomainException('CANCEL_PRIOR_POSTING_CONFLICT');
+                // Resolve actual received amount for legacy cancellation adjustments. A
+                // financial history without attributable receipts fails closed.
+                $legacySummary=null;
+                if($refundSummary===null){
+                    $method=(string)$request->input('adjustment_method','fixed');
+                    $input=$this->pvMoneyToDecimal2($request->input('deduction_amount'));
+                    $paid=$current['paid']??app(\App\Services\Booking\BookingPaidAmountResolver::class)->resolve($booking,true);
+                    abort_if(count($paid['excluded_pending_ids'])>0,409,'Resolve pending receipts before cancellation.');
+                    $amount=\App\Services\Booking\CancellationAmounts::adjustment($paid['paid_to_date'],(string)$request->cancel_effect,$method,$input);
+                    $legacySummary=\App\Services\Booking\CancellationAmounts::calculate((string)$booking->total_price,$paid['paid_to_date'],(string)$request->cancel_effect,$amount);
+                    $legacySummary['adjustment_method']=$method;
+                    $legacySummary['adjustment_input']=$input;
+                }
+
+                $quote=$refundSummary??$legacySummary;
+                foreach(['expected_received_amount'=>'paid','expected_net_amount'=>'net_amount','expected_refund_payable'=>'refund_payable'] as $field=>$key){
+                    abort_if($request->filled($field) && bccomp((string)$request->input($field),$quote[$key],2)!==0,409,'Payment position changed. Reopen cancellation to verify the new calculation.');
                 }
 
                 // Lock plot row too (consistent state)
@@ -4814,7 +4775,7 @@ class BookingController extends Controller
                 }
                 $effect = $request->input('cancel_effect');
                 $saleAmount = $this->pvMoneyToDecimal2($booking->total_price); // from DB
-                $adjustment = $effect === 'none' ? 0 : $this->pvMoneyToDecimal2($request->input('deduction_amount')); // fine/profit input
+                $adjustment = ($refundSummary??$legacySummary)['adjustment']; // verified server-side
                 // Mark booking canceled
                 $booking->update([
                     'cancel_status' => '1',
@@ -4825,7 +4786,7 @@ class BookingController extends Controller
                     'cancel_effect' => $effect,
                     'cancel_sale_amount' => $saleAmount,
                     'cancel_adjustment_amount' => $adjustment,
-                    'cancel_net_amount' => $saleAmount,
+                    'cancel_net_amount' => ($refundSummary??$legacySummary)['refund_payable'],
                     'cancel_posted_at' => now(),
                 ]);
                 $booking->refresh();
@@ -4836,7 +4797,7 @@ class BookingController extends Controller
                  */
                 // A genuine unposted/no-payment cancellation ends after booking
                 // and plot state changes; it must never emit a refund or SV.
-                if ($refundSummary===null && $request->input('action_type') === 'payment_not_received') {
+                if ($refundSummary===null && $current===null && $request->input('action_type') === 'payment_not_received') {
                     return;
                 }
 
@@ -4845,7 +4806,7 @@ class BookingController extends Controller
                 // Sale amount from DB (trusted)
                 $effect = $request->cancel_effect; // charge_customer | give_profit
                 $sale = $this->pvMoneyToDecimal2($booking->total_price); // "5000000.00"
-                $adj = $effect === 'none' ? 0 : $this->pvMoneyToDecimal2($request->input('deduction_amount')); // fine/profit
+                $adj = ($refundSummary??$legacySummary)['adjustment']; // verified server-side
 
 
                 if (bccomp($adj, '0.00', 2) < 0) {
@@ -4873,15 +4834,17 @@ class BookingController extends Controller
                 $plotPrefix = $this->plotTypePrefix((int) $booking->plot_type, $plotName); // "R-" / "C-" if not already present
                 $customerName = trim(optional($booking->customer)->first_name . ' ' . optional($booking->customer)->last_name);
                 $cancelReference = 'CANCEL-' . $booking->id . '-' . strtoupper($request->action_type);
-                $cancelDescription = 'Booking Cancellation: Plot ' . $plotPrefix . $plotName . ' cancelled for ' . ($customerName ?: 'Customer');
+                $cancelDescription = 'Cancellation (' . match($request->action_type){'payment_not_received'=>'Payment not received','plot_purchase'=>'Plot Purchase',default=>'ReSale'} . '): Plot ' . $plotPrefix . $plotName . ', ' . ($customerName ?: 'Customer') . ', sale value ' . $sale;
 
-                if ($request->action_type === 'payment_not_received') {
-                    $cancelDescription .= ' - payment not received';
+                if($effect!=='none'){
+                    $summary=$refundSummary??$legacySummary;
+                    $cancelDescription.=', '.($effect==='give_profit'?'Customer Profit':'Deduction').' '.$adj
+                        .' ('.$summary['adjustment_method'].($summary['adjustment_method']==='percentage'?' '.$summary['adjustment_input'].'%':'').')';
                 }
 
                 // Customer pivot (must exist)
                 $phsCustomer = ProjectHeadSubhead::where('project_id', $booking->project_id)
-                    ->when($refundSummary!==null,fn($q)=>$q->whereKey($refundSummary['original_customer_account_id']),fn($q)=>$q->where('head_accounting_id',app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.receivable')))
+                    ->whereKey($current['customer_account_id'])
                     ->where('plot_id', $booking->plot_id)
                     ->where('customer_id', $booking->customer_id)
                     ->first();
@@ -4891,7 +4854,7 @@ class BookingController extends Controller
                 }
 
                 // System accounts under Project Sale (head=16)
-                $totalSaleId = $refundSummary!==null ? (int)$refundSummary['original_sale_account_id'] : $this->totalSaleAccountId($booking);
+                $totalSaleId=(int)$current['sales_account_id'];
                 if($refundSummary!==null)abort_unless((int)$totalSaleId===(int)$refundSummary['original_sale_account_id'] && (int)$phsCustomer->id===(int)$refundSummary['original_customer_account_id'],409,'Original sale account mapping changed.');
                 // Marker to avoid duplicates (optional but safe)
                 $marker = 'CANCEL#' . $booking->id;
@@ -4902,7 +4865,7 @@ class BookingController extends Controller
                 if ($alreadyPosted) {
                     throw new \DomainException('CANCEL_PRIOR_POSTING_CONFLICT');
                 }
-                $cancelDate=$refundSummary!==null?now()->toDateString():$booking->booking_date;
+                $cancelDate=now()->toDateString();
                 $salesVoucher = $this->createSalesVoucher([
                     'project_id' => (int) $booking->project_id,
                     'reference' => $cancelReference,
@@ -4917,7 +4880,7 @@ class BookingController extends Controller
                     'reference' => $booking->id,
                     'debit'=>$sale,'credit'=>0,'legacy_debit_first'=>$refundSummary!==null,
                     'date' => $cancelDate,
-                    'description' => $marker . " | Cancel Reverse Total Sale | {$plotPrefix}{$plotName}",
+                    'description' => $marker . " | " . $cancelDescription,
                     'update_by' => $userId,
                     'create_by' => $userId,
                     'status' => 0,
@@ -4932,7 +4895,7 @@ class BookingController extends Controller
                     'transaction_type' => 'CR',
                     ...FinancialAmountColumns::amounts('customer_ledger',$refundSummary!==null,0,$customerCredit),
                     ...($refundSummary!==null?['reference'=>'DA-CANCEL-'.$booking->id,'plot_id'=>$booking->plot_id,'is_active'=>1,'is_approve'=>1,'type_id'=>get_new_typeID('CR')]:[]),
-                    'description' => "Plot Cancellation Credit (non-cash) {$plotPrefix}{$plotName}",
+                    'description' => $cancelDescription,
                 ]);
                 app(\App\Services\Finance\ProjectVoucherDisplayIdentity::class)->assign(
                     (int) $booking->project_id, 'customer_ledger', (int) $cl->id, 'CR',
@@ -4944,7 +4907,7 @@ class BookingController extends Controller
                     'customer_ledger_id' => $cl->id,
                     'debit'=>0,'credit'=>$customerCredit,'legacy_debit_first'=>$refundSummary!==null,
                     'date' => $cancelDate,
-                    'description' => $marker . " | Customer Credit | {$plotPrefix}{$plotName}",
+                    'description' => $marker . " | " . $cancelDescription,
                     'update_by' => $userId,
                     'create_by' => $userId,
                     'status' => 0,
@@ -4960,20 +4923,20 @@ class BookingController extends Controller
                             'reference' => $booking->id,
                             'debit'=>0,'credit'=>$adj,'legacy_debit_first'=>$refundSummary!==null,
                             'date' => $cancelDate,
-                            'description' => $marker . " | Deduction Credit | {$plotPrefix}{$plotName}",
+                            'description' => $marker . " | Deduction Credit | " . $cancelDescription,
                             'update_by' => $userId,
                             'create_by' => $userId,
                             'status' => 0,
                         ]);
                     } else {
                         // Profit: debit Party Profit (SV out) = profit
-                        $partyProfitAccId = $this->bookingSystemAccount((int)$booking->project_id,'booking.party_profit');
+                        $partyProfitAccId = \App\Services\Booking\BookingSalesAccounts::customerProfit((int)$booking->project_id,(int)$booking->plot_type);
                         $this->recordSalesVoucherEntry($salesVoucher, [
                             'account_id' => $partyProfitAccId,
                             'reference' => $booking->id,
                             'debit'=>$adj,'credit'=>0,'legacy_debit_first'=>$refundSummary!==null,
                             'date' => $cancelDate,
-                            'description' => $marker . " | Party Profit Debit | {$plotPrefix}{$plotName}",
+                            'description' => $marker . " | Customer Profit Debit | " . $cancelDescription,
                             'update_by' => $userId,
                             'create_by' => $userId,
                             'status' => 0,
@@ -4999,11 +4962,14 @@ class BookingController extends Controller
             app(\App\Services\Booking\DealerCrmActivity::class)->booking((int)$booking->project_id,(int)$booking->id,(int)$crmAudit->id,'sale cancelled',(int)$userId);
                     $this->reverseLifecycleResaleAllocation($booking);
                     app(\App\Services\Booking\FinalBookingRefund::class)->state($booking);
-                    // Keep the exact customer receivable mapping for refund
-                    // reconciliation rather than moving historical ledger rows.
-                } else {
-                    $phsCustomer->update(['head_accounting_id'=>app(\App\Services\Finance\FinancialAccountMapping::class)->head((int)$booking->project_id,'booking.old_sale')]);
                 }
+                if($refundSummary===null && Schema::hasTable('booking_edit_audits')){
+                    \App\Models\BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$projectId,'user_id'=>$userId,
+                        'operation'=>'legacy_cancellation','reason'=>$request->reason,'new_values'=>$legacySummary+['journal_id'=>$salesVoucher->id,'customer_account_id'=>$phsCustomer->id,'sale_account_id'=>$totalSaleId,'adjustment_account_id'=>$deductionAccId??$partyProfitAccId??null],
+                        'old_total'=>$sale,'new_total'=>'0.00','delta'=>bcsub('0',$sale,2),'journal_voucher_id'=>$salesVoucher->id]);
+                }
+                // Move the exact ledger identity, never copy/rewrite ledger rows. Refund reconciliation uses pivot ID, not its head.
+                $phsCustomer->update(['head_accounting_id'=>\App\Services\Booking\BookingSalesAccounts::oldBuyerHead((int)$booking->project_id)]);
             });
 
             return response()->json(['message' => 'Booking canceled successfully.']);
@@ -5012,6 +4978,10 @@ class BookingController extends Controller
             if ($e instanceof \DomainException && in_array($e->getMessage(), [
                 'CANCEL_NO_PAYMENT_HAS_FINANCIAL_HISTORY',
                 'CANCEL_PRIOR_POSTING_CONFLICT',
+                'PAYMENT_ATTRIBUTION_REQUIRED',
+                'TRANSFER_HISTORY_RECONCILIATION_REQUIRED',
+                'TRANSFER_ADJUSTMENT_RECONCILIATION_REQUIRED',
+                'FINAL_RECEIPT_POSTING_RECONCILIATION_REQUIRED',
             ], true)) {
                 return response()->json([
                     'error' => 'cancellation_requires_financial_reversal',

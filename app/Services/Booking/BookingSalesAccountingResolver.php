@@ -70,10 +70,24 @@ final class BookingSalesAccountingResolver
         $data['customer_pivot_id'] = $customerPivots->count() === 1 ? $customerPivots->first()->id : null;
         $this->expectOne($customerPivots->count(), 'CUSTOMER_PIVOT_MISSING', 'CUSTOMER_PIVOT_AMBIGUOUS', $reasons);
 
+        $split=null;
+        if (\Illuminate\Support\Facades\Schema::hasTable('booking_edit_audits')) {
+            $audits=\App\Models\BookingEditAudit::where('project_id',$booking->project_id)->where('booking_id',$booking->id)
+                ->where('operation','resale_sale_split')->get();
+            if($audits->count()>1)$reasons[]='RESALE_SPLIT_AMBIGUOUS';
+            if($audits->count()===1){
+                $split=$audits->first()->new_values;
+                if(!is_array($split)||!isset($split['sales_account_id'],$split['legs'],$split['journal_id'],$split['principal'],$split['customer_profit'],$split['margin'],$split['journal_total'],$split['sale'],$split['customer_account_id'])){
+                    $reasons[]='RESALE_SPLIT_EVIDENCE_INVALID';$split=null;
+                }
+            }
+        }
+        $data['resale_split']=$split;
         $totalSalePivots = ProjectHeadSubhead::query()
             ->where('project_id', $booking->project_id)
             ->whereIn('id',$originalAccounts)
             ->whereNull('plot_id')->whereNull('customer_id')
+            ->when($split!==null,fn($q)=>$q->whereKey($split['sales_account_id']))
             ->get();
         $data['total_sale_pivot_count'] = $totalSalePivots->count();
         $data['total_sale_pivot_id'] = $totalSalePivots->count() === 1 ? $totalSalePivots->first()->id : null;
@@ -145,6 +159,65 @@ final class BookingSalesAccountingResolver
 
         $expectedDetailIds = array_filter([$customerDetail?->id, $totalSaleDetail?->id]);
         $expectedLedgerIds = array_filter([$customerLedgerLine?->id, $totalSaleLedgerLine?->id]);
+        if($split!==null){
+            // Validate recorded allocation amounts against the prior full sale
+            // and current principal, then prove every detail and legacy leg.
+            // Posted typed custody is checked above; no mapping is guessed from
+            // the set of noncustomer lines (losses add another debit).
+            try{
+                $prior=Booking::withTrashed()->where('project_id',$booking->project_id)->where('plot_id',$booking->plot_id)->find($split['prior_booking_id']??0);
+                $expected=ResaleAmounts::allocation((string)$split['principal'],(string)$data['booking_total'],(string)$split['customer_profit']);
+                if(!$prior || (int)$prior->cancel_status!==1 || bccomp((string)$prior->cancel_sale_amount,$expected['principal'],2)!==0
+                    || bccomp($prior->cancel_effect==='give_profit'?(string)$prior->cancel_adjustment_amount:'0',$expected['customer_profit'],2)!==0
+                    || (int)$split['journal_id']!==(int)$voucher->id || (int)$split['customer_account_id']!==(int)$data['customer_pivot_id']
+                    || bccomp((string)$split['sale'],$data['booking_total'],2)!==0 || $split['margin']!==$expected['margin']
+                    || $split['journal_total']!==$expected['journal_total'] || !is_array($split['legs'])){
+                    throw new \DomainException('Invalid resale evidence');
+                }
+                $saleId=(int)$split['sales_account_id'];
+                $actual=$split['legs'];
+                if(!isset($actual[$saleId]) || bccomp((string)$actual[$saleId][0],'0',2)!==0
+                    || bccomp((string)$actual[$saleId][1],$expected['principal'],2)!==0
+                    || array_key_exists((int)$data['customer_pivot_id'],$actual))throw new \DomainException('Invalid resale principal');
+                $extra=$actual;unset($extra[$saleId]);
+                $required=[];
+                if($expected['customer_profit']!=='0.00'){
+                    $profitId=(int)($split['customer_profit_account_id']??0);
+                    if(!$profitId || $profitId===$saleId)throw new \DomainException('Resale Customer Profit account missing');
+                    if($prior->lifecycle_status==='approved'){
+                        $priorAudit=\App\Models\BookingEditAudit::where('project_id',$booking->project_id)->where('booking_id',$prior->id)->where('operation','final_cancellation')->sole()->new_values;
+                        if((int)($priorAudit['adjustment_account_id']??0)!==$profitId)throw new \DomainException('Customer Profit identity changed');
+                    }
+                    $required[$profitId]=['0.00',$expected['customer_profit']];
+                }elseif(!empty($split['customer_profit_account_id']))throw new \DomainException('Unexpected Customer Profit account');
+                if($expected['margin']!=='0.00'){
+                    $marginId=(int)($split['resale_profit_account_id']??0);
+                    if(!$marginId||$marginId===$saleId||isset($required[$marginId]))throw new \DomainException('Resale Profit/Loss identity invalid');
+                    $required[$marginId]=bccomp($expected['margin'],'0',2)<0?[bcsub('0',$expected['margin'],2),'0.00']:['0.00',$expected['margin']];
+                }elseif(!empty($split['resale_profit_account_id']))throw new \DomainException('Unexpected Resale Profit/Loss account');
+                ksort($extra);ksort($required);
+                if($extra!==$required)throw new \DomainException('Unexpected resale leg');
+                foreach($actual as $account=>$pair){
+                    if((int)$account===$saleId)continue;
+                    $valid=ProjectHeadSubhead::where('project_id',$booking->project_id)->whereKey((int)$account)->whereNull('plot_id')->whereNull('customer_id')->exists();
+                    $detailMatches=$details->where('account_id',(int)$account);
+                    $ledgerMatches=$ledgers->where('project_head_subheads_id',(int)$account);
+                    if(!$valid || $detailMatches->count()!==1 || $ledgerMatches->count()!==1)throw new \DomainException('Resale account evidence invalid');
+                    $d=$detailMatches->first();$l=$ledgerMatches->first();
+                    if((int)$l->journal_voucher_detail_id!==(int)$d->id
+                        || $this->decimal($detailDebitFirst?$d->debit:$d->credit)!==$pair[0]
+                        || $this->decimal($detailDebitFirst?$d->credit:$d->debit)!==$pair[1]
+                        || $this->decimal(FinancialAmountColumns::debit($l,$conventional))!==$pair[0]
+                        || $this->decimal(FinancialAmountColumns::credit($l,$conventional))!==$pair[1])throw new \DomainException('Resale posting amount changed');
+                    $expectedDetailIds[]=$d->id;$expectedLedgerIds[]=$l->id;
+                }
+                $data['resale_split_valid']=true;
+            }catch(\Throwable){
+                $reasons[]='RESALE_SPLIT_EVIDENCE_INVALID';
+                $data['resale_split_valid']=false;
+            }
+        }
+
         $unexpected = $details->whereNotIn('id', $expectedDetailIds)->count()
             + $ledgers->whereNotIn('id', $expectedLedgerIds)->count();
         $data['unexpected_voucher_line_count'] = $unexpected;
@@ -251,6 +324,17 @@ final class BookingSalesAccountingResolver
             }
         }
 
+        if($data['resale_split']??null){
+            $split=$data['resale_split'];
+            $consistent=($data['resale_split_valid']??false)
+                && $data['booking_total']===$data['customer_ledger_total']
+                && $data['booking_total']===$data['customer_jv_total']
+                && $data['booking_total']===$data['customer_sv_ledger_total']
+                && $split['principal']===$data['total_sale_jv_total']
+                && $split['principal']===$data['total_sale_ledger_total']
+                && $split['journal_total']===$data['voucher_total_debit']
+                && $split['journal_total']===$data['voucher_total_credit'];
+        }
         return new BookingSalesAccountingResult($data, $reasons, count($structuralCodes) > 0, $consistent);
     }
 

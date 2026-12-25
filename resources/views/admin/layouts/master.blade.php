@@ -277,7 +277,7 @@
     <meta name="blue-app-branding-url" content="{{ url('/api/v1/mobile/app-branding') }}">
     <script src="{{ asset('js/blue-app-media.js') }}?v=1"></script>
     <script src="{{ asset('js/blue-validation-feedback.js') }}?v=10"></script>
-    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=7"></script>
+    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=8"></script>
     <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=14"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>

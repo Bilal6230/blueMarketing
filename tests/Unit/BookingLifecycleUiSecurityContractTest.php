@@ -28,6 +28,11 @@ final class BookingLifecycleUiSecurityContractTest extends TestCase
         self::assertStringContainsString("removeData('saving')",$draft);
         self::assertStringContainsString('data("saving",true)',$sales);
         self::assertStringContainsString("can('approve booking draft')",$sales);
-        self::assertStringContainsString('Refresh and check booking status before retrying.',$sales);
+        self::assertStringContainsString('js/booking-cancellation.js',$sales);
+        $cancellation=file_get_contents(dirname(__DIR__,2).'/public/js/booking-cancellation.js');
+        self::assertStringContainsString('Refresh and check booking status before retrying.',$cancellation);
+        self::assertStringContainsString('if(saving||',$cancellation);
+        self::assertStringContainsString('saving=true;render();',$cancellation);
+        self::assertStringContainsString('if(!confirmed){finish();return;}',$cancellation);
     }
 }

@@ -1108,9 +1108,13 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode($mappings,JSON_THROW_ON_ERROR)]);
         \Illuminate\Support\Facades\Auth::setUser((new \App\Models\User)->forceFill(['id'=>7]));
         $controller=app(\App\Http\Controllers\BookingController::class);
-        $post=new \ReflectionMethod($controller,'postLifecycleResaleAllocation');
         $reverse=new \ReflectionMethod($controller,'reverseLifecycleResaleAllocation');
-        DB::transaction(fn()=>$post->invoke($controller,$booking,$prior,103));
+        // Simulate immutable old-era reclassification, rather than keeping
+        // any production method capable of generating a second resale SV.
+        [$journal,$batch]=$this->journal('RESALE-ALLOCATION-1',[[103,100,0],[106,0,30],[107,0,70]]);
+        \App\Models\BookingEditAudit::create(['booking_id'=>1,'project_id'=>1,'user_id'=>7,'operation'=>'resale_allocation',
+            'new_values'=>['prior_booking_id'=>2,'journal_id'=>$journal,'batch_id'=>$batch,'legs'=>[103=>['100.00','0.00'],106=>['0.00','30.00'],107=>['0.00','70.00']],'difference'=>'100.00'],
+            'old_total'=>500,'new_total'=>500,'delta'=>0,'journal_voucher_id'=>$journal]);
         self::assertSame(1,DB::table('finance_posting_batches')->count());
         self::assertSame(3,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
         foreach([103=>[100,0],106=>[0,30],107=>[0,70]] as $account=>[$debit,$credit]){
@@ -1118,10 +1122,6 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             self::assertSame((float)$debit,(float)$line->debit);
             self::assertSame((float)$credit,(float)$line->credit);
         }
-        try {
-            DB::transaction(fn()=>$post->invoke($controller,$booking,$prior,103));
-            self::fail('Duplicate resale allocation accepted');
-        } catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(409,$e->getStatusCode());}
         DB::transaction(fn()=>$reverse->invoke($controller,$booking));
         self::assertSame(2,DB::table('finance_posting_batches')->count());
         self::assertSame(6,DB::table('finance_posting_lines')->whereNotNull('legacy_ledger_id')->count());
@@ -1137,4 +1137,220 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(2,DB::table('booking_edit_audits')->count());
         self::assertSame('500.00',$booking->total_price);
     }
+    #[\PHPUnit\Framework\Attributes\DataProvider('canonicalResaleScenarios')]
+    public function test_cancel_with_profit_and_single_resale_voucher(string $newPrice,string $expectedMargin,int $plotType,string $effect,string $action,?string $transferFeePayer=null): void
+    {
+        $this->prepare();
+        $this->commissionSchema();
+        if($transferFeePayer!==null){
+            Schema::create('draft_ledgers',function(Blueprint $t){$t->id();$t->decimal('amount_in',15,2)->default(0);$t->decimal('amount_out',15,2)->default(0);});
+            (require database_path('pending-migrations/2026_12_22_230000_rename_financial_direction_columns.php'))->up();
+        }
+        Schema::table('bookings',function(Blueprint $t){
+            $t->integer('plot_type')->default(1);$t->string('cancel_type')->nullable();$t->string('cancel_effect')->nullable();$t->text('reason')->nullable();
+            foreach(['cancel_sale_amount','cancel_adjustment_amount','cancel_net_amount'] as $col)$t->decimal($col,15,2)->nullable();
+        });
+        Schema::table('plots',function(Blueprint $t){$t->text('plot_history')->nullable();$t->timestamps();});
+        Schema::table('subhead_accountings',function(Blueprint $t){
+            $t->string('cnic')->nullable();$t->string('phone')->nullable();$t->integer('create_by')->nullable();$t->timestamps();
+        });
+        Schema::table('project_head_subheads',fn(Blueprint $t)=>$t->timestamps());
+        Schema::table('customer_ledger',fn(Blueprint $t)=>$t->unsignedTinyInteger('payment_type')->nullable()->change());
+        DB::table('head_accountings')->insert([['id'=>17,'name'=>'Commercial Plot Sales'],['id'=>31,'name'=>'Old Plot Buyers Payable']]);
+        DB::table('subhead_accountings')->insert([['id'=>126,'name'=>'Resale Profit/Loss'],['id'=>127,'name'=>'Commercial Sales Value'],['id'=>129,'name'=>'Old buyer anchor'],['id'=>130,'name'=>'Deduction']]);
+        DB::table('project_head_subheads')->insert([
+            ['id'=>106,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>126],
+            ['id'=>107,'project_id'=>1,'head_accounting_id'=>17,'subhead_accounting_id'=>127],
+            ['id'=>109,'project_id'=>1,'head_accounting_id'=>31,'subhead_accounting_id'=>129],
+            ['id'=>110,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>130],
+        ]);
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode(['booking.sales'=>103,'booking.sales_commercial'=>107,'booking.receivable'=>108,'booking.old_sale'=>109,'booking.resale_profit'=>106,'booking.deduction'=>110])]);
+        DB::table('plots')->where('id',9)->update(['type'=>$plotType,'name'=>($plotType===1?'R':'C').'-9']);
+        DB::table('leads')->insert(['id'=>10,'project_id'=>1,'first_name'=>'New','last_name'=>'Buyer']);
+        $actor=\Mockery::mock(\App\Models\User::class)->makePartial();$actor->forceFill(['id'=>7,'project_id'=>1]);
+        $actor->shouldReceive('can')->andReturn(true);$actor->shouldReceive('hasRole')->andReturn(true);
+        \Illuminate\Support\Facades\Auth::setUser($actor);
+        $base=['project_id'=>1,'plot_id'=>9,'plot_type'=>$plotType,'status'=>'active','cancel_status'=>'0','lifecycle_status'=>'approved',
+            'booking_date'=>'2026-12-01','final_booking_number'=>'BK-1-00000001','total_price'=>'500.00'];
+        DB::table('bookings')->insert(['id'=>1,'customer_id'=>8]+$base);
+        $booking=Booking::findOrFail(1);
+        $sales=$plotType===1?103:107;
+        $source=$this->source('Bo','sale',500,0);
+        $this->journal('BOOKING-1',[[104,500,0],[$sales,0,500]],$source);
+        DB::transaction(fn()=>app(FinalBookingReceipt::class)->post($booking,$this->movement('resale-receipt','100.00'),7));
+        $controller=app(\App\Http\Controllers\BookingController::class);
+        $cancel=function(Booking $book,array $input)use($controller,$actor){
+            $request=\Illuminate\Http\Request::create('/admin/booking/cancel','POST',$input+[
+                'booking_id'=>$book->id,'action_type'=>'plot_purchase','cancel_effect'=>'give_profit','adjustment_method'=>'percentage','deduction_amount'=>'30',
+                'reason'=>'Client cancellation test','expected_version'=>\App\Services\Booking\DraftLifecycle::editVersion($book),
+            ]);
+            $request->cookies->set('selected_action','1');$request->setUserResolver(fn()=>$actor);
+            $request->setLaravelSession(app('session.store'));app()->instance('request',$request);
+            return $controller->cancel($request);
+        };
+        try{
+            $cancel($booking,['expected_received_amount'=>'99.00','expected_net_amount'=>'530.00','expected_refund_payable'=>'130.00']);
+            self::fail('Stale payment confirmation accepted.');
+        }catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(409,$e->getStatusCode());}
+        self::assertSame('0',(string)$booking->fresh()->cancel_status);
+        try{
+            $result=$cancel($booking,['action_type'=>'payment_not_received']);
+            self::assertSame(422,$result->getStatusCode());
+        }catch(\Illuminate\Validation\ValidationException){self::fail('Unexpected cancellation validation transport.');}
+        $profit=$effect==='give_profit'?'30.00':'0.00';$deduction=$effect==='charge_customer'?'30.00':'0.00';
+        $net=bcsub(bcadd('500.00',$profit,2),$deduction,2);
+        $payable=bcsub(bcadd('100.00',$profit,2),$deduction,2);
+        $response=$cancel($booking,['action_type'=>$action,'cancel_effect'=>$effect,'deduction_amount'=>$effect==='none'?'0':'30',
+            'expected_received_amount'=>'100.00','expected_net_amount'=>$net,'expected_refund_payable'=>$payable]);
+        self::assertSame(200,$response->getStatusCode(),$response->getContent());
+        self::assertSame(31,(int)DB::table('project_head_subheads')->where('id',104)->value('head_accounting_id'));
+        $prior=Booking::findOrFail(1);
+        self::assertSame($payable,app(FinalBookingRefund::class)->state($prior)['remaining']);
+        $audit=\App\Models\BookingEditAudit::where('booking_id',1)->where('operation','final_cancellation')->sole()->new_values;
+        self::assertSame($net,$audit['net_amount']);
+        self::assertSame($effect==='none'?'0.00':'30.00',$audit['adjustment']);
+        $profitAccount=(int)$audit['adjustment_account_id'];
+        if($effect==='give_profit')self::assertSame($plotType===1?16:17,(int)DB::table('project_head_subheads')->where('id',$profitAccount)->value('head_accounting_id'));
+        self::assertSame('0.00',DB::transaction(fn()=>app(FinalBookingRefund::class)->refund($prior,array_replace($this->movement('resale-refund',$payable),['date'=>now()->toDateString()]),7))['remaining']);
+        DB::table('bookings')->insert(['id'=>2,'customer_id'=>10,'total_price'=>$newPrice,'final_booking_number'=>'BK-1-00000002']+$base);
+        $new=Booking::findOrFail(2);
+        $post=new \ReflectionMethod($controller,'postBookingSale');
+        DB::transaction(fn()=>$post->invoke($controller,$new,\App\Models\Plot::findOrFail(9),\App\Models\Lead::findOrFail(10)));
+        $sale=DB::table('journal_vouchers')->where('reference','BOOKING-2')->sole();
+        self::assertSame(0,DB::table('journal_vouchers')->where('reference','RESALE-ALLOCATION-2')->count());
+        $resolver=app(\App\Services\Booking\BookingSalesAccountingResolver::class)->resolve($new);
+        self::assertTrue($resolver->isStructurallyValid(),json_encode($resolver->blockReasons));self::assertTrue($resolver->amountsConsistent);
+        $lines=DB::table('journal_voucher_details')->where('journal_voucher_id',$sale->id)->get()->keyBy('account_id');
+        self::assertCount($effect==='give_profit'?4:3,$lines);
+        self::assertSame('500.00',bcadd((string)$lines[$sales]->credit,'0',2));
+        if($effect==='give_profit')self::assertSame('30.00',bcadd((string)$lines[$profitAccount]->credit,'0',2));
+        self::assertSame($expectedMargin,bcsub((string)$lines[106]->credit,(string)$lines[106]->debit,2));
+        self::assertSame($newPrice,bcadd((string)$lines[$resolver->data['customer_pivot_id']]->debit,'0',2));
+        if($effect==='give_profit')self::assertSame(0,DB::table('finance_posting_lines')->where('project_head_subhead_id',$profitAccount)->sum('debit')-DB::table('finance_posting_lines')->where('project_head_subhead_id',$profitAccount)->sum('credit'));
+        if($transferFeePayer!==null){
+            // Exercise the real File Transfer endpoint from an approved commercial
+            // resale voucher with a loss debit, not synthetic transfer evidence.
+            Schema::table('bookings',function(Blueprint $t){
+                $t->string('plot_size')->default('5');$t->decimal('plot_rate',15,2)->default(96);
+                $t->boolean('is_corner')->default(false);$t->boolean('is_park')->default(false);
+                $t->decimal('park_facing',15,2)->default(0);$t->decimal('carner_price',15,2)->default(0);
+                $t->integer('broker_id')->nullable();$t->integer('user_id')->nullable();
+            });
+            (require database_path('migrations/2026_12_24_110000_add_transfer_settlement_to_journal_vouchers.php'))->up();
+            DB::table('bookings')->where('id',2)->update(['agreement_details'=>json_encode(['remarks'=>'Original buyer agreement'])]);
+            DB::table('leads')->insert(['id'=>11,'project_id'=>1,'first_name'=>'Transferred','last_name'=>'Buyer']);
+            DB::table('subhead_accountings')->insert(['id'=>140,'name'=>'Transfer Fee Income']);
+            DB::table('project_head_subheads')->insert(['id'=>140,'project_id'=>1,'head_accounting_id'=>16,'subhead_accounting_id'=>140]);
+            $roles=app(\App\Services\Finance\FinancialAccountMapping::class)->values(1);
+            $roles['booking.transfer_fee']=140;
+            DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode($roles)]);
+            $new=$new->fresh();
+            $receipt=app(FinalBookingReceipt::class);
+            DB::transaction(fn()=>$receipt->post($new,$this->movement('second-owner-receipt','200.00'),7));
+            $snapshot=DB::table('journal_voucher_details')->where('journal_voucher_id',$sale->id)->get()->all();
+            $payable=$transferFeePayer==='old'?'215.00':'220.00';
+            $payload=['id'=>2,'project_id'=>1,'customer_id'=>11,'plot_id'=>'9','plot_type'=>2,'plot_size'=>'5',
+                'plot_rate'=>'120.00','total_price'=>'600.00','booking_date'=>now()->toDateString(),'status'=>'active',
+                'is_park'=>0,'park_facing'=>'0.00','is_corner'=>0,'carner_price'=>'0.00','discount_value'=>'0.00',
+                'expected_updated_at'=>$new->updated_at?->format('Y-m-d H:i:s.u'),'expected_project_id'=>1,'expected_customer_id'=>10,
+                'expected_plot_id'=>9,'expected_plot_type'=>2,'expected_plot_size'=>'5','expected_plot_rate'=>'96.00',
+                'expected_is_park'=>0,'expected_park_facing'=>'0.00','expected_is_corner'=>0,'expected_carner_price'=>'0.00',
+                'expected_dicount_value'=>'0.00','expected_total_price'=>'480.00','expected_booking_date'=>'2026-12-01',
+                'expected_status'=>'active','expected_broker_id'=>null,'customer_profit_method'=>'percentage','customer_profit_value'=>'10',
+                'expected_received_amount'=>'200.00','expected_customer_profit'=>'20.00','party'=>$transferFeePayer,
+                'party_fee'=>'5.00','fee_method'=>'on_account','transfer_mode'=>'refund','refund_amount'=>$payable,
+                'refund_method'=>'cash','refund_due_date'=>now()->toDateString(),'extra_charge_policy'=>'clear',
+                'reference'=>'TRANSFER-EXTERNAL-REF','details'=>'Transfer-specific notes'];
+            $request=\Illuminate\Http\Request::create('/admin/booking/plot/transfer','POST',$payload);
+            $request->cookies->set('selected_action','1');$request->setUserResolver(fn()=>$actor);
+            $request->setLaravelSession(app('session.store'));$request->headers->set('Accept','application/json');app()->instance('request',$request);
+            $request->merge(['reference'=>str_repeat('X',256)]);
+            $invalid=$controller->update($request);
+            self::assertSame(422,$invalid->getStatusCode());
+            self::assertArrayHasKey('reference',json_decode($invalid->getContent(),true)['errors']);
+            self::assertSame(10,(int)$new->fresh()->customer_id);
+            $request->merge(['reference'=>$payload['reference']]);
+            $result=$controller->update($request);
+            self::assertSame(200,$result->getStatusCode(),$result->getContent());
+            self::assertEquals($snapshot,DB::table('journal_voucher_details')->where('journal_voucher_id',$sale->id)->get()->all());
+            $transfer=DB::table('journal_vouchers')->where('reference','TRANSFER-2')->sole();
+            $owner=$new->fresh();self::assertSame(11,(int)$owner->customer_id);
+            self::assertSame('Original buyer agreement',$owner->agreement_details['remarks']);
+            $history=\App\Services\Booking\BookingTransferRecoveryHistory::resolve($owner);
+            self::assertSame(10,(int)$history['original']->customer_id);
+            $period=$history['periods'][0];
+            self::assertSame('600.00',$period['new_principal']);
+            self::assertSame($transferFeePayer==='new'?'5.00':'0.00',$period['new_fee']);
+            self::assertSame($sales,$period['sales_account_id']);
+            $salePair=DB::table('journal_voucher_details')->where('journal_voucher_id',$transfer->id)->where('account_id',$sales);
+            self::assertSame('480.00',bcadd((string)$salePair->sum('debit'),'0',2));
+            self::assertSame('480.00',bcadd((string)$salePair->sum('credit'),'0',2));
+            $transferLines=DB::table('journal_voucher_details')->where('journal_voucher_id',$transfer->id);
+            self::assertSame(bcadd((string)$transferLines->sum('debit'),'0',2),bcadd((string)$transferLines->sum('credit'),'0',2));
+            self::assertSame('100.00',bcadd((string)(clone $transferLines)->where('account_id',106)->sum('credit'),'0',2));
+            self::assertSame('5.00',bcadd((string)(clone $transferLines)->where('account_id',140)->sum('credit'),'0',2));
+            $feeSource=DB::table('customer_ledger')->where('transaction_type','CP')->where('reference','TRANSFER-EXTERNAL-REF')->sole();
+            self::assertSame($transferFeePayer==='new'?11:10,(int)$feeSource->customer_id);
+            self::assertSame('5.00',bcadd((string)$feeSource->debit,'0',2));
+            $evidence=\App\Services\Booking\TransferSettlementStore::find(1,(int)$transfer->id);
+            self::assertSame($payable,bcadd((string)$evidence->refund_amount,'0',2));
+            self::assertSame('TRANSFER-EXTERNAL-REF',$evidence->financial_terms['reference']);
+            self::assertSame('Transfer-specific notes',$evidence->financial_terms['details']);
+            self::assertSame('0.00',app(BookingPaidAmountResolver::class)->currentPosition($owner)['paid_to_date']);
+            if($transferFeePayer==='old'){
+                // Only this buyer's own payments can be refunded; the previous refund remains in settlement evidence.
+                DB::transaction(fn()=>$receipt->post($owner,array_replace($this->movement('third-owner-receipt','75.00'),['date'=>now()->toDateString()]),7));
+                $result=$cancel($owner->fresh(),['cancel_effect'=>'none','deduction_amount'=>'0','adjustment_method'=>'fixed',
+                    'expected_received_amount'=>'75.00','expected_net_amount'=>'600.00','expected_refund_payable'=>'75.00']);
+                self::assertSame(200,$result->getStatusCode(),$result->getContent());
+                $owner=$owner->fresh();
+                self::assertSame('75.00',app(FinalBookingRefund::class)->state($owner)['remaining']);
+                self::assertSame('0.00',DB::transaction(fn()=>app(FinalBookingRefund::class)->refund($owner,array_replace($this->movement('third-owner-refund','75.00'),['date'=>now()->toDateString()]),7))['remaining']);
+                self::assertSame($payable,bcadd((string)\App\Services\Booking\TransferSettlementStore::find(1,(int)$transfer->id)->refund_amount,'0',2));
+            }
+            return;
+        }
+        // The same split voucher remains cancellable; it cannot manufacture a second allocation.
+        $result=$cancel($new,['cancel_effect'=>'none','deduction_amount'=>'0','adjustment_method'=>'fixed']);
+        self::assertSame(200,$result->getStatusCode(),$result->getContent());
+        self::assertSame('0.00',app(FinalBookingRefund::class)->state($new->fresh())['remaining']);
+        self::assertSame(0,DB::table('journal_vouchers')->where('reference','RESALE-REVERSAL-2')->count());
+    }
+
+    public static function canonicalResaleScenarios(): array
+    {
+        return [['600.00','70.00',1,'give_profit','plot_purchase'],['480.00','-50.00',2,'give_profit','re_sale'],['600.00','100.00',1,'none','payment_not_received'],['600.00','100.00',2,'charge_customer','payment_not_received'],['480.00','-50.00',2,'give_profit','re_sale','old'],['480.00','-50.00',2,'give_profit','re_sale','new']];
+    }
+
+    public function test_customer_profit_default_provisioning_is_project_and_sales_head_scoped():void
+    {
+        $this->prepare();
+        DB::table('head_accountings')->where('id',16)->update(['name'=>'Residential Plot Sales']);
+        DB::table('head_accountings')->insert(['id'=>17,'name'=>'Commercial Plot Sales']);
+        Schema::create('project_head_account_types',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('head_accounting_id');});
+        foreach([1,2] as $project)foreach([16,17] as $head)DB::table('project_head_account_types')->insert(['project_id'=>$project,'head_accounting_id'=>$head]);
+        $migration=require database_path('migrations/2026_12_25_190000_provision_customer_profit_accounts.php');
+        $migration->up();$migration->up();$migration->down();
+        $id=DB::table('subhead_accountings')->where('name','Customer Profit')->sole()->id;
+        $pivots=DB::table('project_head_subheads')->where('subhead_accounting_id',$id)->get();
+        self::assertCount(4,$pivots);
+        self::assertSame(4,$pivots->map(fn($p)=>$p->project_id.':'.$p->head_accounting_id)->unique()->count());
+        self::assertSame(0,DB::table('ledgers')->count());
+    }
+
+    public function test_old_buyer_head_rejects_wrong_project_role_and_preserves_default_identity():void
+    {
+        $this->prepare();
+        DB::table('head_accountings')->insert(['id'=>31,'name'=>'Old Plot Buyers Payable']);
+        Schema::create('project_head_account_types',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('head_accounting_id');});
+        DB::table('project_head_account_types')->insert(['project_id'=>1,'head_accounting_id'=>31]);
+        self::assertSame(31,\App\Services\Booking\BookingSalesAccounts::oldBuyerHead(1));
+        $roles=app(\App\Services\Finance\FinancialAccountMapping::class)->values(1);
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode($roles+['booking.old_sale'=>103])]);
+        try{
+            \App\Services\Booking\BookingSalesAccounts::oldBuyerHead(1);
+            self::fail('Mismapped old buyer account accepted.');
+        }catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(409,$e->getStatusCode());}
+    }
+
 }

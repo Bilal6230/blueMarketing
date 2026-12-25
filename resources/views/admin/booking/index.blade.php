@@ -117,6 +117,14 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 #deleteBookingModal .modal-body,#actionBookingModal .modal-body{max-height:calc(100dvh - 210px);overflow-y:auto;padding:17px}
 #deleteBookingModal .modal-footer,#actionBookingModal .modal-footer{border-top:1px solid #d4e1f0;padding:12px 17px}
 #deleteBookingModal .form-control,#actionBookingModal .form-control{font-size:13px;border:1px solid #c2d4e8;border-radius:6px}
+#actionBookingModal .form-control.is-invalid{border-color:#dc3545}
+#actionBookingModal .swal2-container{z-index:20000!important}
+.bm-cancel-review{font-size:14px;text-align:left;color:#243a56}
+.bm-cancel-review dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px 12px;margin:0}
+.bm-cancel-review dt,.bm-cancel-review dd{margin:0;overflow-wrap:anywhere}
+.bm-cancel-review dd{text-align:right;font-weight:600}
+.bm-cancel-review .bm-cancel-final{border-top:2px solid #c4d4e9;margin-top:14px;padding-top:12px;text-align:center;font-size:1.25rem;font-weight:800;color:#1456a3}
+#actionBookingModal [hidden]{display:none!important}
  .bm-booking-directory .bm-booking-table-scroll.bm-booking-refreshing{opacity:.55;pointer-events:none;transition:opacity .16s}
 
 .bm-booking-directory .bm-booking-toolbar .bm-booking-new{margin-left:auto;height:30px!important;
@@ -343,7 +351,10 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                                     @if($i->lifecycle_status!=='approved' || auth()->user()->can('approve booking draft'))
                                                                     <button
                                                                         class="btn btn-xs ml-1 btn-danger btn-schedule  btn-cancel-booking"
-                                                                        data-id="{{ $i->id }}" data-total="{{ $i->total_price }}" data-final="{{ $i->lifecycle_status==='approved' ? 1 : 0 }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}"
+                                                                        data-id="{{ $i->id }}" data-total="{{ $i->total_price }}" data-final="{{ $i->lifecycle_status==='approved' ? 1 : 0 }}"
+                                                                        data-booking-number="{{ $i->final_booking_number ?? $i->id }}"
+                                                                        data-plot="{{ $i->plot?->name }}" data-customer="{{ trim(($i->customer?->first_name ?? '').' '.($i->customer?->last_name ?? '')) }}"
+                                                                        data-state-url="{{ route('booking.final.payment-state',$i->id) }}" data-post-url="{{ route('booking.cancel',$i->id) }}"
                                                                         title="Booking cancellation" data-toggle="modal"
                                                                         data-target="#actionBookingModal">
                                                                         <i class="fas fa-times fa-xs"></i>
@@ -482,8 +493,12 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
 
                     <div class="modal-body">
                         <input type="hidden" name="booking_id" id="cancel_booking_id">
-                        <input type="hidden" id="cancel_expected_version">
-                        <div id="finalCancelSummary" hidden class="alert alert-light border"><div class="row"><div class="col-md-4">Verified receipts: <strong id="finalCancelPaid"></strong></div><div class="col-md-4">Outstanding: <strong id="finalCancelOutstanding"></strong></div><div class="col-md-4">Refund payable: <strong id="finalCancelRefund"></strong></div></div><small id="finalCancelError" class="text-danger"></small></div>
+                        <input type="hidden" name="expected_version" id="cancel_expected_version">
+                        <div id="finalCancelSummary" class="alert alert-light border" aria-live="polite">
+                            <div class="row"><div class="col-md-4">Received Amount: <strong id="finalCancelPaid">—</strong></div>
+                                <div class="col-md-4">Outstanding: <strong id="finalCancelOutstanding">—</strong></div>
+                                <div class="col-md-4">Refund Payable: <strong id="finalCancelRefund">—</strong></div></div>
+                        </div>
 
                         <!-- Existing Actions -->
                         <div class="mb-3">
@@ -527,11 +542,16 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                     <select class="form-control" name="cancel_effect" id="cancel_effect">
                                         <option value="none" selected>None of them</option>
                                         <option value="charge_customer">Charge Customer (Deduction)</option>
-                                        <option value="give_profit">Give Customer Profit</option>
                                     </select>
-                                    <small class="text-muted">
-                                        Select whether you are charging customer or giving profit.
-                                    </small>
+                                    <small class="text-muted">Select whether to charge a deduction or give customer profit.</small>
+                                </div>
+                                <div class="col-md-6 mb-3" id="cancel_method_group" hidden>
+                                    <label for="adjustment_method"><strong>Adjustment Method</strong></label>
+                                    <select class="form-control" name="adjustment_method" id="adjustment_method" disabled>
+                                        <option value="fixed">Fixed amount</option>
+                                        <option value="percentage">Percentage of received amount</option>
+                                    </select>
+                                    <small class="text-muted">Percentages are calculated on Received Amount, not sale value.</small>
                                 </div>
                             </div>
 
@@ -543,11 +563,11 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                 </div>
 
                                 <div class="col-md-4 mb-3">
-                                    <label for="deduction_amount"><strong>Deduction Amount</strong></label>
-                                    <input type="text" class="form-control" id="deduction_amount" name="deduction_amount"
-                                        value="" placeholder="Enter deduction"
-                                        oninput="if(!$('#actionBookingForm').data('final'))pvFormatAmountNoDecimal(this); pvRecalcCancellationPreview();">
-                                    <small class="text-muted">Will be subtracted from Sale Amount.</small>
+                                    <label for="deduction_amount"><strong id="cancel_adjustment_label">Adjustment</strong></label>
+                                    <input type="text" inputmode="decimal" class="form-control" id="deduction_amount" name="deduction_amount"
+                                        value="" placeholder="No adjustment" disabled maxlength="18" aria-describedby="cancel_adjustment_hint cancel_adjustment_value">
+                                    <small class="text-muted d-block" id="cancel_adjustment_hint">No deduction or profit applies.</small>
+                                    <small class="font-weight-bold text-primary d-block" id="cancel_adjustment_value" hidden></small>
                                 </div>
 
                                 <div class="col-md-4 mb-3">
@@ -555,7 +575,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                     <input type="text" class="form-control" id="net_amount" name="net_amount" value=""
                                         readonly placeholder="Auto">
                                     <small class="text-muted" id="net_amount_hint">
-                                        Preview: sale - deduction
+                                        Sale amount adjusted by deduction or customer profit.
                                     </small>
                                 </div>
                             </div>
@@ -577,14 +597,14 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
 
                         <div class="mb-2">
                             <label for="reason"><strong>Reason</strong></label>
-                            <textarea name="reason" class="form-control" id="reason" cols="60" rows="3"
+                            <textarea name="reason" class="form-control" id="reason" cols="60" rows="3" maxlength="2000"
                                 placeholder="Write reason for cancellation..."></textarea>
                         </div>
                     </div>
 
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-success">Update</button>
+                        <button type="submit" class="btn btn-success" disabled>Update</button>
                     </div>
                 </form>
 
@@ -594,6 +614,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
 @endsection
 
 @section('js')
+    <script src="{{ asset('js/booking-cancellation.js') }}?v=1"></script>
     <script>
 
     $(function(){
@@ -1051,29 +1072,6 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                 $("#deleteBookingForm :submit").prop("disabled",true);
                 $("#deleteError").hide(); // Hide error message
             });
-            $(document).on('click', '.btn-cancel-booking', function () {
-                const $form=$("#actionBookingForm"),$btn=$form.find('[type=submit]');
-                const id=$(this).data('id'),isFinal=Number($(this).data('final'))===1;
-                const old=$form.data('stateRequest');if(old)old.abort();
-                $form[0].reset();$form.data('final',isFinal).removeData('paymentState');
-                $('#cancel_booking_id').val(id);$('#cancel_expected_version').val('');
-                $('#sale_amount').val($(this).data('total'));
-                $('#finalCancelSummary').prop('hidden',!isFinal);
-                $('#reason').prop('required',isFinal);
-                $('#finalCancelError').text('');$('#finalCancelPaid,#finalCancelOutstanding,#finalCancelRefund').text('—');
-                $btn.prop('disabled',isFinal);
-                if(!isFinal){pvFormatAmountNoDecimal($('#sale_amount')[0]);pvRecalcCancellationPreview();return;}
-                const req=$.getJSON($(this).data('state-url'));
-                $form.data('stateRequest',req);
-                req.done(function(state){
-                    if($form.data('stateRequest')!==req)return;
-                    $form.data('paymentState',state);$('#cancel_expected_version').val(state.version);
-                    $('#sale_amount').val(state.sale);$('#finalCancelPaid').text(state.paid);$('#finalCancelOutstanding').text(state.outstanding);
-                    pvRecalcCancellationPreview();
-                }).fail(function(xhr,status){if(status!=='abort'&&$form.data('stateRequest')===req)$('#finalCancelError').text(xhr.responseJSON?.message||'Unable to reconcile booking.');});
-
-            });
-
             $("#confirm_plot_number").on("input",function(){
                 $("#deleteBookingForm :submit").prop("disabled",$(this).val().trim()!==plotName||$("#deleteBookingForm").data("saving"));
             });
@@ -1118,207 +1116,6 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                 });
                 },finish);
             });
-            $("#actionBookingForm").on("submit", function (e) {
-                e.preventDefault();
-
-                const $form = $(this);
-                if($form.data("saving")||$form.find("[type=submit]").prop("disabled"))return;
-                const bookingId = $("#cancel_booking_id").val();
-
-                if (!bookingId) {
-                    Swal.fire({ icon: "error", title: "Missing booking", text: "Booking ID not found." });
-                    return;
-                }
-
-                // Build URL
-                const actionUrl = "{{ route('booking.cancel', ':id') }}".replace(":id", bookingId);
-
-                // ✅ payload (don’t forget these)
-                const payload = {
-                    _token: "{{ csrf_token() }}",
-                    booking_id: bookingId,
-                    expected_version: $("#cancel_expected_version").val(),
-
-                    // existing fields
-                    action_type: $('input[name="action_type"]:checked').val(),
-                    reason: $("#reason").val(),
-
-                    // cancellation accounting fields
-                    cancel_effect: $("#cancel_effect").val(), // charge_customer | give_profit
-                    sale_amount: $("#sale_amount").val(),     // formatted
-                    deduction_amount: $("#deduction_amount").val(), // formatted
-                    net_amount: $("#net_amount").val(),       // formatted
-                };
-
-                if($form.data('final') && (!$form.data('paymentState') || !payload.expected_version || !String(payload.reason||'').trim()))return;
-                if(!$.blueUiFeedback.validate($form))return;
-                // Basic front validation (optional)
-                if (!payload.action_type) {
-                    Swal.fire({ icon: "warning", title: "Action required", text: "Please select an action type." });
-                    return;
-                }
-
-                const $submitBtn = $form.find('button[type="submit"]');
-                $form.data("saving",true);
-                $submitBtn.prop("disabled", true).text("Updating...");
-                function finishAction(){$form.removeData("saving");$submitBtn.prop("disabled",false).text("Update");if($form.data("final"))pvRecalcCancellationPreview();}
-                $.blueUiFeedback.confirm({title:$form.data("final")?"Cancel this final booking and post its accounting reversal?":"Update booking action?",confirmText:"Yes, Confirm"}).then(function(ok){if(!ok){finishAction();return;}
-
-                $.ajax({
-                    url: actionUrl,
-                    type: "POST",
-                    data: payload,
-                    dataType: "json",
-                    success: function (response) {
-                        $("#actionBookingModal").modal("hide");
-
-                        Swal.fire({
-                            icon: "success",
-                            title: "Updated",
-                            text: response?.message || "Plot cancellation updated successfully.",
-                            confirmButtonText: "OK",
-                        }).then(() => {
-                            // reload only after user closes swal
-                            $(document).trigger('bm-booking-refresh');
-                        });
-                    },
-                    error: function (xhr) {
-                        let msg = "Something went wrong. Please try again.";
-
-                        // Laravel validation errors (422)
-                        if (xhr.status === 422 && xhr.responseJSON) {
-                            const errors = xhr.responseJSON.errors || {};
-                            const firstKey = Object.keys(errors)[0];
-                            if (firstKey && errors[firstKey]?.length) {
-                                msg = errors[firstKey][0];
-                            } else if (xhr.responseJSON.message) {
-                                msg = xhr.responseJSON.message;
-                            }
-                        } else if (xhr.responseJSON?.message) {
-                            msg = xhr.responseJSON.message;
-                        }
-
-                        Swal.fire({
-                            icon: "error",
-                            title: "Failed",
-                            text: xhr.status>=500?'Cancellation could not be confirmed. Refresh and check booking status before retrying.':msg,
-                        });
-                    },
-                    complete: finishAction
-                });
-                },finishAction);
-            });
-
         });
-
-        function pvFormatAmountNoDecimal(input) {
-            if (!input) return;
-
-            let raw = String(input.value ?? '');
-            raw = raw.split('.')[0];
-            raw = raw.replace(/[^0-9]/g, '');
-            raw = raw.replace(/^0+(?=\d)/, '');
-            raw = raw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-            input.value = raw;
-        }
-
-        function pvParseIntAmount(v) {
-            v = String(v ?? '').split('.')[0].replace(/[^0-9]/g, '');
-            return v ? (parseInt(v, 10) || 0) : 0;
-        }
-        function pvRecalcCancellationPreview() {
-            const $form=$('#actionBookingForm');
-            if($form.data('final')){
-                const state=$form.data('paymentState');if(!state)return;
-                const effect=$('#cancel_effect').val(),raw=String($('#deduction_amount').val()||'0').replace(/,/g,'');
-                const paid=Math.round(Number(state.paid)*100),adjust=Math.round(Number(raw)*100);
-                const unpaid=$form.find('[name=action_type]:checked').val()==='payment_not_received';
-                const valid=/^\d{1,10}(\.\d{1,2})?$/.test(raw)&&Number.isFinite(adjust)&&
-                    (effect!=='none'||adjust===0)&&(effect!=='charge_customer'||adjust<=paid)&&
-                    (!unpaid||(paid===0&&effect==='none'))&&!state.pending&&!state.cancelled;
-                const refund=effect==='give_profit'?paid+adjust:effect==='charge_customer'?paid-adjust:paid;
-                $('#finalCancelRefund,#net_amount').val((refund/100).toFixed(2));$('#finalCancelRefund').text(valid?(refund/100).toFixed(2):'—');
-                $('#net_amount_hint').text('Refund payable from verified receipts');
-                $('#pv_preview_text').text('Final refund payable: '+(valid?(refund/100).toFixed(2):'Unavailable'));
-                $('#finalCancelError').text(valid?'':state.pending?'Resolve pending receipts first.':unpaid&&paid!==0?'Payment not received requires zero receipts. Choose Plot Purchase or ReSale.':unpaid&&effect!=='none'?'Payment not received cannot include an adjustment.':'Review cancellation action and adjustment.');
-                $form.find('[type=submit]').prop('disabled',!!$form.data('saving')||!valid);
-                return;
-            }
-
-            const sale = pvParseIntAmount($('#sale_amount')[0]?.value);
-            const amount = pvParseIntAmount($('#deduction_amount')[0]?.value); // same input used for both
-            const effect = $('#cancel_effect')[0]?.value || 'charge_customer';
-
-            if (!sale) {
-                const txt = $('#pv_preview_text')[0];
-                const badge = $('#pv_preview_badge')[0];
-                if (txt) txt.textContent = 'Sale amount not loaded yet.';
-                if (badge) {
-                    badge.className = 'badge badge-secondary';
-                    badge.textContent = 'Pending';
-                }
-                const netEl = $('#net_amount')[0];
-                if (netEl) netEl.value = '';
-                return;
-            }
-
-            // ✅ core fix: profit adds, charge subtracts
-            let netRaw = (effect === 'give_profit') ? (sale + amount) : (sale - amount);
-
-            // optional safety: don’t go negative in charge mode
-            if (effect !== 'give_profit') netRaw = Math.max(0, netRaw);
-
-            const netFormatted = netRaw.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-            const netEl = $('#net_amount')[0];
-            if (netEl) netEl.value = netFormatted;
-
-            const amtFormatted = amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-            const saleFormatted = sale.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-            const txt = $('#pv_preview_text')[0];
-            const badge = $('#pv_preview_badge')[0];
-
-            if (effect === 'charge_customer') {
-                if (txt) txt.textContent = `Charge mode → Sale: ${saleFormatted}, Deduction: ${amtFormatted} → Net: ${netFormatted}`;
-                if (badge) {
-                    badge.className = 'badge badge-warning';
-                    badge.textContent = 'Charge Customer';
-                }
-            } else {
-                if (txt) txt.textContent = `Profit mode → Sale: ${saleFormatted}, Profit: ${amtFormatted} → Net: ${netFormatted}`;
-                if (badge) {
-                    badge.className = 'badge badge-success';
-                    badge.textContent = 'Give Profit';
-                }
-            }
-        }
-
-        $(function() {
-            const effectEl = $('#cancel_effect')[0];
-            if (effectEl) $(effectEl).on('change', pvRecalcCancellationPreview);
-
-            $('#actionBookingForm').on('change','[name=action_type]',pvRecalcCancellationPreview);
-            $('#actionBookingModal').on('shown.bs.modal', function () {
-                if($('#actionBookingForm').data('final')){pvRecalcCancellationPreview();return;}
-                ['sale_amount', 'deduction_amount', 'net_amount'].forEach(id => {
-                    const el = $('#'+$.escapeSelector(id))[0];
-                    if (el && el.value) pvFormatAmountNoDecimal(el);
-                });
-                pvRecalcCancellationPreview();
-            });
-        });
-        function pvFormatAmountNoDecimal(input) {
-            if (!input) return;
-
-            let raw = String(input.value ?? '');
-            raw = raw.split('.')[0];
-            raw = raw.replace(/[^0-9]/g, '');
-            raw = raw.replace(/^0+(?=\d)/, '');
-            raw = raw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-            input.value = raw;
-        }
     </script>
 @endsection

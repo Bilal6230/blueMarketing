@@ -76,6 +76,15 @@ final class BookingHistoricalCancellationIntegrationTest extends TestCase
         self::assertSame($before,$this->snapshot());
     }
 
+
+    public function test_commercial_historical_sales_account_is_exact_not_hardcoded(): void
+    {
+        DB::table('project_head_subheads')->where('id',12)->update(['head_accounting_id'=>77,'subhead_accounting_id'=>88]);
+        $before=$this->snapshot();
+        app(HistoricalCancellation::class)->assertReconciled($this->booking());
+        self::assertSame($before,$this->snapshot());
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('corruptions')]
     public function test_invalid_history_is_rejected_without_repair(string $kind): void
     {

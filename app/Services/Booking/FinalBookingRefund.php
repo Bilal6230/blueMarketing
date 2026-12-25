@@ -28,11 +28,10 @@ final class FinalBookingRefund
         abort_unless($account && $journal,409,'Cancellation account or journal missing.');
         $reversal=CancellationAmounts::reversal($summary);
         $credit=$reversal['customer_credit'];
-        $original=app(BookingSalesAccountingResolver::class)->resolve($booking);
-        abort_unless($original->isStructurallyValid() && $original->amountsConsistent
-            && (int)$original->data['voucher_id']===(int)$v['original_journal_id']
-            && (int)$original->data['customer_pivot_id']===$accountId
-            && (int)$original->data['total_sale_pivot_id']===(int)$v['sale_account_id'],409,'Original sale changed.');
+        $current=BookingCurrentSale::state($booking,true);
+        abort_unless((int)$current['journal_id']===(int)$v['original_journal_id']
+            && (int)$current['customer_account_id']===$accountId
+            && (int)$current['sales_account_id']===(int)$v['sale_account_id'],409,'Original sale changed.');
         $batch=DB::table('finance_posting_batches')->where('project_id',$project)->where('id',$v['batch_id'])->where('voucher_series','SV')->whereNull('reversal_of_batch_id')->first();
         abort_unless($batch && DB::table('finance_posting_journal_sources')->where('posting_batch_id',$batch->id)->where('journal_voucher_id',$journal->id)->exists()
             && !DB::table('finance_posting_batches')->where('reversal_of_batch_id',$batch->id)->exists(),409,'Cancellation posting custody changed.');
@@ -54,10 +53,12 @@ final class FinalBookingRefund
             && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::credit($customer->first(),true))===$credit
             && OriginalCustomerWorkflow::money(\App\Services\Finance\FinancialAmountColumns::debit($customer->first(),true))==='0.00'
             && bccomp((string)$legs->sum(fn($leg)=>\App\Services\Finance\FinancialAmountColumns::debit($leg,true)),(string)$legs->sum(fn($leg)=>\App\Services\Finance\FinancialAmountColumns::credit($leg,true)),2)===0,409,'Cancellation reversal does not reconcile.');
-        $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
+        $paid=$current['paid'];
         $currentIds=array_map('intval',$paid['counted_receipt_ids']);$originalIds=array_map('intval',$v['receipt_ids']);
         sort($currentIds);sort($originalIds);
-        abort_unless($paid['paid_to_date']===$summary['paid'] && $currentIds===$originalIds && count($paid['excluded_pending_ids'])===0,409,'Original received payments changed.');
+        abort_unless($paid['paid_to_date']===$summary['paid'] && $currentIds===$originalIds && count($paid['excluded_pending_ids'])===0
+            && (!isset($v['cash_paid'])||$v['cash_paid']===$current['cash_paid'])
+            && (!isset($v['transferred_credit'])||$v['transferred_credit']===$current['transferred_credit']),409,'Original received payments changed.');
         $remaining=$payable;
         $rows=BookingEditAudit::where('project_id',$project)->where('booking_id',$booking->id)->where('operation','final_refund')->orderBy('id')->get();
         foreach($rows as $row){
@@ -88,7 +89,10 @@ final class FinalBookingRefund
         foreach(DB::table('ledgers')->where('project_head_subheads_id',$accountId)->where('is_active',1)->selectRaw("$debit AS debit, $credit AS credit")->get() as $line){
             $balance=bcadd($balance,bcsub((string)$line->credit,(string)$line->debit,2),2);
         }
-        abort_unless(bccomp($balance,$remaining,2)===0,409,'Customer account credit does not equal remaining refund payable.');
+        abort_unless(bccomp($balance,$remaining,2)===0,409,
+            bccomp($current['transfer_fee'],'0',2)>0
+                ? 'The current buyer has a separate file transfer fee or other unreconciled account balance. Review settlement before cancellation or refund.'
+                : 'Customer account credit does not equal remaining refund payable.');
         return ['payable'=>$payable,'remaining'=>$remaining,'refunded'=>bcsub($payable,$remaining,2),'account_id'=>$accountId];
     }
 

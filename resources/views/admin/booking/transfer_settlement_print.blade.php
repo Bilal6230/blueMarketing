@@ -16,5 +16,7 @@
 </tbody></table>
 <p>This document records transferred credit only; it is not a new cash or bank receipt.</p>
 @if($row->affidavit_number)<p>Affidavit: {{ $row->affidavit_number }} ({{ $row->affidavit_date }})</p>@endif
+@if(!empty($row->financial_terms['reference']))<p>Reference: {{ $row->financial_terms['reference'] }}</p>@endif
+@if(!empty($row->financial_terms['details']))<p>Details: {{ $row->financial_terms['details'] }}</p>@endif
 <p>{{ $row->note }}</p><button onclick="window.print()">Print</button>
 </body></html>

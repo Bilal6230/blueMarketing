@@ -35,7 +35,14 @@ final class Project2ExistingSchemaMigrationTest extends TestCase
         DB::table('ledgers')->insert(['id'=>8,'customer_ledger_id'=>3,'project_head_subheads_id'=>2,'type'=>'EC','detail'=>'EC | ChargeType:4 | Booking:11 | Charge']);
         DB::table('ledger_voucher_counters')->insert(['project_id'=>8,'voucher_type'=>'PPR','last_number'=>55]);
         $tables=Schema::getTableListing();sort($tables);
-        $files=glob(database_path('migrations/2026_12_24_*.php'));
+        // Pin the four Project 2 migrations, excluding unrelated mobile migrations
+        // that were released later on the same calendar date.
+        $files=array_map(fn($file)=>database_path('migrations/'.$file), [
+            '2026_12_24_110000_add_dealer_document_code.php',
+            '2026_12_24_110000_add_labour_project_assignments_column.php',
+            '2026_12_24_110000_add_transfer_settlement_to_journal_vouchers.php',
+            '2026_12_24_120000_scope_existing_charge_types_to_projects.php',
+        ]);
         self::assertCount(4,$files);
         foreach($files as $file) (require $file)->up();
         $after=Schema::getTableListing();sort($after);

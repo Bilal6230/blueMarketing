@@ -23,7 +23,7 @@ final class FinancialAccountMapping
         'booking.sales_commercial' => 'Commercial Property Sales Account',
         'booking.receivable' => 'Customer Booking Receivable Account',
         'booking.deduction' => 'Booking Cancellation Deduction Account',
-        'booking.resale_profit' => 'Project Resale Profit Account',
+        'booking.resale_profit' => 'Project Resale Profit/Loss Account',
         'booking.party_profit' => 'Customer Resale Profit Account',
         'booking.transfer_fee' => 'File Transfer Fee Income Account',
     ];

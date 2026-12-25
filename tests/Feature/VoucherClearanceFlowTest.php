@@ -965,7 +965,7 @@ class VoucherClearanceFlowTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('resaleCancellationEffects')]
-    public function test_resale_cancellation_persists_schema_enum_and_balanced_legs(string $effect,string $amount,string $expected):void
+    public function test_resale_cancellation_persists_schema_enum_and_balanced_legs(string $effect,string $amount,string $expected,string $action='re_sale'):void
     {
         Schema::table('bookings',function(Blueprint $table){
             $table->enum('cancel_type',['payment_not_received','plot_purchase','resale',''])->nullable();
@@ -985,20 +985,34 @@ class VoucherClearanceFlowTest extends TestCase
             ]);
         }
         DB::table('projects')->where('id',$this->project->id)->update(['financial_account_mappings'=>json_encode($mappings)]);
+        // Seed the exact historical BO source and its normal two-leg sale
+        // voucher: a sale cancellation must never reverse a fictitious sale.
+        $source=CustomerLedger::create(['project_id'=>$this->project->id,'plot_id'=>$booking->plot_id,'customer_id'=>$booking->customer_id,
+            'transaction_type'=>'Bo','type_id'=>1,'date'=>now()->toDateString(),'is_active'=>1,'is_approve'=>1,
+            ...\App\Services\Finance\FinancialAmountColumns::customerAmounts('Bo',$booking->total_price,'0')]);
+        $controller=app(BookingController::class);
+        $create=new \ReflectionMethod($controller,'createSalesVoucher');
+        $record=new \ReflectionMethod($controller,'recordSalesVoucherEntry');
+        $prior=$create->invoke($controller,['project_id'=>$this->project->id,'reference'=>'BOOKING-'.$booking->id,'description'=>'Original Sale','total_amount'=>$booking->total_price]);
+        foreach([[$this->bookingReceiptAccount->id,$booking->total_price,'0'],[$mappings['booking.sales'],'0',$booking->total_price]] as [$account,$debit,$credit])
+            $record->invoke($controller,$prior,['account_id'=>$account,'reference'=>$booking->id,'customer_ledger_id'=>$source->id,'debit'=>$debit,'credit'=>$credit,'legacy_debit_first'=>false,'date'=>now()->toDateString(),'description'=>'Original Sale']);
+        // The client now requires deductions to be covered by real receipts,
+        // even in the historical booking path.
+        if($effect==='charge_customer')$this->callDeposit($this->depositPayload(1))->assertStatus(302);
         $request=Request::create('/admin/booking/cancel','POST',[
-            'booking_id'=>$booking->id,'action_type'=>'re_sale','cancel_effect'=>$effect,'deduction_amount'=>$amount,
+            'booking_id'=>$booking->id,'action_type'=>$action,'cancel_effect'=>$effect,'deduction_amount'=>$amount,
         ]);
         $request->cookies->set('selected_action',(string)$this->project->id);
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request',$request);
         TestResponse::fromBaseResponse(app(BookingController::class)->cancel($request))->assertOk();
-        self::assertSame('resale',$booking->fresh()->cancel_type);
+        self::assertSame($action==='re_sale'?'resale':$action,$booking->fresh()->cancel_type);
         self::assertSame('1',(string)$booking->fresh()->cancel_status);
         self::assertFalse((bool)$this->plot->fresh()->sold);
-        $journal=DB::table('journal_vouchers')->where('reference','CANCEL-'.$booking->id.'-RE_SALE')->first();
+        $journal=DB::table('journal_vouchers')->where('reference','CANCEL-'.$booking->id.'-'.strtoupper($action))->first();
         self::assertNotNull($journal);
         self::assertEquals($journal->total_debit,$journal->total_credit);
-        $customerLeg=DB::table('ledgers')->where('type_id',$journal->id)
+        $customerLeg=DB::table('ledgers')->where('type','SV')->where('type_id',$journal->id)
             ->where('project_head_subheads_id',$this->bookingReceiptAccount->id)->first();
         self::assertSame('0.00',bcadd((string)$customerLeg->amount_out,'0',2));
         self::assertSame($expected,bcsub((string)$customerLeg->amount_in,(string)$booking->total_price,2));
@@ -1006,7 +1020,7 @@ class VoucherClearanceFlowTest extends TestCase
 
     public static function resaleCancellationEffects():array
     {
-        return [['none','0','0.00'],['give_profit','50','50.00'],['charge_customer','50','-50.00']];
+        return [['none','0','0.00'],['give_profit','50','50.00'],['charge_customer','50','-50.00'],['charge_customer','50','-50.00','payment_not_received'],['none','0','0.00','payment_not_received']];
     }
 
     public function test_booking_delete_unposted_source_preserves_plot_history_without_financial_rows(): void

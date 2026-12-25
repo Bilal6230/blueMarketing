@@ -56,7 +56,7 @@ class DefaultAccountMasterSeederTest extends TestCase
             $service->installMasters(1);
             $this->assertSame(6, DB::table('account_types')->count());
             $this->assertSame(32, DB::table('head_accountings')->count());
-            $this->assertSame(16, DB::table('subhead_accountings')->count());
+            $this->assertSame(17, DB::table('subhead_accountings')->count());
             $this->assertSame(0, DB::table('project_head_account_types')->count());
             $this->assertSame(0, DB::table('project_head_subheads')->count());
 
@@ -66,7 +66,7 @@ class DefaultAccountMasterSeederTest extends TestCase
             DB::table('head_accountings')->where('id', $id)->update(['name' => 'Cash and Bank Revised']);
             $service->installMasters(1);
             $this->assertSame(32, DB::table('head_accountings')->count());
-            $this->assertSame(16, DB::table('subhead_accountings')->count());
+            $this->assertSame(17, DB::table('subhead_accountings')->count());
             $this->assertSame('Cash and Bank Revised', DB::table('head_accountings')->where('id', $id)->value('name'));
             $this->assertSame(0, DB::table('project_head_subheads')->count());
         } finally {

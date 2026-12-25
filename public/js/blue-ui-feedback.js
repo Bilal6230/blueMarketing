@@ -21,7 +21,7 @@ function outcome(icon,message,title,target){
 }
 function confirm(options){
  if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(false);}
- return window.Swal.fire({target:options.target||'body',icon:options.icon||'warning',heightAuto:false,title:options.title||'Confirm action',text:options.text||'Do you want to continue?',showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:options.cancelText||'Cancel',confirmButtonColor:options.confirmButtonColor||undefined,allowOutsideClick:options.allowOutsideClick,focusCancel:true}).then(function(result){return !!result.isConfirmed;});
+ return window.Swal.fire({target:options.target||'body',icon:options.icon||'warning',heightAuto:false,title:options.title||'Confirm action',text:options.html&&options.html.nodeType===1?undefined:(options.text||'Do you want to continue?'),html:options.html&&options.html.nodeType===1?options.html:undefined,showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:options.cancelText||'Cancel',confirmButtonColor:options.confirmButtonColor||undefined,allowOutsideClick:options.allowOutsideClick,focusCancel:true}).then(function(result){return !!result.isConfirmed;});
 }
 function processing(message){
  if(!available())return;

@@ -70,7 +70,7 @@ final class BookingTransferSettlement
     }
 
     /** Must run in the same transaction as the sale transfer and project lock. */
-    public function settle(Booking $booking, int $oldCustomer, JournalVoucher $transfer, Request $request, array $receipts, int $actor, ?string $affidavitPath): int
+    public function settle(Booking $booking, int $oldCustomer, JournalVoucher $transfer, Request $request, array $receipts, int $actor, ?string $affidavitPath, array $financialTerms=[]): int
     {
         if (DB::transactionLevel()<1) throw new \LogicException('Transfer settlement requires a transaction.');
         $project=(int)$booking->project_id;
@@ -127,13 +127,14 @@ final class BookingTransferSettlement
             'affidavit_path'=>$affidavitPath,'original_slips_received'=>$shift>0,'source_receipts'=>json_encode($receipts,JSON_THROW_ON_ERROR),
             'extra_charge_policy'=>$request->input('extra_charge_policy'),'note'=>$request->input('transfer_note'),'created_by'=>$actor,
             'receipt_ids'=>array_column($receipts,'source_id'),'charge_links'=>$chargeLinks,
+            'financial_terms'=>$financialTerms,
         ]);
         return $id;
     }
 
     private function partyAccount(int $project,int $plot,int $customer,string $role,JournalVoucher $transfer,string $prefix): int
     {
-        $head=app(\App\Services\Finance\FinancialAccountMapping::class)->head($project,$role);
+        $head=$role==='booking.old_sale'?BookingSalesAccounts::oldBuyerHead($project):app(\App\Services\Finance\FinancialAccountMapping::class)->head($project,$role);
         $ids=$transfer->details()->where('description','like',$prefix.'%')->pluck('account_id');
         $rows=ProjectHeadSubhead::availableForPosting()->whereIn('id',$ids)->where('project_id',$project)->where('plot_id',$plot)
             ->where('customer_id',$customer)->where('head_accounting_id',$head)->lockForUpdate()->get();
