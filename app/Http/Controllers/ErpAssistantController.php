@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant};
+use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage};
 use App\Services\Configuration\ServiceIntegrations;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -63,11 +63,20 @@ final class ErpAssistantController extends Controller
             return $this->json(['message'=>'Draft cleared. No task was submitted.','reset'=>true,'remaining'=>$this->settings->remaining($v)]);
         }
         $reviewed=isset($data['review_draft'],$previous['id'])&&$data['review_draft']===$previous['id'];
-        // Direct unambiguous affirmations are inexpensive; all natural paraphrases
-        // go through the configured language model, with review state in context.
-        $affirmation=preg_match('/^(yes|confirm|submit|save|haan|han|ji|ok|theek hai|ہاں|تصدیق|ٹھیک ہے)[.!۔]*$/iuD',$message);
-        $answer=$affirmation?['intent'=>'submit_current','fields'=>[]]:
-            $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields'])),$reviewed);
+        $isForm=in_array($previous['intent']??null,['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task'],true);
+        $decision=SubmissionLanguage::direct($message,$v['name'],$reviewed);
+        $pending=$this->tasks->pendingFields($previous);
+        $answer=$decision?['intent'=>$decision,'fields'=>[]]:
+            ($this->tasks->pendingEmployeeAnswer($project,$previous,$message)??
+                $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields'])),$reviewed,$pending));
+        // When the general model returns no action in the active form, ask a
+        // focused semantic classifier once; ordinary clear save requests do not
+        // need either provider call. The original user text remains authoritative.
+        if ($isForm && !SubmissionLanguage::blocksApproval($message)
+            && (($answer['intent']??null)==='unsupported'||(($answer['intent']??null)==='continue'&&empty($answer['fields'])))) {
+            $decision=$this->provider->classifySubmission($v,$message,$reviewed);
+            if ($decision) $answer=['intent'=>$decision,'fields'=>[]];
+        }
         if (($answer['intent']??null)==='cancel_submission') {
             return $this->json(['message'=>'Submission cancelled. No task was saved.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
         }
@@ -75,18 +84,24 @@ final class ErpAssistantController extends Controller
             // The AI is only classifying the actual user's reply. Never let a model
             // submit modified fields, a different target, or a negative/question.
             if (!is_array($answer['fields']??null)||$answer['fields']!==[]
-                ||preg_match('/[?؟]|\b(?:not|never|don[’\']?t|do not|nahi|nahin|nhi|mat|agar|if|cancel|stop|wait|ruk|abhi nahi|na\s+(?:kar|kr|karo|karna|karen))\b/iu',$message)) {
+                ||SubmissionLanguage::blocksApproval($message)) {
                 return $this->json(['message'=>'No submission made. Please review the current form or tell me what to change.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
             }
             if (!$previous) return $this->json(['message'=>'Open and review a task form first. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
             $plan=$this->tasks->plan($request->user(),$project,$previous);
             if (!in_array($plan['operation'],['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task'],true)) {
-                return $this->json(['message'=>'Use the existing Review & Apply control for this action. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
+                return $this->json(['message'=>($plan['missing']??[])?$plan['message']:'Use the existing Review & Apply control for this action. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
             }
             // The browser holds the exact visible form snapshot; the normal
             // authorized ERP route still validates and performs the only write.
-            return $this->json(['message'=>$reviewed?'Applying your approval to the reviewed form.':'Review the visible form before submitting.',
-                $reviewed?'submit_draft_id':'review_draft_id'=>$previous['id'],'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['message'=>$reviewed?'Applying your approval to the reviewed form.':'',
+                $reviewed?'submit_draft_id':'review_draft_id'=>$previous['id'],'missing'=>$plan['missing']??[],'remaining'=>$this->settings->remaining($v)]);
+        }
+        if ($isForm&&($answer['intent']??null)==='unsupported') {
+            $current=$this->tasks->plan($request->user(),$project,$previous);
+            return $this->json(['message'=>!empty($current['missing'])?$current['message']:
+                'Your current form is still open. Tell me what to change, or whether you want me to submit the reviewed form. Nothing was submitted.',
+                'remaining'=>$this->settings->remaining($v)]);
         }
         $draft=$this->tasks->draft($answer,$previous);
         $plan=$this->tasks->plan($request->user(),$project,$draft);

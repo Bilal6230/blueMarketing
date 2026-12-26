@@ -69,7 +69,7 @@ final class TaskAssistant
         $isSchedule=in_array($intent,['list_schedules','create_schedule','edit_schedule','toggle_schedule'],true);
         $base=$isSchedule?'employee-task-recurrences.index':'employee-tasks.index';
         $plan=['draft_id'=>$draft['id'],'intent'=>$intent,'url'=>route($base,[],false),'page'=>$isSchedule?'schedules':'tasks',
-            'target'=>null,'fields'=>[],'operation'=>null,'ready'=>false,'message'=>'','navigate'=>false];
+            'target'=>null,'fields'=>[],'operation'=>null,'ready'=>false,'missing'=>[],'message'=>'','navigate'=>false];
         if ($intent==='unsupported') {
             $plan['message']='I can help with Employee Tasks and Repeat Schedules. Try “show overdue tasks” or “create a simple task”.';
             return $plan;
@@ -129,7 +129,7 @@ final class TaskAssistant
             $form=array_intersect_key($f,array_flip($allowed));
             if (isset($f['employee'])) {
                 [$staff,$error]=$this->employee($project,$f['employee']);
-                if (!$staff) {$plan['message']=$error;return $plan;}
+                if (!$staff) {$plan['missing']=['employee'];$plan['message']=$error;return $plan;}
                 $form['employee_profile_id']=(string)$staff->id;
             }
         } elseif ($intent==='status_task') {
@@ -154,12 +154,34 @@ final class TaskAssistant
         if ($intent==='timer_task' && ($form['action']??null)==='manual') $required+=['minutes'=>'minutes','note'=>'reason'];
         foreach ($required as $k=>$label) if (!isset($form[$k])||$form[$k]==='') $missing[]=$label;
         $plan['fields']=$form;$plan['operation']=$intent;$plan['navigate']=true;
-        $plan['ready']=!$missing;
+        $plan['ready']=!$missing;$plan['missing']=$missing;
         $plan['message']=$intent==='view_task'?'Opening task details.':(in_array($intent,['archive_task','toggle_schedule'],true)?
             ($intent==='archive_task'?'Archive task #'.$target->id.' ('.$target->title.')?':'Change schedule #'.$target->id.' ('.$target->title.') to '.($target->is_active?'paused':'active').'?').' Review and confirm in the existing ERP dialog.':
-            ($missing?'I opened the form. Please provide '.implode(', ',$missing).'. You can also fill the remaining fields manually.':
+            ($missing?'The form still needs '.implode(', ',$missing).'. '.(in_array('employee',$missing,true)?'Which employee should I assign it to? Tell me the name or employee code. ':'').'You can also fill the remaining fields manually.':
                 'The form is ready. Review the fields, then tell me whether to submit it or use Review & Save. Nothing has been submitted.'));
         return $plan;
+    }
+
+    /** Resolve an exact, user-supplied employee answer in the pending selected project only. */
+    public function pendingEmployeeAnswer(int $project,array $draft,string $message): ?array
+    {
+        if (!in_array($draft['intent']??null,['create_task','create_schedule','edit_task','edit_schedule'],true)) return null;
+        if (!empty($draft['fields']['employee'])&&$this->employee($project,$draft['fields']['employee'])[0]) return null;
+        $needle=trim(preg_replace('/[.!،,۔]+$/u','',trim($message))??$message);
+        if ($needle===''||mb_strlen($needle)>150) return null;
+        [$staff]=$this->employee($project,$needle);
+        return $staff?['intent'=>'continue','fields'=>['employee'=>$needle]]:null;
+    }
+
+    /** Only labels from the existing draft, no employee directory or DB data. */
+    public function pendingFields(array $draft): array
+    {
+        $required=match($draft['intent']??null){
+            'create_task'=>['employee','title','priority'],
+            'create_schedule'=>['employee','title','priority','repeat_every','repeat_unit','next_run_at','due_after_days'],
+            default=>[],
+        };
+        return array_values(array_filter($required,fn($field)=>!isset($draft['fields'][$field])||$draft['fields'][$field]===''));
     }
 
     private function employee(int $project,string $name): array

@@ -166,9 +166,26 @@ $(function(){
   });
   return lines;
  }
- $(document).on('erp:assistant:preview',function(e,id,result){
+ $(document).on('erp:assistant:preview',function(e,id,result,requested){
   if(busy||!assistantDraft||assistantDraft.id!==id||assistantDraft.actionOnly||!$modal.hasClass('show'))return;
-  if(!$form[0].checkValidity()){result.message='Complete the required fields before submitting.';return;}
+  var invalid=$form.find(':input:enabled').filter(function(){
+   return this.name&&this.willValidate&&(!this.validity.valid||(this.required&&typeof this.value==='string'&&!this.value.trim()));
+  }).get();
+  if(invalid.length){
+   var labels=invalid.map(function(el){
+    var label=$(el).closest('.form-group').children('label').first().text()||el.name.replace(/_/g,' ');
+    return $.trim(label.replace(/\*/g,''));
+   });
+   result.message='Cannot save yet. Please provide: '+Array.from(new Set(labels)).join(', ')+'.';
+   if(invalid.some(el=>el.name==='employee_profile_id'))result.message+=' Which employee should I assign this to? Tell me their name or employee code.';
+   if(requested){
+    // Preserve existing red border/shake/error tone and toaster. The assistant
+    // is already a conversation panel; do not open a second blocking dialog.
+    if($.blueValidationFeedback)$.blueValidationFeedback.validate($form);
+    if(window.toastr&&typeof window.toastr.error==='function')window.toastr.error(result.message,undefined,{escapeHtml:true});
+   }
+   return;
+  }
   result.snapshot=snapshot($form);result.text=previewFields($form).join('\n');result.ok=true;
  });
  $(document).on('erp:assistant:submit-reviewed',function(e,id,expected,result){

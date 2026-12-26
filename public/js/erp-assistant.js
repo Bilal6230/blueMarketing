@@ -52,8 +52,8 @@ $(function(){
  function previewDraft(id,explain){
   reviewed=null;
   if(!id||id!==activeDraft){if(explain)append('Open the current task form before submitting.');return;}
-  const result={ok:false};$(document).trigger('erp:assistant:preview',[id,result]);
-  if(!result.ok){if(explain)append(result.message||'The form is not ready for chat confirmation.');return;}
+  const result={ok:false};$(document).trigger('erp:assistant:preview',[id,result,explain]);
+  if(!result.ok){if(explain){append(result.message||'The form is not ready for chat confirmation.');$input.trigger('focus');}return;}
   reviewed={id,snapshot:result.snapshot};
   append('Please review these actual form values before confirming:\n'+result.text+'\n\nShould I submit this form? You can reply in your own words, or tell me what to change.');
  }

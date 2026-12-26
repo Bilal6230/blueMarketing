@@ -288,12 +288,51 @@ final class ErpAssistantTest extends TestCase
             ->assertOk()->assertJsonPath('cancel_review',true)->assertJsonMissingPath('submit_draft_id');
         $this->postJson(self::BASE.'command',['message'=>'Title change karke save kar do','project'=>1,'review_draft'=>$plan['draft_id']])
             ->assertOk()->assertJsonMissingPath('submit_draft_id');
+        $this->postJson(self::BASE.'command',['message'=>'I reviewed everything, go ahead and make it official','project'=>1,'review_draft'=>$plan['draft_id']])
+            ->assertOk()->assertJsonMissingPath('submit_draft_id');
         $this->postJson(self::BASE.'command',['message'=>'Confirm.','project'=>1,'review_draft'=>$plan['draft_id']])
             ->assertOk()->assertJsonPath('submit_draft_id',$plan['draft_id']);
         $this->assertDatabaseCount('employee_tasks',3);
         Http::assertSent(fn($r)=>json_decode($r['messages'][1]['content'],true)['review_presented']===true);
         $this->postJson('/admin/employee-tasks',$plan['fields']+['status'=>'new'])->assertOk();
         $this->assertDatabaseHas('employee_tasks',['title'=>'Testing','employee_profile_id'=>11]);
+    }
+
+    public function test_reported_save_phrases_keep_missing_employee_and_then_submit_reviewed_form(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>1]);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::response(['choices'=>[['message'=>['content'=>'{"intent":"create_task","fields":{"title":"testing","priority":"high","description":"testing","start_date":"2026-12-26","due_date":"2026-12-27"}}']]]],200)]);
+        $incomplete=$this->command('New task title testing, high priority, start today, end tomorrow')->assertOk()
+            ->assertJsonPath('plan.missing',['employee'])->assertJsonPath('plan.ready',false)->json('plan');
+        $id=$incomplete['draft_id'];
+        foreach(['Save karo us ko.','Is task ko save karo.','confirm'] as $message) {
+            $this->command($message)->assertOk()->assertJsonPath('review_draft_id',$id)
+                ->assertJsonPath('missing',['employee'])->assertJsonPath('remaining',0)->assertJsonMissingPath('submit_draft_id');
+        }
+        $this->assertDatabaseCount('employee_tasks',3);
+        $this->command('QA Sales Officer')->assertOk()->assertJsonPath('plan.draft_id',$id)
+            ->assertJsonPath('plan.ready',true)->assertJsonPath('plan.fields.employee_profile_id','11')
+            ->assertJsonPath('plan.fields.title','testing')->assertJsonPath('plan.fields.description','testing');
+        $this->postJson(self::BASE.'command',['message'=>'Is task ko save karo.','project'=>1,'review_draft'=>$id])
+            ->assertOk()->assertJsonPath('submit_draft_id',$id)->assertJsonPath('remaining',0);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('employee_tasks',3);
+    }
+
+    public function test_unsupported_general_model_gets_focused_natural_confirmation_classification(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>3]);
+        $reply=fn($answer)=>['choices'=>[['message'=>['content'=>json_encode($answer)]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply(['intent'=>'create_task','fields'=>['employee'=>'QA-01','title'=>'Testing','priority'=>'high']]))
+            ->push($reply(['intent'=>'unsupported','fields'=>[]]))
+            ->push($reply(['decision'=>'submit']))]);
+        $id=$this->command('QA-01 ke liye task Testing high priority')->assertOk()->json('plan.draft_id');
+        $this->postJson(self::BASE.'command',['message'=>'All set, make it official','project'=>1,'review_draft'=>$id])
+            ->assertOk()->assertJsonPath('submit_draft_id',$id)->assertJsonPath('remaining',0);
+        Http::assertSentCount(3);
+        Http::assertSent(fn($r)=>str_contains($r['messages'][0]['content'],'already open ERP task editor'));
+        $this->assertDatabaseCount('employee_tasks',3);
     }
 
     public function test_transcript_normalization_for_browser_rejects_wrong_script_or_changed_numbers(): void

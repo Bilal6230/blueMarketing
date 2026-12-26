@@ -179,5 +179,5 @@
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
 <script src="{{ asset('js/employee-task-clock.js') }}?v=1"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=15"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=16"></script>
 @endpush

@@ -26,12 +26,14 @@ w.Swal={fire(options){popups.push(options);return new Promise(resolve=>resolvePo
 w.toastr={error:m=>errors.push(m),success(){}};
 $.getJSON=function(){return $.Deferred().resolve({enabled:true,name:'Robin',mode:'mock',speech:'browser',project:1,remaining:null}).promise();};
 const resultPlan={intent:'create_task',page:'tasks',url:'/admin/employee-tasks',navigate:true,operation:'create_task',draft_id:'draft-1',ready:true,fields:{employee_profile_id:'11',title:'Testing <b>literal</b>',priority:'medium',start_date:'2026-12-26',due_date:'2026-12-27',description:'testing',_method:'DELETE',url:'https://evil.invalid'}};
+const incompletePlan={...resultPlan,ready:false,fields:{...resultPlan.fields}};
+delete incompletePlan.fields.employee_profile_id;
 $.ajax=function(o){
  const d=$.Deferred();
  if(o.url==='/admin/erp-assistant/command'){
   commands.push(o.data.message);
   const m=o.data.message;
-  let response=m==='reset'?{message:'Draft cleared',reset:true}:m==='Create a task'?{message:'Which task do you want to create: Simple or Scheduled?',plan:{intent:'create_choice',navigate:true,url:'/admin/employee-tasks',draft_id:'draft-1',operation:null}}:m==='Abhi save nahi karna'?{message:'Submission cancelled',cancel_review:true}:['Ab task ko submit kar do','Meri taraf se final kar dein','Confirm.'].includes(m)?{message:'Review or submit', [o.data.review_draft?'submit_draft_id':'review_draft_id']:'draft-1'}:{message:'Form is ready',plan:resultPlan};
+  let response=m==='reset'?{message:'Draft cleared',reset:true}:m==='Create a task'?{message:'Which task do you want to create: Simple or Scheduled?',plan:{intent:'create_choice',navigate:true,url:'/admin/employee-tasks',draft_id:'draft-1',operation:null}}:m==='Simple'?{message:'Please provide employee',plan:incompletePlan}:m==='QA Sales Officer'?{message:'Form is ready',plan:resultPlan}:m==='Abhi save nahi karna'?{message:'Submission cancelled',cancel_review:true}:['Save karo us ko.','Is task ko save karo.','Ab task ko submit kar do','Meri taraf se final kar dein','Confirm.'].includes(m)?{message:'Review or submit', [o.data.review_draft?'submit_draft_id':'review_draft_id']:'draft-1'}:{message:'Form is ready',plan:resultPlan};
   setTimeout(()=>d.resolve(response),0);
  }else if(o.url==='/admin/erp-assistant/normalize'){normalized.push(o.data.text);setTimeout(()=>d.resolve({text:'Task management open karo',remaining:34}),0);}
  else if(o.type==='POST'){posts.push(o);setTimeout(()=>d.resolve({success:true,message:'Task created successfully.'}),0);}
@@ -51,7 +53,14 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.equal($('#bm-task-editor').hasClass('show'),true);
  assert.equal($('#erp-assistant').closest('#bm-task-editor').length,1);
  const $task=$('#bm-task-editor form');
+ assert.equal($task.find('[name=employee_profile_id]').val(),'');
+ $('[data-ai-form] textarea').val('Save karo us ko.');$('[data-ai-form]').trigger('submit');await wait();
+ assert.equal(posts.length,0);assert.match($('[data-ai-messages]').text(),/Cannot save yet. Please provide: Employee/);
+ assert.match($('[data-ai-messages]').text(),/Which employee should I assign/);
+ assert.equal($task.find('[name=employee_profile_id]').hasClass('is-invalid'),true);
+ $('[data-ai-form] textarea').val('QA Sales Officer');$('[data-ai-form]').trigger('submit');await wait();
  assert.equal($task.find('[name=employee_profile_id]').val(),'11');
+ assert.equal($task.find('[name=employee_profile_id]').hasClass('is-invalid'),false);
  assert.equal($task.find('[name=title]').val(),'Testing <b>literal</b>');
  assert.equal($task.find('[name=_method]').val(),'POST');
  assert.equal($task.attr('action'),'/admin/employee-tasks');
@@ -70,7 +79,7 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  resolvePopup({isConfirmed:true});await wait();assert.equal(posts.length,0);
  // Chat approval sees the changed snapshot and demands a fresh review.
  function say(message){$('[data-ai-form] textarea').val(message);$('[data-ai-form]').trigger('submit');}
- say('Ab task ko submit kar do');await wait();
+ say('Is task ko save karo.');await wait();
  assert.equal(posts.length,0);assert.match($('[data-ai-messages]').text(),/form has changed since your review/);
  assert.match($('[data-ai-messages]').text(),/Revised <b>literal<\/b>/);
  say('Abhi save nahi karna');await wait();assert.equal(posts.length,0);

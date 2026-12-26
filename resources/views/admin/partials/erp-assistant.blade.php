@@ -30,4 +30,4 @@
   </section>
 </div>
 <link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
-<script src="{{ asset('js/erp-assistant.js') }}?v=3"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=4"></script>
