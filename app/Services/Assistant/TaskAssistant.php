@@ -158,7 +158,7 @@ final class TaskAssistant
         $plan['message']=$intent==='view_task'?'Opening task details.':(in_array($intent,['archive_task','toggle_schedule'],true)?
             ($intent==='archive_task'?'Archive task #'.$target->id.' ('.$target->title.')?':'Change schedule #'.$target->id.' ('.$target->title.') to '.($target->is_active?'paused':'active').'?').' Review and confirm in the existing ERP dialog.':
             ($missing?'I opened the form. Please provide '.implode(', ',$missing).'. You can also fill the remaining fields manually.':
-                'The form is ready. Review the fields, then use Review & Save or the normal Save button. Nothing has been submitted.'));
+                'The form is ready. Review the fields, then tell me whether to submit it or use Review & Save. Nothing has been submitted.'));
         return $plan;
     }
 

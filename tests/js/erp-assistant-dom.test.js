@@ -11,7 +11,7 @@ editor=editor.replace("{{ route('employee-tasks.store') }}",'/admin/employee-tas
  .replace(/@foreach\(\['low','medium','high','urgent'\] as \$priority\)[\s\S]*?@endforeach/,'<option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="urgent">Urgent</option>')
  .replace(/@foreach\(\$canUpdate[^]*?@endforeach/,'<option value="new">New</option><option value="completed">Completed</option>');
 let assistant=read('resources/views/admin/partials/erp-assistant.blade.php').split('<link rel=')[0];
-for(const [name,url] of Object.entries({'erp-assistant.status':'/admin/erp-assistant/status','erp-assistant.command':'/admin/erp-assistant/command','erp-assistant.audio':'/admin/erp-assistant/audio'}))assistant=assistant.replace("{{ route('"+name+"') }}",url);
+for(const [name,url] of Object.entries({'erp-assistant.status':'/admin/erp-assistant/status','erp-assistant.command':'/admin/erp-assistant/command','erp-assistant.audio':'/admin/erp-assistant/audio','erp-assistant.normalize':'/admin/erp-assistant/normalize'}))assistant=assistant.replace("{{ route('"+name+"') }}",url);
 assistant=assistant.replace("{{ route('employee-tasks.index',[],false) }}",'/admin/employee-tasks').replace("{{ route('employee-task-recurrences.index',[],false) }}",'/admin/employee-task-recurrences');
 const shell='<div class="bm-task-page bm-standard-task-page" data-store-url="/admin/employee-tasks" data-create-label="New Employee Task" data-edit-label="Edit Employee Task"><button data-task-add type="button">New Task</button><div class="bm-task-shell"><div class="bm-task-table-scroll"><table><thead><tr><th>#</th><th>Task</th><th>Actions</th></tr></thead><tbody><tr><td colspan="3">No tasks</td></tr></tbody></table></div></div></div>';
 const dom=new JSDOM('<meta name="csrf-token" content="fixture-token">'+shell+editor+assistant,{url:'https://fixture.invalid/admin/employee-tasks',runScripts:'outside-only'}),w=dom.window;
@@ -20,7 +20,8 @@ $.fn.modal=function(command){if(command==='show')this.addClass('show').trigger('
 $.blueActionMenu={enhance(){},close(){}};
 $.blueMultiDirectory={mount(){return {allRows:()=>[],replace(){}};}};
 $.blueTableSkeleton={begin(){return ()=>{};}};
-let popups=[],resolvePopup,posts=[],commands=[],errors=[];
+let popups=[],resolvePopup,posts=[],commands=[],errors=[],normalized=[];
+w.SpeechRecognition=class { start(){setTimeout(()=>{this.onresult({results:[[{transcript:'टास्क मैनेजमेंट openguru'}]]});this.onend();},0);} stop(){} abort(){} };
 w.Swal={fire(options){popups.push(options);return new Promise(resolve=>resolvePopup=resolve);}};
 w.toastr={error:m=>errors.push(m),success(){}};
 $.getJSON=function(){return $.Deferred().resolve({enabled:true,name:'Robin',mode:'mock',speech:'browser',project:1,remaining:null}).promise();};
@@ -29,8 +30,11 @@ $.ajax=function(o){
  const d=$.Deferred();
  if(o.url==='/admin/erp-assistant/command'){
   commands.push(o.data.message);
-  setTimeout(()=>d.resolve(o.data.message==='reset'?{message:'Draft cleared',reset:true}:o.data.message==='Create a task'?{message:'Which task do you want to create: Simple or Scheduled?',plan:{intent:'create_choice',navigate:true,url:'/admin/employee-tasks',draft_id:'draft-1',operation:null}}:{message:'Form is ready',plan:resultPlan}),0);
- }else if(o.type==='POST'){posts.push(o);setTimeout(()=>d.resolve({success:true,message:'Task created successfully.'}),0);}
+  const m=o.data.message;
+  let response=m==='reset'?{message:'Draft cleared',reset:true}:m==='Create a task'?{message:'Which task do you want to create: Simple or Scheduled?',plan:{intent:'create_choice',navigate:true,url:'/admin/employee-tasks',draft_id:'draft-1',operation:null}}:m==='Abhi save nahi karna'?{message:'Submission cancelled',cancel_review:true}:['Ab task ko submit kar do','Meri taraf se final kar dein','Confirm.'].includes(m)?{message:'Review or submit', [o.data.review_draft?'submit_draft_id':'review_draft_id']:'draft-1'}:{message:'Form is ready',plan:resultPlan};
+  setTimeout(()=>d.resolve(response),0);
+ }else if(o.url==='/admin/erp-assistant/normalize'){normalized.push(o.data.text);setTimeout(()=>d.resolve({text:'Task management open karo',remaining:34}),0);}
+ else if(o.type==='POST'){posts.push(o);setTimeout(()=>d.resolve({success:true,message:'Task created successfully.'}),0);}
  else setTimeout(()=>d.resolve(shell),0);
  return d.promise();
 };
@@ -52,23 +56,36 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.equal($task.find('[name=_method]').val(),'POST');
  assert.equal($task.attr('action'),'/admin/employee-tasks');
  assert.equal(posts.length,0);
- // A typed confirmation is handled locally, not by the external AI.
- $('[data-ai-form] textarea').val('confirm');$('[data-ai-form]').trigger('submit');await wait();
- assert.deepEqual(commands,['Create a task','Simple']);
+ // Current actual fields are shown in chat. No model output writes anything.
+ assert.match($('[data-ai-messages]').text(),/Please review these actual form values/);
+ assert.match($('[data-ai-messages]').text(),/Testing <b>literal<\/b>/);
+ assert.equal($('[data-ai-messages] b').length,0);
+ // Manual review retains existing SweetAlert2 and cancellation safeguards.
+ $('[data-ai-review]').trigger('click');await wait();
  assert.equal(popups.at(-1).title,'Save task?');
  assert.match(popups.at(-1).html.textContent,/Testing <b>literal<\/b>/);
  assert.equal(popups.at(-1).html.querySelector('b'),null);
- assert.equal(posts.length,0);
- resolvePopup({isConfirmed:false});await wait();assert.equal(posts.length,0);assert.equal($task.find('[name=title]').val(),'Testing <b>literal</b>');
- $('[data-ai-review]').trigger('click');await wait();$task.find('[name=title]').val('Changed while confirming');
+ resolvePopup({isConfirmed:false});await wait();assert.equal(posts.length,0);
+ $('[data-ai-review]').trigger('click');await wait();$task.find('[name=title]').val('Revised <b>literal</b>');
  resolvePopup({isConfirmed:true});await wait();assert.equal(posts.length,0);
- $task.find('[name=title]').val('Testing <b>literal</b>');
- $('[data-ai-review]').trigger('click');await wait();resolvePopup({isConfirmed:true});await wait();await wait();
+ // Chat approval sees the changed snapshot and demands a fresh review.
+ function say(message){$('[data-ai-form] textarea').val(message);$('[data-ai-form]').trigger('submit');}
+ say('Ab task ko submit kar do');await wait();
+ assert.equal(posts.length,0);assert.match($('[data-ai-messages]').text(),/form has changed since your review/);
+ assert.match($('[data-ai-messages]').text(),/Revised <b>literal<\/b>/);
+ say('Abhi save nahi karna');await wait();assert.equal(posts.length,0);
+ say('Meri taraf se final kar dein');await wait();assert.equal(posts.length,0);
+ const popupCount=popups.filter(p=>p.title==='Save task?').length;
+ say('Confirm.');await wait();await wait();
+ assert.equal(popups.filter(p=>p.title==='Save task?').length,popupCount); // no extra manual confirmation needed
  assert.equal(posts.length,1);
  const data=new URLSearchParams(posts[0].data);
- assert.equal(data.get('_method'),'POST');assert.equal(data.get('employee_profile_id'),'11');assert.equal(data.get('title'),'Testing <b>literal</b>');assert.equal(data.get('status'),'new');
+ assert.equal(data.get('_method'),'POST');assert.equal(data.get('employee_profile_id'),'11');assert.equal(data.get('title'),'Revised <b>literal</b>');assert.equal(data.get('status'),'new');
  assert.equal(data.has('url'),false);assert.equal($('#bm-task-editor').hasClass('show'),false);
  assert.equal($('#erp-assistant').parent()[0],w.document.body);
  assert.ok(commands.includes('reset'));
- console.log('ERP assistant DOM: actual form fill, safe text, review, cancel, stale edit guard, one confirmed AJAX save and reset passed.');
+ const count=commands.length; $('[data-ai-mic]').trigger('click');await wait();await wait();
+ assert.deepEqual(normalized,['टास्क मैनेजमेंट openguru']);
+ assert.equal($('[data-ai-form] textarea').val(),'Task management open karo');assert.equal(commands.length,count);
+ console.log('ERP assistant DOM: actual form fill, safe text, manual/chat review, cancellation, stale guard, natural approval single AJAX save, and Roman Urdu microphone preview passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

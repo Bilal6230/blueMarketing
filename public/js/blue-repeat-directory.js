@@ -151,6 +151,31 @@ $(function(){
   });
   assistantDraft={id:plan.draft_id,actionOnly:false};result.ok=true;result.confirm=true;
  });
+ // Preview and fingerprint the actual existing editor (including its action
+ // and hidden method), never AI-supplied HTML or values. A chat approval is
+ // valid only for the exact snapshot displayed to the user.
+ function snapshot($source){return $source.attr('action')+'\n'+$source.serialize();}
+ function previewFields($source){
+  var lines=[];
+  $source.find(':input:enabled').not('[type=hidden],[type=submit],[type=button]').each(function(){
+   var $field=$(this);if(!this.name||($field.is(':checkbox')&&!this.checked))return;
+   var value=$field.is('select')?$field.find('option:selected').text():$field.val();
+   if(value===null||String(value).trim()==='')return;
+   var label=$field.closest('.form-group').children('label').first().text()||this.name.replace(/_/g,' ');
+   lines.push($.trim(label)+': '+String(value));
+  });
+  return lines;
+ }
+ $(document).on('erp:assistant:preview',function(e,id,result){
+  if(busy||!assistantDraft||assistantDraft.id!==id||assistantDraft.actionOnly||!$modal.hasClass('show'))return;
+  if(!$form[0].checkValidity()){result.message='Complete the required fields before submitting.';return;}
+  result.snapshot=snapshot($form);result.text=previewFields($form).join('\n');result.ok=true;
+ });
+ $(document).on('erp:assistant:submit-reviewed',function(e,id,expected,result){
+  if(busy||!assistantDraft||assistantDraft.id!==id||assistantDraft.actionOnly||!$modal.hasClass('show'))return;
+  if(typeof expected!=='string'||expected!==snapshot($form)){result.changed=true;return;}
+  result.ok=save($form,$form.find('[type=submit]'),true,null,expected)===true;
+ });
  $(document).on('erp:assistant:review',function(e,id,result){
   if(busy||!assistantDraft||assistantDraft.id!==id)return;
   if(assistantDraft.actionOnly){var payload=assistantDraft.control.data('taskPayload');if(!payload)return;result.ok=true;save($(),assistantDraft.control,false,payload);return;}
@@ -185,8 +210,9 @@ $(function(){
  if($.blueModuleSync)$.blueModuleSync.register(repeat?'task-recurrences':'employee-tasks',()=>refresh(null,null,true),
    ()=>!busy&&!refreshing&&!actionOpen()
      &&!$root.find('input:focus,select:focus,textarea:focus').length);
- function save($source,$button,editing,payload){
+ function save($source,$button,editing,payload,chatSnapshot){
   if(busy)return;
+  if(chatSnapshot!==undefined&&(!editing||!assistantDraft||assistantDraft.actionOnly||snapshot($source)!==chatSnapshot))return;
   if(!$.blueUiFeedback||!$.blueValidationFeedback||!$.blueUiFeedback.available()){if(editing)$source.find('.bm-task-error').text('Action feedback unavailable. Reload before saving.');return;}
   if(editing){
    if(!$.blueUiFeedback.validate($source))return;
@@ -202,7 +228,7 @@ $(function(){
    if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($source,errors);return;}
   }
   busy=true;$button.prop('disabled',true);
-  function finish(){busy=false;$button.prop('disabled',false);}
+  function finish(){busy=false;$button.prop('disabled',false);if(chatSnapshot!==undefined)$(document).trigger('erp:assistant:submissionFinished');}
   var assistantSnapshot=assistantDraft&&editing?$source.serialize():null;
   var $preview=null;
   if(assistantSnapshot!==null){
@@ -215,15 +241,19 @@ $(function(){
     $('<div class="mb-1">').append($('<strong>').text($.trim(label)+': '),$('<span>').text(String(value))).appendTo($preview);
    });
   }
-  $.blueUiFeedback.confirm({html:$preview?$preview[0]:undefined,text:assistantDraft?.message||undefined,title:editing?(repeat?'Save schedule?':($source.find('[name=action]:enabled').val()?'Confirm timer action?':($source.find('[data-editor-section=status] [name=status]:enabled').val()?'Confirm task status change?':'Save task?'))):repeat?'Change schedule status?':'Confirm task action?',confirmText:editing?'Save':'Apply'}).then(function(ok){
+  // Manual save still uses SweetAlert2. A separately reviewed chat approval
+  // has already provided the confirmation; reuse the identical save path.
+  var confirmation=chatSnapshot!==undefined?Promise.resolve(true):$.blueUiFeedback.confirm({html:$preview?$preview[0]:undefined,text:assistantDraft?.message||undefined,title:editing?(repeat?'Save schedule?':($source.find('[name=action]:enabled').val()?'Confirm timer action?':($source.find('[data-editor-section=status] [name=status]:enabled').val()?'Confirm task status change?':'Save task?'))):repeat?'Change schedule status?':'Confirm task action?',confirmText:editing?'Save':'Apply'});
+  confirmation.then(function(ok){
    if(!ok){finish();return;}
-   if(assistantSnapshot!==null&&assistantSnapshot!==$source.serialize()){$.blueUiFeedback.notify('warning','The form changed. Review and confirm again.');finish();return;}
+   if((assistantSnapshot!==null&&assistantSnapshot!==$source.serialize())||(chatSnapshot!==undefined&&chatSnapshot!==snapshot($source))){$.blueUiFeedback.notify('warning','The form changed. Review and confirm again.');finish();return;}
    $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(assistantSnapshot??$source.serialize()),dataType:'json',headers:{Accept:'application/json'}}).done(function(result){
     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'Unable to save schedule.');finish();return;}
     if(assistantDraft){$(document).trigger('erp:assistant:taskSaved',[result.message||'Saved.']);assistantDraft=null;}
     if(editing)$modal.modal('hide');refresh(result.message||'Saved.',finish);
    }).fail(function(xhr){$.blueUiFeedback.failure($source,xhr,'Unable to save schedule.');finish();});
   },finish);
+  return true;
  }
  $form.on('submit',function(e){e.preventDefault();e.stopImmediatePropagation();save($form,$form.find('[type=submit]'),true);});
  $root.on('click','[data-task-toggle],[data-task-archive]',function(e){e.preventDefault();assistantDraft=null;save($(),$(this),false,$(this).data('taskPayload'));});

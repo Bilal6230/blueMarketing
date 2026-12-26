@@ -177,6 +177,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('status','status')->name('erp-assistant.status')->middleware('throttle:60,1,erp-assistant-status');
         Route::post('command','command')->name('erp-assistant.command')->middleware('throttle:12,1,erp-assistant-command');
         Route::post('audio','audio')->name('erp-assistant.audio')->middleware('throttle:8,1,erp-assistant-audio');
+        Route::post('normalize','normalize')->name('erp-assistant.normalize')->middleware('throttle:8,1,erp-assistant-normalize');
         Route::get('settings','configuration')->name('erp-assistant.settings')->middleware('permission:read setting');
         Route::post('settings','save')->name('erp-assistant.save')->middleware(['permission:update setting','throttle:10,1,erp-assistant-settings']);
     });

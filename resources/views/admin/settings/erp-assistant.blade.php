@@ -15,7 +15,7 @@
           <div class="form-group col-md-6"><label for="ai-model">Model ID *</label><input class="form-control" id="ai-model" name="model" maxlength="128" required></div>
           <div class="form-group col-md-6"><label for="ai-key">API key</label><input class="form-control" id="ai-key" name="api_key" type="password" maxlength="512" autocomplete="new-password" placeholder="Enter provider key"></div>
           <div class="form-group col-md-6"><label for="ai-speech">Speech to text *</label><select class="form-control" id="ai-speech" name="speech" required>
-            <option value="browser">Browser recognition (no ERP API charge)</option><option value="groq">Groq Whisper Turbo</option><option value="openai">OpenAI GPT-Transcribe</option></select></div>
+            <option value="browser">Browser recognition + Roman Urdu cleanup</option><option value="groq">Groq Whisper Large v3 (higher accuracy)</option><option value="openai">OpenAI GPT-Transcribe</option></select></div>
           <div class="form-group col-md-6"><label for="ai-limit">Daily provider request limit *</label><input class="form-control" id="ai-limit" name="daily_limit" type="number" min="1" max="10000" value="80" required><small class="text-muted">Shared by all users, including transcription and failed calls. No automatic rollover to another paid provider.</small></div>
         </div>
         <div class="alert alert-info">Live mode sends typed commands or recorded speech and prior command draft fields to the selected provider. Do not enter confidential client data with a free test key. Use a dummy project for testing. Actions remain subject to the selected project, existing permissions, validation and confirmation.</div>

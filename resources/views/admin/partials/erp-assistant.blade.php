@@ -1,6 +1,6 @@
 <div id="erp-assistant" hidden
      data-status="{{ route('erp-assistant.status') }}" data-command="{{ route('erp-assistant.command') }}"
-     data-audio="{{ route('erp-assistant.audio') }}" data-tasks="{{ route('employee-tasks.index',[],false) }}"
+     data-audio="{{ route('erp-assistant.audio') }}" data-normalize="{{ route('erp-assistant.normalize') }}" data-tasks="{{ route('employee-tasks.index',[],false) }}"
      data-schedules="{{ route('employee-task-recurrences.index',[],false) }}">
   <button type="button" class="erp-ai-float" data-ai-toggle aria-label="Open ERP AI assistant" aria-expanded="false" aria-controls="erp-ai-panel"><i class="fas fa-robot" aria-hidden="true"></i><span class="erp-ai-indicator"></span></button>
   <section id="erp-ai-panel" class="erp-ai-panel" aria-label="ERP AI assistant" hidden>
@@ -30,4 +30,4 @@
   </section>
 </div>
 <link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
-<script src="{{ asset('js/erp-assistant.js') }}?v=2"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=3"></script>

@@ -3,7 +3,7 @@
 $(function(){
  const $root=$('#erp-assistant');if(!$root.length)return;
  const $panel=$root.find('#erp-ai-panel'),$messages=$root.find('[data-ai-messages]'),$form=$root.find('[data-ai-form]'),$input=$form.find('textarea'),$mic=$root.find('[data-ai-mic]'),$review=$root.find('[data-ai-review]'),$state=$root.find('[data-ai-state]');
- let cfg=null,busy=false,activeDraft=null,recorder=null,stream=null,recordTimeout=null,chunks=[],recognition=null;
+ let cfg=null,busy=false,activeDraft=null,reviewed=null,submitting=false,recorder=null,stream=null,recordTimeout=null,chunks=[],recognition=null;
  function append(text,user){ if(!text)return; $('<div class="erp-ai-message">').toggleClass('is-user',!!user).text(text).appendTo($messages);while($messages.children().length>30)$messages.children().first().remove();$messages.scrollTop($messages[0].scrollHeight); }
  function show(open){$panel.prop('hidden',!open);$root.find('.erp-ai-float').attr('aria-expanded',String(open));}
  function setBusy(value){busy=value;$root.find('[data-ai-form] [type=submit],[data-ai-example],[data-ai-reset]').prop('disabled',value);$mic.prop('disabled',value);$review.prop('disabled',value);if(!value)$state.text(cfg&&cfg.remaining!=null?cfg.remaining+' provider requests remaining today':'');}
@@ -24,7 +24,7 @@ $(function(){
   if(same&&hasForm){
    const result={ok:false};
    $(document).trigger('erp:assistant:apply',[plan,result]);
-   if(result.ok){activeDraft=plan.draft_id;$review.prop('hidden',!result.confirm).text(result.actionOnly?'Review & Apply':'Review & Save');return;}
+   if(result.ok){activeDraft=plan.draft_id;reviewed=null;$review.prop('hidden',!result.confirm).text(result.actionOnly?'Review & Apply':'Review & Save');if(plan.ready&&result.confirm&&!result.actionOnly)previewDraft(activeDraft,false);return;}
    if(result.blocked){append(result.message||'Close the existing editor before continuing.');return;}
   }
   if(same&&!hasForm && (plan.intent==='create_choice'||dest.search===location.search||fromHandoff))return;
@@ -49,6 +49,22 @@ $(function(){
    if(r.plan){show(true);append(r.plan.message);apply(r.plan,true);}
   }).fail(function(){cfg=null;$root.prop('hidden',true);});
  }
+ function previewDraft(id,explain){
+  reviewed=null;
+  if(!id||id!==activeDraft){if(explain)append('Open the current task form before submitting.');return;}
+  const result={ok:false};$(document).trigger('erp:assistant:preview',[id,result]);
+  if(!result.ok){if(explain)append(result.message||'The form is not ready for chat confirmation.');return;}
+  reviewed={id,snapshot:result.snapshot};
+  append('Please review these actual form values before confirming:\n'+result.text+'\n\nShould I submit this form? You can reply in your own words, or tell me what to change.');
+ }
+ function submitReviewed(id){
+  if(!reviewed||reviewed.id!==id||id!==activeDraft){previewDraft(id,true);return;}
+  const result={ok:false};const expected=reviewed.snapshot;reviewed=null;
+  $(document).trigger('erp:assistant:submit-reviewed',[id,expected,result]);
+  if(result.changed){append('The form has changed since your review. Nothing submitted.');previewDraft(id,true);return;}
+  if(!result.ok){append('The form could not be submitted. Check validation and review it again.');return;}
+  submitting=true;setBusy(true);$state.text('Saving…');
+ }
  function review(){
   if(!activeDraft||busy)return;
   const result={ok:false};$(document).trigger('erp:assistant:review',[activeDraft,result]);
@@ -58,12 +74,14 @@ $(function(){
   if(!cfg||busy||!$.trim(value))return;
   const message=$.trim(value);if(message.length>2000){failure(null,'Command is too long.');return;}
   append(message,true);$input.val('');show(true);
-  // Exact confirmation words are a deliberate UI request, never forwarded for interpretation.
-  if(/^(yes|confirm|submit|save|haan|han|ji|ok|theek hai|ہاں|تصدیق|ٹھیک ہے)$/i.test(message)&&activeDraft&&!$review.prop('hidden')){review();return;}
   setBusy(true);$state.text('Working…');
-  $.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message},dataType:'json',headers:{Accept:'application/json'}})
-   .done(function(r){remaining(r);append(r.message);if(r.reset){$root.find('[data-ai-choice]').prop('hidden',true);activeDraft=null;$review.prop('hidden',true);$(document).trigger('erp:assistant:clear');}else apply(r.plan,false);})
-   .fail(x=>failure(x,'Assistant unavailable. Please try again.')).always(()=>setBusy(false));
+  $.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message,review_draft:reviewed?.id||''},dataType:'json',headers:{Accept:'application/json'}})
+   .done(function(r){remaining(r);append(r.message);if(r.reset){$root.find('[data-ai-choice]').prop('hidden',true);activeDraft=null;reviewed=null;$review.prop('hidden',true);$(document).trigger('erp:assistant:clear');}
+    else if(r.cancel_review){reviewed=null;}
+    else if(r.submit_draft_id){submitReviewed(r.submit_draft_id);}
+    else if(r.review_draft_id){previewDraft(r.review_draft_id,true);}
+    else apply(r.plan,false);})
+   .fail(x=>failure(x,'Assistant unavailable. Please try again.')).always(()=>setBusy(submitting));
  }
  $root.on('click','[data-ai-toggle]',function(){show($panel.prop('hidden'));});
  $root.on('click','[data-ai-example]',function(){send($(this).attr('data-ai-example'));});
@@ -74,21 +92,27 @@ $(function(){
  $(document).on('erp:assistant:reload',load);
  // Keep the chatbot inside the existing modal's focus boundary while preparing its form.
  $(document).on('shown.bs.modal','#bm-task-editor,#bm-task-view',function(){if(cfg&&!$panel.prop('hidden'))$root.appendTo(this);});
- $(document).on('hidden.bs.modal','#bm-task-editor,#bm-task-view',function(){if($root.closest(this).length)$root.appendTo('body');activeDraft=null;$review.prop('hidden',true);});
+ $(document).on('hidden.bs.modal','#bm-task-editor,#bm-task-view',function(){if($root.closest(this).length)$root.appendTo('body');activeDraft=null;reviewed=null;$review.prop('hidden',true);});
  $(document).on('erp:assistant:taskSaved',function(e,message){
-  if(!activeDraft)return;append(message||'Task saved successfully.');activeDraft=null;$review.prop('hidden',true);
+  if(!activeDraft)return;append(message||'Task saved successfully.');activeDraft=null;reviewed=null;$review.prop('hidden',true);
   // Clear conversational draft on a successful normal ERP mutation, without a provider call.
   if(cfg)$.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message:'reset'},dataType:'json',headers:{Accept:'application/json'}});
  });
+ $(document).on('erp:assistant:submissionFinished',function(){submitting=false;setBusy(false);});
  function stopStream(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}clearTimeout(recordTimeout);recordTimeout=null;$mic.removeClass('is-recording').attr('aria-label','Record voice command');}
  function browserSpeech(){
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Speech){failure(null,'Browser speech recognition is unavailable. Type the command, or select a speech provider.');return;}
   if(recognition){recognition.stop();return;}
   recognition=new Speech();recognition.lang='ur-PK';recognition.interimResults=false;recognition.maxAlternatives=1;
-  recognition.onresult=function(e){$input.val(e.results[0][0].transcript).trigger('focus');};
+  recognition.onresult=function(e){
+   const transcript=e.results[0][0].transcript;
+   setBusy(true);$state.text('Preparing Roman Urdu transcript…');
+   $.ajax({url:$root.attr('data-normalize'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,text:transcript},dataType:'json',headers:{Accept:'application/json'}})
+    .done(r=>{remaining(r);$input.val(r.text).trigger('focus');}).fail(x=>failure(x,'Could not prepare Roman Urdu. Type the command instead.')).always(()=>setBusy(false));
+  };
   recognition.onerror=function(){failure(null,'Speech was not recognized. Try again or type the command.');};
-  recognition.onend=function(){recognition=null;$mic.removeClass('is-recording').attr('aria-label','Record voice command');$state.text('Review transcription and press Send.');};
+  recognition.onend=function(){recognition=null;$mic.removeClass('is-recording').attr('aria-label','Record voice command');if(!busy)$state.text('Review transcription and press Send.');};
   try{recognition.start();$mic.addClass('is-recording').attr('aria-label','Stop recording');$state.text('Listening…');}catch(e){recognition=null;failure(null,'Could not start the microphone.');}
  }
  $mic.on('click',async function(){
@@ -97,7 +121,7 @@ $(function(){
   if(recorder&&recorder.state==='recording'){recorder.stop();return;}
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){failure(null,'Microphone recording requires localhost or HTTPS in a supported browser.');return;}
   try{
-   $mic.prop('disabled',true);stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   $mic.prop('disabled',true);stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
    chunks=[];recorder=new MediaRecorder(stream);
    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
    recorder.onerror=()=>{stopStream();recorder=null;setBusy(false);failure(null,'Microphone recording failed.');};

@@ -249,14 +249,65 @@ final class ErpAssistantTest extends TestCase
 
     public function test_audio_transcription_is_scoped_and_never_creates_a_task(): void
     {
-        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>1]);
-        Http::fake(['https://api.groq.com/openai/v1/audio/transcriptions'=>Http::response(['text'=>'Create a simple task'],200)]);
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>2]);
+        Http::fake([
+            'https://api.groq.com/openai/v1/audio/transcriptions'=>function($r){
+                $body=$r->body();
+                $this->assertStringContainsString('whisper-large-v3',$body);
+                $this->assertStringContainsString('name="language"',$body);
+                $this->assertStringContainsString("\r\n\r\nur\r\n",$body);
+                return Http::response(['text'=>'टास्क मैनेजमेंट openguru'],200);
+            },
+            'https://api.groq.com/openai/v1/chat/completions'=>Http::response(['choices'=>[['message'=>['content'=>'{"text":"Task management open karo"}']]]],200),
+        ]);
         $file=\Illuminate\Http\UploadedFile::fake()->create('command.webm',20,'audio/webm');
         $this->postJson(self::BASE.'audio',['project'=>2,'audio'=>$file])->assertUnprocessable();
-        $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$file])->assertOk()->assertJsonPath('text','Create a simple task')->assertJsonPath('remaining',0);
+        $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$file])->assertOk()->assertJsonPath('text','Task management open karo')->assertJsonPath('remaining',0);
         $this->command('Create a task')->assertTooManyRequests();
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
         Http::assertSent(fn($r)=>$r->url()==='https://api.groq.com/openai/v1/audio/transcriptions'&&$r->hasHeader('Authorization','Bearer gsk_test_only'));
+        Http::assertSent(fn($r)=>$r->url()==='https://api.groq.com/openai/v1/chat/completions'&&str_contains($r['messages'][0]['content'],'Roman Urdu'));
+        $this->assertDatabaseCount('employee_tasks',3);
+    }
+
+    public function test_live_natural_approval_requires_review_and_never_writes_from_ai_endpoint(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only']);
+        $reply=fn($intent,$fields=[])=>['choices'=>[['message'=>['content'=>json_encode(['intent'=>$intent,'fields'=>(object)$fields])]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply('create_task',['employee'=>'QA-01','title'=>'Testing','priority'=>'high']))
+            ->push($reply('submit_current'))
+            ->push($reply('submit_current'))
+            ->push($reply('submit_current'))
+            ->push($reply('submit_current',['title'=>'Unreviewed override']))]);
+        $plan=$this->command('QA-01 ke liye Testing ka task high priority pe create karo')->assertOk()->json('plan');
+        $this->command('Ab task ko submit kar do')->assertOk()->assertJsonPath('review_draft_id',$plan['draft_id'])->assertJsonMissingPath('submit_draft_id');
+        $this->postJson(self::BASE.'command',['message'=>'Form dekh liya hai, meri taraf se final kar dein','project'=>1,'review_draft'=>$plan['draft_id']])
+            ->assertOk()->assertJsonPath('submit_draft_id',$plan['draft_id']);
+        $this->postJson(self::BASE.'command',['message'=>'Abhi submit nahi karna','project'=>1,'review_draft'=>$plan['draft_id']])
+            ->assertOk()->assertJsonPath('cancel_review',true)->assertJsonMissingPath('submit_draft_id');
+        $this->postJson(self::BASE.'command',['message'=>'Title change karke save kar do','project'=>1,'review_draft'=>$plan['draft_id']])
+            ->assertOk()->assertJsonMissingPath('submit_draft_id');
+        $this->postJson(self::BASE.'command',['message'=>'Confirm.','project'=>1,'review_draft'=>$plan['draft_id']])
+            ->assertOk()->assertJsonPath('submit_draft_id',$plan['draft_id']);
+        $this->assertDatabaseCount('employee_tasks',3);
+        Http::assertSent(fn($r)=>json_decode($r['messages'][1]['content'],true)['review_presented']===true);
+        $this->postJson('/admin/employee-tasks',$plan['fields']+['status'=>'new'])->assertOk();
+        $this->assertDatabaseHas('employee_tasks',['title'=>'Testing','employee_profile_id'=>11]);
+    }
+
+    public function test_transcript_normalization_for_browser_rejects_wrong_script_or_changed_numbers(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','speech'=>'browser','daily_limit'=>3]);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push(['choices'=>[['message'=>['content'=>'{"text":"Task management open karo"}']]]])
+            ->push(['choices'=>[['message'=>['content'=>'{"text":"टास्क खोलो"}']]]])
+            ->push(['choices'=>[['message'=>['content'=>'{"text":"Task #12 open karo"}']]]])]);
+        $this->postJson(self::BASE.'normalize',['project'=>2,'text'=>'task managment openguru'])->assertUnprocessable();
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'task managment openguru'])->assertOk()->assertJsonPath('text','Task management open karo');
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'टास्क खोलो'])->assertUnprocessable();
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'Task #21 open karo'])->assertUnprocessable();
+        Http::assertSentCount(3);
         $this->assertDatabaseCount('employee_tasks',3);
     }
 
