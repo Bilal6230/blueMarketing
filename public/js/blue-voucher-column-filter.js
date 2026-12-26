@@ -136,7 +136,18 @@
         return rows.sort((a,b)=>direction*String(getValue(a,field)??'').localeCompare(String(getValue(b,field)??''),undefined,{numeric:true,sensitivity:'base'}));
     }
     updateSortArrows();
-    return {queryParams,reset:resetShared,close:closeShared,updateSortArrows,filterRows:filterSharedRows};
+    // Explicit allowlisted filters share the native filter state and indicators.
+    function applyDirectoryQuery(fields){
+        if(Object.keys(fields).some(key=>!['series','status','number','from','to'].includes(key)))return false;
+        if(fields.status&&!staticChoices.status.includes(fields.status))return false;
+        if(fields.from&&fields.to&&fields.from>fields.to)return false;
+        resetShared();
+        if(fields.status)excelSelections.status=[fields.status];
+        if(fields.number)liveColumnSearch.number=String(fields.number);
+        dateColumn.from=fields.from||'';dateColumn.to=fields.to||'';
+        updateSortArrows();return true;
+    }
+    return {queryParams,reset:resetShared,close:closeShared,updateSortArrows,filterRows:filterSharedRows,applyDirectoryQuery};
     }
  };
 })(window.jQuery);

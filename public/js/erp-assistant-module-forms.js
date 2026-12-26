@@ -311,21 +311,75 @@ async function apply(plan){
  }catch(_){return {ok:false,blocked:true,message:'The authorized form could not be prepared. No form was submitted.'};}
  finally{applying=false;}
 }
-// Read-only report adapters use existing native report forms, not the
-// mutation-confirmation bridge. Same-tab submission avoids popup blockers
-// after an asynchronous voice/chat command; manual Show still opens a tab.
+// Authorized reports use existing rendered filters/control submission. A standalone
+// report stays in the ERP shell through a named iframe; manual Show is unchanged.
+function closeReportViewer(){document.getElementById('erpAssistantReportViewer')?.remove();}
+$(document).on('erp:assistant:clear',closeReportViewer);
+function submitReport(form,button,result,label){
+ if(typeof form.requestSubmit!=='function'){result.message='Use the Show button to open the prepared report.';return;}
+ closeReportViewer();
+ const viewer=document.createElement('section');
+ viewer.id='erpAssistantReportViewer';viewer.setAttribute('aria-label',label);
+ viewer.style.cssText='position:fixed;inset:64px 12px 12px 12px;z-index:1029;background:white;border:1px solid #8ea5bd;border-radius:12px;box-shadow:0 12px 35px #16284155;display:flex;flex-direction:column;overflow:hidden';
+ const toolbar=document.createElement('div');toolbar.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#edf4fd;color:#16365d';
+ const heading=document.createElement('strong');heading.textContent=label;
+ const close=document.createElement('button');close.type='button';close.className='btn btn-sm btn-outline-primary';close.textContent='Close report';close.addEventListener('click',closeReportViewer);
+ toolbar.append(heading,close);
+ const frame=document.createElement('iframe');frame.name='erpAssistantReportFrame';frame.title=label;frame.style.cssText='flex:1;width:100%;border:0';
+ viewer.append(toolbar,frame);document.body.append(viewer);
+ let event=null;const capture=ev=>{event=ev;};
+ form.addEventListener('submit',capture,{capture:true,once:true});
+ const oldTarget=form.getAttribute('target');
+ try{form.setAttribute('target',frame.name);form.requestSubmit(button);}
+ finally{
+  form.removeEventListener('submit',capture,true);
+  if(oldTarget===null)form.removeAttribute('target');else form.setAttribute('target',oldTarget);
+ }
+ if(!event||event.defaultPrevented){closeReportViewer();result.message='The report was blocked by its existing validation. Check the filters.';return;}
+ result.ok=true;result.message='Opening the filtered '+label+'.';
+}
 $(document).on('erp:assistant:report-apply',function(e,plan,cfg,result){
- if(plan.action_key!=='show-party-ledger'||!plan.ready||!plan.filters||
-    String(plan.project)!==String(cfg?.project)||!validDestination(plan.url)){
+ if(!plan.ready||!plan.filters||String(plan.project)!==String(cfg?.project)||!validDestination(plan.url)||blockingEditor(null)){
   result.message='This report is not available for the current project.';return;
  }
+ const f=plan.filters,iso=/^\d{4}-\d{2}-\d{2}$/;
+ if(['show-cash-book','show-bank-book'].includes(plan.action_key)){
+  const account=document.getElementById('fundingAccount'),from=document.getElementById('startdate'),to=document.getElementById('enddate');
+  if(!account||account.dataset.reportProject!==String(plan.project)||account.dataset.reportKind!==(plan.action_key==='show-bank-book'?'bank':'cash')||
+   !from||!to||from.value!==f.from||to.value!==f.to||account.value!==String(f.funding_account_id)||
+   normal(account.selectedOptions[0]?.textContent)!==normal(f.funding_account)){
+   result.message='The requested account/date filters are no longer present. No new report was run.';return;
+  }
+  result.ok=true;result.message='The requested funding book filters are open.';return;
+ }
+ if(plan.action_key==='show-employee-attendance'){
+  const range=document.getElementById('attendanceReportRange');
+  if(!range||range.dataset.reportProject!==String(plan.project)||range.dataset.from!==f.from||range.dataset.to!==f.to){
+   result.message='The requested attendance filters are no longer present.';return;
+  }
+  result.ok=true;result.message='The requested attendance report is open.';return;
+ }
+ if(plan.action_key==='show-trial-balance'){
+  const form=document.getElementById('trialBalanceReportForm');
+  if(!form||!visible(form)||form.dataset.reportProject!==String(plan.project)||form.method.toLowerCase()!=='get'||
+    new URL(form.action,location.href).href!==new URL(plan.submit_url,location.origin).href||
+    !iso.test(f.from)||!iso.test(f.to)||f.from>f.to){
+    result.message='The Trial Balance filter form changed. No report was run.';return;
+  }
+  const from=form.elements.namedItem('from'),to=form.elements.namedItem('to'),button=form.querySelector('button[type="submit"]');
+  if(!from||!to||!button||button.disabled){result.message='The Trial Balance filters are unavailable.';return;}
+  $(from).val(f.from).trigger('change');$(to).val(f.to).trigger('change');
+  if(from.value!==f.from||to.value!==f.to){result.message='Date filters could not be set.';return;}
+  submitReport(form,button,result,'Trial Balance');return;
+ }
+ if(plan.action_key!=='show-party-ledger'){result.message='This report is not supported.';return;}
  const form=document.getElementById('partyLedgerReportForm');
  if(!form||!formModeSafe(form,{submit_url:plan.submit_url},plan.url)||blockingEditor(null)){
   result.message='Open the authorized Party Ledger filter form and close any other editor first.';return;
  }
  const project=form.elements.namedItem('projects_id'),head=form.elements.namedItem('accounts_id'),
   sub=form.elements.namedItem('subaccounts_id[]'),from=form.elements.namedItem('fdate'),to=form.elements.namedItem('tdate'),
-  f=plan.filters,button=form.querySelector('button[type="submit"]');
+  button=form.querySelector('button[type="submit"]');
  if(!project||String(project.value)!==String(plan.project)||!head||!sub||!from||!to||!button||button.disabled){
   result.message='The report form or selected project changed. Refresh and try again.';return;
  }
@@ -347,21 +401,11 @@ $(document).on('erp:assistant:report-apply',function(e,plan,cfg,result){
  if(from.value!==f.from||to.value!==f.to||head.value!==String(f.head_id)||sub.selectedOptions.length!==1||sub.value!==String(f.subaccount_id)){
   result.message='The requested filters could not be set exactly. No report was run.';return;
  }
- if(typeof form.requestSubmit!=='function'){result.message='Use the Show button to open the prepared report.';return;}
- let event=null;
- const capture=ev=>{event=ev;};
- form.addEventListener('submit',capture,{capture:true,once:true});
- const oldTarget=form.getAttribute('target');
- try{form.setAttribute('target','_self');form.requestSubmit(button);}
- finally{
-  form.removeEventListener('submit',capture,true);
-  if(oldTarget===null)form.removeAttribute('target');else form.setAttribute('target',oldTarget);
- }
- if(!event||event.defaultPrevented){result.message='The report was blocked by its existing validation. Check the filters.';return;}
- result.ok=true;result.message='Opening the filtered Party Ledger report.';
+ submitReport(form,button,result,'Party Ledger');
 });
 
 $(document).on('erp:assistant:module-apply',function(e,plan,result){
+ closeReportViewer();
  const pending=apply(plan).then(out=>{Object.assign(result,out);return out;});
  result.promise=result.pending=pending;
 });

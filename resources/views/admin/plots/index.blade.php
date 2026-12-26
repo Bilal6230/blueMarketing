@@ -98,6 +98,12 @@
                                 <a href="#" class="btn btn-sm btn-success btn-add-plot" data-toggle="modal" data-target="#modal-tambah" data-backdrop="static" data-keyboard="false"><i class="fas fa-plus"></i> Add</a>
                                 @endcan
                             </div>
+                            @if(!empty($plotDirectoryFilters))
+                                <div class="alert alert-info py-1 px-3 mb-1" role="status">Directory filters:
+                                    @foreach($plotDirectoryFilters as $label=>$value) @if($value) <strong>{{ ucfirst($label) }}: {{ $value }}</strong> · @endif @endforeach
+                                    <a href="{{ route('project.plot.index') }}">Clear directory filters</a>
+                                </div>
+                            @endif
                             <!-- /.card-header -->
                             <div class="card-body table-responsive bm-account-table-wrap">
                                 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">

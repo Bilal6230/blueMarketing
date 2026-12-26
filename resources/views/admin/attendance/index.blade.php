@@ -128,7 +128,7 @@
                         <button type="button" id="as-sync-import" class="btn btn-sm btn-success" disabled><i class="fas fa-download mr-1"></i> Import Attendance</button>
                     </div>
                     @else
-                    <span class="at-range">
+                    <span class="at-range" id="attendanceReportRange" data-report-project="{{ $projectId }}" data-from="{{ $from }}" data-to="{{ $to }}">
                         <i class="far fa-calendar-alt mr-1"></i>
                         @if($from || $to)
                             {{ $from ? \Carbon\Carbon::parse($from)->format('d M Y') : 'Any start' }} – {{ $to ? \Carbon\Carbon::parse($to)->format('d M Y') : 'Any end' }}

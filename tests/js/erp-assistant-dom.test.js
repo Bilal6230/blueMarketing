@@ -20,8 +20,8 @@ $.fn.modal=function(command){if(command==='show')this.addClass('show').trigger('
 $.blueActionMenu={enhance(){},close(){}};
 $.blueMultiDirectory={mount(){return {allRows:()=>[],replace(){}};}};
 $.blueTableSkeleton={begin(){return ()=>{};}};
-let popups=[],resolvePopup,posts=[],commands=[],errors=[],normalized=[];
-w.SpeechRecognition=class { start(){setTimeout(()=>{this.onresult({results:[[{transcript:'टास्क मैनेजमेंट openguru'}]]});this.onend();},0);} stop(){} abort(){} };
+let spokenOnce=false,popups=[],resolvePopup,posts=[],commands=[],errors=[],normalized=[];
+w.SpeechRecognition=class { start(){if(spokenOnce)return;spokenOnce=true;setTimeout(()=>{this.onresult?.({results:[[{transcript:'टास्क मैनेजमेंट openguru'}]]});this.onend?.();},0);} stop(){} abort(){} };
 w.Swal={fire(options){popups.push(options);return new Promise(resolve=>resolvePopup=resolve);}};
 w.toastr={error:m=>errors.push(m),success(){}};
 $.getJSON=function(){return $.Deferred().resolve({enabled:true,name:'Robin',mode:'mock',speech:'browser',project:1,remaining:null}).promise();};
@@ -40,7 +40,7 @@ $.ajax=function(o){
  else setTimeout(()=>d.resolve(shell),0);
  return d.promise();
 };
-for(const file of ['blue-validation-feedback.js','blue-ui-feedback.js','blue-repeat-directory.js','erp-assistant.js'])w.eval(read('public/js/'+file));
+for(const file of ['blue-validation-feedback.js','blue-ui-feedback.js','blue-repeat-directory.js','erp-assistant-voice.js','erp-assistant.js'])w.eval(read('public/js/'+file));
 const wait=()=>new Promise(r=>setTimeout(r,35));
 (async()=>{
  await wait();assert.equal($('#erp-assistant').prop('hidden'),false);
@@ -95,6 +95,6 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.ok(commands.includes('reset'));
  const count=commands.length; $('[data-ai-mic]').trigger('click');await wait();await wait();
  assert.deepEqual(normalized,['टास्क मैनेजमेंट openguru']);
- assert.equal($('[data-ai-form] textarea').val(),'Task management open karo');assert.equal(commands.length,count);
- console.log('ERP assistant DOM: actual form fill, safe text, manual/chat review, cancellation, stale guard, natural approval single AJAX save, and Roman Urdu microphone preview passed.');
+ assert.ok(commands.slice(count).includes('Task management open karo'));$('[data-ai-mic]').trigger('click');
+ console.log('ERP assistant DOM: actual form fill, safe text, manual/chat review, cancellation, stale guard, natural approval single AJAX save, and Roman Urdu hands-free microphone submission passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

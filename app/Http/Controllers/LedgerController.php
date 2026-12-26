@@ -1333,7 +1333,16 @@ class LedgerController extends Controller
         $accounts = DB::table($bank ? 'project_bank_accounts' : 'project_cash_accounts')
             ->where('project_id', $project)->orderBy('display_title')
             ->get(['account_mapping_id', 'display_title']);
+        $filters=request()->validate([
+            'start_date'=>['nullable','date_format:Y-m-d','required_with:end_date'],
+            'end_date'=>['nullable','date_format:Y-m-d','required_with:start_date','after_or_equal:start_date'],
+            'funding_account_id'=>['nullable','integer','min:1'],
+        ]);
+        if (!empty($filters['funding_account_id'])) {
+            abort_unless($accounts->contains(fn($a)=>(int)$a->account_mapping_id===(int)$filters['funding_account_id']),422,'Invalid project account.');
+        }
         return view('admin.finance.reports.show_ledger', [
+            'reportFilters'=>$filters,'reportProject'=>$project,
             'title' => $bank ? 'Bank Book' : 'Cash Book', 'bankBook' => $bank, 'fundingAccounts' => $accounts,
         ]);
     }

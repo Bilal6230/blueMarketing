@@ -25,11 +25,11 @@
     <div class="erp-ai-examples"><button type="button" class="erp-ai-chip" data-ai-example="Open dashboard">Dashboard</button></div>
     <button type="button" class="erp-ai-review" data-ai-review hidden><i class="fas fa-check-circle mr-1"></i> Review &amp; Save</button>
     <form data-ai-form data-ajax="off" novalidate class="erp-ai-composer">
-      <button type="button" data-ai-mic class="erp-ai-mic" title="Record a command" aria-label="Record voice command"><i class="fas fa-microphone"></i></button>
+      <button type="button" data-ai-mic class="erp-ai-mic" title="Start or stop hands-free voice" aria-label="Start hands-free voice session"><i class="fas fa-microphone"></i></button>
       <textarea name="command" maxlength="2000" rows="2" aria-label="Command" placeholder="Type or speak a command…"></textarea>
       <button type="submit" aria-label="Send command" class="erp-ai-send"><i class="fas fa-paper-plane"></i></button>
     </form>
-    <div class="erp-ai-footer" data-ai-state role="status"></div>
+    <div class="erp-ai-footer"><label>Voice language <select data-ai-language aria-label="Voice language"><option value="en">English</option><option value="ur">Roman Urdu</option></select></label><div data-ai-state role="status"></div></div>
   </section>
 </div>
 <link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
@@ -37,5 +37,7 @@
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-drag.css') }}?v=1">
 <script src="{{ asset('js/erp-assistant-mascot.js') }}?v=1"></script>
 <script src="{{ asset('js/erp-assistant-drag.js') }}?v=1"></script>
-<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=2"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=6"></script>
+<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=3"></script>
+<script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=1"></script>
+<script src="{{ asset('js/erp-assistant-voice.js') }}?v=3"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=8"></script>

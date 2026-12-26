@@ -52,7 +52,18 @@ function mount(card,title,options){
  widget.$clear.on('click',function(){if(active<0)return;delete filters[active];delete dates[active];if(sort===active)sort=-1;close();page=1;render();});
  $(document).on('click'+ns,function(e){if(!$(e.target).closest(widget.$popup).length)close();}).on('keydown'+ns,e=>{if(e.key==='Escape')close();});
  $size.on('change',function(){size=Number(this.value);page=1;render();});$reset.on('click',()=>{filters={};dates={};sort=-1;page=1;size=25;$size.val('25');close();render();});
- replace($card);return {replace:replace,allRows:()=>rows.slice(),matchingRows:matching,render:render};
+ function applyExactChoices(requested){
+  var next={};
+  for(var key of Object.keys(requested)){
+   var index=Number(key),term=String(requested[key]).trim().toLowerCase();
+   if(!Number.isInteger(index)||index<0||index>=$headers.length||!term)return false;
+   var matchingValues=$.financeVoucherComponents.choiceValues(rows,row=>value(row,index)).filter(v=>v.toLowerCase()===term);
+   if(matchingValues.length!==1)return false;
+   next[index]=matchingValues;
+  }
+  filters=next;dates={};sort=-1;desc=false;page=1;close();render();return true;
+ }
+ replace($card);return {replace:replace,allRows:()=>rows.slice(),matchingRows:matching,render:render,applyExactChoices:applyExactChoices};
 }
 $.blueMultiDirectory={mount:mount};
 })(jQuery);

@@ -1367,7 +1367,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
 @endsection
 
 @section('js')
-<script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=5"></script>
   <!-- Searchable dropdowns shared across Stock create/edit modals. -->
 
 
@@ -3099,6 +3099,47 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       }
     }
 
+    let assistantStockReady=null;
+    $(document).on('erp:directory-native-query',function(event,key,fields,result){
+      const kinds={
+        'query-stock-entries':['entry','entries',loadEntries,{flow:'entryFilterFlow',item:'entryFilterItem',search:'entrySearch'}],
+        'query-stock-bills':['billing','billing',loadBills,{type:'billFilterType',party:'billFilterParty',search:'billSearch'}],
+        'query-stock-items':['items','items',loadItemsTable,{search:'itemSearch'}],
+        'query-stock-parties':['parties','parties',loadPartiesTable,{type:'partyFilterType',search:'partySearch'}],
+        'query-stock-report':['stock','entries',loadReport,{item:'stockItemFilter',from:'stockFrom',to:'stockTo'}]
+      };
+      if(!Object.prototype.hasOwnProperty.call(kinds,key))return;
+      result.promise=(async()=>{
+        await assistantStockReady;
+        const [view,ability,loader,controls]=kinds[key];
+        const failure=message=>({ok:false,message});
+        if(!stockCan(ability,'view')||!tabBtns.some(b=>b.dataset.view===view))return failure('You do not have permission to view this stock directory.');
+        if(Object.keys(fields).some(k=>!Object.prototype.hasOwnProperty.call(controls,k)))return failure('Unsupported stock filter.');
+        const values=[];
+        const norm=v=>String(v||'').trim().toLowerCase();
+        for(const [name,id] of Object.entries(controls)){
+          const input=document.getElementById(id);
+          if(!input)return failure('Stock filter is not available.');
+          let value=fields[name]||'';
+          if(input.tagName==='SELECT'&&value){
+            if(name==='item'||name==='party'){
+              const collection=name==='item'?state.items:state.parties;
+              const matches=collection.filter(row=>norm(row.name)===norm(value));
+              if(matches.length!==1)return failure('Provide an exact, unambiguous '+name+' name in this project.');
+              value=String(matches[0].id);
+            }
+            if(!Array.from(input.options).some(o=>o.value===value))return failure('Requested stock filter is unavailable.');
+          }
+          if((name==='from'||name==='to')&&!value)value=name==='from'?daysAgoISO(30):todayISO();
+          values.push([input,value]);
+        }
+        // Change all native filter values together and load exactly once,
+        // avoiding overlapping requests from individual change events.
+        values.forEach(([input,value])=>{input.value=value;});
+        setView(view);await loader();
+        return {ok:true,message:'Stock directory loaded with the requested filters.'};
+      })();
+    });
     $(document).on('finance:stock-document-saved',function(){
       $.when(loadEntries(),loadBills(),loadReport())
         .fail(function(err){handleApiError(err,'Could not refresh stock registers.');});
@@ -3112,7 +3153,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       syncStockViewport();
       $(window).on('resize.stockViewport',syncStockViewport);
       stockSkeletonPrime();
-      initUI();
+      assistantStockReady=initUI();
       if(tabBtns.length) {
         // Only choose an explicitly supported workspace that the existing
         // permission-filtered tab list actually renders. Deep links from

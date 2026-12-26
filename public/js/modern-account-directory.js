@@ -41,7 +41,12 @@ $(function(){
  var isReport=reportKinds.includes(kind);
  var serverLead=['lead','crm-customers'].includes(kind)&&$table.is('[data-lead-total]'),leadTotal=Number($table.attr('data-lead-total'))||0,leadRequest=null,leadSequence=0;
  var currentPage=1,pageSize=25,sortColumn=0,sortDescending=kind==='dealer-policy',filters={},dateRanges={};
- if(serverLead){currentPage=Number($table.attr('data-lead-page'))||1;pageSize=Number($table.attr('data-lead-length'))||25;}
+ if(serverLead){
+   currentPage=Number($table.attr('data-lead-page'))||1;pageSize=Number($table.attr('data-lead-length'))||25;
+   // The controller validated these query values before rendering. Preserve
+   // them during pagination, live refresh and subsequent column edits.
+   try{filters=JSON.parse($table.attr('data-lead-query-filters')||'{}');dateRanges=JSON.parse($table.attr('data-lead-query-dates')||'{}');}catch(_){filters={};dateRanges={};}
+ }
  var $newButton=$('<button>',{'class':'btn btn-primary btn-sm bm-account-new',type:'button'})
     .append($('<i>',{'class':'fas fa-plus mr-1'})).append($('<span>',{text:' New '+(kind==='head'?'Main Account':kind==='subhead'?'Party Account':'Joint Account')}));
  var $footer=$('<div>',{'class':'bm-account-footer'}),
@@ -299,6 +304,20 @@ $(function(){
      if(seq===leadSequence)leadRequest=null;
    });
  }
+ $(document).on('erp:directory-native-query',function(event,key,requested,result){
+   if((key!=='query-leads'||kind!=='lead'||!serverLead)&&(key!=='query-plots'||kind!=='plot'))return;
+   // Reapply the validated initial GET filters even when Robin is invoked
+   // again on this same URL after a human changed the table column filters.
+   filters={};dateRanges={};currentPage=1;sortColumn=0;sortDescending=false;closeFilter();
+   if(key==='query-leads'){
+     try{filters=JSON.parse($table.attr('data-lead-query-filters')||'{}');dateRanges=JSON.parse($table.attr('data-lead-query-dates')||'{}');}
+     catch(_){result.promise=Promise.resolve({ok:false,message:'Invalid lead directory filters.'});return;}
+     $('#filter').val(new URLSearchParams(location.search).get('filter')||'all');
+     result.promise=Promise.resolve(loadLeadPage()).then(()=>({ok:true,message:'CRM directory loaded with the requested filters.'}));
+   }else{
+     render(true);result.promise=Promise.resolve({ok:true,message:'Plot directory filters are applied.'});
+   }
+ });
  var directoryRequest=null,directorySequence=0;
  function crmReady(){return !$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length
    &&!$root.find('input:focus,select:focus,textarea:focus').length

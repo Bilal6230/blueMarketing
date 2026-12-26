@@ -28,7 +28,24 @@ class PlotController extends Controller
     {
         $x['title']     = 'Plots List';
         $projectId = PlotClassification::selectedProject(request());
-        $x['data'] = Plot::where('project_id', $projectId)->get();
+        $filters = request()->validate([
+            'availability'=>'nullable|in:available,sold,held,all',
+            'type'=>'nullable|in:residential,commercial,others',
+            'number'=>'nullable|string|max:100',
+        ]);
+        $query = Plot::where('project_id', $projectId);
+        // Availability is the same active, unsold, non-held definition used
+        // by the existing inventory report (not merely a Sold column search).
+        match ($filters['availability'] ?? 'all') {
+            'available' => $query->where('is_active',1)->where('sold',0)->whereDoesntHave('holdPlots'),
+            'sold' => $query->where('is_active',1)->where('sold',1),
+            'held' => $query->where('is_active',1)->where('sold',0)->whereHas('holdPlots'),
+            default => null,
+        };
+        if (!empty($filters['type'])) $query->where('type',['residential'=>1,'commercial'=>2,'others'=>3][$filters['type']]);
+        if (!empty($filters['number'])) $query->where('name',$filters['number']);
+        $x['data'] = $query->get();
+        $x['plotDirectoryFilters'] = $filters;
         // Acquisition rates are financial data, separate from public sale rates.
         $x['purchaseRates'] = Auth::user()->can('finance plot-purchase view')
             ? app(\App\Services\Finance\PlotPurchaseDirectoryRates::class)->forProject($projectId) : collect();

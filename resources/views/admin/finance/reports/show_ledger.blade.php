@@ -20,8 +20,9 @@
         @if(\App\Services\Finance\FinanceWorkflowAccess::selected())<div class="alert alert-info mb-1">New finance postings only. Historical balances are pending reconciliation.</div>@endif
         <section class="fvr-card bm-voucher-table-card">
           <div class="fvr-toolbar"><div class="fvr-buttons" id="cashBookExports"></div>
-            <div class="fvr-controls"><label for="fundingAccount">Account</label><select id="fundingAccount" class="form-control form-control-sm" style="width:auto"><option value="">All accounts</option>@foreach($fundingAccounts as $account)<option value="{{ $account->account_mapping_id }}">{{ $account->display_title }}</option>@endforeach</select></div></div>
-          <input type="hidden" id="startdate"><input type="hidden" id="enddate">
+            <div class="fvr-controls"><label for="fundingAccount">Account</label><select id="fundingAccount" data-report-project="{{ $reportProject }}" data-report-kind="{{ $bankBook ? 'bank' : 'cash' }}" class="form-control form-control-sm" style="width:auto"><option value="">All accounts</option>@foreach($fundingAccounts as $account)<option value="{{ $account->account_mapping_id }}" @selected((string)($reportFilters['funding_account_id']??'')===(string)$account->account_mapping_id)>{{ $account->display_title }}</option>@endforeach</select></div></div>
+          <input type="hidden" id="startdate" value="{{ $reportFilters['start_date']??'' }}"><input type="hidden" id="enddate" value="{{ $reportFilters['end_date']??'' }}">
+          <div id="fundingReportRange" class="small text-muted px-3" aria-live="polite">@if(!empty($reportFilters['start_date'])){{ $reportFilters['start_date'] }} – {{ $reportFilters['end_date'] }}@endif</div>
           <div class="fvr-table-viewport">
                                 <table id="your-datatable-id" class="table table-striped table-bordered "
                                     style="width:100%">
@@ -276,6 +277,7 @@
             });
             $('#startdate, #enddate, #fundingAccount').on('change', function () {
                 if($('#startdate').val()&&$('#enddate').val()&&$('#startdate').val()>$('#enddate').val()){$.blueUiFeedback.notify('warning','Start date cannot be after end date.');return;}
+                $('#fundingReportRange').text([$('#startdate').val(),$('#enddate').val()].filter(Boolean).join(' – '));
                 table.ajax.reload();
             });
         });

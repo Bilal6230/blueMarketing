@@ -482,6 +482,15 @@
             activeController=null;
         });
     }
+    $(document).on('erp:directory-native-query',function(event,key,fields,result){
+        if(key!=='query-vouchers')return;
+        const type=String(form.elements.namedItem('type')?.value||'');
+        if(type!==String(fields.series||'')||!voucherColumns.applyDirectoryQuery(fields)){
+            result.promise=Promise.resolve({ok:false,message:'The voucher type or filter is unavailable.'});return;
+        }
+        clearTimeout(timer);sortColumn='date';sortDirection='desc';start=0;
+        result.promise=Promise.resolve(load()).then(()=>({ok:true,message:'Voucher directory loaded with the requested filters.'}));
+    });
     // The modal contains the real voucher form. No overlay, spinner or polling.
     const entryFrame=$('#dv-entry-frame')[0];
     const entryError=$('#dv-entry-error')[0];

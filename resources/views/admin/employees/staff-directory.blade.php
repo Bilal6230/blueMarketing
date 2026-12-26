@@ -117,7 +117,7 @@ body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{mi
 @endsection
 
 @push('script')
-<script src="{{ asset('js/blue-multi-directory.js') }}?v=2"></script>
+<script src="{{ asset('js/blue-multi-directory.js') }}?v=5"></script>
 <script>
 $(function(){
  'use strict';
@@ -140,6 +140,19 @@ $(function(){
    if(directory)directory.replace($fresh);
    else {$('#staff-rows').append($body.children());directory=$.blueMultiDirectory.mount($('.staff-directory-card'),'Staff & Employees');}
  }
+ $(document).on('erp:directory-native-query',function(event,key,fields,result){
+    if(key!=='query-staff')return;
+    var columns={employee:1,department:3,designation:4,status:5},requested={};
+    if(!directory||Object.keys(fields).some(k=>!Object.prototype.hasOwnProperty.call(columns,k))){
+        result.promise=Promise.resolve({ok:false,message:'Staff directory is not ready.'});return;
+    }
+    Object.keys(fields).forEach(k=>requested[columns[k]]=fields[k]);
+    // This is a list filter, not a mutation of an employee record. Exact
+    // matching employee names can produce multiple rows for human review.
+    result.promise=Promise.resolve(directory.applyExactChoices(requested)?
+        {ok:true,message:'Staff directory filters are applied.'}:
+        {ok:false,message:'One or more staff filters did not match an exact directory value. Please clarify.'});
+ });
  function openForm(item){
     $.blueValidationFeedback.clear($form);$form[0].reset();$form.find('[name=name]').prop('readonly',!item||!!item.is_erp_user);$('#staff-save-errors').addClass('d-none').empty();
     $form.find('[name=employee_id]').val(item?item.id:'');

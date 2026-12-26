@@ -67,6 +67,28 @@ final class ErpModuleCatalogTest extends TestCase
         }
     }
 
+    public function test_current_page_context_is_a_static_authorized_hint_not_a_url_or_filters(): void
+    {
+        $context=app(\App\Services\Assistant\ErpConversationContext::class);
+        $this->grants[2]=['read attendance','finance cdr view'];
+        self::assertSame(['key'=>'attendance.index','label'=>'Employee Attendance'],
+            $context->currentModule($this->employee,1,'/admin/attendance?employee_id=345&personal=PRIVATE'));
+        self::assertSame('finance.daily-vouchers.index.CDR',
+            $context->currentModule($this->employee,1,'/admin/finance/daily-vouchers?type=CDR&account=PRIVATE')['key']);
+        self::assertNull($context->currentModule($this->employee,1,'/admin/finance/daily-vouchers?type=CR'));
+        self::assertNull($context->currentModule($this->employee,1,'/admin/users'));
+        self::assertNull($context->currentModule($this->employee,1,'https://example.invalid/admin/attendance'));
+        self::assertNull($context->currentModule($this->employee,2,'/admin/attendance'));
+        self::assertNull($context->currentModule($this->employee,1,'/admin/../users'));
+        self::assertNull($context->currentModule($this->employee,1,'/admin/attendance#private'));
+        self::assertNull($context->currentModule($this->employee,1,'/admin/not-a-real-page'));
+        self::assertSame('Which report should I open?', $context->clarification(['question'=>'Which report should I open?','fields'=>[]]));
+        try{
+            $context->clarification(['question'=>'Which report?', 'fields'=>['id'=>999]]);
+            self::fail('Clarification smuggled executable fields.');
+        }catch(\Illuminate\Validation\ValidationException $e){self::assertArrayHasKey('fields',$e->errors());}
+    }
+
     public function test_actual_menu_destinations_exist_are_safe_gets_and_cover_sidebar(): void
     {
         $catalog=$this->catalog->catalog();

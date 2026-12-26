@@ -37,7 +37,7 @@ const apply=(p=plan,cfg={project:1})=>{const result={};$(w.document).trigger('er
 (async()=>{
  await new Promise(resolve=>setTimeout(resolve,40));
  const result=apply();assert.equal(result.ok,true);assert.equal(posts.length,1);
- assert.equal(posts[0].target,'_self');assert.equal(fieldForm.target,'_blank');
+ assert.equal(posts[0].target,'erpAssistantReportFrame');assert.equal(fieldForm.target,'_blank');
  assert.deepEqual(Object.fromEntries(posts[0].values),{_token:'fixture',projects_id:'1',fdate:'01-12-2026',hiddenFromDate:'01-12-2026',tdate:'31-12-2026',hiddenToDate:'31-12-2026',accounts_id:'10','subaccounts_id[]':'100'});
  assert.equal($('#subaccounts_id option').length,1);
  assert.equal(apply({...plan,project:2}).ok,undefined);

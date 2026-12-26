@@ -8,6 +8,7 @@ use App\Models\EmployeeTaskRecurrence;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\Crm\TaskEnforcement;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -32,7 +33,7 @@ final class TaskAssistant
     {
         $input = validator($answer, [
             'intent'=>['required',Rule::in(self::INTENTS)],
-            'fields'=>['present','array:employee,task,title,description,priority,start_date,due_date,status,completion_note,proof,delay_reason,timer_action,minutes,note,repeat_every,repeat_unit,next_run_at,ends_at,due_after_days,is_active,filter_status,search'],
+            'fields'=>['present','array:employee,task,title,description,priority,start_date,due_date,status,completion_note,proof,delay_reason,timer_action,minutes,note,repeat_every,repeat_unit,next_run_at,ends_at,due_after_days,is_active,filter_status,search,task_scope,list_period,from_date,to_date,schedule_status,next_from,ends_before'],
             'fields.employee'=>['nullable','string','max:150'], 'fields.task'=>['nullable','string','max:255'],
             'fields.title'=>['nullable','string','max:255'], 'fields.description'=>['nullable','string','max:5000'],
             'fields.priority'=>['nullable',Rule::in(['low','medium','high','urgent'])],
@@ -46,6 +47,11 @@ final class TaskAssistant
             'fields.due_after_days'=>['nullable','integer','between:0,365'],'fields.is_active'=>['nullable','boolean'],
             'fields.filter_status'=>['nullable',Rule::in(['new','pending','pending_work','in_progress','completed','rework','cancelled','overdue','due_today'])],
             'fields.search'=>['nullable','string','max:150'],
+            'fields.task_scope'=>['nullable','in:mine,all'],
+            'fields.list_period'=>['nullable','in:today,current_week,previous_week,current_month,month_to_date,previous_month'],
+            'fields.from_date'=>['nullable','date_format:Y-m-d'],'fields.to_date'=>['nullable','date_format:Y-m-d'],
+            'fields.schedule_status'=>['nullable','in:active,paused'],
+            'fields.next_from'=>['nullable','date_format:Y-m-d'],'fields.ends_before'=>['nullable','date_format:Y-m-d'],
         ])->validate();
         $intent = $input['intent'];
         // A model that repeats the type question after the user already chose
@@ -53,9 +59,16 @@ final class TaskAssistant
         if ($intent==='create_choice' && in_array($previous['intent']??null,['create_task','create_schedule'],true)) $intent='continue';
         if ($intent==='unsupported') return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
         if ($intent==='continue' && empty($previous['intent'])) return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
-        $same = $intent==='continue' || $intent===($previous['intent']??null)
+        $same = $intent==='continue' || (!in_array($intent,['list_tasks','list_schedules'],true)&&$intent===($previous['intent']??null))
             || (($previous['intent']??null)==='create_choice' && in_array($intent,['create_task','create_schedule'],true));
-        $fields = array_replace($same ? ($previous['fields']??[]) : [], $input['fields']);
+        $original=$same?($previous['fields']??[]):[];
+        if (in_array($intent,['list_tasks','list_schedules','continue'],true)) {
+            if (isset($input['fields']['list_period'])) unset($original['from_date'],$original['to_date']);
+            if (isset($input['fields']['from_date'])||isset($input['fields']['to_date'])) unset($original['list_period']);
+            if (isset($input['fields']['employee'])) unset($original['task_scope']);
+            if (isset($input['fields']['task_scope'])) unset($original['employee']);
+        }
+        $fields = array_replace($original,$input['fields']);
         $fields = array_filter($fields, fn($x)=>$x!==null);
         return ['intent'=>$intent==='continue'?$previous['intent']:$intent,'fields'=>$fields,
             'id'=>$same?($previous['id']??(string)Str::uuid()):(string)Str::uuid()];
@@ -81,12 +94,51 @@ final class TaskAssistant
         }
         if (in_array($intent,['list_tasks','list_schedules'],true)) {
             $q=array_intersect_key($f,array_flip(['search','priority']));
-            if ($isSchedule) unset($q['priority']);
-            if (!$isSchedule && isset($f['filter_status'])) $q['status']=$f['filter_status'];
-            if (isset($f['employee']) && $manager) {
-                [$staff,$error]=$this->employee($project,$f['employee']);
-                if (!$staff) {$plan['message']=$error;return $plan;}
-                $q['employee_id']=$staff->id;
+            if (($f['task_scope']??null)==='all') abort_unless($manager,403,'You do not have permission to view every employee’s tasks.');
+            if (($f['task_scope']??null)==='mine') $q['scope']='mine';
+            if ($isSchedule) {
+                unset($q['priority']);
+                if (isset($f['schedule_status'])) $q['status']=$f['schedule_status'];
+                $q+=array_intersect_key($f,array_flip(['repeat_unit','next_from','ends_before']));
+                if (isset($f['list_period'])||isset($f['from_date'])||isset($f['to_date'])) {
+                    $plan['message']='For repeat schedules, specify the next assignment date or the end date. No filtered list was opened.';
+                    return $plan;
+                }
+            } else {
+                if (isset($f['filter_status'])) $q['status']=$f['filter_status'];
+                $q+=array_intersect_key($f,array_flip(['from_date','to_date']));
+                if (isset($f['list_period'])) {
+                    $today=CarbonImmutable::today('Asia/Karachi');
+                    [$from,$to]=match($f['list_period']){
+                        'today'=>[$today,$today],
+                        'current_week'=>[$today->startOfWeek(),$today->endOfWeek()],
+                        'previous_week'=>[$today->subWeek()->startOfWeek(),$today->subWeek()->endOfWeek()],
+                        'current_month'=>[$today->startOfMonth(),$today->endOfMonth()],
+                        'month_to_date'=>[$today->startOfMonth(),$today],
+                        'previous_month'=>[$today->subMonthNoOverflow()->startOfMonth(),$today->subMonthNoOverflow()->endOfMonth()],
+                    };
+                    if ((isset($q['from_date'])&&$q['from_date']!==$from->toDateString())||
+                        (isset($q['to_date'])&&$q['to_date']!==$to->toDateString())) {
+                        throw ValidationException::withMessages(['fields.list_period'=>'The task date range conflicts with the requested period.']);
+                    }
+                    $q['from_date']=$from->toDateString();$q['to_date']=$to->toDateString();
+                }
+                if (isset($q['from_date'],$q['to_date'])&&$q['from_date']>$q['to_date'])
+                    throw ValidationException::withMessages(['fields.to_date'=>'To Date cannot be before From Date.']);
+            }
+            if (isset($f['employee'])) {
+                if ($manager) {
+                    [$staff,$error]=$this->employee($project,$f['employee']);
+                    if (!$staff) {$plan['message']=$error;return $plan;}
+                    $q['employee_id']=$staff->id;
+                } else {
+                    // Do not silently ignore another employee's filter or reveal
+                    // whether that person's profile exists in the selected project.
+                    $name=mb_strtolower(trim($f['employee']));
+                    $own=EmployeeProfile::where('project_id',$project)->where('user_id',$actor->id)->where('is_active',true)
+                        ->where(fn($query)=>$query->whereRaw('LOWER(name) = ?',[$name])->orWhereRaw('LOWER(employee_code) = ?',[$name]))->exists();
+                    abort_unless($own||$name===mb_strtolower(trim($actor->name)),403,'You only have permission to view your own tasks.');
+                }
             }
             $plan['url']=route($base,$q,false);$plan['navigate']=true;
             $plan['message']=$isSchedule?'Opening repeat schedules.':'Opening the authorized task list.';

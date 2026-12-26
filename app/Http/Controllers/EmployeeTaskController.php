@@ -35,11 +35,12 @@ class EmployeeTaskController extends Controller
             'employee_id'=>['nullable','integer','min:1'],
             'search'=>['nullable','string','max:150'],
             'from_date'=>['nullable','date'],'to_date'=>['nullable','date','after_or_equal:from_date'],
-            'per_page'=>['nullable','integer','in:10,25,50,100'],
+            'per_page'=>['nullable','integer','in:10,25,50,100'],'scope'=>['nullable','in:mine'],
             'priority'=>['nullable','in:low,medium,high,urgent'],
             'sort'=>['nullable','in:id,title,assigned_to,priority,status,start_date,due_date,created_by'],
             'direction'=>['nullable','in:asc,desc']]);
         $q = $this->scope();
+        if (($data['scope']??null)==='mine') $q->assignedToUser((int)auth()->id());
         if (($data['status'] ?? null) === 'overdue') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date','<',now());
         elseif (($data['status'] ?? null) === 'due_today') $q->whereNotIn('status',['completed','cancelled'])->whereDate('due_date',now());
         elseif (($data['status'] ?? null) === 'pending_work') $q->whereIn('status', EmployeeTask::PENDING_STATES);

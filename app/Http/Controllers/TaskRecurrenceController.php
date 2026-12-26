@@ -25,13 +25,15 @@ final class TaskRecurrenceController extends Controller
         $filters=$request->validate(['search'=>['nullable','string','max:150'],
             'employee_id'=>['nullable','integer','min:1'],
             'status'=>['nullable','in:active,paused'],
-            'per_page'=>['nullable','integer','in:10,25,50,100'],
+            'per_page'=>['nullable','integer','in:10,25,50,100'],'scope'=>['nullable','in:mine'],
             'repeat_unit'=>['nullable','in:days,weeks,months'],
             'next_from'=>['nullable','date'],
             'ends_before'=>['nullable','date'],
             'sort'=>['nullable','in:id,title,assigned_to,repeat_every,next_run_at,ends_at,due_after_days,is_active'],
             'direction'=>['nullable','in:asc,desc']]);
         $query=EmployeeTaskRecurrence::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id'])->where('project_id',$project);
+        if(($filters['scope']??null)==='mine')$query->where(fn($q)=>$q->where('assigned_to',auth()->id())
+            ->orWhereHas('staffAssignee',fn($staff)=>$staff->where('user_id',auth()->id())->whereColumn('employee_profiles.project_id','employee_task_recurrences.project_id')));
         if(!empty($filters['search']))$query->where('title','like','%'.$filters['search'].'%');
         if(!empty($filters['employee_id']))$query->where('employee_profile_id',$filters['employee_id']);
         if(($filters['status']??'')==='active')$query->where('is_active',true);

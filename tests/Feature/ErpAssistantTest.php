@@ -302,7 +302,7 @@ final class ErpAssistantTest extends TestCase
         ]);
         $file=\Illuminate\Http\UploadedFile::fake()->create('command.webm',20,'audio/webm');
         $this->postJson(self::BASE.'audio',['project'=>2,'audio'=>$file])->assertUnprocessable();
-        $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$file])->assertOk()->assertJsonPath('text','Task management open karo')->assertJsonPath('remaining',0);
+        $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$file,'language'=>'ur'])->assertOk()->assertJsonPath('text','Task management open karo')->assertJsonPath('remaining',0);
         $this->command('Create a task')->assertTooManyRequests();
         Http::assertSentCount(2);
         Http::assertSent(fn($r)=>$r->url()==='https://api.groq.com/openai/v1/audio/transcriptions'&&$r->hasHeader('Authorization','Bearer gsk_test_only'));
@@ -531,6 +531,117 @@ final class ErpAssistantTest extends TestCase
         $this->actingAs($this->employee,'web');
         $this->command('Cash in Hand ka aaj ka ledger')->assertForbidden()->assertSee('permission');
         $this->post('/admin/finance/reports/details',['fdate'=>'01-12-2026','tdate'=>'31-12-2026','projects_id'=>1,'accounts_id'=>10,'subaccounts_id'=>[100]])->assertForbidden();
+    }
+
+    public function test_funding_books_trial_balance_and_attendance_use_exact_read_only_filters(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only']);
+        $this->extraPermissions[1]=['report cashbook','report party_report','master report','read attendance'];
+        foreach(['project_cash_accounts','project_bank_accounts'] as $table) {
+            Schema::create($table,fn(Blueprint $t)=>[$t->id(),$t->integer('project_id'),$t->integer('account_mapping_id'),$t->string('display_title')]);
+        }
+        DB::table('project_cash_accounts')->insert([['project_id'=>1,'account_mapping_id'=>15,'display_title'=>'Office Cash'],['project_id'=>2,'account_mapping_id'=>45,'display_title'=>'Secret Cash']]);
+        DB::table('project_bank_accounts')->insert(['project_id'=>1,'account_mapping_id'=>16,'display_title'=>'Main Bank']);
+        $reply=fn($answer)=>['choices'=>[['message'=>['content'=>json_encode($answer)]]]];
+        $reports=[
+            ['intent'=>'module_report','action'=>'show-cash-book','fields'=>['period'=>'today']],
+            ['intent'=>'continue_report','fields'=>['funding_account'=>'Office Cash']],
+            ['intent'=>'module_report','action'=>'show-cash-book','fields'=>['funding_account'=>'Secret Cash','period'=>'today']],
+            ['intent'=>'navigate_module','module'=>'finance.reports.bank_book','fields'=>['funding_account'=>'Main Bank','period'=>'today']],
+            ['intent'=>'module_report','action'=>'show-trial-balance','fields'=>['period'=>'today']],
+            ['intent'=>'module_report','action'=>'show-employee-attendance','fields'=>['employee'=>'QA-01','period'=>'today']],
+            ['intent'=>'module_report','action'=>'show-employee-attendance','fields'=>['employee'=>'FOREIGN','period'=>'today']],
+            ['intent'=>'module_report','action'=>'show-bank-book','fields'=>['funding_account'=>'Main Bank','period'=>'today','funding_account_id'=>16]],
+            ['intent'=>'module_report','action'=>'show-bank-book','fields'=>['funding_account'=>'Main Bank','period'=>'today']],
+        ];
+        $sequence=Http::sequence();foreach($reports as $report)$sequence->push($reply($report));
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>$sequence]);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-26 15:00:00','Asia/Karachi'));
+        try{
+            $this->command('Aaj ka cash book dikhao')->assertOk()->assertJsonPath('plan.ready',false)->assertJsonMissingPath('plan.handoff');
+            $cash=$this->command('Office Cash wala')->assertOk()->assertJsonPath('plan.ready',true)
+                ->assertJsonPath('plan.filters.funding_account_id','15')->assertJsonPath('plan.filters.from','2026-12-26')->json('plan');
+            parse_str(parse_url($cash['url'],PHP_URL_QUERY),$q);
+            $this->assertSame(['start_date'=>'2026-12-26','end_date'=>'2026-12-26','funding_account_id'=>'15'],$q);
+            $this->getJson(self::BASE.'status?handoff='.$cash['handoff'])->assertOk()->assertJsonPath('plan.filters.funding_account_id','15');
+            $this->command('Secret Cash aaj ka')->assertOk()->assertJsonPath('plan.ready',false)->assertJsonMissingPath('plan.filters');
+            $this->command('Main Bank today book please')->assertOk()->assertJsonPath('plan.filters.funding_account_id','16');
+            $this->command('Trial balance aaj ka dikha dein')->assertOk()->assertJsonPath('plan.submit_url','/admin/finance/reports/trial-balance/show');
+            $attendance=$this->command('QA-01 ki aaj attendance')->assertOk()->assertJsonPath('plan.ready',true)->json('plan');
+            parse_str(parse_url($attendance['url'],PHP_URL_QUERY),$q);
+            $this->assertSame('11',$q['employee_profile_id']);$this->assertSame('2026-12-26',$q['from']);
+            $this->command('FOREIGN staff aaj ki attendance')->assertOk()->assertJsonPath('plan.ready',false)->assertJsonMissingPath('plan.filters')->assertDontSee('Foreign secret staff');
+            $this->command('Inject bank ID')->assertUnprocessable();
+            $this->extraPermissions[1]=['report party_report']; // Page allowed, underlying data forbidden.
+            $this->command('Main Bank aaj ka bank book')->assertForbidden();
+            Http::assertSent(fn($r)=>!str_contains(json_encode($r['messages']),'Foreign secret staff'));
+        }finally{$this->travelBack();}
+    }
+
+    public function test_short_directory_queries_keep_context_and_clarify_without_disclosing_url_values(): void
+    {
+        $this->extraPermissions[1]=['read lead','read attendance'];
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>10]);
+        $reply=fn($answer)=>['choices'=>[['message'=>['content'=>json_encode($answer)]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply(['intent'=>'clarify','question'=>'Which records should I show: leads or attendance?','fields'=>(object)[]]))
+            ->push($reply(['intent'=>'navigate_module','module'=>'crm.lead.index','fields'=>(object)[]]))
+            ->push($reply(['intent'=>'module_query','action'=>'query-leads','fields'=>['scope'=>'overdue']]))
+            ->push($reply(['intent'=>'continue_query','fields'=>['name'=>'QA Test']]))
+            ->push($reply(['intent'=>'module_query','action'=>'query-leads','fields'=>['scope'=>'overdue']]))]);
+        $this->postJson(self::BASE.'command',['message'=>'Show records','project'=>1,'page_context'=>'/admin/attendance?secret=PRIVATE_RECORD_ID'])
+            ->assertOk()->assertJsonPath('message','Which records should I show: leads or attendance?')->assertJsonMissingPath('plan');
+        $p=$this->command('overdue leads')->assertOk()->assertJsonPath('plan.intent','module_query')->assertJsonPath('plan.ready',true)
+            ->assertJsonPath('plan.fields.scope','overdue')->json('plan');
+        self::assertStringContainsString('filter=schedule',$p['url']);
+        $this->getJson(self::BASE.'status?handoff='.$p['handoff'])->assertOk()->assertJsonPath('plan.action_key','query-leads');
+        $this->command('Only QA Test')->assertOk()->assertJsonPath('plan.draft_id',$p['draft_id'])
+            ->assertJsonPath('plan.fields.scope','overdue')->assertJsonPath('plan.fields.name','QA Test');
+        Http::assertSent(function($request){
+            $input=json_decode($request['messages'][1]['content'],true);
+            return ($input['context']['current_module']['key']??null)==='attendance.index'
+                && !str_contains(json_encode($input),'PRIVATE_RECORD_ID');
+        });
+        Http::assertSent(function($request){
+            $input=json_decode($request['messages'][1]['content'],true);
+            return ($input['context']['clarification']['request']??null)==='Show records'
+                && ($input['message']??null)==='overdue leads';
+        });
+        $this->actingAs($this->employee,'web');
+        $this->command('overdue leads')->assertForbidden()->assertSee('permission');
+        Http::assertSentCount(5);
+    }
+
+    public function test_task_directory_short_date_and_scope_requests_are_applied_or_denied(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-26 16:00:00','Asia/Karachi'));
+        try{
+            $reply=fn($answer)=>['choices'=>[['message'=>['content'=>json_encode($answer)]]]];
+            Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+                ->push($reply(['intent'=>'list_tasks','fields'=>['filter_status'=>'pending_work','task_scope'=>'mine','list_period'=>'current_month']]))
+                ->push($reply(['intent'=>'list_schedules','fields'=>['schedule_status'=>'paused','repeat_unit'=>'weeks']]))
+                ->push($reply(['intent'=>'list_tasks','fields'=>['employee'=>'Super Admin']]))
+                ->push($reply(['intent'=>'list_tasks','fields'=>['task_scope'=>'all']]))]);
+            $url=$this->command('Mere is month ke pending tasks')->assertOk()->json('plan.url');
+            parse_str(parse_url($url,PHP_URL_QUERY),$filters);
+            self::assertSame(['scope'=>'mine','status'=>'pending_work','from_date'=>'2026-12-01','to_date'=>'2026-12-31'],$filters);
+            $url=$this->command('Paused weekly schedules')->assertOk()->json('plan.url');
+            parse_str(parse_url($url,PHP_URL_QUERY),$filters);self::assertSame(['status'=>'paused','repeat_unit'=>'weeks'],$filters);
+            $this->actingAs($this->employee,'web');
+            $this->command('Super Admin tasks')->assertForbidden()->assertSee('own tasks');
+            $this->command('All employees tasks')->assertForbidden()->assertSee('permission');
+            $this->assertDatabaseCount('employee_tasks',3);
+        } finally {$this->travelBack();}
+    }
+
+    public function test_natural_voice_closure_does_not_execute_an_erp_action(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only']);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::response(['choices'=>[['message'=>['content'=>'{"intent":"end_voice_session","fields":{}}']]]],200)]);
+        $this->postJson(self::BASE.'command',['message'=>'Main filhal free hun, baad me baat karenge','project'=>1,'voice_active'=>true])
+            ->assertOk()->assertJsonPath('end_voice',true)->assertJsonMissingPath('plan');
+        $this->assertDatabaseCount('employee_tasks',3);
     }
 
     public function test_mock_cannot_enable_on_production_and_quota_errors_are_safe(): void

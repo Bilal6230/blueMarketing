@@ -79,7 +79,7 @@
 </div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
-<div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-lead-total="{{ $total }}" data-lead-page="{{ $page }}" data-lead-length="{{ $length }}" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory"><thead><tr>@foreach(['#','Name','1st Mobile Number','Status','Project','Assign To','Business','Schedule Date'] as $label)<th @if(in_array($label,['Name','Project','Assign To'],true)) data-filter="choices" @endif>{{ $label }}</th>@endforeach @canany(['update lead','delete lead'])<th>Action</th>@endcanany</tr></thead>
+<div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-lead-query-filters="{{ request('lead_filters','{}') }}" data-lead-query-dates="{{ request('lead_dates','{}') }}" data-lead-total="{{ $total }}" data-lead-page="{{ $page }}" data-lead-length="{{ $length }}" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory"><thead><tr>@foreach(['#','Name','1st Mobile Number','Status','Project','Assign To','Business','Schedule Date'] as $label)<th @if(in_array($label,['Name','Project','Assign To'],true)) data-filter="choices" @endif>{{ $label }}</th>@endforeach @canany(['update lead','delete lead'])<th>Action</th>@endcanany</tr></thead>
 <tbody>
                                         @include('admin.crm.lead_rows')
                                     </tbody>
@@ -93,7 +93,7 @@
 @include('admin.crm.distribution_script')
 @endif
 @include('admin.crm.observation_script')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=lead4"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=lead5"></script>
     <script>
         $(document).ready(function() {
             const createForm = $('#lead-create-form');
