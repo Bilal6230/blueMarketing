@@ -100,5 +100,5 @@
 </style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=10">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=13"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=14"></script>
 @endpush

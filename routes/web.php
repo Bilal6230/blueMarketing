@@ -173,6 +173,13 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
             Route::patch('/{notification}', 'update')->whereUuid('notification')->name('update');
         });
 
+    Route::prefix('erp-assistant')->controller(\App\Http\Controllers\ErpAssistantController::class)->group(function () {
+        Route::get('status','status')->name('erp-assistant.status')->middleware('throttle:60,1,erp-assistant-status');
+        Route::post('command','command')->name('erp-assistant.command')->middleware('throttle:12,1,erp-assistant-command');
+        Route::post('audio','audio')->name('erp-assistant.audio')->middleware('throttle:8,1,erp-assistant-audio');
+        Route::get('settings','configuration')->name('erp-assistant.settings')->middleware('permission:read setting');
+        Route::post('settings','save')->name('erp-assistant.save')->middleware(['permission:update setting','throttle:10,1,erp-assistant-settings']);
+    });
     Route::get('employee-tasks', [EmployeeTaskController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.index');
     Route::post('employee-tasks', [EmployeeTaskController::class, 'store'])->middleware('permission:create employee task')->name('employee-tasks.store');
     Route::put('employee-tasks/{employeeTask}', [EmployeeTaskController::class, 'update'])->middleware('permission:update employee task')->name('employee-tasks.update');

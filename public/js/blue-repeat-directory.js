@@ -6,7 +6,7 @@ $(function(){
  var repeat=$root.hasClass('bm-repeat-page');
  var $viewer=$('#bm-task-view').appendTo('body');
  var clock=!repeat&&$.blueTaskClock,anchor=clock&&clock.makeAnchor(()=>window.performance.now());
- var viewerId=null,timerSource=null,directory=null,nearestDeadline=null;
+ var viewerId=null,timerSource=null,directory=null,nearestDeadline=null,assistantDraft=null;
  function rowFor(id){
   if(!directory||id===null)return $();
   return $(directory.allRows().find(row=>$(row).attr('data-task-clock-id')===id));
@@ -69,7 +69,7 @@ $(function(){
  }
  $root.on('click','[data-task-view]',function(){viewTask($(this).closest('tr'));});
  $viewer.on('hidden.bs.modal',function(){viewerId=null;$viewer.find('[data-detail]').empty();});
- $modal.on('hidden.bs.modal',function(){timerSource=null;});
+ $modal.on('hidden.bs.modal',function(){timerSource=null;assistantDraft=null;});
  function actions($scope){
   $scope.find('td[data-task-col=actions]').each(function(){
    var $cell=$(this),$source=$cell.children('.bm-task-action-source');
@@ -116,9 +116,49 @@ $(function(){
    if(anchor){timerSource=clock.data($(row));clock.update($modal.find('[data-task-clock-modal]'),timerSource,anchor.now(),true);}
   }
   $form.find('[name=repeat_enabled]').trigger('change');
-  $modal.find('[data-editor-title]').text(timer?'Task Work Timer':status?'Update Task Status':row?$root.attr('data-edit-label'):$root.attr('data-create-label'));$modal.modal('show');
+  $modal.find('[data-editor-title]').text(timer?'Task Work Timer':status?'Update Task Status':row?$root.attr('data-edit-label'):$root.attr('data-create-label'));$modal.modal('show');return true;
  }
- $root.on('click','[data-task-add]',()=>open(null)).on('click','[data-task-edit]',function(){open($(this).closest('tr')[0]);}).on('click','[data-task-status]',function(){open($(this).closest('tr')[0],true);}).on('click','[data-task-timer]',function(){open($(this).closest('tr')[0],false,true);});
+ $root.on('click','[data-task-add]',()=>{assistantDraft=null;open(null);}).on('click','[data-task-edit]',function(){assistantDraft=null;open($(this).closest('tr')[0]);}).on('click','[data-task-status]',function(){assistantDraft=null;open($(this).closest('tr')[0],true);}).on('click','[data-task-timer]',function(){assistantDraft=null;open($(this).closest('tr')[0],false,true);});
+ // The assistant may open only normal task controls. It never supplies a URL,
+ // permission, hidden method, CSRF token or direct mutation from model output.
+ $(document).on('erp:assistant:apply',function(e,plan,result){
+  if(busy){result.blocked=true;result.message='Please wait until the current task action finishes.';return;}
+  if((plan.page==='schedules')!==repeat)return;
+  var op=plan.operation,create=op==='create_task'||op==='create_schedule',same=assistantDraft&&assistantDraft.id===plan.draft_id;
+  if($('.modal.show').length&&!same){result.blocked=true;result.message='Close the current editor before opening a new assistant action.';return;}
+  var $row=create?$():$(directory.allRows().find(row=>$.trim($(row).children('[data-task-col=id]').text())===String(plan.target)));
+  var selector={view_task:'[data-task-view]',edit_task:'[data-task-edit]',edit_schedule:'[data-task-edit]',status_task:'[data-task-status]',timer_task:'[data-task-timer]',archive_task:'[data-task-archive]',toggle_schedule:'[data-task-toggle]'}[op];
+  var $control=create?$root.find('[data-task-add]'):$row.find(selector||'[data-task-no-action]');
+  if(!$control.length)return;
+  if(op==='view_task'){viewTask($row);result.ok=true;result.confirm=false;return;}
+  if(op==='archive_task'||op==='toggle_schedule'){
+   assistantDraft={id:plan.draft_id,control:$control,actionOnly:true,message:plan.message};result.ok=true;result.confirm=true;result.actionOnly=true;return;
+  }
+  if(!same||!$modal.hasClass('show')){
+   if(!open(create?null:$row[0],op==='status_task',op==='timer_task'))return;
+  }
+  var allowed={create_task:['employee_profile_id','title','description','priority','start_date','due_date'],
+   edit_task:['employee_profile_id','title','description','priority','start_date','due_date'],
+   create_schedule:['employee_profile_id','title','description','priority','repeat_every','repeat_unit','next_run_at','ends_at','due_after_days'],
+   edit_schedule:['employee_profile_id','title','description','priority','repeat_every','repeat_unit','next_run_at','ends_at','due_after_days'],
+   status_task:['status','completion_note','proof','delay_reason'],timer_task:['action','minutes','note']}[op]||[];
+  Object.entries(plan.fields||{}).forEach(function([name,value]){
+   if(!allowed.includes(name))return;
+   var $field=$form.find('[name="'+name+'"]:enabled').not('[type=hidden]');
+   if($field.length!==1)return;
+   if($field.is('select')&&!$field.find('option').filter(function(){return $(this).val()===String(value);}).length)return;
+   $field.val(value).trigger('change').trigger('input');
+  });
+  assistantDraft={id:plan.draft_id,actionOnly:false};result.ok=true;result.confirm=true;
+ });
+ $(document).on('erp:assistant:review',function(e,id,result){
+  if(busy||!assistantDraft||assistantDraft.id!==id)return;
+  if(assistantDraft.actionOnly){var payload=assistantDraft.control.data('taskPayload');if(!payload)return;result.ok=true;save($(),assistantDraft.control,false,payload);return;}
+  if(!$modal.hasClass('show'))return;
+  result.ok=true;$form.trigger('submit');
+ });
+ $(document).on('erp:assistant:clear',function(){assistantDraft=null;});
+
  var refreshing=false,refreshSequence=0;
  function actionOpen(){return $('.modal.show,.modal:visible').not($viewer).length||$('.swal2-container:visible,.fvc-open:visible,.dropdown-menu.show').length;}
 
@@ -163,16 +203,30 @@ $(function(){
   }
   busy=true;$button.prop('disabled',true);
   function finish(){busy=false;$button.prop('disabled',false);}
-  $.blueUiFeedback.confirm({title:editing?(repeat?'Save schedule?':($source.find('[name=action]:enabled').val()?'Confirm timer action?':($source.find('[data-editor-section=status] [name=status]:enabled').val()?'Confirm task status change?':'Save task?'))):repeat?'Change schedule status?':'Confirm task action?',confirmText:editing?'Save':'Apply'}).then(function(ok){
+  var assistantSnapshot=assistantDraft&&editing?$source.serialize():null;
+  var $preview=null;
+  if(assistantSnapshot!==null){
+   $preview=$('<div class="text-left small">');
+   $source.find(':input:enabled').not('[type=hidden],[type=submit],[type=button]').each(function(){
+    var $field=$(this);if(!this.name||($field.is(':checkbox')&&!this.checked))return;
+    var value=$field.is('select')?$field.find('option:selected').text():$field.val();
+    if(value===null||String(value).trim()==='')return;
+    var label=$field.closest('.form-group').children('label').first().text()||this.name.replace(/_/g,' ');
+    $('<div class="mb-1">').append($('<strong>').text($.trim(label)+': '),$('<span>').text(String(value))).appendTo($preview);
+   });
+  }
+  $.blueUiFeedback.confirm({html:$preview?$preview[0]:undefined,text:assistantDraft?.message||undefined,title:editing?(repeat?'Save schedule?':($source.find('[name=action]:enabled').val()?'Confirm timer action?':($source.find('[data-editor-section=status] [name=status]:enabled').val()?'Confirm task status change?':'Save task?'))):repeat?'Change schedule status?':'Confirm task action?',confirmText:editing?'Save':'Apply'}).then(function(ok){
    if(!ok){finish();return;}
-   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:$source.serialize(),dataType:'json',headers:{Accept:'application/json'}}).done(function(result){
+   if(assistantSnapshot!==null&&assistantSnapshot!==$source.serialize()){$.blueUiFeedback.notify('warning','The form changed. Review and confirm again.');finish();return;}
+   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(assistantSnapshot??$source.serialize()),dataType:'json',headers:{Accept:'application/json'}}).done(function(result){
     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'Unable to save schedule.');finish();return;}
+    if(assistantDraft){$(document).trigger('erp:assistant:taskSaved',[result.message||'Saved.']);assistantDraft=null;}
     if(editing)$modal.modal('hide');refresh(result.message||'Saved.',finish);
    }).fail(function(xhr){$.blueUiFeedback.failure($source,xhr,'Unable to save schedule.');finish();});
   },finish);
  }
  $form.on('submit',function(e){e.preventDefault();e.stopImmediatePropagation();save($form,$form.find('[type=submit]'),true);});
- $root.on('click','[data-task-toggle],[data-task-archive]',function(e){e.preventDefault();save($(),$(this),false,$(this).data('taskPayload'));});
+ $root.on('click','[data-task-toggle],[data-task-archive]',function(e){e.preventDefault();assistantDraft=null;save($(),$(this),false,$(this).data('taskPayload'));});
  $form.on('change','[name=action]',function(){var manual=$(this).val()==='manual'&&!this.disabled;$form.find('[data-manual-time]').prop('hidden',!manual).find(':input').prop('disabled',!manual).prop('required',manual);});
  $form.on('change','[name=repeat_enabled]',function(){var enabled=this.checked&&!this.disabled;$form.find('[data-task-repeat-fields]').prop('hidden',!enabled).find(':input').prop('disabled',!enabled);$form.find('[data-required-repeat]').prop('required',enabled);});
  $shell.removeClass('bm-task-initializing').attr('aria-busy','false');

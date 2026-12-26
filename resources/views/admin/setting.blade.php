@@ -124,6 +124,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     @endif
                                     @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
                                     <li class="nav-item"><a class="nav-link" href="#service-integrations" data-toggle="tab">Service Integrations</a></li>
+                                    <li class="nav-item"><a class="nav-link" href="#erp-assistant-settings" data-toggle="tab">AI Assistant</a></li>
                                     @endif
                                 </ul>
                             </div>
@@ -186,6 +187,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     </div>
                                     @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
                                     @include('admin.service_integrations')
+                                    @include('admin.settings.erp-assistant')
                                     @endif
                                     @include('admin.attendance.settings-tab')
                                     @include('admin.finance.settings-accounts')

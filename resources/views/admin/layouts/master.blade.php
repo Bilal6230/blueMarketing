@@ -750,6 +750,9 @@
 <script src="{{ asset('js/finance-voucher-heading-columns.js') }}?v=4"></script>
 <script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=11"></script>
     <script src="{{ asset('js/bm-notification-inbox.js') }}?v=7"></script>
+    @can('read employee task')
+      @include('admin.partials.erp-assistant')
+    @endcan
 </body>
 
 </html>

@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Services\Assistant;
+
+use App\Models\EmployeeProfile;
+use App\Models\EmployeeTask;
+use App\Models\EmployeeTaskRecurrence;
+use App\Models\Project;
+use App\Models\User;
+use App\Support\Crm\TaskEnforcement;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** A provider may suggest a draft. Only the normal, authorized task UI may submit it. */
+final class TaskAssistant
+{
+    public const INTENTS = ['list_tasks','list_schedules','create_choice','create_task','create_schedule',
+        'view_task','edit_task','status_task','timer_task','archive_task','edit_schedule','toggle_schedule','continue','unsupported'];
+
+    public function project(User $actor): int
+    {
+        $project = (int)getSelectedTown();
+        abort_unless($actor->exists && (int)$actor->status_id === 1 && $actor->deleted_at === null
+            && $actor->can('read employee task'), 403);
+        abort_unless($project > 0 && ($actor->hasAnyRole(['superadmin','super-admin']) || (int)$actor->project_id === $project)
+            && Project::whereKey($project)->where('is_active',true)->exists(), 403, 'Select an authorized project.');
+        return $project;
+    }
+
+    public function draft(array $answer, array $previous): array
+    {
+        $input = validator($answer, [
+            'intent'=>['required',Rule::in(self::INTENTS)],
+            'fields'=>['present','array:employee,task,title,description,priority,start_date,due_date,status,completion_note,proof,delay_reason,timer_action,minutes,note,repeat_every,repeat_unit,next_run_at,ends_at,due_after_days,is_active,filter_status,search'],
+            'fields.employee'=>['nullable','string','max:150'], 'fields.task'=>['nullable','string','max:255'],
+            'fields.title'=>['nullable','string','max:255'], 'fields.description'=>['nullable','string','max:5000'],
+            'fields.priority'=>['nullable',Rule::in(['low','medium','high','urgent'])],
+            'fields.start_date'=>['nullable','date_format:Y-m-d'], 'fields.due_date'=>['nullable','date_format:Y-m-d'],
+            'fields.status'=>['nullable',Rule::in(['new','pending','in_progress','completed','rework','cancelled'])],
+            'fields.completion_note'=>['nullable','string','max:2000'],'fields.proof'=>['nullable','string','max:2000'],'fields.delay_reason'=>['nullable','string','max:2000'],
+            'fields.timer_action'=>['nullable',Rule::in(['start','pause','stop','manual'])],
+            'fields.minutes'=>['nullable','integer','between:1,1440'],'fields.note'=>['nullable','string','max:1000'],
+            'fields.repeat_every'=>['nullable','integer','between:1,365'],'fields.repeat_unit'=>['nullable',Rule::in(['days','weeks','months'])],
+            'fields.next_run_at'=>['nullable','date_format:Y-m-d\TH:i'],'fields.ends_at'=>['nullable','date_format:Y-m-d\TH:i'],
+            'fields.due_after_days'=>['nullable','integer','between:0,365'],'fields.is_active'=>['nullable','boolean'],
+            'fields.filter_status'=>['nullable',Rule::in(['new','pending','pending_work','in_progress','completed','rework','cancelled','overdue','due_today'])],
+            'fields.search'=>['nullable','string','max:150'],
+        ])->validate();
+        $intent = $input['intent'];
+        if ($intent==='create_choice' && in_array($previous['intent']??null,['create_task','create_schedule'],true) && !empty($input['fields'])) $intent='continue';
+        if ($intent==='unsupported') return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
+        if ($intent==='continue' && empty($previous['intent'])) return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
+        $same = $intent==='continue' || $intent===($previous['intent']??null)
+            || (($previous['intent']??null)==='create_choice' && in_array($intent,['create_task','create_schedule'],true));
+        $fields = array_replace($same ? ($previous['fields']??[]) : [], $input['fields']);
+        $fields = array_filter($fields, fn($x)=>$x!==null);
+        return ['intent'=>$intent==='continue'?$previous['intent']:$intent,'fields'=>$fields,
+            'id'=>$same?($previous['id']??(string)Str::uuid()):(string)Str::uuid()];
+    }
+
+    public function plan(User $actor,int $project,array $draft): array
+    {
+        $intent=$draft['intent'];$f=$draft['fields'];$manager=EmployeeTask::canManageFor($actor);
+        $canCreate=$manager && $actor->can('create employee task');
+        $canUpdate=$manager && $actor->can('update employee task');
+        $isSchedule=in_array($intent,['list_schedules','create_schedule','edit_schedule','toggle_schedule'],true);
+        $base=$isSchedule?'employee-task-recurrences.index':'employee-tasks.index';
+        $plan=['draft_id'=>$draft['id'],'intent'=>$intent,'url'=>route($base,[],false),'page'=>$isSchedule?'schedules':'tasks',
+            'target'=>null,'fields'=>[],'operation'=>null,'ready'=>false,'message'=>'','navigate'=>false];
+        if ($intent==='unsupported') {
+            $plan['message']='I can help with Employee Tasks and Repeat Schedules. Try “show overdue tasks” or “create a simple task”.';
+            return $plan;
+        }
+        if ($isSchedule) abort_unless($manager && ($actor->can('create employee task')||$actor->can('update employee task')),403);
+        if ($intent==='create_choice') {
+            abort_unless($canCreate,403);
+            $plan['navigate']=true;$plan['message']='Which task do you want to create: Simple or Scheduled?';return $plan;
+        }
+        if (in_array($intent,['list_tasks','list_schedules'],true)) {
+            $q=array_intersect_key($f,array_flip(['search','priority']));
+            if ($isSchedule) unset($q['priority']);
+            if (!$isSchedule && isset($f['filter_status'])) $q['status']=$f['filter_status'];
+            if (isset($f['employee']) && $manager) {
+                [$staff,$error]=$this->employee($project,$f['employee']);
+                if (!$staff) {$plan['message']=$error;return $plan;}
+                $q['employee_id']=$staff->id;
+            }
+            $plan['url']=route($base,$q,false);$plan['navigate']=true;
+            $plan['message']=$isSchedule?'Opening repeat schedules.':'Opening the authorized task list.';
+            return $plan;
+        }
+        $create=in_array($intent,['create_task','create_schedule'],true);
+        if ($create) abort_unless($canCreate,403);
+        if (in_array($intent,['edit_task','edit_schedule','toggle_schedule'],true)) abort_unless($canUpdate,403);
+        if ($intent==='archive_task') abort_unless($manager && $actor->can('delete employee task'),403);
+        $target=null;
+        if (!$create) {
+            if (empty($f['task'])) {$plan['message']='Which task or schedule? Enter its exact title or #ID.';return $plan;}
+            $query=$isSchedule?EmployeeTaskRecurrence::where('project_id',$project):EmployeeTask::where('project_id',$project);
+            if (!$isSchedule && !$manager) $query->assignedToUser((int)$actor->id);
+            $needle=trim($f['task']);
+            if (preg_match('/^#(\d+)$/D',$needle,$m)) $query->whereKey((int)$m[1]);
+            else $query->whereRaw('LOWER(title) = ?', [mb_strtolower($needle)]);
+            $matches=$query->limit(6)->get();
+            if ($matches->count()!==1) {
+                $plan['message']=$matches->isEmpty()?'No authorized matching task or schedule. Use the exact title or #ID.':
+                    'More than one match. Choose the #ID: '.$matches->take(5)->map(fn($x)=>'#'.$x->id.' '.$x->title)->implode('; ');
+                return $plan;
+            }
+            $target=$matches->first();
+            $plan['target']=(int)$target->id;
+            if (!$isSchedule) {
+                $assigned=(int)$target->assigned_to===(int)$actor->id
+                    || ((int)$target->staffAssignee?->project_id===$project && (int)$target->staffAssignee?->user_id===(int)$actor->id);
+                if ($intent==='status_task') abort_unless($canUpdate||$assigned,403);
+                if ($intent==='timer_task') abort_unless($assigned&&!TaskEnforcement::finalized($target),403);
+                if ($intent==='edit_task') abort_if(TaskEnforcement::finalized($target)||$target->timer_started_at,409,'Finalized or running tasks cannot be edited.');
+                if ($intent==='archive_task') abort_if(TaskEnforcement::finalized($target)||$target->timer_started_at||!empty($target->execution_history),409,'Task execution history must be retained.');
+                $plan['url']=route($base,['highlight_task'=>$target->id],false);
+            }
+        }
+        $form=[];
+        if (in_array($intent,['create_task','create_schedule','edit_task','edit_schedule'],true)) {
+            $allowed=$isSchedule?['title','description','priority','repeat_every','repeat_unit','next_run_at','ends_at','due_after_days']:
+                ['title','description','priority','start_date','due_date'];
+            $form=array_intersect_key($f,array_flip($allowed));
+            if (isset($f['employee'])) {
+                [$staff,$error]=$this->employee($project,$f['employee']);
+                if (!$staff) {$plan['message']=$error;return $plan;}
+                $form['employee_profile_id']=(string)$staff->id;
+            }
+        } elseif ($intent==='status_task') {
+            $form=array_intersect_key($f,array_flip(['status','completion_note','proof','delay_reason']));
+            if (!$canUpdate && isset($form['status'])&&!in_array($form['status'],['pending','in_progress','completed'],true)) abort(403);
+        } elseif ($intent==='timer_task') {
+            $form=array_intersect_key($f,array_flip(['minutes','note']));
+            if (isset($f['timer_action'])) $form['action']=$f['timer_action'];
+        } elseif ($intent==='toggle_schedule' && array_key_exists('is_active',$f)) {
+            if ((bool)$f['is_active']===(bool)$target->is_active) {$plan['message']='The schedule is already in the requested state.';return $plan;}
+        }
+        $missing=[];
+        $required=match($intent) {
+            'create_task'=>['employee_profile_id'=>'employee','title'=>'title','priority'=>'priority'],
+            'create_schedule'=>['employee_profile_id'=>'employee','title'=>'title','priority'=>'priority','repeat_every'=>'repeat interval','repeat_unit'=>'days/weeks/months','next_run_at'=>'next assignment date and time','due_after_days'=>'due within days'],
+            'status_task'=>['status'=>'new status'],
+            'timer_task'=>['action'=>'timer action'],
+            default=>[],
+        };
+        if ($intent==='status_task' && in_array($form['status']??null,['completed','rework'],true)) $required['completion_note']='completion/rework note';
+        if ($intent==='status_task' && ($form['status']??null)==='completed') $required['proof']='work evidence';
+        if ($intent==='timer_task' && ($form['action']??null)==='manual') $required+=['minutes'=>'minutes','note'=>'reason'];
+        foreach ($required as $k=>$label) if (!isset($form[$k])||$form[$k]==='') $missing[]=$label;
+        $plan['fields']=$form;$plan['operation']=$intent;$plan['navigate']=true;
+        $plan['ready']=!$missing;
+        $plan['message']=$intent==='view_task'?'Opening task details.':(in_array($intent,['archive_task','toggle_schedule'],true)?
+            ($intent==='archive_task'?'Archive task #'.$target->id.' ('.$target->title.')?':'Change schedule #'.$target->id.' ('.$target->title.') to '.($target->is_active?'paused':'active').'?').' Review and confirm in the existing ERP dialog.':
+            ($missing?'I opened the form. Please provide '.implode(', ',$missing).'. You can also fill the remaining fields manually.':
+                'The form is ready. Review the fields, then use Review & Save or the normal Save button. Nothing has been submitted.'));
+        return $plan;
+    }
+
+    private function employee(int $project,string $name): array
+    {
+        $needle=mb_strtolower(trim($name));
+        $matches=EmployeeProfile::where('project_id',$project)->where('is_active',true)
+            ->where(fn($q)=>$q->whereRaw('LOWER(name) = ?',[$needle])->orWhereRaw('LOWER(employee_code) = ?',[$needle]))
+            ->limit(6)->get(['id','name','employee_code']);
+        if ($matches->count()===1) return [$matches->first(),null];
+        if ($matches->isEmpty()) return [null,'No active matching employee in this project. Enter the exact employee name or code.'];
+        return [null,'Multiple employees match. Choose the employee code: '.$matches->take(5)->map(fn($x)=>$x->employee_code.' '.$x->name)->implode('; ')];
+    }
+}

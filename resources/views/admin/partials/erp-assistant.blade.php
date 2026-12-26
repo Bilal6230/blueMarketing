@@ -1,0 +1,29 @@
+<div id="erp-assistant" hidden
+     data-status="{{ route('erp-assistant.status') }}" data-command="{{ route('erp-assistant.command') }}"
+     data-audio="{{ route('erp-assistant.audio') }}" data-tasks="{{ route('employee-tasks.index',[],false) }}"
+     data-schedules="{{ route('employee-task-recurrences.index',[],false) }}">
+  <button type="button" class="erp-ai-float" data-ai-toggle aria-label="Open ERP AI assistant" aria-expanded="false" aria-controls="erp-ai-panel"><i class="fas fa-robot" aria-hidden="true"></i><span class="erp-ai-indicator"></span></button>
+  <section id="erp-ai-panel" class="erp-ai-panel" aria-label="ERP AI assistant" hidden>
+    <header class="erp-ai-header"><span class="erp-ai-avatar"><i class="fas fa-robot" aria-hidden="true"></i></span>
+      <div class="erp-ai-heading"><strong data-ai-name>Robin</strong><small data-ai-mode>Task assistant</small></div>
+      <button type="button" class="erp-ai-icon" data-ai-reset title="Clear draft" aria-label="Clear draft"><i class="fas fa-redo-alt"></i></button>
+      <button type="button" class="erp-ai-icon" data-ai-toggle aria-label="Close assistant"><i class="fas fa-minus"></i></button>
+    </header>
+    <div class="erp-ai-notice" data-ai-notice></div>
+    <div class="erp-ai-messages" data-ai-messages role="log" aria-live="polite"></div>
+    <div class="erp-ai-examples">
+      <button type="button" class="erp-ai-chip" data-ai-example="Show employee tasks">Tasks</button>
+      <button type="button" class="erp-ai-chip" data-ai-example="Create a task">New task</button>
+      <button type="button" class="erp-ai-chip" data-ai-example="Show schedules">Schedules</button>
+    </div>
+    <button type="button" class="erp-ai-review" data-ai-review hidden><i class="fas fa-check-circle mr-1"></i> Review &amp; Save</button>
+    <form data-ai-form data-ajax="off" novalidate class="erp-ai-composer">
+      <button type="button" data-ai-mic class="erp-ai-mic" title="Record a command" aria-label="Record voice command"><i class="fas fa-microphone"></i></button>
+      <textarea name="command" maxlength="2000" rows="2" aria-label="Command" placeholder="Type or speak a command…"></textarea>
+      <button type="submit" aria-label="Send command" class="erp-ai-send"><i class="fas fa-paper-plane"></i></button>
+    </form>
+    <div class="erp-ai-footer" data-ai-state role="status"></div>
+  </section>
+</div>
+<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
+<script src="{{ asset('js/erp-assistant.js') }}?v=1"></script>
