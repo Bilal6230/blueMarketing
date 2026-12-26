@@ -2,8 +2,9 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 let JSDOM;try{({JSDOM}=require('jsdom'));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;console.log('SKIP optional jsdom voice tests');process.exit(0);}
 const code=fs.readFileSync(path.join(__dirname,'../../public/js/erp-assistant-voice.js'),'utf8');
+assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../../resources/views/admin/partials/erp-assistant.blade.php'),'utf8'),/data-ai-language|Voice language/);
 function fixture(mode='browser'){
- const dom=new JSDOM('<div id="root" data-drag-scope="actor"><button></button><textarea></textarea><span></span><select data-ai-language><option value="en">English</option><option value="ur">Roman Urdu</option></select></div>',{url:'https://erp.invalid/admin/tasks',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
+ const dom=new JSDOM('<div id="root" data-drag-scope="actor"><button></button><textarea></textarea><span></span></div>',{url:'https://erp.invalid/admin/tasks',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
  let now=100000,id=0,timers=new Map(),commands=[],messages=[],errors=[],requests=[],instances=[],busy=false,review=null,closed=0,level=0,trackStops=0,recorderStarts=0,mediaDenied=false,providerFail=false,pendingResolve=null;
  const root=w.document.querySelector('#root'),mic=root.querySelector('button'),input=root.querySelector('textarea'),state=root.querySelector('span');
  w.Date.now=()=>now;w.setTimeout=(fn,delay)=>{timers.set(++id,{fn,due:now+delay});return id;};w.clearTimeout=i=>timers.delete(i);
@@ -55,13 +56,18 @@ function fixture(mode='browser'){
  f.voice.start();f.voice.handoff('token-2');f.voice.restore('token-2',true);assert.equal(f.voice.active,true);assert.equal(f.w.sessionStorage.getItem('erp.ai.voice.handoff'),null);
  f.instances.at(-1).onerror({error:'not-allowed'});assert.equal(f.voice.active,false);assert.match(f.errors.at(-1),/permission denied/i);f.close();
  // Hindi/Urdu script normalized once; Roman Urdu goodbye remains local.
- f=fixture();f.voice.start(undefined,'ur');f.instances[0].say('टास्क मैनेजमेंट');f.instances[0].end();await f.flush();assert.equal(f.requests.length,1);assert.equal(f.commands[0][0],'Task management open karo');
+ f=fixture();f.voice.start();f.instances[0].say('टास्क मैनेजमेंट');f.instances[0].end();await f.flush();assert.equal(f.requests.length,1);assert.equal(f.commands[0][0],'Task management open karo');assert.equal(f.voice.language,'ur');assert.equal(f.instances.at(-1).lang,'ur-PK');
  f.setBusy(false);f.voice.resume();f.instances.at(-1).say('kuch nahi bs shukrya');f.instances.at(-1).end();await f.flush();
  // In live Urdu browser mode normalization may be needed; local goodbye must not depend on quota.
  assert.equal(f.closed,1);assert.equal(f.requests.length,1);f.close();
+ // A typed or spoken meaningful language hint switches the browser locale
+ // automatically, with no selector or forced provider language.
+ f=fixture();assert.equal(f.voice.language,'en');f.voice.observe('Mujhe Party Ledger dikhao');f.voice.start();assert.equal(f.instances[0].lang,'ur-PK');
+ f.instances[0].say('Please open dashboard');f.instances[0].end();await f.flush();
+ assert.equal(f.voice.language,'en');assert.equal(f.instances.at(-1).lang,'en-US');f.close();
  // Provider recorder silence must never upload; sustained speech + silence uploads one blob and pauses.
  f=fixture('groq');f.voice.start();await f.flush();f.advance(5000);assert.equal(f.requests.length,0);assert.equal(f.recorderStarts,0);
- f.setLevel(.08);f.advance(500);f.setLevel(0);f.advance(1200);await f.flush();assert.equal(f.requests.length,1);assert.equal(f.commands.length,1);assert.ok(f.trackStops>0);f.advance(20000);assert.equal(f.requests.length,1);
+ f.setLevel(.08);f.advance(500);f.setLevel(0);f.advance(1200);await f.flush();assert.equal(f.requests.length,1);assert.equal(f.requests[0].language,'auto');assert.equal(f.commands.length,1);assert.ok(f.trackStops>0);f.advance(20000);assert.equal(f.requests.length,1);
  f.setBusy(false);f.voice.resume();await f.flush();f.setLevel(.08);f.advance(500);f.setLevel(0);f.quota();f.advance(1200);await f.flush();assert.equal(f.voice.active,false);assert.match(f.errors.at(-1),/Quota reached/);f.close();
  f=fixture('groq');f.deny();f.voice.start();await f.flush();assert.equal(f.voice.active,false);assert.match(f.errors.at(-1),/permission denied/i);f.close();
  // Stop while provider request awaits completion; result cannot execute.

@@ -310,6 +310,30 @@ final class ErpAssistantTest extends TestCase
         $this->assertDatabaseCount('employee_tasks',3);
     }
 
+    public function test_audio_language_auto_detection_is_not_forced_by_the_previous_command(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>6]);
+        $transcriptions=0;
+        $reply=fn($value)=>['choices'=>[['message'=>['content'=>json_encode($value)]]]];
+        Http::fake([
+            'https://api.groq.com/openai/v1/audio/transcriptions'=>function($r)use(&$transcriptions){
+                self::assertStringNotContainsString('name="language"',$r->body());
+                return Http::response(['text'=>++$transcriptions===1?'پارٹی لیجر کھولو':'Open dashboard'],200);
+            },
+            'https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+                ->push($reply(['text'=>'Party Ledger kholo']))
+                ->push($reply(['text'=>'Open dashboard']))
+                ->push($reply(['intent'=>'clarify','question'=>'Kon sa report dekhna chahtay hain?','fields'=>(object)[],'response_language'=>'ur']))
+                ->push($reply(['intent'=>'clarify','question'=>'Which account should I display?','fields'=>(object)[],'response_language'=>'en'])),
+        ]);
+        $audio=fn()=>\Illuminate\Http\UploadedFile::fake()->create('command.webm',20,'audio/webm');
+        $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$audio(),'language'=>'auto'])->assertOk()->assertJsonPath('text','Party Ledger kholo');
+        $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$audio(),'language'=>'auto'])->assertOk()->assertJsonPath('text','Open dashboard');
+        $this->postJson(self::BASE.'command',['project'=>1,'message'=>'Mujhe report dikhao','conversation_language'=>'en'])->assertOk()->assertJsonPath('language','ur');
+        $this->postJson(self::BASE.'command',['project'=>1,'message'=>'Which one would you recommend?','conversation_language'=>'ur'])->assertOk()->assertJsonPath('language','en');
+        Http::assertSentCount(6);
+    }
+
     public function test_live_natural_approval_requires_review_and_never_writes_from_ai_endpoint(): void
     {
         $this->enable('live',['api_key'=>'gsk_test_only']);

@@ -53,7 +53,7 @@ final class ErpAssistantController extends Controller
     {
         $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
         $project=$this->modules->project($request->user());
-        $data=$request->validate(['message'=>['required','string','max:2000'],'project'=>['required','integer','in:'.$project],'review_draft'=>['nullable','uuid'],'page_context'=>['nullable','string','max:2048'],'voice_active'=>['nullable','boolean']]);
+        $data=$request->validate(['message'=>['required','string','max:2000'],'project'=>['required','integer','in:'.$project],'review_draft'=>['nullable','uuid'],'page_context'=>['nullable','string','max:2048'],'voice_active'=>['nullable','boolean'],'conversation_language'=>['nullable','in:en,ur']]);
         $key='erp.assistant.draft';
         $saved=$request->session()->get($key,[]);
         $previous=($saved['actor']??0)===(int)$request->user()->id&&($saved['project']??0)===$project
@@ -91,7 +91,7 @@ final class ErpAssistantController extends Controller
             ((!$clarification&&$request->user()->can('read employee task')?$this->tasks->pendingEmployeeAnswer($project,$previous,$message):null)??
                 ($action?['intent'=>'module_form','action'=>$action,'fields'=>[]]:
                     ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:
-                        $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),'clarification'=>$clarification,'voice_active'=>$voiceActive]))));
+                        $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en']))));
         // When the general model returns no action in the active form, ask a
         // focused semantic classifier once; ordinary clear save requests do not
         // need either provider call. The original user text remains authoritative.
@@ -100,6 +100,7 @@ final class ErpAssistantController extends Controller
             $decision=$this->provider->classifySubmission($v,$message,$reviewed);
             if ($decision) $answer=['intent'=>$decision,'fields'=>[]];
         }
+        $replyLanguage=in_array($answer['response_language']??null,['en','ur'],true)?$answer['response_language']:null;
         if (($answer['intent']??null)==='clarify') {
             $question=$this->context->clarification($answer);
             if (isset($answer['module'])) {
@@ -108,12 +109,12 @@ final class ErpAssistantController extends Controller
             }
             $this->context->rememberClarification($request,$request->user(),$project,$question,$message,$clarification);
             $request->session()->forget('erp.assistant.handoff');
-            return $this->json(['message'=>$question,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['message'=>$question,'language'=>$replyLanguage,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
         }
         if (($answer['intent']??null)==='end_voice_session') {
             abort_unless($voiceActive&&is_array($answer['fields']??null)&&$answer['fields']===[],422,'Please clarify your command.');
             $request->session()->forget(['erp.assistant.clarification','erp.assistant.handoff']);
-            return $this->json(['end_voice'=>true,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['end_voice'=>true,'language'=>$replyLanguage,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
         }
         if (($answer['intent']??null)==='cancel_submission') {
             $request->session()->forget('erp.assistant.clarification');
@@ -166,7 +167,7 @@ final class ErpAssistantController extends Controller
                 $plan['handoff']=$token;
             }
         }
-        return $this->json(['message'=>$plan['message'],'plan'=>$plan,'remaining'=>$this->settings->remaining($v)]);
+        return $this->json(['message'=>$plan['message'],'language'=>$replyLanguage,'plan'=>$plan,'remaining'=>$this->settings->remaining($v)]);
     }
 
     private function draft(User $actor,int $project,array $answer,array $previous): array
@@ -261,8 +262,8 @@ final class ErpAssistantController extends Controller
         $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],
-            'language'=>['nullable','in:en,ur'],'audio'=>['required','file','max:4096','mimetypes:audio/webm,video/webm,audio/ogg,application/ogg,audio/mp4,video/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav']]);
-        return $this->json(['text'=>$this->provider->transcribe($v,$data['audio'],$data['language']??'en'),'remaining'=>$this->settings->remaining($v)]);
+            'language'=>['nullable','in:auto,en,ur'],'audio'=>['required','file','max:4096','mimetypes:audio/webm,video/webm,audio/ogg,application/ogg,audio/mp4,video/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav']]);
+        return $this->json(['text'=>$this->provider->transcribe($v,$data['audio'],$data['language']??'auto'),'remaining'=>$this->settings->remaining($v)]);
     }
 
     public function normalize(Request $request)

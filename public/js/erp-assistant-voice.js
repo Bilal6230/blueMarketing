@@ -4,8 +4,7 @@ const SESSION='erp.ai.voice.handoff', MAX_SESSION=10*60*1000, IDLE=30000, GRACE=
 w.ErpAssistantVoice=function(ui){
  let active=false, processing=false, generation=0, deadline=0, idleTimer, endTimer, restartTimer, hardTimer, prompted=false;
  let speech=null, stream=null, context=null, recorder=null, frameTimer=null, pending=null, transfer=false,starting=false;
- let language='en', replyLanguage='en', preview='', queued=null;
- const selector=ui.root.querySelector('[data-ai-language]');
+ let replyLanguage='en', preview='', queued=null;
  const strings=(en,ur)=>replyLanguage==='ur'?ur:en;
  function state(text){ui.state.textContent=text;}
  function listenState(){ui.mic.classList.add('is-recording');ui.mic.setAttribute('aria-label','Stop hands-free voice session');ui.expression('listening');state(ui.isBusy()?strings('Working… listening for your next command.','Kaam ho raha hai… agli command sun raha hun.'):strings('Listening… say a complete command.','Sun raha hun… poori command bolain.'));}
@@ -29,13 +28,22 @@ w.ErpAssistantVoice=function(ui){
   if(!keepHandoff)clearHandoff();
   if(ui.input.value===preview)ui.input.value='';preview='';
   ui.mic.classList.remove('is-recording');ui.mic.setAttribute('aria-label','Start hands-free voice session');
-  if(selector)selector.disabled=false;
   if(!ui.isBusy()){ui.expression('idle');state(strings('Voice session off.','Voice session band hai.'));}
  }
  function goodbye(){if(!active)return;stop();ui.append(strings('Goodbye! Let me know whenever you need help.','Allah Hafiz! Jab zaroorat ho, mujhe bula lain.'));ui.close();}
  function fail(message){stop();ui.error(message);}
  function localText(text){return text.trim().replace(/\s+/g,' ');}
- function detect(text){if(/\b(karo|karu|karna|kr|karen|karain|mujhe|mujhy|dikhao|dekhao|khol[o]?|nahi|nai|haan|shukriya|allah hafiz|abhi|hai|ho|hain|wala|wali|yeh|mera|meri|aap)\b/i.test(text)||/[\u0600-\u06ff\u0900-\u097f]/u.test(text))replyLanguage='ur';else if(language==='en')replyLanguage='en';}
+ // A neutral name/number or yes/no keeps conversational language; a clear
+ // English or Roman Urdu prompt switches it. Provider transcription is
+ // always automatic, independent of this browser-locale hint.
+ function observe(text,declared){
+  if(declared==='en'||declared==='ur'){replyLanguage=declared;return replyLanguage;}
+  const words=String(text||'').toLowerCase();
+  if(/[\u0600-\u06ff\u0900-\u097f]/u.test(words)||/\b(karo|karu|karna|karein|karen|karain|kar|kr|krwao|karwao|krdo|kardo|mujhe|mujhy|mujhay|dikhao|dekhao|dikha|dekha|khol[o]?|nahi|nai|nhi|haan|han|shukriya|shukrya|shukria|allah hafiz|abhi|hai|hain|wala|wali|yeh|mera|meri|mere|aap|apki|apka|aik|ak|batao|btao|batalo|bnao|banao|chahiye|chahy|kal|pichlay|pichle|ka|ki|ke|kuch|bas|bs|bohat|boht|phir|se|mein|liye|ley|wala|theek)\b/i.test(words)) replyLanguage='ur';
+  else if(/\b(open|show|display|please|create|find|search|list|edit|update|save|submit|cancel|give|view|my|this|today|tomorrow|yesterday|last|next|thank you|goodbye|nothing else|no thanks|hello|how|what|which)\b/i.test(words))replyLanguage='en';
+  return replyLanguage;
+ }
+ function detect(text){return observe(text);}
  function finished(text){
   const clean=text.toLowerCase().replace(/[.!?,]/g,'').trim();
   const name=String(ui.config()?.name||'Robin').toLowerCase().replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&');
@@ -52,9 +60,9 @@ w.ErpAssistantVoice=function(ui){
    if(!audio)detect(message);
    // Browser English text is already usable offline. Transliterating script or
    // Roman Urdu cleanup in live mode uses one bounded normalization call.
-   if(audio||(/[\u0600-\u06ff\u0900-\u097f]/u.test(message)||((language==='ur'||replyLanguage==='ur')&&ui.config()?.mode==='live'))){
+   if(audio||(/[\u0600-\u06ff\u0900-\u097f]/u.test(message)||(replyLanguage==='ur'&&ui.config()?.mode==='live'))){
     if(audio&&(!audio.size||audio.size>4*1024*1024))throw new Error('Recording is empty or too large. Try a shorter command.');
-    pending=ui.request(audio,message,language);
+    pending=ui.request(audio,message,'auto');
     const response=await pending;pending=null;if(!active||token!==generation)return;
     ui.remaining(response);message=localText(response?.text||'');
    }
@@ -79,7 +87,7 @@ w.ErpAssistantVoice=function(ui){
  }
  function beginBrowser(token){
   const Speech=w.SpeechRecognition||w.webkitSpeechRecognition;if(!Speech){fail('Browser speech recognition is unavailable. Choose a speech provider or type the command.');return;}
-  const r=new Speech();speech=r;r.lang=language==='ur'?'ur-PK':'en-US';r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+  const r=new Speech();speech=r;r.lang=replyLanguage==='ur'?'ur-PK':'en-US';r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
   const finals=new Map();let finalTimer=null, ended=false, uncertain=false, utteranceReview=ui.isBusy()?null:ui.review(), speechStarted=false, heard=false;
   r.onspeechstart=()=>{if(active&&token===generation&&speech===r&&!speechStarted&&!heard){speechStarted=true;utteranceReview=ui.isBusy()?null:ui.review();}};
   function finish(){if(ended||!active||generation!==token||speech!==r)return;ended=true;clearTimeout(finalTimer);const text=Array.from(finals.values()).join(' ');if(text&&uncertain){ui.append(strings('I could not clearly hear that command. Please repeat it.','Command saaf sunayi nahi di. Dobara bolain.'));if(ui.input.value===preview)ui.input.value='';preview='';cleanupCapture();restartTimer=setTimeout(resume,300);return;}if(text)complete(text,null,utteranceReview);else{cleanupCapture();restartTimer=setTimeout(resume,300);}}
@@ -150,8 +158,7 @@ w.ErpAssistantVoice=function(ui){
  function start(expiry,choice,resumedQueue=null){
   if(active)return;const cfg=ui.config();if(!cfg)return;
   clearHandoff();active=true;processing=false;transfer=false;prompted=false;queued=resumedQueue;++generation;
-  language=choice==='ur'||(!choice&&selector?.value==='ur')?'ur':'en';replyLanguage=language;
-  if(selector){selector.value=language;selector.disabled=true;}
+  if(choice==='ur'||choice==='en')replyLanguage=choice;
   deadline=Math.min(expiry||Date.now()+MAX_SESSION,Date.now()+MAX_SESSION);
   hardTimer=setTimeout(goodbye,Math.max(0,deadline-Date.now()));
   ui.append(strings('Hands-free microphone on. Nearby speech may be heard. I run one command at a time and can queue your next command. Click the mic or say goodbye to stop. I will ask before saving forms.','Hands-free mic on hai. Qareeb ki awaz bhi sun sakta hun. Commands bari bari chalaun ga, agli command queue ho sakti hai. Mic dabayen ya Allah Hafiz kahen to band hoga. Save se pehle tasdeeq mangun ga.'));
@@ -159,7 +166,7 @@ w.ErpAssistantVoice=function(ui){
  }
  function handoff(token){
   if(!active||!token)return;const cfg=ui.config();try{
-   w.sessionStorage.setItem(SESSION,JSON.stringify({token,scope:ui.root.dataset.dragScope,project:cfg.project,deadline,language,replyLanguage,queued,repeatNeeded:!queued&&(processing||!!preview||!!recorder)}));transfer=true;stop(true);
+   w.sessionStorage.setItem(SESSION,JSON.stringify({token,scope:ui.root.dataset.dragScope,project:cfg.project,deadline,replyLanguage,queued,repeatNeeded:!queued&&(processing||!!preview||!!recorder)}));transfer=true;stop(true);
   }catch(_){stop();}
  }
  function restore(token,authorized){
@@ -168,11 +175,11 @@ w.ErpAssistantVoice=function(ui){
   // Browser may require a fresh user gesture/permission after document navigation.
   // If blocked, fail closed and explicitly ask the user to restart.
   const next=typeof data.queued==='string'&&data.queued.length<=2000?data.queued:null;
-  start(data.deadline,data.language,next);replyLanguage=data.replyLanguage==='ur'?'ur':'en';
+  start(data.deadline,data.replyLanguage==='ur'?'ur':'en',next);
   if(data.repeatNeeded)ui.append(strings('If you were speaking during navigation, please repeat the unfinished command.','Page change hote waqt command adhoori reh gayi ho to dobara bolain.'));
  }
  w.addEventListener('pagehide',()=>stop(transfer));
  w.document.addEventListener('visibilitychange',()=>{if(w.document.hidden&&active&&!transfer)stop();});
- return {get active(){return active;},get session(){return generation;},start,stop,resume,handoff,restore,finish:goodbye};
+ return {get active(){return active;},get session(){return generation;},get language(){return replyLanguage;},start,stop,resume,handoff,restore,observe,finish:goodbye};
 };
 })(window);

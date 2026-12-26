@@ -29,7 +29,7 @@
       <textarea name="command" maxlength="2000" rows="2" aria-label="Command" placeholder="Type or speak a command…"></textarea>
       <button type="submit" aria-label="Send command" class="erp-ai-send"><i class="fas fa-paper-plane"></i></button>
     </form>
-    <div class="erp-ai-footer"><label>Voice language <select data-ai-language aria-label="Voice language"><option value="en">English</option><option value="ur">Roman Urdu</option></select></label><div data-ai-state role="status"></div></div>
+    <div class="erp-ai-footer"><div data-ai-state role="status"></div></div>
   </section>
 </div>
 <link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
@@ -39,5 +39,5 @@
 <script src="{{ asset('js/erp-assistant-drag.js') }}?v=1"></script>
 <script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=3"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=1"></script>
-<script src="{{ asset('js/erp-assistant-voice.js') }}?v=3"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=8"></script>
+<script src="{{ asset('js/erp-assistant-voice.js') }}?v=4"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=9"></script>

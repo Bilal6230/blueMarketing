@@ -4,11 +4,36 @@ $(function(){
  const $root=$('#erp-assistant');if(!$root.length)return;
  const $panel=$root.find('#erp-ai-panel'),$messages=$root.find('[data-ai-messages]'),$form=$root.find('[data-ai-form]'),$input=$form.find('textarea'),$mic=$root.find('[data-ai-mic]'),$review=$root.find('[data-ai-review]'),$state=$root.find('[data-ai-state]');
  let cfg=null,busy=false,activeDraft=null,activeKind=null,reviewed=null,submitting=false,modulePendingId=null,voice=null,taskResetPending=false,taskSavePending=false;
- function append(text,user){ if(!text)return; $('<div class="erp-ai-message">').toggleClass('is-user',!!user).text(text).appendTo($messages);while($messages.children().length>30)$messages.children().first().remove();$messages.scrollTop($messages[0].scrollHeight); }
+ function language(){return voice?.language||'en';}
+ function languageKey(){return cfg?.project&&$root.attr('data-drag-scope')?'erp.ai.language.'+$root.attr('data-drag-scope')+'.'+cfg.project:null;}
+ function rememberLanguage(text,declared){
+  const detected=voice?.observe(text,declared)||'en',key=languageKey();
+  if(key)try{sessionStorage.setItem(key,JSON.stringify({value:detected,expires:Date.now()+15*60*1000}));}catch(_){}
+  return detected;
+ }
+ function restoreLanguage(){
+  const key=languageKey();if(!key)return;
+  try{const saved=JSON.parse(sessionStorage.getItem(key)||'null');voice?.observe('',saved?.expires>Date.now()&&saved.value==='ur'?'ur':'en');}catch(_){voice?.observe('','en');}
+ }
+ function conversational(text){
+  if(language()!=='ur'||typeof text!=='string')return text;
+  let match=text.match(/^Opening (.+?) with the requested filters\.$/);
+  if(match)return match[1]+' requested filters ke sath khol raha hun.';
+  match=text.match(/^Opening (.+?)\.$/);
+  if(match)return match[1]+' khol raha hun.';
+  match=text.match(/^You do not have permission to (.+?)[.!]?$/);
+  if(match)return 'Aap ke paas '+match[1]+' ki permission nahi hai.';
+  if(text.startsWith('Please provide the '))return 'Ye details bata dein: '+text.slice(19);
+  if(text.startsWith('Preparing Party Ledger for '))return 'Party Ledger tayyar kar raha hun: '+text.slice(27);
+  if(text==='Draft cleared. No form was submitted.')return 'Draft clear ho gaya. Koi form submit nahi hua.';
+  if(text==='Submission cancelled. No record was saved.')return 'Submission cancel ho gayi. Koi record save nahi hua.';
+  return text;
+ }
+ function append(text,user){ if(!text)return;if(!user)text=conversational(text); $('<div class="erp-ai-message">').toggleClass('is-user',!!user).text(text).appendTo($messages);while($messages.children().length>30)$messages.children().first().remove();$messages.scrollTop($messages[0].scrollHeight); }
  function show(open){if(!open){voice?.stop();reviewed=null;}$panel.prop('hidden',!open);$root.find('.erp-ai-float').attr('aria-expanded',String(open));}
  function expression(state){$(document).trigger('erp:assistant:expression',[state]);}
  function setBusy(value){busy=value;expression(value?'thinking':'idle');$root.find('[data-ai-form] [type=submit],[data-ai-example],[data-ai-reset]').prop('disabled',value);$mic.prop('disabled',value&&!voice?.active);$review.prop('disabled',value);if(!value){$state.text(cfg&&cfg.remaining!=null?cfg.remaining+' provider requests remaining today':'');voice?.resume();}}
- function failure(xhr,fallback){expression('error');const msg=xhr?.responseJSON?.message||fallback;append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
+ function failure(xhr,fallback){expression('error');const msg=conversational(xhr?.responseJSON?.message||fallback);append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
  function remaining(r){if(cfg&&r&&Object.prototype.hasOwnProperty.call(r,'remaining'))cfg.remaining=r.remaining;}
  function safeDestination(plan){
   try{const url=new URL(plan.url,location.origin);
@@ -85,10 +110,10 @@ $(function(){
   const url=new URL(location.href),handoff=url.searchParams.get('assistant_handoff');
   $.getJSON($root.attr('data-status'),handoff?{handoff:handoff}:{}).done(async function(r){
    if(!r.enabled){voice?.stop();$root.prop('hidden',true);cfg=null;return;}
-   cfg=r;$root.find('[data-ai-name]').text(r.name);$root.find('[data-ai-mode]').text(r.mode==='mock'?'Local mock · no API usage':'Smart ERP Assistant');
+   cfg=r;restoreLanguage();$root.find('[data-ai-name]').text(r.name);$root.find('[data-ai-mode]').text(r.mode==='mock'?'Local mock · no API usage':'Smart ERP Assistant');
    $root.find('[data-ai-task-examples]').prop('hidden',r.task_access===false);
    $root.find('[data-ai-notice]').text(r.mode==='mock'?'Local testing mode: supported mock commands, no paid AI requests.':'Commands go to the configured AI provider. Review all fields before saving.');
-   $root.prop('hidden',false);if(!$messages.children().length)append('Hello! Ask me to open a page, apply report or directory filters, or prepare an ERP action. What can I help with?');
+   $root.prop('hidden',false);if(!$messages.children().length)append(language()==='ur'?'Assalam o alaikum! Page kholne, report ke filters ya ERP action ke liye command dein. Main aap ki kya madad kar sakta hun?':'Hello! Ask me to open a page, apply report or directory filters, or prepare an ERP action. What can I help with?');
    setBusy(false);
    if(handoff){url.searchParams.delete('assistant_handoff');history.replaceState(null,'',url.toString());}
    if(r.plan){show(true);append(r.plan.message);setBusy(true);try{await apply(r.plan,true);}finally{setBusy(false);}}
@@ -137,14 +162,14 @@ $(function(){
  function send(value,voiceReview,voiceToken){
   if(!cfg||busy||!$.trim(value))return;
   const message=$.trim(value);const spoken=arguments.length>1; if(!spoken)voice?.stop(); if(message.length>2000){failure(null,'Command is too long.');return;}
-  append(message,true);$input.val('');show(true);
+  rememberLanguage(message);append(message,true);$input.val('');show(true);
   setBusy(true);$state.text('Working…');
-  $.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message,page_context:pageContext(),voice_active:spoken?1:0,review_draft:(!spoken||voiceReview===reviewed)?reviewed?.id||'':''},dataType:'json',headers:{Accept:'application/json'}})
+  $.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message,page_context:pageContext(),voice_active:spoken?1:0,conversation_language:language(),review_draft:(!spoken||voiceReview===reviewed)?reviewed?.id||'':''},dataType:'json',headers:{Accept:'application/json'}})
    .done(async function(r){
     try{
-     remaining(r);if(spoken&&(!voice?.active||voice.session!==voiceToken))return;append(r.message);if(r.outcome==='error')expression('error');
+     remaining(r);if(spoken&&(!voice?.active||voice.session!==voiceToken))return;if(r.language==='en'||r.language==='ur')rememberLanguage(message,r.language);append(r.message);if(r.outcome==='error')expression('error');
      if(r.end_voice&&spoken){reviewed=null;voice?.finish();}
-     else if(r.reset){$root.find('[data-ai-choice]').prop('hidden',true);clearDraft();}
+     else if(r.reset){$root.find('[data-ai-choice]').prop('hidden',true);clearDraft();rememberLanguage('','en');}
      else if(r.cancel_review){reviewed=null;expression('idle');}
      else if(r.submit_draft_id){if(!spoken||(voice?.active&&voiceReview&&voiceReview===reviewed))submitReviewed(r.submit_draft_id);else previewDraft(r.submit_draft_id,true);}
      else if(r.review_draft_id){previewDraft(r.review_draft_id,true);}
