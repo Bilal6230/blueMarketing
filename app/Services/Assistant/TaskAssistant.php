@@ -48,7 +48,9 @@ final class TaskAssistant
             'fields.search'=>['nullable','string','max:150'],
         ])->validate();
         $intent = $input['intent'];
-        if ($intent==='create_choice' && in_array($previous['intent']??null,['create_task','create_schedule'],true) && !empty($input['fields'])) $intent='continue';
+        // A model that repeats the type question after the user already chose
+        // must not discard the selected type or any accumulated form fields.
+        if ($intent==='create_choice' && in_array($previous['intent']??null,['create_task','create_schedule'],true)) $intent='continue';
         if ($intent==='unsupported') return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
         if ($intent==='continue' && empty($previous['intent'])) return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
         $same = $intent==='continue' || $intent===($previous['intent']??null)

@@ -11,6 +11,10 @@
     </header>
     <div class="erp-ai-notice" data-ai-notice></div>
     <div class="erp-ai-messages" data-ai-messages role="log" aria-live="polite"></div>
+    <div class="erp-ai-examples" data-ai-choice hidden aria-label="Choose task type">
+      <button type="button" class="erp-ai-chip" data-ai-example="Simple">Simple task</button>
+      <button type="button" class="erp-ai-chip" data-ai-example="Scheduled">Scheduled task</button>
+    </div>
     <div class="erp-ai-examples">
       <button type="button" class="erp-ai-chip" data-ai-example="Show employee tasks">Tasks</button>
       <button type="button" class="erp-ai-chip" data-ai-example="Create a task">New task</button>
@@ -26,4 +30,4 @@
   </section>
 </div>
 <link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
-<script src="{{ asset('js/erp-assistant.js') }}?v=1"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=2"></script>

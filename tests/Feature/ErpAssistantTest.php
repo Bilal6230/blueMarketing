@@ -172,6 +172,81 @@ final class ErpAssistantTest extends TestCase
         $this->assertDatabaseCount('employee_tasks',3);
     }
 
+    public function test_live_choice_reply_opens_real_form_without_reasking_or_spending_quota(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>3]);
+        // Reproduce the live failure: the provider asked the type and is capable
+        // of returning the very same question even after a selection.
+        $reply=fn($intent,$fields=[])=>['choices'=>[['message'=>['content'=>json_encode(['intent'=>$intent,'fields'=>(object)$fields])]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply('create_choice'))
+            ->push($reply('create_choice',['employee'=>'QA-01','title'=>'Testing','priority'=>'medium']))
+            ->push($reply('create_choice'))]);
+        $plan=$this->command('Robin ek naya kaam assign karna hai')->assertOk()
+            ->assertJsonPath('plan.intent','create_choice')->assertJsonPath('remaining',2)->json('plan');
+        $this->getJson(self::BASE.'status?handoff='.$plan['handoff'])->assertOk()->assertJsonPath('plan.intent','create_choice');
+        $choice=$this->command('Simple')->assertOk()->assertJsonPath('plan.operation','create_task')
+            ->assertJsonPath('plan.navigate',true)->assertJsonPath('plan.ready',false)->assertJsonPath('remaining',2)->json('plan');
+        $this->assertSame($plan['draft_id'],$choice['draft_id']);
+        $this->getJson(self::BASE.'status?handoff='.$choice['handoff'])->assertOk()->assertJsonPath('plan.operation','create_task');
+        $this->command('QA Sales Officer ke liye Testing naam ka kaam, medium priority rakh do')
+            ->assertOk()->assertJsonPath('plan.operation','create_task')->assertJsonPath('plan.ready',true)
+            ->assertJsonPath('plan.fields.employee_profile_id','11')->assertJsonPath('plan.fields.title','Testing');
+        $this->command('yehi kaam bana do')->assertOk()->assertJsonPath('plan.operation','create_task')
+            ->assertJsonPath('plan.fields.title','Testing')->assertJsonPath('plan.ready',true)->assertJsonPath('remaining',0);
+        Http::assertSentCount(3);
+        Http::assertSent(function($r){
+            $input=json_decode($r['messages'][1]['content'],true);
+            return ($input['draft']['intent']??null)==='create_task' && str_contains($input['message'],'QA Sales Officer')
+                && str_contains($r['messages'][0]['content'],'active conversation state');
+        });
+        $this->assertDatabaseCount('employee_tasks',3);
+    }
+
+    public function test_live_natural_one_off_reply_with_details_and_direct_schedule_choice(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>3]);
+        $reply=fn($intent,$fields=[])=>['choices'=>[['message'=>['content'=>json_encode(['intent'=>$intent,'fields'=>(object)$fields])]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply('create_choice'))
+            ->push($reply('create_task',['employee'=>'QA-01','title'=>'Inspection','priority'=>'high']))
+            ->push($reply('create_choice'))]);
+        $this->command('Ek naya kaam assign karna hai')->assertOk()->assertJsonPath('plan.intent','create_choice');
+        $this->command('Bas aik dafa QA-01 se Inspection karwa do, high priority')
+            ->assertOk()->assertJsonPath('plan.operation','create_task')->assertJsonPath('plan.ready',true)
+            ->assertJsonPath('plan.fields.title','Inspection')->assertJsonPath('plan.fields.employee_profile_id','11');
+        $this->command('reset')->assertOk()->assertJsonPath('reset',true);
+        $this->command('Can you prepare another task?')->assertOk()->assertJsonPath('plan.intent','create_choice');
+        $this->command('Scheduled, please')->assertOk()->assertJsonPath('plan.operation','create_schedule')
+            ->assertJsonPath('plan.ready',false)->assertJsonPath('remaining',0);
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('employee_tasks',3);
+        $this->assertDatabaseCount('employee_task_recurrences',0);
+    }
+
+    public function test_live_contextual_natural_language_schedule_choice_and_details(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>3]);
+        $reply=fn($intent,$fields=[])=>['choices'=>[['message'=>['content'=>json_encode(['intent'=>$intent,'fields'=>(object)$fields])]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply('create_choice'))
+            ->push($reply('create_schedule',['repeat_every'=>1,'repeat_unit'=>'weeks']))
+            ->push($reply('continue',['employee'=>'QA-01','title'=>'Weekly review','priority'=>'high','next_run_at'=>'2099-01-05T09:00','due_after_days'=>1]))]);
+        $this->command('Mujhe employee ko kaam assign karna hai')->assertOk()->assertJsonPath('plan.intent','create_choice');
+        $plan=$this->command('Har Monday automatic assign hona chahiye')->assertOk()
+            ->assertJsonPath('plan.operation','create_schedule')->assertJsonPath('plan.fields.repeat_unit','weeks')
+            ->assertJsonPath('plan.url','/admin/employee-task-recurrences')->json('plan');
+        $this->getJson(self::BASE.'status?handoff='.$plan['handoff'])->assertOk()->assertJsonPath('plan.operation','create_schedule');
+        $this->command('QA-01 ko Weekly review high priority pe, next 2099-01-05 9am, aik din me due')
+            ->assertOk()->assertJsonPath('plan.operation','create_schedule')->assertJsonPath('plan.ready',true)
+            ->assertJsonPath('plan.fields.repeat_every',1)->assertJsonPath('plan.fields.employee_profile_id','11');
+        Http::assertSent(function($r){
+            $input=json_decode($r['messages'][1]['content'],true);
+            return ($input['draft']['intent']??null)==='create_choice' && $input['message']==='Har Monday automatic assign hona chahiye';
+        });
+        $this->assertDatabaseCount('employee_task_recurrences',0);
+    }
+
     public function test_audio_transcription_is_scoped_and_never_creates_a_task(): void
     {
         $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>1]);

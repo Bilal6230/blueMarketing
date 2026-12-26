@@ -16,7 +16,9 @@ $(function(){
   }catch(e){return null;}
  }
  function apply(plan,fromHandoff){
-  if(!plan||!plan.navigate)return;
+  if(!plan)return;
+  $root.find('[data-ai-choice]').prop('hidden',plan.intent!=='create_choice');
+  if(!plan.navigate)return;
   const dest=safeDestination(plan);if(!dest){append('Invalid destination. No action performed.');return;}
   const same=dest.pathname===location.pathname,hasForm=!!plan.operation;
   if(same&&hasForm){
@@ -60,7 +62,7 @@ $(function(){
   if(/^(yes|confirm|submit|save|haan|han|ji|ok|theek hai|ہاں|تصدیق|ٹھیک ہے)$/i.test(message)&&activeDraft&&!$review.prop('hidden')){review();return;}
   setBusy(true);$state.text('Working…');
   $.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message},dataType:'json',headers:{Accept:'application/json'}})
-   .done(function(r){remaining(r);append(r.message);if(r.reset){activeDraft=null;$review.prop('hidden',true);$(document).trigger('erp:assistant:clear');}else apply(r.plan,false);})
+   .done(function(r){remaining(r);append(r.message);if(r.reset){$root.find('[data-ai-choice]').prop('hidden',true);activeDraft=null;$review.prop('hidden',true);$(document).trigger('erp:assistant:clear');}else apply(r.plan,false);})
    .fail(x=>failure(x,'Assistant unavailable. Please try again.')).always(()=>setBusy(false));
  }
  $root.on('click','[data-ai-toggle]',function(){show($panel.prop('hidden'));});

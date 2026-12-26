@@ -29,7 +29,7 @@ $.ajax=function(o){
  const d=$.Deferred();
  if(o.url==='/admin/erp-assistant/command'){
   commands.push(o.data.message);
-  setTimeout(()=>d.resolve(o.data.message==='reset'?{message:'Draft cleared',reset:true}:{message:'Form is ready',plan:resultPlan}),0);
+  setTimeout(()=>d.resolve(o.data.message==='reset'?{message:'Draft cleared',reset:true}:o.data.message==='Create a task'?{message:'Which task do you want to create: Simple or Scheduled?',plan:{intent:'create_choice',navigate:true,url:'/admin/employee-tasks',draft_id:'draft-1',operation:null}}:{message:'Form is ready',plan:resultPlan}),0);
  }else if(o.type==='POST'){posts.push(o);setTimeout(()=>d.resolve({success:true,message:'Task created successfully.'}),0);}
  else setTimeout(()=>d.resolve(shell),0);
  return d.promise();
@@ -39,7 +39,11 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
 (async()=>{
  await wait();assert.equal($('#erp-assistant').prop('hidden'),false);
  $('[data-ai-toggle]').first().trigger('click');
- $('[data-ai-form] textarea').val('Create a simple task');$('[data-ai-form]').trigger('submit');await wait();
+ $('[data-ai-form] textarea').val('Create a task');$('[data-ai-form]').trigger('submit');await wait();
+ assert.equal($('[data-ai-choice]').prop('hidden'),false);
+ assert.equal($('#bm-task-editor').hasClass('show'),false);
+ $('[data-ai-form] textarea').val('Simple');$('[data-ai-form]').trigger('submit');await wait();
+ assert.equal($('[data-ai-choice]').prop('hidden'),true);
  assert.equal($('#bm-task-editor').hasClass('show'),true);
  assert.equal($('#erp-assistant').closest('#bm-task-editor').length,1);
  const $task=$('#bm-task-editor form');
@@ -50,7 +54,7 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.equal(posts.length,0);
  // A typed confirmation is handled locally, not by the external AI.
  $('[data-ai-form] textarea').val('confirm');$('[data-ai-form]').trigger('submit');await wait();
- assert.equal(commands.length,1);
+ assert.deepEqual(commands,['Create a task','Simple']);
  assert.equal(popups.at(-1).title,'Save task?');
  assert.match(popups.at(-1).html.textContent,/Testing <b>literal<\/b>/);
  assert.equal(popups.at(-1).html.querySelector('b'),null);
