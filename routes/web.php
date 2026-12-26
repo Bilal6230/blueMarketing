@@ -540,7 +540,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         //checks accounts route
 
         Route::get('finance/reports/details', 'details_index')->middleware(['permission:report party_ledger'])->name('finance.reports.details_index');
-        Route::post('finance/reports/details', 'details_party_ledger')->middleware(['permission:report party_ledger'])->name('finance.reports.details_index');
+        Route::post('finance/reports/details', 'details_party_ledger')->middleware(['permission:report party_ledger'])->name('finance.reports.details_show');
 
 
     });

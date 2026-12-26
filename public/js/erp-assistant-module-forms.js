@@ -311,6 +311,56 @@ async function apply(plan){
  }catch(_){return {ok:false,blocked:true,message:'The authorized form could not be prepared. No form was submitted.'};}
  finally{applying=false;}
 }
+// Read-only report adapters use existing native report forms, not the
+// mutation-confirmation bridge. Same-tab submission avoids popup blockers
+// after an asynchronous voice/chat command; manual Show still opens a tab.
+$(document).on('erp:assistant:report-apply',function(e,plan,cfg,result){
+ if(plan.action_key!=='show-party-ledger'||!plan.ready||!plan.filters||
+    String(plan.project)!==String(cfg?.project)||!validDestination(plan.url)){
+  result.message='This report is not available for the current project.';return;
+ }
+ const form=document.getElementById('partyLedgerReportForm');
+ if(!form||!formModeSafe(form,{submit_url:plan.submit_url},plan.url)||blockingEditor(null)){
+  result.message='Open the authorized Party Ledger filter form and close any other editor first.';return;
+ }
+ const project=form.elements.namedItem('projects_id'),head=form.elements.namedItem('accounts_id'),
+  sub=form.elements.namedItem('subaccounts_id[]'),from=form.elements.namedItem('fdate'),to=form.elements.namedItem('tdate'),
+  f=plan.filters,button=form.querySelector('button[type="submit"]');
+ if(!project||String(project.value)!==String(plan.project)||!head||!sub||!from||!to||!button||button.disabled){
+  result.message='The report form or selected project changed. Refresh and try again.';return;
+ }
+ const validOption=(select,id,label)=>Array.from(select.options).some(o=>!o.disabled&&o.value===String(id)&&normal(o.textContent)===normal(label));
+ if(!validOption(head,f.head_id,f.head)||!/^\d{2}-\d{2}-\d{4}$/.test(f.from)||!/^\d{2}-\d{2}-\d{4}$/.test(f.to)){
+  result.message='A report account or date changed. Refresh and try again.';return;
+ }
+ $(head).val(String(f.head_id)).trigger('change');
+ if(!validOption(sub,f.subaccount_id,f.subaccount)){
+  result.message='The matching subaccount is no longer available under this head. No report was run.';return;
+ }
+ $(sub).val([String(f.subaccount_id)]).trigger('change');
+ function setDate(input,hiddenName,value){
+  if(input._flatpickr)input._flatpickr.setDate(value,true,'d-m-Y');
+  else $(input).val(value).trigger('input').trigger('change');
+  const hidden=form.elements.namedItem(hiddenName);if(hidden)hidden.value=value;
+ }
+ setDate(from,'hiddenFromDate',f.from);setDate(to,'hiddenToDate',f.to);
+ if(from.value!==f.from||to.value!==f.to||head.value!==String(f.head_id)||sub.selectedOptions.length!==1||sub.value!==String(f.subaccount_id)){
+  result.message='The requested filters could not be set exactly. No report was run.';return;
+ }
+ if(typeof form.requestSubmit!=='function'){result.message='Use the Show button to open the prepared report.';return;}
+ let event=null;
+ const capture=ev=>{event=ev;};
+ form.addEventListener('submit',capture,{capture:true,once:true});
+ const oldTarget=form.getAttribute('target');
+ try{form.setAttribute('target','_self');form.requestSubmit(button);}
+ finally{
+  form.removeEventListener('submit',capture,true);
+  if(oldTarget===null)form.removeAttribute('target');else form.setAttribute('target',oldTarget);
+ }
+ if(!event||event.defaultPrevented){result.message='The report was blocked by its existing validation. Check the filters.';return;}
+ result.ok=true;result.message='Opening the filtered Party Ledger report.';
+});
+
 $(document).on('erp:assistant:module-apply',function(e,plan,result){
  const pending=apply(plan).then(out=>{Object.assign(result,out);return out;});
  result.promise=result.pending=pending;

@@ -21,7 +21,7 @@
                 <div class="row">
                     <div class="col-12">
                         <div class="card">
-                            @can('create lead')
+                            @can('report party_ledger')
                                 <div class="card-header">
                                     <div>
                                         @php
@@ -32,9 +32,10 @@
 
 
 
-                                        <form action="{{ route('finance.reports.details_index') }}" method="POST"
-                                            enctype="multipart/form-data" target="_blank" data-ajax="off" novalidate data-report-form>
+                                        <form action="{{ route('finance.reports.details_show') }}" method="POST"
+                                            enctype="multipart/form-data" target="_blank" data-ajax="off" novalidate data-report-form id="partyLedgerReportForm">
                                             @csrf
+                                            <input type="hidden" name="projects_id" value="{{ $selectedProjectId }}">
                                             <div class="row">
                                                 <div class="col-sm-2">
                                                     <div class="input-group">
@@ -93,9 +94,9 @@
                                                         <div class="input-group">
                                                             <select class="form-control select2" name="subaccounts_id[]"
                                                                 id="subaccounts_id" multiple>
-                                                                <option value="">Select Sub Head</option>
+
                                                                 @foreach ($subheadaccounts as $sub)
-                                                                    <option value="{{ $sub->id }}"
+                                                                    <option value="{{ $sub->id }}" data-heads="{{ $subaccountHeads->get($sub->id, collect())->implode(',') }}"
                                                                         {{ collect(old('subaccounts_id'))->contains($sub->id) ? 'selected' : '' }}>
                                                                         {{ $sub->name }}
                                                                     </option>
@@ -132,99 +133,29 @@ $(function(){
  $(document).on('submit.blueReportForm','[data-report-form]',function(e){
   var $form=$(this);
   if(!$.blueUiFeedback.validate($form)){e.preventDefault();e.stopImmediatePropagation();return;}
-  var from=$form.find('[name=from]').val(),to=$form.find('[name=to]').val();
-  if(from&&to&&from>to){e.preventDefault();e.stopImmediatePropagation();$.blueValidationFeedback.showFields([{field:$form.find('[name=to]'),message:'End date cannot be before start date.'}]);$.blueUiFeedback.notify('error','Check the date range.','Validation failed');}
+  var from=$form.find('[name=fdate]').val(),to=$form.find('[name=tdate]').val();
+  function asIso(value){return /^\d{2}-\d{2}-\d{4}$/.test(value)?value.split('-').reverse().join('-'):null;}
+  if(!asIso(from)||!asIso(to)||asIso(from)>asIso(to)){e.preventDefault();e.stopImmediatePropagation();$.blueValidationFeedback.showFields([{field:$form.find('[name=tdate]'),message:'Check the report date range (DD-MM-YYYY).'}]);$.blueUiFeedback.notify('error','Check the date range.','Validation failed');}
  });
 });
 </script>
     <script>
-        $(document).ready(function() {
-
-            $('#projects_id').change(function() {
-                var projectID = $(this).val();
-
-                console.log(projectID);
-                if (projectID) {
-                    $.ajax({
-                        url: '{{ route('get_account') }}', // Replace with your actual route
-                        type: 'POST',
-                        dataType: 'json',
-                        data: {
-                            projectID: projectID,
-                            action: 'get_head',
-                            _token: '{{ csrf_token() }}' // Include CSRF token for Laravel
-                        },
-                        success: function(data) {
-                            $('#accounts_id').empty();
-                            $('#subaccounts_id').empty();
-                            console.log(data);
-                            // Filter data to match selected project ID
-                            var filteredData = data.filter(function(item) {
-                                return item.project_id == projectID;
-                            });
-
-                            // Append filtered head accounting options to 'Accounts' dropdown
-                            $('#accounts_id').append(
-                                '<option value="">Select an option</option>');
-                            $.each(filteredData, function(key, value) {
-                                $('#accounts_id').append('<option value="' + value
-                                    .head_accounting_id + '">' + value
-                                    .head_accounting.name + '</option>');
-                            });
-
-                            // You may implement a similar AJAX call to fetch subheadaccounts based on the selected account
-                        }
-                    });
-                } else {
-                    $('#accounts_id').empty();
-                    $('#subaccounts_id').empty();
-                }
-            });
-
-            // Similar change event for 'accounts_id' dropdown to fetch subaccounts based on account selection
-            $('#accounts_id').change(function() {
-                var accountID = $(this).val();
-                var projectID = $('#projects_id').val();
-
-
-                if (accountID) {
-                    // Implement AJAX call to fetch subheadaccounts based on the selected account
-                    $.ajax({
-                        url: '{{ route('get_account') }}', // Replace with your actual route
-                        type: 'POST',
-                        dataType: 'json',
-                        data: {
-                            projectID: projectID,
-                            accountID: accountID,
-                            action: 'get_child',
-
-                            _token: '{{ csrf_token() }}' // Include CSRF token for Laravel
-                        },
-                        success: function(data) {
-                            $('#subaccounts_id').empty();
-                            console.log(data);
-                            // Filter data to match selected project ID
-                            var filteredData = data.filter(function(item) {
-                                return item.head_accounting_id == accountID;
-                            });
-                            $('#subaccounts_id').append(
-                                '<option value="">Select an option</option>');
-
-                            // Append filtered head accounting options to 'Accounts' dropdown
-                            $.each(filteredData, function(key, value) {
-                                $('#subaccounts_id').append('<option value="' + value
-                                    .subhead_accounting_id + '">' + value
-                                    .subhead_accounting.name + '</option>');
-                            });
-
-                            // You may implement a similar AJAX call to fetch subheadaccounts based on the selected account
-                        }
-                    });
-                } else {
-                    $('#subaccounts_id').empty();
-                }
-            });
-
+        $(function() {
+            // All options come from the selected project's actual mapping.
+            // Filter locally rather than fetching posting balances just to select
+            // a ledger account. Includes historical accounts for reports.
+            const $head = $('#accounts_id'), $subs = $('#subaccounts_id');
+            const original = $subs.find('option[value!=""]').clone();
+            function filterSubs() {
+                const head = String($head.val() || '');
+                const selected = $subs.val() || [];
+                $subs.empty().append(original.filter(function() {
+                    return !head || String($(this).attr('data-heads') || '').split(',').includes(head);
+                }).clone());
+                $subs.val(selected.filter(value => $subs.find('option').toArray().some(option => option.value === value))).trigger('change');
+            }
+            $head.on('change.partyLedger', filterSubs);
+            filterSubs();
         });
     </script>
     <script>

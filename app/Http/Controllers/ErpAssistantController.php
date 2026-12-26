@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage,ErpModuleCatalog,ErpModuleActionRegistry};
+use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage,ErpModuleCatalog,ErpModuleActionRegistry,ErpReportCatalog};
 use App\Services\Configuration\ServiceIntegrations;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ErpAssistantController extends Controller
 {
-    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider,private ErpModuleCatalog $modules,private ErpModuleActionRegistry $actions) {}
+    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider,private ErpModuleCatalog $modules,private ErpModuleActionRegistry $actions,private ErpReportCatalog $reports) {}
 
     public function configuration(Request $request)
     {
@@ -67,6 +67,9 @@ final class ErpAssistantController extends Controller
         $isForm=in_array($previous['intent']??null,['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task','module_form'],true);
         $decision=SubmissionLanguage::direct($message,$v['name'],$reviewed);
         $pending=$this->tasks->pendingFields($previous);
+        if (($previous['intent']??null)==='module_report') {
+            $pending=$this->reports->pendingFields($previous['fields']??[]);
+        }
         if (($previous['intent']??null)==='module_form') {
             $pending=$this->actions->pendingFields($previous['action'],$previous['fields']??[]);
         }
@@ -80,7 +83,7 @@ final class ErpAssistantController extends Controller
             (($request->user()->can('read employee task')?$this->tasks->pendingEmployeeAnswer($project,$previous,$message):null)??
                 ($action?['intent'=>'module_form','action'=>$action,'fields'=>[]]:
                     ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:
-                        $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),$this->actions->modelLabels()))));
+                        $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),($this->actions->modelLabels()+$this->reports->modelLabels())))));
         // When the general model returns no action in the active form, ask a
         // focused semantic classifier once; ordinary clear save requests do not
         // need either provider call. The original user text remains authoritative.
@@ -141,6 +144,26 @@ final class ErpAssistantController extends Controller
     private function draft(User $actor,int $project,array $answer,array $previous): array
     {
         $intent=$answer['intent']??null;
+        // A filtered report is a distinct read-only operation, not a page
+        // navigation or record creation. An older model response with the
+        // known report's semantic fields can be safely upgraded.
+        $legacyReport=$intent==='navigate_module'
+            && ($answer['module']??null)==='finance.reports.details_index'
+            && !empty($answer['fields']);
+        $reportAction=in_array($intent,['module_report','module_form'],true)
+            && ($answer['action']??null)===ErpReportCatalog::PARTY_LEDGER;
+        $reportContinuation=in_array($intent,['continue','continue_module','continue_report'],true)
+            && ($previous['intent']??null)==='module_report';
+        if ($legacyReport||$reportAction||$reportContinuation) {
+            $data=validator($answer,['fields'=>['present','array','max:5']])->validate();
+            $same=$reportContinuation;
+            $fields=$this->reports->merge($same?($previous['fields']??[]):[],$data['fields']);
+            // plan() validates the report action and reauthorizes the project
+            // before the draft is persisted or a handoff is issued.
+            return ['intent'=>'module_report','action'=>ErpReportCatalog::PARTY_LEDGER,
+                'fields'=>$fields,'id'=>$same?$previous['id']:(string)Str::uuid()];
+        }
+        if (in_array($intent,['module_report','continue_report'],true)) abort(422,'Open a supported ERP report first.');
         if ($intent==='navigate_module') {
             $data=validator($answer,['module'=>['required','string','max:150'],'fields'=>['present','array','size:0']])->validate();
             $destination=$this->modules->resolve($actor,$project,$data['module']);
@@ -160,7 +183,7 @@ final class ErpAssistantController extends Controller
         }
         if ($intent==='unsupported') return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
         $this->tasks->project($actor);
-        if (in_array($previous['intent']??null,['navigate_module','module_form'],true)) $previous=[];
+        if (in_array($previous['intent']??null,['navigate_module','module_form','module_report'],true)) $previous=[];
         return $this->tasks->draft($answer,$previous);
     }
 
@@ -170,6 +193,9 @@ final class ErpAssistantController extends Controller
             $destination=$this->modules->resolve($actor,$project,$draft['module']);
             return ['draft_id'=>$draft['id'],'intent'=>'navigate_module','url'=>$destination['url'],'page'=>'module','target'=>null,
                 'fields'=>[],'operation'=>null,'ready'=>false,'missing'=>[],'navigate'=>true,'message'=>'Opening '.$destination['label'].'.'];
+        }
+        if ($draft['intent']==='module_report') {
+            return $this->reports->resolve($actor,$project,$draft['action'],$draft['fields'])+['draft_id'=>$draft['id']];
         }
         if ($draft['intent']==='module_form') {
             return $this->actions->resolve($actor,$project,$draft['action'],$draft['fields'])+['draft_id'=>$draft['id']];

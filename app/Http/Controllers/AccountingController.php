@@ -907,8 +907,12 @@ class AccountingController extends Controller
             ->where('project_id', $selectedProjectId)
             ->get();
 
+        $headSubHeads = $headSubHeads->filter(fn ($mapping) => $mapping->headAccounting && $mapping->subheadAccounting);
         $headaccounts = $headSubHeads->pluck('headAccounting')->unique('id')->values();
         $subheadaccounts = $headSubHeads->pluck('subheadAccounting')->unique('id')->values();
+        $x['subaccountHeads'] = $headSubHeads->groupBy('subhead_accounting_id')
+            ->map(fn ($mappings) => $mappings->pluck('head_accounting_id')->unique()->values());
+        $x['selectedProjectId'] = $selectedProjectId;
 
         $x['projects'] = $projects;
         $x['headaccounts'] = $headaccounts;

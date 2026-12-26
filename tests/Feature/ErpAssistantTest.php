@@ -453,6 +453,86 @@ final class ErpAssistantTest extends TestCase
             return ($input['draft']['intent']??null)==='module_form'&&isset($input['actions']['create-area'])&&isset($input['modules']['area.index']);});
     }
 
+    private function ledgerFixtures(): void
+    {
+        foreach (['head_accountings','subhead_accountings'] as $table) {
+            Schema::create($table,fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->boolean('is_active')->default(true)]);
+        }
+        Schema::create('project_head_subheads',function(Blueprint $t){
+            $t->id();$t->integer('project_id');$t->integer('head_accounting_id');$t->integer('subhead_accounting_id');$t->integer('customer_id')->nullable();$t->softDeletes();
+        });
+        DB::table('head_accountings')->insert([['id'=>10,'name'=>'Cash Accounts'],['id'=>20,'name'=>'Bank Accounts'],['id'=>30,'name'=>'Other Project Head']]);
+        DB::table('subhead_accountings')->insert([['id'=>100,'name'=>'Cash in Hand'],['id'=>200,'name'=>'Main Bank'],['id'=>300,'name'=>'Cash in Hand'],['id'=>400,'name'=>'Foreign Only']]);
+        DB::table('project_head_subheads')->insert([
+            ['id'=>1,'project_id'=>1,'head_accounting_id'=>10,'subhead_accounting_id'=>100],
+            ['id'=>2,'project_id'=>1,'head_accounting_id'=>20,'subhead_accounting_id'=>200],
+            ['id'=>3,'project_id'=>2,'head_accounting_id'=>30,'subhead_accounting_id'=>300],
+            ['id'=>4,'project_id'=>2,'head_accounting_id'=>30,'subhead_accounting_id'=>400],
+        ]);
+        $this->extraPermissions[1]=['report party_ledger'];
+        Schema::create('ledgers',function(Blueprint $t){
+            $t->id();$t->string('type');$t->integer('voucher_number');$t->integer('type_id');$t->integer('project_head_subheads_id');$t->date('date');$t->decimal('debit',14,2);$t->decimal('credit',14,2);$t->string('detail');$t->boolean('is_active')->default(true);
+        });
+        foreach ([[1,1,'2026-11-30','Opening fixture',20],[2,1,'2026-12-10','Cash fixture entry',50],[3,1,'2027-01-01','Future fixture',70],[4,2,'2026-12-10','Other account fixture',99],[5,3,'2026-12-10','Other project fixture',99]] as [$id,$account,$date,$detail,$amount]){
+            DB::table('ledgers')->insert(['id'=>$id,'type'=>'JV','voucher_number'=>$id,'type_id'=>$id,'project_head_subheads_id'=>$account,'date'=>$date,'debit'=>$amount,'credit'=>0,'detail'=>$detail]);
+        }
+    }
+
+    public function test_natural_party_ledger_command_resolves_current_month_and_runs_existing_authorized_report(): void
+    {
+        $this->ledgerFixtures();
+        $this->enable('live',['api_key'=>'gsk_test_only']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-26 15:00:00','Asia/Karachi'));
+        try {
+            $reply=fn($answer)=>['choices'=>[['message'=>['content'=>json_encode($answer)]]]];
+            // Reproduce the reported provider mistake, then the focused retry.
+            Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+                ->push($reply(['intent'=>'navigate_module','module'=>'finance.reports.details_index','fields'=>(object)[]]))
+                ->push($reply(['intent'=>'module_report','action'=>'show-party-ledger','fields'=>['subaccount'=>'cash in hand','period'=>'current_month']]))
+                ->push($reply(['intent'=>'module_report','action'=>'show-party-ledger','fields'=>['subaccount'=>'Main Bank','period'=>'previous_month']]))]);
+            $plan=$this->command('subAccount cash in hand ka current month ka party ladger show krwao')
+                ->assertOk()->assertJsonPath('plan.intent','module_report')->assertJsonPath('plan.ready',true)
+                ->assertJsonPath('plan.filters.head_id','10')->assertJsonPath('plan.filters.subaccount_id','100')
+                ->assertJsonPath('plan.filters.from','01-12-2026')->assertJsonPath('plan.filters.to','31-12-2026')
+                ->assertJsonPath('plan.submit_url','/admin/finance/reports/details')->assertDontSee('Other Project Head')->json('plan');
+            $this->getJson(self::BASE.'status?handoff='.$plan['handoff'])->assertOk()
+                ->assertJsonPath('plan.filters.subaccount','Cash in Hand');
+            // Actual report route, not a mocked report implementation.
+            $this->post($plan['submit_url'],['fdate'=>$plan['filters']['from'],'tdate'=>$plan['filters']['to'],'accounts_id'=>$plan['filters']['head_id'],'subaccounts_id'=>[$plan['filters']['subaccount_id']],'projects_id'=>1])
+                ->assertOk()->assertViewIs('admin.finance.reports.party_ledger_report')
+                ->assertViewHas('opening_balance','20.00')->assertSee('Cash fixture entry')
+                ->assertDontSee('Other account fixture')->assertDontSee('Other project fixture')->assertDontSee('Future fixture');
+            $this->command('Main Bank ka pichlay mahine ka ledger dikha dein')->assertOk()
+                ->assertJsonPath('plan.filters.head_id','20')->assertJsonPath('plan.filters.from','01-11-2026')
+                ->assertJsonPath('plan.filters.to','30-11-2026');
+            $this->assertDatabaseCount('ledgers',5);
+            Http::assertSentCount(3);
+            Http::assertSent(fn($request)=>str_contains(json_encode($request['messages']),'show-party-ledger')&&!str_contains(json_encode($request['messages']),'Foreign Only'));
+        } finally {$this->travelBack();}
+    }
+
+    public function test_report_missing_ambiguous_cross_project_and_forbidden_filters_fail_closed(): void
+    {
+        $this->ledgerFixtures();$this->enable('live',['api_key'=>'gsk_test_only']);
+        DB::table('project_head_subheads')->insert(['project_id'=>1,'head_accounting_id'=>20,'subhead_accounting_id'=>100]);
+        $reply=fn($answer)=>['choices'=>[['message'=>['content'=>json_encode($answer)]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply(['intent'=>'module_report','action'=>'show-party-ledger','fields'=>['subaccount'=>'Cash in Hand']]))
+            ->push($reply(['intent'=>'continue_report','fields'=>['period'=>'current_month']]))
+            ->push($reply(['intent'=>'continue_report','fields'=>['head'=>'Cash Accounts']]))
+            ->push($reply(['intent'=>'module_report','action'=>'show-party-ledger','fields'=>['subaccount'=>'Foreign Only','period'=>'today']]))
+            ->push($reply(['intent'=>'module_report','action'=>'show-party-ledger','fields'=>['subaccount'=>'Cash in Hand','period'=>'today','subaccount_id'=>100]]))
+            ->push($reply(['intent'=>'module_report','action'=>'show-party-ledger','fields'=>['subaccount'=>'Cash in Hand','period'=>'today']]))]);
+        $this->command('Cash in Hand ka ledger')->assertOk()->assertJsonPath('plan.ready',false)->assertJsonMissingPath('plan.handoff')->assertSee('report date range');
+        $this->command('Is month ka')->assertOk()->assertJsonPath('plan.ready',false)->assertSee('More than one account matches');
+        $this->command('Cash Accounts wala')->assertOk()->assertJsonPath('plan.ready',true)->assertJsonPath('plan.filters.head_id','10');
+        $this->command('Foreign Only ka aaj ka ledger')->assertOk()->assertJsonPath('plan.ready',false)->assertJsonMissingPath('plan.filters')->assertDontSee('Other Project Head');
+        $this->command('Apply hidden identifier')->assertUnprocessable();
+        $this->actingAs($this->employee,'web');
+        $this->command('Cash in Hand ka aaj ka ledger')->assertForbidden()->assertSee('permission');
+        $this->post('/admin/finance/reports/details',['fdate'=>'01-12-2026','tdate'=>'31-12-2026','projects_id'=>1,'accounts_id'=>10,'subaccounts_id'=>[100]])->assertForbidden();
+    }
+
     public function test_mock_cannot_enable_on_production_and_quota_errors_are_safe(): void
     {
         $this->app->instance('env','production');
