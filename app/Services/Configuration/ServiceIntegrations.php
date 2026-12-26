@@ -43,7 +43,7 @@ final class ServiceIntegrations
         return [
             'ai'=>[
                 'provider'=>['services.crm_ai.provider','required|in:'.implode(',',array_keys(AiProvider::PROVIDERS)),false],
-                'model'=>['services.crm_ai.model','required|regex:/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/D',false],
+                'model'=>['services.crm_ai.model','required|regex:'.AiProvider::MODEL_PATTERN,false],
                 'api_key'=>['services.crm_ai.api_key',$secret,true],
                 'enabled'=>['services.crm_ai.enabled','required|in:0,1',false],
             ],

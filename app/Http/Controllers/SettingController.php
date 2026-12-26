@@ -36,7 +36,9 @@ class SettingController extends Controller
         if ($x['employeeAppIconTabActive']) abort_unless($x['canViewEmployeeAppIcon'],403);
         // Fixed deep links to the same existing superadmin-only tabs. Only
         // activation changes here; saved credentials remain API-protected.
-        $x['serviceIntegrationTabActive'] = $requestedTab === 'service-integrations';
+        $x['serviceIntegrationTabActive'] = in_array($requestedTab,['service-integrations','erp-assistant-settings'],true);
+        // Preserve old Robin settings URLs, but open the unified integration
+        // modal inside Service Integrations instead of a separate top-level tab.
         $x['erpAssistantTabActive'] = $requestedTab === 'erp-assistant-settings';
         if ($x['serviceIntegrationTabActive'] || $x['erpAssistantTabActive']) {
             \App\Services\Configuration\ServiceIntegrations::authorize(auth()->user());

@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Configuration\ServiceIntegrations;
+use App\Services\Assistant\AssistantSettings;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -11,7 +12,18 @@ final class ServiceIntegrationController extends Controller
     public function index(Request $request,ServiceIntegrations $service)
     {
         ServiceIntegrations::authorize($request->user());
-        return $this->safe(fn()=>['services'=>$service->summary()]);
+        return $this->safe(function()use($service){
+            $services=$service->summary();
+            try {
+                $assistant=app(AssistantSettings::class)->publicValues();
+                $assistant=array_intersect_key($assistant,array_flip(['name','mode','provider','model','has_key','revision']));
+            } catch (\Throwable) {
+                // Robin is a separate profile. An unreadable profile must not
+                // prevent the user from configuring Pusher or other services.
+                $assistant=['unavailable'=>true];
+            }
+            return ['services'=>$services,'assistant'=>$assistant];
+        });
     }
 
     public function save(Request $request,string $key,ServiceIntegrations $service)

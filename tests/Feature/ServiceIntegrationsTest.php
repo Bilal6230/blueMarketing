@@ -92,6 +92,11 @@ final class ServiceIntegrationsTest extends TestCase
         $this->assertStringContainsString('id="si-table"',$html);
         $this->assertSame(6,substr_count($html,'bm-cell-skeleton-row'));
         $this->assertSame(42,substr_count($html,'<td>'));
+        $this->assertStringContainsString('id="erp-assistant-config"',$html);
+        $this->assertStringNotContainsString('id="erp-assistant-settings"',$html);
+        $setting=file_get_contents(resource_path('views/admin/setting.blade.php'));
+        $this->assertStringNotContainsString('href="#erp-assistant-settings"',$setting);
+        $this->assertStringContainsString("@include('admin.service_integrations')",$setting);
     }
 
     public function test_service_integration_routes_use_independent_named_rate_limits(): void

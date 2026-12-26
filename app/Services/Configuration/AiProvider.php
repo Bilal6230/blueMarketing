@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\Http;
 
 final class AiProvider
 {
+    // Provider-qualified model IDs (e.g. openai/gpt-oss-20b) are valid data,
+    // but an endpoint URL or empty/path-traversal segment is not a model ID.
+    public const MODEL_PATTERN='/^(?=.{1,128}$)[A-Za-z0-9][A-Za-z0-9._:-]*(?:\/[A-Za-z0-9][A-Za-z0-9._:-]*)*$/D';
     public const PROVIDERS=['openai'=>'OpenAI / ChatGPT','anthropic'=>'Anthropic / Claude','gemini'=>'Google Gemini','deepseek'=>'DeepSeek','mistral'=>'Mistral AI','groq'=>'Groq','xai'=>'xAI / Grok'];
 
     public function configuration(): ?array
@@ -19,7 +22,7 @@ final class AiProvider
     public function complete(array $v,array $counts): string
     {
         $provider=$v['provider']??'';$model=$v['model']??'';$key=$v['api_key']??'';
-        if(!isset(self::PROVIDERS[$provider])||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/D',$model)||!is_string($key)||$key==='')throw new \DomainException('AI configuration unavailable');
+        if(!isset(self::PROVIDERS[$provider])||!preg_match(self::MODEL_PATTERN,$model)||!is_string($key)||$key==='')throw new \DomainException('AI configuration unavailable');
         $instruction='Summarize these aggregate operational counts in at most 100 words. Flags may overlap and are not proof of misconduct. Do not rank employees, recommend personnel actions, or invent facts.';
         $safe=[];
         foreach(['eligible_leads','activities','inactivity','overdue','unanswered','repeated'] as $field)$safe[$field]=max(0,(int)($counts[$field]??0));
@@ -41,7 +44,7 @@ final class AiProvider
     private function request(array $v,string $instruction,string $prompt): string
     {
         $provider=$v['provider']??'';$model=$v['model']??'';$key=$v['api_key']??'';
-        if(!isset(self::PROVIDERS[$provider])||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/D',$model)||!is_string($key)||$key==='')throw new \DomainException('AI configuration unavailable');
+        if(!isset(self::PROVIDERS[$provider])||!preg_match(self::MODEL_PATTERN,$model)||!is_string($key)||$key==='')throw new \DomainException('AI configuration unavailable');
         $http=Http::acceptJson()->connectTimeout(5)->timeout(20)->withoutRedirecting();
         if($provider==='anthropic'){
             $response=$http->withHeaders(['x-api-key'=>$key,'anthropic-version'=>'2023-06-01'])->post('https://api.anthropic.com/v1/messages',['model'=>$model,'max_tokens'=>400,'system'=>$instruction,'messages'=>[['role'=>'user','content'=>$prompt]]]);
@@ -58,7 +61,9 @@ final class AiProvider
                 'xai'=>'https://api.x.ai/v1/chat/completions',
             };
             $body=['model'=>$model,'messages'=>[['role'=>'system','content'=>$instruction],['role'=>'user','content'=>$prompt]]];
-            $body[$provider==='openai'?'max_completion_tokens':'max_tokens']=512;
+            $reasoningGroq=$provider==='groq'&&str_starts_with($model,'openai/gpt-oss-');
+            $body[$provider==='openai'||$reasoningGroq?'max_completion_tokens':'max_tokens']=$reasoningGroq?850:512;
+            if($reasoningGroq)$body['reasoning_effort']='low';
             $answer=$http->withToken($key)->post($url,$body)->throw()->json('choices.0.message.content');
         }
         if(!is_string($answer)||trim($answer)===''||mb_strlen($answer)>2000)throw new \DomainException('AI response unavailable');

@@ -99,6 +99,44 @@ final class ErpAssistantTest extends TestCase
         $this->postJson(self::BASE.'settings',$this->config('disabled'))->assertForbidden();
     }
 
+    public function test_unified_ai_integration_summary_preserves_independent_credentials_profiles_and_permissions(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_robin_fixture_secret']);
+        $crm=ServiceIntegration::create(['service'=>'ai','revision'=>1,'created_by'=>1,'updated_by'=>1,'audit'=>[],
+            'configuration'=>['provider'=>'groq','model'=>'openai/gpt-oss-20b','api_key'=>'gsk_crm_fixture_secret','enabled'=>'0']]);
+        $tables=Schema::getTableListing();
+        $this->getJson('/admin/setting/service-integrations')->assertOk()
+            ->assertJsonPath('assistant.name','Robin')->assertJsonPath('assistant.mode','live')->assertJsonPath('assistant.has_key',true)
+            ->assertJsonPath('assistant.revision',1)->assertJsonPath('services.ai.values.enabled','0')
+            ->assertJsonPath('services.ai.present.api_key',true)->assertJsonMissingPath('assistant.api_key')
+            ->assertJsonMissingPath('services.ai.values.api_key')->assertDontSee('gsk_robin_fixture_secret')->assertDontSee('gsk_crm_fixture_secret');
+        $this->postJson(self::BASE.'settings',$this->config('live',['revision'=>1,'name'=>'Robin Local','api_key'=>'']))->assertOk();
+        $this->assertSame('gsk_robin_fixture_secret',ServiceIntegration::where('service','erp_assistant')->firstOrFail()->configuration['api_key']);
+        $this->assertSame('gsk_crm_fixture_secret',$crm->fresh()->configuration['api_key']);
+        $this->postJson('/admin/setting/service-integrations/ai',['revision'=>1,'values'=>[
+            'provider'=>'groq','model'=>'openai/gpt-oss-20b','api_key'=>'','enabled'=>'1']])->assertOk();
+        $this->assertSame('gsk_crm_fixture_secret',$crm->fresh()->configuration['api_key']);
+        $this->assertSame('1',$crm->fresh()->configuration['enabled']);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::response(['choices'=>[['message'=>['content'=>'Local review summary']]]],200)]);
+        $this->assertSame('Local review summary',app(\App\Services\Configuration\AiProvider::class)->complete($crm->fresh()->configuration,['eligible_leads'=>1,'private_name'=>'Do not transmit']));
+        Http::assertSent(fn($r)=>$r->url()==='https://api.groq.com/openai/v1/chat/completions'&&$r['model']==='openai/gpt-oss-20b'&&$r['reasoning_effort']==='low'&&!str_contains(json_encode($r->data()),'Do not transmit'));
+        $this->postJson('/admin/setting/service-integrations/ai',['revision'=>2,'values'=>['provider'=>'groq','model'=>'https://evil.example','api_key'=>'','enabled'=>'1']])->assertUnprocessable();
+        $assistant=ServiceIntegration::where('service','erp_assistant')->firstOrFail();
+        $this->assertSame('Robin Local',$assistant->configuration['name']);
+        $this->assertSame('gsk_robin_fixture_secret',$assistant->configuration['api_key']);
+        $this->assertSame($tables,Schema::getTableListing());
+        $this->assertDatabaseCount('service_integrations',2);
+        // A damaged Robin profile must not make unrelated Pusher settings
+        // inaccessible; the directory reports the state without leaking data.
+        DB::table('service_integrations')->where('service','erp_assistant')->update(['configuration'=>'invalid-encrypted-fixture']);
+        $this->getJson('/admin/setting/service-integrations')->assertOk()->assertJsonPath('assistant.unavailable',true)
+            ->assertJsonPath('services.ai.values.enabled','1')->assertJsonStructure(['services'=>['pusher']])
+            ->assertDontSee('invalid-encrypted-fixture');
+        $this->actingAs($this->employee,'web');
+        $this->getJson('/admin/setting/service-integrations')->assertForbidden()->assertDontSee('gsk_robin_fixture_secret');
+        $this->postJson(self::BASE.'settings',$this->config('disabled'))->assertForbidden();
+    }
+
     public function test_mock_dialog_handoff_fills_form_and_only_normal_store_writes(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-26 10:00:00','Asia/Karachi'));

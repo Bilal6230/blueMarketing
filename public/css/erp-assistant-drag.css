@@ -1,0 +1,14 @@
+/* The button is a direct-manipulation move handle as well as a normal toggle. */
+#erp-assistant .erp-ai-float{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#erp-assistant[data-ai-dragging] .erp-ai-float{cursor:grabbing;transform:none!important;transition:none!important}
+#erp-assistant[data-ai-dragging] .erp-ai-float .ram-face{animation:none!important}
+#erp-assistant[data-ai-moved] .erp-ai-float{z-index:1061}
+#erp-assistant[data-ai-moved] .erp-ai-float:hover{transform:none}
+#erp-assistant .erp-ai-panel[data-ai-panel-positioned]{overflow-y:auto;overscroll-behavior:contain}
+#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-messages{min-height:52px}
+#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-header,
+#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-notice,
+#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-composer,
+#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-footer{flex-shrink:0}
+#erp-assistant[data-ai-dragging] .erp-ai-panel{animation:none!important;transition:none!important}
+#erp-assistant .erp-ai-drag-help{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
