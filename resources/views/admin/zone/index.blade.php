@@ -309,18 +309,23 @@ $(function(){
     var payload=$(this).serializeArray();
     if(editing)payload.push({name:'_method',value:'PUT'});
     $save.prop('disabled',true);
-    $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this sector?',confirmText:'Save'}).then(function(confirmed){
+    var confirmation={title:'Confirm save',text:'Save this sector?',confirmText:'Save'};
+    var approval=!editing?$.blueUiFeedback.confirmForm($form,confirmation,'create-sector'):$.blueUiFeedback.confirm(confirmation);
+    approval.then(function(confirmed){
       if(!confirmed){$save.prop('disabled',false);return;}
       $save.text('Saving...');
     $.ajax({url:editing?@json(route('project.zone.update')):@json(route('project.zone.store')),
       type:'POST',data:$.param(payload),dataType:'json',
       headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
     .done(function(response){
-      $('#sectorEditor').modal('hide');inform(response.message||'Sector saved.');
+      if(!editing)$.blueUiFeedback.reportForm($form,'create-sector',response.status==='success'&&response.id?'success':'unknown',
+          response.status==='success'&&response.id?(response.message||'Sector saved.'):'Server did not confirm the sector creation. Check the original page.');
+        $('#sectorEditor').modal('hide');inform(response.message||'Sector saved.');
       (function(){var stopSkeleton=$.blueModernDirectoryTools.skeleton('.sector-table-wrap');return $.ajax({url:@json(route('project.zone.index')),dataType:'json',headers:{Accept:'application/json'}})
         .done(function(reply){sectors=reply.data||[];render();})
         .fail(function(){inform('Sector saved, but list refresh failed. Reload the page.',true);}).always(function(){stopSkeleton();});}());
     }).fail(function(xhr){
+      if(!editing)$.blueUiFeedback.reportFormFailure($form,'create-sector',xhr,'Unable to save sector. Check the validation or error message.');
       $.blueUiFeedback.failure($form,xhr,'Unable to save sector.');
     }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Sector');});
     },function(){$save.prop('disabled',false);});

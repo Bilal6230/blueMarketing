@@ -143,6 +143,7 @@ final class ManagementQuestions
             $v=['name'=>'CRM activity target','value'=>(string)$target,'type'=>$type,'category'=>'information','updated_at'=>now()];
             if($old)DB::table('settings')->where('id',$old->id)->update($v);
             else DB::table('settings')->insert($v+['key'=>$key,'created_at'=>now()]);
+            app(NotificationRealtime::class)->campaignChanged($project);
         },3);
     }
 
@@ -243,6 +244,7 @@ final class ManagementQuestions
             if($prior){abort_unless((int)$prior->record_id===(int)$lead->id&&$prior->new_values==$v,409,'Request key already used.');return;}
             if($users->isNotEmpty())abort_unless(Schema::hasTable('notifications'),503,'Notification inbox unavailable.');
             $row=PendingUpdate::create(['table_name'=>self::NOTE,'record_id'=>$lead->id,'submitted_by'=>$actor->id,'status'=>'approved','old_values'=>[],'new_values'=>$v]);
+            app(NotificationRealtime::class)->managementChanged($project,array_values(array_unique(array_merge([(int)$actor->id],$d['mentions']))));
             foreach($users as $u){
                 if((int)$u->id===(int)$actor->id)continue;
                 $uuid=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'crm-accountability:'.$row->id.':'.$u->id);

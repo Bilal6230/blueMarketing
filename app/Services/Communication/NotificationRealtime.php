@@ -66,11 +66,11 @@ final class NotificationRealtime
                         && !\App\Services\Finance\VoucherApproverAccess::mayApprove($user)) continue;
                     $channels[] = $this->channel($user,$c);
                     if (count($channels) === 100) {
-                        $this->publishModule($c,$channels);
+                        $this->publishModule($c,$channels,'finance');
                         $channels = [];
                     }
                 }
-                if ($channels) $this->publishModule($c,$channels);
+                if ($channels) $this->publishModule($c,$channels,'finance');
             } catch (\Throwable) {
                 Log::warning('Voucher realtime invalidation unavailable.');
             }
@@ -93,11 +93,11 @@ final class NotificationRealtime
                     if (!AttendanceNotifications::mayRead($user,$project,$owner)) continue;
                     $channels[] = $this->channel($user,$c);
                     if (count($channels) === 100) {
-                        $this->publishModule($c,$channels);
+                        $this->publishModule($c,$channels,'attendance');
                         $channels = [];
                     }
                 }
-                if ($channels) $this->publishModule($c,$channels);
+                if ($channels) $this->publishModule($c,$channels,'attendance');
             } catch (\Throwable) {
                 Log::warning('Attendance realtime invalidation unavailable.');
             }
@@ -124,11 +124,11 @@ final class NotificationRealtime
                         && !$user->can('delete employee task') && !in_array((int)$user->id,$owners,true)) continue;
                     $channels[]=$this->channel($user,$c);
                     if (count($channels)===100) {
-                        $this->publishModule($c,$channels);
+                        $this->publishModule($c,$channels,'tasks');
                         $channels=[];
                     }
                 }
-                if ($channels) $this->publishModule($c,$channels);
+                if ($channels) $this->publishModule($c,$channels,'tasks');
             } catch (\Throwable) {
                 Log::warning('Task realtime invalidation unavailable.');
             }
@@ -154,11 +154,11 @@ final class NotificationRealtime
                         && !(\Illuminate\Support\Facades\Schema::hasTable('pending_updates') && $user->can('read lead') && \App\Support\Crm\ManagerObservation::grants($user,$project)->exists())) continue;
                     $channels[]=$this->channel($user,$c);
                     if (count($channels)===100) {
-                        $this->publishModule($c,$channels);
+                        $this->publishModule($c,$channels,'crm');
                         $channels=[];
                     }
                 }
-                if ($channels) $this->publishModule($c,$channels);
+                if ($channels) $this->publishModule($c,$channels,'crm');
             } catch (\Throwable) {
                 Log::warning('Lead realtime invalidation unavailable.');
             }
@@ -178,9 +178,9 @@ final class NotificationRealtime
                 foreach(User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user){
                     if(!LeadApprovalNotifications::projectAccess($user,$project)||!$user->can('read lead'))continue;
                     $channels[]=$this->channel($user,$c);
-                    if(count($channels)===100){$this->publishModule($c,$channels);$channels=[];}
+                    if(count($channels)===100){$this->publishModule($c,$channels,'crm');$channels=[];}
                 }
-                if($channels)$this->publishModule($c,$channels);
+                if($channels)$this->publishModule($c,$channels,'crm');
             }catch(\Throwable){Log::warning('Campaign realtime invalidation unavailable.');}
         };
         $connection=(new User)->getConnection();
@@ -198,9 +198,9 @@ final class NotificationRealtime
                     if(!LeadApprovalNotifications::projectAccess($user,$project)||!$user->can('read lead'))continue;
                     if(!in_array((int)$user->id,$owners,true)&&!app(\App\Support\Crm\Tickets::class)->manager($user,$project))continue;
                     $channels[]=$this->channel($user,$c);
-                    if(count($channels)===100){$this->publishModule($c,$channels);$channels=[];}
+                    if(count($channels)===100){$this->publishModule($c,$channels,'crm');$channels=[];}
                 }
-                if($channels)$this->publishModule($c,$channels);
+                if($channels)$this->publishModule($c,$channels,'crm');
             }catch(\Throwable){Log::warning('Ticket realtime invalidation unavailable.');}
         };
         $connection=(new User)->getConnection();
@@ -210,7 +210,12 @@ final class NotificationRealtime
     public function erpChanged(int $project,string $permission): void
     {
         if ($this->configuration()===null || !in_array($permission,['read booking','read booking proposal','read dealer agreement revision','read payroll','finance directory approve'],true)) return;
-        $publish=function() use ($project,$permission): void {
+        $topic=match($permission){
+            'read booking'=>'booking','read booking proposal'=>'proposal',
+            'read dealer agreement revision'=>'dealer','read payroll'=>'payroll',
+            'finance directory approve'=>'finance',
+        };
+        $publish=function() use ($project,$permission,$topic): void {
             try {
                 $c=$this->configuration();
                 if (!$c) return;
@@ -219,11 +224,11 @@ final class NotificationRealtime
                     if (!LeadApprovalNotifications::projectAccess($user,$project) || !$user->can($permission)) continue;
                     $channels[]=$this->channel($user,$c);
                     if (count($channels)===100) {
-                        $this->publishModule($c,$channels);
+                        $this->publishModule($c,$channels,$topic);
                         $channels=[];
                     }
                 }
-                if ($channels) $this->publishModule($c,$channels);
+                if ($channels) $this->publishModule($c,$channels,$topic);
             } catch (\Throwable) {
                 Log::warning('ERP realtime invalidation unavailable.');
             }
@@ -232,10 +237,74 @@ final class NotificationRealtime
         else $publish();
     }
 
-    private function publishModule(array $c, array $channels): void
+    /** Repeat settings have no inbox notification on ordinary schedule edits. */
+    public function recurrenceChanged(int $project): void
+    {
+        if ($project<=0) return;
+        $this->scopedModuleChanged('recurrences', function (User $user) use ($project): bool {
+            if ((int)$user->project_id!==$project && !\App\Services\Finance\VoucherApproverAccess::isSuperAdmin($user)) return false;
+            $canCreate=$user->can('create employee task');$canUpdate=$user->can('update employee task');
+            return ($canCreate||$canUpdate) && ($user->hasAnyRole(['superadmin','super-admin','admin'])||($canCreate&&$canUpdate));
+        });
+    }
+
+    /** Plot inventory/tag/lifecycle invalidations never include a plot or buyer ID. */
+    public function plotChanged(int $project, bool $buyerNameOnly=false): void
+    {
+        if ($project<=0) return;
+        $this->scopedModuleChanged('plots', static fn(User $user): bool=>
+            ($user->hasRole('superadmin')||(int)$user->project_id===$project) && $user->can('read plot')
+            && (!$buyerNameOnly||($user->can('read booking')&&$user->can('read lead'))));
+    }
+
+    /** Capture and distribution admin modals have their own restricted readers. */
+    public function crmAdminChanged(int $project,string $topic): void
+    {
+        if ($project<=0||!in_array($topic,['capture','distribution'],true)) return;
+        $this->scopedModuleChanged($topic,static fn(User $user): bool=>
+            $user->hasRole('superadmin')&&LeadApprovalNotifications::projectAccess($user,$project));
+    }
+
+    /** The author's other open windows and mentioned employees may read a note. */
+    public function managementChanged(int $project,array $owners): void
+    {
+        if ($project<=0) return;
+        $this->scopedModuleChanged('management',static fn(User $user): bool=>
+            in_array((int)$user->id,$owners,true)&&\App\Support\Crm\ManagementQuestions::allowed($user,$project));
+    }
+
+    /** Branding is a non-sensitive installation setting, not project data. */
+    public function brandingChanged(): void
+    {
+        $this->scopedModuleChanged('branding', static fn(User $user): bool=>true);
+    }
+
+    private function scopedModuleChanged(string $topic, callable $recipient): void
+    {
+        if ($this->configuration()===null) return;
+        $publish=function() use($topic,$recipient): void {
+            try {
+                $c=$this->configuration();if(!$c)return;
+                $channels=[];
+                foreach(User::query()->where('status_id',1)->whereNull('deleted_at')->lazyById(100) as $user){
+                    if(!$recipient($user))continue;
+                    $channels[]=$this->channel($user,$c);
+                    if(count($channels)===100){$this->publishModule($c,$channels,$topic);$channels=[];}
+                }
+                if($channels)$this->publishModule($c,$channels,$topic);
+            }catch(\Throwable){Log::warning('Module realtime invalidation unavailable.');}
+        };
+        $connection=(new User)->getConnection();
+        if($connection->transactionLevel()>0)$connection->afterCommit($publish);else $publish();
+    }
+
+    private function publishModule(array $c, array $channels, string $topic): void
     {
         $path = '/apps/'.$c['app_id'].'/events';
-        $body = json_encode(['name'=>'module.changed','channels'=>$channels,'data'=>'{}'],JSON_THROW_ON_ERROR);
+        // An allowlisted module family is routing metadata only. Never include
+        // any project, record, user, route, or business field in Pusher.
+        $body = json_encode(['name'=>'module.changed','channels'=>$channels,
+            'data'=>json_encode(['module'=>$topic],JSON_THROW_ON_ERROR)],JSON_THROW_ON_ERROR);
         $params = ['auth_key'=>$c['key'],'auth_timestamp'=>(string)now()->timestamp,
             'auth_version'=>'1.0','body_md5'=>md5($body)];
         ksort($params);
@@ -244,7 +313,7 @@ final class NotificationRealtime
         $response = Http::connectTimeout(1)->timeout(2)->withOptions(['allow_redirects'=>false])
             ->withBody($body,'application/json')
             ->post('https://api-'.$c['options']['cluster'].'.pusher.com'.$path.'?'.$query.'&auth_signature='.$signature);
-        if (!$response->successful()) Log::warning('Voucher realtime invalidation unavailable.');
+        if (!$response->successful()) Log::warning('Module realtime invalidation unavailable.');
     }
 
     /** Schedule only after successful outer transaction; rollback emits nothing. */

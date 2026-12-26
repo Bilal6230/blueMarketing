@@ -159,7 +159,7 @@ class NotificationInboxTest extends TestCase
         \Illuminate\Support\Facades\Http::assertSentCount(1);
         \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($expected,$foreignChannel) {
             $body=json_decode($request->body(),true);
-            return $body['name']==='module.changed' && $body['data']==='{}'
+            return $body['name']==='module.changed' && $body['data']==='{"module":"finance"}'
                 && count($body['channels'])===2 && !array_diff($expected,$body['channels'])
                 && !in_array($foreignChannel,$body['channels'],true);
         });
@@ -236,10 +236,84 @@ class NotificationInboxTest extends TestCase
         \Illuminate\Support\Facades\Http::assertSentCount(1);
         \Illuminate\Support\Facades\Http::assertSent(function($request) use ($expected) {
             $body=json_decode($request->body(),true);
-            return $body['name']==='module.changed' && $body['data']==='{}'
+            return $body['name']==='module.changed' && $body['data']==='{"module":"tasks"}'
                 && count($body['channels'])===2 && !array_diff($expected,$body['channels']);
         });
         $this->assertDatabaseCount('notifications',0);
+    }
+
+    public function test_recurrence_and_plot_model_changes_are_typed_scoped_and_committed_only(): void
+    {
+        $realtime=$this->realtimeFixture();
+        DB::table('users')->insert([
+            ['id'=>9,'project_id'=>1,'status_id'=>1],
+            ['id'=>10,'project_id'=>2,'status_id'=>1],
+            ['id'=>11,'project_id'=>1,'status_id'=>0],
+        ]);
+        $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=> $this->actor);
+        $gate->before(fn($user,$ability)=>match($ability){
+            'create employee task','update employee task','read plot'=>in_array((int)$user->id,[7,10,11],true),
+            default=>false,
+        });
+        $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
+        Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        Schema::create('employee_task_recurrences', function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_id');$t->string('title');$t->timestamps();
+        });
+        Schema::create('plots',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_id');$t->string('name');$t->timestamps();$t->softDeletes();
+        });
+        DB::beginTransaction();
+        \App\Models\EmployeeTaskRecurrence::create(['project_id'=>1,'title'=>'Never published']);
+        \App\Models\Plot::create(['project_id'=>1,'name'=>'Never published']);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::rollBack();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::transaction(function(){
+            \App\Models\EmployeeTaskRecurrence::create(['project_id'=>1,'title'=>'Private schedule']);
+            \App\Models\Plot::create(['project_id'=>1,'name'=>'Private plot']);
+            \Illuminate\Support\Facades\Http::assertNothingSent();
+        });
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+        $expected=[$realtime->bootstrap($this->actor,1)['channel']];
+        $topics=[];
+        foreach(\Illuminate\Support\Facades\Http::recorded() as [$request,$response]){
+            $body=json_decode($request->body(),true);
+            $this->assertSame('module.changed',$body['name']);
+            $this->assertSame($expected,$body['channels']);
+            $metadata=json_decode($body['data'],true);
+            $this->assertSame(['module'],array_keys($metadata));
+            $topics[]=$metadata['module'];
+            $this->assertStringNotContainsString('Private',$request->body());
+        }
+        $this->assertEqualsCanonicalizing(['recurrences','plots'],$topics);
+    }
+
+    public function test_branding_media_reset_invalidation_is_global_and_opaque_after_commit(): void
+    {
+        $realtime=$this->realtimeFixture();
+        DB::table('users')->insert([
+            ['id'=>9,'project_id'=>2,'status_id'=>1],
+            ['id'=>10,'project_id'=>2,'status_id'=>0],
+        ]);
+        DB::table('users')->where('id',8)->update(['deleted_at'=>now()]);
+        Schema::create('settings',function(Blueprint $t){
+            $t->id();$t->string('key')->unique();$t->text('value');$t->string('name');$t->string('type');
+            $t->string('category');$t->timestamps();$t->softDeletes();
+        });
+        DB::beginTransaction();
+        \App\Support\EmployeeAppBranding::reset('error');
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::rollBack();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        DB::transaction(function(){\App\Support\EmployeeAppBranding::reset('error');});
+        $channels=[$realtime->bootstrap($this->actor,1)['channel'],$realtime->bootstrap(User::findOrFail(9),2)['channel']];
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        \Illuminate\Support\Facades\Http::assertSent(function($request)use($channels){
+            $body=json_decode($request->body(),true);
+            return $body['name']==='module.changed'&&$body['data']==='{"module":"branding"}'
+                &&$body['channels']===$channels;
+        });
     }
 
     public function test_n10_lead_decision_history_is_scoped_to_requester_and_project(): void
@@ -372,7 +446,7 @@ class NotificationInboxTest extends TestCase
         foreach(\Illuminate\Support\Facades\Http::recorded() as [$request,$response]){
             $body=json_decode($request->body(),true);
             $this->assertSame('module.changed',$body['name']);
-            $this->assertSame('{}',$body['data']);
+            $this->assertSame('{"module":"payroll"}',$body['data']);
             $this->assertLessThanOrEqual(100,count($body['channels']));
             $channels=array_merge($channels,$body['channels']);
         }

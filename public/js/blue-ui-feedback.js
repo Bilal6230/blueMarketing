@@ -23,6 +23,25 @@ function confirm(options){
  if(!available()){fallback('Confirmation is unavailable. Refresh the page before saving.');return Promise.resolve(false);}
  return window.Swal.fire({target:options.target||'body',icon:options.icon||'warning',heightAuto:false,title:options.title||'Confirm action',text:options.html&&options.html.nodeType===1?undefined:(options.text||'Do you want to continue?'),html:options.html&&options.html.nodeType===1?options.html:undefined,showCancelButton:true,confirmButtonText:options.confirmText||'Confirm',cancelButtonText:options.cancelText||'Cancel',confirmButtonColor:options.confirmButtonColor||undefined,allowOutsideClick:options.allowOutsideClick,focusCancel:true}).then(function(result){return !!result.isConfirmed;});
 }
+// Ordinary create handlers opt in explicitly. No global confirmation is
+// bypassed; the assistant bridge consumes only a one-shot reviewed approval
+// for this exact form during its own native submission event.
+function confirmForm(form,options,actionKey){
+ var el=$(form)[0];
+ if(available()&&el&&$.blueAssistantForms?.consumeApproved(el,actionKey))return Promise.resolve(true);
+ return confirm(options);
+}
+function reportForm(form,actionKey,status,message){
+ var el=$(form)[0];
+ if(el&&$.blueAssistantForms)$.blueAssistantForms.reportResult(el,actionKey,status,message);
+}
+function reportFormFailure(form,actionKey,xhr,message){
+ var status=Number(xhr?.status||0);
+ if(status===403)return reportForm(form,actionKey,'error','You do not have permission to perform this action.');
+ if(!status||status>=500)return reportForm(form,actionKey,'unknown','The server did not confirm whether the form was saved. Check the original page before retrying.');
+ var detail=xhr?.responseJSON?.message;
+ return reportForm(form,actionKey,'error',typeof detail==='string'&&detail.trim()?detail:message);
+}
 function processing(message){
  if(!available())return;
  return window.Swal.fire({title:message||'Processing…',heightAuto:false,showConfirmButton:false,
@@ -73,5 +92,5 @@ function failure($form,xhr,message){
  var safe=$.financeVoucherFeedback?$.financeVoucherFeedback.error(xhr,message):message;
  return notify('error',safe||'Unable to complete the action.',xhr&&xhr.status===422?'Validation failed':undefined);
 }
-$.blueUiFeedback={available,notify,outcome,confirm,processing,prompt,validate,failure,mappingFailure};
+$.blueUiFeedback={available,notify,outcome,confirm,confirmForm,reportForm,reportFormFailure,processing,prompt,validate,failure,mappingFailure};
 })(jQuery);

@@ -211,16 +211,19 @@ $(function(){
         var item=payload.find(function(field){return field.name===name;});
         if(item&&/^[0-9]{2}:[0-9]{2}:[0-9]{2}$/.test(item.value))item.value=item.value.slice(0,5);
     });
-    $.blueUiFeedback.confirm({title:'Save employee?',confirmText:'Save'}).then(function(ok){
+    var creating=!$form.find('[name=employee_id]').val(),confirmation={title:'Save employee?',confirmText:'Save'};
+    (creating?$.blueUiFeedback.confirmForm($form,confirmation,'create-employee'):$.blueUiFeedback.confirm(confirmation)).then(function(ok){
     if(!ok){$('#staff-submit').prop('disabled',false);return;}
     $.ajax({url:$form.attr('action'),method:'POST',data:$.param(payload),dataType:'json',headers:{Accept:'application/json'}})
     .done(function(result){
+      if(creating)$.blueUiFeedback.reportForm($form,'create-employee',result.success===true?'success':'unknown',result.success===true?(result.message||'Employee saved.'):'Server did not confirm employee creation. Check the original page.');
       $modal.modal('hide');
       var stop=$.blueTableSkeleton.begin($('#staff-rows'),{directory:true});
       $.getJSON("{{ route('staff.index') }}",{directory_rows:1}).done(function(data){staff=data.rows;availableUsers=data.availableUsers||[];render();$.blueUiFeedback.notify('success',result.message||'Employee saved');})
        .fail(function(){$.blueUiFeedback.notify('warning','Employee saved. Refresh to see the updated directory.');})
        .always(function(){stop();$('#staff-submit').prop('disabled',false);});
     }).fail(function(xhr){
+      if(creating)$.blueUiFeedback.reportFormFailure($form,'create-employee',xhr,'Unable to save employee. Check the validation or error message.');
       $('#staff-advanced-policy').prop('open',true);
       $.blueUiFeedback.failure($form,xhr,'Unable to save employee.');$('#staff-submit').prop('disabled',false);
     });

@@ -34,6 +34,13 @@ class SettingController extends Controller
         $x['canManageEmployeeAppIcon'] = $x['canViewEmployeeAppIcon'] && auth()->user()->can('update setting');
         $x['employeeAppIconTabActive'] = $requestedTab === 'employee-app-icon';
         if ($x['employeeAppIconTabActive']) abort_unless($x['canViewEmployeeAppIcon'],403);
+        // Fixed deep links to the same existing superadmin-only tabs. Only
+        // activation changes here; saved credentials remain API-protected.
+        $x['serviceIntegrationTabActive'] = $requestedTab === 'service-integrations';
+        $x['erpAssistantTabActive'] = $requestedTab === 'erp-assistant-settings';
+        if ($x['serviceIntegrationTabActive'] || $x['erpAssistantTabActive']) {
+            \App\Services\Configuration\ServiceIntegrations::authorize(auth()->user());
+        }
         if ($x['canViewEmployeeAppIcon']) {
             $x['employeeAppIcon'] = EmployeeAppBranding::current();
             $x['employeeAppBranding'] = EmployeeAppBranding::payload();

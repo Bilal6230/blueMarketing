@@ -311,18 +311,23 @@ $(function(){
     var payload=$(this).serializeArray();
     if(editing)payload.push({name:'_method',value:'PUT'});
     $save.prop('disabled',true);
-    $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this area?',confirmText:'Save'}).then(function(confirmed){
+    var confirmation={title:'Confirm save',text:'Save this area?',confirmText:'Save'};
+    var approval=!editing?$.blueUiFeedback.confirmForm($form,confirmation,'create-area'):$.blueUiFeedback.confirm(confirmation);
+    approval.then(function(confirmed){
       if(!confirmed){$save.prop('disabled',false);return;}
       $save.text('Saving...');
     $.ajax({url:editing?@json(route('area.update')):@json(route('area.store')),
       type:'POST',data:$.param(payload),dataType:'json',
       headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
     .done(function(response){
-      $('#areaEditor').modal('hide');inform(response.message||'Area saved.');
+      if(!editing)$.blueUiFeedback.reportForm($form,'create-area',response.status==='success'&&response.id?'success':'unknown',
+          response.status==='success'&&response.id?(response.message||'Area saved.'):'Server did not confirm the area creation. Check the original page.');
+        $('#areaEditor').modal('hide');inform(response.message||'Area saved.');
       (function(){var stopSkeleton=$.blueModernDirectoryTools.skeleton('.area-table-wrap');return $.ajax({url:@json(route('area.index')),dataType:'json',headers:{Accept:'application/json'}})
         .done(function(reply){areas=reply.data||[];render();})
         .fail(function(){inform('Area saved, but list refresh failed. Reload the page.',true);}).always(function(){stopSkeleton();});}());
     }).fail(function(xhr){
+      if(!editing)$.blueUiFeedback.reportFormFailure($form,'create-area',xhr,'Unable to save area. Check the validation or error message.');
       $.blueUiFeedback.failure($form,xhr,'Unable to save area.');
     }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Area');});
     },function(){$save.prop('disabled',false);});

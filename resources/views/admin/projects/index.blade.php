@@ -390,18 +390,23 @@ $(function(){
     var payload=new FormData($form[0]);
     if(editing)payload.append('_method','PUT');
     $save.prop('disabled',true);
-    $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this project?',confirmText:'Save'}).then(function(confirmed){
+    var confirmation={title:'Confirm save',text:'Save this project?',confirmText:'Save'};
+    var approval=!editing?$.blueUiFeedback.confirmForm($form,confirmation,'create-project'):$.blueUiFeedback.confirm(confirmation);
+    approval.then(function(confirmed){
       if(!confirmed){$save.prop('disabled',false);return;}
       $save.text('Saving...');
     $.ajax({url:editing?@json(route('project.update')):@json(route('project.store')),type:'POST',
       data:payload,processData:false,contentType:false,dataType:'json',
       headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
       .done(function(response){
+        if(!editing)$.blueUiFeedback.reportForm($form,'create-project',response.status==='success'&&response.id?'success':'unknown',
+          response.status==='success'&&response.id?(response.message||'Project saved.'):'Server did not confirm the project creation. Check the original page.');
         $('#projectEditor').modal('hide');inform(response.message||'Project saved.');
         (function(){var stopSkeleton=$.blueModernDirectoryTools.skeleton('.project-table-wrap');return $.ajax({url:@json(route('project.index')),dataType:'json',headers:{Accept:'application/json'}})
           .done(function(reply){projects=reply.data||[];refreshProjectSwitcher();render();})
           .fail(function(){inform('Saved, but the list could not refresh. Reload the page.',true);}).always(function(){stopSkeleton();});}());
       }).fail(function(xhr){
+      if(!editing)$.blueUiFeedback.reportFormFailure($form,'create-project',xhr,'Unable to save project. Check the validation or error message.');
       $.blueUiFeedback.failure($form,xhr,'Unable to save project.');
     }).always(function(){$save.prop('disabled',false).html('<i class="fas fa-check mr-1"></i> Save Project');});
     },function(){$save.prop('disabled',false);});

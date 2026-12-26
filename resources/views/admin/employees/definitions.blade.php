@@ -124,12 +124,16 @@ $(function(){
     $form.data('definitionBusy',true);$save.prop('disabled',true);
     $('#definition-errors').addClass('d-none').text('');
     function finish(){$form.removeData('definitionBusy');$save.prop('disabled',false);}
-    $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this definition?',confirmText:'Save'}).then(function(confirmed){
+    var creating=$form.attr('action')===createUrl&&!$form.find('[name=_method]').length;
+    var actionKey='create-'+$('#definition-kind').val();
+    var confirmation={title:'Confirm save',text:'Save this definition?',confirmText:'Save'};
+    (creating?$.blueUiFeedback.confirmForm($form,confirmation,actionKey):$.blueUiFeedback.confirm(confirmation)).then(function(confirmed){
       if(!confirmed){finish();return;}
       $.ajax({
         url:$form.attr('action'),type:'POST',data:$form.serialize(),
         dataType:'json',headers:{Accept:'application/json'}
       }).done(function(result){
+        if(creating)$.blueUiFeedback.reportForm($form,actionKey,result.success===true?'success':'unknown',result.success===true?(result.message||'Definition saved.'):'Server did not confirm the definition creation. Check the original page.');
         var $old=$('.content-wrapper .employee-settings-card');
         var stops=$old.find('tbody').map(function(){return $.blueTableSkeleton.begin($(this),{directory:true,rows:4});}).get();
         $modal.modal('hide');
@@ -144,7 +148,7 @@ $(function(){
           }).fail(function(){
              $.blueUiFeedback.notify('warning','Saved, but listing refresh failed. Reload the page to see the changes.');
           }).always(function(){stops.forEach(function(stop){stop();});finish();});
-      }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to save changes.');finish();});
+      }).fail(function(xhr){if(creating)$.blueUiFeedback.reportFormFailure($form,actionKey,xhr,'Unable to save definition. Check the validation or error message.');$.blueUiFeedback.failure($form,xhr,'Unable to save changes.');finish();});
     },finish);
  });
 

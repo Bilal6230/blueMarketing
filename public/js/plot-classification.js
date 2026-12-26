@@ -167,17 +167,22 @@ $(function(){
     function mutate($button,request,confirmation,$validationForm){
         if(busy||loading||!listReady)return;
         if(!hasFeedback()){message('Action feedback is unavailable. Refresh the page before making changes.');return;}
+        var creating=request.method==='POST'&&$validationForm[0]===$form[0]&&!$form.find('[name=id]').val();
+        var approval=creating?$.blueUiFeedback.confirmForm($validationForm,confirmation,'create-block'):$.blueUiFeedback.confirm(confirmation);
         busy=true;setControls();
         var label=$button.text();
         function finish(){busy=false;$button.text(label);setControls();}
-        $.blueUiFeedback.confirm(confirmation).then(function(ok){
+        approval.then(function(ok){
             if(!ok){finish();return;}
             $button.text('Processing...');
             $.ajax(request).done(function(result){
                 if(!result.success){
+                    if(creating)$.blueUiFeedback.reportForm($validationForm,'create-block','error',result.message||'Unable to create block.');
                     $.blueUiFeedback.notify('error',result.message||'Unable to complete block action.');
                     finish();return;
                 }
+                if(creating)$.blueUiFeedback.reportForm($validationForm,'create-block',result.block?.id?'success':'unknown',
+                    result.block?.id?(result.message||'Block created.'):'Server did not confirm block creation. Check the original page.');
                 resetEditor();
                 refresh().always(function(){
                     finish();
@@ -185,7 +190,7 @@ $(function(){
                         listReady?result.message:'Block action saved, but refreshing the list failed. Use Refresh before making another change.');
                 });
             }).fail(function(xhr){
-                $.blueUiFeedback.failure($validationForm,xhr,'Unable to complete block action.');finish();
+                if(creating)$.blueUiFeedback.reportFormFailure($validationForm,'create-block',xhr,'Unable to create block. Check the validation or error message.');$.blueUiFeedback.failure($validationForm,xhr,'Unable to complete block action.');finish();
             });
         },finish);
     }

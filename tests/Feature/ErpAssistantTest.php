@@ -12,6 +12,8 @@ final class ErpAssistantTest extends TestCase
 {
     private User $admin;
     private User $employee;
+    private bool $employeeTaskAccess=true;
+    private array $extraPermissions=[];
     private const BASE='/admin/erp-assistant/';
 
     protected function setUp(): void
@@ -58,7 +60,7 @@ final class ErpAssistantTest extends TestCase
         ]);
         $this->admin=User::findOrFail(1);$this->employee=User::findOrFail(2);
         $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=>$this->admin);
-        $gate->before(fn($user,$ability)=>$ability==='read employee task'||((int)$user->id===1&&in_array($ability,['create employee task','update employee task','delete employee task','read setting','update setting'],true)));
+        $gate->before(fn($user,$ability)=>($ability==='read employee task'&&((int)$user->id===1||$this->employeeTaskAccess))||in_array($ability,$this->extraPermissions[(int)$user->id]??[],true)||((int)$user->id===1&&in_array($ability,['create employee task','update employee task','delete employee task','read setting','update setting'],true)));
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
         $this->actingAs($this->admin,'web')->withCredentials()->withCookie('selected_action','1');
@@ -331,7 +333,7 @@ final class ErpAssistantTest extends TestCase
         $this->postJson(self::BASE.'command',['message'=>'All set, make it official','project'=>1,'review_draft'=>$id])
             ->assertOk()->assertJsonPath('submit_draft_id',$id)->assertJsonPath('remaining',0);
         Http::assertSentCount(3);
-        Http::assertSent(fn($r)=>str_contains($r['messages'][0]['content'],'already open ERP task editor'));
+        Http::assertSent(fn($r)=>str_contains($r['messages'][0]['content'],'already open ERP editor'));
         $this->assertDatabaseCount('employee_tasks',3);
     }
 
@@ -366,6 +368,51 @@ final class ErpAssistantTest extends TestCase
         $this->actingAs($this->admin,'web')->withCookie('selected_action','1');
         $plan=$this->command('Simple')->assertOk()->json('plan');
         $this->withCookie('selected_action','2')->getJson(self::BASE.'status?handoff='.$plan['handoff'])->assertOk()->assertJsonPath('plan',null);
+    }
+
+    public function test_employee_without_task_permission_can_use_authorized_modules_only(): void
+    {
+        $this->enable();
+        $this->employeeTaskAccess=false;
+        $this->extraPermissions[2]=['read area'];
+        $this->actingAs($this->employee,'web');
+        $this->getJson(self::BASE.'status')->assertOk()->assertJsonPath('enabled',true)->assertJsonPath('task_access',false);
+        $plan=$this->command('Open areas')->assertOk()->assertJsonPath('plan.intent','navigate_module')
+            ->assertJsonPath('plan.url','/admin/area')->json('plan');
+        $this->getJson(self::BASE.'status?handoff='.$plan['handoff'])->assertOk()->assertJsonPath('plan.url','/admin/area');
+        $this->command('Create area')->assertForbidden()->assertSee('permission');
+        $this->command('Open employee attendance')->assertForbidden()->assertSee('permission');
+        $this->command('Show tasks')->assertForbidden()->assertSee('permission');
+        $this->withCookie('selected_action','2')->command('Open areas',2)->assertForbidden();
+        Http::assertNothingSent();
+    }
+
+    public function test_live_generic_form_continues_review_and_never_performs_direct_mutation(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>3]);
+        $this->extraPermissions[1]=['read area','create area'];
+        Schema::create('areas',function(Blueprint $t){$t->id();$t->string('name');$t->boolean('is_active');$t->unsignedBigInteger('create_by');$t->timestamps();});
+        $reply=fn($answer)=>['choices'=>[['message'=>['content'=>json_encode($answer)]]]];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
+            ->push($reply(['intent'=>'continue_module','fields'=>['name'=>'North District','status'=>'Active']]))
+            ->push($reply(['intent'=>'navigate_module','module'=>'https://evil.example','fields'=>(object)[]]))
+            ->push($reply(['intent'=>'module_form','action'=>'create-area','fields'=>['id'=>99]]))]);
+        $plan=$this->command('Create area')->assertOk()->assertJsonPath('plan.action_key','create-area')
+            ->assertJsonPath('plan.url','/admin/area')->assertJsonPath('plan.ready',false)->json('plan');
+        $this->getJson(self::BASE.'status?handoff='.$plan['handoff'])->assertOk()->assertJsonPath('plan.action_key','create-area');
+        $this->command('Area ka naam North District rakh do aur active kar do')
+            ->assertOk()->assertJsonPath('plan.draft_id',$plan['draft_id'])->assertJsonPath('plan.fields.name','North District')
+            ->assertJsonPath('plan.fields.status','Active')->assertJsonPath('plan.ready',true);
+        $this->command('Is form ko save karo.')->assertOk()->assertJsonPath('review_draft_id',$plan['draft_id']);
+        $this->postJson(self::BASE.'command',['message'=>'Ab submit kar do','project'=>1,'review_draft'=>$plan['draft_id']])
+            ->assertOk()->assertJsonPath('submit_draft_id',$plan['draft_id']);
+        $this->assertDatabaseCount('areas',0);
+        $this->postJson('/admin/area',['name'=>'North District','is_active'=>1])->assertCreated();
+        $this->assertDatabaseHas('areas',['name'=>'North District','create_by'=>1]);
+        $this->command('Some arbitrary destination')->assertUnprocessable();
+        $this->command('Set hidden internal id')->assertUnprocessable();
+        Http::assertSent(function($request){$input=json_decode($request['messages'][1]['content'],true);
+            return ($input['draft']['intent']??null)==='module_form'&&isset($input['actions']['create-area'])&&isset($input['modules']['area.index']);});
     }
 
     public function test_mock_cannot_enable_on_production_and_quota_errors_are_safe(): void

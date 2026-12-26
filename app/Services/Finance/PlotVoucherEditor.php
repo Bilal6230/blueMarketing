@@ -447,6 +447,7 @@ final class PlotVoucherEditor
             $this->syncAccountingLedgers($project,(int)$batch->id,$id,'PP');
             $this->snapshot($project,'plot_purchase',$id,$actor,$before,[
                 'voucher'=>$data,'posting_batch_id'=>(int)$batch->id,'amount'=>$this->money($total)]);
+            app(\App\Services\Communication\NotificationRealtime::class)->plotChanged($project);
             return ['source_id'=>$id,'posting_batch_id'=>(int)$batch->id,'updated'=>true];
         },3);
     }

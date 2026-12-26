@@ -56,6 +56,7 @@ final class EmployeeAppBranding
             'updated_at' => now(),
             'deleted_at' => null,
         ]], ['key'], ['value', 'name', 'type', 'category', 'updated_at', 'deleted_at']);
+        app(\App\Services\Communication\NotificationRealtime::class)->brandingChanged();
     }
 
     public static function key(string $slot): string
@@ -133,6 +134,7 @@ final class EmployeeAppBranding
             'type'=>self::TYPE,'category'=>'information',
             'created_at'=>now(),'updated_at'=>now(),'deleted_at'=>null,
         ]], ['key'], ['value','name','type','category','updated_at','deleted_at']);
+        app(\App\Services\Communication\NotificationRealtime::class)->brandingChanged();
     }
 
     public static function asset(string $slot,string $sha): ?array

@@ -76,6 +76,7 @@ final class PlotEntryLifecycleService
                 DB::table('plots')->where('id', $plot->id)->where('project_id', $projectId)
                     ->where('sold', 0)->update(['is_active' => 0, 'updated_at' => now()]);
             }
+            if (count($purchasePlots)>0) app(\App\Services\Communication\NotificationRealtime::class)->plotChanged($projectId);
             return $batchId;
         }, 3);
     }

@@ -275,9 +275,10 @@
     <script src="{{ asset('template/admin/plugins/jquery/jquery.min.js') }}"></script>
     <script src="{{ asset('js/blue-table-skeleton.js') }}?v=3"></script>
     <meta name="blue-app-branding-url" content="{{ url('/api/v1/mobile/app-branding') }}">
-    <script src="{{ asset('js/blue-app-media.js') }}?v=1"></script>
+    <script src="{{ asset('js/blue-realtime-sync.js') }}?v=1"></script>
+    <script src="{{ asset('js/blue-app-media.js') }}?v=2"></script>
     <script src="{{ asset('js/blue-validation-feedback.js') }}?v=10"></script>
-    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=8"></script>
+    <script src="{{ asset('js/blue-ui-feedback.js') }}?v=9"></script>
     <script src="{{ asset('js/finance-voucher-feedback.js') }}?v=14"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
@@ -749,10 +750,10 @@
 <script src="{{ asset('js/finance-voucher-header-filters.js') }}?v=20"></script>
 <script src="{{ asset('js/finance-voucher-heading-columns.js') }}?v=4"></script>
 <script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=11"></script>
-    <script src="{{ asset('js/bm-notification-inbox.js') }}?v=7"></script>
-    @can('read employee task')
+    <script src="{{ asset('js/bm-notification-inbox.js') }}?v=8"></script>
+    @auth
       @include('admin.partials.erp-assistant')
-    @endcan
+    @endauth
 </body>
 
 </html>

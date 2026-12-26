@@ -132,7 +132,7 @@ const ns='http://www.w3.org/2000/svg',svg=document.getElementById('pm-map'),
  background=document.getElementById('pm-background'),shapes=document.getElementById('pm-shapes'),
  drafting=document.getElementById('pm-drafting'),details=document.getElementById('pm-details'),
  message=document.getElementById('pm-message');
-let plots=[],geometry=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1,saving=false;
+let plots=[],geometry=[],view={x:0,y:0,w:1000,h:1000},selected=null,draft=[],tagging=false,hasMap=false,drag=null,buyerAllowed=false,imageRatio=1,saving=false,loading=false,pendingLoad=false,mapRevision=null,geometryRevision=null;
 let hoverTimer=null,hoverShape=null;
 const hoverCard=document.getElementById('pm-hover-card'),hoverStage=document.getElementById('pm-stage');
 function leavePlotHover(){
@@ -257,28 +257,32 @@ function render(){
  draftDisplay();
 }
 function load(){
+ if(loading){pendingLoad=true;return;}loading=true;pendingLoad=false;
  return fetch(endpoints.data,{headers:{Accept:'application/json'},credentials:'same-origin'})
  .then(r=>{if(!r.ok)throw Error('Unable to load map data (HTTP '+r.status+').');return r.json();})
  .then(d=>{
    plots=d.plots||[];hasMap=!!d.has_map;buyerAllowed=!!d.buyer_visible;
    document.getElementById('pm-buyer').disabled=!buyerAllowed;
-   if(hasMap){
-     const url=endpoints.image+'?v='+Date.now();
+   const revision=hasMap?String(d.map_revision||'legacy'):null;
+   if(hasMap&&mapRevision!==revision){
+     mapRevision=revision;
+     const url=endpoints.image+'?v='+encodeURIComponent(revision);
      const probe=new Image();
-     probe.onload=()=>{imageRatio=probe.naturalWidth/probe.naturalHeight;fitMapAspect();background.setAttribute('href',url);};
-     probe.onerror=()=>msg('Master plan image could not be loaded. Check project map permissions.');
+     probe.onload=()=>{if(mapRevision!==revision)return;imageRatio=probe.naturalWidth/probe.naturalHeight;fitMapAspect();background.setAttribute('href',url);};
+     probe.onerror=()=>{if(mapRevision===revision){mapRevision=null;msg('Master plan image could not be loaded. Check project map permissions.');}};
      probe.src=url;
-   }else{background.removeAttribute('href');imageRatio=1;fitMapAspect();}
+   }else if(!hasMap){mapRevision=null;geometryRevision=null;geometry=[];background.removeAttribute('href');imageRatio=1;fitMapAspect();}
    const selector=document.getElementById('pm-plot');
    if(selector){let current=selector.value||preselectedPlot;selector.replaceChildren(new Option('Select Plot Number',''));plots.forEach(p=>selector.add(new Option(p.number+(p.polygon?' [Tagged]':''),p.id)));selector.value=current;}
    if(selected){let now=plots.find(p=>p.id===selected);if(now)details.textContent='Plot: '+now.number+'\nSize: '+safeText(now.size)+' '+safeText(now.unit)+'\nStatus: '+now.status+(buyerAllowed&&now.buyer?'\nBuyer: '+now.buyer:'');}
    if(!hasMap)msg('No master plan uploaded yet. Upload the project-approved plan to begin.');
    else msg('Map loaded. Colors reflect current project plot/hold/booking records.');
+   if(!hasMap||geometryRevision===revision){render();updateTagButtons();return;}
    return fetch(endpoints.shapes,{credentials:'same-origin',headers:{Accept:'application/json'}})
-      .then(res=>res.ok?res.json():{shapes:[]})
-      .then(result=>{geometry=result.shapes||[];render();updateTagButtons();})
-      .catch(()=>{geometry=[];render();updateTagButtons();});
- }).catch(e=>msg(e.message));
+      .then(res=>{if(!res.ok)throw Error('Unable to load map geometry.');return res.json();})
+      .then(result=>{geometryRevision=revision;geometry=result.shapes||[];render();updateTagButtons();})
+      .catch(()=>{geometryRevision=null;geometry=[];render();updateTagButtons();});
+ }).catch(e=>msg(e.message)).finally(()=>{loading=false;if(pendingLoad){pendingLoad=false;load();}});
 }
 function request(url,method,body){
  return fetch(url,{method,body,credentials:'same-origin',headers:{'X-CSRF-TOKEN':token,Accept:'application/json',...(body instanceof FormData?{}:{'Content-Type':'application/json'})}})
@@ -330,9 +334,8 @@ if(canEdit){
  document.getElementById('pm-upload-form').addEventListener('submit',ev=>{ev.preventDefault();let body=new FormData(ev.currentTarget);request(endpoints.upload,'POST',body).then(()=>{background.removeAttribute('href');return load();}).catch(e=>msg(e.message));});
 }
 window.addEventListener('resize',fitMapAspect);
+if(window.jQuery&&jQuery.blueModuleSync)jQuery.blueModuleSync.register('plot-map',load,()=>!loading&&!tagging&&!saving,{topics:['plots'],fallbackMs:60000});
 load();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
-setInterval(()=>{if(!document.hidden&&!tagging)load();},60000);
 })();
 </script>
 @endpush

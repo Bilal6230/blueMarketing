@@ -1,0 +1,94 @@
+/* Robin's expressive, decorative icon. Local SVG, no images/fonts/network requests. */
+#erp-assistant .erp-ai-mascot{display:block;width:36px;height:36px;max-width:100%;overflow:visible;pointer-events:none}
+#erp-assistant .erp-ai-float:has(.erp-ai-mascot){display:grid;place-items:center;padding:3px}
+#erp-assistant .erp-ai-avatar:has(.erp-ai-mascot){flex-shrink:0;padding:2px}
+#erp-assistant .erp-ai-avatar .erp-ai-mascot{width:31px;height:31px}
+#erp-assistant .erp-ai-mascot .ram-face,
+#erp-assistant .erp-ai-mascot .ram-open-eyes,
+#erp-assistant .erp-ai-mascot .ram-gaze,
+#erp-assistant .erp-ai-mascot .ram-beacon,
+#erp-assistant .erp-ai-mascot .ram-ripples,
+#erp-assistant .erp-ai-mascot .ram-success-mark,
+#erp-assistant .erp-ai-mascot .ram-error-mark{
+ transform-box:fill-box;transform-origin:center
+}
+#erp-assistant .erp-ai-mascot .ram-face{transition:transform .2s ease-out}
+#erp-assistant .erp-ai-mascot .ram-gaze{transition:transform .18s ease-out}
+#erp-assistant .erp-ai-float:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px #2455ae}
+#erp-assistant[data-ai-expression="idle"] .ram-face{animation:ram-float 3.8s ease-in-out infinite}
+#erp-assistant[data-ai-expression="idle"] .ram-gaze{animation:ram-look-around 7.6s ease-in-out infinite}
+#erp-assistant[data-ai-expression="idle"] .ram-open-eyes{animation:ram-blink 5.4s ease-in-out infinite}
+#erp-assistant[data-ai-expression="idle"] .erp-ai-float:hover .ram-face,
+#erp-assistant[data-ai-expression="idle"] .erp-ai-float:focus-visible .ram-face{animation:ram-greet .45s ease-out both}
+#erp-assistant[data-ai-expression="idle"] .erp-ai-float:hover .ram-gaze,
+#erp-assistant[data-ai-expression="idle"] .erp-ai-float:focus-visible .ram-gaze{animation:none;transform:translate(-1.1px,-.7px)}
+
+/* Thinking and listening differ in eye direction, mouth, and motion. */
+#erp-assistant[data-ai-expression="thinking"] .ram-gaze{transform:translate(1.1px,-1.25px)}
+#erp-assistant[data-ai-expression="thinking"] .ram-face{transform:rotate(5deg);animation:ram-think 1.8s ease-in-out infinite}
+#erp-assistant[data-ai-expression="thinking"] .ram-beacon{animation:ram-glow 1.3s ease-in-out infinite}
+#erp-assistant[data-ai-expression="thinking"] .ram-smile{display:none}
+#erp-assistant[data-ai-expression="thinking"] .ram-thinking-mouth{display:inline}
+#erp-assistant[data-ai-expression="thinking"] .ram-thinking-mouth circle{animation:ram-dot 1.2s ease-in-out infinite}
+#erp-assistant[data-ai-expression="thinking"] .ram-thinking-mouth circle:nth-child(2){animation-delay:.16s}
+#erp-assistant[data-ai-expression="thinking"] .ram-thinking-mouth circle:nth-child(3){animation-delay:.32s}
+#erp-assistant[data-ai-expression="thinking"] .erp-ai-indicator{background:#93c5fd}
+#erp-assistant[data-ai-expression="listening"] .ram-open-eyes{transform:scaleY(1.07)}
+#erp-assistant[data-ai-expression="listening"] .ram-ripples{display:inline;animation:ram-listen 1.4s ease-out infinite}
+#erp-assistant[data-ai-expression="listening"] .ram-smile{display:none}
+#erp-assistant[data-ai-expression="listening"] .ram-listening-mouth{display:inline}
+#erp-assistant[data-ai-expression="listening"] .ram-ear,
+#erp-assistant[data-ai-expression="listening"] .ram-beacon{fill:#7ce8ee}
+#erp-assistant[data-ai-expression="listening"] .erp-ai-indicator{background:#67e8f9}
+
+/* Outcome expressions use distinct geometry in addition to color. */
+#erp-assistant[data-ai-expression="success"] .ram-face{animation:ram-cheer .55s ease-out both}
+#erp-assistant[data-ai-expression="success"] .ram-happy-eyes,
+#erp-assistant[data-ai-expression="success"] .ram-happy-mouth,
+#erp-assistant[data-ai-expression="success"] .ram-success-mark,
+#erp-assistant[data-ai-expression="success"] .ram-spark{display:inline}
+#erp-assistant[data-ai-expression="success"] .ram-open-eyes,
+#erp-assistant[data-ai-expression="success"] .ram-smile{display:none}
+#erp-assistant[data-ai-expression="success"] .ram-screen{fill:#13543f}
+#erp-assistant[data-ai-expression="success"] .ram-beacon{fill:#86efac}
+#erp-assistant[data-ai-expression="success"] .ram-success-mark{animation:ram-appear .28s ease-out both}
+#erp-assistant[data-ai-expression="success"] .erp-ai-indicator{background:#4ade80}
+#erp-assistant[data-ai-expression="error"] .ram-face{animation:ram-worry .4s ease-out both}
+#erp-assistant[data-ai-expression="error"] .ram-worried-eyes,
+#erp-assistant[data-ai-expression="error"] .ram-worried-mouth,
+#erp-assistant[data-ai-expression="error"] .ram-error-mark{display:inline}
+#erp-assistant[data-ai-expression="error"] .ram-open-eyes,
+#erp-assistant[data-ai-expression="error"] .ram-smile{display:none}
+#erp-assistant[data-ai-expression="error"] .ram-screen{fill:#733b36}
+#erp-assistant[data-ai-expression="error"] .ram-beacon{fill:#fda4af}
+#erp-assistant[data-ai-expression="error"] .ram-error-mark{animation:ram-appear .28s ease-out both}
+#erp-assistant[data-ai-expression="error"] .erp-ai-indicator{background:#fda4af}
+#erp-assistant[data-ai-expression="success"] .erp-ai-indicator,
+#erp-assistant[data-ai-expression="error"] .erp-ai-indicator{display:none} /* The face itself has a check/! badge. */
+
+@keyframes ram-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.15px)}}
+@keyframes ram-look-around{
+ 0%,16%,45%,100%{transform:translate(0,0)}
+ 24%,34%{transform:translate(-1.6px,-.55px)}
+ 56%,70%{transform:translate(1.6px,0)}
+ 80%,88%{transform:translate(0,-1.1px)}
+}
+@keyframes ram-blink{0%,43%,47%,89%,93%,100%{transform:scaleY(1)}45%,91%{transform:scaleY(.09)}}
+@keyframes ram-greet{0%{transform:rotate(0)}40%{transform:rotate(-7deg) translateY(-1.3px)}70%{transform:rotate(3deg)}100%{transform:rotate(0)}}
+@keyframes ram-think{0%,100%{transform:rotate(5deg)}50%{transform:rotate(2deg) translateY(-.65px)}}
+@keyframes ram-glow{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.65;transform:scale(.8)}}
+@keyframes ram-dot{0%,80%,100%{opacity:1}40%{opacity:.25}}
+@keyframes ram-listen{0%{opacity:.95;transform:scale(.92)}78%,100%{opacity:.38;transform:scale(1.03)}}
+@keyframes ram-cheer{0%{transform:translateY(0)}40%{transform:translateY(-2.1px) rotate(-4deg)}73%{transform:translateY(.3px) rotate(2deg)}100%{transform:translateY(0)}}
+@keyframes ram-worry{0%,100%{transform:translateX(0)}25%,70%{transform:translateX(-1.4px)}50%{transform:translateX(1.2px)}}
+@keyframes ram-appear{0%{opacity:0;transform:scale(.7)}100%{opacity:1;transform:scale(1)}}
+
+#erp-assistant[data-ai-paused] .erp-ai-mascot *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){
+ #erp-assistant .erp-ai-mascot,#erp-assistant .erp-ai-mascot *{animation:none!important;transition:none!important}
+ #erp-assistant[data-ai-expression="thinking"] .ram-face{transform:none}
+}
+@media(forced-colors:active){
+ #erp-assistant .erp-ai-mascot{forced-color-adjust:none}
+ #erp-assistant .erp-ai-float:focus-visible{outline:3px solid Highlight;outline-offset:3px}
+}

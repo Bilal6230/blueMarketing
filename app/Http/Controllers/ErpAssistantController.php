@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage};
+use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage,ErpModuleCatalog,ErpModuleActionRegistry};
 use App\Services\Configuration\ServiceIntegrations;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class ErpAssistantController extends Controller
 {
-    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider) {}
+    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider,private ErpModuleCatalog $modules,private ErpModuleActionRegistry $actions) {}
 
     public function configuration(Request $request)
     {
@@ -32,7 +33,7 @@ final class ErpAssistantController extends Controller
     {
         $v=$this->settings->active();
         if (!$v) return $this->json(['enabled'=>false]);
-        $project=$this->tasks->project($request->user());
+        $project=$this->modules->project($request->user());
         $plan=null;
         $token=$request->query('handoff');
         if (is_string($token) && Str::isUuid($token)) {
@@ -40,18 +41,18 @@ final class ErpAssistantController extends Controller
             if (is_array($saved)&&($saved['actor']??0)===(int)$request->user()->id
                 &&($saved['project']??0)===$project&&($saved['expires']??0)>=time()) {
                 // Re-resolve the draft against current permissions and identities after navigation.
-                $plan=$this->tasks->plan($request->user(),$project,$saved['draft']);
+                $plan=$this->plan($request->user(),$project,$saved['draft']);
             }
         }
         return $this->json(['enabled'=>true,'name'=>$v['name'],'mode'=>$v['mode'],
             'speech'=>$v['mode']==='mock'?'browser':$v['speech'],'remaining'=>$this->settings->remaining($v),
-            'project'=>$project,'plan'=>$plan]);
+            'project'=>$project,'plan'=>$plan,'task_access'=>$request->user()->can('read employee task')]);
     }
 
     public function command(Request $request)
     {
         $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
-        $project=$this->tasks->project($request->user());
+        $project=$this->modules->project($request->user());
         $data=$request->validate(['message'=>['required','string','max:2000'],'project'=>['required','integer','in:'.$project],'review_draft'=>['nullable','uuid']]);
         $key='erp.assistant.draft';
         $saved=$request->session()->get($key,[]);
@@ -60,25 +61,36 @@ final class ErpAssistantController extends Controller
         $message=trim($data['message']);
         if (preg_match('/^(reset|cancel|start over|clear chat)$/iD',$message)) {
             $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff']);
-            return $this->json(['message'=>'Draft cleared. No task was submitted.','reset'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['message'=>'Draft cleared. No form was submitted.','reset'=>true,'remaining'=>$this->settings->remaining($v)]);
         }
         $reviewed=isset($data['review_draft'],$previous['id'])&&$data['review_draft']===$previous['id'];
-        $isForm=in_array($previous['intent']??null,['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task'],true);
+        $isForm=in_array($previous['intent']??null,['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task','module_form'],true);
         $decision=SubmissionLanguage::direct($message,$v['name'],$reviewed);
         $pending=$this->tasks->pendingFields($previous);
+        if (($previous['intent']??null)==='module_form') {
+            $pending=$this->actions->pendingFields($previous['action'],$previous['fields']??[]);
+        }
+        // Deterministic, authorized page/form choices avoid spending API quota
+        // when the user clearly requests one of the real catalog entries.
+        // Keep the existing task-specific intents and scoped filters intact.
+        $action=$this->actions->matchDirect($message);
+        $module=$this->modules->matchDirect($message);
+        if (in_array($module,['employee-tasks.index','employee-task-recurrences.index'],true)) $module=null;
         $answer=$decision?['intent'=>$decision,'fields'=>[]]:
-            ($this->tasks->pendingEmployeeAnswer($project,$previous,$message)??
-                $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields'])),$reviewed,$pending));
+            (($request->user()->can('read employee task')?$this->tasks->pendingEmployeeAnswer($project,$previous,$message):null)??
+                ($action?['intent'=>'module_form','action'=>$action,'fields'=>[]]:
+                    ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:
+                        $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),$this->actions->modelLabels()))));
         // When the general model returns no action in the active form, ask a
         // focused semantic classifier once; ordinary clear save requests do not
         // need either provider call. The original user text remains authoritative.
         if ($isForm && !SubmissionLanguage::blocksApproval($message)
-            && (($answer['intent']??null)==='unsupported'||(($answer['intent']??null)==='continue'&&empty($answer['fields'])))) {
+            && (($answer['intent']??null)==='unsupported'||(in_array($answer['intent']??null,['continue','continue_module'],true)&&empty($answer['fields'])))) {
             $decision=$this->provider->classifySubmission($v,$message,$reviewed);
             if ($decision) $answer=['intent'=>$decision,'fields'=>[]];
         }
         if (($answer['intent']??null)==='cancel_submission') {
-            return $this->json(['message'=>'Submission cancelled. No task was saved.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['message'=>'Submission cancelled. No record was saved.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
         }
         if (($answer['intent']??null)==='submit_current') {
             // The AI is only classifying the actual user's reply. Never let a model
@@ -87,24 +99,32 @@ final class ErpAssistantController extends Controller
                 ||SubmissionLanguage::blocksApproval($message)) {
                 return $this->json(['message'=>'No submission made. Please review the current form or tell me what to change.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
             }
-            if (!$previous) return $this->json(['message'=>'Open and review a task form first. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
-            $plan=$this->tasks->plan($request->user(),$project,$previous);
-            if (!in_array($plan['operation'],['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task'],true)) {
+            if (!$previous) return $this->json(['message'=>'Open and review a form first. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
+            $plan=$this->plan($request->user(),$project,$previous);
+            if (!in_array($plan['operation'],['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task','module_form'],true)) {
                 return $this->json(['message'=>($plan['missing']??[])?$plan['message']:'Use the existing Review & Apply control for this action. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
             }
+            if ($plan['prepare_only']??false) return $this->json(['message'=>'This editor requires the existing ERP controls and manual confirmation. Robin cannot submit this particular action. No changes submitted.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
             // The browser holds the exact visible form snapshot; the normal
             // authorized ERP route still validates and performs the only write.
             return $this->json(['message'=>$reviewed?'Applying your approval to the reviewed form.':'',
                 $reviewed?'submit_draft_id':'review_draft_id'=>$previous['id'],'missing'=>$plan['missing']??[],'remaining'=>$this->settings->remaining($v)]);
         }
         if ($isForm&&($answer['intent']??null)==='unsupported') {
-            $current=$this->tasks->plan($request->user(),$project,$previous);
+            $current=$this->plan($request->user(),$project,$previous);
             return $this->json(['message'=>!empty($current['missing'])?$current['message']:
                 'Your current form is still open. Tell me what to change, or whether you want me to submit the reviewed form. Nothing was submitted.',
                 'remaining'=>$this->settings->remaining($v)]);
         }
-        $draft=$this->tasks->draft($answer,$previous);
-        $plan=$this->tasks->plan($request->user(),$project,$draft);
+        if (($answer['intent']??null)==='unsupported_module_action') {
+            $keyModule=$answer['module']??null;
+            abort_unless(is_string($keyModule)&&strlen($keyModule)<=150,422,'Unknown ERP module.');
+            $destination=$this->modules->resolve($request->user(),$project,$keyModule);
+            return $this->json(['message'=>'I can open '.$destination['label'].', but that particular action is not available through Robin yet. Use the existing ERP controls. Nothing was changed.',
+                'remaining'=>$this->settings->remaining($v),'outcome'=>'error']);
+        }
+        $draft=$this->draft($request->user(),$project,$answer,$previous);
+        $plan=$this->plan($request->user(),$project,$draft);
         if ($draft['intent']!=='unsupported') {
             $state=['actor'=>(int)$request->user()->id,'project'=>$project,'expires'=>time()+900,'draft'=>$draft];
             $request->session()->put($key,$state);
@@ -118,10 +138,54 @@ final class ErpAssistantController extends Controller
         return $this->json(['message'=>$plan['message'],'plan'=>$plan,'remaining'=>$this->settings->remaining($v)]);
     }
 
+    private function draft(User $actor,int $project,array $answer,array $previous): array
+    {
+        $intent=$answer['intent']??null;
+        if ($intent==='navigate_module') {
+            $data=validator($answer,['module'=>['required','string','max:150'],'fields'=>['present','array','size:0']])->validate();
+            $destination=$this->modules->resolve($actor,$project,$data['module']);
+            return ['intent'=>'navigate_module','module'=>$destination['key'],'fields'=>[],'id'=>(string)Str::uuid()];
+        }
+        if ($intent==='module_form'||$intent==='continue_module'||($intent==='continue'&&($previous['intent']??null)==='module_form')) {
+            $continuing=$intent!=='module_form';
+            abort_if($continuing&&($previous['intent']??null)!=='module_form',422,'Open a supported ERP form first.');
+            $data=validator($answer,['action'=>[$continuing?'nullable':'required','string','max:150'],'fields'=>['present','array','max:50']])->validate();
+            $action=$continuing?$previous['action']:$data['action'];
+            $same=($previous['intent']??null)==='module_form'&&$previous['action']===$action;
+            $fields=array_replace($same?($previous['fields']??[]):[],$data['fields']);
+            // Registry's second validation is the only source of allowed fields,
+            // exact selector descriptors, destination and mutation permissions.
+            $resolved=$this->actions->resolve($actor,$project,$action,$fields);
+            return ['intent'=>'module_form','action'=>$action,'fields'=>$resolved['fields'],'id'=>$same?$previous['id']:(string)Str::uuid()];
+        }
+        if ($intent==='unsupported') return ['intent'=>'unsupported','fields'=>[],'id'=>(string)Str::uuid()];
+        $this->tasks->project($actor);
+        if (in_array($previous['intent']??null,['navigate_module','module_form'],true)) $previous=[];
+        return $this->tasks->draft($answer,$previous);
+    }
+
+    private function plan(User $actor,int $project,array $draft): array
+    {
+        if ($draft['intent']==='navigate_module') {
+            $destination=$this->modules->resolve($actor,$project,$draft['module']);
+            return ['draft_id'=>$draft['id'],'intent'=>'navigate_module','url'=>$destination['url'],'page'=>'module','target'=>null,
+                'fields'=>[],'operation'=>null,'ready'=>false,'missing'=>[],'navigate'=>true,'message'=>'Opening '.$destination['label'].'.'];
+        }
+        if ($draft['intent']==='module_form') {
+            return $this->actions->resolve($actor,$project,$draft['action'],$draft['fields'])+['draft_id'=>$draft['id']];
+        }
+        if ($draft['intent']==='unsupported') {
+            return ['draft_id'=>$draft['id'],'intent'=>'unsupported','page'=>'module','navigate'=>false,'operation'=>null,
+                'message'=>'I can open authorized ERP pages and prepare supported forms. Tell me which module or action you need. Nothing was changed.'];
+        }
+        $this->tasks->project($actor);
+        return $this->tasks->plan($actor,$project,$draft);
+    }
+
     public function audio(Request $request)
     {
         $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
-        $project=$this->tasks->project($request->user());
+        $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],
             'audio'=>['required','file','max:4096','mimetypes:audio/webm,video/webm,audio/ogg,application/ogg,audio/mp4,video/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav']]);
         return $this->json(['text'=>$this->provider->transcribe($v,$data['audio']),'remaining'=>$this->settings->remaining($v)]);
@@ -130,7 +194,7 @@ final class ErpAssistantController extends Controller
     public function normalize(Request $request)
     {
         $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
-        $project=$this->tasks->project($request->user());
+        $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],'text'=>['required','string','max:2000']]);
         abort_unless($v['mode']==='mock'||$v['speech']==='browser',422,'Use the selected voice provider.');
         return $this->json(['text'=>$this->provider->normalizeTranscript($v,$data['text']),'remaining'=>$this->settings->remaining($v)]);

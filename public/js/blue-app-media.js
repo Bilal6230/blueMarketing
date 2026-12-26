@@ -9,7 +9,7 @@ function safeAsset(slot,descriptor){
  try{
   const url=new URL(descriptor.url,location.origin);
   if(url.origin!==location.origin||url.username||url.password||url.search||url.hash||!url.pathname.endsWith('/api/v1/mobile/app-branding/assets/'+slot+'/'+descriptor.sha256))return null;
-  return {url:url.href,sha:descriptor.sha256,bytes:null,buffer:null,decoding:false};
+  return {url:url.href,sha:descriptor.sha256,bytes:null,buffer:null,decoding:false,fetching:false};
  }catch(_){return null;}
 }
 function decode(entry){
@@ -22,6 +22,7 @@ function decode(entry){
  }catch(_){entry.decoding=false;entry.bytes=null;}
 }
 function fetchBytes(entry){
+ if(entry.fetching)return;entry.fetching=true;
  $.ajax({url:entry.url,method:'GET',xhrFields:{responseType:'arraybuffer'},cache:true})
   .done(function(bytes,_status,xhr){
    const type=(xhr.getResponseHeader('Content-Type')||'').split(';')[0].trim();
@@ -33,7 +34,7 @@ function fetchBytes(entry){
      if(hex===entry.sha)ready();
     }).catch(()=>{});
    }else ready();
-  });
+  }).always(()=>{entry.fetching=false;});
 }
 function apply(sounds){
  if(!sounds||typeof sounds!=='object')return;
@@ -49,7 +50,7 @@ function refresh(){
  const endpoint=$('meta[name="blue-app-branding-url"]').attr('content');
  if(!endpoint)return;
  refreshing=true;
- $.ajax({url:endpoint,method:'GET',dataType:'json',cache:false})
+ return $.ajax({url:endpoint,method:'GET',dataType:'json',cache:false})
   .done(function(response){if(response&&response.status===true)apply(response.data&&response.data.sounds);})
   .always(function(){refreshing=false;});
 }
@@ -69,8 +70,8 @@ function play(audioContext,slot,at){
  }catch(_){return null;}
 }
 $.blueAppMedia={prepare:prepare,play:play,refresh:refresh,apply:apply};
-$(refresh);
-$(window).on('online.blueAppMedia focus.blueAppMedia',refresh);
-$(document).on('visibilitychange.blueAppMedia',refresh);
-setInterval(refresh,120000);
+$(function(){
+ if($.blueModuleSync)$.blueModuleSync.register('app-branding',refresh,()=>!refreshing,{topics:['branding'],special:true,fallbackMs:120000});
+ refresh();
+});
 })(jQuery);

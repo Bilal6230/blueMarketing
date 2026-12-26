@@ -2095,7 +2095,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       if($form.data('busy')||!$.blueUiFeedback.validate($form))return;
       $form.data('busy',true);$save.prop('disabled',true);
       try{
-        if(!await $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this item?',confirmText:'Save'}))return;
+        if(!await $.blueUiFeedback.confirmForm($form,{title:'Confirm save',text:'Save this item?',confirmText:'Save'},'create-stock-item'))return;
       const name = $('#itemName')[0].value.trim();
       const unit = $('#itemUnit')[0].value.trim();
       const rate = String($('#itemRate')[0].value || "").trim().replace(/,/g,"");
@@ -2103,11 +2103,12 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       if (!name || !unit) return;
 
       try {
-        await apiPost(endpoints.storeItem, {
+        const response=await apiPost(endpoints.storeItem, {
           name,
           unit,
           default_rate: rate,
         });
+        $.blueUiFeedback.reportForm($form,'create-stock-item',response.status==='success'&&response.data?.item?.id?'success':'unknown',response.status==='success'&&response.data?.item?.id?(response.message||'Item created.'):'Server did not confirm item creation. Check the original page.');
         viewToast("success", "Added", "Item created.");
         stockModal('#stockItemCreateModal','hide');
 
@@ -2118,6 +2119,7 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
         await loadMeta();
         await loadItemsTable();
       } catch (err) {
+        $.blueUiFeedback.reportFormFailure($form,'create-stock-item',{status:err.status,responseJSON:err.data},'Unable to save stock item. Check the validation or error message.');
         $.blueUiFeedback.failure($form,{responseJSON:err.data||{},status:err.status},'Unable to save item.');
       }
       }finally{$form.removeData('busy');$save.prop('disabled',false);}
@@ -3111,7 +3113,14 @@ body :is(.stock-create-modal,#editModal,#stockDocumentEditModal) .stock-line-fie
       $(window).on('resize.stockViewport',syncStockViewport);
       stockSkeletonPrime();
       initUI();
-      if(tabBtns.length) setView($(tabBtns[0]).data('view'));
+      if(tabBtns.length) {
+        // Only choose an explicitly supported workspace that the existing
+        // permission-filtered tab list actually renders. Deep links from
+        // Definition and Robin must not open inaccessible stock tabs.
+        const requested=new URLSearchParams(window.location.search).get('definition');
+        const permitted=tabBtns.find(b=>b.dataset.view===requested && ['entry','billing','stock','items','parties'].includes(requested));
+        setView(permitted ? permitted.dataset.view : $(tabBtns[0]).data('view'));
+      }
       $(tabBtns).on('click',function(){setView($(this).data('view'));});
     });
   </script>

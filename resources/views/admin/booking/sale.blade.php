@@ -26,7 +26,7 @@
                 <ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
             </div>
         @endif
-        <form method="POST" action="{{ route('bookings.store') }}">
+        <form id="bm-booking-create-form" method="POST" action="{{ route('bookings.store') }}">
             <section class="content">
                 <div class="container-fluid">
                     @include('admin.booking.editor-tabs')

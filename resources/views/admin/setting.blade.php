@@ -123,8 +123,8 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                     <li class="nav-item"><a class="nav-link {{ $employeeAppIconTabActive ? 'active' : '' }}" href="#employee-app-icon" data-toggle="tab">App Customization</a></li>
                                     @endif
                                     @if(auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting'))
-                                    <li class="nav-item"><a class="nav-link" href="#service-integrations" data-toggle="tab">Service Integrations</a></li>
-                                    <li class="nav-item"><a class="nav-link" href="#erp-assistant-settings" data-toggle="tab">AI Assistant</a></li>
+                                    <li class="nav-item"><a class="nav-link {{ ($serviceIntegrationTabActive ?? false) ? 'active' : '' }}" href="#service-integrations" data-toggle="tab">Service Integrations</a></li>
+                                    <li class="nav-item"><a class="nav-link {{ ($erpAssistantTabActive ?? false) ? 'active' : '' }}" href="#erp-assistant-settings" data-toggle="tab">AI Assistant</a></li>
                                     @endif
                                 </ul>
                             </div>

@@ -1,4 +1,4 @@
-<div class="tab-pane bm-profile-directory" id="service-integrations" data-settings-direct="1">
+<div class="tab-pane bm-profile-directory {{ ($serviceIntegrationTabActive ?? false) ? 'active' : '' }}" id="service-integrations" data-settings-direct="1">
     <div class="d-flex align-items-center justify-content-between mb-2">
         <h4 class="settings-section-title mb-0">Service Integrations</h4>
         <button id="si-add" type="button" class="btn btn-success btn-sm" disabled><i class="fas fa-plus"></i> Add</button>

@@ -267,6 +267,7 @@ final class PlotEntryWriter
                 throw new \DomainException('GENERAL_LEDGER_SCHEMA_REQUIRED');
             }
             PostedVoucherLedgerGate::assertLinked($project, (int) $batch);
+            app(\App\Services\Communication\NotificationRealtime::class)->plotChanged($project);
             return ['source_id'=>$source,'posting_batch_id'=>$batch,'replayed'=>false];
         },3);
     }

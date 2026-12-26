@@ -2190,7 +2190,11 @@ body:has(.labour-content-wrapper #attendance:not(.hid)) :is(.main-content.page-c
                     .fail(xhr=>$.blueUiFeedback.failure($(),xhr,'Unable to update status.')).always(finish);
                 },finish);
             });
-            if(['sites','addLabour','contractorTab'].includes(definitionTab))$('.tab[data-tab="'+definitionTab+'"]').trigger('click');
+            // Delayed tabs need their existing directories initialized first.
+            // Only activate a fixed permitted tab actually rendered by Blade.
+            if (['contractorTab','attendance','siteReport','personReport'].includes(definitionTab)) {
+                $('.labour-wrap .tab[data-tab="'+definitionTab+'"]').first().trigger('click');
+            }
             const definitionDirectories={};
             ['labour','site'].forEach(function(kind){
                 const $body=$('#'+kind+'TableBody'),$card=$body.closest('.card');

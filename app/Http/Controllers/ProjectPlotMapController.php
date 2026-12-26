@@ -220,6 +220,7 @@ final class ProjectPlotMapController extends Controller
         return response()->json([
             'project' => $project->project,
             'has_map' => (bool) $project->master_map_path,
+            'map_revision' => $project->master_map_path ? hash('sha256',(string)$project->master_map_path) : null,
             'can_edit' => (bool) auth()->user()?->can('update plot'),
             'buyer_visible' => $canBuyer,
             'plots' => $output,

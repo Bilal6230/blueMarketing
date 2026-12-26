@@ -21,8 +21,8 @@ final class TaskAssistant
     public function project(User $actor): int
     {
         $project = (int)getSelectedTown();
-        abort_unless($actor->exists && (int)$actor->status_id === 1 && $actor->deleted_at === null
-            && $actor->can('read employee task'), 403);
+        abort_unless($actor->exists && (int)$actor->status_id === 1 && $actor->deleted_at === null, 403, 'Your account is inactive.');
+        abort_unless($actor->can('read employee task'),403,'You do not have permission to access Employee Task Management.');
         abort_unless($project > 0 && ($actor->hasAnyRole(['superadmin','super-admin']) || (int)$actor->project_id === $project)
             && Project::whereKey($project)->where('is_active',true)->exists(), 403, 'Select an authorized project.');
         return $project;
@@ -74,9 +74,9 @@ final class TaskAssistant
             $plan['message']='I can help with Employee Tasks and Repeat Schedules. Try “show overdue tasks” or “create a simple task”.';
             return $plan;
         }
-        if ($isSchedule) abort_unless($manager && ($actor->can('create employee task')||$actor->can('update employee task')),403);
+        if ($isSchedule) abort_unless($manager && ($actor->can('create employee task')||$actor->can('update employee task')),403,'You do not have permission to access task schedules.');
         if ($intent==='create_choice') {
-            abort_unless($canCreate,403);
+            abort_unless($canCreate,403,'You do not have permission to create employee tasks.');
             $plan['navigate']=true;$plan['message']='Which task do you want to create: Simple or Scheduled?';return $plan;
         }
         if (in_array($intent,['list_tasks','list_schedules'],true)) {
@@ -93,9 +93,9 @@ final class TaskAssistant
             return $plan;
         }
         $create=in_array($intent,['create_task','create_schedule'],true);
-        if ($create) abort_unless($canCreate,403);
-        if (in_array($intent,['edit_task','edit_schedule','toggle_schedule'],true)) abort_unless($canUpdate,403);
-        if ($intent==='archive_task') abort_unless($manager && $actor->can('delete employee task'),403);
+        if ($create) abort_unless($canCreate,403,'You do not have permission to create employee tasks.');
+        if (in_array($intent,['edit_task','edit_schedule','toggle_schedule'],true)) abort_unless($canUpdate,403,'You do not have permission to update employee tasks.');
+        if ($intent==='archive_task') abort_unless($manager && $actor->can('delete employee task'),403,'You do not have permission to archive employee tasks.');
         $target=null;
         if (!$create) {
             if (empty($f['task'])) {$plan['message']='Which task or schedule? Enter its exact title or #ID.';return $plan;}
@@ -115,8 +115,8 @@ final class TaskAssistant
             if (!$isSchedule) {
                 $assigned=(int)$target->assigned_to===(int)$actor->id
                     || ((int)$target->staffAssignee?->project_id===$project && (int)$target->staffAssignee?->user_id===(int)$actor->id);
-                if ($intent==='status_task') abort_unless($canUpdate||$assigned,403);
-                if ($intent==='timer_task') abort_unless($assigned&&!TaskEnforcement::finalized($target),403);
+                if ($intent==='status_task') abort_unless($canUpdate||$assigned,403,'You do not have permission to change this task status.');
+                if ($intent==='timer_task') abort_unless($assigned&&!TaskEnforcement::finalized($target),403,'You do not have permission to run this task timer.');
                 if ($intent==='edit_task') abort_if(TaskEnforcement::finalized($target)||$target->timer_started_at,409,'Finalized or running tasks cannot be edited.');
                 if ($intent==='archive_task') abort_if(TaskEnforcement::finalized($target)||$target->timer_started_at||!empty($target->execution_history),409,'Task execution history must be retained.');
                 $plan['url']=route($base,['highlight_task'=>$target->id],false);

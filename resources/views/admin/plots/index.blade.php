@@ -208,7 +208,7 @@
 
 @section('js')
     <script src="{{ asset('js/modern-account-directory.js') }}?v=plots1"></script>
-    <script src="{{ asset('js/plot-classification.js') }}?v=2"></script>
+    <script src="{{ asset('js/plot-classification.js') }}?v=3"></script>
 
     @if ($errors->any())
         <script>
@@ -275,24 +275,26 @@
                 event.preventDefault();
                 var $form=$(this),$modal=$form.closest('.modal'),$button=$modal.find('[type=submit]').first(),label=$button.html();
                 if(plotBusy||!$.blueUiFeedback.validate($form))return;
-                var deleting=$modal.attr('id')==='modal-delete';
+                var deleting=$modal.attr('id')==='modal-delete',creating=$modal.attr('id')==='modal-tambah';
                 plotBusy=true;$button.prop('disabled',true);
                 function release(){plotBusy=false;$button.prop('disabled',false).html(label);}
                 function save(){
                     $button.text('Saving...');
                     $.ajax({url:$form.attr('action'),type:'POST',data:new FormData($form[0]),processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
                     .done(function(result){
-                        if(!result.success){$.blueUiFeedback.notify('error',result.message||'Unable to save plot.');return;}
+                        if(!result.success){if(creating)$.blueUiFeedback.reportForm($form,'create-plot','error',result.message||'Unable to save plot.');$.blueUiFeedback.notify('error',result.message||'Unable to save plot.');return;}
+                        if(creating)$.blueUiFeedback.reportForm($form,'create-plot',result.plot_id?'success':'unknown',result.plot_id?(result.message||'Plot saved.'):'Server did not confirm plot creation. Check the original page.');
                         $modal.modal('hide');
                         if($modal.attr('id')==='modal-tambah')$form[0].reset();
                         $(document).trigger('bm:account-refresh',[true]);
                         $.blueUiFeedback.notify('success',result.message).then(function(){
                             if(result.tag_on_map)$(document).trigger('bm:plot-tag',[result.plot_id]);
                         });
-                    }).fail(function(xhr){$.blueUiFeedback.failure($form,xhr,'Unable to complete plot action.');}).always(release);
+                    }).fail(function(xhr){if(creating)$.blueUiFeedback.reportFormFailure($form,'create-plot',xhr,'Unable to save plot. Check the validation or error message.');$.blueUiFeedback.failure($form,xhr,'Unable to complete plot action.');}).always(release);
                 }
                 if(deleting){save();return;}
-                $.blueUiFeedback.confirm({title:'Confirm save',text:'Save this plot?',confirmText:'Save'}).then(function(confirmed){
+                var confirmation={title:'Confirm save',text:'Save this plot?',confirmText:'Save'};
+                (creating?$.blueUiFeedback.confirmForm($form,confirmation,'create-plot'):$.blueUiFeedback.confirm(confirmation)).then(function(confirmed){
                     if(confirmed)save();else release();
                 },release);
             });

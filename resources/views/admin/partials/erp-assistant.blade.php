@@ -2,10 +2,10 @@
      data-status="{{ route('erp-assistant.status') }}" data-command="{{ route('erp-assistant.command') }}"
      data-audio="{{ route('erp-assistant.audio') }}" data-normalize="{{ route('erp-assistant.normalize') }}" data-tasks="{{ route('employee-tasks.index',[],false) }}"
      data-schedules="{{ route('employee-task-recurrences.index',[],false) }}">
-  <button type="button" class="erp-ai-float" data-ai-toggle aria-label="Open ERP AI assistant" aria-expanded="false" aria-controls="erp-ai-panel"><i class="fas fa-robot" aria-hidden="true"></i><span class="erp-ai-indicator"></span></button>
+  <button type="button" class="erp-ai-float" data-ai-toggle aria-label="Open ERP AI assistant" aria-expanded="false" aria-controls="erp-ai-panel">@include('admin.partials.erp-assistant-mascot')<span class="erp-ai-indicator"></span></button>
   <section id="erp-ai-panel" class="erp-ai-panel" aria-label="ERP AI assistant" hidden>
-    <header class="erp-ai-header"><span class="erp-ai-avatar"><i class="fas fa-robot" aria-hidden="true"></i></span>
-      <div class="erp-ai-heading"><strong data-ai-name>Robin</strong><small data-ai-mode>Task assistant</small></div>
+    <header class="erp-ai-header"><span class="erp-ai-avatar">@include('admin.partials.erp-assistant-mascot')</span>
+      <div class="erp-ai-heading"><strong data-ai-name>Robin</strong><small data-ai-mode>ERP Assistant</small></div>
       <button type="button" class="erp-ai-icon" data-ai-reset title="Clear draft" aria-label="Clear draft"><i class="fas fa-redo-alt"></i></button>
       <button type="button" class="erp-ai-icon" data-ai-toggle aria-label="Close assistant"><i class="fas fa-minus"></i></button>
     </header>
@@ -15,11 +15,12 @@
       <button type="button" class="erp-ai-chip" data-ai-example="Simple">Simple task</button>
       <button type="button" class="erp-ai-chip" data-ai-example="Scheduled">Scheduled task</button>
     </div>
-    <div class="erp-ai-examples">
+    <div class="erp-ai-examples" data-ai-task-examples>
       <button type="button" class="erp-ai-chip" data-ai-example="Show employee tasks">Tasks</button>
       <button type="button" class="erp-ai-chip" data-ai-example="Create a task">New task</button>
       <button type="button" class="erp-ai-chip" data-ai-example="Show schedules">Schedules</button>
     </div>
+    <div class="erp-ai-examples"><button type="button" class="erp-ai-chip" data-ai-example="Open dashboard">Dashboard</button></div>
     <button type="button" class="erp-ai-review" data-ai-review hidden><i class="fas fa-check-circle mr-1"></i> Review &amp; Save</button>
     <form data-ai-form data-ajax="off" novalidate class="erp-ai-composer">
       <button type="button" data-ai-mic class="erp-ai-mic" title="Record a command" aria-label="Record voice command"><i class="fas fa-microphone"></i></button>
@@ -30,4 +31,7 @@
   </section>
 </div>
 <link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
-<script src="{{ asset('js/erp-assistant.js') }}?v=4"></script>
+<link rel="stylesheet" href="{{ asset('css/erp-assistant-mascot.css') }}?v=1">
+<script src="{{ asset('js/erp-assistant-mascot.js') }}?v=1"></script>
+<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=1"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=5"></script>

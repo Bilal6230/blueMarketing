@@ -386,24 +386,24 @@
                     if(Object.keys(errors).length){showValidation(errors);return;}
                 }
                 $form.data('busy',true);
-                feedback.confirm({
-                    title:this.id==='lead-edit-form'?'Update lead?':'Create lead?',
-                    confirmText:'Save'
-                }).then(function(confirmed){
+                const creating=this.id==='lead-create-form',confirmation={title:creating?'Create lead?':'Update lead?',confirmText:'Save'};
+                (creating?feedback.confirmForm($form,confirmation,'create-lead'):feedback.confirm(confirmation)).then(function(confirmed){
                     if(!confirmed)return;
                     setButtonLoading($submit,'Processing...');
                     return $.ajax({url:$form.attr('action'),method:'POST',data:intakeData($form),processData:false,
                         contentType:false,headers:{Accept:'application/json'}}).then(function(resp){
                         if(resp.success!==true){
+                            if(creating)feedback.reportForm($form,'create-lead','error',resp.message||'The server did not confirm lead creation.');
                             feedback.notify('error',resp.message||'The server did not confirm the lead action.');
                             return;
                         }
+                        if(creating)feedback.reportForm($form,'create-lead','success',resp.message||'Lead created.');
                         $form.closest('.modal').modal('hide');
                         if($form[0].id==='lead-create-form'){$form[0].reset();syncLeadSelects($form);intakeFingerprint=null;intakeKey=null;}
                         return refreshDirectory(@json(route('crm.lead.index'))+'?filter='+encodeURIComponent($('#filter').val()||'all'))
                             .then(()=>feedback.notify('success',resp.message),
                                 ()=>feedback.notify('warning','Lead action saved. The directory could not be refreshed.'));
-                    },xhr=>feedback.failure($form,xhr,'The lead action could not be saved.'));
+                    },xhr=>{if(creating)feedback.reportFormFailure($form,'create-lead',xhr,'Unable to save lead. Check the validation or error message.');return feedback.failure($form,xhr,'The lead action could not be saved.');});
                 }).finally(()=>{$form.data('busy',false);resetButtonLoading($submit);});
             });
 
