@@ -1,7 +1,8 @@
 (function($){
 'use strict';
-$(function(){
+function mount(){
  var $modal=$('#proposal-editor-modal'),$body=$modal.find('.modal-body'),pending=null;
+ if(!$modal.length)return;
  function destroyPickers(){
    $body.find('select.proposal-search').each(function(){if(this.tomselect)this.tomselect.destroy();});
  }
@@ -116,7 +117,7 @@ $(function(){
    d.setUTCDate(Math.min(p[2],new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));
    return d.toISOString().slice(0,10);
  }
- $(document).on('click','.bm-proposal-edit',function(){
+ $(document).on('click.bmPlotWorkspace','.bm-proposal-edit',function(){
    if(pending)pending.abort();
    destroyPickers();skeleton();$modal.find('.modal-title').text($(this).attr('data-blue-action-type')==='edit'?'Edit Proposal':'New Proposal');$modal.modal('show');
    pending=$.ajax({url:$(this).attr('data-url'),dataType:'html',timeout:30000}).done(function(html){
@@ -167,6 +168,7 @@ $(function(){
    $.blueUiFeedback.confirm({title:editing?'Update proposal?':'Create proposal?',text:editing?'Save the changes to this proposal?':'Create this proposal using the entered terms?',confirmText:editing?'Update':'Create'}).then(function(confirmed){
      if(!confirmed){$f.removeData('saving');$submit.prop('disabled',false);return;}
      $.ajax({url:$f.attr('action'),method:'POST',data:$f.serialize(),dataType:'json'}).done(function(res){
+       $f.removeData('saving');$submit.prop('disabled',false);
        $modal.modal('hide');$.blueUiFeedback.notify('success',res.message||'Proposal saved.');$(document).trigger('bm:account-refresh',[true]);
      }).fail(function(x){
        var res=x.responseJSON||{},errors=res.errors||{},messages=[];
@@ -177,5 +179,8 @@ $(function(){
      }).always(function(){$f.removeData('saving');$submit.prop('disabled',false);});
    },function(){$f.removeData('saving');$submit.prop('disabled',false);});
  });
-});
+ return function(){if(pending)pending.abort();destroyPickers();};
+}
+$.bookingProposalEditorMount=mount;
+$(function(){if(!$('.content-wrapper[data-booking-tab]').length)mount();});
 })(window.jQuery);

@@ -25,9 +25,8 @@ final class BookingWorkspaceController extends Controller
         if ($actor->can('read booking')) $tabs[] = 'sale';
         abort_if(!$tabs, 403);
         $input = $request->validate(['tab' => 'nullable|in:proposal,draft,sale']);
-        // Default to the existing plot-sales list for booking users; a
-        // proposal-only actor opens the proposal tab instead.
-        $tab = $input['tab'] ?? (in_array('sale', $tabs, true) ? 'sale' : $tabs[0]);
+        // Start in Proposal for users with access; preserve the sale fallback for booking-only roles.
+        $tab = $input['tab'] ?? (in_array('proposal', $tabs, true) ? 'proposal' : 'sale');
         abort_unless(in_array($tab, $tabs, true), 403, 'You do not have access to this booking tab.');
         if (!isset($input['tab'])) {
             return redirect()->route('booking.workspace', ['tab' => $tab] + ($tab==='proposal' ? $request->only('customer') : []));

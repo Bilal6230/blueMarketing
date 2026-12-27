@@ -3,6 +3,7 @@
 namespace App\Services\Assistant;
 
 use Carbon\CarbonImmutable;
+use App\Services\Configuration\AiProvider;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
@@ -149,6 +150,7 @@ TEXT;
         $snapshot=[];
         foreach (['requests','tokens'] as $unit) {
             $value=$r->header('x-ratelimit-remaining-'.$unit);
+            if ($value===null && $v['provider']==='anthropic') $value=$r->header('anthropic-ratelimit-'.$unit.'-remaining');
             if (is_string($value)&&ctype_digit($value)&&strlen($value)<=12) $snapshot['remaining_'.$unit]=(int)$value;
         }
         if ($snapshot) Cache::put($this->cooldownKey($v,$kind).':snapshot',$snapshot+['observed_at'=>now()->timestamp],300);
@@ -193,15 +195,18 @@ TEXT;
     {
         $this->beforeProvider($v,'text');
         try {
-            $http = Http::acceptJson()->connectTimeout(5)->timeout(25)->withoutRedirecting()->withToken($v['api_key']);
+            $http = Http::acceptJson()->connectTimeout(5)->timeout(25)->withoutRedirecting();
+            $key = $v['api_key'];
+            abort_unless(isset(AssistantSettings::PROVIDERS[$v['provider']]) && preg_match(AiProvider::MODEL_PATTERN,$v['model']) && is_string($key) && $key!=='' && !preg_match('/[\x00-\x20\x7f]/',$key), 503, 'Assistant provider unavailable.');
+            $text = null;
             if ($v['provider'] === 'groq') {
-                $r = $http->post('https://api.groq.com/openai/v1/chat/completions', [
+                $r = $http->withToken($key)->post('https://api.groq.com/openai/v1/chat/completions', [
                     'model'=>$v['model'],'messages'=>[['role'=>'system','content'=>$instruction],['role'=>'user','content'=>$prompt]],
                     'response_format'=>['type'=>'json_object'],'max_completion_tokens'=>850,
                 ] + (str_starts_with($v['model'],'openai/gpt-oss-')?['reasoning_effort'=>'low']:[]));
                 $text = $r->successful() ? $r->json('choices.0.message.content') : null;
             } elseif ($v['provider'] === 'openai') {
-                $r = $http->post('https://api.openai.com/v1/responses', [
+                $r = $http->withToken($key)->post('https://api.openai.com/v1/responses', [
                     'model'=>$v['model'],'instructions'=>$instruction,'input'=>$prompt,
                     'text'=>['format'=>['type'=>'json_object']],'max_output_tokens'=>850,'store'=>false,
                 ]);
@@ -209,9 +214,63 @@ TEXT;
                 if ($r->successful()) foreach ($r->json('output', []) as $output) {
                     foreach ($output['content'] ?? [] as $part) if (($part['type'] ?? '') === 'output_text') $text = ($text ?? '').($part['text'] ?? '');
                 }
-            } else abort(503, 'Assistant provider unavailable.');
+            } elseif ($v['provider'] === 'gemini') {
+                $model = preg_replace('/^models\//', '', $v['model']);
+                abort_unless(preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D',$model), 503, 'Assistant model unavailable.');
+                // Native Gemini Developer API; keys are headers, never in URLs.
+                $r = $http->withHeaders(['x-goog-api-key'=>$key])->post(
+                    'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent', [
+                        'systemInstruction'=>['parts'=>[['text'=>$instruction]]],
+                        'contents'=>[['role'=>'user','parts'=>[['text'=>$prompt]]]],
+                        'generationConfig'=>['responseMimeType'=>'application/json','maxOutputTokens'=>4096],
+                    ]);
+                if ($r->successful() && in_array($r->json('candidates.0.finishReason'), [null,'STOP'], true)) {
+                    foreach ($r->json('candidates.0.content.parts', []) as $part) {
+                        if (is_array($part) && empty($part['thought']) && is_string($part['text']??null)) $text=($text??'').$part['text'];
+                    }
+                }
+            } elseif ($v['provider'] === 'anthropic') {
+                // Claude Messages supports plain text JSON instructions. The ERP's
+                // field dictionary is dynamic; validate JSON locally rather than
+                // invent a fixed provider schema that drops supported fields.
+                $r = $http->withHeaders(['x-api-key'=>$key,'anthropic-version'=>'2023-06-01'])->post(
+                    'https://api.anthropic.com/v1/messages', [
+                        'model'=>$v['model'],'max_tokens'=>1200,'system'=>$instruction."\nReturn only the JSON object, without Markdown.",
+                        'messages'=>[['role'=>'user','content'=>$prompt]],
+                    ]);
+                if ($r->successful() && in_array($r->json('stop_reason'), [null,'end_turn','stop_sequence'], true)) {
+                    foreach ($r->json('content', []) as $part) {
+                        if (($part['type']??null)==='text' && is_string($part['text']??null)) $text=($text??'').$part['text'];
+                    }
+                }
+            } else {
+                $url = match($v['provider']) {
+                    'deepseek'=>'https://api.deepseek.com/chat/completions',
+                    'mistral'=>'https://api.mistral.ai/v1/chat/completions',
+                    'xai'=>'https://api.x.ai/v1/chat/completions',
+                };
+                $body = [
+                    'model'=>$v['model'],'messages'=>[['role'=>'system','content'=>$instruction],['role'=>'user','content'=>$prompt]],
+                    'response_format'=>['type'=>'json_object'],'max_tokens'=>1200,
+                ];
+                // Semantic commands need bounded JSON, not hidden extended reasoning.
+                if ($v['provider']==='deepseek') $body['thinking']=['type'=>'disabled'];
+                $r = $http->withToken($key)->post($url,$body);
+                if ($r->successful() && in_array($r->json('choices.0.finish_reason'),[null,'stop'],true)) {
+                    $content = $r->json('choices.0.message.content');
+                    if (is_string($content)) $text=$content;
+                    elseif ($v['provider']==='mistral' && is_array($content)) {
+                        foreach ($content as $part) if (($part['type']??null)==='text' && is_string($part['text']??null)) $text=($text??'').$part['text'];
+                    }
+                }
+            }
             $this->checkRateLimit($v,'text',$r);
             if (!is_string($text) || strlen($text) > 12000) abort(502, 'Assistant could not understand the request.');
+            $text = trim($text);
+            // Some Claude models wrap otherwise valid JSON in one Markdown fence.
+            // Accept only a single complete object, never extract arbitrary text.
+            if ($v['provider']==='anthropic' && preg_match('/^```(?:json)?\s*(\{.*\})\s*```$/isD',$text,$matches)) $text=$matches[1];
+            abort_unless(str_starts_with($text,'{'),502,'Assistant returned an invalid response.');
             $answer = json_decode($text, true, 16, JSON_THROW_ON_ERROR);
             if (!is_array($answer)) abort(502, 'Assistant returned an invalid response.');
             return $answer;
@@ -224,7 +283,7 @@ TEXT;
 
     public function transcribe(array $v, UploadedFile $audio, string $language = 'auto'): string
     {
-        abort_unless($v['mode'] === 'live' && $v['speech'] === $v['provider'], 422, 'Use browser speech recognition or type the command.');
+        abort_unless($v['mode'] === 'live' && in_array($v['speech'],AssistantSettings::SPEECH_PROVIDERS,true) && $v['speech'] === $v['provider'], 422, 'Use browser speech recognition or type the command.');
         $this->beforeProvider($v,'speech');
         $stream = fopen($audio->getRealPath(), 'rb');
         abort_unless(is_resource($stream), 422, 'Audio could not be read.');

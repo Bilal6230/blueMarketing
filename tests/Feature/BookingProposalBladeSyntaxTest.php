@@ -26,7 +26,7 @@ final class BookingProposalBladeSyntaxTest extends TestCase
     }
     public function test_editor_keeps_centered_shell_and_tom_select_lifecycle(): void
     {
-        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php'));
+        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php')).file_get_contents(resource_path('views/admin/booking/partials/workspace-proposal-script.blade.php'));
         $editor=file_get_contents(resource_path('views/admin/booking/partials/proposal-editor.blade.php'));
         $script=file_get_contents(public_path('js/booking-proposal-editor.js'));
         self::assertStringContainsString('modal-dialog-centered',$directory);
@@ -40,7 +40,7 @@ final class BookingProposalBladeSyntaxTest extends TestCase
     }
     public function test_proposal_editor_anchors_dropdown_and_validates_all_tabs(): void
     {
-        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php'));
+        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php')).file_get_contents(resource_path('views/admin/booking/partials/workspace-proposal-script.blade.php'));
         $editor=file_get_contents(resource_path('views/admin/booking/partials/proposal-editor.blade.php'));
         $script=file_get_contents(public_path('js/booking-proposal-editor.js'));
         self::assertStringContainsString('.ts-wrapper{position:relative;', $directory);
@@ -53,7 +53,7 @@ final class BookingProposalBladeSyntaxTest extends TestCase
     }
     public function test_proposal_mutations_use_shared_confirmation_and_validation_feedback(): void
     {
-        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php'));
+        $directory=file_get_contents(resource_path('views/admin/booking/proposals.blade.php')).file_get_contents(resource_path('views/admin/booking/partials/workspace-proposal-script.blade.php'));
         $script=file_get_contents(public_path('js/booking-proposal-editor.js'));
         self::assertStringContainsString("$.blueUiFeedback.confirm({title:title,text:detail",$directory);
         self::assertStringContainsString('$.blueValidationFeedback.showErrors($form,errors)',$directory);

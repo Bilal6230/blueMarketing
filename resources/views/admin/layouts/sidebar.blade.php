@@ -511,7 +511,7 @@
                             style="display: {{ request()->routeIs('booking*') ? 'block' : 'none' }};">
                             @canany(['read booking','read booking proposal'])
                                 <li class="nav-item">
-                                    <a href="{{ route('booking.workspace',['tab'=>auth()->user()->can('read booking')?'sale':'proposal']) }}"
+                                    <a href="{{ route('booking.workspace',['tab'=>auth()->user()->can('read booking proposal')?'proposal':'sale']) }}"
                                         class="nav-link {{ request()->routeIs('booking.workspace','booking.plot.index','booking.proposals.index','booking.drafts') ? 'active' : '' }}">
                                         <i class="far fa-circle nav-icon"></i>
                                         <p>Plot Management</p>

@@ -150,6 +150,10 @@ final class ServiceIntegrations
         if($service==='sms'&&($old['account_sid']??null)!==($merged['account_sid']??null))$merged['auth_token']=$input['auth_token']??null;
         $v=validator($merged,$rules)->validate();
         if($service==='ai'){
+            if($v['provider']==='gemini'){
+                $v['model']=preg_replace('/^models\//','',$v['model']);
+                if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D',$v['model']))throw ValidationException::withMessages(['model'=>'Enter a Gemini model ID, not a URL or project path.']);
+            }
             $v['enabled']=(string)$v['enabled'];
             if(preg_match('/\\s/',$v['api_key']))throw ValidationException::withMessages(['api_key'=>'Whitespace is not allowed.']);
         }

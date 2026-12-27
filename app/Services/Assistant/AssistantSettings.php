@@ -5,6 +5,7 @@ namespace App\Services\Assistant;
 use App\Models\ServiceIntegration;
 use App\Models\User;
 use App\Services\Configuration\ServiceIntegrations;
+use App\Services\Configuration\AiProvider;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
@@ -14,7 +15,8 @@ use Illuminate\Validation\ValidationException;
 final class AssistantSettings
 {
     public const SERVICE = 'erp_assistant';
-    public const PROVIDERS = ['groq' => 'Groq', 'openai' => 'OpenAI'];
+    public const PROVIDERS = AiProvider::PROVIDERS;
+    public const SPEECH_PROVIDERS = ['groq', 'openai'];
     public const DEFAULTS = [
         'name' => 'Robin', 'mode' => 'disabled', 'provider' => 'groq',
         'model' => 'openai/gpt-oss-20b', 'api_key' => '', 'speech' => 'groq',
@@ -31,6 +33,8 @@ final class AssistantSettings
         $stored = $row?->configuration ?? [];
         $v = array_replace(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
         $v['name'] = $this->safeName($v['name']);
+        // Keep old configurations safe if speech capability is missing or no longer matches.
+        if (!in_array($v['speech'], self::SPEECH_PROVIDERS, true) || $v['speech'] !== $v['provider']) $v['speech'] = 'browser';
         // Legacy settings used mode=disabled as the global off switch.
         $v['enabled'] = array_key_exists('enabled',$stored) ? $stored['enabled'] === true : $v['mode'] !== 'disabled';
         return $v;
@@ -103,17 +107,23 @@ final class AssistantSettings
             'mode' => ['required', Rule::in(['disabled', 'mock', 'live'])],
             'enabled' => ['sometimes', 'boolean'],
             'provider' => ['required', Rule::in(array_keys(self::PROVIDERS))],
-            'model' => ['required', 'regex:/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/D'],
+            'model' => ['required', 'regex:'.AiProvider::MODEL_PATTERN],
             'api_key' => ['nullable', 'string', 'max:512', 'regex:/^\S+$/D'],
             'speech' => ['required', Rule::in(['browser', 'groq', 'openai'])],
             'daily_limit' => ['required', 'integer', 'between:1,10000'],
         ])->validate();
+        if ($data['provider'] === 'gemini') {
+            $data['model'] = preg_replace('/^models\//', '', $data['model']);
+            if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D', $data['model'])) {
+                throw ValidationException::withMessages(['model' => 'Enter a Gemini model ID, not a URL or project path.']);
+            }
+        }
         $data['enabled'] = $data['mode'] !== 'disabled' && (bool)($data['enabled'] ?? true);
         if ($data['mode'] === 'mock' && !app()->environment('local', 'testing')) {
             throw ValidationException::withMessages(['mode' => 'Mock mode is available only in local/test environments.']);
         }
-        if ($data['mode'] === 'live' && $data['speech'] !== 'browser' && $data['speech'] !== $data['provider']) {
-            throw ValidationException::withMessages(['speech' => 'Choose browser speech or the same provider as the API key.']);
+        if ($data['speech'] !== 'browser' && (!in_array($data['speech'], self::SPEECH_PROVIDERS, true) || $data['speech'] !== $data['provider'])) {
+            throw ValidationException::withMessages(['speech' => 'Choose browser speech or a supported speech option for the selected AI provider.']);
         }
         DB::transaction(function () use ($actor, $data) {
             $locked = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();

@@ -40,7 +40,7 @@ for(const s of [{...state,pending:1},{...state,cancelled:true},{...state,paid:nu
 const blade=fs.readFileSync(path.join(root,'resources/views/admin/booking/index.blade.php'),'utf8');
 assert.match(blade,/data-booking-number=/);
 assert.match(blade,/data-post-url="{{ route\('booking.cancel',\$i->id\) }}"/);
-assert.match(blade,/asset\('js\/booking-cancellation.js'\)/);
+assert.match(fs.readFileSync(path.join(root,'resources/views/admin/booking/partials/workspace-scripts.blade.php'),'utf8'),/asset\('js\/booking-cancellation.js'\)/);
 assert.match(blade,/name="adjustment_method"/);
 assert.match(blade,/Received Amount: <strong id="finalCancelPaid"/);
 assert.doesNotMatch(blade,/pvRecalcCancellationPreview/);
@@ -61,7 +61,7 @@ if(process.argv.includes('--browser'))(async()=>{
         const start=blade.indexOf('<div class="modal fade" id="actionBookingModal"');
         const end=blade.indexOf('@endsection',start);
         const html=blade.slice(start,end).replace('@csrf','<input name="_token" value="fixture-token">');
-        const style=blade.slice(blade.indexOf('<style>'),blade.indexOf('</style>')+8);
+        const style=blade.slice(blade.indexOf('<style data-plot-workspace-style>'),blade.indexOf('</style>')+8);
         await page.setContent('<!doctype html><html><head>'+style+'</head><body><button id="launch" type="button" class="btn-cancel-booking" data-id="42" data-total="3000000" data-final="1" data-booking-number="B-42" data-plot="R-42" data-customer="&lt;Customer&gt;" data-state-url="/fixture-state" data-post-url="/fixture-post" data-toggle="modal" data-target="#actionBookingModal">Cancel plot</button>'+html+'</body></html>');
         await page.addStyleTag({path:path.join(root,'public/template/admin/dist/css/adminlte.min.css')});
         await page.addStyleTag({path:path.join(root,'public/template/admin/plugins/sweetalert2/sweetalert2.min.css')});

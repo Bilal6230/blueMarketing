@@ -45,4 +45,4 @@
 <script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=5"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=2"></script>
 <script src="{{ asset('js/erp-assistant-voice.js') }}?v=5"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=16"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=17"></script>

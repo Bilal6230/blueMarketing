@@ -1,8 +1,6 @@
-@extends('admin.layouts.master')
+@extends(request()->header('X-Booking-Workspace') === 'fragment' ? 'admin.booking.partials.workspace-fragment-layout' : 'admin.layouts.master')
 @push('style')
-<link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
-<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
-<style>
+<style data-plot-workspace-style>
 .bm-proposals .bm-account-table thead th{position:sticky;top:0;z-index:2}
 .bm-proposals .modal-dialog{max-width:1000px;width:calc(100% - 32px)}
 .bm-proposals .modal-body{max-height:70vh;overflow:auto}
@@ -37,9 +35,9 @@
 </style>
 @endpush
 @section('content')
-<div class="content-wrapper bm-modern-accounts bm-user-directory bm-proposals" data-account-kind="booking-proposal">
-<div class="content-header"><div class="container-fluid"><div class="row"><div class="col-sm-12"><div class="d-flex justify-content-between align-items-center"><h1 class="m-0">Plot Management</h1>@can('create booking proposal')<button class="btn btn-success btn-sm bm-proposal-edit" data-url="{{ route('booking.proposals.create',request()->filled('customer')?['customer'=>request()->integer('customer')]:[]) }}"><i class="fas fa-plus"></i> New Proposal</button>@endcan</div></div></div></div></div>
-<section class="content"><div class="container-fluid">@include('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'proposal'])<div class="row"><div class="col-12">
+<div class="content-wrapper bm-modern-accounts bm-user-directory bm-proposals" data-booking-tab="proposal" data-account-kind="booking-proposal">
+<div class="content-header"><div class="container-fluid"><div class="row"><div class="col-sm-12"><div class="d-flex justify-content-between align-items-center"><div class="bm-booking-heading"><h1 class="m-0">Plot Management</h1>@include('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'proposal'])</div>@can('create booking proposal')<button class="btn btn-success btn-sm bm-proposal-edit" data-url="{{ route('booking.proposals.create',request()->filled('customer')?['customer'=>request()->integer('customer')]:[]) }}"><i class="fas fa-plus"></i> New Proposal</button>@endcan</div></div></div></div></div>
+<section class="content"><div class="container-fluid"><div class="row"><div class="col-12">
 <div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table export toolbar loading">
 @foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)
@@ -67,52 +65,5 @@
 </div>
 @endsection
 @section('js')
-<script>
-$(function(){
-    var $modal=$('#proposal-detail-modal'),$body=$modal.find('.modal-body'),pending=null;
-    $(document).on('click','.bm-proposal-view',function(){
-        if(pending)pending.abort();
-        $body.empty().append($('<p>',{text:'Loading proposal...',role:'status'}));
-        $modal.modal('show');
-        pending=$.ajax({url:$(this).attr('data-url'),method:'GET',dataType:'html'})
-            .done(function(html){$body.html(html);})
-            .fail(function(xhr,status){if(status!=='abort')$body.empty().append($('<p>',{'class':'text-danger',text:'Unable to load proposal. Check permissions and try again.'}));});
-    });
-    $modal.on('submit','.proposal-transition-form',function(e){
-        e.preventDefault();
-        var $form=$(this);
-        if($form.data('saving'))return;
-        if(!$.blueUiFeedback||!$.blueValidationFeedback){if($.blueUiFeedback)$.blueUiFeedback.notify('error','Shared confirmation and validation are unavailable. Refresh before continuing.');return;}
-        $.blueValidationFeedback.clear($form);
-        if(!$.blueUiFeedback.validate($form))return;
-        if(!$.blueUiFeedback.available()){ $.blueUiFeedback.notify('error','Confirmation is unavailable. Refresh before continuing.');return; }
-        $form.data('saving',true);
-        var $submit=$form.find(':submit').prop('disabled',true);
-        $form.find('.proposal-transition-error').empty();
-        var converting=$form.attr('action').indexOf('/convert')!==-1;
-        var action=$form.find('[name=action] option:selected').text().trim();
-        var title=converting?'Convert proposal to draft booking?':'Apply proposal action?';
-        var detail=converting?'Reserve the currently available plot as a draft booking? No payment receipt or sale posting will be created.':'Apply '+(action||'the selected action').toLowerCase()+' to this proposal?';
-        $.blueUiFeedback.confirm({title:title,text:detail,confirmText:converting?'Convert':'Apply action'}).then(function(confirmed){
-            if(!confirmed){$form.removeData('saving');$submit.prop('disabled',false);return;}
-            $.ajax({url:$form.attr('action'),method:'POST',data:$form.serialize(),dataType:'json'}).done(function(res){
-                $modal.modal('hide');$.blueUiFeedback.notify('success',res.message||'Proposal updated.');
-                $(document).trigger('bm:account-refresh',[true]);
-            }).fail(function(xhr){
-                var res=xhr.responseJSON||{},errors=res.errors||{};
-                if(Object.keys(errors).length)$.blueValidationFeedback.showErrors($form,errors);
-                $form.find('.proposal-transition-error').text(Object.keys(errors).length?'':(xhr.status>=500?'Server error. Refresh and check status before retrying.':res.message||'Action failed.'));
-                $.blueUiFeedback.failure($(),xhr,'Unable to complete proposal action.');
-            }).always(function(){$form.removeData('saving');$submit.prop('disabled',false);});
-        },function(){$form.removeData('saving');$submit.prop('disabled',false);});
-    });
-    $modal.on('change','[name=action]',function(){
-        var revise=$(this).val()==='revise';
-        $(this).closest('form').find('.proposal-revision-date').toggle(revise).find('input').prop('disabled',!revise).prop('required',revise);
-    });
-    $modal.on('hide.bs.modal',function(e){if($body.find('form').data('saving')){e.preventDefault();return;}if(pending)pending.abort();pending=null;$body.empty();});
-});
-</script>
-<script src="{{ asset('js/modern-account-directory.js') }}"></script>
-<script src="{{ asset('js/booking-proposal-editor.js') }}?v=7"></script>
+@include('admin.booking.partials.workspace-scripts')
 @endsection

@@ -160,28 +160,11 @@ final class BusinessActionCatalog
                 'fields'=>['note'=>$f('Internal note','note','textarea',true)],
                 'prepare_only'=>true,
             ],
-            'create-booking' => [
-                'module'=>'booking.plot.sale','label'=>'Prepare new plot booking / draft booking',
-                'permissions'=>['create booking'],'route'=>'bookings.store',
-                'open'=>null,'form'=>'#bm-booking-create-form',
-                'aliases'=>['new booking','create plot booking','new draft booking'],
-                'prepare_only'=>true,
-                'fields'=>[
-                    'reference'=>$f('Booking reference','reference'),
-                    'customer'=>$f('CRM customer (exact loaded label)','customer_id','select',true),
-                    'plot_type'=>$f('Plot type','plot_type','select',true),
-                    'plot'=>$f('Available plot (exact loaded label)','plot_id','select',true),
-                    'details'=>$f('Details','details','textarea'),
-                    // Customer/plot search, booking date widget, pricing, custom
-                    // fields, dealer agreements and payment schedule remain manual.
-                    // Legacy immediate-sale mode may post, so never submit.
-                ],
-            ],
             'create-booking-proposal' => [
                 'module'=>'booking.proposals.index','label'=>'Prepare nonbinding booking proposal',
                 'permissions'=>['create booking proposal'],'route'=>'booking.proposals.store',
                 'open'=>'button.btn-success.bm-proposal-edit','form'=>'#proposal-editor-modal form[data-editing="0"]',
-                'aliases'=>['new proposal','create booking proposal','plot sales proposal'],
+                'aliases'=>['new proposal','create booking proposal','plot sales proposal','new booking','create plot booking','new draft booking','create booking'],
                 'prepare_only'=>true,
                 'fields'=>[
                     'customer'=>$f('Customer (exact displayed label)','customer_id','select',true),

@@ -97,7 +97,11 @@ function mount(options){
   $placeholder.remove();
   var $wrap=$table.closest('.bm-account-table-wrap,.project-table-wrap,.sector-table-wrap,.area-table-wrap');
   if($wrap.length)$toolbar.insertBefore($wrap);else $card.prepend($toolbar);
-  return {refresh:applyVisibility};
+  return {refresh:applyVisibility,destroy:function(){
+    $(document).off('click.bmModernExports'+id);
+    if(dt){dt.destroy();$mirror.remove();dt=null;}
+    $toolbar.remove();$card.removeData('bm-export-mounted');
+  }};
 }
 /* Show loading placeholders only in table body cells, leaving toolbar, headings
    and pagination interactive and stationary. No document-level overlay. */

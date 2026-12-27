@@ -26,7 +26,6 @@ final class AssistantBusinessActionCatalogTest extends TestCase
             'create-crm-automation-rule'=>['crm/automation.blade.php','id="crm-automation-editor"','id="automation-new"'],
             'create-crm-billing-schedule'=>['crm/recurring_billing.blade.php','id="crm-billing-editor"','id="billing-new"'],
             'create-crm-internal-note'=>['crm/management.blade.php','id="qa-note-editor"','data-target="#qa-note-editor"'],
-            'create-booking'=>['booking/sale.blade.php','id="bm-booking-create-form"','id="bm-booking-create-form"'],
             'create-booking-proposal'=>['booking/proposals.blade.php','id="proposal-editor-modal"','btn-success btn-sm bm-proposal-edit','booking/partials/proposal-editor.blade.php'],
             'create-stock-item'=>['stock/index.blade.php','id="itemForm"','id="stockNewItem"'],
             'create-stock-party'=>['stock/index.blade.php','id="partyForm"','id="stockNewParty"'],
@@ -45,8 +44,7 @@ final class AssistantBusinessActionCatalogTest extends TestCase
             self::assertStringContainsString($openMarker,$source,$key);
             if(isset($screens[$key][3])) $source.="\n".$this->source('resources/views/admin/'.$screens[$key][3]);
             $entry=$entries[$key];
-            if($key==='create-booking') self::assertNull($entry['open']);
-            else self::assertNotEmpty($entry['open'],$key);
+            self::assertNotEmpty($entry['open'],$key);
             self::assertNotEmpty($entry['form'],$key);
             self::assertNotEmpty($entry['fields'],$key);
             self::assertTrue((bool)$entry['permissions']||is_callable($entry['guard']??null),$key);
@@ -73,7 +71,6 @@ final class AssistantBusinessActionCatalogTest extends TestCase
             'create-crm-automation-rule'=>['update setting','crm.automation.store'],
             'create-crm-billing-schedule'=>['update setting','crm.billing.store'],
             'create-crm-internal-note'=>['read lead','crm.management.note'],
-            'create-booking'=>['create booking','bookings.store'],
             'create-booking-proposal'=>['create booking proposal','booking.proposals.store'],
         ];
         foreach($expected as $key=>[$permission,$route]) {
@@ -82,7 +79,7 @@ final class AssistantBusinessActionCatalogTest extends TestCase
             self::assertMatchesRegularExpression("/Route::post\([^;]+permission:".preg_quote($permission,'/')."[^;]+name\('".preg_quote($route,'/')."'\)/s",$routes);
         }
         foreach(['create-crm-campaign','create-crm-automation-rule','create-crm-billing-schedule',
-            'create-crm-internal-note','create-booking','create-booking-proposal','create-stock-party','create-stock-entry','create-stock-bill',
+            'create-crm-internal-note','create-booking-proposal','create-stock-party','create-stock-entry','create-stock-bill',
             'create-letter-draft','create-bank-deposit','create-bank-withdrawal','create-plot-receipt'] as $key) {
             self::assertTrue($e[$key]['prepare_only'],$key);
         }
@@ -91,6 +88,8 @@ final class AssistantBusinessActionCatalogTest extends TestCase
         self::assertSame(['finance plot-receipt create'],$e['create-plot-receipt']['permissions']);
         self::assertSame(['correspondence category manage'],$e['create-letter-category']['permissions']);
         self::assertSame(['correspondence letter create'],$e['create-letter-draft']['permissions']);
+        self::assertArrayNotHasKey('create-booking',$e);
+        self::assertContains('new booking',$e['create-booking-proposal']['aliases']);
         foreach($e as $key=>$entry) {
             self::assertDoesNotMatchRegularExpression('/attendance|delete|archive|approve|reverse|post-voucher|transfer-owner|dispatch-letter|issue-letter/',$key);
         }

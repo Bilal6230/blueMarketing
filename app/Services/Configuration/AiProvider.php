@@ -50,6 +50,8 @@ final class AiProvider
             $response=$http->withHeaders(['x-api-key'=>$key,'anthropic-version'=>'2023-06-01'])->post('https://api.anthropic.com/v1/messages',['model'=>$model,'max_tokens'=>400,'system'=>$instruction,'messages'=>[['role'=>'user','content'=>$prompt]]]);
             $answer=$response->throw()->json('content.0.text');
         }elseif($provider==='gemini'){
+            $model=preg_replace('/^models\//','',$model);
+            if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D',$model))throw new \DomainException('AI model unavailable');
             $response=$http->withHeaders(['x-goog-api-key'=>$key])->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent',['systemInstruction'=>['parts'=>[['text'=>$instruction]]],'contents'=>[['parts'=>[['text'=>$prompt]]]],'generationConfig'=>['maxOutputTokens'=>512]]);
             $answer=$response->throw()->json('candidates.0.content.parts.0.text');
         }else{

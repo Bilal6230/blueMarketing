@@ -10,9 +10,9 @@
 <div class="tab-pane bm-profile-directory {{ ($serviceIntegrationTabActive ?? false) ? 'active' : '' }}" id="service-integrations" data-assistant-name="{{ app(\App\Services\Assistant\AssistantSettings::class)->displayName() }}" data-settings-direct="1" data-open-ai="{{ ($erpAssistantTabActive ?? false) ? '1' : '0' }}">
     <div class="d-flex align-items-center justify-content-between mb-2">
         <h4 class="settings-section-title mb-0">Service Integrations</h4>
-        <button id="si-add" type="button" class="btn btn-success btn-sm" disabled><i class="fas fa-plus"></i> Add</button>
+
     </div>
-    <p class="text-muted small">Installation-wide provider settings. Database values override environment defaults. AI Integration contains independent <span data-assistant-summary-name>{{ app(\App\Services\Assistant\AssistantSettings::class)->displayName() }}</span> Assistant and CRM Monitoring profiles. Existing approvals remain unchanged.</p>
+
     <div id="service-integration-status" role="status" class="small text-muted"></div>
     <div class="table-responsive bm-account-table-wrap">
         <table id="si-table" class="table table-bordered bm-account-table mb-0">

@@ -241,7 +241,11 @@ $(function(){
   const url=new URL(location.href),handoff=url.searchParams.get('assistant_handoff');
   $.getJSON($root.attr('data-status'),handoff?{handoff:handoff}:{}).done(async function(r){
    if(!r.enabled){disableAssistant();return;}
-   cfg=r;remaining(r);renderDocuments(r.documents||[]);restoreLanguage();const name=r.name||'Robin';$root.find('[data-ai-name]').text(name);
+   cfg=r;
+   const live=r.mode==='live';
+   $form.find('[type=submit]').attr('title',live?'Send command · Live AI may receive this text, draft fields and selected document parts. Avoid confidential test data.':'Send command · Local mock');
+   $mic.attr('title',live?'Start or stop hands-free voice · Speech or transcript may be sent to the configured provider.':'Start or stop hands-free voice');
+   remaining(r);renderDocuments(r.documents||[]);restoreLanguage();const name=r.name||'Robin';$root.find('[data-ai-name]').text(name);
    $float.attr({'aria-label':'Open '+name,title:'Open '+name+' · Drag to move'});
    $sidebar.attr({'aria-label':'Open '+name+' sidebar',title:'Open '+name+' sidebar'});
    if(!panelOpen){const key=layoutKey();let saved=null;if(key)try{saved=sessionStorage.getItem(key);}catch(_){}chooseLayout(saved,false);syncLaunchers();}

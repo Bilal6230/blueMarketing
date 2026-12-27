@@ -38,11 +38,11 @@ function scheduleFallback(){
  },Math.max(0,next-Date.now()));
 }
 function queue(entry,delay=350){
- if(!active()||!entry.dirty||entry.running||entry.timer!==null)return;
+ if(entry.disposed||!active()||!entry.dirty||entry.running||entry.timer!==null)return;
  entry.timer=setTimeout(()=>{entry.timer=null;request(entry);},delay);
 }
 function request(entry){
- if(!active()||!entry.dirty||entry.running)return;
+ if(entry.disposed||!active()||!entry.dirty||entry.running)return;
  let ready=false;
  try{ready=entry.ready();}catch(_){}
  // A genuine invalidation can arrive during a save or open editor. Wait
@@ -100,6 +100,7 @@ $.blueModuleSync={
    running:false,dirty:false,timer:null});
   scheduleFallback();
  },
+ unregister(name){const entry=modules.get(name);if(entry){entry.disposed=true;clearEntry(entry);modules.delete(name);scheduleFallback();}},
  invalidate,connection,isConnected:()=>healthy&&!stopped,
  stop(){
   stopped=true;healthy=false;clearFallback();modules.forEach(clearEntry);

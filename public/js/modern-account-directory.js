@@ -27,9 +27,10 @@ function permissionDirectoryRows(table) {
   return row;
  });
 }
-$(function(){
+function mount(){
  var $root=$('.bm-modern-accounts[data-account-kind]'),$table=$root.find('#bmAccountDirectory');
- if(!$root.length||!$table.length)return;
+ if(!$root.length||!$table.length||$root.data('bmDirectoryMounted'))return;
+ $root.data('bmDirectoryMounted',true);
  // The directory owns vertical scrolling; the document never grows with rows.
  $('body').addClass('bm-account-directory-page');
 
@@ -306,7 +307,7 @@ $(function(){
      if(seq===leadSequence)leadRequest=null;
    });
  }
- $(document).on('erp:directory-native-query',function(event,key,requested,result){
+ $(document).on('erp:directory-native-query.bmDirectoryMount',function(event,key,requested,result){
    if((key!=='query-leads'||kind!=='lead'||!serverLead)&&(key!=='query-plots'||kind!=='plot'))return;
    // Reapply the validated initial GET filters even when Robin is invoked
    // again on this same URL after a human changed the table column filters.
@@ -321,7 +322,7 @@ $(function(){
    }
  });
  var directoryRequest=null,directorySequence=0;
- function crmReady(){return !$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length
+ function crmReady(){return $root.attr('aria-busy')!=='true'&&!$('.modal.show,.modal:visible,.swal2-container:visible,.fvc-open:visible').length
    &&!$root.find('input:focus,select:focus,textarea:focus').length
    &&!$body.find('tr').toArray().some(row=>$(row).data('decision-busy'));}
  function reloadRows(preservePage,url,silent=false){
@@ -350,7 +351,7 @@ $(function(){
      var $wrap=$table.closest('.bm-account-table-wrap'),top=$wrap.scrollTop(),left=$wrap.scrollLeft();
      rows=kind==='permission'?permissionDirectoryRows($html.find('#bmAccountDirectory')[0]):$fresh.detach().toArray();
      prepareRows();if(preservePage!==true)currentPage=1;render();if(silent)$wrap.scrollTop(top).scrollLeft(left);
-   }).fail(function(){if(!silent)notify('Table refresh failed. Please try again.',true);})
+   }).fail(function(xhr,status){if(!silent&&status!=='abort')notify('Table refresh failed. Please try again.',true);})
    .always(function(){stopSkeleton();if(seq===directorySequence)directoryRequest=null;});
  }
  // This adapter owns these forms only. Never intercept other modules' submit flows.
@@ -435,7 +436,7 @@ $(function(){
      });
    }
  }
- $(document).on('bm:account-refresh',function(event,preservePage){reloadRows(preservePage===true);});
+ $(document).on('bm:account-refresh.bmDirectoryMount',function(event,preservePage){reloadRows(preservePage===true);});
  if(kind==='lead')$root.data('leadRefresh',reloadRows);
  if(['lead','crm-customers','lead-approvals','booking-draft','booking-proposal','dealer-revision'].includes(kind)&&$.blueModuleSync)$.blueModuleSync.register('directory-'+kind,
    ()=>reloadRows(true,undefined,true),()=>!leadRequest&&!directoryRequest&&crmReady());
@@ -490,5 +491,17 @@ $(function(){
  $root.find('.bm-account-loading').remove();
  $table.removeClass('bm-pending-directory').css('visibility','visible');
  render(true);
-});
+ return function(){
+   ++directorySequence;
+   if(directoryRequest)directoryRequest.abort();
+   if($.blueModuleSync&&$.blueModuleSync.unregister)$.blueModuleSync.unregister('directory-'+kind);
+   closeFilter();
+   if(widget)widget.$popup.remove();
+   $(document).off('.bmAccountingColumns .bmDirectoryMount .bmHoldDirectory');
+   if(exportControls&&exportControls.destroy)exportControls.destroy();
+   $root.removeData('bmDirectoryMounted');
+ };
+}
+$.blueAccountDirectoryMount=mount;
+$(function(){if(!$('.content-wrapper[data-booking-tab]').length)mount();});
 })(jQuery);

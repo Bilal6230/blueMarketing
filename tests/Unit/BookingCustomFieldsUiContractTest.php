@@ -4,8 +4,9 @@ use PHPUnit\Framework\TestCase;
 final class BookingCustomFieldsUiContractTest extends TestCase {
  public function test_custom_columns_use_shared_ajax_feedback(): void {
  $view=file_get_contents(__DIR__.'/../../resources/views/admin/booking/index.blade.php');
+ $view.=file_get_contents(__DIR__.'/../../resources/views/admin/booking/partials/workspace-sale-script.blade.php');
  $modal=file_get_contents(__DIR__.'/../../resources/views/admin/booking/partials/custom-columns-modal.blade.php');
- $this->assertStringContainsString("submit','#bookingCustomColumns form",$view);
+ $this->assertStringContainsString("submit.bmPlotWorkspace','#bookingCustomColumns form",$view);
  $this->assertStringContainsString('$.blueUiFeedback.failure(form,xhr',$view);
  $this->assertStringContainsString('refreshBookingRows(true)',$view);
  $this->assertStringContainsString('$.blueUiFeedback.confirm',$view);

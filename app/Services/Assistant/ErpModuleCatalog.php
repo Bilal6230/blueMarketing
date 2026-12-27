@@ -113,9 +113,8 @@ final class ErpModuleCatalog
 
             // Plot, booking and dealer workspaces.
             'project.plot.hold_plot' => $page('Hold Plots', ['held plots', 'plot hold']),
-            'booking.plot.index' => $page('Plot Sales', ['booking', 'bookings', 'plot bookings', 'plot sale list', 'sales and plot management', 'plot management'], ['tab'=>'sale'], ['permission:read booking'], 'booking.workspace'),
-            'booking.plot.sale' => $page('New Booking Form', ['booking form', 'plot booking form']),
-            'booking.proposals.index' => $page('Booking Proposals', ['proposal directory', 'booking proposal list'], ['tab'=>'proposal'], ['permission:read booking proposal'], 'booking.workspace'),
+            'booking.plot.index' => $page('Plot Sales', ['booking', 'bookings', 'plot bookings', 'plot sale list'], ['tab'=>'sale'], ['permission:read booking'], 'booking.workspace'),
+            'booking.proposals.index' => $page('Booking Proposals', ['proposal directory', 'booking proposal list','plot management','sales and plot management','booking form','plot booking form','new booking form'], ['tab'=>'proposal'], ['permission:read booking proposal'], 'booking.workspace'),
             'booking.proposals.create' => $page('New Booking Proposal Form', ['booking proposal form']),
             'booking.drafts' => $page('Draft Bookings and Approval', ['booking drafts', 'draft booking approvals'], ['tab'=>'draft'], ['booking-lifecycle','permission:read booking'], 'booking.workspace'),
             'booking.dealer-eligibility.index' => $page('Dealer Commission Eligibility', ['dealer eligibility']),

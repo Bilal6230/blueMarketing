@@ -90,6 +90,8 @@ final class ServiceIntegrationsTest extends TestCase
     {
         $html=view('admin.service_integrations')->render();
         $this->assertStringContainsString('id="si-table"',$html);
+        $this->assertStringNotContainsString('id="si-add"',$html);
+        $this->assertStringNotContainsString('alert alert-info',$html);
         $this->assertSame(6,substr_count($html,'bm-cell-skeleton-row'));
         $this->assertSame(42,substr_count($html,'<td>'));
         $this->assertStringContainsString('id="erp-assistant-config"',$html);

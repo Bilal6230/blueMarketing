@@ -1,6 +1,6 @@
 <script>
 $(function(){
- const $body=$('#si-table tbody'),$status=$('#service-integration-status'),$add=$('#si-add');
+ const $body=$('#si-table tbody'),$status=$('#service-integration-status');
  const fields=@json(collect(\App\Services\Configuration\ServiceIntegrations::fields())->map(fn($group)=>collect($group)->map(fn($f)=>['secret'=>$f[2]])->all())->all());
  const profiles=@json(\App\Services\Configuration\ServiceIntegrations::smtpProfiles());
  const aiProfiles=@json(\App\Services\Configuration\AiProvider::PROVIDERS);
@@ -29,7 +29,7 @@ $(function(){
  const testUrl=@json(route('setting.service-integrations.test',['key'=>'SERVICE']));
  function load(){
   if(busy||loading)return;
-  loading=true;$add.prop('disabled',true);$body.find('button').prop('disabled',true);
+  loading=true;$body.find('button').prop('disabled',true);
   $status.text('Loading service settings...');
   return $.getJSON(@json(route('setting.service-integrations.index'))).done(r=>{
    states=r.services;assistantState=r.assistant||{};assistantDisplayName=assistantState.name||assistantDisplayName;
@@ -64,7 +64,7 @@ $(function(){
     }
     $body.append($tr);
    });
-   $add.prop('disabled',!writable||!Object.values(states).some(s=>!s.revision));
+
   }).fail(()=>{$status.text('Service settings unavailable. Retry by reopening the tab.');if(!loaded)$body.empty();refreshRequired=true;}).always(()=>{loading=false;if(openAiOnLoad&&loaded&&!refreshRequired){openAiOnLoad=false;open('ai','robin');}});
  }
  function section(which){
@@ -81,16 +81,9 @@ $(function(){
  $(document).on('erp:assistant:settings-saved',()=>{load();});
  function open(key,aiSection){
   if(busy||assistantBusy||loading||refreshRequired||(!writable&&key!=='ai'))return;
-  const available=Object.keys(states).filter(k=>!states[k].revision);
-  editing=key||available[0];if(!editing)return;
+  if(!key||!states[key])return;editing=key;
   const state=states[editing];$editor.empty();$title.text(editing==='ai'?'AI Integration':(state.revision?'Edit ':'Add ')+titles[editing]);
   $aiTabs.prop('hidden',editing!=='ai');$form.prop('hidden',false);$robinForm.prop('hidden',true);
-  if(!key&&available.length>1){
-   const $choice=$('<select class="form-control mb-3">');
-   available.forEach(k=>$choice.append($('<option>').val(k).text(titles[k])));
-   $choice.val(editing).on('change',()=>open($choice.val()));
-   $editor.append($('<label>').text('Service'),$choice);
-  }
   const $row=$('<div class="row">').appendTo($editor);
   Object.entries(fields[editing]).forEach(([name,meta])=>{
    const $group=$('<div class="col-md-6 form-group">'),id='si-field-'+name;
@@ -111,14 +104,14 @@ $(function(){
   });
   if(editing==='ai'){
    const $provider=$form.find('[name=provider]'),$model=$form.find('[name=model]'),$key=$form.find('[name=api_key]');
-   const $help=$('<div class="small text-muted">').appendTo($editor);
    function updateAi(initial){const provider=$provider.val(),label=aiProfiles[provider],changed=provider!==state.values.provider;
-    if(!initial){$key.val('');$model.val('');}
+    if(!initial){$key.val('');$model.val(changed?'':state.values.model||'');}
     $model.closest('.form-group').toggle(!!label);$key.closest('.form-group').toggle(!!label);
+    $model.prop('disabled',!label);$key.prop('disabled',!label);
     $form.find('label[for=si-field-api_key]').text((label||'Provider')+' API Key');$form.find('label[for=si-field-model]').text((label||'Provider')+' Model ID');
     $key.prop('required',changed||!state.present.api_key).attr('placeholder',!changed&&state.present.api_key?'Configured — leave blank to retain':'Enter provider API key');
     $model.attr('placeholder','Enter exact model ID from provider console');
-    $help.text('CRM AI Monitoring and Management Analytics only: summarizes aggregate counts and classifies restricted management metrics. Independent from '+assistantDisplayName+'. Connection tests send synthetic aggregate counts only and may incur API charges.');
+
    }
    $provider.on('change',()=>updateAi(false));updateAi(true);
   }
@@ -153,7 +146,7 @@ $(function(){
   e.preventDefault();if(!writable||busy||assistantBusy||loading||refreshRequired||!editing||!$.blueUiFeedback||!$.blueUiFeedback.validate($form))return;
   const key=editing,values={};$form.serializeArray().forEach(a=>values[a.name]=a.value);
   busy=true;$save.prop('disabled',true);
-  $.blueUiFeedback.confirm({title:'Save '+titles[key]+' configuration?',confirmText:'Save'}).then(ok=>{
+  $.blueUiFeedback.confirm({title:'Save '+titles[key]+' configuration?',...(key==='ai'&&values.enabled==='1'?{text:'CRM Monitoring sends aggregate statistics to the selected AI provider. Provider charges may apply.'}:{}),confirmText:'Save'}).then(ok=>{
    if(!ok)return;
    return $.ajax({url:endpoint(saveUrl,key),method:'POST',data:{_token:@json(csrf_token()),revision:states[key].revision,values},headers:{Accept:'application/json'}})
     .then(()=>{$form.find('input[type=password]').val('');editing=null;$modal.modal('hide');$.blueUiFeedback.notify('success','Configuration saved.');},x=>failure($form,x,'Configuration could not be saved.'));
@@ -172,13 +165,12 @@ $(function(){
  function test(key){
   if(!writable||busy||assistantBusy||loading||refreshRequired||!$.blueUiFeedback)return;
   busy=true;
-  $.blueUiFeedback.confirm({title:'Test saved '+(key==='ai'?'CRM Monitoring':titles[key])+' configuration?',confirmText:'Test'}).then(ok=>{
+  $.blueUiFeedback.confirm({title:'Test saved '+(key==='ai'?'CRM Monitoring':titles[key])+' configuration?',...(key==='ai'?{text:'Test sends synthetic counts only; provider charges may apply.'}:{}),confirmText:'Test'}).then(ok=>{
    if(!ok)return;
    return $.ajax({url:endpoint(testUrl,key),method:'POST',data:{_token:@json(csrf_token()),revision:states[key].revision},headers:{Accept:'application/json'}})
     .then(r=>$.blueUiFeedback.notify('success',r.message),x=>failure($form,x,'Connection test failed.'));
   }).finally(()=>{busy=false;load();});
  }
- $add.on('click',()=>open(null));
  $('a[href="#service-integrations"]').on('shown.bs.tab',load);
  if($('#service-integrations').hasClass('active'))load();
 });

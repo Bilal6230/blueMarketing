@@ -510,6 +510,73 @@ final class ErpAssistantTest extends TestCase
         $this->assertDatabaseCount('employee_tasks',3);
     }
 
+    public static function externalProviders(): array
+    {
+        return [
+            'gemini'=>['gemini','models/gemini-test','https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent','x-goog-api-key'],
+            'claude'=>['anthropic','claude-test','https://api.anthropic.com/v1/messages','x-api-key'],
+            'deepseek'=>['deepseek','deepseek-test','https://api.deepseek.com/chat/completions','Authorization'],
+            'mistral'=>['mistral','mistral-test','https://api.mistral.ai/v1/chat/completions','Authorization'],
+            'grok'=>['xai','grok-test','https://api.x.ai/v1/chat/completions','Authorization'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('externalProviders')]
+    public function test_additional_text_providers_use_fixed_endpoints_safe_payloads_and_native_permission_checks(string $provider,string $model,string $url,string $header): void
+    {
+        $this->enable('live',['api_key'=>'old-groq-secret','speech'=>'browser']);
+        $new=$this->config('live',['revision'=>1,'provider'=>$provider,'model'=>$model,'speech'=>'browser','api_key'=>'','daily_limit'=>2]);
+        $this->postJson(self::BASE.'settings',$new)->assertUnprocessable()->assertJsonValidationErrors('api_key');
+        $this->postJson(self::BASE.'settings',array_replace($new,['api_key'=>'new-provider-secret','speech'=>'groq']))->assertUnprocessable()->assertJsonValidationErrors('speech');
+        $this->postJson(self::BASE.'settings',array_replace($new,['api_key'=>'new-provider-secret','model'=>'https://evil.example']))->assertUnprocessable()->assertJsonValidationErrors('model');
+        $tables=Schema::getTableListing();
+        $this->postJson(self::BASE.'settings',array_replace($new,['api_key'=>'new-provider-secret']))->assertOk();
+        $this->getJson(self::BASE.'settings')->assertOk()->assertJsonPath('provider',$provider)->assertJsonPath('speech','browser')
+            ->assertJsonPath('has_key',true)->assertJsonMissingPath('api_key')->assertDontSee('old-groq-secret')->assertDontSee('new-provider-secret');
+        $this->assertSame($tables,Schema::getTableListing());
+        $this->assertStringNotContainsString('new-provider-secret',DB::table('service_integrations')->value('configuration'));
+        Http::assertNothingSent();
+        $result='{"intent":"list_tasks","fields":{"filter_status":"overdue"}}';
+        $answer=match($provider){
+            // Thought blocks are not the final answer.
+            'gemini'=>['candidates'=>[['finishReason'=>'STOP','content'=>['parts'=>[['thought'=>true,'text'=>'untrusted thought'],['text'=>$result]]]]]],
+            'anthropic'=>['stop_reason'=>'end_turn','content'=>[['type'=>'thinking','thinking'=>'ignored'],['type'=>'text','text'=>"\x60\x60\x60json\n".$result."\n\x60\x60\x60"]]],
+            'mistral'=>['choices'=>[['finish_reason'=>'stop','message'=>['content'=>[['type'=>'text','text'=>$result]]]]]],
+            default=>['choices'=>[['finish_reason'=>'stop','message'=>['content'=>$result]]]],
+        };
+        Http::fake([$url=>Http::response($answer)]);
+        $this->command('Show overdue tasks')->assertOk()->assertJsonPath('plan.url','/admin/employee-tasks?status=overdue')->assertJsonPath('remaining',1);
+        Http::assertSent(function($r)use($provider,$url,$header,$model){
+            if($r->url()!==$url||!$r->hasHeader($header,$header==='Authorization'?'Bearer new-provider-secret':'new-provider-secret'))return false;
+            $body=json_encode($r->data());
+            if(str_contains($body,'old-groq-secret')||str_contains($body,'new-provider-secret')||str_contains($body,'Foreign secret')||str_contains($body,'admin@example.test'))return false;
+            if($provider==='gemini')return !$r->hasHeader('Authorization')&&$r['generationConfig']['responseMimeType']==='application/json'&&str_contains($r['contents'][0]['parts'][0]['text'],'Show overdue tasks');
+            if($provider==='anthropic')return !$r->hasHeader('Authorization')&&$r->hasHeader('anthropic-version','2023-06-01')&&$r['model']===$model&&str_contains($r['messages'][0]['content'],'Show overdue tasks');
+            return $r['model']===$model&&$r['response_format']['type']==='json_object'&&str_contains($r['messages'][1]['content'],'Show overdue tasks');
+        });
+        $this->postJson(self::BASE.'settings',array_replace($new,['revision'=>2,'api_key'=>'']))->assertOk();
+        $this->assertSame('new-provider-secret',ServiceIntegration::where('service','erp_assistant')->firstOrFail()->configuration['api_key']);
+        $this->actingAs($this->employee,'web');
+        $this->postJson(self::BASE.'settings',array_replace($new,['revision'=>3,'api_key'=>'other-secret']))->assertForbidden();
+        $this->employeeTaskAccess=false;
+        $this->command('Show overdue tasks')->assertForbidden();
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('employee_tasks',3);
+    }
+
+    public function test_claude_rate_limit_and_gemini_bad_response_are_sanitized_without_fallback(): void
+    {
+        $this->enable('live',['provider'=>'anthropic','model'=>'claude-test','speech'=>'browser','api_key'=>'private-secret','daily_limit'=>3]);
+        Http::fake(['https://api.anthropic.com/v1/messages'=>Http::response(['error'=>'private-secret'],429,['Retry-After'=>'19','anthropic-ratelimit-requests-remaining'=>'0'])]);
+        $this->command('Show overdue tasks')->assertTooManyRequests()->assertHeader('Retry-After','19')->assertHeader('X-Assistant-Remaining','2')->assertDontSee('private-secret');
+        $this->command('Show overdue tasks')->assertTooManyRequests()->assertHeader('X-Assistant-Remaining','2');
+        Http::assertSentCount(1);
+        $this->postJson(self::BASE.'settings',$this->config('live',['revision'=>1,'provider'=>'gemini','model'=>'gemini-test','speech'=>'browser','api_key'=>'different-secret','daily_limit'=>3]))->assertOk();
+        Http::fake(['https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent'=>Http::response(['candidates'=>[['finishReason'=>'MAX_TOKENS','content'=>['parts'=>[['text'=>'{"intent":"list_tasks","fields":{}}']]]]]])]);
+        $this->command('Show overdue tasks')->assertStatus(502)->assertDontSee('different-secret');
+        $this->assertDatabaseCount('employee_tasks',3);
+    }
+
     public function test_handoff_is_bound_to_project_and_actor(): void
     {
         $this->enable();$plan=$this->command('Simple')->assertOk()->json('plan');

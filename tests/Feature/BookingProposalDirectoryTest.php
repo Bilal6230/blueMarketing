@@ -97,6 +97,18 @@ final class BookingProposalDirectoryTest extends TestCase
             ->get(route('booking.proposals.index',['customer'=>1]))
             ->assertRedirect(route('booking.workspace',['tab'=>'proposal','customer'=>1]));
     }
+    public function test_workspace_fragment_is_scoped_and_has_only_proposal_add_and_no_shell_scripts(): void
+    {
+        $this->actor(true,['read booking','create booking proposal','create booking']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $response=$this->get(route('booking.workspace',['tab'=>'proposal']),['X-Booking-Workspace'=>'fragment']);
+        $response->assertOk()->assertSee('Buyer 10')->assertDontSee('Buyer 20')
+            ->assertSee('data-booking-tab="proposal"',false)->assertSee('New Proposal')
+            ->assertSee('bm-cell-skeleton-row')->assertDontSee('booking-workspace.js')
+            ->assertDontSee('New Booking')->assertDontSee('New Draft')->assertDontSee('main-content page-content');
+        $this->assertDatabaseCount('booking_proposals',2);
+        $this->assertDatabaseCount('bookings',1);
+    }
     public function test_detail_is_scoped_and_read_only(): void
     {
         $this->actor();

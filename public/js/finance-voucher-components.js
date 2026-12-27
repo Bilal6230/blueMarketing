@@ -276,10 +276,11 @@ function attachDataTableHeadingFilters(selector,options){
   filter.$clear.on('click.fvcHeadingFilter',function(){state.selected=values.slice();state.text='';state.from='';state.to='';if(kind==='choices')filter.choices(values,state.selected,function(selected){state.selected=selected;apply();});else if(kind==='date')filter.dates(state,function(key,value){state[key]=value;apply();});else filter.search('',function(value){state.text=value;apply();});api.column(index).search('');apply();filter.close();});
   filters.push({index:index,kind:kind,state:state,values:values,filter:filter});
  });
- $table.data('fvc-heading-filters',filters);
+ $table.data('fvc-heading-filters',filters).data('fvc-heading-search',dateSearch);
  $(document).on('click.fvcHeadingFilter'+tableNode.id,function(event){if(!$(event.target).closest('.fvc-filter-popover,.fvd-column-trigger').length)filters.forEach(function(item){item.filter.close();});});
 }
 $.financeVoucherComponents={createFilter,filterKind,choiceValues,matchesFilter,attachDataTablePager,attachDataTableHeadingFilters,attachDataTableScroll,
+ destroyDataTableHeadingFilters:function(selector){var $table=$(selector),filters=$table.data('fvc-heading-filters')||[],search=$table.data('fvc-heading-search'),list=$.fn.dataTable.ext.search,index=list.indexOf(search);if(index>=0)list.splice(index,1);filters.forEach(function(item){item.filter.$popup.remove();});$(document).off('.fvcHeadingFilter'+$table.attr('id'));$table.removeData('fvc-heading-filters fvc-heading-search');},
  resetDataTableHeadingFilters:function(selector){var filters=$(selector).data('fvc-heading-filters')||[];filters.forEach(function(item){item.filter.$clear.trigger('click');});},
  attachAllPagers:function(){
   ['#jv-directory','#journalTable','#bmDraftTable','#example1'].forEach(attachDataTablePager);

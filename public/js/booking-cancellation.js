@@ -4,7 +4,7 @@
     'use strict';
     const api=factory();
     if(typeof module==='object'&&module.exports)module.exports=api;
-    if(root&&root.jQuery)root.jQuery(function(){api.mount(root.jQuery,root.document);});
+    if(root&&root.jQuery){root.jQuery.bookingCancellationMount=()=>api.mount(root.jQuery,root.document);root.jQuery(function(){if(!root.jQuery('.content-wrapper[data-booking-tab]').length)api.mount(root.jQuery,root.document);});}
 })(typeof window==='undefined'?null:window,function(){
     'use strict';
     const actions={payment_not_received:'Payment not received',plot_purchase:'Plot Purchase',re_sale:'ReSale'};
@@ -132,7 +132,7 @@
             rows.forEach(([label,value])=>$list.append($('<dt>').text(label),$('<dd>').text(value||'—')));
             return $content.append($list,$('<div>',{class:'bm-cancel-final',text:'Final payable: Rs. '+display(q.refund)}))[0];
         }
-        $(doc).on('click','.btn-cancel-booking',function(e){
+        $(doc).on('click.bmPlotWorkspace','.btn-cancel-booking',function(e){
             if(saving){e.preventDefault();e.stopPropagation();return;}
             if(request)request.abort();
             const trigger=$(this);

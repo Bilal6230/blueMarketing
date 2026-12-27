@@ -155,6 +155,7 @@ final class BookingLifecycleHttpAuthorizationTest extends TestCase
         $this->actor(['read booking proposal']);
         $this->get($url)->assertRedirect(route('booking.workspace',['tab'=>'proposal']));
         $this->getJson($url.'?tab=sale')->assertForbidden();
+        $this->get($url.'?tab=sale',['X-Booking-Workspace'=>'fragment'])->assertForbidden();
         $this->getJson($url.'?tab=draft')->assertForbidden();
         $this->actor(['read booking']);
         $this->get($url)->assertRedirect(route('booking.workspace',['tab'=>'sale']));
@@ -175,6 +176,7 @@ final class BookingLifecycleHttpAuthorizationTest extends TestCase
         $controller->shouldReceive('index')->once()->andReturn(view('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'sale']));
         $controller->shouldReceive('draftDirectory')->once()->andReturn(view('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'draft']));
         $this->app->instance(\App\Http\Controllers\BookingController::class,$controller);
+        $this->get(route('booking.workspace'))->assertRedirect(route('booking.workspace',['tab'=>'proposal']));
         $this->get(route('booking.workspace',['tab'=>'sale']))->assertOk()->assertSee('Proposal')->assertSee('Draft Booking')->assertSee('Plot Sale');
         $this->get(route('booking.workspace',['tab'=>'draft']))->assertOk()->assertSee('aria-current="page" >Draft Booking',false);
     }
