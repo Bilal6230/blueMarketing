@@ -101,6 +101,17 @@
                                                             {{ $i->status_id == 1 ? 'checked' : '' }}>
                                                         <span class="slider round"></span>
                                                     </label><span class="bm-user-status-text">{{ (int)$i->status_id === 1 ? 'Active' : 'Inactive' }}</span>
+                                                    @if(isset($robinUserAccess[$i->id]))
+                                                        <div class="mt-1 small" title="Independent Robin account access. Requires role permission and overall activation.">
+                                                            <label class="switch">
+                                                                <input type="checkbox" class="robin-access-toggle" aria-label="Robin access for {{ $i->name }}"
+                                                                    data-id="{{ $i->id }}" data-revision="{{ $robinUserAccess[$i->id]['revision'] }}"
+                                                                    {{ $robinUserAccess[$i->id]['enabled'] ? 'checked' : '' }}>
+                                                                <span class="slider round"></span>
+                                                            </label>
+                                                            <span class="robin-access-text">Robin: {{ $robinUserAccess[$i->id]['enabled'] ? 'Active' : 'Inactive' }}</span>
+                                                        </div>
+                                                    @endif
                                                 </td>
                                                 <td class="bm-user-updated">{{ $i->updated_at }}</td>
                                                 @canany(['update user', 'delete user'])
@@ -205,6 +216,29 @@
                     keyboard: false,
                     show: true
                 });
+            });
+            $(document).on('change', '.robin-access-toggle', function() {
+                const $toggle=$(this), enabled=$toggle.is(':checked'), revision=Number($toggle.attr('data-revision'));
+                $toggle.prop('disabled',true);
+                if(!$.blueUiFeedback){
+                    $toggle.prop('checked', !enabled).prop('disabled',false);return;
+                }
+                $.blueUiFeedback.confirm({title: enabled?'Activate Robin for this user?':'Deactivate Robin for this user?',
+                    text:'Role permission and overall activation are also required. This does not change the user login status.',confirmText:'Save'})
+                  .then(function(confirmed){
+                    if(!confirmed){$toggle.prop('checked',!enabled).prop('disabled',false);return;}
+                    return $.ajax({url:"{{ route('user.robin.toggle') }}",type:'POST',dataType:'json',
+                        headers:{Accept:'application/json'},data:{_token:"{{ csrf_token() }}",id:$toggle.data('id'),enabled:enabled?1:0,revision}})
+                      .done(function(r){
+                        $toggle.attr('data-revision',r.revision).prop('checked',r.enabled);
+                        $toggle.closest('div').find('.robin-access-text').text('Robin: '+(r.enabled?'Active':'Inactive'));
+                        if(Number($toggle.data('id'))===@json(auth()->id()))$(document).trigger('erp:assistant:reload');
+                        $.blueUiFeedback.outcome('success',r.message || 'Robin access updated.','Robin access');
+                      }).fail(function(x){
+                        $toggle.prop('checked',!enabled);
+                        $.blueUiFeedback.outcome('error',x.responseJSON?.message||'Unable to change Robin access. Reload and try again.','Robin access');
+                      }).always(function(){$toggle.prop('disabled',false);});
+                  },function(){$toggle.prop('checked',!enabled).prop('disabled',false);});
             });
             $(document).on('change', '.status-toggle', function() {
                 let toggle = $(this);

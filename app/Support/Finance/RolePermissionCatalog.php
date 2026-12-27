@@ -53,6 +53,7 @@ final class RolePermissionCatalog
             return 'employee-tasks';
         }
         if (in_array($name,['dealer status','dealer link'],true)) return 'dealer';
+        if ($name === 'use erp assistant') return 'robin-assistant';
         if ($name === 'read activity audit') return 'activity-audit';
         if ($name === 'filemanager') return 'filemanager';
         if ($name === 'send sms') return 'sms';
@@ -108,6 +109,7 @@ final class RolePermissionCatalog
             'stock-billing' => 'Stock · Billing',
             'employee-tasks' => 'Employee Tasks',
             'activity-audit' => 'Activity Audit',
+            'robin-assistant' => 'Robin AI Assistant',
             'filemanager' => 'File Manager',
             'sms' => 'SMS',
             'expence' => 'Expenses',

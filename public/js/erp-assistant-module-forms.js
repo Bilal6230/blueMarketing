@@ -215,7 +215,8 @@ function matchesKey(key,allowed){
 function emitResult(record,status,message){
  const pending=pendingResults.get(record.form);
  if(pending!==record)return false;
- clearTimeout(record.timer);pendingResults.delete(record.form);
+ clearTimeout(record.timer);pendingResults.delete(record.form);record.marker?.remove();
+ if(status==='error'&&/assistant is disabled|robin access is inactive/i.test(message||''))$(document).trigger('erp:assistant:reload');
  // Report actual existing-handler results after the synchronous submit event
  // returns, even when the original modal already closed during AJAX success.
  setTimeout(()=>$(document).trigger('erp:assistant:module-result',[record.id,status,String(message||'')]),0);
@@ -228,7 +229,8 @@ $.blueAssistantForms={
       ||approval.state.adapter.prepare_only||current(approval.state.id)!==approval.state
       ||approval.snapshot!==fingerprint(approval.state)||pendingResults.has(form))return false;
   approval.consumed=true;
-  const record={id:approval.state.id,key:approval.state.key,form,timer:null};
+  const marker=document.createElement('input');marker.type='hidden';marker.name='_erp_assistant';marker.value='1';form.appendChild(marker);
+  const record={id:approval.state.id,key:approval.state.key,form,timer:null,marker};
   record.timer=setTimeout(()=>emitResult(record,'unknown','The server save result was not confirmed. Check the original page before retrying.'),45000);
   pendingResults.set(form,record);
   return true;
@@ -239,6 +241,23 @@ $.blueAssistantForms={
   return emitResult(record,status,message);
  }
 };
+// A call from an already approved native create handler must also re-check
+// Robin access at the actual ERP POST. The hidden marker covers native forms;
+// the prefilter covers AJAX handlers that serialized before confirmation.
+if($.ajaxPrefilter)$.ajaxPrefilter(function(options,_original,jqXHR){
+ if(!['POST','PUT','PATCH','DELETE'].includes(String(options.type||options.method||'GET').toUpperCase()))return;
+ let url;try{url=new URL(options.url,location.href);}catch(_){return;}
+ if(url.origin!==location.origin)return;
+ for(const record of pendingResults.values()){
+  const action=record.form.getAttribute('action');if(!action)continue;
+  const expected=new URL(action,location.href);
+  if(expected.origin===url.origin&&expected.pathname===url.pathname&&expected.search===url.search){
+   jqXHR.setRequestHeader('X-ERP-Assistant','1');
+   jqXHR.fail(x=>{if(x.status===403&&/assistant is disabled|robin access is inactive/i.test(x.responseJSON?.message||''))$(document).trigger('erp:assistant:reload');});
+   break;
+  }
+ }
+});
 function closeActive(){
  if(!active)return;
  const previous=active;active=null;++epoch;

@@ -254,6 +254,7 @@ $(function(){
    if(nextStatus==='completed'&&!$.trim($source.find('[name=proof]').val()))errors.proof=['Enter a work evidence reference.'];
    if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($source,errors);return;}
   }
+  var assistantRequest=chatSnapshot!==undefined||!!assistantDraft;
   busy=true;$button.prop('disabled',true);
   function finish(){busy=false;$button.prop('disabled',false);if(chatSnapshot!==undefined)$(document).trigger('erp:assistant:submissionFinished');}
   var assistantSnapshot=assistantDraft&&editing?$source.serialize():null;
@@ -274,11 +275,11 @@ $(function(){
   confirmation.then(function(ok){
    if(!ok){finish();return;}
    if((assistantSnapshot!==null&&assistantSnapshot!==$source.serialize())||(chatSnapshot!==undefined&&chatSnapshot!==snapshot($source))){$.blueUiFeedback.notify('warning','The form changed. Review and confirm again.');finish();return;}
-   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(assistantSnapshot??$source.serialize()),dataType:'json',headers:{Accept:'application/json'}}).done(function(result){
+   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(assistantSnapshot??$source.serialize()),dataType:'json',headers:assistantRequest?{Accept:'application/json','X-ERP-Assistant':'1'}:{Accept:'application/json'}}).done(function(result){
     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'Unable to save schedule.');finish();return;}
     if(assistantDraft){$(document).trigger('erp:assistant:taskSaved',[result.message||'Saved.']);assistantDraft=null;}
     if(editing)$modal.modal('hide');refresh(result.message||'Saved.',finish);
-   }).fail(function(xhr){$.blueUiFeedback.failure($source,xhr,'Unable to save schedule.');finish();});
+   }).fail(function(xhr){if(assistantRequest&&xhr.status===403&&/assistant is disabled|robin access is inactive/i.test(xhr.responseJSON?.message||''))$(document).trigger('erp:assistant:reload');$.blueUiFeedback.failure($source,xhr,'Unable to save schedule.');finish();});
   },finish);
   return true;
  }

@@ -108,7 +108,7 @@ final class ServiceIntegrations
     public function summary(): array
     {
         abort_unless(self::ready(),503,'Run the service integrations migration.');
-        $rows=ServiceIntegration::all()->keyBy('service');$result=[];
+        $rows=ServiceIntegration::whereIn('service',array_keys(self::fields()))->get()->keyBy('service');$result=[];
         foreach(self::fields() as $service=>$fields){
             $row=$rows->get($service);$v=$this->values($service,$row);$safe=[];$present=[];
             foreach($fields as $name=>[$path,$rule,$secret]){
@@ -197,7 +197,7 @@ final class ServiceIntegrations
     public function apply(): void
     {
         if(!self::ready())return;
-        foreach(ServiceIntegration::all() as $row){
+        foreach(ServiceIntegration::whereIn('service',array_keys(self::fields()))->get() as $row){
             $fields=self::fields()[$row->service]??null;
             if(!$fields)continue;
             $v=$row->configuration;

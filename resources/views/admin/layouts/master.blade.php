@@ -752,7 +752,9 @@
 <script src="{{ asset('js/finance-voucher-datatable-columns.js') }}?v=11"></script>
     <script src="{{ asset('js/bm-notification-inbox.js') }}?v=8"></script>
     @auth
-      @include('admin.partials.erp-assistant')
+      @if(app(\App\Services\Assistant\AssistantSettings::class)->activeFor(auth()->user()))
+        @include('admin.partials.erp-assistant')
+      @endif
     @endauth
 </body>
 

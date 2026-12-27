@@ -35,6 +35,10 @@ $(function(){
  function setBusy(value){busy=value;expression(value?'thinking':'idle');$root.find('[data-ai-form] [type=submit],[data-ai-example],[data-ai-reset]').prop('disabled',value);$mic.prop('disabled',value&&!voice?.active);$review.prop('disabled',value);if(!value){$state.text(cfg&&cfg.remaining!=null?cfg.remaining+' provider requests remaining today':'');voice?.resume();}}
  function failure(xhr,fallback){expression('error');const msg=conversational(xhr?.responseJSON?.message||fallback);append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
  function remaining(r){if(cfg&&r&&Object.prototype.hasOwnProperty.call(r,'remaining'))cfg.remaining=r.remaining;}
+ function disableAssistant(){
+  voice?.stop();clearDraft();show(false);cfg=null;$messages.empty();$root.prop('hidden',true);
+ }
+ function accessDenied(x){return x?.status===403&&/assistant is disabled|robin access is inactive|assistant.*settings changed/i.test(x?.responseJSON?.message||'');}
  function safeDestination(plan){
   try{const url=new URL(plan.url,location.origin);
    if(url.origin!==location.origin||url.username||url.password)return null;
@@ -109,7 +113,7 @@ $(function(){
  function load(){
   const url=new URL(location.href),handoff=url.searchParams.get('assistant_handoff');
   $.getJSON($root.attr('data-status'),handoff?{handoff:handoff}:{}).done(async function(r){
-   if(!r.enabled){voice?.stop();$root.prop('hidden',true);cfg=null;return;}
+   if(!r.enabled){disableAssistant();return;}
    cfg=r;restoreLanguage();$root.find('[data-ai-name]').text(r.name);$root.find('[data-ai-mode]').text(r.mode==='mock'?'Local mock · no API usage':'Smart ERP Assistant');
    $root.find('[data-ai-task-examples]').prop('hidden',r.task_access===false);
    $root.find('[data-ai-notice]').text(r.mode==='mock'?'Local testing mode: supported mock commands, no paid AI requests.':'Commands go to the configured AI provider. Review all fields before saving.');
@@ -118,7 +122,7 @@ $(function(){
    if(handoff){url.searchParams.delete('assistant_handoff');history.replaceState(null,'',url.toString());}
    if(r.plan){show(true);append(r.plan.message);setBusy(true);try{await apply(r.plan,true);}finally{setBusy(false);}}
    voice?.restore(handoff,!!r.plan);
-  }).fail(function(xhr){voice?.stop();cfg=null;$root.prop('hidden',true);});
+  }).fail(function(xhr){disableAssistant();});
  }
  function previewDraft(id,explain){
   reviewed=null;
@@ -179,7 +183,8 @@ $(function(){
    }).fail(x=>{
     // Validation and a denied module are conversational outcomes. Keep the
     // active session available for the user's corrected next request.
-    if(![403,422].includes(x?.status)||/assistant is disabled|authorized active project/i.test(x?.responseJSON?.message||''))voice?.stop();
+    if(accessDenied(x)){disableAssistant();setBusy(false);return;}
+    if(![403,422].includes(x?.status)||/authorized active project/i.test(x?.responseJSON?.message||''))voice?.stop();
     failure(x,'Assistant unavailable. Please try again.');setBusy(false);
    });
  }
@@ -224,7 +229,7 @@ $(function(){
   request:(audio,text,language)=>{
    const data=audio?new FormData():{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,text,language};
    if(audio){data.append('_token',$('meta[name=csrf-token]').attr('content'));data.append('project',cfg.project);data.append('language',language);data.append('audio',audio,audio.type.includes('mp4')?'command.m4a':audio.type.includes('ogg')?'command.ogg':'command.webm');}
-   return $.ajax({url:$root.attr(audio?'data-audio':'data-normalize'),method:'POST',data,processData:!audio,contentType:audio?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}});
+   return $.ajax({url:$root.attr(audio?'data-audio':'data-normalize'),method:'POST',data,processData:!audio,contentType:audio?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}}).fail(x=>{if(accessDenied(x))disableAssistant();});
   }
  });
  $mic.on('click',function(){if(!cfg)return;if(voice?.active){voice.stop();return;}if(!busy){show(true);if(voice)voice.start();else failure(null,'Voice session unavailable. Type the command instead.');}});

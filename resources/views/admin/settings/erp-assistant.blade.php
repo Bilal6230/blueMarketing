@@ -6,8 +6,10 @@
           <p class="text-muted small">Configure the project-scoped ERP assistant independently from CRM Monitoring. Both profiles are saved in the existing encrypted Service Integrations table.</p>
         <div class="row">
           <div class="form-group col-md-4"><label for="ai-name">Agent name *</label><input class="form-control" id="ai-name" name="name" value="Robin" maxlength="40" required></div>
-          <div class="form-group col-md-4"><label for="ai-mode">Mode *</label><select class="form-control" id="ai-mode" name="mode" required>
-            <option value="disabled">Disabled</option><option value="mock">Local mock (no API charges)</option><option value="live">Live provider</option></select></div>
+          <div class="form-group col-md-4"><label for="ai-enabled">Overall Robin status *</label><select class="form-control" id="ai-enabled" name="enabled" required>
+            <option value="0">Inactive — disable Robin for everyone</option><option value="1">Active — permitted users only</option></select><small class="text-muted">Inactive preserves provider, model and credentials. Assign the Use ERP Assistant permission in Roles, then manage each user's Robin switch on the Users page.</small></div>
+          <div class="form-group col-md-4"><label for="ai-mode">Provider mode *</label><select class="form-control" id="ai-mode" name="mode" required>
+            <option value="mock">Local mock (no API charges)</option><option value="live">Live provider</option></select></div>
           <div class="form-group col-md-4"><label for="ai-provider">AI provider *</label><select class="form-control" id="ai-provider" name="provider" required>
             <option value="groq">Groq</option><option value="openai">OpenAI</option></select></div>
           <div class="form-group col-md-6"><label for="ai-model">Model ID *</label><input class="form-control" id="ai-model" name="model" maxlength="128" required></div>
@@ -25,5 +27,5 @@
         </div>
       </form>
 @push('script')
-<script src="{{ asset('js/erp-assistant-settings.js') }}?v=2"></script>
+<script src="{{ asset('js/erp-assistant-settings.js') }}?v=3"></script>
 @endpush

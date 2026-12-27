@@ -192,7 +192,7 @@ final class RecordActivityAudit
             return true;
         }
         if (str_starts_with($route, 'setting.') || str_starts_with($route, 'finance.voucher-settings.')
-            || str_starts_with($route, 'project.plot-settings.') || $route === 'erp-assistant.save') {
+            || str_starts_with($route, 'project.plot-settings.') || in_array($route, ['erp-assistant.save','user.robin.toggle'],true)) {
             return !preg_match('/(?:\.show|\.test|\.detail|\.preview)$/', $route);
         }
 

@@ -31,7 +31,7 @@ final class ErpAssistantController extends Controller
 
     public function status(Request $request)
     {
-        $v=$this->settings->active();
+        $v=$this->access($request);
         if (!$v) return $this->json(['enabled'=>false]);
         $project=$this->modules->project($request->user());
         $plan=null;
@@ -51,7 +51,7 @@ final class ErpAssistantController extends Controller
 
     public function command(Request $request)
     {
-        $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
+        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your Robin access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['message'=>['required','string','max:2000'],'project'=>['required','integer','in:'.$project],'review_draft'=>['nullable','uuid'],'page_context'=>['nullable','string','max:2048'],'voice_active'=>['nullable','boolean'],'conversation_language'=>['nullable','in:en,ur']]);
         $key='erp.assistant.draft';
@@ -100,6 +100,7 @@ final class ErpAssistantController extends Controller
             $decision=$this->provider->classifySubmission($v,$message,$reviewed);
             if ($decision) $answer=['intent'=>$decision,'fields'=>[]];
         }
+        abort_unless(($this->access($request)['_access_stamp']??null)===$v['_access_stamp'],403,'Assistant is disabled or settings changed. Please reopen Robin.');
         $replyLanguage=in_array($answer['response_language']??null,['en','ur'],true)?$answer['response_language']:null;
         if (($answer['intent']??null)==='clarify') {
             $question=$this->context->clarification($answer);
@@ -259,7 +260,7 @@ final class ErpAssistantController extends Controller
 
     public function audio(Request $request)
     {
-        $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
+        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your Robin access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],
             'language'=>['nullable','in:auto,en,ur'],'audio'=>['required','file','max:4096','mimetypes:audio/webm,video/webm,audio/ogg,application/ogg,audio/mp4,video/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav']]);
@@ -268,11 +269,22 @@ final class ErpAssistantController extends Controller
 
     public function normalize(Request $request)
     {
-        $v=$this->settings->active();abort_unless($v,403,'Assistant is disabled.');
+        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your Robin access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],'text'=>['required','string','max:2000']]);
         abort_unless($v['mode']==='mock'||$v['speech']==='browser',422,'Use the selected voice provider.');
         return $this->json(['text'=>$this->provider->normalizeTranscript($v,$data['text']),'remaining'=>$this->settings->remaining($v)]);
+    }
+
+    private function access(Request $request): ?array
+    {
+        $v = $this->settings->activeFor($request->user());
+        $stamp = $v['_access_stamp'] ?? null;
+        if (!$stamp || $request->session()->get('erp.assistant.access_stamp') !== $stamp) {
+            $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff','erp.assistant.clarification','erp.assistant.access_stamp']);
+            if ($stamp) $request->session()->put('erp.assistant.access_stamp',$stamp);
+        }
+        return $v;
     }
 
     private function json(array $body,int $status=200)

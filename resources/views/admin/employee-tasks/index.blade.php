@@ -204,6 +204,6 @@
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
 <script src="{{ asset('js/employee-task-clock.js') }}?v=2"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=17"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=18"></script>
 @if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=1"></script>@endif
 @endpush

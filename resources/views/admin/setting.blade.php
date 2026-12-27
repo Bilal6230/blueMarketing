@@ -140,12 +140,16 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                             @csrf
                                             @method('PUT')
                                             @foreach(['information'=>'Application Information','contact'=>'Contact Details'] as $groupName=>$groupTitle)
-                                                @php($groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog',\App\Support\EmployeeAppBranding::TYPE])->whereNotIn('key',\App\Support\EmployeeAppBranding::protectedKeys())->where('category',$groupName)->get())
+                                                @php
+                                                    $groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog',\App\Support\EmployeeAppBranding::TYPE])->whereNotIn('key',\App\Support\EmployeeAppBranding::protectedKeys())->where('category',$groupName)->get();
+                                                @endphp
                                                 @if($groupSettings->isNotEmpty())
                                                     <h4 class="settings-section-title">{{ $groupTitle }}</h4>
                                                     <div class="settings-info-grid">
                                                         @foreach($groupSettings->where('type','!=','file') as $set)
-                                                            @php($isWide = $set->type === 'textarea' || str_contains(strtolower((string)$set->key), 'map') || str_contains(strtolower((string)$set->name), 'location'))
+                                                            @php
+                                                                $isWide = $set->type === 'textarea' || str_contains(strtolower((string)$set->key), 'map') || str_contains(strtolower((string)$set->name), 'location');
+                                                            @endphp
                                                             <div class="settings-info-field {{ $isWide ? 'is-wide' : '' }}">
                                                                 <label for="setting-{{ $set->key }}">{{ str_replace('Application ', '', $set->name) }}</label>
                                                                 <input type="hidden" name="key[]" value="{{ $set->key }}">

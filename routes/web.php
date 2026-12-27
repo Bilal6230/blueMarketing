@@ -58,7 +58,7 @@ Route::middleware(\App\Http\Middleware\RecordAuthenticationAudit::class)->group(
 
 Route::middleware(['auth'])->get('/home', [DashboardController::class, 'index'])->name('home');
 
-Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middleware\RecordActivityAudit::class, 'finance.action', \App\Http\Middleware\EnforceVoucherAvailability::class])->group(function () {
+Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middleware\RecordActivityAudit::class, 'finance.action', \App\Http\Middleware\EnforceVoucherAvailability::class, \App\Http\Middleware\EnforceRobinRequest::class])->group(function () {
     // Opt-in correspondence editor workspace; existing permissions remain required.
     Route::get('correspondence/editor', function () {
         abort_unless(config('correspondence.enabled'), 404);
@@ -230,6 +230,7 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::get('user', 'index')->middleware(['permission:read user'])->name('user.index');
         Route::get('user/{id}/avatar', 'avatar')->whereNumber('id')->middleware(['permission:read user'])->name('user.avatar');
         Route::post('/user/status-toggle', 'toggleStatus')->middleware('permission:update user')->name('user.status.toggle');
+        Route::post('user/robin-toggle', 'toggleRobin')->middleware(['permission:update user','throttle:30,1,robin-user-access'])->name('user.robin.toggle');
         Route::post('user', 'store')->middleware(['permission:create user'])->name('user.store');
         Route::post('user/show', 'show')->middleware(['permission:read user'])->name('user.show');
         Route::put('user', 'update')->middleware(['permission:update user'])->name('user.update');

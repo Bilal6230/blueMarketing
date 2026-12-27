@@ -28,7 +28,11 @@ final class AssistantSettings
 
     public function values(?ServiceIntegration $row = null): array
     {
-        return array_replace(self::DEFAULTS, $row?->configuration ?? []);
+        $stored = $row?->configuration ?? [];
+        $v = array_replace(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+        // Legacy settings used mode=disabled as the global off switch.
+        $v['enabled'] = array_key_exists('enabled',$stored) ? $stored['enabled'] === true : $v['mode'] !== 'disabled';
+        return $v;
     }
 
     public function publicValues(): array
@@ -45,9 +49,29 @@ final class AssistantSettings
         $row = $this->row();
         if (!$row) return null;
         $v = $this->values($row);
+        if (!$v['enabled']) return null;
+        $v['_global_revision'] = (int)$row->revision;
         if ($v['mode'] === 'mock' && app()->environment('local', 'testing')) return $v;
         if ($v['mode'] === 'live' && isset(self::PROVIDERS[$v['provider']]) && !empty($v['api_key'])) return $v;
         return null;
+    }
+
+    /** No provider call or assistant action unless all three independent gates pass. */
+    public function activeFor(User $actor): ?array
+    {
+        try {
+            $v = $this->active();
+            $access = app(AssistantAccess::class);
+            if (!$v || !$access->hasRoleGrant($actor)) return null;
+            $state = $access->userState($actor);
+            if (!$state['enabled']) return null;
+            $v['_access_stamp'] = $actor->id.':'.(int)getSelectedTown().':'.$v['_global_revision'].':'.$state['revision'];
+            return $v;
+        } catch (\Throwable) {
+            // Broken or missing configuration/permission storage must not
+            // crash ordinary ERP pages or accidentally enable the assistant.
+            return null;
+        }
     }
 
     public function save(User $actor, array $input): void
@@ -58,12 +82,14 @@ final class AssistantSettings
             'revision' => ['required', 'integer', 'min:0'],
             'name' => ['required', 'string', 'max:40', 'regex:/^[\pL\pN _-]+$/u'],
             'mode' => ['required', Rule::in(['disabled', 'mock', 'live'])],
+            'enabled' => ['sometimes', 'boolean'],
             'provider' => ['required', Rule::in(array_keys(self::PROVIDERS))],
             'model' => ['required', 'regex:/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/D'],
             'api_key' => ['nullable', 'string', 'max:512', 'regex:/^\S+$/D'],
             'speech' => ['required', Rule::in(['browser', 'groq', 'openai'])],
             'daily_limit' => ['required', 'integer', 'between:1,10000'],
         ])->validate();
+        $data['enabled'] = $data['mode'] !== 'disabled' && (bool)($data['enabled'] ?? true);
         if ($data['mode'] === 'mock' && !app()->environment('local', 'testing')) {
             throw ValidationException::withMessages(['mode' => 'Mock mode is available only in local/test environments.']);
         }
@@ -78,15 +104,16 @@ final class AssistantSettings
             $old = $this->values($row);
             $key = $data['api_key'] ?? '';
             if ($key === '' && $old['provider'] === $data['provider']) $key = $old['api_key'];
-            if ($data['mode'] === 'live' && $key === '') {
+            if ($data['enabled'] && $data['mode'] === 'live' && $key === '') {
                 throw ValidationException::withMessages(['api_key' => 'A key for the selected provider is required.']);
             }
             $v = array_intersect_key($data, self::DEFAULTS);
             $v['api_key'] = $key;
+            $v['enabled'] = $data['enabled'];
             $v['daily_limit'] = (int)$v['daily_limit'];
             $revision = ($row?->revision ?? 0) + 1;
             $audit = $row?->audit ?? [];
-            $audit[] = ['event'=>'saved','actor_id'=>(int)$actor->id,'revision'=>$revision,'at'=>now()->toIso8601String()];
+            $audit[] = ['event'=>'saved','actor_id'=>(int)$actor->id,'revision'=>$revision,'enabled'=>$v['enabled'],'at'=>now()->toIso8601String()];
             $payload = ['configuration'=>$v,'revision'=>$revision,'updated_by'=>$actor->id,'last_tested_at'=>null,'audit'=>array_slice($audit,-100)];
             if ($row) $row->update($payload);
             else ServiceIntegration::create($payload + ['service'=>self::SERVICE,'created_by'=>$actor->id]);

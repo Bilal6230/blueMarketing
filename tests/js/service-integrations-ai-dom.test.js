@@ -15,7 +15,7 @@ const dom=new JSDOM('<meta name="csrf-token" content="fixture-token">'+service,{
 w.eval(read('public/template/admin/plugins/jquery/jquery.min.js'));const $=w.jQuery;
 $.fn.modal=function(arg){if(arg==='hide'){this.trigger('hide.bs.modal');this.removeClass('show').trigger('hidden.bs.modal');}else this.addClass('show').trigger('shown.bs.modal');return this;};
 const saved=[],reads=[];
-let robin={name:'Robin',mode:'live',provider:'groq',model:'openai/gpt-oss-20b',has_key:true,revision:3,mock_allowed:true,speech:'groq',daily_limit:80};
+let robin={name:'Robin',mode:'live',enabled:true,provider:'groq',model:'openai/gpt-oss-20b',has_key:true,revision:3,mock_allowed:true,speech:'groq',daily_limit:80};
 let crm={revision:1,source:'database',present:{provider:true,model:true,api_key:true,enabled:true},values:{provider:'groq',model:'openai/gpt-oss-20b',enabled:'0'},last_tested_at:null};
 let pusher={revision:0,source:'environment',present:{app_id:false,key:false,secret:false,cluster:true},values:{cluster:'mt1'},last_tested_at:null};
 $.getJSON=function(url){reads.push(url);return $.Deferred().resolve(url.includes('erp-assistant/settings')?{...robin}:{services:{ai:crm,pusher},assistant:{...robin}}).promise();};
@@ -41,7 +41,7 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.match($rf.find('[name=api_key]').attr('placeholder'),/Configured/);
  $rf.find('[name=name]').val('Robin Local');$rf.trigger('submit');await wait();await wait();
  assert.equal(saved.length,1);assert.equal(saved[0].url,'/admin/erp-assistant/settings');assert.match(saved[0].data,/name=Robin%20Local|name=Robin\\+Local/);
- assert.equal(saved[0].data.includes('enabled='),false);
+ assert.match(saved[0].data,/enabled=1/);
  $('[data-ai-config-section=crm]').trigger('click');await wait();
  assert.equal($rf.prop('hidden'),true);assert.equal($mf.prop('hidden'),false);
  $mf.find('[name=enabled]').val('1');$mf.trigger('submit');await wait();await wait();

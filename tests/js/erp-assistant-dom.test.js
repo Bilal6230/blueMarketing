@@ -20,7 +20,7 @@ $.fn.modal=function(command){if(command==='show')this.addClass('show').trigger('
 $.blueActionMenu={enhance(){},close(){}};
 $.blueMultiDirectory={mount(){return {allRows:()=>[],replace(){}};}};
 $.blueTableSkeleton={begin(){return ()=>{};}};
-let spokenOnce=false,popups=[],resolvePopup,posts=[],commands=[],errors=[],normalized=[];
+let revoked=false,spokenOnce=false,popups=[],resolvePopup,posts=[],commands=[],errors=[],normalized=[];
 w.SpeechRecognition=class { start(){if(spokenOnce)return;spokenOnce=true;setTimeout(()=>{this.onresult?.({results:[[{transcript:'टास्क मैनेजमेंट openguru'}]]});this.onend?.();},0);} stop(){} abort(){} };
 w.Swal={fire(options){popups.push(options);return new Promise(resolve=>resolvePopup=resolve);}};
 w.toastr={error:m=>errors.push(m),success(){}};
@@ -32,6 +32,7 @@ $.ajax=function(o){
  const d=$.Deferred();
  if(o.url==='/admin/erp-assistant/command'){
   commands.push(o.data.message);
+  if(revoked){setTimeout(()=>d.reject({status:403,responseJSON:{message:'Assistant is disabled or your Robin access is inactive.'}}),0);return d.promise();}
   const m=o.data.message;
   let response=m==='reset'?{message:'Draft cleared',reset:true}:m==='Create a task'?{message:'Which task do you want to create: Simple or Scheduled?',plan:{intent:'create_choice',navigate:true,url:'/admin/employee-tasks',draft_id:'draft-1',operation:null}}:m==='Simple'?{message:'Please provide employee',plan:incompletePlan}:m==='QA Sales Officer'?{message:'Form is ready',plan:resultPlan}:m==='Abhi save nahi karna'?{message:'Submission cancelled',cancel_review:true}:['Save karo us ko.','Is task ko save karo.','Ab task ko submit kar do','Meri taraf se final kar dein','Confirm.'].includes(m)?{message:'Review or submit', [o.data.review_draft?'submit_draft_id':'review_draft_id']:'draft-1'}:{message:'Form is ready',plan:resultPlan};
   setTimeout(()=>d.resolve(response),0);
@@ -90,11 +91,12 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.equal(posts.length,1);
  const data=new URLSearchParams(posts[0].data);
  assert.equal(data.get('_method'),'POST');assert.equal(data.get('employee_profile_id'),'11');assert.equal(data.get('title'),'Revised <b>literal</b>');assert.equal(data.get('status'),'new');
- assert.equal(data.has('url'),false);assert.equal($('#bm-task-editor').hasClass('show'),false);
+ assert.equal(posts[0].headers['X-ERP-Assistant'],'1');assert.equal(data.has('url'),false);assert.equal($('#bm-task-editor').hasClass('show'),false);
  assert.equal($('#erp-assistant').parent()[0],w.document.body);
  assert.ok(commands.includes('reset'));
  const count=commands.length; $('[data-ai-mic]').trigger('click');await wait();await wait();
  assert.deepEqual(normalized,['टास्क मैनेजमेंट openguru']);
  assert.ok(commands.slice(count).includes('Task management open karo'));$('[data-ai-mic]').trigger('click');
+ revoked=true;say('open dashboard');await wait();assert.equal($('#erp-assistant').prop('hidden'),true);assert.equal($('#erp-ai-panel').prop('hidden'),true);const deniedCount=commands.length;say('another request');await wait();assert.equal(commands.length,deniedCount);
  console.log('ERP assistant DOM: actual form fill, safe text, manual/chat review, cancellation, stale guard, natural approval single AJAX save, and Roman Urdu hands-free microphone submission passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

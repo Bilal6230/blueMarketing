@@ -37,7 +37,7 @@ $(function(){
     const provider=key==='ai'?(aiProfiles[state.values.provider]||'—')+(state.values.model?' / '+state.values.model:''):key==='smtp'?(profiles[state.values.host]?.name||state.values.host||'—'):key==='pusher'?(state.values.cluster||'—'):key==='whatsapp'?(state.values.business_account_id||'—'):key==='meta'?(state.values.graph_version||'—'):'—';
     const $tr=$('<tr>').attr('data-service',key);
     if(key==='ai'){
-     const assistantMode=assistantState.unavailable?'unavailable':(assistantState.mode||'disabled'),robinReady=assistantMode==='mock'||(assistantMode==='live'&&assistantState.has_key);
+     const assistantMode=assistantState.unavailable?'unavailable':(assistantState.enabled===false?'disabled':assistantState.mode||'disabled'),robinReady=assistantMode==='mock'||(assistantMode==='live'&&assistantState.has_key);
      const robinProvider=(aiProfiles[assistantState.provider]||assistantState.provider||'—')+(assistantState.model?' / '+assistantState.model:'');
      $tr.append($('<td>').text(index+1),$('<td>').text(titles[key]),
        $('<td>').append($('<div>').text('Robin: '+(assistantMode==='unavailable'?'Unavailable':assistantMode==='disabled'?'Disabled':robinProvider)),$('<small class="text-muted">').text('CRM: '+provider)),

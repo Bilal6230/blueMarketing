@@ -55,6 +55,7 @@ class UserController extends Controller
         $x['title']     = 'User';
         $x['data']      = User::query()->with('roles')->get();
         $x['role']      = Role::query()->get();
+        $x['robinUserAccess'] = app(\App\Services\Assistant\AssistantAccess::class)->manageableUserStates(auth()->user(), $x['data']);
 
         $projects = Project::get();
         $x['projects'] = $projects;
@@ -163,6 +164,16 @@ class UserController extends Controller
             'updated_at' => (string) $user->updated_at,
             'message' => $user->status_id ? 'User Activated Successfully' : 'User Deactivated Successfully'
         ]);
+    }
+
+    public function toggleRobin(Request $request, \App\Services\Assistant\AssistantAccess $access)
+    {
+        $data = $request->validate(['id'=>['required','integer','min:1'],
+            'enabled'=>['required','boolean'],'revision'=>['required','integer','min:0']]);
+        $state = $access->saveUser($request->user(), (int)$data['id'], (bool)$data['enabled'], (int)$data['revision']);
+        return response()->json($state + ['success'=>true,'message'=>$state['enabled'] ?
+            'Robin account access activated. Role permission and global activation are still required.' :
+            'Robin account access deactivated.'])->header('Cache-Control','private, no-store');
     }
 
     public function update(Request $request)

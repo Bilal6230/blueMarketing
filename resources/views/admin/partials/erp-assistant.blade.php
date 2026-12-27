@@ -37,7 +37,7 @@
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-drag.css') }}?v=1">
 <script src="{{ asset('js/erp-assistant-mascot.js') }}?v=1"></script>
 <script src="{{ asset('js/erp-assistant-drag.js') }}?v=1"></script>
-<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=3"></script>
+<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=4"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=1"></script>
 <script src="{{ asset('js/erp-assistant-voice.js') }}?v=4"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=9"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=10"></script>

@@ -527,6 +527,7 @@ class PermissionSeeder extends Seeder
         'update setting',
         'update user',
         'update voucher',
+        'use erp assistant',
         'view booking report',
         'view inventory',
         'voucher approver',

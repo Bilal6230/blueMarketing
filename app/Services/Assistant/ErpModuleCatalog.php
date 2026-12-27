@@ -273,6 +273,7 @@ final class ErpModuleCatalog
             \App\Http\Middleware\CheckUserStatus::class,
             \App\Http\Middleware\RecordActivityAudit::class,
             \App\Http\Middleware\EnforceVoucherAvailability::class,
+            \App\Http\Middleware\EnforceRobinRequest::class,
             \App\Http\Middleware\EncryptCookies::class, \Illuminate\Cookie\Middleware\EncryptCookies::class,
             \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
             \Illuminate\Session\Middleware\StartSession::class,

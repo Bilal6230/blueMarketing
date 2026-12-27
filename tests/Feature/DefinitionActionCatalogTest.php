@@ -88,7 +88,7 @@ final class DefinitionActionCatalogTest extends TestCase
             }
         }
         self::assertStringContainsString('button type="button" class="btn btn-sm btn-outline-primary bm-manage-plot-blocks"',$this->source('plots/index'));
-        self::assertStringContainsString("$('#staff-add').on('click',function(){openForm(null);})",$this->source('employees/staff-directory'));
+        self::assertStringContainsString("$('#staff-add').on('click',function(){openFreshForm(null,this);})",$this->source('employees/staff-directory'));
         $staff=$this->source('employees/staff-directory');
         self::assertStringContainsString(".prop('required',!item)",$staff);
         self::assertStringContainsString('Select an existing login user',$staff);

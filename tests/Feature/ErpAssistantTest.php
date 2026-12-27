@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\{EmployeeTask,ServiceIntegration,User};
-use App\Services\Assistant\AssistantSettings;
+use App\Services\Assistant\{AssistantSettings,AssistantAccess};
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\{DB,Gate,Http,Schema};
 use Tests\TestCase;
@@ -26,7 +26,7 @@ final class ErpAssistantTest extends TestCase
         Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');$t->string('email');$t->string('password')->nullable();$t->rememberToken();$t->unsignedBigInteger('project_id');$t->integer('status_id');$t->timestamps();$t->softDeletes();});
         Schema::create('roles',fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->string('guard_name')]);
         Schema::create('model_has_roles',fn(Blueprint $t)=>[$t->unsignedBigInteger('role_id'),$t->string('model_type'),$t->unsignedBigInteger('model_id')]);
-        Schema::create('permissions',fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->string('guard_name')]);
+        Schema::create('permissions',fn(Blueprint $t)=>[$t->id(),$t->string('name'),$t->string('guard_name'),$t->timestamps()]);
         Schema::create('model_has_permissions',fn(Blueprint $t)=>[$t->unsignedBigInteger('permission_id'),$t->string('model_type'),$t->unsignedBigInteger('model_id')]);
         Schema::create('role_has_permissions',fn(Blueprint $t)=>[$t->unsignedBigInteger('permission_id'),$t->unsignedBigInteger('role_id')]);
         Schema::create('employee_profiles',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('user_id')->nullable();$t->string('name');$t->string('employee_code');$t->boolean('is_active');});
@@ -47,8 +47,11 @@ final class ErpAssistantTest extends TestCase
         (require database_path('migrations/2026_12_15_120000_create_service_integrations_table.php'))->up();
         DB::table('projects')->insert([['id'=>1,'project'=>'A','is_active'=>1],['id'=>2,'project'=>'B','is_active'=>1],['id'=>3,'project'=>'Inactive','is_active'=>0]]);
         DB::table('users')->insert([['id'=>1,'name'=>'Super Admin','email'=>'admin@example.test','project_id'=>1,'status_id'=>1],['id'=>2,'name'=>'QA Sales Officer','email'=>'qa@example.test','project_id'=>1,'status_id'=>1]]);
-        DB::table('roles')->insert(['id'=>1,'name'=>'superadmin','guard_name'=>'web']);
-        DB::table('model_has_roles')->insert(['role_id'=>1,'model_type'=>User::class,'model_id'=>1]);
+        DB::table('roles')->insert([['id'=>1,'name'=>'superadmin','guard_name'=>'web'],['id'=>2,'name'=>'sales','guard_name'=>'web']]);
+        DB::table('model_has_roles')->insert([['role_id'=>1,'model_type'=>User::class,'model_id'=>1],['role_id'=>2,'model_type'=>User::class,'model_id'=>2]]);
+        (require database_path('migrations/2026_12_27_070000_register_robin_assistant_permission.php'))->up();
+        // Existing assistant workflows use an explicitly authorized sales role.
+        DB::table('role_has_permissions')->insert(['role_id'=>2,'permission_id'=>DB::table('permissions')->where('name',AssistantAccess::PERMISSION)->value('id')]);
         DB::table('employee_profiles')->insert([
             ['id'=>11,'project_id'=>1,'user_id'=>2,'name'=>'QA Sales Officer','employee_code'=>'QA-01','is_active'=>1],
             ['id'=>22,'project_id'=>2,'user_id'=>null,'name'=>'Foreign secret staff','employee_code'=>'FOREIGN','is_active'=>1],
@@ -80,6 +83,91 @@ final class ErpAssistantTest extends TestCase
     private function command(string $text,int $project=1)
     {
         return $this->postJson(self::BASE.'command',['message'=>$text,'project'=>$project]);
+    }
+
+    public function test_explicit_role_entitlement_gate_overrides_even_direct_permissions_and_blanket_gate(): void
+    {
+        $this->enable();
+        $permission=DB::table('permissions')->where('name',AssistantAccess::PERMISSION)->value('id');
+        DB::table('role_has_permissions')->where('role_id',2)->delete();
+        DB::table('model_has_permissions')->insert(['permission_id'=>$permission,'model_type'=>User::class,'model_id'=>2]);
+        $this->extraPermissions[2]=[AssistantAccess::PERMISSION];
+        $this->actingAs($this->employee,'web');
+        $this->getJson(self::BASE.'status')->assertOk()->assertExactJson(['enabled'=>false]);
+        $this->command('open dashboard')->assertForbidden();
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'open dashboard'])->assertForbidden();
+        $this->postJson(self::BASE.'audio',['project'=>1])->assertForbidden();
+        $this->actingAs($this->admin,'web');
+        DB::table('role_has_permissions')->where('role_id',1)->delete();
+        $this->extraPermissions[1]=[AssistantAccess::PERMISSION];
+        $this->getJson(self::BASE.'status')->assertOk()->assertExactJson(['enabled'=>false]);
+        $this->command('open dashboard')->assertForbidden();
+        // Managing integration configuration is independent from using Robin.
+        $this->getJson(self::BASE.'settings')->assertOk();
+        Http::assertNothingSent();
+    }
+
+    public function test_global_activation_preserves_provider_configuration_and_clears_stale_drafts(): void
+    {
+        $this->enable('mock',['api_key'=>'gsk_fixture','speech'=>'browser']);
+        $this->command('Create a task')->assertOk();
+        $this->assertNotNull(session('erp.assistant.draft'));
+        $this->postJson(self::BASE.'settings',$this->config('mock',['revision'=>1,'enabled'=>false,'api_key'=>'','speech'=>'browser']))->assertOk();
+        $this->getJson(self::BASE.'settings')->assertOk()->assertJsonPath('enabled',false)->assertJsonPath('mode','mock')->assertJsonPath('has_key',true)->assertJsonMissingPath('api_key');
+        $this->getJson('/admin/setting/service-integrations')->assertOk()->assertJsonPath('assistant.enabled',false);
+        $this->assertSame('gsk_fixture',ServiceIntegration::where('service','erp_assistant')->firstOrFail()->configuration['api_key']);
+        $this->command('submit')->assertForbidden();
+        $this->assertNull(session('erp.assistant.draft'));
+        $this->getJson(self::BASE.'status')->assertExactJson(['enabled'=>false]);
+        $this->postJson(self::BASE.'settings',$this->config('mock',['revision'=>2,'enabled'=>true,'api_key'=>'','speech'=>'browser']))->assertOk();
+        $this->getJson(self::BASE.'status')->assertJsonPath('enabled',true);
+        $this->command('submit')->assertOk()->assertJsonMissingPath('submit_draft_id');
+        Http::assertNothingSent();
+    }
+
+    public function test_per_user_switch_project_and_owner_scoped_and_independent_from_role_and_login(): void
+    {
+        $this->enable();
+        $this->extraPermissions[1]=['read user','update user'];
+        DB::table('users')->insert(['id'=>3,'name'=>'Foreign','email'=>'foreign@example.test','project_id'=>2,'status_id'=>1]);
+        $before=Schema::getTableListing();
+        $this->postJson('/admin/user/robin-toggle',['id'=>3,'enabled'=>false,'revision'=>0])->assertNotFound();
+        $this->postJson('/admin/user/robin-toggle',['id'=>2,'enabled'=>false,'revision'=>0])->assertOk()->assertJsonPath('enabled',false)->assertJsonPath('revision',1);
+        $this->postJson('/admin/user/robin-toggle',['id'=>2,'enabled'=>true,'revision'=>0])->assertConflict();
+        $profile=ServiceIntegration::where('service','robin_user_2')->firstOrFail();
+        $this->assertSame(['enabled'=>false],$profile->configuration);
+        $this->assertSame(2,$profile->audit[0]['user_id']);
+        $this->assertSame(1,(int)User::findOrFail(2)->status_id);
+        $this->getJson(self::BASE.'status')->assertJsonPath('enabled',true);
+        $this->extraPermissions[2]=['read user','update user'];
+        $this->actingAs($this->employee,'web');
+        $this->postJson('/admin/user/robin-toggle',['id'=>2,'enabled'=>true,'revision'=>1])->assertForbidden();
+        $this->getJson(self::BASE.'status')->assertExactJson(['enabled'=>false]);
+        $this->command('open dashboard')->assertForbidden();
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'test'])->assertForbidden();
+        $this->postJson(self::BASE.'audio',['project'=>1])->assertForbidden();
+        // Native ERP requests made by Robin are also denied after revocation.
+        $this->withHeader('X-ERP-Assistant','1')->postJson('/admin/employee-tasks/1/timer',['action'=>'start'])->assertForbidden();
+        $this->flushHeaders();
+        $this->actingAs($this->admin,'web');
+        $this->postJson('/admin/user/robin-toggle',['id'=>2,'enabled'=>true,'revision'=>1])->assertOk()->assertJsonPath('enabled',true)->assertJsonPath('revision',2);
+        $this->actingAs($this->employee,'web');
+        $this->getJson(self::BASE.'status')->assertJsonPath('enabled',true);
+        DB::table('role_has_permissions')->where('role_id',2)->delete();
+        $this->getJson(self::BASE.'status')->assertExactJson(['enabled'=>false]);
+        $this->assertSame($before,Schema::getTableListing());
+        Http::assertNothingSent();
+    }
+
+    public function test_role_migration_grants_protected_owner_only_and_is_repeat_safe_without_schema_change(): void
+    {
+        DB::table('role_has_permissions')->where('role_id',2)->delete();
+        $tables=Schema::getTableListing();
+        $migration=require database_path('migrations/2026_12_27_070000_register_robin_assistant_permission.php');
+        $migration->up();$migration->up();
+        $this->assertSame($tables,Schema::getTableListing());
+        $id=DB::table('permissions')->where('name',AssistantAccess::PERMISSION)->value('id');
+        $this->assertSame([1],DB::table('role_has_permissions')->where('permission_id',$id)->pluck('role_id')->map(fn($id)=>(int)$id)->all());
     }
 
     public function test_disabled_default_and_superadmin_encrypted_settings_without_schema_change(): void

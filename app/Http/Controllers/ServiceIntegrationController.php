@@ -16,7 +16,7 @@ final class ServiceIntegrationController extends Controller
             $services=$service->summary();
             try {
                 $assistant=app(AssistantSettings::class)->publicValues();
-                $assistant=array_intersect_key($assistant,array_flip(['name','mode','provider','model','has_key','revision']));
+                $assistant=array_intersect_key($assistant,array_flip(['name','mode','enabled','provider','model','has_key','revision']));
             } catch (\Throwable) {
                 // Robin is a separate profile. An unreadable profile must not
                 // prevent the user from configuring Pusher or other services.
