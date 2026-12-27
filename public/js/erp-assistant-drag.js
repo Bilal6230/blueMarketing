@@ -61,8 +61,17 @@ function mount(){
   saved={x:b.maxX>b.minX?(p.x-b.minX)/(b.maxX-b.minX):saved?.x??0,
          y:b.maxY>b.minY?(p.y-b.minY)/(b.maxY-b.minY):saved?.y??0};
  }
+ function docked(view){
+  if(root.getAttribute('data-ai-layout')!=='sidebar')return false;
+  clearPosition(panel);panel.removeAttribute('data-ai-panel-positioned');
+  panel.style.setProperty('--erp-ai-drawer-top',view.top+'px');
+  panel.style.setProperty('--erp-ai-drawer-right',Math.max(0,(window.innerWidth||view.width)-view.left-view.width)+'px');
+  panel.style.setProperty('--erp-ai-drawer-width',view.width+'px');
+  panel.style.setProperty('--erp-ai-drawer-height',view.height+'px');
+  return true;
+ }
  function positionPanel(view,icon){
-  if(panel.hidden)return;
+  if(panel.hidden||docked(view))return;
   const left=view.left+Math.min(EDGE,view.width/2),right=Math.max(left,view.left+view.width-EDGE),
         top=view.top+Math.min(EDGE,view.height/2),bottom=Math.max(top,view.top+view.height-EDGE);
   const fullWidth=Math.max(1,right-left),fullHeight=Math.max(1,bottom-top);
@@ -114,6 +123,7 @@ function mount(){
    const clipped=Math.abs(p.x-rect.left)>1||Math.abs(p.y-rect.top)>1;
    if(clipped)placeIcon(p.x,p.y);
    clearPosition(panel);panel.removeAttribute('data-ai-panel-positioned');
+   if(docked(view))return;
    if(!panel.hidden){
     const r=panel.getBoundingClientRect();
     if(clipped||r.left<view.left||r.top<view.top||r.right>view.left+view.width||r.bottom>view.top+view.height)
@@ -186,7 +196,7 @@ function mount(){
  window.addEventListener('pageshow',schedule);
  if(window.MutationObserver){
   const observer=new MutationObserver(schedule);
-  observer.observe(root,{attributes:true,attributeFilter:['hidden']});
+  observer.observe(root,{attributes:true,attributeFilter:['hidden','data-ai-layout']});
   observer.observe(panel,{attributes:true,attributeFilter:['hidden']});
   // The assistant re-parents itself inside an ERP modal to preserve focus.
   // Relayout only on those actual DOM moves, not each chat log mutation.

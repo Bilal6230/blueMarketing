@@ -5,7 +5,8 @@ $(function(){
  const $panel=$root.find('#erp-ai-panel'),$messages=$root.find('[data-ai-messages]'),$form=$root.find('[data-ai-form]'),$input=$form.find('textarea'),$mic=$root.find('[data-ai-mic]'),$review=$root.find('[data-ai-review]'),$state=$root.find('[data-ai-state]');
  let cfg=null,busy=false,activeDraft=null,activeKind=null,reviewed=null,submitting=false,modulePendingId=null,voice=null,taskResetPending=false,taskSavePending=false;
  const $docTray=$root.find('[data-ai-documents]'),$docList=$root.find('[data-ai-document-list]'),$docPreview=$root.find('[data-ai-document-preview]'),$file=$root.find('[data-ai-file]');
- let documents=[];
+ let documents=[],panelOpen=false,closeTimer=null;
+ const $float=$root.find('.erp-ai-float'),$sidebar=$root.find('[data-ai-sidebar]'),$layoutSwitch=$root.find('[data-ai-layout-switch]');
  function selectedDocuments(){
   return $docList.find('[data-ai-doc-use]:checked').map(function(){
    const row=$(this).closest('[data-ai-doc-row]'),part=Number(row.find('[data-ai-doc-part]').val());
@@ -75,7 +76,46 @@ $(function(){
   return text;
  }
  function append(text,user){ if(!text)return;if(!user)text=conversational(text); $('<div class="erp-ai-message">').toggleClass('is-user',!!user).text(text).appendTo($messages);while($messages.children().length>30)$messages.children().first().remove();$messages.scrollTop($messages[0].scrollHeight); }
- function show(open){if(!open){voice?.stop();reviewed=null;}$panel.prop('hidden',!open);$root.find('.erp-ai-float').attr('aria-expanded',String(open));}
+ // Both launchers share the same conversation, attachments, draft and voice session.
+ function layoutKey(){const scope=$root.attr('data-drag-scope');return /^[a-f0-9]{64}$/i.test(scope||'')?'bm.erp-assistant.layout.v1.'+scope:null;}
+ function currentLayout(){return $root.attr('data-ai-layout')==='sidebar'?'sidebar':'floating';}
+ function chooseLayout(mode,persist=true){
+  mode=mode==='sidebar'?'sidebar':'floating';const side=mode==='sidebar';
+  $root.attr('data-ai-layout',mode);
+  $layoutSwitch.attr({'aria-pressed':String(side),'aria-label':side?'Return to floating chat':'Expand to sidebar',title:side?'Return to floating chat':'Expand to sidebar'});
+  $layoutSwitch.find('i').toggleClass('fa-expand-alt',!side).toggleClass('fa-compress-alt',side);
+  const key=layoutKey();if(persist&&key)try{sessionStorage.setItem(key,mode);}catch(_){}
+ }
+ function syncLaunchers(){
+  const side=currentLayout()==='sidebar';
+  $float.attr('aria-expanded',String(panelOpen&&!side));
+  $sidebar.attr('aria-expanded',String(panelOpen&&side)).prop('hidden',panelOpen&&side);
+ }
+ function finishClose(){
+  if(closeTimer!==null){clearTimeout(closeTimer);closeTimer=null;}
+  $panel.prop('hidden',true).removeAttr('data-ai-closing');
+ }
+ function show(open,mode=null,immediate=false){
+  if(closeTimer!==null){clearTimeout(closeTimer);closeTimer=null;}
+  if(open){
+   if(!cfg)return;
+   if(mode)chooseLayout(mode);
+   panelOpen=true;
+   $panel.removeAttr('data-ai-closing inert aria-hidden').prop('hidden',false);
+   syncLaunchers();
+   if($messages.length)$messages.scrollTop($messages[0].scrollHeight);
+   return;
+  }
+  const wasOpen=panelOpen,side=currentLayout()==='sidebar';
+  panelOpen=false;voice?.stop();reviewed=null;syncLaunchers();
+  if($panel[0]?.contains(document.activeElement)&&!immediate)(side?$sidebar:$float).trigger('focus');
+  $panel.attr({'inert':'','aria-hidden':'true'});
+  if(immediate||!side||!wasOpen||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){finishClose();return;}
+  $panel.attr('data-ai-closing','');
+  // Keep it visible just for the slide-out, but immediately non-interactive.
+  closeTimer=setTimeout(finishClose,460);
+ }
+
  function expression(state){$(document).trigger('erp:assistant:expression',[state]);}
  function allowanceLabel(){
   if(!cfg||cfg.remaining==null)return '';
@@ -113,7 +153,7 @@ $(function(){
  }
  function failure(xhr,fallback){expression('error');observeProviderFailure(xhr);const msg=conversational(xhr?.responseJSON?.message||fallback);append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
  function disableAssistant(){
-  voice?.stop();clearDraft();show(false);cfg=null;renderDocuments([]);$messages.empty();$root.prop('hidden',true);
+  voice?.stop();clearDraft();show(false,null,true);cfg=null;renderDocuments([]);$messages.empty();$root.prop('hidden',true);
  }
  function accessDenied(x){return x?.status===403&&/assistant is disabled|robin access is inactive|assistant.*settings changed/i.test(x?.responseJSON?.message||'');}
  function safeDestination(plan){
@@ -192,7 +232,9 @@ $(function(){
   $.getJSON($root.attr('data-status'),handoff?{handoff:handoff}:{}).done(async function(r){
    if(!r.enabled){disableAssistant();return;}
    cfg=r;remaining(r);renderDocuments(r.documents||[]);restoreLanguage();const name=r.name||'Robin';$root.find('[data-ai-name]').text(name);
-   $root.find('.erp-ai-float').attr({'aria-label':'Open '+name,title:'Open '+name+' · Drag to move'});
+   $float.attr({'aria-label':'Open '+name,title:'Open '+name+' · Drag to move'});
+   $sidebar.attr({'aria-label':'Open '+name+' sidebar',title:'Open '+name+' sidebar'});
+   if(!panelOpen){const key=layoutKey();let saved=null;if(key)try{saved=sessionStorage.getItem(key);}catch(_){}chooseLayout(saved,false);syncLaunchers();}
    $panel.attr('aria-label',name+' AI assistant');
    $panel.find('[data-ai-toggle]').attr('aria-label','Close '+name);
    $root.find('#erp-ai-drag-help').text('Drag to move '+name+'. With focus on this button, use arrow keys to move, Shift and arrow keys to move farther, or Home to reset the position. Press Enter or Space to open or close.');$root.find('[data-ai-mode]').text(r.mode==='mock'?'Local mock · no API usage':'Smart ERP Assistant');
@@ -291,7 +333,15 @@ $(function(){
   $.ajax({url:$root.attr('data-document-remove'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,id},headers:{Accept:'application/json'}})
    .done(r=>renderDocuments(r.documents)).fail(x=>docFailure(x,'Unable to remove temporary document.')).always(()=>setBusy(false));
  });
- $root.on('click','[data-ai-toggle]',function(){show($panel.prop('hidden'));});
+ $root.on('click','[data-ai-toggle]',function(){
+  if($(this).is('.erp-ai-float'))show(!(panelOpen&&currentLayout()==='floating'),'floating');
+  else show(false);
+ });
+ $root.on('click','[data-ai-sidebar]',function(){show(true,'sidebar');$layoutSwitch.trigger('focus');});
+ $root.on('click','[data-ai-layout-switch]',function(){if(panelOpen)show(true,currentLayout()==='sidebar'?'floating':'sidebar');});
+ $panel.on('animationend',function(e){if(e.target===this&&$panel.is('[data-ai-closing]')&&e.originalEvent?.animationName==='erp-ai-sidebar-out')finishClose();});
+ $root.on('keydown',function(e){if(e.key==='Escape'&&panelOpen){e.preventDefault();e.stopPropagation();show(false);}});
+
  $root.on('click','[data-ai-example]',function(){send($(this).attr('data-ai-example'));});
  $root.on('click','[data-ai-reset]',function(){if(busy)return;send('reset');});
  $root.on('click','[data-ai-review]',function(){voice?.stop();review();});
@@ -300,7 +350,7 @@ $(function(){
  $input.on('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$form.trigger('submit');}});
  $(document).on('erp:assistant:reload',load);
  // Keep the chatbot inside the existing modal's focus boundary while preparing its form.
- $(document).on('shown.bs.modal','#bm-task-editor,#bm-task-view',function(){if(cfg&&!$panel.prop('hidden'))$root.appendTo(this);});
+ $(document).on('shown.bs.modal','#bm-task-editor,#bm-task-view',function(){if(cfg&&panelOpen)$root.appendTo(this);});
  $(document).on('hidden.bs.modal','#bm-task-editor,#bm-task-view',function(){if($root.closest(this).length)$root.appendTo('body');if(activeKind==='task')clearDraft();});
  $(document).on('erp:assistant:module-closed',function(e,id,modal){if(modal&&$root.closest(modal).length)$root.appendTo('body');if(activeKind==='module'&&activeDraft===id)clearDraft();});
  $(document).on('erp:assistant:taskSaved',function(e,message){

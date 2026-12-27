@@ -1,7 +1,7 @@
 @php
     $assistantDisplayName = app(\App\Services\Assistant\AssistantSettings::class)->displayName();
 @endphp
-<div id="erp-assistant" hidden
+<div id="erp-assistant" data-ai-layout="floating" hidden
      data-drag-scope="{{ hash_hmac('sha256', 'erp-ai-position:'.Auth::id(), config('app.key')) }}"
      data-status="{{ route('erp-assistant.status') }}" data-command="{{ route('erp-assistant.command') }}"
      data-document-upload="{{ route('erp-assistant.documents.upload') }}" data-document-preview="{{ route('erp-assistant.documents.preview') }}" data-document-remove="{{ route('erp-assistant.documents.remove') }}"
@@ -9,9 +9,11 @@
      data-schedules="{{ route('employee-task-recurrences.index',[],false) }}">
   <button type="button" class="erp-ai-float" data-ai-toggle aria-label="Open {{ $assistantDisplayName }}" aria-expanded="false" aria-controls="erp-ai-panel" aria-describedby="erp-ai-drag-help" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Home" title="Open {{ $assistantDisplayName }} · Drag to move">@include('admin.partials.erp-assistant-mascot')<span class="erp-ai-indicator"></span></button>
   <span id="erp-ai-drag-help" class="erp-ai-drag-help">Drag to move {{ $assistantDisplayName }}. With focus on this button, use arrow keys to move, Shift and arrow keys to move farther, or Home to reset the position. Press Enter or Space to open or close.</span>
+  <button type="button" class="erp-ai-sidebar-launch" data-ai-sidebar aria-label="Open {{ $assistantDisplayName }} sidebar" title="Open {{ $assistantDisplayName }} sidebar" aria-expanded="false" aria-controls="erp-ai-panel"><i class="fas fa-columns" aria-hidden="true"></i><span>AI</span></button>
   <section id="erp-ai-panel" class="erp-ai-panel" aria-label="{{ $assistantDisplayName }} AI assistant" hidden>
     <header class="erp-ai-header"><span class="erp-ai-avatar">@include('admin.partials.erp-assistant-mascot')</span>
       <div class="erp-ai-heading"><strong data-ai-name>{{ $assistantDisplayName }}</strong><small data-ai-mode>ERP Assistant</small></div>
+      <button type="button" class="erp-ai-icon erp-ai-layout-switch" data-ai-layout-switch title="Expand to sidebar" aria-label="Expand to sidebar" aria-pressed="false"><i class="fas fa-expand-alt" aria-hidden="true"></i></button>
       <button type="button" class="erp-ai-icon" data-ai-reset title="Clear draft" aria-label="Clear draft"><i class="fas fa-redo-alt"></i></button>
       <button type="button" class="erp-ai-icon" data-ai-toggle aria-label="Close {{ $assistantDisplayName }}"><i class="fas fa-minus"></i></button>
     </header>
@@ -43,12 +45,12 @@
     <div class="erp-ai-footer"><div data-ai-state role="status"></div></div>
   </section>
 </div>
-<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=3">
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-mascot.css') }}?v=1">
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-drag.css') }}?v=1">
 <script src="{{ asset('js/erp-assistant-mascot.js') }}?v=1"></script>
-<script src="{{ asset('js/erp-assistant-drag.js') }}?v=1"></script>
+<script src="{{ asset('js/erp-assistant-drag.js') }}?v=2"></script>
 <script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=5"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=2"></script>
 <script src="{{ asset('js/erp-assistant-voice.js') }}?v=5"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=14"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=15"></script>
