@@ -28,6 +28,38 @@ final class ErpModuleActionRegistry
             }
         }
 
+        // Current-edit adapters never open/select records or submit changes.
+        // The operator first opens the exact existing editor. These definitions
+        // reuse the real form and update permission, with a native reviewed save.
+        $editors=[
+            'edit-current-lead'=>['create-lead','Update the currently open CRM lead','update lead','crm.lead.update','#lead-edit-form','id','PUT',null,['first_name','last_name','relation','father_name','gender','phone','mobile','sector','area','business','designation','home_address','office_address','source','business_type','category','product','campaign','priority','email','whatsapp','city','expected_value','notes']],
+            'edit-current-plot'=>['create-plot','Update the currently open plot','update plot','project.plot.update','#modal-edit form','id','PUT',null,['plot_type','plot_number','size','unit','rate','corner','sector','block','road_size','front_facing','description']],
+            'edit-current-staff'=>['create-employee','Update the currently open employee profile','update employee','staff.save','#staff-form','employee_id','POST',null,['joining_date','department','designation','category']],
+            'edit-current-sector'=>['create-sector','Update the currently open sector','update sector','project.zone.update','#sectorForm','id','PUT','project.zone.store',['name']],
+            'edit-current-area'=>['create-area','Update the currently open area','update area','area.update','#areaForm','id','PUT','area.store',['name']],
+            'edit-current-main-account'=>['create-main-account','Update the currently open main account','update accounting','accounting.head_update','#modal-edit form','id','PUT',null,['name']],
+            'edit-current-party-account'=>['create-party-account','Update the currently open party account','update accounting','accounting.subhead_update','#modal-edit form','id','PUT',null,['name','urdu_name','phone']],
+        ];
+        foreach($editors as $key=>[$create,$label,$permission,$route,$form,$identity,$method,$formAction,$fieldKeys]){
+            $original=$result[$create];
+            $fields=array_intersect_key($original['fields'],array_flip($fieldKeys));
+            if($key==='edit-current-staff') {
+                $fields += [
+                    'phone'=>['label'=>'Phone','name'=>'phone','type'=>'text'],
+                    'email'=>['label'=>'Email','name'=>'email','type'=>'email'],
+                    'cnic'=>['label'=>'CNIC','name'=>'cnic','type'=>'text'],
+                    'emergency_contact'=>['label'=>'Emergency phone','name'=>'emergency_contact','type'=>'text'],
+                    'address'=>['label'=>'Home address','name'=>'address','type'=>'textarea'],
+                ];
+            }
+            foreach($fields as &$f)$f['required']=false;
+            unset($f);
+            $result[$key]=['module'=>$original['module'],'label'=>$label,'permissions'=>[$permission],
+                'route'=>$route,'request_method'=>$method,'form'=>$form,'mode'=>'edit_current',
+                'identity_name'=>$identity,'form_action_route'=>$formAction,'prepare_only'=>true,
+                'fields'=>$fields];
+        }
+
         return $result;
     }
 
@@ -187,14 +219,16 @@ final class ErpModuleActionRegistry
         if ($guard!==null) abort_unless(is_callable($guard)&&$guard($actor,$project),403,$deny);
 
         $fields=$this->validateDefinitionFields($entry['fields']??[],$fields);
-        $submitUrl=null;
+        $submitUrl=null;$mode=$entry['mode']??'create';$method=$entry['request_method']??'POST';
+        $formActionUrl=null;
         if (!empty($entry['route'])) {
             $route=Route::getRoutes()->getByName($entry['route']);
-            abort_unless($route&&in_array('POST',$route->methods(),true)&&!in_array('DELETE',$route->methods(),true),422,'This form is not available for assistant creation.');
+            abort_unless($route&&in_array($method,['POST','PUT'],true)&&in_array($method,$route->methods(),true)&&!in_array('DELETE',$route->methods(),true),422,'This form is not available for assistant preparation.');
             $params=$entry['route_params']??[];
             abort_unless(is_array($params)&&!array_diff($route->parameterNames(),array_keys($params)),422,'This form needs an existing record selection.');
             $submitUrl=route($entry['route'],$params,false);
-            $this->modules->authorizeActionRoute($actor,$route,$submitUrl,$entry['label']);
+            $this->modules->authorizeActionRoute($actor,$route,$submitUrl,$entry['label'],$method);
+            if (!empty($entry['form_action_route'])) $formActionUrl=route($entry['form_action_route'],[],false);
         }
         $schema=[];
         foreach ($entry['fields']??[] as $fieldKey=>$definition) {
@@ -227,15 +261,19 @@ final class ErpModuleActionRegistry
             'ready'=>!$missing,
             'missing'=>$missing,
             'prepare_only'=>(bool)($entry['prepare_only']??false),
-            'message'=>'Opening the authorized '.$entry['label'].' form.'
-                .($missing?' Please provide: '.implode(', ',$missing).'.':' Review the actual fields before submitting.'),
+            'message'=>$mode==='edit_current'
+                ? 'Preparing the existing selected editor only. Open the exact record in Edit, verify its identity and save with the native ERP controls.'
+                : 'Opening the authorized '.$entry['label'].' form.'.($missing?' Please provide: '.implode(', ',$missing).'.':' Review the actual fields before submitting.'),
             'adapter'=>[
                 'open'=>$entry['open']??null,
                 'form'=>$entry['form'],
                 'submit'=>$entry['submit']??null,
                 'submit_url'=>$submitUrl,
                 'fields'=>$schema,
-                'mode'=>'create',
+                'mode'=>$mode,
+                'identity_name'=>$entry['identity_name']??null,
+                'request_method'=>$method,
+                'form_action_url'=>$formActionUrl,
                 'prepare_only'=>(bool)($entry['prepare_only']??false),
             ],
             'fields'=>$fields,

@@ -271,10 +271,10 @@ final class ErpModuleCatalog
     }
 
     /** Recheck the existing named mutation route's middleware before preparing a form. */
-    public function authorizeActionRoute(User $actor,Route $route,string $url,string $label): void
+    public function authorizeActionRoute(User $actor,Route $route,string $url,string $label,string $method='POST'): void
     {
-        abort_unless(str_starts_with($route->uri(),'admin/')&&in_array('POST',$route->methods(),true),403,'You do not have permission to '.$label.'.');
-        $this->authorizeRoute($actor,$route,$url,$label,'POST');
+        abort_unless(str_starts_with($route->uri(),'admin/')&&in_array($method,['POST','PUT'],true)&&in_array($method,$route->methods(),true),403,'You do not have permission to '.$label.'.');
+        $this->authorizeRoute($actor,$route,$url,$label,$method);
     }
 
     private function authorizeRoute(User $actor, Route $route, string $url, string $label,string $method='GET'): void

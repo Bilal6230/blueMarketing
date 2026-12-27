@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage,ErpModuleCatalog,ErpModuleActionRegistry,ErpReportCatalog,ErpDirectoryQueryCatalog,ErpConversationContext};
+use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage,ErpModuleCatalog,ErpModuleActionRegistry,ErpReportCatalog,ErpDirectoryQueryCatalog,ErpConversationContext,AssistantDocuments};
 use App\Services\Configuration\ServiceIntegrations;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ErpAssistantController extends Controller
 {
-    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider,private ErpModuleCatalog $modules,private ErpModuleActionRegistry $actions,private ErpReportCatalog $reports,private ErpDirectoryQueryCatalog $queries,private ErpConversationContext $context) {}
+    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider,private ErpModuleCatalog $modules,private ErpModuleActionRegistry $actions,private ErpReportCatalog $reports,private ErpDirectoryQueryCatalog $queries,private ErpConversationContext $context,private AssistantDocuments $documents) {}
 
     public function configuration(Request $request)
     {
@@ -46,14 +46,51 @@ final class ErpAssistantController extends Controller
         }
         return $this->json(['enabled'=>true,'name'=>$v['name'],'mode'=>$v['mode'],
             'speech'=>$v['mode']==='mock'?'browser':$v['speech'],'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v),
-            'project'=>$project,'plan'=>$plan,'task_access'=>$request->user()->can('read employee task')]);
+            'project'=>$project,'plan'=>$plan,'task_access'=>$request->user()->can('read employee task'),
+            'documents'=>$this->documents->list($request,$project)]);
+    }
+
+    public function uploadDocument(Request $request)
+    {
+        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your access is inactive.');
+        $project=$this->modules->project($request->user());
+        $data=$request->validate(['project'=>['required','integer','in:'.$project],
+            'document'=>['required','file','max:10240']]);
+        $document=$this->documents->upload($request,$project,$data['document']);
+        if (($this->access($request)['_access_stamp']??null)!==$v['_access_stamp']) {
+            $this->documents->remove($request,$project,$document['id']);
+            abort(403,'Assistant is disabled or settings changed. Reopen the assistant.');
+        }
+        return $this->json(['document'=>$document,'documents'=>$this->documents->list($request,$project),
+            'message'=>'Document text extracted. Choose a part and type instructions. No business record was changed.']);
+    }
+
+    public function previewDocument(Request $request)
+    {
+        abort_unless($this->access($request),403,'Assistant is disabled or your access is inactive.');
+        $project=$this->modules->project($request->user());
+        $data=$request->validate(['project'=>['required','integer','in:'.$project],'id'=>['required','uuid'],'part'=>['required','integer','min:1','max:30']]);
+        return $this->json($this->documents->preview($request,$project,$data['id'],(int)$data['part']));
+    }
+
+    public function removeDocument(Request $request)
+    {
+        abort_unless($this->access($request),403,'Assistant is disabled or your access is inactive.');
+        $project=$this->modules->project($request->user());
+        $data=$request->validate(['project'=>['required','integer','in:'.$project],'id'=>['required','uuid']]);
+        return $this->json(['documents'=>$this->documents->remove($request,$project,$data['id'])]);
     }
 
     public function command(Request $request)
     {
         $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your access is inactive.');
         $project=$this->modules->project($request->user());
-        $data=$request->validate(['message'=>['required','string','max:2000'],'project'=>['required','integer','in:'.$project],'review_draft'=>['nullable','uuid'],'page_context'=>['nullable','string','max:2048'],'voice_active'=>['nullable','boolean'],'conversation_language'=>['nullable','in:en,ur']]);
+        $data=$request->validate(['message'=>['required','string','max:2000'],'project'=>['required','integer','in:'.$project],'review_draft'=>['nullable','uuid'],'page_context'=>['nullable','string','max:2048'],'voice_active'=>['nullable','boolean'],'conversation_language'=>['nullable','in:en,ur'],
+            'document_refs'=>['nullable','array','max:3'],
+            'document_refs.*'=>['required','array:id,part'],
+            'document_refs.*.id'=>['required','uuid','distinct'],
+            'document_refs.*.part'=>['required','integer','min:1','max:30'],
+            'preserve_documents'=>['nullable','boolean']]);
         $key='erp.assistant.draft';
         $saved=$request->session()->get($key,[]);
         $previous=($saved['actor']??0)===(int)$request->user()->id&&($saved['project']??0)===$project
@@ -61,13 +98,18 @@ final class ErpAssistantController extends Controller
         $message=trim($data['message']);
         if (preg_match('/^(reset|cancel|start over|clear chat)$/iD',$message)) {
             $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff','erp.assistant.clarification']);
-            return $this->json(['message'=>'Draft cleared. No form was submitted.','reset'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
+            if (!($data['preserve_documents']??false)) $this->documents->clear($request,$project);
+            return $this->json(['message'=>'Draft cleared. No form was submitted.','reset'=>true,'documents'=>$this->documents->list($request,$project),'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
+        // Only user-selected, scope-bound document sections may enter AI context.
+        // Upload and preview do not send data to the provider or execute ERP actions.
+        $attached=$this->documents->context($request,$project,$data['document_refs']??[]);
+        $hasDocuments=$attached!==[];
         $clarification=$this->context->savedClarification($request,$request->user(),$project);
-        $reviewed=!$clarification&&isset($data['review_draft'],$previous['id'])&&$data['review_draft']===$previous['id'];
+        $reviewed=!$hasDocuments&&!$clarification&&isset($data['review_draft'],$previous['id'])&&$data['review_draft']===$previous['id'];
         $voiceActive=(bool)($data['voice_active']??false);
         $isForm=in_array($previous['intent']??null,['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task','module_form'],true);
-        $decision=$clarification?null:SubmissionLanguage::direct($message,$v['name'],$reviewed);
+        $decision=($hasDocuments||$clarification)?null:SubmissionLanguage::direct($message,$v['name'],$reviewed);
         $pending=$this->tasks->pendingFields($previous);
         if (($previous['intent']??null)==='module_report') {
             $pending=$previous['pending']??$this->reports->pendingFields($previous['fields']??[],$previous['action']);
@@ -99,21 +141,37 @@ final class ErpAssistantController extends Controller
                 ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:null));
         $directTask=!$clarification&&!$isForm
             &&$this->tasks->directTaskStart($message,$v['name'])?['intent'=>'create_choice','fields'=>[]]:null;
-        $answer=$decision?['intent'=>$decision,'fields'=>[]]:
+        $providerContext=['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),
+            'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en'];
+        if ($hasDocuments) $providerContext['attached_documents']=$attached;
+        $interpret=fn()=>$this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->semanticLabels(),
+            ($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),$providerContext);
+        $answer=$hasDocuments?$interpret():($decision?['intent'=>$decision,'fields'=>[]]:
             ($action?['intent'=>'module_form','action'=>$action,'fields'=>[]]:
                 ($directModule??$directTask??
                     (!$clarification&&$request->user()->can('read employee task')?$this->tasks->pendingEmployeeAnswer($project,$previous,$message):null)??
-                    $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->semanticLabels(),($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en'])));
+                    $interpret())));
         // When the general model returns no action in the active form, ask a
         // focused semantic classifier once; ordinary clear save requests do not
         // need either provider call. The original user text remains authoritative.
-        if (!$clarification && $isForm && !SubmissionLanguage::blocksApproval($message)
+        if (!$hasDocuments && !$clarification && $isForm && !SubmissionLanguage::blocksApproval($message)
             && (($answer['intent']??null)==='unsupported'||(in_array($answer['intent']??null,['continue','continue_module'],true)&&empty($answer['fields'])))) {
             $decision=$this->provider->classifySubmission($v,$message,$reviewed);
             if ($decision) $answer=['intent'=>$decision,'fields'=>[]];
         }
         abort_unless(($this->access($request)['_access_stamp']??null)===$v['_access_stamp'],403,'Assistant is disabled or settings changed. Please reopen '.$this->settings->displayName().'.');
         $replyLanguage=in_array($answer['response_language']??null,['en','ur'],true)?$answer['response_language']:null;
+        if ($hasDocuments && in_array($answer['intent']??null,
+            ['submit_current','archive_task','toggle_schedule','timer_task','end_voice_session'],true)) {
+            // File text is evidence only. It cannot trigger a destructive
+            // action, a timer operation or approval even if the provider
+            // returns one. Approval must be a separate user utterance.
+            return $this->json(['message'=>'Document data can prepare a reviewed ERP form. Send a separate command after reviewing it; no action was submitted.',
+                'cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
+        }
+        if ($hasDocuments&&($answer['intent']??null)==='navigate_module'&&empty($answer['fields'])) {
+            $answer=['intent'=>'clarify','question'=>'Which single record or fields should I prepare from the selected document? No file data has been applied.','fields'=>[]];
+        }
         if (($answer['intent']??null)==='clarify') {
             $question=$this->context->clarification($answer);
             if (isset($answer['module'])) {
@@ -122,7 +180,7 @@ final class ErpAssistantController extends Controller
             }
             $this->context->rememberClarification($request,$request->user(),$project,$question,$message,$clarification);
             $request->session()->forget('erp.assistant.handoff');
-            return $this->json(['message'=>$question,'language'=>$replyLanguage,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
+            return $this->json(['message'=>$question,'language'=>$replyLanguage,'cancel_review'=>true,'needs_document_context'=>$hasDocuments,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
         if (($answer['intent']??null)==='end_voice_session') {
             abort_unless($voiceActive&&is_array($answer['fields']??null)&&$answer['fields']===[],422,'Please clarify your command.');
@@ -180,7 +238,7 @@ final class ErpAssistantController extends Controller
                 $plan['handoff']=$token;
             }
         }
-        return $this->json(['message'=>$plan['message'],'language'=>$replyLanguage,'plan'=>$plan,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
+        return $this->json(['message'=>$plan['message'],'language'=>$replyLanguage,'plan'=>$plan,'needs_document_context'=>$hasDocuments&&($plan['intent']??null)==='create_choice','remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
     }
 
     private function draft(User $actor,int $project,array $answer,array $previous): array
@@ -303,6 +361,7 @@ final class ErpAssistantController extends Controller
         $stamp = $v['_access_stamp'] ?? null;
         if (!$stamp || $request->session()->get('erp.assistant.access_stamp') !== $stamp) {
             $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff','erp.assistant.clarification','erp.assistant.access_stamp']);
+            $this->documents->clear($request,(int)getSelectedTown());
             if ($stamp) $request->session()->put('erp.assistant.access_stamp',$stamp);
         }
         return $v;

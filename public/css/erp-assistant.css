@@ -30,3 +30,19 @@
 @keyframes erp-ai-pulse{50%{box-shadow:0 0 0 5px #be123c22}}
 @media(max-width:600px){#erp-assistant .erp-ai-panel{right:8px;max-width:calc(100vw - 16px);bottom:166px}#erp-assistant .erp-ai-float{right:10px}}
 @media(prefers-reduced-motion:reduce){#erp-assistant *{animation:none!important;transition:none!important}}
+
+/* Bounded document tray: safe selectable parts, local preview, fixed composer. */
+#erp-assistant .erp-ai-documents{flex:0 1 auto;min-height:0;max-height:min(185px,30dvh);overflow:auto;margin:0 10px 4px;padding:7px;border:1px solid #c4d5e7;border-radius:10px;background:#f5f9fd;color:#173858}
+#erp-assistant .erp-ai-document-info{font-size:11px;line-height:1.35;margin-bottom:5px;color:#294c6e}
+#erp-assistant .erp-ai-document-row{padding:5px 0;border-top:1px solid #cbd8e5}
+#erp-assistant .erp-ai-document-name{display:flex;align-items:center;gap:5px;min-width:0;font-weight:600;font-size:12px;color:#183c61}
+#erp-assistant .erp-ai-document-name label{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#erp-assistant .erp-ai-document-controls{display:flex;align-items:center;gap:5px;margin-top:4px}
+#erp-assistant .erp-ai-document-controls select{min-width:0;flex:1;max-width:100%;height:28px;padding:2px 5px;line-height:1.2;font-size:11px;color:#173858;border:1px solid #9db6ce;border-radius:5px;background:#fff}
+#erp-assistant .erp-ai-document-controls button,#erp-assistant .erp-ai-document-remove{border:1px solid #9db6ce;border-radius:5px;background:#fff;color:#183c61;padding:3px 6px;font-size:11px;white-space:nowrap}
+#erp-assistant .erp-ai-document-remove{color:#9c2236}#erp-assistant .erp-ai-document-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:105px;overflow:auto;font-size:11px;background:#fff;color:#173858;padding:6px;margin:6px 0 0;border:1px solid #cbd8e5;border-radius:6px}
+#erp-assistant .erp-ai-documents[hidden],#erp-assistant [data-ai-document-preview][hidden],#erp-assistant [data-ai-file][hidden]{display:none!important}
+#erp-assistant .erp-ai-composer [data-ai-attach]{flex:none;color:#174b83}
+
+#erp-assistant .erp-ai-panel:has(.erp-ai-documents:not([hidden])) .erp-ai-messages{min-height:64px}
+#erp-assistant .erp-ai-composer{flex:0 0 auto}

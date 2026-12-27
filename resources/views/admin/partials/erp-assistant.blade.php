@@ -4,6 +4,7 @@
 <div id="erp-assistant" hidden
      data-drag-scope="{{ hash_hmac('sha256', 'erp-ai-position:'.Auth::id(), config('app.key')) }}"
      data-status="{{ route('erp-assistant.status') }}" data-command="{{ route('erp-assistant.command') }}"
+     data-document-upload="{{ route('erp-assistant.documents.upload') }}" data-document-preview="{{ route('erp-assistant.documents.preview') }}" data-document-remove="{{ route('erp-assistant.documents.remove') }}"
      data-audio="{{ route('erp-assistant.audio') }}" data-normalize="{{ route('erp-assistant.normalize') }}" data-tasks="{{ route('employee-tasks.index',[],false) }}"
      data-schedules="{{ route('employee-task-recurrences.index',[],false) }}">
   <button type="button" class="erp-ai-float" data-ai-toggle aria-label="Open {{ $assistantDisplayName }}" aria-expanded="false" aria-controls="erp-ai-panel" aria-describedby="erp-ai-drag-help" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Home" title="Open {{ $assistantDisplayName }} · Drag to move">@include('admin.partials.erp-assistant-mascot')<span class="erp-ai-indicator"></span></button>
@@ -27,20 +28,27 @@
     </div>
     <div class="erp-ai-examples"><button type="button" class="erp-ai-chip" data-ai-example="Open dashboard">Dashboard</button></div>
     <button type="button" class="erp-ai-review" data-ai-review hidden><i class="fas fa-check-circle mr-1"></i> Review &amp; Save</button>
+    <div class="erp-ai-documents" data-ai-documents hidden aria-label="Uploaded documents">
+      <div class="erp-ai-document-info">Choose extracted file parts to include with your next instruction. In live mode, selected text is sent to the configured AI provider; uploads alone do not call AI.</div>
+      <div data-ai-document-list></div>
+      <pre class="erp-ai-document-preview" data-ai-document-preview hidden tabindex="0" aria-label="Extracted file text"></pre>
+    </div>
     <form data-ai-form data-ajax="off" novalidate class="erp-ai-composer">
       <button type="button" data-ai-mic class="erp-ai-mic" title="Start or stop hands-free voice" aria-label="Start hands-free voice session"><i class="fas fa-microphone"></i></button>
+      <button type="button" data-ai-attach class="erp-ai-mic" title="Attach a document (Excel, Word, PDF, CSV, text, JSON, image; up to 10 MB)" aria-label="Attach a document"><i class="fas fa-paperclip"></i></button>
+      <input type="file" data-ai-file hidden accept=".csv,.tsv,.xlsx,.docx,.pdf,.txt,.md,.log,.json,.jpg,.jpeg,.png,.webp" aria-label="Select a document">
       <textarea name="command" maxlength="2000" rows="2" aria-label="Command" placeholder="Type or speak a command…"></textarea>
       <button type="submit" aria-label="Send command" class="erp-ai-send"><i class="fas fa-paper-plane"></i></button>
     </form>
     <div class="erp-ai-footer"><div data-ai-state role="status"></div></div>
   </section>
 </div>
-<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=2">
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-mascot.css') }}?v=1">
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-drag.css') }}?v=1">
 <script src="{{ asset('js/erp-assistant-mascot.js') }}?v=1"></script>
 <script src="{{ asset('js/erp-assistant-drag.js') }}?v=1"></script>
-<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=4"></script>
+<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=5"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=2"></script>
 <script src="{{ asset('js/erp-assistant-voice.js') }}?v=5"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=13"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=14"></script>

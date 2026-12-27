@@ -190,6 +190,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
     Route::prefix('erp-assistant')->controller(\App\Http\Controllers\ErpAssistantController::class)->group(function () {
         Route::get('status','status')->name('erp-assistant.status')->middleware('throttle:60,1,erp-assistant-status');
         Route::post('command','command')->name('erp-assistant.command')->middleware('throttle:12,1,erp-assistant-command');
+        Route::post('documents','uploadDocument')->name('erp-assistant.documents.upload')->middleware('throttle:6,1,erp-assistant-documents');
+        Route::post('documents/preview','previewDocument')->name('erp-assistant.documents.preview')->middleware('throttle:30,1,erp-assistant-documents-preview');
+        Route::post('documents/remove','removeDocument')->name('erp-assistant.documents.remove')->middleware('throttle:20,1,erp-assistant-documents-remove');
         Route::post('audio','audio')->name('erp-assistant.audio')->middleware('throttle:8,1,erp-assistant-audio');
         Route::post('normalize','normalize')->name('erp-assistant.normalize')->middleware('throttle:8,1,erp-assistant-normalize');
         Route::get('settings','configuration')->name('erp-assistant.settings')->middleware('permission:read setting');

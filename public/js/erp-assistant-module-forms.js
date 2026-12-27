@@ -42,10 +42,28 @@ function validDestination(raw){
   return true;
  }catch(_){return false;}
 }
+function selectedIdentity(form,adapter){
+ if(!form||!['id','employee_id'].includes(adapter.identity_name))return null;
+ const ids=Array.from(form.elements).filter(el=>el.name===adapter.identity_name&&el.type==='hidden'&&!el.disabled);
+ return ids.length===1&&/^[1-9][0-9]*$/.test(String(ids[0].value))?String(ids[0].value):null;
+}
 function formModeSafe(form,adapter,destination){
  if(!form||form.tagName!=='FORM'||!visible(form)||!validDestination(destination))return false;
  const method=form.getAttribute('method'),action=form.getAttribute('action');
  if(method&&method.toLowerCase()!=='post')return false;
+ if(adapter.mode==='edit_current'){
+  if(!adapter.prepare_only||!selectedIdentity(form,adapter)||!action||!method)return false;
+  const overrides=Array.from(form.elements).filter(el=>el.name==='_method'&&!el.disabled);
+  // Shared add/edit controls select the fixed update endpoint from the
+  // nonempty native identity; standalone editors use Laravel method spoofing.
+  if(adapter.form_action_url){if(overrides.some(el=>el.value&&el.value.toUpperCase()!=='PUT'))return false;}
+  else if(adapter.request_method==='PUT'&&(overrides.length!==1||overrides[0].value.toUpperCase()!=='PUT'))return false;
+  else if(adapter.request_method==='POST'&&overrides.some(el=>el.value&&el.value.toUpperCase()!=='POST'))return false;
+  try{
+   const expected=new URL(adapter.form_action_url||adapter.submit_url,location.origin),actual=new URL(action,location.href);
+   return expected.origin===location.origin&&actual.origin===expected.origin&&actual.pathname===expected.pathname&&actual.search===expected.search;
+  }catch(_){return false;}
+ }
  // Reused add/edit modals must have actually reset their identity/method.
  for(const input of form.elements){
   if(!input.name||input.disabled)continue;
@@ -117,10 +135,10 @@ function refreshField(el){
  el.dispatchEvent(new Event('input',{bubbles:true}));
  el.dispatchEvent(new Event('change',{bubbles:true}));
 }
-async function putField(form,definition,value,token){
+async function putField(form,definition,value,token,guard=()=>true){
  const stop=Date.now()+SELECT_WAIT;
  let field=exactField(form,definition.name),resolved=null;
- while(Date.now()<stop&&token===epoch){
+ while(Date.now()<stop&&token===epoch&&guard()){
   if(field&&compatible(field,definition.type)){
    if(definition.type!=='select')break;
    resolved=optionValue(field,value);
@@ -131,7 +149,7 @@ async function putField(form,definition,value,token){
   await wait(80);
   field=exactField(form,definition.name);
  }
- if(token!==epoch||!compatible(field,definition.type))
+ if(token!==epoch||!guard()||!compatible(field,definition.type))
   return {ok:false,previous:fieldValue(field),message:'Fill '+definition.label+' in the visible form manually.'};
  if(definition.type==='select'){
   resolved=resolved??optionValue(field,value);
@@ -272,13 +290,18 @@ async function apply(plan){
  if(!plan||plan.intent!=='module_form'||!plan.adapter||!plan.draft_id||!validDestination(plan.url))
   return {ok:false,blocked:true,message:'Open the authorized ERP page first.'};
  const a=plan.adapter,id=plan.draft_id,key=plan.action_key;
- if(a.mode!=='create'||!a.form)return {ok:false,blocked:true,message:'This form action is not available.'};
+ if(!['create','edit_current'].includes(a.mode)||!a.form)return {ok:false,blocked:true,message:'This form action is not available.'};
  applying=true;
  const token=++epoch;
  try{
   let state=current(id),form=null;
   if(state&&state.key===key&&state.adapter.form===a.form){
    form=state.form;
+  }else if(a.mode==='edit_current'){
+   form=findForm(a);
+   if(!form||!formModeSafe(form,a,plan.url)||blockingEditor(container(form)))
+    return {ok:false,blocked:true,message:'Open the exact existing record using its Edit button first. No fields were changed.'};
+   state={id,key,form,adapter:a,url:plan.url,identity:selectedIdentity(form,a),unresolved:Object.create(null),requested:Object.create(null),reviewed:null};
   }else{
    if(blockingEditor(null))return {ok:false,blocked:true,message:'Close the current editor before opening a different assistant form.'};
    active=null;
@@ -300,21 +323,22 @@ async function apply(plan){
    state={id,key,form,adapter:a,url:plan.url,unresolved:Object.create(null),requested:Object.create(null),reviewed:null};
   }
   // Re-evaluate any existing modal state before allowing form data to change.
+  if(a.mode==='edit_current'&&selectedIdentity(form,a)!==state.identity)return {ok:false,blocked:true,message:'The selected record changed. Reopen the exact editor.'};
   active=state;state.adapter=a;state.url=plan.url;state.reviewed=null;
   const deadline=Date.now()+OPEN_WAIT;
   for(const [fieldKey,value] of Object.entries(plan.fields||{})){
-   if(token!==epoch||Date.now()>deadline)break;
+   if(token!==epoch||Date.now()>deadline||(a.mode==='edit_current'&&selectedIdentity(form,a)!==state.identity))break;
    if(!Object.prototype.hasOwnProperty.call(a.fields||{},fieldKey))continue;
    const definition=a.fields[fieldKey];
    // Don't overwrite already-reviewed manual corrections on unchanged
    // continuation values. A new user request for a different value still applies.
    if(Object.prototype.hasOwnProperty.call(state.requested,fieldKey)&&state.requested[fieldKey]===value&&!state.unresolved[fieldKey])continue;
-   const applied=await putField(form,definition,value,token);
+   const applied=await putField(form,definition,value,token,()=>a.mode!=='edit_current'||selectedIdentity(form,a)===state.identity);
    state.requested[fieldKey]=value;
    if(!applied.ok)state.unresolved[fieldKey]=applied;
    else delete state.unresolved[fieldKey];
   }
-  if(token!==epoch||active!==state||!formModeSafe(form,a,plan.url))return {ok:false,blocked:true,message:'The editor changed. No form submission was made.'};
+  if(token!==epoch||active!==state||!formModeSafe(form,a,plan.url)||(a.mode==='edit_current'&&selectedIdentity(form,a)!==state.identity))return {ok:false,blocked:true,message:'The editor changed. No form submission was made.'};
   // Report unprocessed late fields as unresolved rather than quietly losing them.
   for(const fieldKey of Object.keys(plan.fields||{})){
    if(!Object.prototype.hasOwnProperty.call(a.fields||{},fieldKey))continue;
@@ -326,7 +350,7 @@ async function apply(plan){
   const unresolved=unresolvedFields(state),missing=invalidFields(form,a.fields);
   const preparedOnly=!!a.prepare_only;
   return {ok:true,confirm:!preparedOnly,prepare_only:preparedOnly,modal:container(form),ready:!missing.length&&!unresolved.length&&!sensitiveManuallyEntered(form),
-   unresolved,missing,message:[...unresolved,preparedOnly?'Review and complete this form using its existing Save/approval controls. The assistant will not submit it.':''].filter(Boolean).join(' ')};
+   unresolved,missing,message:[...unresolved,preparedOnly?(a.mode==='edit_current'?'Selected record #'+state.identity+'. Review every changed value and use the existing Save/approval control. Nothing has been submitted.':'Review and complete this form using its existing Save/approval controls. The assistant will not submit it.'):''].filter(Boolean).join(' ')};
  }catch(_){return {ok:false,blocked:true,message:'The authorized form could not be prepared. No form was submitted.'};}
  finally{applying=false;}
 }
