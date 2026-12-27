@@ -119,3 +119,15 @@ body.bm-capsule-shell.erp-ai-layout-ready.bm-capsule-expanded{--bm-ai-left-reser
   body.bm-capsule-shell.erp-ai-layout-ready > .wrapper,
   body.bm-capsule-shell.erp-ai-layout-ready #erpAssistantReportViewer{transition:none!important}
 }
+
+.erp-ai-history-tools{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 8px;border-bottom:1px solid #d9dfed;font-size:11px}
+.erp-ai-history-tools[hidden],.erp-ai-history-list[hidden],.erp-ai-history-more[hidden]{display:none!important}
+.erp-ai-history-tools button,.erp-ai-history-list button,.erp-ai-history-more,.erp-ai-feedback button,.erp-ai-message [data-ai-download]{border:1px solid #bcc8de;background:#fff;color:#213d71;border-radius:5px;padding:4px 8px}
+.erp-ai-history-tools button:disabled{opacity:.5}
+.erp-ai-history-tools span{color:#52617b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:95px}
+.erp-ai-history-list{max-height:35%;overflow:auto;padding:6px 8px;background:#f6f8fc}
+.erp-ai-history-list [data-ai-chat-list]{display:grid;gap:4px}
+.erp-ai-history-list button{text-align:left}
+.erp-ai-history-more{margin:4px 8px;align-self:center;font-size:11px}
+.erp-ai-feedback{display:flex;gap:4px;margin-top:4px}
+.erp-ai-feedback button[aria-pressed=true]{background:#dee9ff;border-color:#3762a8}

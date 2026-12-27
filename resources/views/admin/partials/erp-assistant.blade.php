@@ -3,6 +3,10 @@
 @endphp
 <div id="erp-assistant" data-ai-layout="floating" hidden
      data-drag-scope="{{ hash_hmac('sha256', 'erp-ai-position:'.Auth::id(), config('app.key')) }}"
+     data-chats="{{ route('erp-assistant.chats.index') }}" data-chat-new="{{ route('erp-assistant.chats.create') }}"
+     data-chat-select="{{ route('erp-assistant.chats.select') }}" data-chat-messages="{{ route('erp-assistant.chats.messages') }}"
+     data-chat-archive="{{ route('erp-assistant.chats.archive') }}" data-chat-feedback="{{ route('erp-assistant.chats.feedback') }}"
+     data-chat-result="{{ route('erp-assistant.chats.result') }}" data-attachment-download="{{ url('admin/erp-assistant/attachment/download') }}"
      data-status="{{ route('erp-assistant.status') }}" data-command="{{ route('erp-assistant.command') }}"
      data-document-upload="{{ route('erp-assistant.documents.upload') }}" data-document-preview="{{ route('erp-assistant.documents.preview') }}" data-document-remove="{{ route('erp-assistant.documents.remove') }}"
      data-audio="{{ route('erp-assistant.audio') }}" data-normalize="{{ route('erp-assistant.normalize') }}" data-tasks="{{ route('employee-tasks.index',[],false) }}"
@@ -17,6 +21,17 @@
       <button type="button" class="erp-ai-icon" data-ai-reset title="Clear draft" aria-label="Clear draft"><i class="fas fa-redo-alt"></i></button>
       <button type="button" class="erp-ai-icon" data-ai-toggle aria-label="Close {{ $assistantDisplayName }}"><i class="fas fa-minus"></i></button>
     </header>
+    <div class="erp-ai-history-tools" data-ai-history-tools hidden>
+      <button type="button" data-ai-new-chat>New chat</button>
+      <button type="button" data-ai-previous-chats>Previous chats</button>
+      <button type="button" data-ai-archive-chat>Archive</button>
+      <span data-ai-chat-title></span>
+    </div>
+    <div class="erp-ai-history-list" data-ai-history-list hidden aria-label="Previous chats">
+      <div data-ai-chat-list></div>
+      <button type="button" data-ai-more-chats hidden>More chats</button>
+    </div>
+    <button type="button" class="erp-ai-history-more" data-ai-more-messages hidden>Earlier messages</button>
     <div class="erp-ai-messages" data-ai-messages role="log" aria-live="polite"></div>
     <div class="erp-ai-examples" data-ai-choice hidden aria-label="Choose task type">
       <button type="button" class="erp-ai-chip" data-ai-example="Simple">Simple task</button>
@@ -37,12 +52,12 @@
     </form>
   </section>
 </div>
-<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=5">
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-mascot.css') }}?v=1">
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-drag.css') }}?v=2">
 <script src="{{ asset('js/erp-assistant-mascot.js') }}?v=1"></script>
 <script src="{{ asset('js/erp-assistant-drag.js') }}?v=3"></script>
-<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=5"></script>
+<script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=6"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=2"></script>
-<script src="{{ asset('js/erp-assistant-voice.js') }}?v=5"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=17"></script>
+<script src="{{ asset('js/erp-assistant-voice.js') }}?v=6"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=18"></script>

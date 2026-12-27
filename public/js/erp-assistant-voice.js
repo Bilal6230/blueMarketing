@@ -50,6 +50,33 @@ w.ErpAssistantVoice=function(ui){
   const phrase=clean.replace(new RegExp('^(?:hi |hey )?'+name+'\\s+'),'').replace(new RegExp('\\s+'+name+'$'),'');
   return /^(?:goodbye|good bye|bye|bye bye|thanks|thank you|no thanks|no thank you|nothing else(?: thank you| thanks)?|thats all|that is all|that's all|all done|stop listening|allah hafiz|khuda hafiz|(?:bas|bs)(?: shukriya| shukrya| shukria)?|shukriya|shukrya|shukria|(?:nahi|nai|nhi) (?:shukriya|shukrya|shukria)|(?:aur |ab )?kuch (?:nahi|nai|nhi)(?: (?:bas|bs)?)?(?: (?:shukriya|shukrya|shukria))?|ab band kar do|band karo)$/.test(phrase);
  }
+ // Finite voice quotas require verified duration; PCM WAV is measurable
+ // on shared hosting without an ffprobe dependency.
+ async function meteredWave(blob){
+  if(!ui.config()?.measurable_audio_required||blob.type==='audio/wav')return blob;
+  const Audio=w.AudioContext||w.webkitAudioContext;
+  if(!Audio)throw new Error('This browser cannot prepare metered audio. Use browser speech or type the command.');
+  let decoder;
+  try{
+   const bytes=typeof blob.arrayBuffer==='function'?await blob.arrayBuffer():await new Promise((resolve,reject)=>{
+    const reader=new w.FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Recording could not be read.'));reader.readAsArrayBuffer(blob);
+   });
+   decoder=new Audio();const decoded=await decoder.decodeAudioData(bytes);
+   const inputRate=decoded.sampleRate,channels=decoded.numberOfChannels;
+   if(!Number.isFinite(inputRate)||inputRate<8000||inputRate>192000||!Number.isInteger(channels)||channels<1||channels>8||!Number.isInteger(decoded.length)||decoded.length<1||decoded.length/inputRate>30)throw new Error('Recording is invalid or too long.');
+   const rate=16000,count=Math.ceil(decoded.length*rate/inputRate),buffer=new ArrayBuffer(44+count*2),view=new DataView(buffer);
+   const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+   write(0,'RIFF');view.setUint32(4,buffer.byteLength-8,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,count*2,true);
+   const samples=Array.from({length:channels},(_,i)=>decoded.getChannelData(i));
+   for(let i=0;i<count;i++){
+    const position=i*inputRate/rate,left=Math.min(decoded.length-1,Math.floor(position)),right=Math.min(decoded.length-1,left+1),fraction=position-left;
+    let value=0;for(const channel of samples)value+=(channel[left]*(1-fraction)+channel[right]*fraction)/channels;
+    value=Math.max(-1,Math.min(1,Number.isFinite(value)?value:0));view.setInt16(44+i*2,Math.round(value*(value<0?32768:32767)),true);
+   }
+   return new w.Blob([buffer],{type:'audio/wav'});
+  }catch(_){throw new Error('This recording could not be prepared for the voice limit. Try a shorter command, use browser speech, or type it.');}
+  finally{try{await decoder?.close();}catch(_){}}
+ }
  async function complete(text,audio,capturedReview){
   if(!active||processing)return;
   const token=generation;processing=true;clearIdle();cleanupCapture();ui.expression('thinking');state(strings('Processing… microphone paused.','Command process ho rahi hai… mic band hai.'));
@@ -63,6 +90,8 @@ w.ErpAssistantVoice=function(ui){
    // Only non-Latin script needs the bounded transliteration call.
    if(audio||/[\u0600-\u06ff\u0900-\u097f]/u.test(message)){
     if(audio&&(!audio.size||audio.size>4*1024*1024))throw new Error('Recording is empty or too large. Try a shorter command.');
+    if(audio) audio=await meteredWave(audio);
+    if(!active||token!==generation)return;
     pending=ui.request(audio,message,'auto');
     const response=await pending;pending=null;if(!active||token!==generation)return;
     ui.remaining(response);message=localText(response?.text||'');
@@ -167,6 +196,8 @@ w.ErpAssistantVoice=function(ui){
   deadline=Math.min(expiry||Date.now()+MAX_SESSION,Date.now()+MAX_SESSION);
   hardTimer=setTimeout(goodbye,Math.max(0,deadline-Date.now()));
   ui.append(strings('Hands-free microphone on. Nearby speech may be heard. I run one command at a time and can queue your next command. Click the mic or say goodbye to stop. I will ask before saving forms.','Hands-free mic on hai. Qareeb ki awaz bhi sun sakta hun. Commands bari bari chalaun ga, agli command queue ho sakti hai. Mic dabayen ya Allah Hafiz kahen to band hoga. Save se pehle tasdeeq mangun ga.'));
+  ui.append(strings('Do not speak passwords, API keys or other private credentials. Voice sent for transcription is processed by the selected speech service.','Passwords, API keys ya private credentials na bolain. Voice selected speech service transcription ke liye process karti hai.'));
+  if(cfg.retain_raw_audio===true&&cfg.speech!=='browser')ui.append(strings('Original recordings are retained privately (up to 7 days).','Original recordings private storage mein zyada se zyada 7 din ke liye save hongi.'));
   resume();
  }
  function handoff(token){

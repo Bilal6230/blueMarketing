@@ -9,10 +9,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Only encrypted extracted segments enter the short-lived cache. No public
- * link, permanent upload, database table, original-file download or model IO.
- */
+/** Persistent private attachments with legacy local mock-only cache compatibility. */
 final class AssistantDocuments
 {
     private const TTL = 20; // minutes
@@ -20,7 +17,7 @@ final class AssistantDocuments
     private const MAX_PROMPT_BYTES = 12000;
     private const INDEX = 'erp.assistant.documents';
 
-    public function __construct(private AssistantDocumentExtractor $extractor) {}
+    public function __construct(private AssistantDocumentExtractor $extractor,private AssistantPrivateAssets $assets) {}
 
     private function scope(Request $request,int $project): string
     {
@@ -71,11 +68,14 @@ final class AssistantDocuments
 
     public function list(Request $request,int $project): array
     {
+        if ($this->assets->ready()) return $this->assets->listDocuments($request,$project);
         return array_values($this->index($request,$project));
     }
 
     public function upload(Request $request,int $project,UploadedFile $file): array
     {
+        if ($this->assets->ready()) return $this->assets->upload($request,$project,$file,$this->extractor->extract($file));
+        abort_unless(app()->environment('local','testing'),503,'Run the AI chat migrations first.');
         $index=$this->index($request,$project);
         if (count($index)>=self::MAX_FILES) throw ValidationException::withMessages(['document'=>'Remove a previous attachment before uploading another (maximum 3).']);
         $data=$this->extractor->extract($file);
@@ -104,6 +104,8 @@ final class AssistantDocuments
 
     public function preview(Request $request,int $project,string $id,int $part): array
     {
+        if ($this->assets->ready()) return $this->assets->preview($request,$project,$id,$part);
+        abort_unless(app()->environment('local','testing'),503);
         $document=$this->document($request,$project,$id);
         $section=$document['parts'][$part-1]??null;
         abort_unless($part>0&&is_array($section),422,'Select an available document part.');
@@ -115,6 +117,7 @@ final class AssistantDocuments
         $context=[];$size=0;
         foreach($refs as $ref){
             $section=$this->preview($request,$project,$ref['id'],(int)$ref['part']);
+            if (class_exists(AssistantKnowledge::class)) $this->assets->guard($section['text']);
             $size+=strlen($section['text']);
             if ($size>self::MAX_PROMPT_BYTES) throw ValidationException::withMessages(['document_refs'=>'Selected document parts exceed 12 KB of extracted text. Select fewer parts to limit AI usage.']);
             $context[]=$section;
@@ -124,11 +127,18 @@ final class AssistantDocuments
 
     public function remove(Request $request,int $project,string $id): array
     {
+        if ($this->assets->ready()) return $this->assets->remove($request,$project,$id);
+        abort_unless(app()->environment('local','testing'),503);
         $docs=$this->index($request,$project);
         if (isset($docs[$id])) {
             Cache::forget($this->key($request,$project,$id));unset($docs[$id]);$this->saveIndex($request,$project,$docs);
         }
         return array_values($docs);
+    }
+
+    public function retainAudio(Request $request,int $project,UploadedFile $audio): ?array
+    {
+        return $this->assets->retainAudio($request,$project,$audio);
     }
 
     public function clear(Request $request,int $project): void

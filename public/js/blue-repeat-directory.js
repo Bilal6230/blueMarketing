@@ -143,7 +143,7 @@ $(function(){
   if(!$control.length)return;
   if(op==='view_task'){viewTask($row);result.ok=true;result.confirm=false;return;}
   if(op==='archive_task'||op==='toggle_schedule'){
-   assistantDraft={id:plan.draft_id,control:$control,actionOnly:true,message:plan.message};result.ok=true;result.confirm=true;result.actionOnly=true;return;
+   assistantDraft={id:plan.draft_id,chatId:plan.chat_session_id||null,control:$control,actionOnly:true,message:plan.message};result.ok=true;result.confirm=true;result.actionOnly=true;return;
   }
   if(!same||!$modal.hasClass('show')){
    if(!open(create?null:$row[0],op==='status_task',op==='timer_task'))return;
@@ -160,7 +160,7 @@ $(function(){
    if($field.is('select')&&!$field.find('option').filter(function(){return $(this).val()===String(value);}).length)return;
    $field.val(value).trigger('change').trigger('input');
   });
-  assistantDraft={id:plan.draft_id,actionOnly:false};result.ok=true;result.confirm=true;
+  assistantDraft={id:plan.draft_id,chatId:plan.chat_session_id||null,actionOnly:false};result.ok=true;result.confirm=true;
  });
  // Preview and fingerprint the actual existing editor (including its action
  // and hidden method), never AI-supplied HTML or values. A chat approval is
@@ -263,7 +263,7 @@ $(function(){
    if(evidence&&chatSnapshot!==undefined)return;
    if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($source,errors);return;}
   }
-  var assistantRequest=chatSnapshot!==undefined||!!assistantDraft;
+  var assistantRequest=chatSnapshot!==undefined||!!assistantDraft,assistantChatId=assistantDraft?.chatId||null;
   busy=true;$button.prop('disabled',true);
   function finish(){busy=false;$button.prop('disabled',false);if(chatSnapshot!==undefined)$(document).trigger('erp:assistant:submissionFinished');}
   var assistantSnapshot=assistantDraft&&editing?$source.serialize():null;
@@ -291,7 +291,7 @@ $(function(){
    if(!ok){finish();return;}
    if((assistantSnapshot!==null&&assistantSnapshot!==$source.serialize())||(chatSnapshot!==undefined&&chatSnapshot!==snapshot($source))){$.blueUiFeedback.notify('warning','The form changed. Review and confirm again.');finish();return;}
    if(multipart&&(reviewedFile!==$source.find('[name=evidence_file]:enabled')[0]?.files?.[0]||fileSnapshot!==$source.serialize())){$.blueUiFeedback.notify('warning','The evidence or form changed. Review it again.');finish();return;}
-   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(multipart?prepared:(assistantSnapshot??$source.serialize())),processData:!multipart,contentType:multipart?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:assistantRequest?{Accept:'application/json','X-ERP-Assistant':'1'}:{Accept:'application/json'}}).done(function(result){
+   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(multipart?prepared:(assistantSnapshot??$source.serialize())),processData:!multipart,contentType:multipart?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:assistantRequest?{Accept:'application/json','X-ERP-Assistant':'1',...(assistantChatId?{'X-ERP-Assistant-Chat':assistantChatId}:{})}:{Accept:'application/json'}}).done(function(result){
     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'Unable to save schedule.');finish();return;}
     if(assistantDraft){$(document).trigger('erp:assistant:taskSaved',[result.message||'Saved.']);assistantDraft=null;}
     if(editing)$modal.modal('hide');refresh(result.message||'Saved.',finish);

@@ -1,0 +1,2 @@
+# Administration
+Navigation to Dashboard and permitted settings, users, roles, permissions, app settings and AI integration uses existing routes only. Do not grant roles, change permission, expose API keys/passwords or service secrets, read other users' conversations or upload arbitrary information. Only the existing Super Admin settings UI can change integration configuration with its native validation. Do not return private configuration values or execute arbitrary administrative actions.

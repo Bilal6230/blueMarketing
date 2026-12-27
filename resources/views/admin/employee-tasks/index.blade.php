@@ -224,7 +224,7 @@
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
 <script src="{{ asset('js/employee-task-clock.js') }}?v=2"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=19"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=20"></script>
 <script src="{{ asset('js/employee-task-collaboration.js') }}?v=1"></script>
 @if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=2"></script>@endif
 @endpush

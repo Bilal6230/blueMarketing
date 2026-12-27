@@ -188,16 +188,30 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         });
 
     Route::prefix('erp-assistant')->controller(\App\Http\Controllers\ErpAssistantController::class)->group(function () {
-        Route::get('status','status')->name('erp-assistant.status')->middleware('throttle:60,1,erp-assistant-status');
-        Route::post('command','command')->name('erp-assistant.command')->middleware('throttle:12,1,erp-assistant-command');
-        Route::post('documents','uploadDocument')->name('erp-assistant.documents.upload')->middleware('throttle:6,1,erp-assistant-documents');
-        Route::post('documents/preview','previewDocument')->name('erp-assistant.documents.preview')->middleware('throttle:30,1,erp-assistant-documents-preview');
-        Route::post('documents/remove','removeDocument')->name('erp-assistant.documents.remove')->middleware('throttle:20,1,erp-assistant-documents-remove');
-        Route::post('audio','audio')->name('erp-assistant.audio')->middleware('throttle:8,1,erp-assistant-audio');
-        Route::post('normalize','normalize')->name('erp-assistant.normalize')->middleware('throttle:8,1,erp-assistant-normalize');
+        Route::get('status','status')->name('erp-assistant.status')->middleware('throttle:60,1,erp-assistant-status')->block(90,8);
+        Route::get('chats','chats')->name('erp-assistant.chats.index')->middleware('throttle:60,1,erp-assistant-chats');
+        Route::post('chats','newChat')->name('erp-assistant.chats.create')->middleware('throttle:12,1,erp-assistant-chat-new')->block(90,8);
+        Route::post('chats/select','selectChat')->name('erp-assistant.chats.select')->middleware('throttle:30,1,erp-assistant-chat-select')->block(90,8);
+        Route::get('chats/messages','chatMessages')->name('erp-assistant.chats.messages')->middleware('throttle:60,1,erp-assistant-chat-messages')->block(90,8);
+        Route::post('chats/feedback','feedback')->name('erp-assistant.chats.feedback')->middleware('throttle:30,1,erp-assistant-feedback');
+        Route::post('chats/archive','archiveChat')->name('erp-assistant.chats.archive')->middleware('throttle:12,1,erp-assistant-chat-archive')->block(90,8);
+        Route::post('chats/result','chatResult')->name('erp-assistant.chats.result')->middleware('throttle:30,1,erp-assistant-chat-result')->block(90,8);
+        Route::post('command','command')->name('erp-assistant.command')->middleware('throttle:12,1,erp-assistant-command')->block(90,8);
+        Route::post('documents','uploadDocument')->name('erp-assistant.documents.upload')->middleware('throttle:6,1,erp-assistant-documents')->block(90,8);
+        Route::post('documents/preview','previewDocument')->name('erp-assistant.documents.preview')->middleware('throttle:30,1,erp-assistant-documents-preview')->block(90,8);
+        Route::post('documents/remove','removeDocument')->name('erp-assistant.documents.remove')->middleware('throttle:20,1,erp-assistant-documents-remove')->block(90,8);
+        Route::post('audio','audio')->name('erp-assistant.audio')->middleware('throttle:8,1,erp-assistant-audio')->block(90,8);
+        Route::post('normalize','normalize')->name('erp-assistant.normalize')->middleware('throttle:8,1,erp-assistant-normalize')->block(90,8);
         Route::get('settings','configuration')->name('erp-assistant.settings')->middleware('permission:read setting');
         Route::post('settings','save')->name('erp-assistant.save')->middleware(['permission:update setting','throttle:10,1,erp-assistant-settings']);
     });
+    Route::post('erp-assistant/attachment/download',[\App\Http\Controllers\AssistantAttachmentController::class,'download'])->name('erp-assistant.attachment.download')->middleware('throttle:20,1,erp-assistant-attachment');
+    Route::prefix('erp-assistant/admin')->name('erp-assistant.admin.')
+        ->controller(\App\Http\Controllers\ErpAssistantAdminController::class)->group(function () {
+            Route::get('usage','usage')->middleware(['permission:read setting','throttle:30,1,erp-assistant-admin-usage'])->name('usage');
+            Route::post('user-limits','saveUserLimits')->middleware(['permission:update setting','throttle:10,1,erp-assistant-admin-limits'])->name('user-limits');
+            Route::get('audit','audit')->middleware(['permission:read setting','throttle:30,1,erp-assistant-admin-audit'])->name('audit');
+        });
     Route::get('reports/employee-tasks/{report?}', [\App\Http\Controllers\EmployeeTaskReportController::class, 'index'])->middleware('permission:read employee task')->name('report.employee-tasks.index');
     Route::get('employee-tasks/teams', [\App\Http\Controllers\TaskTeamController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.teams.index');
     Route::post('employee-tasks/teams', [\App\Http\Controllers\TaskTeamController::class, 'store'])->middleware('permission:read employee task')->name('employee-tasks.teams.store');

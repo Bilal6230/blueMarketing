@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage,ErpModuleCatalog,ErpModuleActionRegistry,ErpReportCatalog,ErpDirectoryQueryCatalog,ErpConversationContext,AssistantDocuments};
+use App\Services\Assistant\{AssistantProvider,AssistantSettings,TaskAssistant,SubmissionLanguage,ErpModuleCatalog,ErpModuleActionRegistry,ErpReportCatalog,ErpDirectoryQueryCatalog,ErpConversationContext,AssistantDocuments,AssistantChatHistory,AssistantKnowledge};
 use App\Services\Configuration\ServiceIntegrations;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ErpAssistantController extends Controller
 {
-    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider,private ErpModuleCatalog $modules,private ErpModuleActionRegistry $actions,private ErpReportCatalog $reports,private ErpDirectoryQueryCatalog $queries,private ErpConversationContext $context,private AssistantDocuments $documents) {}
+    public function __construct(private AssistantSettings $settings,private TaskAssistant $tasks,private AssistantProvider $provider,private ErpModuleCatalog $modules,private ErpModuleActionRegistry $actions,private ErpReportCatalog $reports,private ErpDirectoryQueryCatalog $queries,private ErpConversationContext $context,private AssistantDocuments $documents,private AssistantChatHistory $history) {}
 
     public function configuration(Request $request)
     {
@@ -34,6 +34,7 @@ final class ErpAssistantController extends Controller
         $v=$this->access($request);
         if (!$v) return $this->json(['enabled'=>false]);
         $project=$this->modules->project($request->user());
+        $chat=$this->history->current($request,$project,false);
         $plan=null;
         $token=$request->query('handoff');
         if (is_string($token) && Str::isUuid($token)) {
@@ -44,7 +45,11 @@ final class ErpAssistantController extends Controller
                 $plan=$this->plan($request->user(),$project,$saved['draft']);
             }
         }
-        return $this->json(['enabled'=>true,'name'=>$v['name'],'mode'=>$v['mode'],
+        $limits=$v['user_limits'][(string)$request->user()->id]??[];
+        $audioLimit=($v['daily_audio_seconds_limit']??null)!==null||($limits['daily_audio_seconds_limit']??$v['default_user_daily_audio_seconds_limit']??null)!==null;
+        $tokenLimit=($v['daily_token_limit']??null)!==null||($limits['daily_token_limit']??$v['default_user_daily_token_limit']??null)!==null;
+        $measurableAudio=$v['mode']==='live'&&in_array($v['speech'],['groq','openai'],true)&&($audioLimit||($v['speech']==='openai'&&$tokenLimit));
+        return $this->json(['history_enabled'=>AssistantChatHistory::ready(),'chat'=>$this->history->describe($chat),'retain_raw_audio'=>($v['retain_raw_audio']??false)===true,'measurable_audio_required'=>$measurableAudio,'enabled'=>true,'name'=>$v['name'],'mode'=>$v['mode'],
             'speech'=>$v['mode']==='mock'?'browser':$v['speech'],'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v),
             'project'=>$project,'plan'=>$plan,'task_access'=>$request->user()->can('read employee task'),
             'documents'=>$this->documents->list($request,$project)]);
@@ -56,13 +61,15 @@ final class ErpAssistantController extends Controller
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],
             'document'=>['required','file','max:10240']]);
+        $chat=$this->history->current($request,$project,true);
+        $permission=$chat?$this->history->fingerprint($request,$project):null;
         $document=$this->documents->upload($request,$project,$data['document']);
-        if (($this->access($request)['_access_stamp']??null)!==$v['_access_stamp']) {
+        if (($this->access($request)['_access_stamp']??null)!==$v['_access_stamp']||($permission!==null&&$permission!==$this->history->fingerprint($request,$project,true))) {
             $this->documents->remove($request,$project,$document['id']);
             abort(403,'Assistant is disabled or settings changed. Reopen the assistant.');
         }
         return $this->json(['document'=>$document,'documents'=>$this->documents->list($request,$project),
-            'message'=>'Document text extracted. Choose a part and type instructions. No business record was changed.']);
+            'message'=>'Document text extracted. Choose a part and type instructions. No business record was changed.','chat'=>$this->history->describe($chat)]);
     }
 
     public function previewDocument(Request $request)
@@ -70,6 +77,7 @@ final class ErpAssistantController extends Controller
         abort_unless($this->access($request),403,'Assistant is disabled or your access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],'id'=>['required','uuid'],'part'=>['required','integer','min:1','max:30']]);
+        $this->history->current($request,$project,false);
         return $this->json($this->documents->preview($request,$project,$data['id'],(int)$data['part']));
     }
 
@@ -78,6 +86,7 @@ final class ErpAssistantController extends Controller
         abort_unless($this->access($request),403,'Assistant is disabled or your access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],'id'=>['required','uuid']]);
+        $this->history->current($request,$project,false);
         return $this->json(['documents'=>$this->documents->remove($request,$project,$data['id'])]);
     }
 
@@ -90,7 +99,27 @@ final class ErpAssistantController extends Controller
             'document_refs.*'=>['required','array:id,part'],
             'document_refs.*.id'=>['required','uuid','distinct'],
             'document_refs.*.part'=>['required','integer','min:1','max:30'],
-            'preserve_documents'=>['nullable','boolean']]);
+            'preserve_documents'=>['nullable','boolean'],'chat_session_id'=>['nullable','uuid']]);
+        $message=trim($data['message']);
+        AssistantChatHistory::rejectCredentials($message,$v['api_key']??null);
+        $chat=$this->history->current($request,$project,true);
+        $attached=$this->documents->context($request,$project,$data['document_refs']??[]);
+        if(class_exists(AssistantKnowledge::class))app(AssistantKnowledge::class)->secretGuard($message,['attached_documents'=>$attached],$v['api_key']??null);
+        $this->history->begin($request,$project,$message,(bool)($data['voice_active']??false),$data['conversation_language']??null);
+        try{
+            if($draft=$this->history->restoreReadOnly($request,$project,$chat)){
+                try{$this->plan($request->user(),$project,$draft);$request->session()->put('erp.assistant.draft',['actor'=>(int)$request->user()->id,'project'=>$project,'expires'=>time()+900,'draft'=>$draft]);}
+                catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|ValidationException){$chat->forceFill(['workflow_state'=>null])->save();}
+            }
+            $response=$this->executeCommand($request,$v,$project,$data,$attached);
+            $body=$response->getData(true);
+            if(class_exists(AssistantKnowledge::class))app(AssistantKnowledge::class)->assertSafeProviderResult($body,$v['api_key']??null);
+            return $this->json($this->history->finish($request,$project,$body));
+        }catch(\Throwable $e){$this->history->error($request,$project,$e);throw $e;}
+    }
+
+    private function executeCommand(Request $request,array $v,int $project,array $data,array $attached)
+    {
         $key='erp.assistant.draft';
         $saved=$request->session()->get($key,[]);
         $previous=($saved['actor']??0)===(int)$request->user()->id&&($saved['project']??0)===$project
@@ -103,7 +132,6 @@ final class ErpAssistantController extends Controller
         }
         // Only user-selected, scope-bound document sections may enter AI context.
         // Upload and preview do not send data to the provider or execute ERP actions.
-        $attached=$this->documents->context($request,$project,$data['document_refs']??[]);
         $hasDocuments=$attached!==[];
         $clarification=$this->context->savedClarification($request,$request->user(),$project);
         $reviewed=!$hasDocuments&&!$clarification&&isset($data['review_draft'],$previous['id'])&&$data['review_draft']===$previous['id'];
@@ -142,7 +170,7 @@ final class ErpAssistantController extends Controller
         $directTask=!$clarification&&!$isForm
             &&$this->tasks->directTaskStart($message,$v['name'])?['intent'=>'create_choice','fields'=>[]]:null;
         $providerContext=['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),
-            'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en'];
+            'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en','recent_history'=>$this->history->memory($request,$project)];
         if ($hasDocuments) $providerContext['attached_documents']=$attached;
         $interpret=fn()=>$this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->semanticLabels(),
             ($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),$providerContext);
@@ -160,6 +188,7 @@ final class ErpAssistantController extends Controller
             if ($decision) $answer=['intent'=>$decision,'fields'=>[]];
         }
         abort_unless(($this->access($request)['_access_stamp']??null)===$v['_access_stamp'],403,'Assistant is disabled or settings changed. Please reopen '.$this->settings->displayName().'.');
+        $this->history->assertCurrentPermissions($request,$project);
         $replyLanguage=in_array($answer['response_language']??null,['en','ur'],true)?$answer['response_language']:null;
         if ($hasDocuments && in_array($answer['intent']??null,
             ['submit_current','archive_task','toggle_schedule','timer_task','end_voice_session'],true)) {
@@ -343,7 +372,14 @@ final class ErpAssistantController extends Controller
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],
             'language'=>['nullable','in:auto,en,ur'],'audio'=>['required','file','max:4096','mimetypes:audio/webm,video/webm,audio/ogg,application/ogg,audio/mp4,video/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav']]);
-        return $this->json(['text'=>$this->provider->transcribe($v,$data['audio'],$data['language']??'auto'),'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
+        $chat=$this->history->current($request,$project,true);
+        if($chat)$request->attributes->set('assistant_chat_permissions',$this->history->fingerprint($request,$project));
+        $text=$this->provider->transcribe($v,$data['audio'],$data['language']??'auto');
+        abort_unless(($this->access($request)['_access_stamp']??null)===$v['_access_stamp'],403,'Assistant is disabled or settings changed.');
+        $this->history->assertCurrentPermissions($request,$project);
+        AssistantChatHistory::rejectCredentials($text,$v['api_key']??null);
+        $retained=method_exists($this->documents,'retainAudio')?$this->documents->retainAudio($request,$project,$data['audio']):null;
+        return $this->json(['text'=>$text,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v),'chat'=>$this->history->describe($chat),'audio_attachment'=>$retained]);
     }
 
     public function normalize(Request $request)
@@ -352,7 +388,62 @@ final class ErpAssistantController extends Controller
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],'text'=>['required','string','max:2000']]);
         abort_unless($v['mode']==='mock'||$v['speech']==='browser',422,'Use the selected voice provider.');
-        return $this->json(['text'=>$this->provider->normalizeTranscript($v,$data['text']),'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
+        AssistantChatHistory::rejectCredentials($data['text'],$v['api_key']??null);
+        $chat=$this->history->current($request,$project,true);
+        if($chat)$request->attributes->set('assistant_chat_permissions',$this->history->fingerprint($request,$project));
+        $text=$this->provider->normalizeTranscript($v,$data['text']);
+        abort_unless(($this->access($request)['_access_stamp']??null)===$v['_access_stamp'],403,'Assistant is disabled or settings changed.');
+        $this->history->assertCurrentPermissions($request,$project);
+        AssistantChatHistory::rejectCredentials($text,$v['api_key']??null);
+        return $this->json(['text'=>$text,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v),'chat'=>$this->history->describe($chat)]);
+    }
+
+    private function chatProject(Request $request): int
+    {
+        abort_unless($this->access($request),403,'Assistant is disabled or your access is inactive.');
+        abort_unless(AssistantChatHistory::ready(),503,'Run the AI chat history migrations.');
+        $project=$this->modules->project($request->user());
+        $request->validate(['project'=>['required','integer','in:'.$project]]);
+        return $project;
+    }
+    public function chats(Request $request)
+    {
+        $project=$this->chatProject($request);
+        $data=$request->validate(['page'=>['nullable','integer','between:1,1000']]);
+        return $this->json($this->history->all($request,$project,(int)($data['page']??1)));
+    }
+    public function newChat(Request $request)
+    {
+        $project=$this->chatProject($request);$this->documents->clear($request,$project);
+        $chat=$this->history->start($request,$project);
+        return $this->json(['chat'=>$this->history->describe($chat),'documents'=>$this->documents->list($request,$project)]);
+    }
+    public function selectChat(Request $request)
+    {
+        $project=$this->chatProject($request);$data=$request->validate(['chat_session_id'=>['required','uuid']]);
+        $chat=$this->history->select($request,$project,$data['chat_session_id']);
+        return $this->json(['chat'=>$this->history->describe($chat),'documents'=>$this->documents->list($request,$project)]);
+    }
+    public function chatMessages(Request $request)
+    {
+        $project=$this->chatProject($request);$data=$request->validate(['chat_session_id'=>['required','uuid'],'before'=>['nullable','integer','min:1']]);
+        $this->history->current($request,$project,false);
+        return $this->json($this->history->messages($request,$project,$data['chat_session_id'],isset($data['before'])?(int)$data['before']:null));
+    }
+    public function feedback(Request $request)
+    {
+        $project=$this->chatProject($request);$data=$request->validate(['chat_session_id'=>['required','uuid'],'message_id'=>['required','integer','min:1'],'feedback'=>['required','in:like,dislike']]);
+        $this->history->feedback($request,$project,$data['chat_session_id'],(int)$data['message_id'],$data['feedback']);return $this->json(['success'=>true]);
+    }
+    public function archiveChat(Request $request)
+    {
+        $project=$this->chatProject($request);$data=$request->validate(['chat_session_id'=>['required','uuid']]);
+        $this->history->archive($request,$project,$data['chat_session_id']);return $this->json(['success'=>true]);
+    }
+    public function chatResult(Request $request)
+    {
+        $project=$this->chatProject($request);$data=$request->validate(['chat_session_id'=>['required','uuid'],'draft_id'=>['required','uuid'],'outcome'=>['required','in:success,failed,unknown']]);
+        $this->history->reportedResult($request,$project,$data['draft_id'],$data['outcome']);return $this->json(['success'=>true]);
     }
 
     private function access(Request $request): ?array
@@ -360,7 +451,7 @@ final class ErpAssistantController extends Controller
         $v = $this->settings->activeFor($request->user());
         $stamp = $v['_access_stamp'] ?? null;
         if (!$stamp || $request->session()->get('erp.assistant.access_stamp') !== $stamp) {
-            $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff','erp.assistant.clarification','erp.assistant.access_stamp']);
+            $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff','erp.assistant.clarification','erp.assistant.access_stamp','erp.assistant.chat_session','erp.assistant.chat_permission_stamp']);
             $this->documents->clear($request,(int)getSelectedTown());
             if ($stamp) $request->session()->put('erp.assistant.access_stamp',$stamp);
         }

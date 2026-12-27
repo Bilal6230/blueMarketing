@@ -7,6 +7,70 @@ $(function(){
  const $docTray=$root.find('[data-ai-documents]'),$docList=$root.find('[data-ai-document-list]'),$docPreview=$root.find('[data-ai-document-preview]'),$file=$root.find('[data-ai-file]');
  let documents=[],panelOpen=false,closeTimer=null;
  const $float=$root.find('.erp-ai-float'),$sidebar=$root.find('[data-ai-sidebar]'),$layoutSwitch=$root.find('[data-ai-layout-switch]');
+ let historyLoaded=null,earlier=null,chatPage=1,historyEpoch=0;
+ function chatId(){return cfg?.history_enabled&&cfg.chat?.id?cfg.chat.id:null;}
+ function chatFields(){const id=chatId();return id?{chat_session_id:id}:{};}
+ function csrf(){return $('meta[name=csrf-token]').attr('content');}
+ function updateChat(r){
+  if(!cfg?.history_enabled||!r||!Object.prototype.hasOwnProperty.call(r,'chat'))return;
+  if(chatId()!==r.chat?.id){historyLoaded=null;++historyEpoch;earlier=null;}
+  cfg.chat=r.chat;$root.find('[data-ai-chat-title]').text(r.chat?.title||'New chat');
+  $root.find('[data-ai-archive-chat]').prop('disabled',!chatId()||busy);
+ }
+ function feedbackButtons(row){
+  const box=$('<span>',{class:'erp-ai-feedback'});
+  for(const v of ['like','dislike'])box.append($('<button>',{type:'button','data-ai-feedback':v,'data-ai-message-id':row.id,'aria-pressed':String(row.feedback===v),'aria-label':v==='like'?'Helpful':'Not helpful',text:v==='like'?'👍':'👎'}));
+  return box;
+ }
+ function messageRow(row){
+  const el=$('<div>',{class:'erp-ai-message'}).toggleClass('is-user',row.type==='user').text(row.content||'');
+  if(row.feedback_allowed)el.append(feedbackButtons(row));
+  if(row.attachment?.downloadable)el.append($('<button>',{type:'button','data-ai-download':row.attachment.id,text:'Download'}));
+  return el;
+ }
+ function loadHistory(older=false){
+  const id=chatId();if(!id||!cfg.history_enabled||(!older&&historyLoaded===id)||busy)return;
+  const epoch=++historyEpoch,prior=$messages[0].scrollHeight;
+  setBusy(true);
+  $.getJSON($root.attr('data-chat-messages'),{project:cfg.project,chat_session_id:id,...(older&&earlier?{before:earlier}:{})}).done(r=>{
+   if(epoch!==historyEpoch||id!==chatId())return;
+   const list=(Array.isArray(r.messages)?r.messages:[]).map(messageRow);
+   if(older){$messages.prepend(list);$messages.scrollTop($messages[0].scrollHeight-prior);}
+   else{$messages.empty().append(list);$messages.scrollTop($messages[0].scrollHeight);}
+   historyLoaded=id;earlier=r.before||null;$root.find('[data-ai-more-messages]').prop('hidden',!earlier);
+  }).fail(x=>docFailure(x,'Unable to load chat history.')).always(()=>setBusy(false));
+ }
+ function listChats(page=1){
+  if(!cfg?.history_enabled||busy)return;
+  setBusy(true);const epoch=++historyEpoch;
+  $.getJSON($root.attr('data-chats'),{project:cfg.project,page}).done(r=>{
+   if(epoch!==historyEpoch)return;
+   const list=$root.find('[data-ai-chat-list]');if(page===1)list.empty();
+   for(const c of r.chats||[])list.append($('<button>',{type:'button','data-ai-select-chat':c.id,text:c.title+' · '+(c.last_message_at||'')}));
+   chatPage=r.next_page||null;$root.find('[data-ai-more-chats]').prop('hidden',!chatPage);
+  }).fail(x=>docFailure(x,'Unable to load previous chats.')).always(()=>setBusy(false));
+ }
+ function switchChat(action,id){
+  if(!cfg?.history_enabled||busy||submitting)return;
+  voice?.stop();clearDraft();setBusy(true);++historyEpoch;earlier=null;historyLoaded=null;
+  $.ajax({url:$root.attr('data-chat-'+action),method:'POST',data:{_token:csrf(),project:cfg.project,...(id?{chat_session_id:id}:{})},dataType:'json',headers:{Accept:'application/json'}})
+   .done(r=>{
+     if(action==='archive'){cfg.chat=null;updateChat({chat:null});renderDocuments([]);}
+     else{updateChat(r);renderDocuments(r.documents||[]);}
+     $messages.empty();$root.find('[data-ai-more-messages],[data-ai-history-list],[data-ai-choice]').prop('hidden',true);setBusy(false);
+     loadHistory();if(!chatId())append('Start a new chat or choose a previous conversation.');
+   }).fail(x=>docFailure(x,'Unable to switch chat.')).always(()=>{if(!busy)return;if(historyLoaded===chatId()||!chatId())setBusy(false);});
+ }
+ function reportResult(id,outcome){
+  if(!id||!chatId())return;
+  $.ajax({url:$root.attr('data-chat-result'),method:'POST',data:{_token:csrf(),project:cfg.project,...chatFields(),draft_id:id,outcome},dataType:'json',headers:{Accept:'application/json'}});
+ }
+ function downloadAttachment(id){
+  if(!chatId()||!id)return;
+  const form=$('<form>',{method:'POST',action:$root.attr('data-attachment-download'),target:'_blank'}).appendTo('body');
+  for(const [k,v] of Object.entries({_token:csrf(),project:cfg.project,...chatFields(),id}))form.append($('<input>',{type:'hidden',name:k,value:v}));
+  form[0].submit();form.remove();
+ }
  function selectedDocuments(){
   return $docList.find('[data-ai-doc-use]:checked').map(function(){
    const row=$(this).closest('[data-ai-doc-row]'),part=Number(row.find('[data-ai-doc-part]').val());
@@ -33,6 +97,7 @@ $(function(){
    for(const section of doc.parts||[])select.append($('<option>',{value:section.number,text:section.label}));
    if(prior[doc.id]?.part)select.val(prior[doc.id].part);
    row.append($('<div>',{class:'erp-ai-document-controls'}).append(select,$('<button>',{type:'button','data-ai-doc-preview':'',text:'Preview text'})));
+   if(doc.downloadable)row.append($('<button>',{type:'button','data-ai-download':doc.id,text:'Download'}));
    $docList.append(row);
   }
   $root.find('[data-ai-attach]').prop('disabled',busy||documents.length>=3);
@@ -44,9 +109,9 @@ $(function(){
   if(documents.length>=3){failure(null,'Remove an attachment before adding another (maximum 3).');return;}
   if(file.size>10*1024*1024){failure(null,'Maximum file size is 10 MB.');return;}
   reviewed=null;voice?.stop();setBusy(true);$state.text('Extracting document…');
-  const data=new FormData();data.append('_token',$('meta[name=csrf-token]').attr('content'));data.append('project',cfg.project);data.append('document',file,file.name);
+  const data=new FormData();data.append('_token',$('meta[name=csrf-token]').attr('content'));data.append('project',cfg.project);if(chatId())data.append('chat_session_id',chatId());data.append('document',file,file.name);
   $.ajax({url:$root.attr('data-document-upload'),method:'POST',data,processData:false,contentType:false,dataType:'json',headers:{Accept:'application/json'}})
-   .done(r=>{renderDocuments(r.documents,r.document?.id);append(r.message||'Document extracted. Add your instructions.');expression('success');})
+   .done(r=>{updateChat(r);renderDocuments(r.documents,r.document?.id);append(r.message||'Document extracted. Add your instructions.');expression('success');})
    .fail(x=>docFailure(x,'Unable to extract the document.')).always(()=>{setBusy(false);$file.val('');});
  }
 
@@ -105,6 +170,7 @@ $(function(){
    $panel.removeAttr('data-ai-closing inert aria-hidden').prop('hidden',false);
    syncLaunchers();
    if($messages.length)$messages.scrollTop($messages[0].scrollHeight);
+   if(!busy)loadHistory();
    return;
   }
   const wasOpen=panelOpen,side=currentLayout()==='sidebar';
@@ -138,7 +204,7 @@ $(function(){
   }
   return items.join(' · ');
  }
- function setBusy(value){busy=value;expression(value?'thinking':'idle');$root.find('[data-ai-form] [type=submit],[data-ai-example],[data-ai-reset]').prop('disabled',value);$mic.prop('disabled',value&&!voice?.active);$review.prop('disabled',value);$root.find('[data-ai-attach]').prop('disabled',value||documents.length>=3);$docList.find('button,select,input').prop('disabled',value);if(!value){$state.text(allowanceLabel());voice?.resume();}}
+ function setBusy(value){busy=value;expression(value?'thinking':'idle');$root.find('[data-ai-form] [type=submit],[data-ai-example],[data-ai-reset],[data-ai-history-tools] button,[data-ai-history-list] button,[data-ai-more-messages]').prop('disabled',value);$root.find('[data-ai-archive-chat]').prop('disabled',value||!chatId());$mic.prop('disabled',value&&!voice?.active);$review.prop('disabled',value);$root.find('[data-ai-attach]').prop('disabled',value||documents.length>=3);$docList.find('button,select,input').prop('disabled',value);if(!value){$state.text(allowanceLabel());voice?.resume();}}
  function remaining(r){
   if(!cfg||!r)return;
   if(Object.prototype.hasOwnProperty.call(r,'remaining'))cfg.remaining=r.remaining;
@@ -163,7 +229,7 @@ $(function(){
  }
  function failure(xhr,fallback){expression('error');observeProviderFailure(xhr);const msg=conversational(xhr?.responseJSON?.message||fallback);append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
  function disableAssistant(){
-  voice?.stop();clearDraft();show(false,null,true);cfg=null;renderDocuments([]);$messages.empty();$root.prop('hidden',true);document.body.classList.remove('erp-ai-docked','erp-ai-layout-ready');
+  voice?.stop();clearDraft();show(false,null,true);cfg=null;historyLoaded=null;earlier=null;++historyEpoch;renderDocuments([]);$messages.empty();$root.find('[data-ai-history-tools],[data-ai-history-list],[data-ai-more-messages]').prop('hidden',true);$root.prop('hidden',true);document.body.classList.remove('erp-ai-docked','erp-ai-layout-ready');
  }
  function accessDenied(x){return x?.status===403&&/assistant is disabled|robin access is inactive|assistant.*settings changed/i.test(x?.responseJSON?.message||'');}
  function safeDestination(plan){
@@ -186,6 +252,7 @@ $(function(){
  }
  async function apply(plan,fromHandoff){
   if(!plan)return;
+  if(chatId())plan.chat_session_id=chatId();
   $root.find('[data-ai-choice]').prop('hidden',plan.intent!=='create_choice');
   if(['module_report','module_query'].includes(plan.intent))clearDraft();
   if(!plan.navigate){if(['unsupported','module_report','module_query'].includes(plan.intent))expression('error');return;}
@@ -241,7 +308,9 @@ $(function(){
   const url=new URL(location.href),handoff=url.searchParams.get('assistant_handoff');
   $.getJSON($root.attr('data-status'),handoff?{handoff:handoff}:{}).done(async function(r){
    if(!r.enabled){disableAssistant();return;}
-   cfg=r;
+   const previous=chatId();cfg=r;
+   if(previous!==chatId()){historyLoaded=null;earlier=null;++historyEpoch;$messages.empty();}
+   if(r.history_enabled){$root.find('[data-ai-history-tools]').prop('hidden',false);$root.find('[data-ai-chat-title]').text(r.chat?.title||'New chat');}
    const live=r.mode==='live';
    $form.find('[type=submit]').attr('title',live?'Send command · Live AI may receive this text, draft fields and selected document parts. Avoid confidential test data.':'Send command · Local mock');
    $mic.attr('title',live?'Start or stop hands-free voice · Speech or transcript may be sent to the configured provider.':'Start or stop hands-free voice');
@@ -256,7 +325,7 @@ $(function(){
    $root.prop('hidden',false);if(!$messages.children().length)append(language()==='ur'?'Assalam o alaikum! Page kholne, report ke filters ya ERP action ke liye command dein. Main aap ki kya madad kar sakta hun?':'Hello! Ask me to open a page, apply report or directory filters, or prepare an ERP action. What can I help with?');
    setBusy(false);
    if(handoff){url.searchParams.delete('assistant_handoff');history.replaceState(null,'',url.toString());}
-   if(r.plan){show(true);append(r.plan.message);setBusy(true);try{await apply(r.plan,true);}finally{setBusy(false);}}
+   if(r.plan){setBusy(true);show(true);append(r.plan.message);try{await apply(r.plan,true);}finally{setBusy(false);}}
    voice?.restore(handoff,!!r.plan);
   }).fail(function(xhr){disableAssistant();});
  }
@@ -265,11 +334,11 @@ $(function(){
   if(!id||id!==activeDraft){if(explain)append('Open the current ERP form before submitting.');return;}
   const result={ok:false};$(document).trigger(activeKind==='module'?'erp:assistant:module-preview':'erp:assistant:preview',[id,result,explain]);
   if(!result.ok){if(explain){expression('error');append(result.message||'The form is not ready for chat confirmation.');$input.trigger('focus');}return;}
-  reviewed={id,snapshot:result.snapshot};
+  reviewed={id,snapshot:result.snapshot,chatId:chatId()};
   append('Please review these actual form values before confirming:\n'+result.text+'\n\nShould I submit this form? You can reply in your own words, or tell me what to change.');
  }
  function submitReviewed(id){
-  if(!reviewed||reviewed.id!==id||id!==activeDraft){previewDraft(id,true);return;}
+  if(!reviewed||reviewed.id!==id||id!==activeDraft||reviewed.chatId!==chatId()){previewDraft(id,true);return;}
   const result={ok:false};const expected=reviewed.snapshot;reviewed=null;
   const isModule=activeKind==='module';
   if(isModule)modulePendingId=id;
@@ -309,12 +378,11 @@ $(function(){
    if(total>12000){failure(null,'Selected file parts exceed 12 KB. Select fewer parts.');return;}
    append('Selected document parts: '+refs.map(ref=>{const d=documents.find(d=>d.id===ref.id);return (d?.name||'Document')+' · '+(d?.parts?.find(p=>p.number===ref.part)?.label||'Part '+ref.part);}).join('; '),true);
   }
-  rememberLanguage(message);append(message,true);$input.val('');show(true);
-  setBusy(true);$state.text('Working…');
-  $.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message,page_context:pageContext(),voice_active:spoken?1:0,conversation_language:language(),...(refs.length?{document_refs:refs}:{}),review_draft:refs.length?'':(!spoken||voiceReview===reviewed)?reviewed?.id||'':''},dataType:'json',headers:{Accept:'application/json'}})
+  rememberLanguage(message);append(message,true);$input.val('');setBusy(true);show(true);$state.text('Working…');
+  $.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,...chatFields(),message,page_context:pageContext(),voice_active:spoken?1:0,conversation_language:language(),...(refs.length?{document_refs:refs}:{}),review_draft:refs.length?'':(!spoken||voiceReview===reviewed)?reviewed?.id||'':''},dataType:'json',headers:{Accept:'application/json'}})
    .done(async function(r){
     try{
-     remaining(r);if(refs.length&&!r.needs_document_context)$docList.find('[data-ai-doc-use]').prop('checked',false);if(Array.isArray(r.documents))renderDocuments(r.documents);if(spoken&&(!voice?.active||voice.session!==voiceToken))return;if(r.language==='en'||r.language==='ur')rememberLanguage(message,r.language);append(r.message);if(r.outcome==='error')expression('error');
+     updateChat(r);if(chatId())historyLoaded=chatId();remaining(r);if(refs.length&&!r.needs_document_context)$docList.find('[data-ai-doc-use]').prop('checked',false);if(Array.isArray(r.documents))renderDocuments(r.documents);if(spoken&&(!voice?.active||voice.session!==voiceToken))return;if(r.language==='en'||r.language==='ur')rememberLanguage(message,r.language);append(r.message);if(r.history_message_id&&r.message)$messages.children().last().append(feedbackButtons({id:r.history_message_id}));if(r.outcome==='error')expression('error');
      if(r.end_voice&&spoken){reviewed=null;voice?.finish();}
      else if(r.reset){$root.find('[data-ai-choice]').prop('hidden',true);clearDraft();rememberLanguage('','en');}
      else if(r.cancel_review){reviewed=null;expression('idle');}
@@ -332,18 +400,29 @@ $(function(){
     failure(x,'Assistant unavailable. Please try again.');setBusy(false);
    });
  }
+ $root.on('click','[data-ai-new-chat]',()=>switchChat('new'));
+ $root.on('click','[data-ai-previous-chats]',()=>{if(!cfg?.history_enabled||busy)return;const list=$root.find('[data-ai-history-list]');list.prop('hidden',!list.prop('hidden'));if(!list.prop('hidden'))listChats(1);});
+ $root.on('click','[data-ai-more-chats]',()=>{if(chatPage)listChats(chatPage);});
+ $root.on('click','[data-ai-select-chat]',function(){switchChat('select',$(this).attr('data-ai-select-chat'));});
+ $root.on('click','[data-ai-archive-chat]',()=>{if(chatId()&&!busy&&window.confirm('Archive this conversation?'))switchChat('archive',chatId());});
+ $root.on('click','[data-ai-more-messages]',()=>{if(earlier)loadHistory(true);});
+ $root.on('click','[data-ai-download]',function(){downloadAttachment($(this).attr('data-ai-download'));});
+ $root.on('click','[data-ai-feedback]',function(){
+  if(!chatId()||busy)return;const btn=$(this),id=btn.attr('data-ai-message-id'),feedback=btn.attr('data-ai-feedback');
+  $.ajax({url:$root.attr('data-chat-feedback'),method:'POST',data:{_token:csrf(),project:cfg.project,...chatFields(),message_id:id,feedback},dataType:'json',headers:{Accept:'application/json'}}).done(()=>btn.siblings().attr('aria-pressed','false').end().attr('aria-pressed','true'));
+ });
  $root.on('click','[data-ai-attach]',function(){if(cfg&&!busy&&documents.length<3)$file.trigger('click');});
  $file.on('change',function(){uploadDocument(this.files?.[0]);});
  $root.on('change','[data-ai-doc-use],[data-ai-doc-part]',function(){reviewed=null;$docPreview.prop('hidden',true).empty();});
  $root.on('click','[data-ai-doc-preview]',function(){
   if(!cfg||busy)return;const row=$(this).closest('[data-ai-doc-row]');
   voice?.stop();setBusy(true);$state.text('Loading extracted preview…');
-  $.ajax({url:$root.attr('data-document-preview'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,id:row.attr('data-ai-doc-row'),part:row.find('[data-ai-doc-part]').val()},headers:{Accept:'application/json'}})
+  $.ajax({url:$root.attr('data-document-preview'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,...chatFields(),id:row.attr('data-ai-doc-row'),part:row.find('[data-ai-doc-part]').val()},headers:{Accept:'application/json'}})
    .done(r=>$docPreview.text(r.label+'\n'+r.text).prop('hidden',false)).fail(x=>docFailure(x,'Unable to preview document text.')).always(()=>setBusy(false));
  });
  $root.on('click','[data-ai-doc-remove]',function(){
   if(!cfg||busy)return;const id=$(this).closest('[data-ai-doc-row]').attr('data-ai-doc-row');reviewed=null;voice?.stop();setBusy(true);
-  $.ajax({url:$root.attr('data-document-remove'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,id},headers:{Accept:'application/json'}})
+  $.ajax({url:$root.attr('data-document-remove'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,...chatFields(),id},headers:{Accept:'application/json'}})
    .done(r=>renderDocuments(r.documents)).fail(x=>docFailure(x,'Unable to remove temporary document.')).always(()=>setBusy(false));
  });
  $root.on('click','[data-ai-toggle]',function(){
@@ -367,17 +446,18 @@ $(function(){
  $(document).on('hidden.bs.modal','#bm-task-editor,#bm-task-view',function(){if($root.closest(this).length)$root.appendTo('body');if(activeKind==='task')clearDraft();});
  $(document).on('erp:assistant:module-closed',function(e,id,modal){if(modal&&$root.closest(modal).length)$root.appendTo('body');if(activeKind==='module'&&activeDraft===id)clearDraft();});
  $(document).on('erp:assistant:taskSaved',function(e,message){
-  if(!activeDraft||activeKind!=='task')return;expression('success');append(message||'Task saved successfully.');clearDraft();
+  if(!activeDraft||activeKind!=='task')return;reportResult(activeDraft,'success');expression('success');append(message||'Task saved successfully.');clearDraft();
   // Clear conversational draft on a successful normal ERP mutation, without a provider call.
-  if(cfg){taskResetPending=true;submitting=true;setBusy(true);$.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message:'reset',preserve_documents:1},dataType:'json',headers:{Accept:'application/json'}}).always(()=>{taskResetPending=false;submitting=taskSavePending;setBusy(submitting);});}
+  if(cfg){taskResetPending=true;submitting=true;setBusy(true);$.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,...chatFields(),message:'reset',preserve_documents:1},dataType:'json',headers:{Accept:'application/json'}}).always(()=>{taskResetPending=false;submitting=taskSavePending;setBusy(submitting);});}
  });
  $(document).on('erp:assistant:module-result',function(e,id,outcome,message){
   if(modulePendingId!==id)return;
+  reportResult(id,outcome==='success'?'success':outcome==='unknown'?'unknown':'failed');
   modulePendingId=null;submitting=false;
   if(outcome==='success'){
    append(message||'The ERP confirmed that the record was saved.');
    if(activeDraft===id)clearDraft();
-   if(cfg){submitting=true;setBusy(true);expression('success');$.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,message:'reset',preserve_documents:1},dataType:'json',headers:{Accept:'application/json'}}).always(()=>{submitting=false;setBusy(false);});}
+   if(cfg){submitting=true;setBusy(true);expression('success');$.ajax({url:$root.attr('data-command'),method:'POST',data:{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,...chatFields(),message:'reset',preserve_documents:1},dataType:'json',headers:{Accept:'application/json'}}).always(()=>{submitting=false;setBusy(false);});}
    else{setBusy(false);expression('success');}
   }else{
    setBusy(false);expression('error');append(message||(outcome==='unknown'?'The ERP has not confirmed the result. Check the existing form or list before retrying.':'The ERP rejected the save. Check the highlighted fields.'));
@@ -393,9 +473,9 @@ $(function(){
   send:(text,capturedReview,session)=>send(text,capturedReview,session), close:()=>show(false),
   error:(message)=>failure(null,message), remaining,
   request:(audio,text,language)=>{
-   const data=audio?new FormData():{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,text,language};
-   if(audio){data.append('_token',$('meta[name=csrf-token]').attr('content'));data.append('project',cfg.project);data.append('language',language);data.append('audio',audio,audio.type.includes('mp4')?'command.m4a':audio.type.includes('ogg')?'command.ogg':'command.webm');}
-   return $.ajax({url:$root.attr(audio?'data-audio':'data-normalize'),method:'POST',data,processData:!audio,contentType:audio?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}}).fail(x=>{if(accessDenied(x))disableAssistant();else observeProviderFailure(x);});
+   const data=audio?new FormData():{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,...chatFields(),text,language};
+   if(audio){data.append('_token',$('meta[name=csrf-token]').attr('content'));data.append('project',cfg.project);data.append('language',language);if(chatId())data.append('chat_session_id',chatId());data.append('audio',audio,audio.type.includes('wav')?'command.wav':audio.type.includes('mp4')?'command.m4a':audio.type.includes('ogg')?'command.ogg':'command.webm');}
+   return $.ajax({url:$root.attr(audio?'data-audio':'data-normalize'),method:'POST',data,processData:!audio,contentType:audio?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}}).done(r=>updateChat(r)).fail(x=>{if(accessDenied(x))disableAssistant();else observeProviderFailure(x);});
   }
  });
  $mic.on('click',function(){if(!cfg)return;if(voice?.active){voice.stop();return;}if(!busy){show(true);if(voice)voice.start();else failure(null,'Voice session unavailable. Type the command instead.');}});

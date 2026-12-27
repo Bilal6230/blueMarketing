@@ -47,7 +47,7 @@ final class ActivityAuditContext
      */
     public static function globalRoute(?string $route): bool
     {
-        return $route === 'erp-assistant.save' || (bool) preg_match('/^(?:user\.|role\.|permission\.|area\.|project\.zone\.|project\.(?:store|update|destroy|select_town)$|setting\.(?:store|update|destroy|employee-app-|service-integrations\.))/', $route ?? '');
+        return in_array($route, ['erp-assistant.save','erp-assistant.admin.user-limits'], true) || (bool) preg_match('/^(?:user\.|role\.|permission\.|area\.|project\.zone\.|project\.(?:store|update|destroy|select_town)$|setting\.(?:store|update|destroy|employee-app-|service-integrations\.))/', $route ?? '');
     }
 
     public static function write(int $auditId, ?int $project, bool $global = false): void

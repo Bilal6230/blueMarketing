@@ -1,0 +1,2 @@
+# Definitions, staff and master accounts
+Supported add/edit-current native forms cover actual plot/sector/area, accounts, employee and other definitions using supplied fields only. Do not guess account hierarchy, project or selected record. Only manually selected current edit record may be prepared; native uniqueness, validation and approval still apply. Do not disclose staff sensitive identity/contact or salary to other users; never prepare hidden passwords, roles or credentials.

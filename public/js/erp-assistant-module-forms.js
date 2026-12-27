@@ -233,7 +233,7 @@ function matchesKey(key,allowed){
 function emitResult(record,status,message){
  const pending=pendingResults.get(record.form);
  if(pending!==record)return false;
- clearTimeout(record.timer);pendingResults.delete(record.form);record.marker?.remove();
+ clearTimeout(record.timer);pendingResults.delete(record.form);record.marker?.remove();record.chatMarker?.remove();
  if(status==='error'&&/assistant is disabled|robin access is inactive/i.test(message||''))$(document).trigger('erp:assistant:reload');
  // Report actual existing-handler results after the synchronous submit event
  // returns, even when the original modal already closed during AJAX success.
@@ -248,7 +248,8 @@ $.blueAssistantForms={
       ||approval.snapshot!==fingerprint(approval.state)||pendingResults.has(form))return false;
   approval.consumed=true;
   const marker=document.createElement('input');marker.type='hidden';marker.name='_erp_assistant';marker.value='1';form.appendChild(marker);
-  const record={id:approval.state.id,key:approval.state.key,form,timer:null,marker};
+  const chatId=approval.state.chatId||null;const chatMarker=chatId?$('<input>',{type:'hidden',name:'_erp_assistant_chat',value:chatId}).appendTo(form)[0]:null;
+  const record={id:approval.state.id,key:approval.state.key,form,timer:null,marker,chatMarker,chatId};
   record.timer=setTimeout(()=>emitResult(record,'unknown','The server save result was not confirmed. Check the original page before retrying.'),45000);
   pendingResults.set(form,record);
   return true;
@@ -271,6 +272,7 @@ if($.ajaxPrefilter)$.ajaxPrefilter(function(options,_original,jqXHR){
   const expected=new URL(action,location.href);
   if(expected.origin===url.origin&&expected.pathname===url.pathname&&expected.search===url.search){
    jqXHR.setRequestHeader('X-ERP-Assistant','1');
+   if(record.chatId)jqXHR.setRequestHeader('X-ERP-Assistant-Chat',record.chatId);
    jqXHR.fail(x=>{if(x.status===403&&/assistant is disabled|robin access is inactive/i.test(x.responseJSON?.message||''))$(document).trigger('erp:assistant:reload');});
    break;
   }
@@ -324,7 +326,7 @@ async function apply(plan){
   }
   // Re-evaluate any existing modal state before allowing form data to change.
   if(a.mode==='edit_current'&&selectedIdentity(form,a)!==state.identity)return {ok:false,blocked:true,message:'The selected record changed. Reopen the exact editor.'};
-  active=state;state.adapter=a;state.url=plan.url;state.reviewed=null;
+  active=state;state.chatId=plan.chat_session_id||null;state.adapter=a;state.url=plan.url;state.reviewed=null;
   const deadline=Date.now()+OPEN_WAIT;
   for(const [fieldKey,value] of Object.entries(plan.fields||{})){
    if(token!==epoch||Date.now()>deadline||(a.mode==='edit_current'&&selectedIdentity(form,a)!==state.identity))break;

@@ -78,7 +78,7 @@ final class ActivityAuditCapture
             $verb = strtoupper(strtok($sql, ' '));
             $operation = in_array($verb, ['INSERT', 'REPLACE'], true) ? 'INSERT' : $verb;
             $table = strtolower($match[1]);
-            if (str_starts_with($table, 'activity_audit') || in_array($table, ['sessions', 'cache', 'cache_locks'], true)) {
+            if (str_starts_with($table, 'activity_audit') || in_array($table, ['sessions', 'cache', 'cache_locks', 'ai_chat_sessions', 'ai_chat_messages'], true)) {
                 return;
             }
             $key = $table.':'.$operation;
@@ -99,7 +99,7 @@ final class ActivityAuditCapture
                     return;
                 }
                 $table = $model->getTable();
-                if (str_starts_with($table, 'activity_audit') || $table === 'sessions') {
+                if (str_starts_with($table, 'activity_audit') || in_array($table, ['sessions', 'ai_chat_sessions', 'ai_chat_messages'], true)) {
                     return;
                 }
                 // Never record password, API tokens, free-text narration,

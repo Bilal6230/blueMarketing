@@ -72,6 +72,14 @@ function fixture(mode='browser'){
  f=fixture('groq');f.voice.start();await f.flush();f.advance(5000);assert.equal(f.requests.length,0);assert.equal(f.recorderStarts,0);
  f.setLevel(.08);f.advance(500);f.setLevel(0);f.advance(1200);await f.flush();assert.equal(f.requests.length,1);assert.equal(f.requests[0].language,'auto');assert.equal(f.commands.length,1);assert.ok(f.trackStops>0);f.advance(20000);assert.equal(f.requests.length,1);
  f.setBusy(false);f.voice.resume();await f.flush();f.setLevel(.08);f.advance(500);f.setLevel(0);f.quota();f.advance(1200);await f.flush();assert.equal(f.voice.active,false);assert.match(f.errors.at(-1),/Quota reached/);f.close();
+ // When provider speech is metered, prepare verifiable PCM WAV locally.
+ f=fixture('groq');f.cfg.measurable_audio_required=true;f.w.Blob.prototype.arrayBuffer=async()=>new f.w.ArrayBuffer(8);
+ f.w.AudioContext.prototype.decodeAudioData=async()=>({sampleRate:48000,numberOfChannels:1,length:48000,getChannelData:()=>new Float32Array(48000).fill(.2)});
+ f.voice.start();await f.flush();f.setLevel(.08);f.advance(500);f.setLevel(0);f.advance(1200);await f.flush();await f.flush();
+ assert.equal(f.requests.length,1);assert.equal(f.requests[0].audio.type,'audio/wav');assert.equal(f.requests[0].audio.size,32044);f.close();
+ f=fixture('groq');f.cfg.measurable_audio_required=true;f.w.Blob.prototype.arrayBuffer=async()=>new f.w.ArrayBuffer(8);
+ f.w.AudioContext.prototype.decodeAudioData=async()=>{throw Error('unsupported');};f.voice.start();await f.flush();f.setLevel(.08);f.advance(500);f.setLevel(0);f.advance(1200);await f.flush();await f.flush();
+ assert.equal(f.requests.length,0);assert.equal(f.voice.active,false);assert.match(f.errors.at(-1),/voice limit/);f.close();
  // Softer speech is kept, background noise and silence are not uploaded.
  f=fixture('groq');f.voice.start();await f.flush();f.setLevel(.005);f.advance(2000);assert.equal(f.requests.length,0);assert.equal(f.recorderStarts,0);
  f.setLevel(.016);f.advance(500);f.setLevel(.005);f.advance(1200);await f.flush();assert.equal(f.requests.length,1);assert.equal(f.commands.length,1);f.close();

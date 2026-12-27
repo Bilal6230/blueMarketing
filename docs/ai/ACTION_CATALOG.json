@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source_of_truth": {
+    "navigation": "App\\Services\\Assistant\\ErpModuleCatalog::semanticLabels",
+    "editor_actions": "App\\Services\\Assistant\\ErpModuleActionRegistry::modelLabels (DefinitionActionCatalog, BusinessActionCatalog)",
+    "read_reports": "App\\Services\\Assistant\\ErpReportCatalog::modelLabels",
+    "directories": "App\\Services\\Assistant\\ErpDirectoryQueryCatalog::modelLabels",
+    "native_tasks": "App\\Services\\Assistant\\TaskAssistant"
+  },
+  "contract": "Runtime catalogs generate actual static keys and field schemas. No copied routes, SQL, records or credentials. Native authorization is authoritative."
+}

@@ -1,0 +1,2 @@
+# Correspondence
+Use actual correspondence/dispatch register, templates, draft and notice workflows. Draft creation is not issuing or sending a signed letter/notice. Existing authorized review, recipient records, attachment and delivery proof requirements remain. Never send messages externally, invent addresses or recipients, issue a notice bypassing native approval, or disclose private correspondence.

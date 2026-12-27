@@ -5,7 +5,7 @@ let JSDOM;try{({JSDOM}=require('jsdom'));}catch(e){if(e.code!=='MODULE_NOT_FOUND
 const root=path.join(__dirname,'../..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const providers={groq:'Groq',openai:'OpenAI / ChatGPT',gemini:'Google Gemini',anthropic:'Anthropic / Claude',deepseek:'DeepSeek',mistral:'Mistral AI',xai:'xAI / Grok'};
 let form=read('resources/views/admin/settings/erp-assistant.blade.php').replace(/@foreach\(.*?AssistantSettings::PROVIDERS.*?@endforeach/s,Object.entries(providers).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join(''));
-form=form.slice(form.indexOf('<form '),form.indexOf('@push(\'script\')')).replace("{{ route('erp-assistant.save') }}",'/admin/erp-assistant/settings').replace('@csrf','<input name="_token" value="fixture-token" type="hidden">').replace(/@can\('update setting'\)|@endcan/g,'');
+form=form.slice(form.indexOf('<form '),form.indexOf('@push(\'script\')')).replace("{{ route('erp-assistant.save') }}",'/admin/erp-assistant/settings').replace('@csrf','<input name="_token" value="fixture-token" type="hidden">').replace(/@can\('update (?:setting|user)'\)|@endcan/g,'').replace(/\{\{ url\('admin\/erp-assistant\/admin\/([^']+)'\) \}\}/g,'/admin/erp-assistant/admin/$1');
 let service=read('resources/views/admin/service_integrations.blade.php');
 service=service.slice(service.indexOf('<div class="tab-pane')).replace(/\{\{ \(\$serviceIntegrationTabActive .*? \}\}/,'active').replace(/\{\{ \(\$erpAssistantTabActive .*? \}\}/,'1').replace(/@include\('admin\.partials\.table-skeleton-rows'[^]*?\)/,'').replace("@include('admin.settings.erp-assistant')",form);
 let js=read('resources/views/admin/service_integrations_script.blade.php').replace(/^<script>|\s*<\/script>\s*$/g,'');
@@ -19,9 +19,15 @@ const saved=[],reads=[];
 let robin={name:'Robin',mode:'live',enabled:true,provider:'groq',model:'openai/gpt-oss-20b',has_key:true,revision:3,mock_allowed:true,speech:'groq',daily_limit:80};
 let crm={revision:1,source:'database',present:{provider:true,model:true,api_key:true,enabled:true},values:{provider:'groq',model:'openai/gpt-oss-20b',enabled:'0'},last_tested_at:null};
 let pusher={revision:0,source:'environment',present:{app_id:false,key:false,secret:false,cluster:true},values:{cluster:'mt1'},last_tested_at:null};
-$.getJSON=function(url){reads.push(url);return $.Deferred().resolve(url.includes('erp-assistant/settings')?{...robin}:{services:{ai:crm,pusher},assistant:{...robin}}).promise();};
+$.getJSON=function(url){
+ reads.push(url);
+ if(url.endsWith('/admin/usage'))return $.Deferred().resolve({date:'2026-12-27',project_id:1,revision:robin.revision,global:{usage:{used:{requests:4}},limits:{requests:80},remaining:{requests:76}},users:{data:[{user_id:9,name:'QA Employee',usage:{used:{requests:4},actual:{input_tokens:30,output_tokens:10}},limits:{requests:10},effective_limits:{requests:10},remaining:{requests:6},override:{daily_limit:10}}],pagination:{page:1,last_page:1,total:1}}}).promise();
+ if(url.endsWith('/admin/audit'))return $.Deferred().resolve({data:[{user_name:'QA Employee',status:'active',counts:{user:3,assistant:2,action:1},action_outcomes:{prepared:1},last_action:'crm.lead.index',feedback:{likes:1,dislikes:0}}],pagination:{page:1,last_page:1,total:1}}).promise();
+ return $.Deferred().resolve(url.includes('erp-assistant/settings')?{...robin}:{services:{ai:crm,pusher},assistant:{...robin}}).promise();
+};
 $.ajax=function(o){
  saved.push(o);
+ if(o.url.endsWith('/admin/user-limits')){robin={...robin,revision:robin.revision+1};return $.Deferred().resolve({success:true,revision:robin.revision}).promise();}
  if(o.url==='/admin/erp-assistant/settings'){robin={...robin,name:'Atlas',revision:4};}
  else if(o.url==='/admin/setting/service-integrations/ai'){crm={...crm,revision:2,values:{...crm.values,enabled:'1'}};}
  else if(o.url==='/admin/setting/service-integrations/pusher'){pusher={...pusher,revision:1,source:'database',present:{app_id:true,key:true,secret:true,cluster:true},values:{cluster:'ap2'}};}
@@ -60,8 +66,8 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.notEqual($rf.find('[name=api_key]').closest('.form-group').css('display'),'none');
  assert.match($rf.find('[name=api_key]').attr('placeholder'),/Configured/);
  $rf.find('[name=name]').val('Atlas');$rf.trigger('submit');await wait();await wait();
- assert.equal(saved.length,1);assert.equal(saved[0].url,'/admin/erp-assistant/settings');assert.match(saved[0].data,/name=Atlas/);
- assert.match(saved[0].data,/enabled=1/);
+ assert.equal(saved.length,1);assert.equal(saved[0].url,'/admin/erp-assistant/settings');assert.equal(JSON.parse(saved[0].data).name,'Atlas');
+ assert.equal(JSON.parse(saved[0].data).enabled,'1');
  assert.match($('#si-table [data-service=ai]').text(),/Atlas: Live/);
  assert.equal($('[data-ai-config-section=robin]').text(),'Atlas Assistant');
  assert.equal($rf.find('[data-assistant-display-name]').first().text(),'Atlas');
@@ -83,5 +89,18 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  $mf.trigger('submit');await wait();await wait();
  assert.equal(saved[2].url,'/admin/setting/service-integrations/pusher');
  assert.match($('#si-table [data-service=pusher]').text(),/Database/);
+ $('#si-table [data-service=ai] button').first().trigger('click');await wait();
+ const idleReads=reads.length;await wait();await wait();assert.equal(reads.length,idleReads);
+ $rf.find('[data-ai-settings-tab=usage]').trigger('click');await wait();
+ assert.match($rf.find('[data-ai-usage-rows]').text(),/QA Employee/);
+ assert.match($rf.find('[data-ai-global-usage]').text(),/4 requests/);
+ $rf.find('[data-ai-user-edit]').click();
+ $rf.find('[data-ai-user-limit=daily_limit]').val('0');
+ $rf.find('[data-ai-user-save]').click();await wait();
+ const override=JSON.parse(saved.at(-1).data);
+ assert.equal(override.daily_limit,0);assert.equal(override.daily_token_limit,null);assert.equal(override.user_id,9);
+ $rf.find('[data-ai-settings-tab=audit]').click();await wait();
+ assert.match($rf.find('[data-ai-audit-rows]').text(),/QA Employee/);
+ assert.match($rf.find('[data-ai-audit-rows]').text(),/crm.lead.index/);
  console.log('Unified AI settings DOM: single AI row/modal, sibling independent forms, direct link, masked credentials, separate saves and Pusher configuration pass.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

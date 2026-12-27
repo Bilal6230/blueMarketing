@@ -1,0 +1,2 @@
+# Native UI contract
+Open existing approved routes; prepare existing editor fields only. Native ERP handles permission checks, field-specific validation, SweetAlert2 confirmations, status, toast and sound, shared skeletons and pagination. Never generate new selectors/routes, manipulate hidden identity or permission fields, simulate approvals, or claim completion. No idle polling, no bypass of current review. Browser actions that cannot be supported must be explained briefly.
