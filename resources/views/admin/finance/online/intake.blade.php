@@ -163,7 +163,15 @@ body.online-page-active .main-footer{position:fixed!important;bottom:0;left:0;ri
     <div class="form-group col-md-4"><label>Sending Bank *</label><input name="sending_bank" class="form-control form-control-sm" required maxlength="150"></div>
     <div class="form-group col-md-4"><label>Sending Account *</label><input name="sending_account" class="form-control form-control-sm" required maxlength="150"></div>
     <div class="form-group col-md-4"><label>Sender Account Title *</label><input name="sender_name" class="form-control form-control-sm" required maxlength="150"></div>
-    <div class="form-group col-md-4"><label>Receiving Bank *</label><input name="receiving_bank" class="form-control form-control-sm" required maxlength="150"></div>
+    <div class="form-group col-md-4" id="online-project-receiving-bank-wrap">
+     <label for="online-project-receiving-bank">Receiving Bank (Project) *</label>
+     <select id="online-project-receiving-bank" name="receiving_bank_profile_id" class="js-tomselect form-select form-select-sm" required>
+      <option value="">Select configured receiving bank</option>
+      @foreach($receivingBanks as $bank)<option value="{{ $bank['id'] }}">{{ $bank['bank_name'] }} — {{ $bank['display_title'] }}</option>@endforeach
+     </select>
+     <small class="text-muted">Use a bank from Cash and Bank Accounts in System Settings. The customer's Head / Child Account remains separate.</small>
+    </div>
+    <div class="form-group col-md-4" id="online-external-receiving-bank-wrap"><label>Receiving Bank *</label><input name="receiving_bank" class="form-control form-control-sm" required maxlength="150"></div>
     <div class="form-group col-md-4"><label>Receiving Account *</label><input name="receiving_account" class="form-control form-control-sm" required maxlength="150"></div>
     <div class="form-group col-md-4"><label>Receiver Account Title *</label><input name="receiver_name" class="form-control form-control-sm" required maxlength="150"></div>
     <div class="form-group col-md-4"><label>Amount (Rs.) *</label><input type="number" min="0.01" step="0.01" name="amount" class="form-control form-control-sm" required placeholder="0.00"></div>
@@ -249,6 +257,7 @@ $(function(){
  var bankMutationDeleteUrl=@json(route('finance.bank-management.delete',['method'=>'online','id'=>'__SOURCE_ID__']));
  var editingOnlineId=null,editingOnlineReplacement=false,editingOnlineCorrection=false;
  var mappings=@json($mappings);
+ var receivingBanks=@json($receivingBanks);
  function fit(){
   var $page=$('.online-register-page');
   if(!$page.length||!$page.offset())return;
@@ -304,6 +313,25 @@ $(function(){
   }
  });
  initSelects();
+ function selectReceivingBank(){
+  var receipt=$('#online-entry-type').val()==='receipt';
+  var $bank=$entry.find('[name=receiving_bank]'),$account=$entry.find('[name=receiving_account]');
+  var $profile=$('#online-project-receiving-bank');
+  $('#online-project-receiving-bank-wrap').toggleClass('d-none',!receipt);
+  $('#online-external-receiving-bank-wrap').toggleClass('d-none',receipt);
+  $profile.prop('required',receipt);
+  $bank.prop('required',!receipt);
+  if(!receipt){tsSet($profile,'');$bank.prop('readonly',false);$account.prop('readonly',false);return;}
+  var chosen=receivingBanks.find(function(bank){return String(bank.id)===String($profile.val());});
+  $bank.val(chosen?chosen.bank_name:'').prop('readonly',true);
+  $account.val(chosen?chosen.display_title:'').prop('readonly',true);
+ }
+ $('#online-entry-type').on('change.receivingBank',function(){
+  tsSet($('#online-project-receiving-bank'),'');
+  $entry.find('[name=receiving_bank],[name=receiving_account]').val('');
+  selectReceivingBank();
+ });
+ $('#online-project-receiving-bank').on('change.receivingBank',selectReceivingBank);
  function clearErrors(){
   if($.blueValidationFeedback)$.blueValidationFeedback.clear($entry);
   $entry.find('.is-invalid').removeClass('is-invalid').removeAttr('aria-invalid');
@@ -348,6 +376,8 @@ $(function(){
   $('#online-proof').prop('disabled',false);
   $entry.trigger('reset');
   tsSet($('#online-entry-type'),'receipt');
+  tsSet($('#online-project-receiving-bank'),'');
+  selectReceivingBank();
   tsSet($('#online-head'),'');
   children('',false);
   $('#online-file-name').text('No file selected');
@@ -533,7 +563,7 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
    if(!account){$.blueValidationFeedback.showErrors($entry,{account_mapping_id:'Select a valid project account.'});toast('Please correct the highlighted fields.',true);return;}
    var changes={};
    $.each(['reference','type','transaction_date','amount','sending_bank',
-    'sending_account','receiving_bank','receiving_account','sender_name',
+    'sending_account','receiving_bank','receiving_account','receiving_bank_profile_id','sender_name',
     'receiver_name','purpose'],function(_,field){
     changes[field]=$entry.find('[name="'+field+'"]').val();
    });
@@ -621,6 +651,15 @@ $('#online-filters').on('submit',function(e){e.preventDefault();load(1);});
      $entry.find('[name="'+field+'"]').val(record[field]||'');
     });
     tsSet($('#online-entry-type'),record.type);
+    if(record.type==='receipt'){
+      var snapshot=String(record.receiving_account||'');
+      var identity=snapshot.match(/^\[Project bank #(\d+)\/(\d+)\] /);
+      var matching=receivingBanks.filter(function(bank){
+        return identity?String(bank.id)===identity[1]:bank.bank_name===record.receiving_bank && [bank.display_title,bank.account_title].includes(snapshot);
+      });
+      tsSet($('#online-project-receiving-bank'),matching.length===1?matching[0].id:'');
+      selectReceivingBank();
+    }else selectReceivingBank();
     var mapping=$.grep(mappings,function(m){return Number(m.id)===Number(record.account_mapping_id);})[0];
     if(mapping){tsSet($('#online-head'),mapping.head_id);children(mapping.head_id,false);tsSet($('#online-child'),mapping.child_id);}
     $modal.modal('show');

@@ -89,7 +89,7 @@
   <li class="nav-item"><a href="{{ route('finance.daily-vouchers.index',['type'=>$voucherType]) }}" class="nav-link {{ request()->routeIs('finance.daily-vouchers.index') && request()->query('type')===$voucherType?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>{{ $voucherInfo[0] }}</p></a></li>
   @endif
  @endforeach
- @if($canFinanceApprovals && $financeView('directory'))<li class="nav-item"><a href="{{ route('finance.daily-vouchers.approvals.index') }}" class="nav-link {{ request()->routeIs('finance.daily-vouchers.approvals.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Voucher Approvals</p></a></li>@endif
+ @if(\App\Services\Finance\VoucherApproverAccess::mayApprove(auth()->user()))<li class="nav-item"><a href="{{ route('finance.daily-vouchers.approvals.index') }}" class="nav-link {{ request()->routeIs('finance.daily-vouchers.approvals.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Voucher Approvals</p></a></li>@endif
  @if($financeView('bank-deposit') && $voucherVisible('BD'))<li class="nav-item"><a href="{{ route('finance.voucher.transfer.workspace',['kind'=>'deposit']) }}" class="nav-link {{ request()->routeIs('finance.voucher.transfer.workspace') && request()->route('kind')==='deposit'?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Bank Deposit</p></a></li>@endif
  @if($financeView('bank-withdrawal') && $voucherVisible('BW'))<li class="nav-item"><a href="{{ route('finance.voucher.transfer.workspace',['kind'=>'withdrawal']) }}" class="nav-link {{ request()->routeIs('finance.voucher.transfer.workspace') && request()->route('kind')==='withdrawal'?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Bank Withdrawal</p></a></li>@endif
  @if($financeView('plot-receipt') && $voucherVisible('PPR'))<li class="nav-item"><a href="{{ route('finance.voucher.plot-receipt.workspace') }}" class="nav-link {{ request()->routeIs('finance.voucher.plot-receipt.*')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Plot Receive Payment</p></a></li>@endif
@@ -113,12 +113,19 @@
 </ul></li>
 @endif
 
-@canany(['report party_report','report cashbook','report party_ledger','lead report','cheque report','view inventory','read booking'])
-<li class="nav-item {{ $tree(['finance.reports.*','report.*','booking.*report*','booking.financial-dashboard'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-chart-bar"></i><p>Reports<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">
+@if(auth()->user()->canAny(['report party_report','report cashbook','report party_ledger','cheque report','view inventory','read booking','view booking report']) || (auth()->user()->can('lead report') && auth()->user()->can('read lead')))
+<li class="nav-item {{ $tree(['finance.reports.*','report.*','booking.*report*','booking.financial-dashboard','booking.plot.inventory','booking.plot.recovery_list','booking.customer.report.form'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-chart-bar"></i><p>Reports<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview">
+ @canany(['report party_report','report cashbook','report party_ledger','cheque report'])
+ <li class="nav-header bm-report-heading">FINANCIAL</li>
  @can('report party_ledger')<li class="nav-item"><a href="{{ route('finance.reports.details_index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Party Ledger</p></a></li>@endcan @can('report cashbook')<li class="nav-item"><a href="{{ route('finance.reports.show_ledger') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Cash Book</p></a></li>@endcan @can('report party_report')<li class="nav-item"><a href="{{ route('finance.reports.bank_book') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Bank Book</p></a></li>@endcan
  @can('report party_report')<li class="nav-item"><a href="{{ route('finance.reports.trial_balance') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Trial Balance</p></a></li><li class="nav-item"><a href="{{ route('finance.reports.show_ledger_party') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Party Wise</p></a></li>@endcan
  @can('report party_report')<li class="nav-item"><a href="{{ route('finance.reports.show_ledger_head', ['name'=>'Head Wise','type'=>'Head']) }}" class="nav-link {{ request()->routeIs('finance.reports.show_ledger_head') && request('type')==='Head'?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Head Wise</p></a></li><li class="nav-item"><a href="{{ route('finance.reports.show_ledger_head', ['name'=>'Account type Balance Ledger','type'=>'account']) }}" class="nav-link {{ request()->routeIs('finance.reports.show_ledger_head') && request('type')==='account'?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Account Type Balance</p></a></li>@endcan
- @can('lead report')<li class="nav-item"><a href="{{ route('report.lead.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>CRM Leads Report</p></a></li>@endcan @can('cheque report')<li class="nav-item"><a href="{{ route('report.check') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Cheque Report</p></a></li>@endcan
+ @can('cheque report')<li class="nav-item"><a href="{{ route('report.check') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Cheque Report</p></a></li>@endcan
+ @endcanany
+ @canany(['view inventory','read booking','view booking report'])
+ <li class="nav-header bm-report-heading">SALES &amp; BOOKING</li>
+ @endcanany
+ @can('view booking report')<li class="nav-item"><a href="{{ route('booking.customer.report.form') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Customer Report</p></a></li>@endcan
  @can('view inventory')<li class="nav-item"><a href="{{ route('booking.plot.inventory') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Plot Inventory</p></a></li>@endcan
  @can('read booking')<li class="nav-item"><a href="{{ route('booking.plot.recovery_list') }}" class="nav-link {{ request()->routeIs('booking.plot.recovery_list')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Project Recovery</p></a></li>@endcan
  @if(auth()->user()->can('read booking') && auth()->user()->can('view booking report') && auth()->user()->can('read dealer') && auth()->user()->can('read accounting'))
@@ -130,8 +137,13 @@
  @can('finance cv view')<li class="nav-item"><a href="{{ route('booking.commission-voucher-report') }}" class="nav-link {{ request()->routeIs('booking.commission-voucher-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Commission Voucher Report</p></a></li>@endcan
  @if(auth()->user()->can('finance cv view') && auth()->user()->can('finance dr view') && auth()->user()->can('finance bop view'))<li class="nav-item"><a href="{{ route('booking.payment-outstanding-report') }}" class="nav-link {{ request()->routeIs('booking.payment-outstanding-report')?'active':'' }}"><i class="far fa-circle nav-icon"></i><p>Payment &amp; Outstanding Report</p></a></li>@endif
  @endif
+ @if(auth()->user()->can('lead report') && auth()->user()->can('read lead'))
+ <li class="nav-header bm-report-heading">CRM</li>
+ <li class="nav-item"><a href="{{ route('report.lead.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>CRM Leads Report</p></a></li>
+ <li class="nav-item"><a href="{{ route('report.users') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Leads by Users</p></a></li>
+ @endif
 </ul></li>
-@endcanany
+@endif
 
 @can('read lead')<li class="nav-item {{ $tree(['crm.*','lead.*'])?'menu-open':'' }}"><a href="#" class="nav-link"><i class="nav-icon fas fa-hands-helping"></i><p>CRM<i class="right fas fa-angle-left"></i></p></a><ul class="nav nav-treeview"><li class="nav-item"><a href="{{ route('crm.lead.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>All Leads</p></a></li><li class="nav-item"><a href="{{ route('crm.customers.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Customers</p></a></li><li class="nav-item"><a href="{{ route('lead.work') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Start Work</p></a></li></ul></li>@endcan
 

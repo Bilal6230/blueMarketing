@@ -117,7 +117,7 @@ class DashboardController extends Controller
         $crmScope = \App\Models\Lead::query()->where('is_active', 1)
             ->where('project_id', $selectedProjectId);
         if ($create_by !== null) {
-            $crmScope->whereHas('users', fn ($q) => $q->where('users.id', $create_by));
+            $crmScope->crmAccessible((int)$create_by);
         }
         $openFollowStatuses = FollowUpStatus::OPEN;
         $x['completed_followups'] = Work::query()->actualActivity()
@@ -142,7 +142,7 @@ class DashboardController extends Controller
         $x['attendance_metrics'] = $metrics->attendance($selectedProjectId);
         $x['payment_metrics'] = $x['may_read_instruments'] ? $metrics->paymentInstruments($selectedProjectId) : ['cheques'=>[],'online'=>[]];
         $x['recovery_monthly'] = $financeProjectAccess && $actor->can('read booking') ? $metrics->monthlyRecovery($selectedProjectId) : [];
-        $x['task_metrics'] = $metrics->employeeTasks($selectedProjectId, \App\Models\EmployeeTask::canManageFor($actor) ? null : $post_by);
+        $x['task_metrics'] = $metrics->employeeTasks($selectedProjectId, \App\Models\EmployeeTask::hasProjectManagement($actor) ? null : $post_by, $actor);
         $x['crm_projects'] = $power === 'superadmin'
             ? \App\Models\Project::query()->orderBy('project')->get(['id', 'project'])
             : \App\Models\Project::query()->whereKey($selectedProjectId)->get(['id', 'project']);
@@ -197,7 +197,7 @@ class DashboardController extends Controller
             ->where('is_active', 1)
             ->where('project_id', $projectId);
         if ($employeeId) {
-            $scope->whereHas('users', fn ($q) => $q->where('users.id', $employeeId));
+            $scope->crmAccessible((int)$employeeId);
         }
         $new = (clone $scope)->whereBetween('created_at', [$from, $to])->count();
         $cutoff = $to->copy()->min(now());
@@ -271,7 +271,7 @@ class DashboardController extends Controller
         $employeeSummary = $employees->map(function ($employee) use ($projectId, $from, $to, $cutoff) {
             $leadQuery = \App\Models\Lead::query()->where('is_active', 1)
                 ->where('project_id', $projectId)
-                ->whereHas('users', fn ($q) => $q->where('users.id', $employee->id));
+                ->crmAccessible((int)$employee->id);
             $workQuery = Work::query()->actualActivity()->where('user_id', $employee->id)
                 ->whereHas('leads', fn ($q) => $q->where('is_active', 1)->where('project_id', $projectId));
             return [
@@ -324,14 +324,11 @@ class DashboardController extends Controller
 
     public function printLeadsByUsersReport(Request $request)
     {
-        $selectedProjectId = getSelectedTown();  // Assuming this function retrieves the selected project ID.
-        $post_by = auth()->user()->id;
-        $power = auth()->user()->roles[0]->name;
-        $create_by = null;
-
-        if ($power !== 'superadmin') {
-            $create_by = $post_by;
-        }
+        $selectedProjectId = (int)getSelectedTown();
+        $actor=$request->user()??auth()->user();
+        abort_unless($actor && $actor->can('read lead')
+            && \App\Services\Communication\LeadApprovalNotifications::projectAccess($actor,$selectedProjectId),403);
+        $create_by=$actor->hasRole('superadmin')?null:(int)$actor->id;
 
         // Get the date range from the request (e.g., "2025-01-01 to 2025-01-05")
         $dateRange = $request->input('date_range');
@@ -367,6 +364,9 @@ class DashboardController extends Controller
         $data = $request->validate(['mode'=>['nullable','in:today,completed,pending_overdue'],
             'user_id'=>['nullable','integer','min:1'], 'date_range'=>['nullable','string','max:30']]);
         $projectId=(int)getSelectedTown(); $mode=$data['mode']??'today';
+        $actor=$request->user()??Auth::user();
+        abort_unless($actor && $actor->can('read lead')
+            && \App\Services\Communication\LeadApprovalNotifications::projectAccess($actor,$projectId),403);
         $fromDate=Carbon::today()->startOfDay(); $toDate=Carbon::today()->endOfDay();
         if (!empty($data['date_range'])) {
             $dates=explode(' to ',$data['date_range']); abort_unless(count($dates)===2,422,'Invalid date range.');
@@ -377,7 +377,8 @@ class DashboardController extends Controller
         $toDate=$toDate->min(now()->endOfDay());
         abort_if($fromDate->gt($toDate),422,'Future follow-ups are not available in this report.');
         $requested=isset($data['user_id'])?(int)$data['user_id']:null;
-        $userId=Auth::user()->hasRole('superadmin')?$requested:(int)Auth::id();
+        abort_if(!$actor->hasRole('superadmin') && $requested!==null && $requested!==(int)$actor->id,403);
+        $userId=$actor->hasRole('superadmin')?$requested:(int)$actor->id;
         if ($userId) abort_unless(User::whereKey($userId)->where('project_id',$projectId)->exists(),404);
         $users=User::where('project_id',$projectId)->where('status_id',1)->when($userId,fn($q)=>$q->whereKey($userId))->orderBy('name')->get(['id','name']);
         $rowsByUser=collect(); $cards=collect();
@@ -390,7 +391,17 @@ class DashboardController extends Controller
                         'status'=>\Setting::getCallStatus($work->call_status),'priority'=>$work->leads?->crm_priority,'late_days'=>null]);
             } else {
                 $leadQuery=\App\Models\Lead::with(['comments'=>fn($q)=>$q->actualActivity()->select('id','lead_id','comment')])->where('is_active',1)->where('project_id',$projectId)
-                    ->whereHas('users',fn($q)=>$q->where('users.id',$user->id))->whereIn('follow_status',FollowUpStatus::OPEN)->whereNotNull('follow_up');
+                    ->whereIn('follow_status',FollowUpStatus::OPEN)->whereNotNull('follow_up');
+                if(Auth::user()->hasRole('superadmin')){
+                    if(\Illuminate\Support\Facades\Schema::hasColumn('leads','primary_owner_id')){
+                        $leadQuery->where(fn($q)=>$q->where('primary_owner_id',$user->id)
+                            ->orWhere(fn($legacy)=>$legacy->whereNull('primary_owner_id')->whereHas('users',fn($u)=>$u->where('users.id',$user->id))
+                                ->whereDoesntHave('users',fn($u)=>$u->where('users.id','<',$user->id))));
+                    } else {
+                        $leadQuery->whereHas('users',fn($u)=>$u->where('users.id',$user->id))
+                            ->whereDoesntHave('users',fn($u)=>$u->where('users.id','<',$user->id));
+                    }
+                }else{$leadQuery->crmAccessible((int)$user->id);}
                 $mode==='today'
                     ? $leadQuery->whereBetween('follow_up',[$fromDate,$toDate])
                     : $leadQuery->whereDate('follow_up','<=',$toDate->toDateString());

@@ -223,6 +223,10 @@ final class PlotVoucherEditor
             if (!DB::table('leads')->where('id',$customer)->where('project_id',$project)->exists())
                 throw new \DomainException('Customer project mismatch.');
             $this->account($project,$cash);
+            $originalDebit=$lines->first(fn($line)=>(float)$line->debit>0);
+            if((int)($originalDebit->project_head_subhead_id??0)!==$cash && !DB::table('project_cash_accounts')->where('project_id',$project)->where('is_active',1)->where('account_mapping_id',$cash)->exists()){
+                throw new \DomainException('Select an active configured project cash account for this receipt.');
+            }
             $number=trim((string)$data['receipt_number']);
             if (DB::table('finance_plot_receipts')->where('project_id',$project)
                 ->where('receipt_number',$number)->where('id','!=',$id)->exists())

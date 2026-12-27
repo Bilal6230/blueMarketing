@@ -642,7 +642,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
    const action=allowed?'<a class="btn btn-primary" href="'+escape($(root).data('work-url')+'?id='+encodeURIComponent(data.id)+'&status=1')+'"><i class="fas fa-edit"></i> Open Lead</a>':'<button type="button" class="btn btn-outline-primary bm-request-lead" data-id="'+escape(data.id)+'">Request Access</button>';
    $(output).html('<article class="bm-lead-result">'+
     '<div class="bm-lead-result-head"><div class="bm-lead-avatar"><i class="fas fa-user"></i></div><div><strong>'+escape(data.name||'Unnamed Lead')+'</strong><small>'+escape(data.active||'Lead record')+'</small></div></div>'+
-    '<div class="bm-lead-result-grid"><div><span>Project</span><b>'+escape(data.project||'No Project')+'</b></div><div><span>Follow-up Status</span><b>'+escape(data.follow_status||'Not set')+'</b></div><div><span>Assigned To</span><b>'+escape(assigned)+'</b></div><div><span>Last Updated</span><b>'+escape(data.updated_at||'—')+'</b></div></div>'+
+    '<div class="bm-lead-result-grid"><div><span>Project</span><b>'+escape(data.project||'No Project')+'</b></div><div><span>Follow-up Status</span><b>'+escape(data.follow_status_label||'Not set')+'</b></div><div><span>Assigned To</span><b>'+escape(assigned)+'</b></div><div><span>Last Updated</span><b>'+escape(data.updated_at_label||'—')+'</b></div></div>'+
     (action?'<div class="bm-lead-result-actions">'+action+'</div>':'')+'</article>');
  }
  async function search(){

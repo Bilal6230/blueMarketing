@@ -14,8 +14,27 @@ class EmployeeTask extends Model
 
     public static function canManageFor(User $user): bool
     {
-        return $user->hasAnyRole(['superadmin','super-admin','admin'])
-            || ($user->can('create employee task') && $user->can('update employee task'));
+        return self::hasProjectManagement($user) || (bool)\App\Support\Crm\TaskTeamAccess::profileIds($user,(int)$user->project_id);
+    }
+
+    public static function hasProjectManagement(User $user): bool
+    {
+        return $user->hasAnyRole(['superadmin','super-admin','admin']);
+    }
+
+    /** Management permissions govern operations; they are not an implicit team grant. */
+    public static function canManageRecord(User $user, object $task): bool
+    {
+        return \App\Support\Crm\TaskTeamAccess::mayManage($user,$task);
+    }
+
+    public function scopeVisibleTo($q, User $user)
+    {
+        if (self::hasProjectManagement($user)) return $q;
+        return $q->where(function($rows) use ($user) {
+            $rows->assignedToUser((int)$user->id);
+            \App\Support\Crm\TaskTeamAccess::appendTeam($rows,$user,(int)$user->project_id,'employee_tasks');
+        });
     }
 
     public function scopeAssignedToUser($q, int $userId)

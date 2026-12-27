@@ -12,7 +12,8 @@
         <div class="col-sm-6"><ol class="breadcrumb float-sm-right"><li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li><li class="breadcrumb-item active">{{ $title }}</li></ol></div>
     </div></div></div>
     <form id="booking-transfer-form" method="POST" enctype="multipart/form-data" novalidate data-ajax="off" action="{{ route('bookings.transfer') }}"
-        data-received="{{ $transferReceiptTotal??'' }}" data-can-price="{{ $canPrice?'1':'0' }}"
+        data-received="{{ $transferReceiptTotal??'' }}"
+        data-charge-outstanding="{{ $transferChargePreview['outstanding_cents']??'' }}" data-charge-pending="{{ $transferChargePreview['pending_cents']??'' }}" data-can-price="{{ $canPrice?'1':'0' }}"
         data-settlement="{{ ($settlementEnabled??false)?'1':'0' }}" data-old-customer="{{ $booking->customer_id }}"
         data-customer-url="{{ route('booking.transfer.customer-options') }}" data-return-url="{{ url('admin/booking/plot') }}">
         @csrf
@@ -124,7 +125,7 @@
                         <p class="small text-muted">The refund is recorded as pending payable, not an immediate cash payment. Direct shift is limited to verified receipt evidence. Refund plus shift must reconcile with the actual prior owner payable.</p>
                         <div class="row">
                             <div class="col-md-6 form-group"><label for="transfer_mode">Transfer Method *</label><select id="transfer_mode" name="transfer_mode" class="form-control" required><option value="">Select Method</option><option value="refund">Refund + New Payment Slip</option><option value="shift">Direct Payment Shift</option><option value="mixed">Partial Refund + Direct Shift</option></select></div>
-                            <div class="col-md-6 form-group"><label for="extra_charge_policy">Outstanding Extra Charges *</label><select id="extra_charge_policy" name="extra_charge_policy" class="form-control" required><option value="clear">Clear Before Transfer</option><option value="shift">Shift Outstanding to New Owner</option></select></div>
+                            <div class="col-md-6 form-group"><label for="extra_charge_policy">Outstanding Extra Charges *</label><select id="extra_charge_policy" name="extra_charge_policy" class="form-control" required><option value="clear">Clear Before Transfer</option><option value="shift">Shift Outstanding to New Owner</option></select><small id="transfer-extra-charge-status" class="d-block mt-1" aria-live="polite"></small></div>
                         </div>
                         <div class="row transfer-refund d-none">
                             <div class="col-md-4 form-group"><label for="refund_amount">Refund Amount (Rs.) *</label><input class="form-control" name="refund_amount" id="refund_amount" inputmode="decimal" disabled></div>
@@ -152,7 +153,7 @@
 
 @section('js')
 <script src="{{ asset('js/booking-editor-tabs.js') }}?v=1"></script>
-<script src="{{ asset('js/booking-file-transfer.js') }}?v=2"></script>
+<script src="{{ asset('js/booking-file-transfer.js') }}?v=3"></script>
 @endsection
 
 @if(request()->boolean('booking_modal'))

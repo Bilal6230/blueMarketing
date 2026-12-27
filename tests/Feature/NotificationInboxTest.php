@@ -16,6 +16,7 @@ class NotificationInboxTest extends TestCase
     private User $actor;
     private bool $taskPermission = true;
     private bool $approvalPermission = true;
+    private bool $ccrApprovalPermission = false;
 
     protected function setUp(): void
     {
@@ -29,16 +30,17 @@ class NotificationInboxTest extends TestCase
         Schema::create('notifications', function (Blueprint $t) { $t->uuid('id')->primary(); $t->string('type'); $t->morphs('notifiable'); $t->text('data'); $t->timestamp('read_at')->nullable(); $t->timestamps(); });
         Schema::create('employee_tasks', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('assigned_to'); $t->unsignedBigInteger('employee_profile_id')->nullable(); $t->softDeletes(); });
         Schema::create('employee_profiles', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('user_id'); });
-        Schema::create('daily_voucher_approvals', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('assigned_approver_id'); $t->unsignedBigInteger('submitted_by'); });
+        Schema::create('daily_voucher_approvals', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('project_id'); $t->unsignedBigInteger('assigned_approver_id'); $t->unsignedBigInteger('submitted_by'); $t->string('voucher_type'); });
         DB::table('projects')->insert([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1]]);
         DB::table('users')->insert([['id'=>7,'project_id'=>1,'status_id'=>1],['id'=>8,'project_id'=>1,'status_id'=>1]]);
         DB::table('employee_tasks')->insert([['id'=>10,'project_id'=>1,'assigned_to'=>7],['id'=>11,'project_id'=>1,'assigned_to'=>8]]);
-        DB::table('daily_voucher_approvals')->insert(['id'=>20,'project_id'=>1,'assigned_approver_id'=>7,'submitted_by'=>8]);
+        DB::table('daily_voucher_approvals')->insert(['id'=>20,'project_id'=>1,'assigned_approver_id'=>7,'submitted_by'=>8,'voucher_type'=>'CCR']);
         $this->actor = User::query()->findOrFail(7);
         $gate = new \Illuminate\Auth\Access\Gate($this->app, fn () => $this->actor);
         $gate->before(fn ($user, $ability) => match ($ability) {
             'read employee task' => $this->taskPermission,
             'voucher approver' => $this->approvalPermission,
+            'finance ccr view', 'finance ccr approve', 'finance ccr reject' => $this->ccrApprovalPermission,
             default => false,
         });
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class, $gate);
@@ -103,6 +105,20 @@ class NotificationInboxTest extends TestCase
         DB::table('employee_tasks')->where('id',10)->update(['assigned_to'=>8]);
         $this->assertSame(0,$inbox->unreadCount($this->actor,1));
         $this->assertDatabaseCount('notifications',2);
+    }
+
+    public function test_voucher_inbox_uses_exact_approval_series_not_just_any_finance_grant(): void
+    {
+        $this->approvalPermission=false;
+        $this->ccrApprovalPermission=true;
+        $type='App\\Notifications\\DailyVoucherApprovalRequested';
+        $this->item(1,['approval_id'=>20],7,$type);
+        $inbox=app(NotificationInbox::class);
+        $this->assertSame(1,$inbox->unreadCount($this->actor,1));
+        DB::table('daily_voucher_approvals')->where('id',20)->update(['voucher_type'=>'DR']);
+        $this->assertSame(0,$inbox->unreadCount($this->actor,1));
+        DB::table('daily_voucher_approvals')->where('id',20)->update(['voucher_type'=>'unknown']);
+        $this->assertSame(0,$inbox->unreadCount($this->actor,1));
     }
 
     public function test_n01_foreign_notification_mutation_denied(): void
@@ -222,6 +238,13 @@ class NotificationInboxTest extends TestCase
         });
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        Schema::table('employee_profiles',fn(Blueprint $t)=>$t->boolean('is_active')->default(true));
+        DB::table('employee_profiles')->insert(['id'=>20,'project_id'=>1,'user_id'=>7]);
+        Schema::create('pending_updates',function(Blueprint $t){
+            $t->id();$t->string('table_name');$t->unsignedBigInteger('record_id');$t->json('new_values');$t->string('status');
+        });
+        DB::table('pending_updates')->insert(['table_name'=>\App\Support\Crm\TaskTeamAccess::TYPE,'record_id'=>1,'status'=>'approved',
+            'new_values'=>json_encode(['manager_id'=>8,'project_id'=>1,'employee_profile_ids'=>[20]])]);
         $expected=[$realtime->bootstrap($this->actor,1)['channel'],
             $realtime->bootstrap(User::findOrFail(8),1)['channel']];
         DB::beginTransaction();
@@ -250,6 +273,8 @@ class NotificationInboxTest extends TestCase
             ['id'=>10,'project_id'=>2,'status_id'=>1],
             ['id'=>11,'project_id'=>1,'status_id'=>0],
         ]);
+        DB::table('roles')->insert(['id'=>1,'name'=>'admin','guard_name'=>'web']);
+        DB::table('model_has_roles')->insert(['role_id'=>1,'model_type'=>User::class,'model_id'=>7]);
         $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=> $this->actor);
         $gate->before(fn($user,$ability)=>match($ability){
             'create employee task','update employee task','read plot'=>in_array((int)$user->id,[7,10,11],true),

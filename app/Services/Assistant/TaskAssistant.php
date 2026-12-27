@@ -8,6 +8,7 @@ use App\Models\EmployeeTaskRecurrence;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\Crm\TaskEnforcement;
+use App\Support\Crm\TaskTeamAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -94,7 +95,7 @@ final class TaskAssistant
         }
         if (in_array($intent,['list_tasks','list_schedules'],true)) {
             $q=array_intersect_key($f,array_flip(['search','priority']));
-            if (($f['task_scope']??null)==='all') abort_unless($manager,403,'You do not have permission to view every employee’s tasks.');
+            if (($f['task_scope']??null)==='all') abort_unless(EmployeeTask::hasProjectManagement($actor),403,'You do not have permission to view every employee’s tasks.');
             if (($f['task_scope']??null)==='mine') $q['scope']='mine';
             if ($isSchedule) {
                 unset($q['priority']);
@@ -128,7 +129,7 @@ final class TaskAssistant
             }
             if (isset($f['employee'])) {
                 if ($manager) {
-                    [$staff,$error]=$this->employee($project,$f['employee']);
+                    [$staff,$error]=$this->employee($actor,$project,$f['employee']);
                     if (!$staff) {$plan['message']=$error;return $plan;}
                     $q['employee_id']=$staff->id;
                 } else {
@@ -152,7 +153,7 @@ final class TaskAssistant
         if (!$create) {
             if (empty($f['task'])) {$plan['message']='Which task or schedule? Enter its exact title or #ID.';return $plan;}
             $query=$isSchedule?EmployeeTaskRecurrence::where('project_id',$project):EmployeeTask::where('project_id',$project);
-            if (!$isSchedule && !$manager) $query->assignedToUser((int)$actor->id);
+            $query->visibleTo($actor);
             $needle=trim($f['task']);
             if (preg_match('/^#(\d+)$/D',$needle,$m)) $query->whereKey((int)$m[1]);
             else $query->whereRaw('LOWER(title) = ?', [mb_strtolower($needle)]);
@@ -164,10 +165,13 @@ final class TaskAssistant
             }
             $target=$matches->first();
             $plan['target']=(int)$target->id;
+            if ($isSchedule && in_array($intent,['edit_schedule','toggle_schedule'],true)) abort_unless(EmployeeTask::canManageRecord($actor,$target),403,'You do not manage this schedule.');
             if (!$isSchedule) {
                 $assigned=(int)$target->assigned_to===(int)$actor->id
                     || ((int)$target->staffAssignee?->project_id===$project && (int)$target->staffAssignee?->user_id===(int)$actor->id);
-                if ($intent==='status_task') abort_unless($canUpdate||$assigned,403,'You do not have permission to change this task status.');
+                if (in_array($intent,['edit_task','archive_task','edit_schedule','toggle_schedule'],true))
+                    abort_unless(EmployeeTask::canManageRecord($actor,$target),403,'You do not manage this task.');
+                if ($intent==='status_task') abort_unless(($canUpdate && EmployeeTask::canManageRecord($actor,$target))||$assigned,403,'You do not have permission to change this task status.');
                 if ($intent==='timer_task') abort_unless($assigned&&!TaskEnforcement::finalized($target),403,'You do not have permission to run this task timer.');
                 if ($intent==='edit_task') abort_if(TaskEnforcement::finalized($target)||$target->timer_started_at,409,'Finalized or running tasks cannot be edited.');
                 if ($intent==='archive_task') abort_if(TaskEnforcement::finalized($target)||$target->timer_started_at||!empty($target->execution_history),409,'Task execution history must be retained.');
@@ -179,14 +183,21 @@ final class TaskAssistant
             $allowed=$isSchedule?['title','description','priority','repeat_every','repeat_unit','next_run_at','ends_at','due_after_days']:
                 ['title','description','priority','start_date','due_date'];
             $form=array_intersect_key($f,array_flip($allowed));
+            if ($intent==='create_task' && isset($f['status'])) {
+                if (!in_array($f['status'],EmployeeTask::PENDING_STATES,true))
+                    throw ValidationException::withMessages(['fields.status'=>'New tasks must start as New or Pending.']);
+                $form['status']=$f['status'];
+            }
             if (isset($f['employee'])) {
-                [$staff,$error]=$this->employee($project,$f['employee']);
+                [$staff,$error]=$this->employee($actor,$project,$f['employee']);
                 if (!$staff) {$plan['missing']=['employee'];$plan['message']=$error;return $plan;}
                 $form['employee_profile_id']=(string)$staff->id;
             }
         } elseif ($intent==='status_task') {
             $form=array_intersect_key($f,array_flip(['status','completion_note','proof','delay_reason']));
-            if (!$canUpdate && isset($form['status'])&&!in_array($form['status'],['pending','in_progress','completed'],true)) abort(403);
+            if ((!$canUpdate || !EmployeeTask::canManageRecord($actor,$target)) && isset($form['status'])&&!in_array($form['status'],['pending','in_progress','completed'],true)) abort(403);
+            if (($form['status']??null)==='rework' && $target->status!=='completed')
+                throw ValidationException::withMessages(['fields.status'=>'Only completed tasks may be sent for rework.']);
         } elseif ($intent==='timer_task') {
             $form=array_intersect_key($f,array_flip(['minutes','note']));
             if (isset($f['timer_action'])) $form['action']=$f['timer_action'];
@@ -218,10 +229,10 @@ final class TaskAssistant
     public function pendingEmployeeAnswer(int $project,array $draft,string $message): ?array
     {
         if (!in_array($draft['intent']??null,['create_task','create_schedule','edit_task','edit_schedule'],true)) return null;
-        if (!empty($draft['fields']['employee'])&&$this->employee($project,$draft['fields']['employee'])[0]) return null;
+        if (!empty($draft['fields']['employee'])&&$this->employee(auth()->user(),$project,$draft['fields']['employee'])[0]) return null;
         $needle=trim(preg_replace('/[.!،,۔]+$/u','',trim($message))??$message);
         if ($needle===''||mb_strlen($needle)>150) return null;
-        [$staff]=$this->employee($project,$needle);
+        [$staff]=$this->employee(auth()->user(),$project,$needle);
         return $staff?['intent'=>'continue','fields'=>['employee'=>$needle]]:null;
     }
 
@@ -236,10 +247,10 @@ final class TaskAssistant
         return array_values(array_filter($required,fn($field)=>!isset($draft['fields'][$field])||$draft['fields'][$field]===''));
     }
 
-    private function employee(int $project,string $name): array
+    private function employee(User $actor,int $project,string $name): array
     {
         $needle=mb_strtolower(trim($name));
-        $matches=EmployeeProfile::where('project_id',$project)->where('is_active',true)
+        $matches=TaskTeamAccess::staff($actor,$project)
             ->where(fn($q)=>$q->whereRaw('LOWER(name) = ?',[$needle])->orWhereRaw('LOWER(employee_code) = ?',[$needle]))
             ->limit(6)->get(['id','name','employee_code']);
         if ($matches->count()===1) return [$matches->first(),null];

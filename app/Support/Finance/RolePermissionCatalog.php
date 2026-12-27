@@ -145,8 +145,8 @@ final class RolePermissionCatalog
             'draft' => ['view','create','edit','delete','print'],
             'cheque' => ['view','create','edit','delete','clear','withdraw','return','reject','history','print'],
             'online' => ['view','create','edit','delete','confirm','history','print'],
-            'bank-deposit', 'bank-withdrawal' => ['view','create','edit','delete','history','reverse','print'],
-            'plot-receipt','plot-purchase' => ['view','create','edit','delete','details','history','reverse','print'],
+            'bank-deposit', 'bank-withdrawal' => ['view','create','edit','delete','approve','reject','history','reverse','print'],
+            'plot-receipt','plot-purchase' => ['view','create','edit','delete','approve','reject','details','history','reverse','print'],
             'extra-charge' => ['view','create','edit','delete','approve','reject','print'],
             // No general browser Reverse action exists for JV/SV/CV. Those
             // posting lifecycles are separately guarded by the finance API.

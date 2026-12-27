@@ -67,7 +67,7 @@
     <div class="form-group col-md-6"><label for="prNumber">Voucher No.</label><input id="prNumber" class="form-control" maxlength="64" value="{{ $nextVoucherNumber }}" readonly aria-readonly="true"></div>
     <div class="form-group col-md-6"><label for="prDate">Date</label><input id="prDate" type="date" class="form-control" value="{{ now()->toDateString() }}"></div>
     <div class="form-group col-md-6"><label for="prCustomer">Customer</label><select id="prCustomer" class="form-control"><option value="">Loading customers…</option></select></div>
-    <div class="form-group col-md-6"><label for="prAccount">Debit Account (Cash / Bank)</label><select id="prAccount" class="form-control"><option value="">Select active project account</option>@foreach($accounts as $account)<option value="{{ $account->id }}">{{ $account->headAccounting?->name }}{{ $account->subheadAccounting?->name ? ' / '.$account->subheadAccounting->name : '' }}</option>@endforeach</select></div>
+    <div class="form-group col-md-6"><label for="prAccount">Debit Account (Cash / Bank)</label><select id="prAccount" class="form-control"><option value="">Select active project account</option>@foreach($accounts as $account)<option value="{{ $account->id }}" data-cash="{{ in_array((int)$account->id,$activeCashCounterIds ?? [],true) ? 1 : 0 }}" data-bank="{{ in_array((int)$account->id,$activeBankCounterIds ?? [],true) ? 1 : 0 }}">{{ $account->headAccounting?->name }}{{ $account->subheadAccounting?->name ? ' / '.$account->subheadAccounting->name : '' }}</option>@endforeach</select></div>
     <div class="form-group col-md-6"><label for="prTypedPayment">Payment Type <span class="text-danger">*</span></label>
       <select id="prTypedPayment" class="form-control">
        <option value="1">Cash</option>
@@ -535,7 +535,17 @@
   prPickerTarget='original';
   if(['2','3'].includes(String($('#prOriginalPayment').val())))$('#prPassedPickerModal').modal('show');
  });
+ function filterTypedFunding(){
+  var bank=String($('#prTypedPayment').val())!=='1',$account=$('#prAccount');
+  $account.find('option').each(function(){var $o=$(this);if(!$o.val())return;
+   var allowed=Number($o.attr(bank?'data-bank':'data-cash'))===1;
+   $o.prop('disabled',!allowed).toggleClass('d-none',!allowed);
+  });
+  if($account.find('option:selected').prop('disabled'))$account.val('');
+ }
+ filterTypedFunding();
  $('#prTypedPayment').on('change',function(){
+  filterTypedFunding();
   prPickerTarget='typed';
   $.financeVerifiedSourceNarration.set($('#prNarration'),null);
   clearTypedPprSource();

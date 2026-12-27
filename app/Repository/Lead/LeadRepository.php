@@ -117,7 +117,7 @@ class LeadRepository {
         $user = Auth::user();
         $isSuperAdmin = $user->getRoleNames()->first() === 'superadmin';
         // Base query
-        $leadsQuery = Lead::whereDate('follow_up', '<=', Carbon::today());
+        $leadsQuery = Lead::where('is_active',1)->whereDate('follow_up', '<=', Carbon::today());
 
         // Project filter
         if (!is_null($project_id)) {
@@ -126,9 +126,7 @@ class LeadRepository {
 
         // 🔐 Role-based filtering
         if (!$isSuperAdmin) {
-            $leadsQuery->whereHas('users', function ($q) use ($user) {
-                $q->where('user_id', $user->id);
-            });
+            $leadsQuery->crmAccessible((int)$user->id);
         }
 
         return [
@@ -170,11 +168,11 @@ class LeadRepository {
 
         // Group leads by user_id
         $groupedLeads = $leads->groupBy(function ($lead) {
-            return optional($lead->users->first())->id; // Group by the first user's ID
+            return $lead->primary_owner_id ?? optional($lead->users->sortBy('id')->first())->id; // Group by the first user's ID
         })->map(function ($userLeads, $userId) {
             return [
                 'user_id' => $userId,
-                'user_name' => optional($userLeads->first()->users->first())->name, // Get user's name
+                'user_name' => optional($userLeads->first()->users->firstWhere('id',$userId)??$userLeads->first()->users->sortBy('id')->first())->name, // Get user's name
                 'total_leads' => $userLeads->count(), // Count total leads for this user
                 'leads' => $userLeads->map(function ($lead) {
                     $lead->project_name = $lead->project->project ?? 'No Project'; // Add project name
@@ -209,9 +207,7 @@ class LeadRepository {
 
         // Apply user filter if provided
         if (!is_null($user_id)) {
-            $leadsQuery->whereHas('users', function ($query) use ($user_id) {
-                $query->where('users.id', $user_id);
-            });
+            $leadsQuery->crmAccessible((int)$user_id);
         }
 
         // Apply date filters if both 'fromDate' and 'toDate' are provided
@@ -224,11 +220,11 @@ class LeadRepository {
 
         // Group the leads by user ID
         $groupedLeads = $leads->groupBy(function ($lead) {
-            return optional($lead->users->first())->id;
+            return $lead->primary_owner_id ?? optional($lead->users->sortBy('id')->first())->id;
         })->map(function ($userLeads, $userId) {
             return [
                 'user_id' => $userId,
-                'user_name' => optional($userLeads->first()->users->first())->name,
+                'user_name' => optional($userLeads->first()->users->firstWhere('id',$userId)??$userLeads->first()->users->sortBy('id')->first())->name,
                 'total_leads' => $userLeads->count(),
                 'leads' => $userLeads->map(function ($lead) {
                     $lead->project_name = $lead->project->project ?? 'No Project';

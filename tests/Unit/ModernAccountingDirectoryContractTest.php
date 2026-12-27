@@ -58,11 +58,11 @@ final class ModernAccountingDirectoryContractTest extends TestCase
             'bm-account-col',
             'bm-account-create-modal',
             'bm-cell-skeleton-row',
-            'Filter status',
+            "'aria-label':'Sort or filter '+name",
             'aria-expanded',
             'widget.dates(',
             'widget.search(',
-            'reloadRows()',
+            'reloadRows(preservePage)',
             "headers:{Accept:'application/json'",
         ] as $needle) {
             self::assertStringContainsString($needle, $js);

@@ -45,6 +45,14 @@ class Lead extends Model
 
     protected static function booted(): void
     {
+        static::creating(function(self $lead){
+            // Today's initial follow-up is due by end of Pakistan business date,
+            // not the database server's UTC CURRENT_TIMESTAMP.
+            if (!array_key_exists('follow_up',$lead->getAttributes())
+                && $lead->getConnection()->getSchemaBuilder()->hasColumn($lead->getTable(),'follow_up')) {
+                $lead->follow_up=now('Asia/Karachi')->endOfDay()->format('Y-m-d H:i:s');
+            }
+        });
         static::updating(function(self $lead){
             abort_if($lead->isDirty('is_active') && !$lead->crmLifecycleWrite,409,'Use the discontinue approval or reopen workflow.');
         });

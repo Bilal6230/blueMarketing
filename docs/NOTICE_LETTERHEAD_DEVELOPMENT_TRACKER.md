@@ -350,3 +350,7 @@ Owner terminal at 580a5e32: Integrity 6/6 (52 assertions), RegisterPerformance 9
 
 ### Batch 03 owner acceptance and communication handoff (2026-12-09)
 Owner confirms browser fix at 35f7d949 working fine; prior Integrity 6/6 and RegisterPerformance 9/9 (116 assertions total) and Blade cache PASS retained. Batch 03 locally accepted by owner; overall original 39/45 unchanged (separate backlog batches). Batch 01 historical reconciliation and Batch 02 block/sector remain HOLD. Batch 04 QR and Batch 05 production compatibility remain pending; new centralized communication roadmap starts C01 with WhatsApp before real-time notifications. See COMMUNICATION_REQUIREMENTS.md and COMMUNICATION_DEVELOPMENT_TRACKER.md. No production approval.
+
+## 27 Dec client retest — fine type configuration
+
+A financial notice with verified extra-charge evidence requires an explicit fine-type classification per project. The Review required status now explains this in plain language. Confirm actual charge type IDs in Definitions → Charge Types for each project. Set NOTICE_PROJECT_FINE_TYPES to a JSON map of actual project IDs to arrays of confirmed fine charge type IDs in the environment, then clear and rebuild configuration cache. An explicitly empty project array means the administrator confirms no fines; it is not an automatic default. Never assume a type is a fine from its name or silently count other charges as penalties. Reopen affected notice rows and verify against ledger before issuing.

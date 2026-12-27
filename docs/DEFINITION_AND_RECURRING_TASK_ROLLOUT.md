@@ -32,3 +32,37 @@ WebSocket broadcasting via Reverb/Pusher, native mobile push tokens, notificatio
 - A paused rule does not generate tasks; resume requires a future next-run time.
 - An inactive/deleted assignee stops recurrence generation without assigning to someone else.
 - Server app timezone is Asia/Karachi, verify on deployment.
+
+### Client retest: task team permissions and task clocks
+
+In **Employee Management → Employee Task Management → Manage Task Teams**, an
+administrator with Employee Task Read and Update access selects an active manager
+(or read-only monitor), checks the active staff profiles in the current project,
+and reviews/saves the assignment. Clearing all selections revokes the team's
+access. Assignments are separately typed records in the existing
+`pending_updates` table; they do not change CRM observation permissions or the
+role's existing native permissions. Non-admin users can read their own work;
+explicit team membership adds only the selected employees' tasks. Create/Update/
+Delete permissions still gate their respective management actions. A manager
+without a configured team cannot create assignments. Existing tasks and historical
+execution notes are retained. Future recurrence generation pauses a schedule if its
+creator no longer has permission to assign that employee; an authorized admin can
+review the schedule.
+
+Retest:
+- As admin, create a team for a read/create-only manager; select Employee A but
+  not B. Manager sees A's tasks and can assign A, not B. The manager cannot edit
+  or send A's task for rework until Update permission is granted.
+- A manager with Update can send a completed team task to Rework with note;
+  in-progress/cancelled tasks cannot be sent to Rework. Only the assigned employee
+  can start/stop the work timer. The timer authorization message is explicit.
+- Create task offers only New/Pending, preserves the chosen status, and rejects
+  any forged Completed/Rework/Cancelled initial status.
+- Due date is inclusive in PKT. On the last day show remaining time, after the
+  deadline show actual overdue time, and after late completion freeze the elapsed
+  delay and display Completed late.
+- Open a row speed-dial action menu. Automatic refresh waits until the menu
+  closes; even an already-running read is deferred if the menu opens during it.
+  Healthy authenticated Pusher uses event invalidation, not periodic AJAX.
+- Revoke the team and verify unrelated/previously managed tasks disappear from
+  web, mobile and Robin; direct action requests are denied.

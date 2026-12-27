@@ -35,8 +35,7 @@ final class RoleDashboards
             'Closed Lost'=>(clone $leads)->where('crm_stage','closed_lost')->count()];
         $taskMetrics=null;
         if($actor->can('read employee task')&&Schema::hasTable('employee_tasks')){
-            $canManage=$actor->can('create employee task')||$actor->can('update employee task')||$actor->can('delete employee task')||$actor->hasRole('superadmin');
-            $tasks=EmployeeTask::where('project_id',$project)->when(!$canManage,fn($q)=>$q->where(fn($x)=>$x->where('assigned_to',$actor->id)->orWhereHas('staffAssignee',fn($staff)=>$staff->where('user_id',$actor->id))));
+            $tasks=EmployeeTask::where('project_id',$project)->visibleTo($actor);
             $open=(clone $tasks)->whereNotIn('status',['completed','cancelled']);
             $taskMetrics=['Open tasks'=>(clone $open)->count(),'Due today'=>(clone $open)->whereDate('due_date',$today)->count(),
                 'Overdue tasks'=>(clone $open)->whereDate('due_date','<',$today)->count(),

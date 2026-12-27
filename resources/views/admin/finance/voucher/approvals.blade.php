@@ -214,7 +214,7 @@
       @include('admin.finance.voucher.partials.approval_detail',['item'=>$item])
       @if($item->status === 'pending')
        <div class="vap-detail-actions d-flex justify-content-end flex-wrap mt-3" style="gap:8px">
-         @if(\App\Services\Finance\VoucherApproverAccess::mayDecide(auth()->user(),(int)$item->project_id,(int)$item->assigned_approver_id,(int)$item->submitted_by))
+         @if(\App\Services\Finance\VoucherApproverAccess::mayDecide(auth()->user(),(int)$item->project_id,(int)$item->assigned_approver_id,(int)$item->submitted_by,$item->voucher_type))
           <button type="button" class="btn btn-sm btn-outline-success vap-decision"
            data-url="{{ route('finance.daily-vouchers.approvals.decide',[$item,'approve']) }}"
            data-action="approve" data-id="{{ $item->id }}" data-type="{{ $item->voucher_type }}"

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use App\Support\Audit\ActivityAuditCapture;
+use App\Support\Audit\ActivityAuditContext;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,15 @@ final class RecordActivityAudit
         // Capture only authenticated admin mutations; avoid listeners on reads.
         $capture = null;
         $captureToken = null;
-        if ($request->user() && in_array(strtoupper($request->method()), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        $project = null;
+        $actor = $request->user();
+        if ($actor && in_array(strtoupper($request->method()), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+            try {
+                $project = ActivityAuditContext::project($request, $actor);
+            } catch (\Throwable $exception) {
+                // Never let scope metadata prevent business execution.
+                Log::warning('Audit project context unavailable', ['exception' => get_class($exception)]);
+            }
             $capture = new ActivityAuditCapture();
             $capture->start();
             // The same connection is used by transactional JV/ledger writes.
@@ -48,9 +57,16 @@ final class RecordActivityAudit
         } catch (\Throwable $exception) {
             // Preserve committed writes even if the controller terminates
             // by throwing rather than returning an HTTP response. Continue
-            // auditing with status 500, then rethrow the original exception.
+            // auditing with the known status, then rethrow the original exception.
             $pendingException = $exception;
-            $response = new Response('', 500);
+            $status = match (true) {
+                $exception instanceof \Illuminate\Validation\ValidationException => $exception->status,
+                $exception instanceof \Illuminate\Auth\Access\AuthorizationException => 403,
+                $exception instanceof \Illuminate\Database\Eloquent\ModelNotFoundException => 404,
+                $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface => $exception->getStatusCode(),
+                default => 500,
+            };
+            $response = new Response('', $status);
         } finally {
             if ($capture) $capture->stop();
             if ($captureToken) {
@@ -65,7 +81,6 @@ final class RecordActivityAudit
         }
 
         try {
-            $actor = $request->user();
             $method = strtoupper($request->method());
             $route = $request->route();
             $routeName = $route ? $route->getName() : null;
@@ -77,33 +92,55 @@ final class RecordActivityAudit
             // A 4xx/5xx HTTP response is not proof that a database transaction
             // rolled back. If a write committed before a validation/error response,
             // preserve its actual response status and the observed changes.
-            // Write-free failed requests still produce no activity record.
+            // Write-free failures of explicitly sensitive mutation endpoints
+            // are separate rejected attempts, never claimed database changes.
             // An audit schema migration is required before recording can begin.
             try {
                 if (!Schema::hasTable('activity_audits')) {
                     return $response;
                 }
                 // POST is commonly used for read-only AJAX lookups in this ERP.
-                // Only persist an activity when a business write was observed,
-                // or transaction-backed trigger rows are waiting for correlation.
+                // Persist observed writes, trigger-backed rows and a small
+                // allowlist of explicit administrative attempts/saves.
                 $hasCapturedRows = $captureToken && Schema::hasTable('activity_audit_impacts')
                     && DB::table('activity_audit_impacts')
                         ->where('request_token', $captureToken)
                         ->whereNull('activity_audit_id')->exists();
+                $action = $method;
                 if (!$hasCapturedRows && (!$capture || !$capture->hasObservedWrites())) {
-                    return $response;
+                    if ($this->sensitiveMutation((string) $routeName) && $this->rejected($request, $response)) {
+                        $action = 'REJECTED';
+                    } elseif ($routeName === 'setting.update' && !$this->rejected($request, $response)) {
+                        // Information & Contact deliberately saves a valid
+                        // unchanged form as well. Record that confirmation,
+                        // but do not manufacture a row update or impact.
+                        $action = 'SAVE';
+                    } else {
+                        return $response;
+                    }
                 }
-                DB::transaction(function () use ($actor, $method, $routeName, $request, $response, $capture, $captureToken): void {
+                // A global or multi-project write is not safe for project-only
+                // audit readers even when a single project was selected.
+                $global = ActivityAuditContext::globalRoute($routeName)
+                    || ($project !== null && $capture && $capture->hasOtherProject($project));
+                if (!$global && $project !== null && $hasCapturedRows) {
+                    $global = DB::table('activity_audit_impacts')->where('request_token', $captureToken)
+                        ->whereNull('activity_audit_id')
+                        ->where(fn ($query) => $query->where('before_values->project_id', '<>', (string) $project)
+                            ->orWhere('after_values->project_id', '<>', (string) $project))->exists();
+                }
+                DB::transaction(function () use ($actor, $routeName, $request, $response, $capture, $captureToken, $action, $project, $global): void {
                 $auditId = DB::table('activity_audits')->insertGetId([
                     'actor_id' => (int) $actor->getAuthIdentifier(),
-                    'action' => $method,
+                    'action' => $action,
                     'route_name' => $routeName ? mb_substr((string) $routeName, 0, 160) : null,
-                    'request_path' => mb_substr($request->path(), 0, 255),
+                    'request_path' => mb_substr($action === 'REJECTED' ? $request->route()->uri() : $request->path(), 0, 255),
                     'response_status' => $response->getStatusCode(),
                     'ip_address' => $request->ip(),
-                    'request_id' => mb_substr((string) $request->header('X-Request-ID', ''), 0, 40) ?: null,
+                    'request_id' => Str::isUuid((string) $request->header('X-Request-ID')) ? (string) $request->header('X-Request-ID') : null,
                     'created_at' => now(),
                 ]);
+                ActivityAuditContext::write($auditId, $project, $global);
                 if ($capture && Schema::hasTable('activity_audit_impacts')) {
                     $capturedTables = [];
                     if ($captureToken) {
@@ -147,5 +184,44 @@ final class RecordActivityAudit
                 throw $pendingException;
             }
         }
+    }
+
+    private function sensitiveMutation(string $route): bool
+    {
+        if (preg_match('/^(?:user|role|permission|project\.zone|project\.plot|area|dealers)\.(?:store|update|destroy|status|status\.toggle)$/', $route)) {
+            return true;
+        }
+        if (str_starts_with($route, 'setting.') || str_starts_with($route, 'finance.voucher-settings.')
+            || str_starts_with($route, 'project.plot-settings.') || $route === 'erp-assistant.save') {
+            return !preg_match('/(?:\.show|\.test|\.detail|\.preview)$/', $route);
+        }
+
+        return (bool) preg_match('/(?:^|\.)(?:approvals?|approveadmin|rejectadmin|approve|reject|approval)(?:\.|$)/', $route)
+            || $route === 'attendance.device.save';
+    }
+
+    private function rejected(Request $request, Response $response): bool
+    {
+        if ($response->getStatusCode() >= 400) return true;
+        if ($response->isRedirection() && $request->hasSession()) {
+            // HTML form validation returns a redirect. Check only errors
+            // newly flashed by this request; never inspect their contents.
+            $flashed = $request->session()->get('_flash.new', []);
+            if (array_intersect(['errors', 'error'], $flashed)) return true;
+            // Legacy controllers use SweetAlert's flashed icon instead of a
+            // validation error. Inspect only the indicator, never its text.
+            if (in_array('alert.config', $flashed, true)) {
+                $alert = $request->session()->get('alert.config');
+                if (is_string($alert) && (json_decode($alert, true)['icon'] ?? null) === 'error') return true;
+            }
+        }
+        if ($response instanceof \Illuminate\Http\JsonResponse) {
+            $data = $response->getData(true);
+            // A few legacy endpoints return HTTP 200 with an explicit error.
+            return is_array($data) && (($data['success'] ?? null) === false
+                || ($data['status'] ?? null) === false
+                || ($data['status'] ?? null) === 'error');
+        }
+        return false;
     }
 }

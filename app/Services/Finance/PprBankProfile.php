@@ -11,7 +11,7 @@ final class PprBankProfile
 {
     public function resolve(int $project, string $method, int $sourceId, bool $locked = false): object
     {
-        $invalid = static fn() => new \DomainException('Verified source has no unambiguous active project bank posting account. Check its bank mapping in Settings.');
+        $invalid = static fn() => new \DomainException('Verified source has no unambiguous active project bank posting account. Review the receiving bank in Online Transactions or bank clearance and configure Cash and Bank Accounts in Settings.');
         if ($project < 1 || $sourceId < 1 || !in_array($method, ['online','cheque'], true)
             || ($locked && DB::transactionLevel() < 1) || !Schema::hasTable('project_bank_accounts')) {
             throw $invalid();
@@ -41,6 +41,8 @@ final class PprBankProfile
             // The receiving/clearance bank is not necessarily the cheque's issuing bank.
             $bankName=(string)($evidence->bank_name??'');
         }
+        $identity=$method==='online' ? OnlineReceivingBank::identity($source->receiving_account??null):null;
+        if($identity)$ids[]=$identity[0];
         $ids=array_values(array_unique($ids));
         if (count($ids)>1) throw $invalid();
         $profiles=DB::table('project_bank_accounts')->where('project_id',$project)->where('is_active',1)
@@ -67,6 +69,7 @@ final class PprBankProfile
         }
         if ($matches->count()!==1) throw $invalid();
         $bank=$matches->first();
+        if ($identity && $identity[1]!==(int)$bank->account_mapping_id) throw $invalid();
         if (!DB::table('project_head_subheads')->where('project_id',$project)->where('id',$bank->account_mapping_id)->exists()) throw $invalid();
         if ($method==='online' && $norm($bankName)!=='' && $norm($bank->bank_name??'')!==$norm($bankName)) throw $invalid();
         return $bank;

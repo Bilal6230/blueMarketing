@@ -28,7 +28,8 @@ class FinanceVoucherCanonicalDesignTest extends TestCase
         $this->assertStringContainsString('moveCreate(', $shared);
         $this->assertStringContainsString('bm-inline-link-filter', $shared);
         $this->assertStringContainsString("route('dashboard')", $component);
-        $this->assertStringContainsString("canAccessFinanceApprovalsForUser", $component);
+        $this->assertStringContainsString("VoucherApproverAccess::mayApprove", $component);
+        $this->assertStringContainsString("route('finance.daily-vouchers.approvals.index')", $component);
         foreach ([
             'admin/finance/voucher/daily_directory.blade.php',
             'admin/reports/vouchers/index.blade.php',

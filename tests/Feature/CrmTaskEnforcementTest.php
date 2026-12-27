@@ -41,6 +41,17 @@ final class CrmTaskEnforcementTest extends TestCase
             self::fail('Running timer accepted');
         } catch(ValidationException $e) { self::assertArrayHasKey('status',$e->errors()); }
     }
+    public function test_manager_cannot_rework_incomplete_task(): void
+    {
+        foreach(['new','pending','in_progress','cancelled'] as $status){
+            $task=new EmployeeTask(['status'=>$status]);
+            try {
+                TaskEnforcement::status($task,1,true,['status'=>'rework','completion_note'=>'Review']);
+                self::fail('Rework accepted for '.$status);
+            } catch(ValidationException $e) { self::assertArrayHasKey('status',$e->errors()); }
+        }
+    }
+
     public function test_timer_ownership_and_duplicate_start(): void
     {
         $task=new EmployeeTask(['status'=>'in_progress']);

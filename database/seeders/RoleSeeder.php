@@ -23,7 +23,10 @@ class RoleSeeder extends Seeder
                 if ($name === 'superadmin') {
                     $role->syncPermissions(Permission::where('guard_name', 'web')->get());
                 }
-                // New ordinary roles have no grants; preserve existing grants on rerun.
+                elseif ($role->wasRecentlyCreated && in_array($name,['Sales Executive & Recovery','SALE Executive + Party Report'],true)) {
+                    $role->givePermissionTo(Permission::where('guard_name','web')->where('name','create calllog')->get());
+                }
+                // Preserve all existing ordinary role grants on rerun.
             }
         });
         app(PermissionRegistrar::class)->forgetCachedPermissions();

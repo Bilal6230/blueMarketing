@@ -32,6 +32,8 @@ final class CommissionApprovedReadOnlyModalContractTest extends TestCase
         self::assertStringContainsString('this.tomselect.disable()',$view);
         self::assertStringContainsString('Approved Commission Voucher — View only',$view);
         self::assertStringContainsString('CommissionApprovedVoucherEditor::class',$controller);
-        self::assertStringContainsString('status === \'draft\'',$view);
+        self::assertStringContainsString("@if(\$canApproveDraft ?? false)",$view);
+        self::assertStringContainsString("@can('finance cv approve')",$view);
+        self::assertStringContainsString("!\$readOnly && \$voucher->status==='draft' && !\$centralApproval",$edit);
     }
 }

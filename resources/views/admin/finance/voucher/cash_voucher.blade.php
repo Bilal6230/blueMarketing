@@ -516,17 +516,8 @@
                                                         @enderror
                                                     </div>
 
-                                                    {{-- Reference No (hidden) --}}
-                                                    <div class="col-12 d-none">
-                                                        <label class="fbox mb-1">Reference No</label>
-                                                        <input type="text" class="form-control form-control-sm"
-                                                            name="voucher"
-                                                            value="{{ $voucherType }}-{{ $latest_voucher_number ?? '' }}"
-                                                            autocomplete="off" readonly>
-                                                        @error('reference')
-                                                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                                                        @enderror
-                                                    </div>
+                                                    {{-- Canonical accounting identity; never render as a second voucher number. --}}
+                                                    <input type="hidden" name="voucher" value="{{ $voucherType }}-{{ $latest_voucher_number ?? '' }}">
 
                                                     {{-- Date (small) --}}
                                                     <div class="col-6 col-md-3 col-lg-2">
@@ -3525,7 +3516,7 @@
                 const safeNumber = Math.max(1, parseInt(number, 10) || 1);
                 const canonical = buildVoucherDisplay(safeNumber);
                 $('#voucher_number').val(canonical);
-                $('input[name="voucher"]').val(canonical);
+                $('#voucherForm input[name="voucher"]').val(canonical);
                 $('#display_voucher_number').val(displayNumber || (DISPLAY_PREFIX+'-'+safeNumber));
             }
             function refreshDisplayPreview() {
@@ -3637,6 +3628,7 @@
                 ensureTab(tabNo);
                 const formData = {};
                 const selects = {};
+                formData.display_voucher_preview = $('#display_voucher_number').val();
 
                 // inputs + textarea
                 $form.find('input, textarea').each(function() {
@@ -3846,7 +3838,7 @@
 
                 const parsedVoucherNumber = parseVoucherNumber($('#voucher_number').val());
                 if (parsedVoucherNumber !== null) {
-                    setVoucherNumber(parsedVoucherNumber);
+                    setVoucherNumber(parsedVoucherNumber, formData.display_voucher_preview || INITIAL_DISPLAY_VOUCHER_NUMBER);
                 }
 
                 const currentAccount = $('#accounts_id')[0]?.tomselect?.getValue();

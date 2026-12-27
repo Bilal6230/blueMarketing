@@ -142,12 +142,30 @@ final class BookingTransferSettlement
         return (int)$rows->first()->id;
     }
 
+    /** Read-only preview for the form. Submission still checks each charge
+     * again under the project/booking transaction lock. */
+    public function chargePreview(Booking $booking): array
+    {
+        $preview=['outstanding_cents'=>0,'pending_cents'=>0];
+        foreach($this->chargeQuery($booking,(int)$booking->customer_id)->get() as $charge){
+            $balance=app(ExtraChargeBankSettlement::class)->balances($charge);
+            $preview['outstanding_cents']+=$balance['outstanding_cents'];
+            $preview['pending_cents']+=$balance['pending_cents'];
+        }
+        return $preview;
+    }
+
+    private function chargeQuery(Booking $booking,int $oldCustomer)
+    {
+        return CustomerLedger::where('project_id',$booking->project_id)->where('plot_id',$booking->plot_id)->where('customer_id',$oldCustomer)
+            ->where('transaction_type','EC')->where('is_active',1)->orderBy('id');
+    }
+
     private function settleCharges(Booking $booking,int $oldCustomer,int $settlement,string $policy,string $date,int $actor): array
     {
         $project=(int)$booking->project_id;$plot=(int)$booking->plot_id;
         $links=[];
-        $charges=CustomerLedger::where('project_id',$project)->where('plot_id',$plot)->where('customer_id',$oldCustomer)
-            ->where('transaction_type','EC')->where('is_active',1)->orderBy('id')->lockForUpdate()->get();
+        $charges=$this->chargeQuery($booking,$oldCustomer)->lockForUpdate()->get();
         foreach($charges as $charge){
             $balance=app(ExtraChargeBankSettlement::class)->balances($charge);
             if($balance['pending_cents']>0) $this->fail('extra_charge_policy','Resolve pending extra charge payments before transfer.');

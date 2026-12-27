@@ -26,9 +26,17 @@ final class LeadRecordAccess
         return in_array($operation,self::OPERATIONS[$level]??[],true);
     }
 
+    public static function isAssignedMonitor(User $actor,Lead $lead): bool
+    {
+        // The legacy default self-monitor marker is not an independent grant.
+        return (int)$lead->is_active===1 && (int)$lead->follow_id===(int)$actor->id
+            && (int)$lead->create_by!==(int)$actor->id
+            && $actor->can('read lead') && LeadApprovalNotifications::projectAccess($actor,(int)$lead->project_id);
+    }
+
     public static function level(User $actor,Lead $lead): ?string
     {
-        if (!$lead->users()->where('users.id',$actor->id)->exists()) return null;
+        if (!$lead->users()->where('users.id',$actor->id)->exists()) return self::isAssignedMonitor($actor,$lead)?'observer':null;
         if ((int)$lead->primary_owner_id===(int)$actor->id) return 'owner';
         return Schema::hasColumn('lead_user','crm_access_level')
             ? ($lead->users()->where('users.id',$actor->id)->value('lead_user.crm_access_level') ?? 'full') : 'full';
@@ -109,6 +117,9 @@ final class LeadRecordAccess
                 throw ValidationException::withMessages(['employee_id'=>'Select an active employee with lead access in this project.']);
             $old=self::level($employee,$lead);
             if ($level==='revoke') {
+                if (self::isAssignedMonitor($employee,$lead) && !$lead->users()->where('users.id',$id)->exists()) {
+                    throw ValidationException::withMessages(['employee_id'=>'Change Monitoring By in the lead editor to remove the assigned monitor.']);
+                }
                 if ($old===null) return self::assignments($lead);
                 $lead->users()->detach([$id]);
             } else {

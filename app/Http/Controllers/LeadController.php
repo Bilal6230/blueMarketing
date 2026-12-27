@@ -61,7 +61,7 @@ class LeadController extends Controller
             'filters.1.values.*' => 'string|max:200',
             'filters.2' => 'nullable|string|max:120',
             'filters.3' => 'array|max:9',
-            'filters.3.*' => 'string|in:Invalide Number,Interested,Schedule Later,Not Interested,Sale Done,New Lead,Town Visit,Outside Metting,Unknown',
+            'filters.3.*' => 'string|in:Invalid Number,Invalide Number,Interested,Schedule Later,Not Interested,Sale Done,New Lead,Town Visit,Outside Meeting,Outside Metting,Unknown',
             'filters.4' => 'array:exclude,values',
             'filters.4.exclude' => 'required_with:filters.4|boolean',
             'filters.4.values' => 'present_with:filters.4|array|max:60',
@@ -81,13 +81,13 @@ class LeadController extends Controller
 
         $query = lead_repo::getLeadsListQuery($actor->id, $scope)
             ->where('leads.project_id', $projectId);
-        $statuses = [1 => 'Invalide Number', 2 => 'Interested', 3 => 'Schedule Later',
+        $statuses = [1 => 'Invalid Number', 2 => 'Interested', 3 => 'Schedule Later',
             4 => 'Not Interested', 5 => 'Sale Done', 6 => 'New Lead',
-            7 => 'Town Visit', 8 => 'Outside Metting'];
+            7 => 'Town Visit', 8 => 'Outside Meeting'];
         $nameExpression = DB::connection()->getDriverName() === 'sqlite'
             ? "TRIM(COALESCE(leads.first_name, '') || ' ' || COALESCE(leads.last_name, ''))"
             : "TRIM(CONCAT(COALESCE(leads.first_name, ''), ' ', COALESCE(leads.last_name, '')))";
-        $statusExpression = "CASE leads.follow_status WHEN 1 THEN 'Invalide Number' WHEN 2 THEN 'Interested' WHEN 3 THEN 'Schedule Later' WHEN 4 THEN 'Not Interested' WHEN 5 THEN 'Sale Done' WHEN 6 THEN 'New Lead' WHEN 7 THEN 'Town Visit' WHEN 8 THEN 'Outside Metting' ELSE 'Unknown' END";
+        $statusExpression = "CASE leads.follow_status WHEN 1 THEN 'Invalid Number' WHEN 2 THEN 'Interested' WHEN 3 THEN 'Schedule Later' WHEN 4 THEN 'Not Interested' WHEN 5 THEN 'Sale Done' WHEN 6 THEN 'New Lead' WHEN 7 THEN 'Town Visit' WHEN 8 THEN 'Outside Meeting' ELSE 'Unknown' END";
         $pattern = static fn ($value) => '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($value)) . '%';
 
         // Checkbox option queries use the same authorized base scope as listing and export.
@@ -134,7 +134,7 @@ class LeadController extends Controller
             }
         }
         if (array_key_exists(3, $filters)) {
-            $selected = $filters[3];
+            $selected = array_map(fn($label)=>match($label){'Invalide Number'=>'Invalid Number','Outside Metting'=>'Outside Meeting',default=>$label},$filters[3]);
             $ids = array_keys(array_intersect($statuses, $selected));
             $query->where(function ($q) use ($ids, $selected, $statuses) {
                 $q->whereIn('leads.follow_status', $ids);
@@ -757,6 +757,7 @@ class LeadController extends Controller
                     ];
                 }
             }
+            $previousMonitor=(int)$result->follow_id;
             $result->update($data);
 
             // Get the authenticated user who made the changes
@@ -787,7 +788,8 @@ class LeadController extends Controller
                 $result->users()->sync($roleIds);
             }
             if($requested!==null&&$result->primary_owner_id===null)\App\Support\Crm\PrimaryLeadOwner::establish($result,$actor,$requested);
-            if($roleIds!==$currentIds)app(\App\Services\Communication\NotificationRealtime::class)->leadChanged($project,array_values(array_unique(array_merge($roleIds,$currentIds))));
+            if($roleIds!==$currentIds || $previousMonitor!==(int)$result->follow_id)
+                app(\App\Services\Communication\NotificationRealtime::class)->leadChanged($project,array_values(array_unique(array_merge($roleIds,$currentIds,[$previousMonitor,(int)$result->follow_id]))));
             DB::commit();
             if($request->expectsJson())return response()->json(['success'=>true,'message'=>'Lead updated successfully.']);
             Alert::success('Notification', 'Data <b>' . $result->name . '</b> berhasil disimpan')->toToast()->toHtml();
@@ -1026,10 +1028,12 @@ class LeadController extends Controller
                 $result['id'] = $data->id;
                 $result['created_at'] = $canRead ? $data->created_at : null;
                 $result['updated_at'] = $canRead ? $data->updated_at : null;
+                $result['updated_at_label'] = $canRead ? \App\Services\Crm\FollowUpStatus::display($data->updated_at) : null;
                 $result['assignTo'] = $canRead ? $data->users()->get(['users.id','users.name']) : [];
                 $result['project'] = $projectDetails['project'] ?? 'No Project';
                 $result['status'] = 'success';
                 $result['follow_status'] = $canRead ? $data->follow_status : null;
+                $result['follow_status_label'] = $canRead ? \App\Services\Crm\FollowUpStatus::name($data->follow_status) : null;
 
                 return response()->json([
                     'status' => Response::HTTP_OK,

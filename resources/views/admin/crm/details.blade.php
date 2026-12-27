@@ -195,7 +195,7 @@
                                                                 @if($c->activity_attachment)<a href="{{ route('lead.work.attachment',$c->id) }}" class="btn btn-outline-primary btn-sm mt-2" title="Download attachment"><i class="fas fa-download"></i> Attachment</a>
 @endif
                                                             @endif
-                                                            <div class="description-block">{{ is_array($c->comment) ? implode(', ', $c->comment) : $c->comment }}</div>
+                                                            <div class="description-block">{{ is_array($c->comment) ? implode(', ', $c->comment) : \App\Services\Crm\FollowUpStatus::timelineLabel($c->comment,$c->user?->name,$c->user_id ? (int)$c->user_id : null) }}</div>
                                                         </div>
 
                                                         <div class="card-footer">

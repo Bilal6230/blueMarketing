@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmployeeTaskRecurrence;
+use App\Models\EmployeeTask;
+use App\Support\Crm\TaskTeamAccess;
 use App\Models\EmployeeProfile;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 final class TaskRecurrenceController extends Controller
 {
     private function authorizeManager(): void
     {
-        abort_unless(auth()->user()->hasAnyRole(['superadmin','super-admin'])
-            || auth()->user()->hasRole('admin')
-            || (auth()->user()->can('create employee task') && auth()->user()->can('update employee task')),403);
-        abort_unless((int)getSelectedTown()>0,400);
+        abort_unless(EmployeeTask::canManageFor(auth()->user()),403);
+        abort_unless(TaskTeamAccess::projectAllowed(auth()->user(),(int)getSelectedTown()),403,'Select an authorized task project.');
     }
 
     public function index(Request $request)
@@ -31,7 +32,7 @@ final class TaskRecurrenceController extends Controller
             'ends_before'=>['nullable','date'],
             'sort'=>['nullable','in:id,title,assigned_to,repeat_every,next_run_at,ends_at,due_after_days,is_active'],
             'direction'=>['nullable','in:asc,desc']]);
-        $query=EmployeeTaskRecurrence::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id'])->where('project_id',$project);
+        $query=EmployeeTaskRecurrence::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id'])->where('project_id',$project)->visibleTo(auth()->user());
         if(($filters['scope']??null)==='mine')$query->where(fn($q)=>$q->where('assigned_to',auth()->id())
             ->orWhereHas('staffAssignee',fn($staff)=>$staff->where('user_id',auth()->id())->whereColumn('employee_profiles.project_id','employee_task_recurrences.project_id')));
         if(!empty($filters['search']))$query->where('title','like','%'.$filters['search'].'%');
@@ -46,7 +47,7 @@ final class TaskRecurrenceController extends Controller
         return view('admin.employee-tasks.recurrences',[
             'title'=>'Task Name & Repeat Setting',
             'rules'=>$query->orderBy($sort,$direction)->get(),
-            'employees'=>EmployeeProfile::where('project_id',$project)->where('is_active',true)
+            'employees'=>TaskTeamAccess::staff(auth()->user(),$project)
                 ->orderBy('name')->get(['id','name','employee_code','user_id']),
         ]);
     }
@@ -55,13 +56,16 @@ final class TaskRecurrenceController extends Controller
     {
         $this->authorizeManager();
         $data=$this->validateRule($request);
-        $staff=EmployeeProfile::where('project_id',(int)getSelectedTown())
-            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
-        $data['assigned_to']=$staff->user_id;
+        $staff=TaskTeamAccess::staff(auth()->user(),(int)getSelectedTown())->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=User::whereKey($staff->user_id)->where('project_id',$staff->project_id)->where('status_id',1)->value('id');
         $data['project_id']=(int)getSelectedTown();
         $data['created_by']=auth()->id();
         $data['is_active']=true;
-        EmployeeTaskRecurrence::create($data);
+        DB::transaction(function()use($data){
+            User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
+            abort_unless(TaskTeamAccess::staff(auth()->user(),(int)$data['project_id'])->whereKey($data['employee_profile_id'])->exists(),403,'Selected employee is outside your task team.');
+            EmployeeTaskRecurrence::create($data);
+        },3);
         return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Repeat task schedule created.']):redirect()->route('employee-task-recurrences.index')->with('success','Repeat task schedule created.');
     }
 
@@ -69,13 +73,18 @@ final class TaskRecurrenceController extends Controller
     {
         $this->authorizeManager();
         abort_unless((int)$recurrence->project_id===(int)getSelectedTown(),404);
+        abort_unless(EmployeeTask::canManageRecord(auth()->user(),$recurrence),403);
         abort_unless(auth()->user()->hasAnyRole(['superadmin','super-admin'])
             || auth()->user()->can('update employee task'),403);
         $data=$this->validateRule($request);
-        $staff=EmployeeProfile::where('project_id',(int)getSelectedTown())
-            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
-        $data['assigned_to']=$staff->user_id;
-        $recurrence->update($data);
+        $staff=TaskTeamAccess::staff(auth()->user(),(int)getSelectedTown())->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=User::whereKey($staff->user_id)->where('project_id',$staff->project_id)->where('status_id',1)->value('id');
+        DB::transaction(function()use($recurrence,$data){
+            User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
+            $current=EmployeeTaskRecurrence::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($recurrence->id);
+            abort_unless(EmployeeTask::canManageRecord(auth()->user(),$current)&&TaskTeamAccess::staff(auth()->user(),(int)$current->project_id)->whereKey($data['employee_profile_id'])->exists(),403,'Selected employee or schedule is outside your task team.');
+            $current->update($data);
+        },3);
         return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Repeat task schedule updated.']):back()->with('success','Repeat task schedule updated.');
     }
 
@@ -83,6 +92,7 @@ final class TaskRecurrenceController extends Controller
     {
         $this->authorizeManager();
         abort_unless((int)$recurrence->project_id===(int)getSelectedTown(),404);
+        abort_unless(EmployeeTask::canManageRecord(auth()->user(),$recurrence),403);
         abort_unless(auth()->user()->hasAnyRole(['superadmin','super-admin'])
             || auth()->user()->can('update employee task'),403);
         $data=$request->validate(['is_active'=>['required','boolean']]);
@@ -93,7 +103,13 @@ final class TaskRecurrenceController extends Controller
             }
             return back()->withErrors(['next_run_at'=>'Set a future next-run date before resuming this schedule.']);
         }
-        $recurrence->update(['is_active'=>(bool)$data['is_active']]);
+        DB::transaction(function()use($recurrence,$data){
+            User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
+            $current=EmployeeTaskRecurrence::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($recurrence->id);
+            abort_unless(EmployeeTask::canManageRecord(auth()->user(),$current),403,'Schedule is outside your task team.');
+            abort_if($data['is_active']&&$current->next_run_at->isPast(),422,'Set a future next-run date before resuming this schedule.');
+            $current->update(['is_active'=>(bool)$data['is_active']]);
+        },3);
         $message=$data['is_active']?'Schedule resumed.':'Schedule paused.';
         return $request->expectsJson()?response()->json(['success'=>true,'message'=>$message]):back()->with('success',$message);
     }
@@ -101,9 +117,7 @@ final class TaskRecurrenceController extends Controller
     private function validateRule(Request $request): array
     {
         return $request->validate([
-            'employee_profile_id'=>['required','integer',Rule::exists('employee_profiles','id')->where(
-                fn($q)=>$q->where('project_id',(int)getSelectedTown())->where('is_active',true)
-            )],
+            'employee_profile_id'=>['required','integer',Rule::in(TaskTeamAccess::staff(auth()->user(),(int)getSelectedTown())->pluck('id')->all())],
             'title'=>['required','string','max:255'],
             'description'=>['nullable','string','max:5000'],
             'priority'=>['required',Rule::in(['low','medium','high','urgent'])],

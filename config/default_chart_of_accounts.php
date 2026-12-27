@@ -64,6 +64,8 @@ return [
         ['head' => 'Project Sale', 'child' => 'Deduction', 'category' => 'SALES & OTHER INCOME'],
         ['head' => 'Project Sale', 'child' => 'Resale Profit', 'category' => 'SALES & OTHER INCOME'],
         ['head' => 'Project Sale', 'child' => 'Party Profit', 'category' => 'SALES & OTHER INCOME'],
+        // Dealer commission accounting: explicitly approved expense child (see BOOKING_DEALER_ARCHITECTURE).
+        ['head' => 'Direct Sales & Dealer Commission', 'child' => 'Dealers Commissions', 'category' => 'PURCHASES & DIRECT PROJECT COSTS'],
         // New client report: separate project/head mappings for Customer Profit.
         ['head' => 'Residential Plot Sales', 'child' => 'Customer Profit', 'category' => 'SALES & OTHER INCOME'],
         ['head' => 'Commercial Plot Sales', 'child' => 'Customer Profit', 'category' => 'SALES & OTHER INCOME'],

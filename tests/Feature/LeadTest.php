@@ -1189,7 +1189,7 @@ class LeadTest extends TestCase
         $lead=$this->createLead(['follow_status'=>6]);
         $payload=['lead_id'=>$lead->id,'call_status'=>2,'call_duration'=>10,'comment'=>'Actual call','type'=>1];
         $this->callLeadController('logUpdate','POST',$payload);
-        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Status changed: New Lead (6) -> Interested (2)']);
+        $this->assertDatabaseHas('works',['lead_id'=>$lead->id,'user_id'=>$this->user->id,'comment'=>'Status changed: New Lead -> Interested']);
         $this->assertSame(2,(int)$lead->fresh()->follow_status);
         $this->callLeadController('logUpdate','POST',$payload);
         $this->assertSame(1,\App\Models\Work::where('lead_id',$lead->id)->where('comment','like','Status changed:%')->count());
@@ -1863,6 +1863,106 @@ class LeadTest extends TestCase
         config(['mail.default'=>'smtp']);
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
         \App\Services\Communication\CrmEmailTransport::assertAllowed('smtp','sender@gmail.com','employee@example.test');
+    }
+
+    public function test_retest_new_lead_uses_pakistan_day_without_immediate_overdue_and_search_labels(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-27 01:06:00','Asia/Karachi'));
+        $this->callLeadController('store','POST',$this->leadPayload());
+        $lead=Lead::sole();
+        $this->assertSame('2026-12-27 23:59:59',$lead->follow_up);
+        $this->assertSame('Due Today',\App\Services\Crm\FollowUpStatus::label((int)$lead->follow_status,\Carbon\Carbon::parse($lead->follow_up,'Asia/Karachi')));
+        $result=$this->callLeadController('search','POST',['number'=>$lead->phone_number])->getData(true)['data'];
+        $this->assertSame('New Lead',$result['follow_status_label']);
+        $this->assertStringContainsString('27-Dec-2026 01:06 am PKT',$result['updated_at_label']);
+        $this->assertSame('Invalid Number',\Setting::getCallStatus(1));
+        $this->assertSame('Outside Meeting',\Setting::getCallStatus(8));
+        $this->assertSame('Status changed: New Lead -> Interested',\App\Services\Crm\FollowUpStatus::timelineLabel('Status changed: New Lead (6) -> Interested (2)'));
+        $this->assertSame('Repeat inquiry | Identity review #201 approved by Jane',\App\Services\Crm\FollowUpStatus::timelineLabel('Repeat inquiry | Identity review #201 approved by user #56','Jane',56));
+    }
+
+    public function test_retest_monitor_scope_transfer_notifications_reports_and_cross_project_guard(): void
+    {
+        config(['broadcasting.default'=>'null']);
+        Schema::create('notifications',function(Blueprint $table){
+            $table->uuid('id')->primary();$table->string('type');$table->string('notifiable_type');
+            $table->unsignedBigInteger('notifiable_id');$table->text('data');$table->timestamp('read_at')->nullable();$table->timestamps();
+        });
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-27 01:06:00','Asia/Karachi'));
+        $admin=$this->user;
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin','web'));
+        $owner=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $target=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $monitor=User::factory()->create(['project_id'=>$this->projectId,'status_id'=>1]);
+        $foreignMonitor=User::factory()->create(['project_id'=>$this->otherProjectId,'status_id'=>1]);
+        foreach([$owner,$target,$monitor,$foreignMonitor] as $employee)$this->grantLeadAccess($employee);
+        $lead=$this->createLead(['first_name'=>'Monitored','last_name'=>'Lead','follow_id'=>$monitor->id,
+            'follow_up'=>'2026-12-27 12:00:00','crm_priority'=>'high']);
+        $lead->users()->sync([$owner->id=>['crm_access_level'=>'full']]);
+        $lead->forceFill(['primary_owner_id'=>$owner->id])->save();
+        $hidden=$this->createLead(['first_name'=>'Private','last_name'=>'Lead','phone_number'=>'03010000001','mobile_number'=>'03110000001','nic_number'=>'3520212345601','follow_id'=>$admin->id,'follow_up'=>'2026-12-26 01:00:00']);
+        $foreign=$this->createLead(['first_name'=>'Foreign','last_name'=>'Lead','phone_number'=>'03010000002','mobile_number'=>'03110000002','nic_number'=>'3520212345602','project_id'=>$this->otherProjectId,
+            'follow_id'=>$monitor->id,'follow_up'=>'2026-12-25 01:00:00']);
+        $foreign->users()->sync([$foreignMonitor->id]);
+
+        \App\Support\Crm\PrimaryLeadOwner::transfer($admin,$this->projectId,$lead->id,[
+            'target_id'=>$target->id,'expected_owner_id'=>$owner->id,'reason'=>'New territory']);
+        $lead->refresh();
+        $this->assertSame($target->id,(int)$lead->primary_owner_id);
+        $this->assertSame('observer',\App\Support\Crm\LeadRecordAccess::level($owner,$lead));
+        $this->assertTrue(\App\Support\Crm\LeadRecordAccess::allows($monitor,$lead,'view'));
+        $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($monitor,$lead,'update'));
+        $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($monitor,$foreign,'view'));
+        $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($monitor,$hidden,'view'));
+        $this->assertSame([$lead->id],Lead::crmAccessible($monitor->id)->pluck('id')->all());
+        $this->assertDatabaseHas('notifications',['notifiable_id'=>$target->id,'type'=>'App\\Notifications\\PrimaryOwnerTransferred']);
+        $this->assertSame(1,app(\App\Services\Communication\NotificationInbox::class)->unreadCount($target,$this->projectId));
+
+        $req=function(User $actor,array $input=[]) {
+            $request=Request::create('/admin/reports','GET',$input,['selected_action'=>(string)$this->projectId]);
+            $request->setUserResolver(fn()=>$actor);$this->app->instance('request',$request);$this->actingAs($actor);return $request;
+        };
+        $controller=app(\App\Http\Controllers\DashboardController::class);
+        $report=$controller->todayLeadWorkReport($req($admin))->getData();
+        $this->assertSame(1,$report['rowsByUser']->sum(fn($group)=>count($group['rows'])));
+        $this->assertSame([$target->id],$report['rowsByUser']->keys()->all());
+        $monitorReport=$controller->todayLeadWorkReport($req($monitor))->getData();
+        $this->assertSame($lead->id,$monitorReport['rowsByUser']->get($monitor->id)['rows']->sole()['lead_id']);
+        $crmReport=app(\App\Http\Controllers\ReportController::class);
+        $rows=$crmReport->index($req($monitor,['filter'=>'all']))->getData()['data'];
+        $this->assertSame([$lead->id],$rows->pluck('id')->all());
+        $this->assertSame([$lead->id],array_column(app(\App\Support\Crm\CrmDashboard::class)->data($monitor,$this->projectId,[])['rows'],'id'));
+        $all=$crmReport->index($req($admin,['filter'=>'all']))->getData()['data'];
+        $this->assertEqualsCanonicalizing([$lead->id,$hidden->id],$all->pluck('id')->all());
+        $this->assertSame(route('dashboard.leads_by_users_report'),$crmReport->users_report($req($monitor))->getTargetUrl());
+        $print=$controller->printLeadsByUsersReport($req($monitor))->getData();
+        $this->assertSame($lead->id,$print['leadsByUsers']->sole()['leads']->sole()->id);
+
+        // Four-day overdue alerts survive the old one-day cutoff. Revocation
+        // and resolving the obligation remove the now-ineligible inbox entry.
+        $lead->forceFill(['follow_up'=>'2026-12-23 12:00:00','follow_status'=>3])->save();
+        $scan=app(\App\Support\Crm\OverdueFollowUpNotifications::class);
+        $scan->scan();
+        $this->assertSame(0,$scan->scan());
+        $this->assertDatabaseHas('notifications',['notifiable_id'=>$monitor->id,'type'=>$scan::TYPE]);
+        $this->assertDatabaseHas('notifications',['notifiable_id'=>$admin->id,'type'=>$scan::TYPE]);
+        $this->assertDatabaseMissing('notifications',['notifiable_id'=>$foreignMonitor->id,'type'=>$scan::TYPE]);
+        $lead->forceFill(['follow_id'=>$admin->id])->save();
+        $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($monitor,$lead,'view'));
+        $this->assertSame([],Lead::crmAccessible($monitor->id)->pluck('id')->all());
+        $this->assertSame(0,app(\App\Services\Communication\NotificationInbox::class)->unreadCount($monitor,$this->projectId));
+    }
+
+    public function test_retest_default_new_sales_role_call_log_permission_does_not_change_existing_role():void
+    {
+        $existing=\App\Models\Role::create(['name'=>'Sales Executive & Recovery','guard_name'=>'web']);
+        app(\Database\Seeders\RoleSeeder::class)->run();
+        $new=\App\Models\Role::where('name','SALE Executive + Party Report')->firstOrFail();
+        $this->assertFalse($existing->fresh()->hasPermissionTo('create calllog'));
+        $this->assertTrue($new->hasPermissionTo('create calllog'));
+        $new->revokePermissionTo('create calllog');
+        app(\Database\Seeders\RoleSeeder::class)->run();
+        $this->assertFalse($new->fresh()->hasPermissionTo('create calllog'));
     }
 
     private function grantLeadAccess(User $user): void

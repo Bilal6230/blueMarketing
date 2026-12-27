@@ -71,6 +71,7 @@ final class BankSourceReissueCorrection
             throw new \DomainException('Account mapping does not belong to selected project.');
         }
         $updates['account_mapping_id']=$mapping;
+        if($method==='online')$updates=app(OnlineReceivingBank::class)->canonical($projectId,$updates);
         if ($method==='cheque' && Schema::hasColumn('finance_cheque_intakes','customer_id')
             && Schema::hasColumn('project_head_subheads','customer_id')) {
             $updates['customer_id']=DB::table('project_head_subheads')
@@ -334,6 +335,14 @@ final class BankSourceReissueCorrection
                 }
             }
         }
+        $identityChanged=$method==='online'
+            ? $updated['reference']!==(string)$source->reference || $updated['type']!==(string)$source->type
+                || $updated['receiving_bank']!==(string)$source->receiving_bank || $updated['receiving_account']!==(string)$source->receiving_account
+            : $updated['cheque_number']!==(string)$source->cheque_number || $updated['bank_name']!==(string)$source->bank_name
+                || $updated['direction']!==(string)$source->direction;
+        $mustVerify=$linked || ($identityChanged && (($method==='online' && $source->status==='confirmed')
+            || ($method==='cheque' && $source->status==='cleared')));
+        $targetStatus=$mustVerify?($method==='online'?'pending':($updated['direction']==='out'?'issued':'received')):(string)$source->status;
         $state=['project_id'=>$projectId,'method'=>$method,'source_id'=>$sourceId,
             'status'=>(string)$source->status,
             'source_updated'=>(string)($source->updated_at??''),
@@ -343,15 +352,9 @@ final class BankSourceReissueCorrection
             'before'=>$before,'after'=>$updated,
             'requires_replacement'=>$linked,
             'linked_voucher_history_count'=>$allocations->count(),
-            'ready_after_correction'=>!$linked && ($method==='online'
-                ? (string)$source->status==='confirmed' &&
-                    $updated['reference']===(string)$source->reference && $updated['type']===(string)$source->type
-                : (string)$source->status==='cleared' &&
-                    $updated['cheque_number']===(string)$source->cheque_number &&
-                    $updated['bank_name']===(string)$source->bank_name &&
-                    $updated['direction']===(string)$source->direction),
-            'result_status'=>$linked ? 'withdrawn' : (string)$source->status,
-            'new_status'=>$linked ? ($method==='online'?'pending':($updated['direction']==='out'?'issued':'received')) : (string)$source->status,
+            'ready_after_correction'=>!$mustVerify && in_array($targetStatus,['confirmed','cleared'],true),
+            'result_status'=>$linked ? 'withdrawn' : $targetStatus,
+            'new_status'=>$targetStatus,
             'active_vouchers'=>$active,'historical_released_count'=>$historical];
         $state['fingerprint']=hash('sha256',json_encode($state,JSON_THROW_ON_ERROR));
         return $state;
@@ -401,7 +404,7 @@ final class BankSourceReissueCorrection
                 'ready_for_new_vouchers'=>($method==='online'
                     ? ($result['status']??$result['new_status'])==='confirmed'
                     : ($result['status']??$result['new_status'])==='cleared'),
-                'requires_reverification'=>(bool)$plan['requires_replacement']];
+                'requires_reverification'=>(bool)$plan['requires_replacement'] || ($plan['status']!==$plan['new_status'] && in_array($plan['new_status'],['pending','received','issued'],true))];
         },3);
     }
 }

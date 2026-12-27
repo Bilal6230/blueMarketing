@@ -27,6 +27,13 @@ final class PlotModernDirectoryParityContractTest extends TestCase
         $this->assertStringNotContainsString('plot-list-card',$plots);
     }
 
+    public function test_plot_amount_is_labeled_as_unit_rate_in_list_and_forms(): void
+    {
+        $plots=file_get_contents(resource_path('views/admin/plots/index.blade.php'));
+        $this->assertStringContainsString('<th>Rate per Unit</th>', $plots);
+        $this->assertSame(2,substr_count($plots,'Rate per Unit (Marla / Sq ft / Kanal)'));
+    }
+
     public function test_directory_uses_shared_filters_exports_action_menu_and_pagination(): void
     {
         $script=file_get_contents(public_path('js/modern-account-directory.js'));

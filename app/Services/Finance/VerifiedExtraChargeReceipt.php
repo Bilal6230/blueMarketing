@@ -22,6 +22,9 @@ final class VerifiedExtraChargeReceipt
             'amount'=>['required','regex:/^\d{1,10}(?:\.\d{1,2})?$/D'],
             'reference'=>['required','string','max:100','not_regex:/#/'],
             'date'=>'required|date_format:Y-m-d',
+        ],[
+            'passed_source_id.required'=>'Choose an eligible verified online or cheque source for this customer. If none is available, verify the source and check its configured project bank account.',
+            'passed_source_method.required'=>'Select the verified payment method and source.',
         ]);
         $method=$data['passed_source_method'];
         if (($method==='online'?2:3)!==(int)$data['payment_type']) {

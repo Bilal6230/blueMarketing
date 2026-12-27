@@ -194,7 +194,7 @@ $(function(){
        currentPage=1;render();
      });
    }else if(filterKind==='choices'){
-     var values=kind==='lead'&&serverLead&&col===3?['Invalide Number','Interested','Schedule Later','Not Interested','Sale Done','New Lead','Town Visit','Outside Metting','Unknown']:$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
+     var values=kind==='lead'&&serverLead&&col===3?['Invalid Number','Interested','Schedule Later','Not Interested','Sale Done','New Lead','Town Visit','Outside Meeting','Unknown']:$.financeVoucherComponents.choiceValues(rows,function(row){return cellValue(row,col);});
      // Keep previously selected values across AJAX refreshes even if temporarily absent.
      var selected=Array.isArray(filters[col])?filters[col]:values;
      var options=$.financeVoucherComponents.choiceValues(values.concat(selected),function(value){return value;});

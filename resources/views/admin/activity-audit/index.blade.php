@@ -35,8 +35,18 @@
 @section('content')
 <div class="content-wrapper bm-ui bm-voucher-directory daily-voucher-page activity-audit-page" id="audit-page">
  <div class="audit-heading">
-  <div><h2>Activity Audit</h2><small>Authenticated activity · Related database impact</small></div>
-  <a href="{{ route('dashboard') }}" class="btn btn-outline-secondary btn-sm">Dashboard</a>
+  <div><h2>Activity Audit</h2><small>Authentication and business activity · Related database impact</small>
+   @if($superadmin)<small class="d-block">Older records lacking stored project context and anonymous login failures appear under Unassigned / legacy.</small>@endif
+  </div>
+  <div class="d-flex flex-wrap align-items-center" style="gap:8px">
+   <label for="audit-project-scope" class="mb-0">Project</label>
+   <select id="audit-project-scope" class="form-control form-control-sm w-auto" aria-label="Filter by project">
+    @if($superadmin)<option value="all" @selected($projectScope === 'all')>All projects</option>@endif
+    @foreach($projects as $id=>$name)<option value="{{ $id }}" @selected($projectScope === (string) $id)>{{ $name }}</option>@endforeach
+    @if($superadmin)<option value="unassigned" @selected($projectScope === 'unassigned')>Unassigned / legacy</option>@endif
+   </select>
+   <a href="{{ route('dashboard') }}" class="btn btn-outline-secondary btn-sm">Dashboard</a>
+  </div>
  </div>
  <div class="audit-register bm-card bm-voucher-table-card">
   @include('admin.partials.table-export-placeholder')
@@ -48,8 +58,8 @@
      <button type="button" class="dv-excel-trigger" data-column="{{ $field }}" title="Sort and filter {{ $label }}" aria-label="Sort and filter {{ $label }}" aria-expanded="false" aria-haspopup="dialog"><i class="fas fa-caret-down"></i></button>
     </th>
     @endforeach
-    <th>Actions</th></tr></thead>
-    <tbody id="dv-rows">@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,80,60,90,90,55,70,45]])</tbody>
+    <th>Project context</th><th>Actions</th></tr></thead>
+    <tbody id="dv-rows">@include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,75,80,60,90,90,55,70,80,45]])</tbody>
    </table>
   </div>
   <div class="dv-pagination-footer">
@@ -86,10 +96,12 @@ $(function(){
  });
  function display(value){return value===null||value===undefined||value===''?'—':String(value);}
  function cell(value){return $('<td>').text(display(value));}
- function rowValues(row){return [row.id,row.created_at,(row.actor_name||'Former user')+' (#'+row.actor_id+')',row.action,row.route_name,row.affected_tables,row.response_status,row.ip_address,''].map(display);}
+ function actorName(row){return Number(row.actor_id)===0 ? 'Unauthenticated attempt' : (row.actor_name||'Former user')+' (#'+row.actor_id+')';}
+ function filters(){return $.extend({},voucherColumns.queryParams(),{project_scope:$('#audit-project-scope').val()});}
+ function rowValues(row){return [row.id,row.created_at,actorName(row),row.action,row.route_name,row.affected_tables,row.response_status,row.ip_address,row.project_name,''].map(display);}
  const exportTools=$.blueModernDirectoryTools.mount({table:'#activityAuditTable',card:'.activity-audit-page .audit-register',title:'Activity Audit',strictReport:true,
   getRows:async function(){
-   const params=$.extend({},voucherColumns.queryParams()),rows=[];let expected=null;
+   const params=filters(),rows=[];let expected=null;
    do{
     const result=await $.ajax({url:indexUrl,method:'GET',data:$.extend({},params,{start:rows.length,length:100}),dataType:'json',headers:{Accept:'application/json'}});
     const count=Number(result.recordsFiltered);
@@ -109,10 +121,10 @@ $(function(){
  }
  function load(){
   const current=++seq;if(xhr)xhr.abort();
-  $.blueTableSkeleton.show($body,{rows:10,columns:9,tone:'neutral',directory:true,widths:[45,75,80,60,90,90,55,70,45]});
+  $.blueTableSkeleton.show($body,{rows:10,columns:10,tone:'neutral',directory:true,widths:[45,75,80,60,90,90,55,70,80,45]});
   if(exportTools)exportTools.refresh();
   $('#dv-record-summary').text('Loading records...');$('#dv-pages').empty();
-  xhr=$.ajax({url:indexUrl,method:'GET',data:voucherColumns.queryParams(),
+  xhr=$.ajax({url:indexUrl,method:'GET',data:filters(),
    dataType:'json',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}})
    .done(function(result){
     if(current!==seq)return;
@@ -120,23 +132,24 @@ $(function(){
     $body.empty();
     $.each(result.data||[],function(_,row){
      const $tr=$('<tr>');
-     $tr.append(cell(row.id),cell(row.created_at),cell((row.actor_name||'Former user')+' (#'+row.actor_id+')'),
-      cell(row.action),cell(row.route_name),cell(row.affected_tables),cell(row.response_status),cell(row.ip_address));
+     $tr.append(cell(row.id),cell(row.created_at),cell(actorName(row)),
+      cell(row.action),cell(row.route_name),cell(row.affected_tables),cell(row.response_status),cell(row.ip_address),cell(row.project_name));
      $tr.append($('<td>').append($('<button>',{type:'button','class':'audit-view','data-id':row.id})
       .append($('<i>',{'class':'fas fa-eye mr-1'})).append(' View')));
      $body.append($tr);
     });
-    if(!filtered)$body.append($('<tr>').append($('<td>',{colspan:9,'class':'text-center text-muted py-4',text:'No matching activity records.'})));
+    if(!filtered)$body.append($('<tr>').append($('<td>',{colspan:10,'class':'text-center text-muted py-4',text:'No matching activity records.'})));
     pagination();if(exportTools)exportTools.refresh();
    }).fail(function(response,status){
     if(status==='abort'||current!==seq)return;
-    $body.empty().append($('<tr>').append($('<td>',{colspan:9,'class':'text-center text-danger py-4',text:'Could not load activity records. Check filters and retry.'})));
+    $body.empty().append($('<tr>').append($('<td>',{colspan:10,'class':'text-center text-danger py-4',text:'Could not load activity records. Check filters and retry.'})));
     $('#dv-record-summary').text('Unable to load records');
     $.blueUiFeedback.failure($(),response,'Could not load activity records. Check filters and retry.');
    }).always(function(){if(current===seq)$.blueTableSkeleton.clear($body);});
  }
+ $('#audit-project-scope').on('change',function(){start=0;load();});
  $('#dv-page-length').on('change',function(){length=Number($(this).val())||25;start=0;load();});
- $('#audit-reset').on('click',function(){voucherColumns.reset();sortColumn='date';sortDirection='desc';start=0;length=25;$('#dv-page-length').val('25');voucherColumns.updateSortArrows();load();});
+ $('#audit-reset').on('click',function(){voucherColumns.reset();$('#audit-project-scope').val(@json($projectScope));sortColumn='date';sortDirection='desc';start=0;length=25;$('#dv-page-length').val('25');voucherColumns.updateSortArrows();load();});
  function renderDiff($target,before,after){
   const names=[...new Set([...Object.keys(before||{}),...Object.keys(after||{})])].filter(key=>JSON.stringify((before||{})[key])!==JSON.stringify((after||{})[key]));
   if(!names.length){$target.append($('<div>',{'class':'text-muted',text:'Record identity captured; no allowlisted field values available.'}));return;}
@@ -152,12 +165,15 @@ $(function(){
   $modal.modal('show');
   $.getJSON(detailBase+'/'+encodeURIComponent(id)).done(function(data){
    const a=data.event;
-   $('#audit-detail-subtitle').text((a.actor_name||'Former user')+' · '+a.action+' · '+a.created_at+' · '+(a.route_name||a.request_path));
+   $('#audit-detail-subtitle').text(actorName(a)+' · '+a.action+' · '+a.created_at+' · '+(a.route_name||a.request_path)+' · '+a.project_name);
    $target.empty();
    const rows=data.impacts.filter(i=>i.capture_type==='eloquent_row'||i.capture_type==='db_trigger_row');
    const sql=data.impacts.filter(i=>i.capture_type==='sql_statement');
    $target.append($('<h6>',{text:'Captured row changes ('+rows.length+')'}));
-   if(!rows.length)$target.append($('<p>',{'class':'text-muted',text:'No row-level changes captured for this operation. Non-triggered Query Builder writes do not automatically expose exact row values.'}));
+   if(!rows.length){
+    const notes={REJECTED:'Rejected request; no committed database changes captured.',SAVE:'Form saved successfully; no changed business rows captured.',LOGIN:'Authentication succeeded; credentials were not recorded.',LOGOUT:'Session logout succeeded.',LOGIN_FAILED:'Authentication failed; no verified user identity or credentials were recorded.',LOGOUT_FAIL:'Logout failed; no verified identity recorded.'};
+    $target.append($('<p>',{'class':'text-muted',text:notes[a.action]||'No row-level changes captured for this operation. Non-triggered Query Builder writes do not automatically expose exact row values.'}));
+   }
    $.each(rows,function(_,item){
     const $card=$('<div>',{'class':'audit-impact'});
     $card.append($('<div>',{'class':'font-weight-bold mb-2',text:item.table_name+' · '+item.operation+' · Record #'+item.record_id+(item.capture_type==='db_trigger_row'?' · Transactional row capture':' · Model event')}));

@@ -110,8 +110,8 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                             <th>Account</th>
                                             <th>Sub-Account</th>
                                             <th>Description</th>
-                                            <th>Debit (Out)</th>
-                                            <th>Credit (IN)</th>
+                                            <th>Debit</th>
+                                            <th>Credit</th>
                                             <th>Action</th>
                                         </tr>
                                     </thead>
@@ -211,8 +211,8 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                             @endunless
                             </fieldset>
                         </form>
-                        @if(!($readOnly ?? false) && \App\Services\Finance\FinanceWorkflowAccess::enabled() && $voucher->status === 'draft')
-                            @can('can approve')
+                        @if($canApproveDraft ?? false)
+                            @can('finance cv approve')
                                 <form id="commissionApproveForm" novalidate action="{{ route('commision.voucher.approve', request()->boolean('embed') ? ['id'=>$voucher->id,'embed'=>1] : ['id'=>$voucher->id]) }}" method="POST" class="text-center mt-3">
                                     @csrf
                                     <input type="hidden" name="request_key" value="{{ old('request_key', (string) \Illuminate\Support\Str::uuid()) }}">

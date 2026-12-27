@@ -312,7 +312,7 @@ final class CashOnlyVoucherController extends Controller
                     ->where('approval_id',$approval->id)
                     ->where('status','pending')->exists()
                 && \App\Services\Finance\VoucherApproverAccess::mayDecide(
-                    $actor,$projectId,(int)$approval->assigned_approver_id,(int)$approval->submitted_by),403);
+                    $actor,$projectId,(int)$approval->assigned_approver_id,(int)$approval->submitted_by,$approval->voucher_type),403);
         } else {
             abort_unless($actor->can('finance '.$sourceModule.' view')
                 || $actor->can('finance '.$sourceModule.' edit')

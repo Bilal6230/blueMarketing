@@ -55,7 +55,7 @@ body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{mi
     <h6 class="font-weight-bold border-bottom pb-2">Personal information</h6>
     <div class="form-row">
      <div class="form-group col-md-3"><label>Employee Code</label><input class="form-control" id="staff-code" readonly value="Generated on Save" aria-label="Generated employee code"><small class="text-muted">Assigned automatically. Cannot be changed.</small></div>
-     <div class="form-group col-md-5"><label for="staff-login-user">Login User</label><select id="staff-login-user" class="form-control" name="user_id"><option value="">Select login user</option></select><small class="text-muted">Create the login in User Management first.</small></div>
+     <div class="form-group col-md-5"><label for="staff-login-user">Login User</label><select id="staff-login-user" class="form-control" name="user_id"><option value="">Select login user</option></select><small class="text-muted"><span id="staff-login-hint">Create an active login for this project in User Management first.</span></small></div>
      <div class="form-group col-md-5"><label>Full Name *</label><input class="form-control" name="name" required maxlength="160"></div>
      <div class="form-group col-md-4"><label>Phone</label><input class="form-control" name="phone" maxlength="40"></div>
      <div class="form-group col-md-4"><label>Email</label><input class="form-control" type="email" name="email" maxlength="190"></div>
@@ -121,7 +121,7 @@ body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{mi
 <script>
 $(function(){
  'use strict';
- var staff=@json($rows),availableUsers=@json($availableUsers),page=0,pageSize=25,
+ var staff=@json($rows),availableUsers=@json($availableUsers),staffProjectId=@json($projectId),page=0,pageSize=25,
   $modal=$('#staffFormModal').appendTo('body'),$form=$('#staff-form'),
   canUpdate=@json(auth()->user()->can('update employee'));
  var directory;
@@ -159,6 +159,7 @@ $(function(){
     if(item)$.each(['name','phone','email','cnic','address','emergency_contact','joining_date','department_definition_id','designation_definition_id','employee_category_definition_id'],function(_,k){$form.find('[name='+k+']').val(item[k]||'');});
     var $login=$('#staff-login-user').empty().append($('<option>',{value:'',text:'Select login user'}));
     availableUsers.forEach(function(user){$login.append($('<option>',{value:user.id,text:user.name}));});
+    $('#staff-login-hint').text(availableUsers.length?'Select an active login user in this project.':'No active, unlinked login users in this project. Create or activate a login in User Management first.');
     if(item&&item.is_erp_user){
       $login.append($('<option>',{value:item.user_id,text:item.login_name||item.name})).val(String(item.user_id));
     }else $login.val('');
@@ -203,8 +204,25 @@ $(function(){
    $('#staff-terms-fields [name=effective_from]').prop('required',active);
    $('#staff-advanced-policy').toggleClass('d-none',!active);
  });
- $('#staff-add').on('click',function(){openForm(null);});
- $('#staff-rows').on('click','.staff-edit',function(){var item=staff.find(x=>String(x.id)===$(this).attr('data-id'));if(item)openForm(item);});
+ // The directory can remain open while a user is created on another page/tab.
+ // Refresh on explicit editor opening, never on a periodic timer.
+ var editorLoad=null;
+ function openFreshForm(id,button){
+    if(editorLoad)return;
+    var $button=$(button).prop('disabled',true);
+    editorLoad=$.ajax({url:"{{ route('staff.index') }}",data:{directory_rows:1},dataType:'json',cache:false,headers:{Accept:'application/json'}});
+    editorLoad.done(function(data){
+      if(Number(data.projectId)!==Number(staffProjectId)){$.blueUiFeedback.outcome('error','Selected project changed. Reload this page before editing employees.');return;}
+      staff=data.rows||[];availableUsers=data.availableUsers||[];render();
+      var item=id?staff.find(x=>String(x.id)===String(id)):null;
+      if(id&&!item){$.blueUiFeedback.outcome('error','Employee no longer exists in the selected project.');return;}
+      openForm(item);
+    }).fail(function(){
+      $.blueUiFeedback.outcome('error','Could not refresh eligible login users. Please try again.');
+    }).always(function(){editorLoad=null;$button.prop('disabled',false);});
+ }
+ $('#staff-add').on('click',function(){openFreshForm(null,this);});
+ $('#staff-rows').on('click','.staff-edit',function(){openFreshForm($(this).attr('data-id'),this);});
  $form.on('submit',function(e){
     e.preventDefault();e.stopImmediatePropagation();
     if($('#staff-submit').prop('disabled'))return;

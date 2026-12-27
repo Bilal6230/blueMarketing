@@ -29,6 +29,8 @@ html=html.replace(/@include\('admin\.booking\.editor-tabs'[^\n]+\)/,'<ul class="
         if(value==="route('booking.transfer.customer-options')")return '/buyers';
         if(value.startsWith('url('))return '/bookings';
         if(value.includes('$transferReceiptTotal'))return '800000.00';
+        if(value.includes("$transferChargePreview['outstanding_cents']"))return '1500000';
+        if(value.includes("$transferChargePreview['pending_cents']"))return '0';
         if(value.includes("$canPrice?'1':'0'")||value.includes('$settlementEnabled'))return '1';
         if(value.includes('date('))return '2026-12-25';
         if(value.includes('$booking->updated_at'))return '2026-12-24 00:00:00.000000';
@@ -108,6 +110,16 @@ const submit=()=>$('#booking-transfer-form').trigger('submit');
     set('#refund_method','cash');set('#refund_due_date','2026-12-30');
     assert.equal($('#shift_amount').prop('disabled'),true);
     set('#transfer_note','Keep this pending refund note.');
+    // Outstanding old owner's extra charges must be revealed before the
+    // confirmation dialog; selecting Shift clears the blocking validation.
+    assert.match($('#transfer-extra-charge-status').text(),/15,000.00/);
+    submit();await wait();
+    assert.equal(posts.length,0);
+    assert.notEqual(popups.at(-1).confirmButtonText,'Confirm Transfer');
+    assert.equal($('#extra_charge_policy').hasClass('is-invalid'),true);
+    resolvePopup({isConfirmed:true});await wait();
+    set('#extra_charge_policy','shift');
+    assert.equal($('#transfer-extra-charge-status').hasClass('text-danger'),false);
     submit();await wait();
     assert.equal(popups.at(-1).confirmButtonText,'Confirm Transfer');
     assert.equal(popups.at(-1).cancelButtonText,'Edit');

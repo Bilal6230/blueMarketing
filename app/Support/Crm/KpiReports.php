@@ -106,8 +106,7 @@ final class KpiReports
         }
         $add('Employee','Jointly worked leads',$manager&&$employee===null?count($joint):null,'Distinct authorized leads with structured activity from multiple employees in the period; no inferred revenue split.',$joint);
         if($actor->can('read employee task')&&Schema::hasTable('employee_tasks')){
-            $manageTasks=$actor->can('create employee task')||$actor->can('update employee task')||$actor->can('delete employee task')||$actor->hasRole('superadmin');
-            $tasks=EmployeeTask::where('project_id',$project)->when(!$manageTasks,fn($q)=>$q->where(fn($x)=>$x->where('assigned_to',$actor->id)->orWhereHas('staffAssignee',fn($y)=>$y->where('user_id',$actor->id))));
+            $tasks=EmployeeTask::where('project_id',$project)->visibleTo($actor);
             if($employee)$tasks->where(fn($q)=>$q->where('assigned_to',$employee)->orWhereHas('staffAssignee',fn($y)=>$y->where('user_id',$employee)));
             if(!empty($d['business'])||!empty($d['source'])||!empty($d['campaign'])){
                 if(!Schema::hasTable('agency_projects')||!Schema::hasColumn('employee_tasks','agency_project_id'))$tasks->whereRaw('1=0');

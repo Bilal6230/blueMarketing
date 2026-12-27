@@ -397,6 +397,16 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         DB::table('bookings')->insert(['id'=>1,'project_id'=>1,'customer_id'=>10,'plot_id'=>9,'status'=>'active','cancel_status'=>'0','lifecycle_status'=>'approved','booking_date'=>'2026-12-01','total_price'=>500,'final_booking_number'=>'BK-1-00000001']);
         DB::table('plots')->insert(['id'=>9,'project_id'=>1,'name'=>'R-9','type'=>1,'size'=>5,'is_active'=>1,'sold'=>1]);
         DB::table('leads')->insert(['id'=>10,'project_id'=>1,'first_name'=>'New','last_name'=>'Owner']);
+        Schema::create('dealers',fn(Blueprint $t)=>$t->id());
+        Schema::table('dealers',fn(Blueprint $t)=>$t->integer('project_id'));
+        Schema::create('booking_dealer_agreements',function(Blueprint $t){$t->id();$t->integer('booking_id');$t->integer('dealer_id');$t->decimal('agreed_amount',15,2);});
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-27 12:00:00'));
+        $dashboard=app(\App\Services\Dashboard\BookingDealerMetrics::class)->report(1);
+        self::assertSame('75.00',$dashboard['totals']['recovery']);
+        self::assertSame('75.00',$dashboard['totals']['current_receipts']);
+        self::assertSame('425.00',$dashboard['totals']['customer_due']);
+        self::assertSame('75.00',end($dashboard['monthly'])['recovery']);
+
         foreach([\App\Services\Dashboard\CustomerWiseReport::class,\App\Services\Dashboard\PlotSaleReport::class] as $service){
             $row=app($service)->report(1)[0];
             self::assertSame('75.00',$row['recovery']);
@@ -448,6 +458,14 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame('TAV-3',app(\App\Services\Finance\LedgerVoucherDisplayService::class)->display($tavLeg,2));
         self::assertSame('100.00',$report->transferredCredit($booking));
         self::assertSame('175.00',$report->paid($booking));
+        $dashboard=app(\App\Services\Dashboard\BookingDealerMetrics::class)->report(1);
+        self::assertSame('175.00',$dashboard['totals']['recovery']);
+        self::assertSame('75.00',$dashboard['totals']['current_receipts']);
+        self::assertSame('100.00',$dashboard['totals']['transferred_credit']);
+        self::assertSame('325.00',$dashboard['totals']['customer_due']);
+        self::assertSame('175.00',end($dashboard['monthly'])['recovery']);
+        self::assertSame($dashboard['totals']['sale'],bcadd($dashboard['totals']['recovery'],$dashboard['totals']['customer_due'],2));
+
         foreach([\App\Services\Dashboard\CustomerWiseReport::class,\App\Services\Dashboard\PlotSaleReport::class] as $service){
             $row=app($service)->report(1)[0];
             self::assertSame('75.00',$row['recovery']);
@@ -458,6 +476,29 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(7500,$balance['paid_cents']);
         self::assertSame(10000,$balance['transferred_credit_cents']);
         self::assertSame(32500,$balance['remaining_cents']);
+
+        // A mixed settlement shifts only 60 of the former owner's 100.
+        // Historical collection remains 175, but 40 is refundable to the old
+        // owner, so the current-position dashboard must show 135, not 175.
+        $mixed=$settlement;
+        $mixed['shift_amount']='60.00';$mixed['refund_amount']='40.00';
+        $mixed['source_receipts']=json_encode([['source_id'=>$originalReceipt->id,'number'=>'PPR-1','date'=>'2026-12-01','method'=>'Cash','amount'=>'100.00','shifted_amount'=>'60.00']]);
+        DB::table('journal_vouchers')->where('id',$transfer)->update(['transfer_settlement'=>json_encode($mixed,JSON_THROW_ON_ERROR)]);
+        DB::table('journal_vouchers')->where('id',$adjustment)->update(['total_debit'=>60,'total_credit'=>60]);
+        foreach(['journal_voucher_details','ledgers'] as $table){
+            $key=$table==='journal_voucher_details'?'journal_voucher_id':'type_id';
+            $q=DB::table($table)->where($key,$adjustment);
+            if($table==='ledgers')$q->where('type','TAV');
+            (clone $q)->where('debit','>',0)->update(['debit'=>60]);
+            (clone $q)->where('credit','>',0)->update(['credit'=>60]);
+        }
+        self::assertSame('175.00',$report->paid($booking));
+        $dashboard=app(\App\Services\Dashboard\BookingDealerMetrics::class)->report(1);
+        self::assertSame('135.00',$dashboard['totals']['recovery']);
+        self::assertSame('365.00',$dashboard['totals']['customer_due']);
+        self::assertSame('135.00',end($dashboard['monthly'])['recovery']);
+        self::assertSame('500.00',bcadd($dashboard['totals']['recovery'],$dashboard['totals']['customer_due'],2));
+        self::assertSame('60.00',$dashboard['totals']['transferred_credit']);
 
         // Corrupt transfer direction cannot silently turn historical receipts into current credit.
         DB::table('journal_voucher_details')->where('journal_voucher_id',$transfer)->where('account_id',104)->update(['debit'=>500,'credit'=>0]);
@@ -475,7 +516,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         Schema::table('projects',fn(Blueprint $t)=>$t->boolean('is_active')->default(true));
         Schema::create('bookings',function(Blueprint $t){
             $t->id();foreach(['project_id','customer_id','plot_id'] as $field)$t->integer($field);
-            $t->decimal('total_price',15,2);$t->decimal('dicount_value',15,2)->default(0);
+            $t->decimal('total_price',15,2);$t->integer('broker_id')->nullable();$t->decimal('dicount_value',15,2)->default(0);
             $t->date('booking_date');$t->string('status');$t->string('lifecycle_status');$t->string('cancel_status');
             $t->dateTime('cancel_posted_at')->nullable();$t->string('final_booking_number')->nullable();
             $t->json('agreement_details')->nullable();$t->timestamps();$t->softDeletes();
@@ -1092,6 +1133,34 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         self::assertSame(0,bccomp('12.34',(string)$actual->sum('amount_out'),2));
     }
 
+    public function test_normal_booking_sale_narration_includes_exact_total_without_duplicate_voucher():void
+    {
+        $this->prepare();
+        $this->commissionSchema();
+        Schema::table('bookings',function(Blueprint $t){$t->integer('plot_type')->default(1);});
+        Schema::table('plots',fn(Blueprint $t)=>$t->timestamps());
+        Schema::table('subhead_accountings',function(Blueprint $t){
+            $t->string('cnic')->nullable();$t->string('phone')->nullable();$t->integer('create_by')->nullable();$t->timestamps();
+        });
+        Schema::table('project_head_subheads',fn(Blueprint $t)=>$t->timestamps());
+        // The actual new-sale posting path creates the buyer account.
+        DB::table('project_head_subheads')->where('id',104)->delete();
+        DB::table('bookings')->insert(['id'=>1,'customer_id'=>8,'project_id'=>1,'plot_id'=>9,'plot_type'=>1,'status'=>'active','cancel_status'=>'0',
+            'lifecycle_status'=>'approved','booking_date'=>'2026-12-01','total_price'=>'500.25','final_booking_number'=>'BK-1-00000001']);
+        $actor=new \App\Models\User();$actor->forceFill(['id'=>7,'project_id'=>1]);
+        \Illuminate\Support\Facades\Auth::setUser($actor);
+        $controller=app(\App\Http\Controllers\BookingController::class);
+        $post=new \ReflectionMethod($controller,'postBookingSale');
+        DB::transaction(fn()=>$post->invoke($controller,Booking::findOrFail(1),\App\Models\Plot::findOrFail(9),\App\Models\Lead::findOrFail(8)));
+        $journal=DB::table('journal_vouchers')->where('reference','BOOKING-1')->sole();
+        self::assertStringContainsString('New Booking:',(string)$journal->description);
+        self::assertStringContainsString('sale value 500.25',(string)$journal->description);
+        self::assertSame('500.25',bcadd((string)$journal->total_debit,'0',2));
+        self::assertSame('500.25',bcadd((string)$journal->total_credit,'0',2));
+        self::assertCount(2,DB::table('journal_voucher_details')->where('journal_voucher_id',$journal->id)->get());
+        self::assertSame(2,DB::table('ledgers')->where('type','SV')->where('type_id',$journal->id)->where('detail','like','%sale value 500.25%')->count());
+    }
+
     public function test_actual_resale_allocation_and_reversal_preserve_principal(): void
     {
         $booking=$this->prepare();
@@ -1234,7 +1303,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
                 $t->string('plot_size')->default('5');$t->decimal('plot_rate',15,2)->default(96);
                 $t->boolean('is_corner')->default(false);$t->boolean('is_park')->default(false);
                 $t->decimal('park_facing',15,2)->default(0);$t->decimal('carner_price',15,2)->default(0);
-                $t->integer('broker_id')->nullable();$t->integer('user_id')->nullable();
+                $t->integer('user_id')->nullable();
             });
             (require database_path('migrations/2026_12_24_110000_add_transfer_settlement_to_journal_vouchers.php'))->up();
             DB::table('bookings')->where('id',2)->update(['agreement_details'=>json_encode(['remarks'=>'Original buyer agreement'])]);

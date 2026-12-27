@@ -97,6 +97,8 @@
         const received=$form.attr('data-received')||null,canPrice=$form.attr('data-can-price')==='1';
         const settlementEnabled=$form.attr('data-settlement')==='1',oldId=$form.attr('data-old-customer');
         const customerUrl=$form.attr('data-customer-url');
+        const chargeOutstanding=$form.attr('data-charge-outstanding')||null;
+        const chargePending=$form.attr('data-charge-pending')||null;
         const buyerKeys=['buyer_name','father_name','cnic','mobile','phone','address','email','whatsapp'];
         let busy=false,saved=false,stale=false,customerRequest=null;
         function buyerPreview(buyer){buyerKeys.forEach(key=>$('#transfer-buyer-'+key).val(buyer?.[key]||''));}
@@ -123,13 +125,28 @@
         function field(name){return $form.find('[name]').filter(function(){return this.name===name;}).first();}
         function applyValidity(errors){
             for(const key of ['plot_rate','park_facing','carner_price','other_charges','discount_percentage','discount_value',
-                'customer_profit_method','customer_profit_value','party','party_fee','transfer_mode','refund_amount','shift_amount']){
+                'customer_profit_method','customer_profit_value','party','party_fee','transfer_mode','refund_amount','shift_amount','extra_charge_policy']){
                 const input=field(key)[0];
                 if(input?.setCustomValidity)input.setCustomValidity(errors[key]||'');
             }
         }
         function quoteStatus(message){$('#transfer-quote-status').text(stale?'Booking or receipt evidence changed. Reopen File Transfer to review the latest amounts.':message);}
+        function chargeValidation(){
+            if(!settlementEnabled)return {};
+            let error='',message='';
+            if(!/^\d+$/.test(chargeOutstanding||'')||!/^\d+$/.test(chargePending||'')){
+                error='Extra charge evidence unavailable. Reconcile the old customer charges and reopen File Transfer.';
+            }else if(BigInt(chargePending)>0n){
+                error='Resolve pending extra charge payments before transfer (Rs. '+format(BigInt(chargePending))+') and reopen File Transfer.';
+            }else if(BigInt(chargeOutstanding)>0n){
+                message='Outstanding extra charges: Rs. '+format(BigInt(chargeOutstanding))+'.';
+                if($('#extra_charge_policy').val()==='clear')error=message+' Clear all old owner extra charges and reopen File Transfer, or select Shift outstanding charges.';
+            }else message='No outstanding extra charges.';
+            $('#transfer-extra-charge-status').text(error||message).toggleClass('text-danger',!!error).toggleClass('text-muted',!error);
+            return error?{extra_charge_policy:error}:{};
+        }
         function recalculate(){
+            const chargeErrors=chargeValidation();
             const method=$('#customer_profit_method').val(),enabled=method!=='none',percentage=method==='percentage';
             $('#customer_profit_value').prop('disabled',!enabled).prop('required',enabled);
             if(!enabled)$('#customer_profit_value').val('');
@@ -146,9 +163,10 @@
             const q=result.quote;
             if(!q){
                 $('#total_price,#sub_total_price,#bm-price-gross,#bm-effective-rate,#transfer-profit-calculated,#transfer-company-margin,#transfer-old-credit,#transfer-new-debit,#transfer-estimated-payable,#transfer-new-due').val('');
-                applyValidity(result.errors);
-                quoteStatus(Object.values(result.errors)[0]||'Review transfer pricing.');
-                return result;
+                const errors={...chargeErrors,...result.errors};
+                applyValidity(errors);
+                quoteStatus(Object.values(errors)[0]||'Review transfer pricing.');
+                return {...result,errors};
             }
             $('#sub_total_price').val(format(q.base));$('#bm-price-gross').val(format(q.gross));$('#total_price').val(format(q.total));
             if(discountPercentage)$('#discount_value').val(format(q.discount));
@@ -162,12 +180,12 @@
             const mode=$('#transfer_mode').val();
             const s=settlementEnabled?settlement(q,mode,$('#refund_amount').val(),$('#shift_amount').val()):{errors:{},newDue:q.newDebit};
             $('#transfer-new-due').val(s.newDue===null?'':format(s.newDue));
-            const errors={...result.errors,...s.errors};
+            const errors={...chargeErrors,...result.errors,...s.errors};
             applyValidity(errors);
             quoteStatus(Object.values(errors)[0]||'Quote ready for confirmation.');
             return {quote:q,errors,settlement:s};
         }
-        $form.on('input.blueTransfer change.blueTransfer','#plot_rate,#park_facing,#carner_price,#bm-other-charges,#bm-discount-type,#bm-discount-percent,#discount_value,#customer_profit_value,#party_fee,#party,#shift_amount,#refund_amount',recalculate);
+        $form.on('input.blueTransfer change.blueTransfer','#plot_rate,#park_facing,#carner_price,#bm-other-charges,#bm-discount-type,#bm-discount-percent,#discount_value,#customer_profit_value,#party_fee,#party,#shift_amount,#refund_amount,#extra_charge_policy',recalculate);
         $('#customer_profit_method').on('change.blueTransfer',function(){$('#customer_profit_value').val('');recalculate();});
         $('#transfer_mode').on('change.blueTransfer',function(){
             const mode=$(this).val();

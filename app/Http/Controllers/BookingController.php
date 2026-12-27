@@ -429,12 +429,21 @@ class BookingController extends Controller
         $x['brokers'] = $brokers;
         $x['settlementEnabled'] = \App\Services\Booking\TransferSettlementStore::available();
         $x['transferReceiptTotal']=null;
+        $x['transferChargePreview']=null;
         if($x['settlementEnabled']){
             try {
                 $receipts=app(\App\Services\Booking\BookingTransferSettlement::class)->sourceReceipts($booking);
                 $x['transferReceiptTotal']=collect($receipts)->reduce(fn($sum,$receipt)=>bcadd($sum,(string)$receipt['amount'],2),'0.00');
             } catch(\DomainException|\Illuminate\Validation\ValidationException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
                 // Never guess an unreconciled customer balance.
+            }
+        }
+
+        if($x['settlementEnabled']){
+            try {
+                $x['transferChargePreview']=app(\App\Services\Booking\BookingTransferSettlement::class)->chargePreview($booking);
+            } catch (\DomainException|\Illuminate\Validation\ValidationException $e) {
+                // Do not report zero when the old owner's charge evidence is invalid.
             }
         }
 
@@ -673,7 +682,7 @@ class BookingController extends Controller
             $plotName = $plot->name;
 
             // Historical non-lifecycle sales retain their legacy source; approved drafts use only SV.
-            $customerLedger = $booking->lifecycle_status==='approved' ? null : DB::transaction(function () use ($booking, $plotType, $plotName): CustomerLedger {
+            $customerLedger = $booking->lifecycle_status==='approved' ? null : DB::transaction(function () use ($booking, $plotType, $plotName, $customer): CustomerLedger {
                 $source = CustomerLedger::create([
                     'customer_id' => $booking->customer_id,
                     'transaction_type' => 'Bo',
@@ -681,7 +690,7 @@ class BookingController extends Controller
                     'project_id' => $booking->project_id,
                     'plot_id' => $booking->plot_id,
                     ...FinancialAmountColumns::customerAmounts('Bo',$booking->total_price,0),
-                    'description' => 'Booking for plot ' . $plotType . $plotName,
+                    'description' => 'Booking for plot ' . $plotType . $plotName . ' booked by ' . trim($customer->first_name.' '.$customer->last_name) . ', sale value ' . bcadd((string)$booking->total_price,'0',2),
                     'date' => $booking->booking_date,
                     'is_approve' => 1,
                     'is_active' => 1,
@@ -713,7 +722,7 @@ class BookingController extends Controller
 
 
 
-            $description='New Booking: Plot '.$plotType.$plotName.' booked by '.trim($customer->first_name.' '.$customer->last_name);
+            $description='New Booking: Plot '.$plotType.$plotName.' booked by '.trim($customer->first_name.' '.$customer->last_name).', sale value '.bcadd((string)$booking->total_price,'0',2);
             $creditAccountId=app(\App\Services\Finance\FinancialAccountMapping::class)->bookingSale($projectId,(int)$booking->plot_type);
             $split=null;
             if($priorSale){

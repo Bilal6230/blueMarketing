@@ -37,7 +37,7 @@ final class RejectedJournalVoucherResubmission
                 throw new \DomainException('Only a rejected JV can be revised and resubmitted.');
             $policy=app(DailyVoucherApprovalWorkflow::class)->policy($projectId,'JV');
             $approver=$policy?->approver_user_id ? User::query()->find($policy->approver_user_id) : null;
-            if(!$policy || !VoucherApproverAccess::eligibleForAssignment($approver,$projectId))
+            if(!$policy || !VoucherApproverAccess::eligibleForAssignment($approver,$projectId,$policy->voucher_type))
                 throw new \DomainException('Configure an active authorized JV approver before resubmitting.');
             if((int)$approver->id===$actorId && !VoucherApproverAccess::isSuperAdmin($actor))
                 throw new \DomainException('The submitter cannot be their own assigned approver.');

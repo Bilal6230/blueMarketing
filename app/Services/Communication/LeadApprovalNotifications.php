@@ -90,7 +90,7 @@ final class LeadApprovalNotifications
         $roles=[];
         if ($user->can('read lead') && $lead->users()->where('users.id',$user->id)->exists())
             $roles[]=(int)$lead->primary_owner_id===(int)$user->id?'primary':'assigned';
-        if ($monitoring && (int)$lead->follow_id===(int)$user->id) $roles[]='monitor';
+        if ($monitoring && (int)$lead->follow_id===(int)$user->id && $user->can('read lead')) $roles[]='monitor';
         return $roles;
     }
 

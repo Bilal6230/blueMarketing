@@ -267,10 +267,11 @@
                                 <h3 class="chart-title"><i class="fas fa-coins"></i> Inventory Value</h3>
                             </div>
                             <div class="chart-body">
-                                <canvas id="inventoryValueChart"></canvas>
-                                <div id="inventoryValueChartEmpty" style="display:none;" class="text-muted text-center py-3">
-                                    No inventory value data available.
-                                </div>
+                                @if (bccomp(bcadd(bcadd($soldInventoryValue, $unsoldInventoryValue, 2), $holdInventoryValue, 2), '0', 2) > 0)
+                                    <canvas id="inventoryValueChart"></canvas>
+                                @else
+                                    <div id="inventoryValueChartEmpty" class="text-muted text-center py-3">No inventory value data available.</div>
+                                @endif
                             </div>
                             <div class="chart-footer">
                                 <div class="chart-stats">
@@ -414,11 +415,13 @@
 </style>
 @endsection
 
-@section('js')
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+@push('script')
+    {{-- Use the Chart.js version already bundled in the common layout. --}}
     <script>
         function createPieChart(canvasId, labels, data, colors, options = {}) {
-            new Chart($('#'+$.escapeSelector(canvasId))[0], {
+            const canvas=document.getElementById(canvasId);
+            if(!canvas)return;
+            new Chart(canvas, {
                 type: 'pie',
                 data: {
                     labels: labels,
@@ -431,32 +434,30 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: {
-                        tooltip: {
-                            callbacks: {
-                                label: function(context) {
-                                    const value = Number(context.raw || 0);
-                                    const total = context.dataset.data.reduce((sum, current) => sum + Number(current || 0), 0);
-                                    const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+                    tooltips: {
+                        callbacks: {
+                            label: function(item, chartData) {
+                                const dataset = chartData.datasets[item.datasetIndex];
+                                const value = Number(dataset.data[item.index] || 0);
+                                const total = dataset.data.reduce((sum, current) => sum + Number(current || 0), 0);
+                                const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+                                const label = chartData.labels[item.index];
 
-                                    if (options.money) {
-                                        return `${context.label}: ${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${percentage}%)`;
-                                    }
+                                if (options.money) {
+                                    return `${label}: ${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${percentage}%)`;
+                                }
 
-                                    return `${context.label}: ${value} (${percentage}%)`;
-                                }
+                                return `${label}: ${value} (${percentage}%)`;
                             }
-                        },
-                        legend: {
-                            position: 'bottom',
-                            labels: {
-                                padding: 15,
-                                usePointStyle: true,
-                                pointStyle: 'circle',
-                                font: {
-                                    size: 11
-                                }
-                            }
+                        }
+                    },
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            padding: 15,
+                            usePointStyle: true,
+                            pointStyle: 'circle',
+                            fontSize: 11
                         }
                     }
                 }
@@ -464,13 +465,13 @@
         }
 
         // Chart Data
-        createPieChart('plotsChart', ['Total', 'Sold', 'Unsold', 'Hold'],
-            [{{ $chartData['total'] }}, {{ $chartData['sold'] }}, {{ $chartData['unsold'] }}, {{ $chartData['hold'] }}],
-            ['#667eea', '#11998e', '#ff416c', '#f7971e']);
+        createPieChart('plotsChart', ['Sold', 'Unsold', 'Hold'],
+            [{{ $chartData['sold'] }}, {{ $chartData['unsold'] }}, {{ $chartData['hold'] }}],
+            ['#11998e', '#ff416c', '#f7971e']);
 
-        createPieChart('sizeChart', ['Total','Sold', 'Unsold', 'Hold'],
-            [{{ $sizeChartData['totalSize'] }}, {{ $sizeChartData['soldSize'] }}, {{ $sizeChartData['unsoldSize'] }}, {{ $sizeChartData['holdSize'] }}],
-            ['#667eea', '#11998e', '#ff416c', '#f7971e']);
+        createPieChart('sizeChart', ['Sold', 'Unsold', 'Hold'],
+            [{{ $sizeChartData['soldSize'] }}, {{ $sizeChartData['unsoldSize'] }}, {{ $sizeChartData['holdSize'] }}],
+            ['#11998e', '#ff416c', '#f7971e']);
 
         createPieChart('residentialChart', ['Sold', 'Unsold', 'Hold'],
             [{{ $residentialChartData['sold'] }}, {{ $residentialChartData['unsold'] }}, {{ $residentialChartData['hold'] }}],
@@ -480,20 +481,9 @@
             [{{ $shopsChartData['sold'] }}, {{ $shopsChartData['unsold'] }}, {{ $shopsChartData['hold'] }}],
             ['#11998e', '#ff416c', '#f7971e']);
 
-        const inventoryValueSold = {{ $valueChartData['sold'] }};
-        const inventoryValuePending = {{ $valueChartData['pending'] }};
-        const inventoryValueHold = {{ $valueChartData['hold'] }};
-        const inventoryValueTotal = inventoryValueSold + inventoryValuePending + inventoryValueHold;
-
-        if (inventoryValueTotal > 0) {
-            createPieChart('inventoryValueChart', ['Sold', 'Pending', 'Hold'],
-                [inventoryValueSold, inventoryValuePending, inventoryValueHold],
-                ['#11998e', '#ff416c', '#f7971e'], {
-                    money: true
-                });
-        } else {
-            $('#inventoryValueChart').hide();
-            $('#inventoryValueChartEmpty').show();
-        }
+        const inventoryValues = @json($valueChartData);
+        createPieChart('inventoryValueChart', ['Sold', 'Pending', 'Hold'],
+            [inventoryValues.sold, inventoryValues.pending, inventoryValues.hold],
+            ['#11998e', '#ff416c', '#f7971e'], { money: true });
     </script>
-@endsection
+@endpush

@@ -50,8 +50,10 @@ Route::get('/v1/crm/capture/meta',[\App\Http\Controllers\Api\CrmCaptureControlle
 Route::post('/v1/crm/capture/meta',[\App\Http\Controllers\Api\CrmCaptureController::class,'meta'])->middleware('throttle:60,1');
 Route::post('/v1/crm/capture/website/{connector}',[\App\Http\Controllers\Api\CrmCaptureController::class,'website'])->where('connector','[a-z0-9_-]{1,64}')->middleware('throttle:30,1');
 
-Route::post('/login', [AuthController::class, 'login']);
-Route::post('/logout', [AuthController::class, 'logout']);
+Route::post('/login', [AuthController::class, 'login'])
+    ->middleware(\App\Http\Middleware\RecordAuthenticationAudit::class.':login')->name('api.auth.login');
+Route::post('/logout', [AuthController::class, 'logout'])
+    ->middleware(\App\Http\Middleware\RecordAuthenticationAudit::class.':logout')->name('api.auth.logout');
 Route::post('/project/booking/detail', [ProjectController::class, 'bookingByid'])->middleware(['form.token.auth','throttle:60,1']);
 
 Route::post('/project/booking/list', [ProjectController::class, 'bookingList'])->middleware(['form.token.auth','throttle:60,1']);
@@ -69,11 +71,13 @@ Route::prefix('v1/mobile')->group(function () {
     Route::get('app-branding/assets/{slot}/{sha}', [\App\Http\Controllers\EmployeeAppBrandingController::class, 'asset'])
         ->where(['slot'=>'logo|high|medium|normal|error','sha'=>'[a-f0-9]{64}'])->middleware('throttle:120,1')->name('mobile.branding.asset');
     Route::post('auth/login', [MobileAuthController::class, 'login'])
-        ->middleware('throttle:5,1');
+        ->middleware(['throttle:5,1', \App\Http\Middleware\RecordAuthenticationAudit::class.':login'])->name('mobile.auth.login');
 
     Route::middleware(['auth:sanctum', \App\Http\Middleware\RecordActivityAudit::class, \App\Http\Middleware\AuthorizeMobileEmployee::class])->group(function () {
         Route::get('auth/me', [MobileAuthController::class, 'me']);
-        Route::post('auth/logout', [MobileAuthController::class, 'logout']);
+        Route::post('auth/logout', [MobileAuthController::class, 'logout'])
+            ->withoutMiddleware(\App\Http\Middleware\RecordActivityAudit::class)
+            ->middleware(\App\Http\Middleware\RecordAuthenticationAudit::class.':logout')->name('mobile.auth.logout');
         Route::get('projects', [MobileProjectController::class, 'index']);
         Route::get('employees', [\App\Http\Controllers\Api\V1\Mobile\MobileEmployeeController::class, 'index']);
         Route::post('profile', [\App\Http\Controllers\Api\V1\Mobile\MobileProfileController::class, 'update'])->middleware('throttle:20,1,mobile-profile:');

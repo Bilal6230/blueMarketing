@@ -1327,20 +1327,19 @@ class VoucherController extends Controller
     {
         $projectId = (int) getSelectedTown();
         \App\Services\Finance\FinanceWorkflowAccess::authorizeRead($projectId);
-        $accounts = ProjectHeadSubhead::availableForPosting()->with(['headAccounting:id,name', 'subheadAccounting:id,name'])
-            ->where('project_id', $projectId)
-            ->where(fn ($q) => $q->whereHas('headAccounting', fn ($h) => $h->where('name', 'LIKE', '%cash%')->orWhere('name', 'LIKE', '%bank%'))
-                ->orWhereHas('subheadAccounting', fn ($s) => $s->where('name', 'LIKE', '%cash%')->orWhere('name', 'LIKE', '%bank%'))
-                ->orWhereIn('id', DB::table('project_bank_accounts')
-                    ->where('project_id',$projectId)->where('is_active',1)
-                    ->select('account_mapping_id')))
-            ->orderBy('id')->get();
         $activeBankCounterIds=DB::table('project_bank_accounts')
             ->where('project_id',$projectId)->where('is_active',1)
             ->pluck('account_mapping_id')->map(fn($id)=>(int)$id)->all();
+        $activeCashCounterIds=DB::table('project_cash_accounts')
+            ->where('project_id',$projectId)->where('is_active',1)
+            ->pluck('account_mapping_id')->map(fn($id)=>(int)$id)->all();
+        $accounts = ProjectHeadSubhead::availableForPosting()->with(['headAccounting:id,name', 'subheadAccounting:id,name'])
+            ->where('project_id', $projectId)
+            ->whereIn('id',array_unique(array_merge($activeBankCounterIds,$activeCashCounterIds)))
+            ->orderBy('id')->get();
         $nextVoucherNumber = 'PPR-'.app(\App\Services\Finance\ProjectVoucherAllocator::class)->preview($projectId,'PPR');
         return view('admin.finance.voucher.plot_receipt_workspace',
-            compact('accounts','nextVoucherNumber','activeBankCounterIds'));
+            compact('accounts','nextVoucherNumber','activeBankCounterIds','activeCashCounterIds'));
     }
 
     public function plotReceiptOptions(Request $request)

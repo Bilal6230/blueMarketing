@@ -52,6 +52,12 @@ final class DuplicateEmployeeDefinitionTest extends TestCase
         $controller->storeDefinition($this->request(9, ['kind'=>'designation','name'=>'sales']));
         $controller->storeDefinition($this->request(9, ['kind'=>'department','name'=>'Finance']));
         try {
+            $controller->storeDefinition($this->request(9, ['kind'=>'department','name'=>'sales']));
+            self::fail('case-insensitive duplicate department accepted');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('name', $e->errors());
+        }
+        try {
             $controller->storeDefinition($this->request(9, ['kind'=>'department','name'=>' sales ']));
             self::fail('duplicate department accepted');
         } catch (ValidationException $e) {

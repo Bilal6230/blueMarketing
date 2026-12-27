@@ -39,7 +39,7 @@ final class BookingDealerDashboardTest extends TestCase
         self::assertSame(0,$result['dealer_count']);
         self::assertSame(0,$result['booking_incomplete']);
         self::assertSame(0,$result['dealer_incomplete']);
-        self::assertCount(10,$result['totals']);
+        self::assertCount(13,$result['totals']);
         foreach($result['totals'] as $amount)self::assertSame('0.00',$amount);
         self::assertCount(12,$result['monthly']);
         foreach($result['monthly'] as $row){

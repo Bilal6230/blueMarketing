@@ -17,13 +17,15 @@ final class EmployeeTaskStaffAssigneeContractTest extends TestCase
         $repeatView=file_get_contents(resource_path('views/admin/employee-tasks/recurrences.blade.php'));
 
         foreach ([$tasks,$repeats] as $controller) {
-            self::assertStringContainsString('EmployeeProfile::', $controller);
-            self::assertStringContainsString("where('is_active',true)", $controller);
+            self::assertStringContainsString('TaskTeamAccess::staff', $controller);
             self::assertStringContainsString("'employee_profile_id'=>['required','integer'", $controller);
-            self::assertStringContainsString("'employee_profiles','id'", $controller);
+            self::assertStringContainsString('Rule::in(TaskTeamAccess::staff', $controller);
             self::assertStringContainsString("'assigned_to'", $controller);
             self::assertStringNotContainsString("'employees'=>User::where(", $controller);
         }
+        $scope=file_get_contents(app_path('Support/Crm/TaskTeamAccess.php'));
+        self::assertStringContainsString('EmployeeProfile::where', $scope);
+        self::assertStringContainsString("where('is_active',true)", $scope);
         foreach ([$taskView,$repeatView] as $view) {
             self::assertStringContainsString('name="employee_profile_id"', $view);
             self::assertStringContainsString('data-field="employee_profile_id"', $view);

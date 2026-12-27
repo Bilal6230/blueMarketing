@@ -82,8 +82,8 @@ final class ErpModuleCatalog
             'finance.reports.show_ledger_party' => $page('Party Wise Report', ['party wise', 'party wise ledger']),
             'finance.reports.show_ledger_head.Head' => $page('Head Wise Report', ['head wise', 'head wise ledger'], ['name'=>'Head Wise','type'=>'Head'], [], 'finance.reports.show_ledger_head'),
             'finance.reports.show_ledger_head.account' => $page('Account Type Balance', ['account type balance ledger', 'account type balance report'], ['name'=>'Account type Balance Ledger','type'=>'account'], [], 'finance.reports.show_ledger_head'),
-            'report.lead.index' => $page('CRM Leads Report', ['lead report', 'crm lead report', 'leads report']),
-            'report.users' => $page('Agent Report', ['agent leads report', 'users report']),
+            'report.lead.index' => $page('CRM Leads Report', ['lead report', 'crm lead report', 'leads report'], [], ['permission:read lead']),
+            'report.users' => $page('Leads by Users', ['agent leads report', 'users report', 'agent report'], [], ['permission:read lead']),
             'report.check' => $page('Cheque Report', ['check report', 'bank cheque report']),
             'booking.plot.inventory' => $page('Plot Inventory', ['plots inventory', 'plot stock']),
             'booking.plot.recovery_list' => $page('Project Recovery', ['project recovery report', 'plot recovery']),
@@ -340,8 +340,8 @@ final class ErpModuleCatalog
             'crm-automation' => Automation::manages($actor,$project),
             'correspondence' => (bool)config('correspondence.enabled'),
             'booking-lifecycle' => (bool)config('booking.lifecycle_enabled',false),
-            'recurrence-manager' => $actor->hasAnyRole(['superadmin','super-admin','admin'])
-                || ($actor->can('create employee task') && $actor->can('update employee task')),
+            'recurrence-manager' => \App\Models\EmployeeTask::canManageFor($actor)
+                && ($actor->can('create employee task') || $actor->can('update employee task')),
             default => false,
         };
         if (!$allowed) $this->deny($label);

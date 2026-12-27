@@ -26,6 +26,10 @@ final class TaskClock
         $elapsed = $tracked + (!$final && $started ? max(0, $now->timestamp - $started->timestamp) : 0);
         $remaining = !$final && $deadline ? $deadline->timestamp - $now->timestamp : null;
 
+        $completedLate = $task->status === 'completed' && $deadline && $task->completed_at
+            && $task->completed_at->timestamp >= $deadline->timestamp;
+        $late = $completedLate ? $task->completed_at->timestamp - $deadline->timestamp : 0;
+
         return [
             'server_now' => $now->toISOString(),
             'deadline_at' => $deadline?->toISOString(),
@@ -34,6 +38,9 @@ final class TaskClock
             'elapsed_seconds' => $elapsed,
             'remaining_seconds' => $remaining === null ? null : max(0, $remaining),
             'overdue' => $remaining !== null && $remaining <= 0,
+            'overdue_seconds' => $remaining === null ? 0 : max(0, -$remaining),
+            'late_completed' => (bool)$completedLate,
+            'late_seconds' => $late,
         ];
     }
 

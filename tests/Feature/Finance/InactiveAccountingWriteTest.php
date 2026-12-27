@@ -17,20 +17,28 @@ class InactiveAccountingWriteTest extends TestCase
     {
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         Schema::dropAllTables();
-        Schema::create('account_types', function (Blueprint $t): void { $t->id(); });
+        Schema::create('projects', fn(Blueprint $t)=>$t->id());
+        DB::table('projects')->insert(['id'=>5]);
+        Schema::create('account_types', function (Blueprint $t): void { $t->id(); $t->unsignedBigInteger('project_id')->nullable(); $t->boolean('status')->default(true); });
+        Schema::create('project_head_account_types', function (Blueprint $t): void {
+            $t->unsignedBigInteger('project_id');$t->unsignedBigInteger('head_accounting_id');
+            $t->unsignedBigInteger('account_type_id')->nullable();$t->timestamps();
+        });
         Schema::create('head_accountings', function (Blueprint $t): void {
             $t->id(); $t->string('name'); $t->unsignedBigInteger('acct_type');
             $t->boolean('is_active'); $t->timestamps();
         });
         DB::table('account_types')->insert(['id' => 1]);
         DB::table('head_accountings')->insert(['id' => 2, 'name' => 'Cash', 'acct_type' => 1, 'is_active' => 1]);
-        $user = new User(); $user->id = 7; auth()->setUser($user);
+        $user = new User(); $user->id = 7; $user->project_id=5; $user->setRelation('roles',collect([new \Spatie\Permission\Models\Role(['name'=>'admin','guard_name'=>'web'])])); auth()->setUser($user);
         $request = Request::create('/', 'POST', [
             'id' => 2, 'name' => 'Cash changed', 'acct_type' => 1,
             'is_active' => 0, 'status_change_reason' => 'Closing account',
-        ]);
+        ], ['selected_action'=>5], [], ['HTTP_ACCEPT'=>'application/json']);
         $this->app->instance('request', $request);
-        (new AccountingController())->head_update($request);
+        $response=(new AccountingController())->head_update($request);
+        $this->assertSame(422,$response->getStatusCode());
+        $this->assertDatabaseCount('project_head_account_types',0);
         $this->assertDatabaseHas('head_accountings', ['id' => 2, 'name' => 'Cash', 'is_active' => 1]);
     }
 

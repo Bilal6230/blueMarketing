@@ -244,16 +244,17 @@ final class ModuleMetrics
         return ['cheques' => $counts(3), 'online' => $counts(2)];
     }
 
-    public function employeeTasks(int $projectId, ?int $employeeId = null): array
+    public function employeeTasks(int $projectId, ?int $employeeId = null, ?\App\Models\User $actor = null): array
     {
         if (!Schema::hasTable('employee_tasks')) return ['metrics'=>array_fill_keys(['total','new','pending','in_progress','completed','due_today','overdue','rework','cancelled'],0),'performance'=>[]];
         $q = DB::table('employee_tasks as et')->whereNull('et.deleted_at')->where('et.project_id',$projectId)
-            ->when($employeeId, function ($x) use ($employeeId) {
-                $x->where(function ($assigned) use ($employeeId) {
+            ->when($employeeId, function ($x) use ($employeeId,$actor) {
+                $x->where(function ($assigned) use ($employeeId,$actor) {
                     $assigned->where('et.assigned_to', $employeeId);
+                    if ($actor) \App\Support\Crm\TaskTeamAccess::appendTeam($assigned,$actor,(int)$actor->project_id,'et');
                     if (Schema::hasColumn('employee_tasks','employee_profile_id') && Schema::hasTable('employee_profiles')) {
                         $assigned->orWhereExists(fn ($staff) => $staff->selectRaw('1')->from('employee_profiles as ep')
-                            ->whereColumn('ep.id', 'et.employee_profile_id')->where('ep.user_id', $employeeId));
+                            ->whereColumn('ep.id', 'et.employee_profile_id')->whereColumn('ep.project_id','et.project_id')->where('ep.user_id', $employeeId));
                     }
                 });
             });

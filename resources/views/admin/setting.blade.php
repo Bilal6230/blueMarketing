@@ -161,17 +161,22 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                                     @if($groupSettings->where('type','file')->isNotEmpty())
                                                         <div class="settings-upload-grid" aria-label="Application image uploads">
                                                             @foreach($groupSettings->where('type','file') as $set)
+                                                                @php
+                                                                    $isLoader = $set->key === 'app_loading_gif';
+                                                                    $preview = $isLoader ? Setting::loadingImagePath($set->value) : $set->value;
+                                                                    $defaultLoader = $isLoader && $preview === 'images/loading-indicator.svg';
+                                                                @endphp
                                                                 <div class="settings-upload-item">
                                                                     <label for="settings-upload-{{ $set->key }}">{{ str_replace('Application ', '', $set->name) }}</label>
                                                                     <div class="settings-dropzone" data-upload-key="{{ $set->key }}" role="button" tabindex="0" aria-label="Choose or drop {{ $set->name }} image">
                                                                         <input type="file" id="settings-upload-{{ $set->key }}" name="setting_images[{{ $set->key }}]" accept="image/png,image/jpeg,image/webp,image/gif" class="settings-upload-input" tabindex="-1">
                                                                         <div class="settings-drop-preview">
-                                                                            <img class="settings-upload-preview" src="{{ $set->value ? asset($set->value) : '' }}" alt="{{ $set->name }} preview" @if(!$set->value) style="display:none" @endif>
+                                                                            <img class="settings-upload-preview" src="{{ $preview ? asset($preview) : '' }}" alt="{{ $set->name }} preview" @if(!$preview) style="display:none" @endif>
                                                                             <div class="settings-drop-empty"><i class="far fa-image"></i><span>Drop image or click</span></div>
                                                                         </div>
                                                                         <span class="settings-drop-caption">Browse or drag image here</span>
                                                                     </div>
-                                                                    <small class="settings-upload-status" aria-live="polite">{{ $set->value ? 'Saved image' : 'No image uploaded' }}</small>
+                                                                    <small class="settings-upload-status" aria-live="polite">{{ $defaultLoader ? 'Default loading image' : ($set->value ? 'Saved image' : 'No image uploaded') }}</small>
                                                                     <small class="text-danger settings-upload-error" aria-live="polite"></small>
                                                                 </div>
                                                             @endforeach

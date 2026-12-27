@@ -37,6 +37,7 @@ final class BankManagementSourceMutation
                     'bank_name','branch','received_from','purpose','cheque_title',
                     'account_mapping_id']));
             if (!$updates) throw new \DomainException('No management fields provided.');
+            if($method==='online' && array_key_exists('receiving_account',$updates))$updates=app(OnlineReceivingBank::class)->canonical($projectId,$updates,false,true);
             if ($method === 'online' && isset($updates['reference'])) {
                 $updates['reference'] = trim((string) $updates['reference']);
                 $updates['reference_key'] = mb_strtoupper($updates['reference'], 'UTF-8');
@@ -73,6 +74,8 @@ final class BankManagementSourceMutation
             $identityChanged=$method==='online'
                 ? (isset($updates['reference']) && (string)$updates['reference']!==(string)$source->reference)
                     || (isset($updates['type']) && (string)$updates['type']!==(string)$source->type)
+                    || (isset($updates['receiving_bank']) && (string)$updates['receiving_bank']!==(string)$source->receiving_bank)
+                    || (isset($updates['receiving_account']) && (string)$updates['receiving_account']!==(string)$source->receiving_account)
                 : (isset($updates['cheque_number']) && (string)$updates['cheque_number']!==(string)$source->cheque_number)
                     || (isset($updates['bank_name']) && (string)$updates['bank_name']!==(string)$source->bank_name)
                     || (isset($updates['direction']) && (string)$updates['direction']!==(string)$source->direction);

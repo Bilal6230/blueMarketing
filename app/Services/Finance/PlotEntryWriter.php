@@ -138,6 +138,10 @@ final class PlotEntryWriter
                     $passedMethod!==($paymentType===2?'online':'cheque') || $passedId<1))){
                 throw new \DomainException('PPR_TYPED_BANK_SOURCE_REQUIRED');
             }
+            if($paymentType===1 && !DB::table('project_cash_accounts')->where('project_id',$project)
+                ->where('account_mapping_id',$bank)->where('is_active',1)->exists()){
+                throw new \DomainException('Select an active configured project cash account for this receipt.');
+            }
             if($paymentType!==1){
                 // The debit leg must be a project-owned bank asset, not a
                 // customer/receivable mapping copied from the management source.

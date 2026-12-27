@@ -24,6 +24,7 @@ final class ActivityAuditCapture
     private array $rows = [];
     private array $statements = [];
     private array $transactionSnapshots = [];
+    private array $observedProjectIds = [];
 
     /** Only known non-secret values can leave the originating business record. */
     private const VISIBLE = [
@@ -52,6 +53,7 @@ final class ActivityAuditCapture
             $this->transactionSnapshots[] = [
                 'rows' => $this->rows,
                 'statements' => $this->statements,
+                'projects' => $this->observedProjectIds,
             ];
         });
         Event::listen(TransactionCommitted::class, function (TransactionCommitted $event): void {
@@ -63,6 +65,7 @@ final class ActivityAuditCapture
             $snapshot = array_pop($this->transactionSnapshots);
             $this->rows = $snapshot['rows'];
             $this->statements = $snapshot['statements'];
+            $this->observedProjectIds = $snapshot['projects'];
         });
         DB::listen(function (QueryExecuted $query): void {
             if (!$this->active) {
@@ -92,7 +95,7 @@ final class ActivityAuditCapture
         foreach (['created' => 'INSERT', 'updated' => 'UPDATE', 'deleted' => 'DELETE'] as $event => $operation) {
             Event::listen('eloquent.'.$event.': *', function ($name, array $data) use ($operation): void {
                 $model = $data[0] ?? null;
-                if (!$this->active || !$model instanceof Model || count($this->rows) >= self::MAX_ROWS) {
+                if (!$this->active || !$model instanceof Model) {
                     return;
                 }
                 $table = $model->getTable();
@@ -103,6 +106,12 @@ final class ActivityAuditCapture
                 // phone, email, ID documents, bank instruments or attachments.
                 $before = $operation === 'INSERT' ? [] : $model->getRawOriginal();
                 $after = $operation === 'DELETE' ? [] : $model->getAttributes();
+                foreach ([$before['project_id'] ?? null, $after['project_id'] ?? null] as $projectId) {
+                    if ((is_int($projectId) || is_string($projectId)) && ctype_digit((string) $projectId) && (int) $projectId > 0) {
+                        $this->observedProjectIds[(int) $projectId] = true;
+                    }
+                }
+                if (count($this->rows) >= self::MAX_ROWS) return;
                 $fields = $operation === 'UPDATE' ? array_keys($model->getChanges()) :
                     array_unique(array_merge(array_keys($before), array_keys($after)));
                 $fields = array_values(array_intersect($fields, self::VISIBLE));
@@ -136,6 +145,14 @@ final class ActivityAuditCapture
     public function hasObservedWrites(): bool
     {
         return $this->rows !== [] || $this->statements !== [];
+    }
+
+    public function hasOtherProject(int $selectedProject): bool
+    {
+        foreach (array_keys($this->observedProjectIds) as $project) {
+            if ($project !== $selectedProject) return true;
+        }
+        return false;
     }
 
     public function impacts(): array

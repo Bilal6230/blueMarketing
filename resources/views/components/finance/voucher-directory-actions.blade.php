@@ -2,7 +2,7 @@
      Extra, module-specific actions are passed in the default slot. --}}
 @props(['approvals' => false, 'dashboard' => true])
 <div {{ $attributes->class(['bm-header-actions', 'd-flex', 'align-items-center', 'flex-wrap']) }}>
-    @if($approvals && \App\Http\Controllers\Finance\VoucherController::canAccessFinanceApprovalsForUser(auth()->user()))
+    @if($approvals && \App\Services\Finance\VoucherApproverAccess::mayApprove(auth()->user()))
         <a class="btn btn-outline-primary btn-sm bm-approval-link" href="{{ route('finance.daily-vouchers.approvals.index') }}">Approvals</a>
     @endif
     @if($dashboard)

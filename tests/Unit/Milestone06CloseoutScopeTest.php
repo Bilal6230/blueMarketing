@@ -25,7 +25,7 @@ final class Milestone06CloseoutScopeTest extends TestCase
         $api = $this->source('routes/api.php');
 
         $this->assertStringContainsString(
-            "'finance.action', \\App\\Http\\Middleware\\RecordActivityAudit::class",
+            "\\App\\Http\\Middleware\\RecordActivityAudit::class, 'finance.action'",
             $web
         );
         $this->assertStringContainsString(

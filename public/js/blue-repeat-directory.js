@@ -102,8 +102,15 @@ $(function(){
   if(row)$(row).find('[data-field]').each(function(){var el=$form[0].elements.namedItem(this.dataset.field);if(el)el.value=this.textContent;});
   var mode=timer?'timer':status?'status':row?'edit':'create';
   $form.find('[data-editor-section]').each(function(){var visible=this.dataset.editorSection.split(' ').includes(mode);this.hidden=!visible;$(this).find(':input').prop('disabled',!visible);});
-  $form.find('[data-create-task-status]').prop('disabled',!!status||!!timer).val(row?$(row).attr('data-status')||'new':'new');
-  if(status)$form.find('[data-editor-section=status] [name=status]').val($(row).attr('data-status'));
+  $form.find('[data-create-task-status]').prop('disabled',mode!=='create').val('new');
+  if(status){
+   var $status=$form.find('[data-editor-section=status] [name=status]'),allowed=$(row).attr('data-task-status-options');
+   if(allowed!==undefined){
+    var options=allowed.split(',').filter(Boolean);
+    $status.find('option').each(function(){this.hidden=!options.includes(this.value);this.disabled=this.hidden;});
+    $status.val(options[0]||'');
+   }else $status.val($(row).attr('data-status'));
+  }
   timerSource=null;
   if(timer){
    if(!window.crypto||!window.crypto.randomUUID){$.blueUiFeedback.notify('error','Secure request identity unavailable.');return;}
@@ -137,7 +144,7 @@ $(function(){
   if(!same||!$modal.hasClass('show')){
    if(!open(create?null:$row[0],op==='status_task',op==='timer_task'))return;
   }
-  var allowed={create_task:['employee_profile_id','title','description','priority','start_date','due_date'],
+  var allowed={create_task:['employee_profile_id','title','description','priority','start_date','due_date','status'],
    edit_task:['employee_profile_id','title','description','priority','start_date','due_date'],
    create_schedule:['employee_profile_id','title','description','priority','repeat_every','repeat_unit','next_run_at','ends_at','due_after_days'],
    edit_schedule:['employee_profile_id','title','description','priority','repeat_every','repeat_unit','next_run_at','ends_at','due_after_days'],
@@ -202,14 +209,17 @@ $(function(){
  $(document).on('erp:assistant:clear',function(){assistantDraft=null;});
 
  var refreshing=false,refreshSequence=0;
- function actionOpen(){return $('.modal.show,.modal:visible').not($viewer).length||$('.swal2-container:visible,.fvc-open:visible,.dropdown-menu.show').length;}
+ function actionOpen(){return $('.modal.show,.modal:visible').not($viewer).length||$('.swal2-container:visible,.fvc-open:visible,.dropdown-menu.show,.blue-actions-toggle[aria-expanded=true],.blue-actions-rail.is-open').length;}
 
  function refresh(message,finish,silent=false){
   refreshing=true;
   var sequence=++refreshSequence;
   var stop=silent?()=>{}:$.blueTableSkeleton.begin($shell.find('tbody'),{directory:true,rows:10,widths:repeat?[45,85,70,65,78,65,52,45,40]:[45,90,70,48,45,68,68,75,40]});
   return $.ajax({url:location.href,dataType:'html',cache:false,headers:{Accept:'text/html'}}).done(function(html){
-   if(sequence!==refreshSequence||(silent&&(busy||actionOpen())))return;
+   if(sequence!==refreshSequence)return;
+   // An editor/menu might open during the HTTP read, after the readiness guard.
+   // Requeue the invalidation rather than discarding the refresh or collapsing the menu.
+   if(silent&&(busy||actionOpen())){$.blueModuleSync?.invalidate(repeat?'recurrences':'tasks');return;}
    var $fresh=$('<div>').append($.parseHTML(html,document,false)).find('.bm-task-page .bm-task-shell');
    if(!$fresh.length){if(!silent)$.blueUiFeedback.notify('warning','Saved. Refresh the page to see changes.');return;}
    $fresh.find('[data-task-initial-skeleton]').remove();

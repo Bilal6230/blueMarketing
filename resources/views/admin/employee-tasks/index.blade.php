@@ -2,8 +2,9 @@
 @section('content')
 <div class="content-wrapper bm-task-content"><section class="content bm-task-section"><div class="bm-task-page bm-standard-task-page" data-store-url="{{ route('employee-tasks.store') }}" data-create-label="New Employee Task" data-edit-label="Edit Employee Task">
   <div class="bm-task-heading">
-    <div><h2>Employee Task Management</h2><p>Assign, track and complete employee tasks for the selected project</p></div>
+    <div><h2>Employee Task Management</h2><p>Assign, track and complete employee tasks for the selected project</p>@if($needsTaskTeam ?? false)<small class="text-muted">Ask your administrator to configure your task team before assigning work.</small>@endif</div>
     <div class="d-flex align-items-center flex-wrap" style="gap:7px">
+      @if($canConfigureTeams ?? false)<button type="button" class="btn btn-outline-primary btn-sm" data-task-teams><i class="fas fa-users mr-1"></i> Manage Task Teams</button>@endif
       @if($canCreate || $canUpdate)<a class="btn btn-outline-primary btn-sm" href="{{ route('employee-task-recurrences.index') }}">Repeat Settings</a>@endif
       @if($canCreate)<button type="button" class="btn btn-primary btn-sm" data-task-add><i class="fas fa-plus mr-1"></i> New Task</button>@endif
     </div>
@@ -25,15 +26,22 @@
         $timerRunning = !$finalized && $task->timer_started_at;
         $assignedHere = (int)$task->assigned_to === (int)auth()->id() || ((int)$task->staffAssignee?->project_id === (int)$task->project_id && (int)$task->staffAssignee?->user_id === (int)auth()->id());
         $statusLabel = ucwords(str_replace('_',' ',$task->status));
-        $statusDisplay = ($clock['overdue'] ? 'Overdue · ' : '').$statusLabel;
-        $countdownVisible = $clock['remaining_seconds'] !== null && $clock['remaining_seconds'] <= 86400;
+        $statusDisplay = $clock['late_completed'] ? 'Completed late' : (($clock['overdue'] ? 'Overdue · ' : '').$statusLabel);
+        $canManageRow = \App\Models\EmployeeTask::canManageRecord(auth()->user(),$task);
+        $canUpdateRow = $canUpdate && $canManageRow;
+        $canDeleteRow = $canDelete && $canManageRow;
+        $statusOptions = $timerRunning || $task->status==='cancelled' ? [] :
+            ($task->status==='completed' ? ($canUpdateRow ? ['rework'] : []) :
+            ($canUpdateRow ? ['new','pending','in_progress','completed','cancelled'] : ($assignedHere ? ['pending','in_progress','completed'] : [])));
+        $statusOptions = array_values(array_diff($statusOptions,[$task->status]));
+        $countdownVisible = $clock['late_completed'] || ($clock['remaining_seconds'] !== null && $clock['remaining_seconds'] <= 86400);
       @endphp
       <tr @if((string)request()->query('highlight_task') === (string)$task->id) style="background:#fff3cd;box-shadow:inset 4px 0 #d97706" @endif data-edit-url="{{ route('employee-tasks.update',$task) }}"
           data-status-url="{{ route('employee-tasks.status',$task) }}"
           data-task-clock-row data-task-clock-id="{{ $task->id }}" data-task-clock-start="{{ $clock['timer_started_at'] }}"
           data-task-clock-deadline="{{ $clock['deadline_at'] }}" data-task-clock-tracked="{{ $clock['tracked_seconds'] }}"
-          data-task-clock-final="{{ $finalized ? 1 : 0 }}" data-task-clock-status="{{ $statusLabel }}"
-          data-status="{{ $task->status }}" data-timer-url="{{ route('employee-tasks.timer',$task) }}" data-timer-running="{{ $timerRunning ? 1 : 0 }}" data-timer-actor="{{ (int)$task->timer_actor_id === (int)auth()->id() ? 1 : 0 }}">
+          data-task-clock-final="{{ $finalized ? 1 : 0 }}" data-task-clock-completed="{{ $task->status==='completed' ? $task->completed_at?->toISOString() : '' }}" data-task-clock-status="{{ $statusLabel }}"
+          data-status="{{ $task->status }}" data-task-status-options="{{ implode(',',$statusOptions) }}" data-timer-url="{{ route('employee-tasks.timer',$task) }}" data-timer-running="{{ $timerRunning ? 1 : 0 }}" data-timer-actor="{{ (int)$task->timer_actor_id === (int)auth()->id() ? 1 : 0 }}">
         <td data-task-col="id">{{ $task->id }}</td>
         <td data-task-col="task" data-directory-value="{{ $task->title }} {{ $task->description }}">
           <strong>{{ $task->title }}</strong>
@@ -52,16 +60,16 @@
         <td data-task-col="employee">{{ $task->staffAssignee?->displayName() ?? $task->assignee?->name ?? '—' }}</td>
         <td data-task-col="priority"><span class="bm-task-tag">{{ ucfirst($task->priority) }}</span></td>
         <td data-task-col="status" data-directory-value="{{ $statusDisplay }}">
-          <span data-task-clock-status-label class="bm-task-tag bm-task-status-{{ $task->status }}{{ $clock['overdue'] ? ' bm-task-status-overdue' : '' }}">{{ $statusDisplay }}</span>
+          <span data-task-clock-status-label class="bm-task-tag bm-task-status-{{ $task->status }}{{ ($clock['overdue'] || $clock['late_completed']) ? ' bm-task-status-overdue' : '' }}">{{ $statusDisplay }}</span>
           <span data-task-clock-elapsed class="bm-task-clock bm-task-clock-elapsed{{ $timerRunning ? ' is-running' : '' }}" @if(!$timerRunning && !$clock['tracked_seconds']) hidden @endif>
             <i class="fas fa-stopwatch" aria-hidden="true"></i> <span data-task-clock-elapsed-label>{{ $timerRunning ? 'Running' : 'Tracked' }}</span> <span data-task-clock-elapsed-value>{{ \App\Support\Crm\TaskClock::formatSeconds($clock['elapsed_seconds']) }}</span>
           </span>
         </td>
         <td data-task-col="start" data-directory-value="{{ $task->start_date?->format('Y-m-d') }}">{{ $task->start_date?->format('d M Y') ?? '—' }}</td>
         <td data-task-col="due" data-directory-value="{{ $task->due_date?->format('Y-m-d') }}">
-          <span data-task-clock-due-date class="{{ $clock['overdue'] ? 'text-danger font-weight-bold' : '' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</span>
-          <span data-task-clock-deadline-display class="bm-task-clock bm-task-clock-deadline{{ $clock['overdue'] ? ' is-overdue' : '' }}" @if(!$countdownVisible) hidden @endif>
-            <i class="fas fa-hourglass-half" aria-hidden="true"></i> <span data-task-clock-deadline-label>{{ $clock['overdue'] ? 'Overdue' : 'Due in' }}</span> <span data-task-clock-deadline-value>{{ \App\Support\Crm\TaskClock::formatSeconds((int)$clock['remaining_seconds']) }}</span>
+          <span data-task-clock-due-date class="{{ ($clock['overdue'] || $clock['late_completed']) ? 'text-danger font-weight-bold' : '' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</span>
+          <span data-task-clock-deadline-display class="bm-task-clock bm-task-clock-deadline{{ ($clock['overdue'] || $clock['late_completed']) ? ' is-overdue' : '' }}" @if(!$countdownVisible) hidden @endif>
+            <i class="fas fa-hourglass-half" aria-hidden="true"></i> <span data-task-clock-deadline-label>{{ $clock['late_completed'] ? 'Completed late by' : ($clock['overdue'] ? 'Overdue by' : 'Due in') }}</span> <span data-task-clock-deadline-value>{{ \App\Support\Crm\TaskClock::formatSeconds(($clock['late_completed'] ? $clock['late_seconds'] : ($clock['overdue'] ? $clock['overdue_seconds'] : (int)$clock['remaining_seconds']))) }}</span>
           </span>
         </td>
         <td data-task-col="created">{{ $task->creator?->name ?? '—' }}</td>
@@ -69,9 +77,9 @@
           <div class="bm-task-action-source">
               @if(!$finalized && $assignedHere)<button type="button" class="dropdown-item" data-task-timer><i class="fas fa-clock mr-2"></i> Work timer</button>@endif
               <button type="button" class="dropdown-item" data-task-view><i class="fas fa-eye mr-2"></i> View task</button>
-              @if($canUpdate && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
-              @if($canUpdate || $assignedHere)<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
-              @if($canDelete && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at && empty($task->execution_history))
+              @if($canUpdateRow && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
+              @if(count($statusOptions))<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
+              @if($canDeleteRow && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at && empty($task->execution_history))
               <form action="{{ route('employee-tasks.destroy',$task) }}" method="POST">@csrf @method('DELETE')
                 <button type="button" class="dropdown-item text-danger" data-task-archive><i class="fas fa-trash-alt mr-2"></i> Archive task</button>
               </form>@endif
@@ -105,6 +113,9 @@
         <div class="form-group col-12"><label>Description</label><textarea name="description" class="form-control" rows="3" maxlength="5000"></textarea></div>
       </div>
       <div data-editor-section="create" class="mb-2">
+        <div class="form-group"><label>Initial status *</label><select name="status" data-create-task-status class="form-control" required>
+          <option value="new">New</option><option value="pending">Pending</option>
+        </select></div>
         <label><input type="checkbox" name="repeat_enabled" value="1"> Repeat this task automatically</label>
         <div data-task-repeat-fields hidden class="border rounded p-3" style="background:#f4f7fc">
           <div class="row">
@@ -142,7 +153,6 @@
         <div class="form-group" data-manual-time hidden><label>Minutes</label><input type="number" name="minutes" min="1" max="1440" class="form-control" disabled></div>
         <div class="form-group" data-manual-time hidden><label>Manual time reason</label><textarea name="note" maxlength="1000" class="form-control" disabled></textarea></div>
       </div>
-      <input type="hidden" name="status" value="new" data-create-task-status>
     </div>
     <div class="modal-footer"><button type="button" data-dismiss="modal" class="btn btn-outline-secondary">Cancel</button>
       <button class="btn btn-primary bm-task-submit" type="submit"><i class="fas fa-save mr-1"></i> Save Task</button></div>
@@ -174,10 +184,26 @@
   <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
  </div></div>
 </div>
+@if($canConfigureTeams ?? false)
+<div class="modal fade" id="bm-task-teams" tabindex="-1" role="dialog" aria-labelledby="bm-task-team-title" aria-hidden="true">
+ <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
+  <div class="modal-header"><h5 id="bm-task-team-title" class="modal-title">Manage Task Teams</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
+  <form data-task-team-form action="{{ route('employee-tasks.teams.store') }}" data-list-url="{{ route('employee-tasks.teams.index') }}" method="POST" data-ajax="off" novalidate>@csrf
+   <div class="modal-body">
+    <p>Select a manager and their employees for this project. Their existing task permissions control which actions they can perform. Clearing all employees revokes team access.</p>
+    <div class="form-group"><label for="task-team-manager">Manager / Monitor *</label><select id="task-team-manager" name="manager_id" class="form-control" required></select></div>
+    <div class="form-group"><label>Assigned employees</label><div data-team-employees class="border rounded p-3" style="max-height:300px;overflow:auto"></div></div>
+   </div>
+   <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Review &amp; Save</button></div>
+  </form>
+ </div></div>
+</div>
+@endif
 @endsection
 @push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=10">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/employee-task-clock.js') }}?v=1"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=16"></script>
+<script src="{{ asset('js/employee-task-clock.js') }}?v=2"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=17"></script>
+@if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=1"></script>@endif
 @endpush

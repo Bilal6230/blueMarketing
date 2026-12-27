@@ -58,8 +58,8 @@ final class VoucherSettingsController extends Controller
     {
         $project=$this->authorizeSettings();
         $policies=DailyVoucherApprovalPolicy::query()->where('project_id',$project)->get()->keyBy('voucher_type');
-        $approvers=User::query()->where('project_id',$project)->where('status_id',1)
-            ->orderBy('name')->get(['id','name','project_id','status_id'])->filter(
+        $approvers=User::query()->where('status_id',1)->where(fn($q)=>$q->where('project_id',$project)->orWhereHas('roles',fn($r)=>$r->whereIn('name',['superadmin','super-admin'])))
+            ->with(['roles.permissions','permissions'])->orderBy('name')->get(['id','name','project_id','status_id'])->filter(
                 fn(User $user)=>\App\Services\Finance\VoucherApproverAccess::eligibleForAssignment($user,$project)
             )->values();
         $types=self::TYPES;
@@ -85,11 +85,10 @@ final class VoucherSettingsController extends Controller
         $required=$request->boolean('approval_required');
         $approverId=$required?($data['approver_user_id']??null):null;
         if($required){
-            $approver=$approverId?User::query()->where('project_id',$project)
-                ->where('status_id',1)->whereKey($approverId)->first():null;
-            if(!$approver||!\App\Services\Finance\VoucherApproverAccess::eligibleForAssignment($approver,$project)){
+            $approver=$approverId?User::query()->where('status_id',1)->whereKey($approverId)->first():null;
+            if(!$approver||!\App\Services\Finance\VoucherApproverAccess::eligibleForAssignment($approver,$project,$type)){
                 throw ValidationException::withMessages([
-                    'approver_user_id'=>'Select an active authorized finance approver from the current project.'
+                    'approver_user_id'=>'Select an active Super Admin or an active user in this project with this voucher type’s View, Approve and Reject permissions.'
                 ]);
             }
             // Assignment belongs to voucher type, not to a particular submitter.

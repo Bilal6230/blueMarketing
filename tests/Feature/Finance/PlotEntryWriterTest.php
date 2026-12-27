@@ -79,6 +79,10 @@ class PlotEntryWriterTest extends TestCase
         (require base_path('database/finance_legacy_migrations/2026_10_30_000100_create_finance_finance_posting_core.php'))->up();
         (require base_path('database/finance_legacy_migrations/2026_11_05_000300_create_finance_plot_receipt_purchase.php'))->up();
         (require base_path('database/migrations/2026_11_18_190000_add_plot_detail_lifecycle_columns.php'))->up();
+        Schema::create('project_cash_accounts',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('account_mapping_id');$t->boolean('is_active')->default(true);
+        });
+        DB::table('project_cash_accounts')->insert(['project_id'=>1,'account_mapping_id'=>101,'is_active'=>1]);
         DB::table('projects')->insert([['id' => 1], ['id' => 2]]);
         DB::table('users')->insert(['id' => 7]);
         DB::table('leads')->insert([
@@ -111,6 +115,20 @@ class PlotEntryWriterTest extends TestCase
     protected function tearDown(): void
     {
         DB::disconnect('sqlite'); parent::tearDown();
+    }
+
+    public function test_retest_typed_cash_ppr_rejects_unconfigured_expense_account(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('Select an active configured project cash account');
+        try {
+            (new PlotEntryWriter())->receive(1,5,'RETEST-PPR-CASH-EXPENSE-001',[
+                'date'=>'2026-12-26','receipt_number'=>'PPR-1','amount'=>'70.00','cash_account_id'=>104,
+                'narration'=>'Wrong project expense account','allocations'=>[
+                    ['booking_id'=>31,'plot_id'=>11,'receivable_account_id'=>102,'amount'=>'70.00'],
+                ],
+            ],7);
+        } finally {$this->assertDatabaseCount('finance_posting_batches',0);}
     }
 
     public function test_obsolete_plot_voucher_number_formats_remain_rejected(): void

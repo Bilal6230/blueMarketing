@@ -38,13 +38,13 @@ final class MobileTaskController extends BaseMobileController
     private function readTasks(Request $request, int $project)
     {
         $employee=EmployeeScope::readEmployee($request,$request->user(),$project,'tasks');
-        return $this->projectTasks($project)->when($employee!==null,fn($q)=>$q->assignedToUser($employee));
+        return $this->projectTasks($project)->visibleTo($request->user())->when($employee!==null,fn($q)=>$q->assignedToUser($employee));
     }
 
     private function actionTasks(User $actor,int $project,bool $timer=false)
     {
         $manager=!$timer && EmployeeTask::canManageFor($actor) && $actor->can('update employee task');
-        return $this->projectTasks($project)->when(!$manager,fn($q)=>$q->assignedToUser((int)$actor->id));
+        return $this->projectTasks($project)->visibleTo($actor)->when(!$manager,fn($q)=>$q->assignedToUser((int)$actor->id));
     }
 
     public function index(Request $request)
@@ -131,9 +131,9 @@ final class MobileTaskController extends BaseMobileController
         $ownTimer = $running && (int)$task->timer_actor_id === (int)$user->id;
         $clock = TaskClock::snapshot($task, $now ?? TaskClock::now());
         $overdue = $clock['overdue'];
-        $manager = EmployeeTask::canManageFor($user) && $user->can('update employee task');
+        $manager = EmployeeTask::canManageRecord($user,$task) && $user->can('update employee task');
         $assigned = EmployeeScope::ownsTask($user,$task);
-        $statuses = $running || $final || (!$manager&&!$assigned) ? [] : ($manager ? ['new','pending','in_progress','completed','rework','cancelled'] : ['pending','in_progress','completed']);
+        $statuses = $running || $final || (!$manager&&!$assigned) ? [] : ($manager ? ['new','pending','in_progress','completed','cancelled'] : ['pending','in_progress','completed']);
         if (!$running && $task->status === 'completed' && $manager) $statuses = ['rework'];
         $statuses = array_values(array_diff($statuses,[$task->status]));
         $data = [

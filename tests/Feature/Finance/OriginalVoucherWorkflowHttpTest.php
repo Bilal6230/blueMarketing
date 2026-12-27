@@ -96,6 +96,77 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Gate::define('finance-post', fn ($user) => true);
     }
 
+    public function test_retest_cv_row_approves_saved_draft_with_granular_permission_and_posts_once(): void
+    {
+        $user=User::findOrFail(1);
+        $user->givePermissionTo(Permission::findOrCreate('finance cv view','web'));
+        $user->revokePermissionTo('can approve');
+        $this->actingAs($user);
+        $payload=$this->journal();$payload['voucher_number']='CV-0000001';
+        $id=$this->withCookie('selected_action','1')->postJson(route('commision.voucher.store',[],false),$payload)->assertCreated()->json('voucher_id');
+        $directory=route('commision.voucher.index',[],false);
+        $row=$this->withHeader('X-Requested-With','XMLHttpRequest')->getJson($directory)->assertOk()->json('data.0');
+        self::assertSame('Draft',$row['approval_status']);
+        self::assertStringContainsString('cv-approve-draft',$row['actions']);
+        $key=['request_key'=>'finance-cv-retest-approval-01'];
+        $this->postJson(route('commision.voucher.approve',[$id],false),$key)->assertOk();
+        $this->assertDatabaseHas('commision_vouchers',['id'=>$id,'status'=>'approved']);
+        $this->assertDatabaseCount('finance_posting_batches',1);
+        $this->postJson(route('commision.voucher.approve',[$id],false),$key)->assertOk();
+        $this->assertDatabaseCount('finance_posting_batches',1);
+        $row=$this->getJson($directory)->assertOk()->json('data.0');
+        self::assertStringNotContainsString('cv-approve-draft',$row['actions']);
+    }
+
+    public function test_retest_online_receiving_bank_identity_is_project_scoped_and_preserves_party_mapping(): void
+    {
+        $this->workflowSchema();
+        // Distinct bank profile from the customer's head/child account.
+        DB::table('project_bank_accounts')->insert([
+            'id'=>2,'project_id'=>2,'account_mapping_id'=>201,'bank_name'=>'Test Bank','account_title'=>'Other project','is_active'=>1,
+        ]);
+        Schema::create('finance_online_intakes',function(Blueprint $t){
+            $t->id();$t->unsignedBigInteger('project_id');$t->string('reference');$t->string('reference_key');
+            $t->date('transaction_date');$t->decimal('amount',18,2);$t->string('type');
+            foreach(['sending_bank','sending_account','receiving_bank','receiving_account','sender_name','receiver_name','purpose'] as $col)$t->string($col);
+            $t->unsignedBigInteger('account_mapping_id');$t->string('proof_path')->nullable();$t->string('status');$t->unsignedBigInteger('created_by');$t->timestamps();
+        });
+        $user=User::findOrFail(1);$user->givePermissionTo(Permission::findOrCreate('finance online create','web'));
+        $this->actingAs($user);
+        $data=['reference'=>'RETEST-ONLINE-1','transaction_date'=>'2026-12-26','amount'=>'500.00','type'=>'receipt',
+            'sending_bank'=>'Other Bank','sending_account'=>'Customer account','sender_name'=>'Customer',
+            'receiving_bank'=>'Wrong free text','receiving_account'=>'Untrusted text','receiver_name'=>'Company',
+            'head_accounting_id'=>20,'subhead_accounting_id'=>200,'purpose'=>'Test payment'];
+        $url=route('finance.online.store',[],false);
+        $this->withCookie('selected_action','1')->postJson($url,$data)->assertUnprocessable()->assertJsonValidationErrors('receiving_bank_profile_id');
+        $this->postJson($url,$data+['receiving_bank_profile_id'=>2])->assertUnprocessable()->assertJsonValidationErrors('receiving_bank_profile_id');
+        $id=$this->postJson($url,$data+['receiving_bank_profile_id'=>1])->assertCreated()->json('data.id');
+        $row=DB::table('finance_online_intakes')->find($id);
+        self::assertSame('Test Bank',$row->receiving_bank);
+        self::assertSame(102,(int)$row->account_mapping_id);
+        self::assertSame([1,101],\App\Services\Finance\OnlineReceivingBank::identity($row->receiving_account));
+        self::assertSame(101,(int)app(\App\Services\Finance\PprBankProfile::class)->resolve(1,'online',$id)->account_mapping_id);
+        DB::table('project_bank_accounts')->where('id',1)->update(['is_active'=>0]);
+        $this->expectException(\DomainException::class);
+        app(\App\Services\Finance\PprBankProfile::class)->resolve(1,'online',$id);
+    }
+
+    public function test_retest_ppr_workspace_uses_only_active_configured_bank_and_cash_accounts(): void
+    {
+        $this->workflowSchema();
+        DB::table('head_accountings')->insert(['id'=>30,'name'=>'Bank Charges & Non-Recoverable Taxes','acct_type'=>6]);
+        DB::table('subhead_accountings')->insert(['id'=>300,'name'=>'Bank Charges']);
+        DB::table('project_head_subheads')->insert(['id'=>103,'project_id'=>1,'head_accounting_id'=>30,'subhead_accounting_id'=>300]);
+        $user=User::findOrFail(1);$user->givePermissionTo(Permission::findOrCreate('finance plot-receipt view','web'));$this->actingAs($user);
+        $request=\Illuminate\Http\Request::create('/admin/finance/voucher/plot-receipt','GET');
+        $request->cookies->set('selected_action','1');$this->app->instance('request',$request);
+        Gate::define('finance-read',fn()=>true);
+        $view=app(\App\Http\Controllers\Finance\VoucherController::class)->plotReceiptWorkspace();
+        self::assertSame([101],$view->getData()['accounts']->pluck('id')->all());
+        self::assertSame([101],$view->getData()['activeCashCounterIds']);
+        self::assertSame([101],$view->getData()['activeBankCounterIds']);
+    }
+
     private function journal(): array
     {
         return ['idempotency_key' => 'ORIGINAL-JV-CREATE-0001', 'voucher_number' => 'JV-1',
@@ -1105,7 +1176,7 @@ class OriginalVoucherWorkflowHttpTest extends TestCase
         Schema::table('projects', function (Blueprint $t): void { $t->string('project')->default('Synthetic project'); });
         $user = User::findOrFail(1);
         $user->givePermissionTo(Permission::create(['name' => 'create stock', 'guard_name' => 'web']));
-        $this->actingAs($user, 'sanctum');
+        \Laravel\Sanctum\Sanctum::actingAs($user, ['mobile:employee']);
         $data = ['project_id' => 1, 'date' => '2026-10-31', 'party_id' => 1, 'lines' => [['item_id' => 1, 'qty' => '1.000', 'rate' => 3000]]];
         $response=$this->postJson('/api/v1/mobile/stock/entries/in', $data);
         $this->assertSame(200,$response->getStatusCode(),$response->getContent());

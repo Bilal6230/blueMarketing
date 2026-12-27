@@ -30,7 +30,7 @@ final class OverdueFollowUpNotifications
         $project=(int)$lead->project_id;
         if(self::openDue($lead)!==$due || !LeadApprovalNotifications::projectAccess($user,$project)
             || !$user->can('read lead') || !LeadRecordAccess::allows($user,$lead,'view')) return false;
-        return LeadRecordAccess::level($user,$lead)!==null
+        return $user->hasRole('superadmin') || LeadRecordAccess::level($user,$lead)!==null
             || (int)$user->id===(int)$lead->follow_id
             || ManagerObservation::allows($user,$lead);
     }
@@ -40,21 +40,23 @@ final class OverdueFollowUpNotifications
         if(!Schema::hasTable('notifications') || !Schema::hasColumns('leads',['follow_up','follow_status','primary_owner_id','is_active'])
             || !Schema::hasTable('lead_user')) return 0;
         $sent=0;
-        // Do not flood the inbox with old QA/history on first deployment.
-        // Today's and yesterday's obligations match the active overdue alert window;
-        // older obligations remain visible in the existing overdue report.
+        $adminIds=Schema::hasTable('roles') && Schema::hasTable('model_has_roles')
+            ? User::whereHas('roles',fn($q)=>$q->where('name','superadmin')->where('guard_name','web'))->where('status_id',1)->pluck('id')->map(fn($id)=>(int)$id)->all() : [];
+        // Include all outstanding high/urgent obligations, even if the scheduler
+        // was offline for days. Keep the recent window for ordinary priorities.
         $recent=now()->copy()->subDay()->startOfDay();
         Lead::query()->where('is_active',1)->whereIn('follow_status',FollowUpStatus::OPEN)
             ->whereNotNull('follow_up')->where('follow_up','<=',now()->toDateTimeString())
-            ->where('follow_up','>=',$recent->toDateTimeString())
-            ->chunkById(100,function($leads)use(&$sent){
+            ->where(fn($q)=>$q->where('follow_up','>=',$recent->toDateTimeString())->orWhereIn('crm_priority',['high','urgent']))
+            ->chunkById(100,function($leads)use(&$sent,$adminIds){
                 foreach($leads as $candidate){
-                    $sent+=DB::transaction(function()use($candidate):int{
+                    $sent+=DB::transaction(function()use($candidate,$adminIds):int{
                         $lead=Lead::whereKey($candidate->id)->lockForUpdate()->first();
                         if(!$lead||!($due=self::openDue($lead)))return 0;
                         $project=(int)$lead->project_id;
                         $ids=$lead->users()->pluck('users.id')->map(fn($id)=>(int)$id)->all();
                         $ids[]=(int)$lead->primary_owner_id;$ids[]=(int)$lead->follow_id;
+                        $ids=array_merge($ids,$adminIds);
                         if(Schema::hasTable('pending_updates')){
                             foreach(PendingUpdate::where('table_name',ManagerObservation::TYPE)->where('record_id',$project)
                                 ->where('status','approved')->get() as $grant){

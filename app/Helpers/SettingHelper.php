@@ -26,6 +26,21 @@ class SettingHelper
         return $setting->value;
     }
 
+    /** Keep a valid uploaded loader; fall back when a legacy file is missing. */
+    public static function loadingImagePath(?string $path): string
+    {
+        $path = trim((string) $path);
+        // Only trusted local image paths are eligible. Never emit an external
+        // URL or a traversal path from an old settings record.
+        if (preg_match('~^(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\.(?:gif|png|jpe?g|webp)$~iD', $path)
+            && !str_contains($path, '..')
+            && is_file(public_path($path))) {
+            return $path;
+        }
+
+        return 'images/loading-indicator.svg';
+    }
+
     public static function getName(string $key)
     {
         return Setting::where(['key' => $key])->first()->name;
@@ -191,17 +206,17 @@ class SettingHelper
     public static function getCallStatus($gender=null){
 
         /**
-        1- Invalide Number
+        1- Invalid Number
         2- Interested
         3- Schedule Later
         4- Not Interested
         5- Sale Done
         6- New Lead
         7- Town Visit
-        8- Outside Metting 
+        8- Outside Meeting
 
         **/
-        $companies = ["","Invalide Number","Interested","Schedule Later", "Not Interested", "Sale Done", "New Lead" , 'Town Visit', 'Outside Metting' ];
+        $companies = ["","Invalid Number","Interested","Schedule Later", "Not Interested", "Sale Done", "New Lead" , 'Town Visit', 'Outside Meeting' ];
 
         if ((is_int($gender) || is_string($gender)) && ctype_digit((string) $gender) && (int) $gender > 0) {
             return $companies[(int) $gender] ?? 'Unknown';
@@ -231,7 +246,7 @@ class SettingHelper
     public static function getColorClass($gender=null){
 
         /**
-        1- Invalide Number
+        1- Invalid Number
         2- Interested
         3- Schedule Later
         4- Not Interested
@@ -253,7 +268,7 @@ class SettingHelper
     public static function getColorCard($gender=null){
 
         /**
-        1- Invalide Number
+        1- Invalid Number
         2- Interested
         3- Schedule Later
         4- Not Interested
@@ -275,7 +290,7 @@ class SettingHelper
     public static function getProjectColorClass($project_id=null){
 
         /**
-        1- Invalide Number
+        1- Invalid Number
         2- Interested
         3- Schedule Later
         4- Not Interested

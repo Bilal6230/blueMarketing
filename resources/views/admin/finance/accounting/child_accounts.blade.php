@@ -102,7 +102,7 @@
                                                             </div>
                                                             <input type="text"
                                                                 class="form-control @error('cnic') is-invalid @enderror"
-                                                                placeholder="13 digits (optional)" name="cnic" inputmode="numeric" maxlength="13" minlength="13" pattern="[0-9]{13}" title="Enter exactly 13 digits, or leave blank"
+                                                                placeholder="13 digits, with or without dashes (optional)" name="cnic" maxlength="15" minlength="13" pattern="(?:[0-9]{13}|[0-9]{5}-[0-9]{7}-[0-9])" title="Enter 13 digits, with or without dashes, or leave blank"
                                                                 value="{{ old('cnic') }}">
                                                             @error('cnic')
                                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -302,7 +302,7 @@
         });
     </script>
     <script src="{{ asset('js/modern-account-directory.js') }}"></script>
-    <script src="{{ asset('js/party-account-inputs.js') }}?v=1"></script>
+    <script src="{{ asset('js/party-account-inputs.js') }}?v=2"></script>
 
 @endsection
 
@@ -414,7 +414,7 @@
                                     <div class="input-group">
                                         <input id="cnic" type="text"
                                             class="form-control @error('cnic') is-invalid @enderror"
-                                            placeholder="13 digits (optional)" name="cnic" inputmode="numeric" maxlength="13" minlength="13" pattern="[0-9]{13}" title="Enter exactly 13 digits, or leave blank" value="{{ old('cnic') }}">
+                                            placeholder="13 digits, with or without dashes (optional)" name="cnic" maxlength="15" minlength="13" pattern="(?:[0-9]{13}|[0-9]{5}-[0-9]{7}-[0-9])" title="Enter 13 digits, with or without dashes, or leave blank" value="{{ old('cnic') }}">
                                         @error('cnic')
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror

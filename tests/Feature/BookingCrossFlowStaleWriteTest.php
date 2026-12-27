@@ -188,6 +188,40 @@ class BookingCrossFlowStaleWriteTest extends TestCase
         return [['old',20],['new',21]];
     }
 
+    public function test_transfer_charge_preview_uses_only_current_owner_project_plot_and_active_rows():void
+    {
+        foreach(['ledgers','customer_ledger'] as $table){
+            Schema::table($table,function(Blueprint $t){$t->renameColumn('amount_in','credit');$t->renameColumn('amount_out','debit');});
+        }
+        Schema::table('customer_ledger',function(Blueprint $t){
+            $t->string('reference')->nullable();$t->integer('payment_type')->nullable();$t->integer('passing_status')->nullable();
+        });
+        $base=['customer_id'=>20,'project_id'=>10,'plot_id'=>30,'transaction_type'=>'EC','date'=>'2026-09-08','debit'=>'15000.00','credit'=>'0.00','description'=>'Extra charge','is_active'=>1,'is_approve'=>1];
+        foreach([
+            ['id'=>101]+$base,['id'=>102,'project_id'=>11]+$base,
+            ['id'=>103,'customer_id'=>21]+$base,['id'=>104,'plot_id'=>31]+$base,
+            ['id'=>105,'is_active'=>0]+$base,
+        ] as $charge)DB::table('customer_ledger')->insert($charge);
+        $preview=app(\App\Services\Booking\BookingTransferSettlement::class);
+        $this->assertSame(['outstanding_cents'=>1500000,'pending_cents'=>0],$preview->chargePreview($this->booking));
+        // A forged or stale client preview cannot bypass the server's locked
+        // charge settlement rule, even if it posts the Clear policy directly.
+        $old=$this->booking->customer_id;
+        $this->booking->customer_id=21;
+        $settle=new \ReflectionMethod($preview,'settleCharges');
+        try{
+            DB::transaction(fn()=>$settle->invoke($preview,$this->booking,$old,1,'clear','2026-09-09',1));
+            $this->fail('Clear accepted despite outstanding charges.');
+        }catch(ValidationException $e){
+            $this->assertStringContainsString('Clear all old owner extra charges',$e->errors()['extra_charge_policy'][0]);
+        }
+        $this->booking->customer_id=$old;
+        DB::table('customer_ledger')->insert(['id'=>106,'transaction_type'=>'ECP','debit'=>'0','credit'=>'2500.00','payment_type'=>2,'passing_status'=>0,'reference'=>'EC_PAYMENT#101#pending']+$base);
+        $this->assertSame(['outstanding_cents'=>1500000,'pending_cents'=>250000],$preview->chargePreview($this->booking));
+        $this->assertDatabaseCount('customer_ledger',6);
+        $this->assertDatabaseCount('ledgers',0);
+    }
+
     public function test_transfer_settlement_posts_balanced_non_cash_shift_and_preserves_original_payment(): void
     {
         (require database_path('migrations/2026_12_24_110000_add_transfer_settlement_to_journal_vouchers.php'))->up();

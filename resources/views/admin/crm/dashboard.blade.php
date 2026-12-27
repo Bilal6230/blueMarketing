@@ -52,7 +52,7 @@
 @foreach(['all'=>'Total leads','new'=>'New status','won'=>'Converted (Closed Won)','lost'=>'Lost (Closed Lost)','due'=>'Due today','overdue'=>'Overdue','unscheduled'=>'Unscheduled','scheduled'=>'Scheduled','recovery'=>'Recovery-linked leads'] as $key=>$label)
 <button type="button" class="crm-dashboard-metric" data-metric="{{ $key }}" aria-pressed="false" disabled>{{ $label }}<strong>—</strong></button>
 @endforeach
-</div><small class="d-block text-muted mt-1">Created date filters the lead cohort; stages and follow-ups reflect current state. Recovery-linked counts active finalized bookings, not outstanding balances. Discontinued, tickets and service projects: not integrated yet.</small></div>
+</div><small class="d-block text-muted mt-1">Created date filters the lead cohort; stages and follow-ups reflect current state. Recovery-linked counts active finalized bookings, not outstanding balances. If Unavailable, booking, booking report and accounting read permissions are required. Discontinued, tickets and service projects: not integrated yet.</small></div>
 <div class="px-3 py-1 small text-muted" id="crm-dashboard-status" role="status">Loading dashboard…</div>
 <div class="table-responsive bm-account-table-wrap"><table class="table table-bordered bm-account-table" id="crm-dashboard-table"><thead><tr>
 @foreach(['id'=>'Lead ID','name'=>'Name','employee'=>'Assigned employee','department'=>'Department','business'=>'Business type','campaign'=>'Campaign','source'=>'Source','status'=>'Call status','stage'=>'Pipeline stage','created_at'=>'Created','follow_up'=>'Follow-up','actions'=>'Actions'] as $key=>$heading)

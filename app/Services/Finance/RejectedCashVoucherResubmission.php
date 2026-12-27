@@ -69,7 +69,7 @@ final class RejectedCashVoucherResubmission
             $policy=$workflow->policy($projectId,$old->transaction_type);
             $approver=$policy?->approver_user_id ? User::query()->find($policy->approver_user_id) : null;
             $approvalPending = $policy !== null;
-            if ($approvalPending && !VoucherApproverAccess::eligibleForAssignment($approver,$projectId))
+            if ($approvalPending && !VoucherApproverAccess::eligibleForAssignment($approver,$projectId,$policy->voucher_type))
                 throw new \DomainException('Active authorized approver is required.');
             if ($approvalPending && (int)$approver->id === $actorId && !VoucherApproverAccess::isSuperAdmin($actor))
                 throw new \DomainException('Submitter cannot be their own approver.');

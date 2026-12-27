@@ -23,6 +23,10 @@ final class TaskEnforcement
     {
         $next=$data['status'];$previous=$task->status;
         if($next===$previous)return false;
+        if($next==='rework' && (!$manager || $previous!=='completed'))
+            throw ValidationException::withMessages(['status'=>'Only a manager may request rework on a completed task.']);
+        if(!$manager && !in_array($next,['pending','in_progress','completed'],true))
+            throw ValidationException::withMessages(['status'=>'This task status requires manager permission.']);
         if(self::finalized($task) && !($previous==='completed'&&$next==='rework'&&$manager))
             throw ValidationException::withMessages(['status'=>'Finalized tasks require manager rework.']);
         if($task->timer_started_at!==null)

@@ -69,7 +69,7 @@ final class FinanceActionPermissionMatrixTest extends TestCase
         $routes = file_get_contents($root.'/routes/web.php');
         $migration = file_get_contents($root.'/database/migrations/2026_11_18_130000_register_finance_action_permissions.php');
         self::assertStringContainsString("'finance.action' =>", $kernel);
-        self::assertStringContainsString("'check.user.status', 'finance.action'", $routes);
+        self::assertStringContainsString("'check.user.status', \\App\\Http\\Middleware\\RecordActivityAudit::class, 'finance.action'", $routes);
         self::assertStringContainsString('insertOrIgnore', $migration);
         self::assertStringContainsString('role_has_permissions', $migration);
         self::assertStringContainsString('model_has_permissions', $migration);

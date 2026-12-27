@@ -80,6 +80,28 @@ final class ProductBrandingTest extends TestCase
         self::assertSame('Smart Developer ERP', SettingHelper::getValue('app_short_name'));
     }
 
+    public function test_missing_legacy_loader_uses_bundled_image_and_custom_path_is_preserved(): void
+    {
+        $default = 'images/loading-indicator.svg';
+        self::assertFileExists(public_path($default));
+        self::assertSame($default, SettingHelper::loadingImagePath(null));
+        self::assertSame($default, SettingHelper::loadingImagePath('storage/loading.gif'));
+        self::assertSame($default, SettingHelper::loadingImagePath('../private.gif'));
+        self::assertSame($default, SettingHelper::loadingImagePath('https://outside.test/loader.gif'));
+
+        $modal = fn () => view('admin.layouts.modal')->render();
+        self::assertStringContainsString(asset($default), $modal());
+        DB::table('settings')->insert(['key'=>'app_loading_gif','value'=>'storage/loading.gif','name'=>'Loader']);
+        self::assertStringContainsString(asset($default), $modal());
+        self::assertStringNotContainsString(asset('storage/loading.gif'), $modal());
+
+        $custom = 'images/logo/blue-marketing-logo.png';
+        self::assertFileExists(public_path($custom));
+        DB::table('settings')->where('key','app_loading_gif')->update(['value'=>$custom]);
+        self::assertStringContainsString(asset($custom), $modal());
+        self::assertSame($custom, DB::table('settings')->where('key','app_loading_gif')->value('value'));
+    }
+
     public function test_fresh_defaults_use_brand_and_repeat_seeding_keeps_custom_name(): void
     {
         (new SettingSeeder())->run();

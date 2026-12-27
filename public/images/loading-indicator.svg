@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="88" viewBox="0 0 200 88" role="img" aria-label="Loading">
+  <style>
+    .arc { transform-origin: 100px 44px; animation: spin .9s linear infinite }
+    @keyframes spin { to { transform: rotate(360deg) } }
+    @media (prefers-reduced-motion: reduce) { .arc { animation: none } }
+  </style>
+  <circle cx="100" cy="44" r="24" fill="none" stroke="#dbe5f3" stroke-width="6"/>
+  <path class="arc" d="M100 20a24 24 0 0 1 24 24" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round"/>
+</svg>

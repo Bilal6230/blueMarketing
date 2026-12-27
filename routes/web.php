@@ -46,17 +46,19 @@ Route::view('/terms-and-conditions', 'legal.terms')->name('legal.terms');
 Route::view('/data-deletion', 'legal.deletion')->name('legal.deletion');
 Route::get('correspondence/letter-verification/{token}', [\App\Http\Controllers\CorrespondenceLetterController::class,'verify'])->middleware('throttle:30,1')->name('correspondence.letters.verify');
 Route::get('correspondence/verify/{token}', [\App\Http\Controllers\CorrespondencePrintController::class, 'verify'])->middleware('throttle:30,1')->name('correspondence.print.verify');
-Auth::routes([
-    'register' => false,
-    'reset' => false,
-    'confirm' => false
-]);
+Route::middleware(\App\Http\Middleware\RecordAuthenticationAudit::class)->group(function () {
+    Auth::routes([
+        'register' => false,
+        'reset' => false,
+        'confirm' => false
+    ]);
+});
 
 
 
 Route::middleware(['auth'])->get('/home', [DashboardController::class, 'index'])->name('home');
 
-Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action', \App\Http\Middleware\EnforceVoucherAvailability::class, \App\Http\Middleware\RecordActivityAudit::class])->group(function () {
+Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middleware\RecordActivityAudit::class, 'finance.action', \App\Http\Middleware\EnforceVoucherAvailability::class])->group(function () {
     // Opt-in correspondence editor workspace; existing permissions remain required.
     Route::get('correspondence/editor', function () {
         abort_unless(config('correspondence.enabled'), 404);
@@ -181,6 +183,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', 'finance.action
         Route::get('settings','configuration')->name('erp-assistant.settings')->middleware('permission:read setting');
         Route::post('settings','save')->name('erp-assistant.save')->middleware(['permission:update setting','throttle:10,1,erp-assistant-settings']);
     });
+    Route::get('employee-tasks/teams', [\App\Http\Controllers\TaskTeamController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.teams.index');
+    Route::post('employee-tasks/teams', [\App\Http\Controllers\TaskTeamController::class, 'store'])->middleware('permission:read employee task')->name('employee-tasks.teams.store');
     Route::get('employee-tasks', [EmployeeTaskController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.index');
     Route::post('employee-tasks', [EmployeeTaskController::class, 'store'])->middleware('permission:create employee task')->name('employee-tasks.store');
     Route::put('employee-tasks/{employeeTask}', [EmployeeTaskController::class, 'update'])->middleware('permission:update employee task')->name('employee-tasks.update');

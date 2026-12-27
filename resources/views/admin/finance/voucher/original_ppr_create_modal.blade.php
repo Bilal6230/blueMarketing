@@ -24,8 +24,7 @@
         <option value="">Select active project Cash / Bank account</option>
         @foreach(($accounts ?? collect()) as $postingAccount)
          @php
-          $counterName=strtolower((string)($postingAccount->headAccounting?->name ?? '').' '.(string)($postingAccount->subheadAccounting?->name ?? ''));
-          $isCashCounter=str_contains($counterName,'cash');
+          $isCashCounter=in_array((int)$postingAccount->id,$activeCashCounterIds ?? [],true);
           $isActiveBankCounter=in_array((int)$postingAccount->id,$activeBankCounterIds ?? [],true);
          @endphp
          <option value="{{ $postingAccount->id }}" data-cash="{{ $isCashCounter ? 1 : 0 }}"

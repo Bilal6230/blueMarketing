@@ -10,6 +10,11 @@ final class AuthorizeFinanceAction
 {
     public function handle(Request $request, Closure $next)
     {
+        // The approval inbox only lists assigned and authorized voucher types.
+        if ($request->routeIs('finance.daily-vouchers.approvals.index')) {
+            abort_unless(\App\Services\Finance\VoucherApproverAccess::mayApprove($request->user()),403);
+            return $next($request);
+        }
         $ability = FinanceActionPermission::forRequest($request);
         if ($ability !== null) {
             abort_unless($request->user() && $request->user()->can(

@@ -53,7 +53,7 @@ final class VoucherApprovalDetailReader
                 && Schema::hasTable('daily_voucher_edit_snapshots')
                 && \App\Services\Finance\VoucherApproverAccess::mayDecide(
                     auth()->user(),$project,(int)$approval->assigned_approver_id,
-                    (int)$approval->submitted_by)) {
+                    (int)$approval->submitted_by,$approval->voucher_type)) {
                 $file=DB::table('cash_voucher_attachments as file')
                     ->join('daily_voucher_edit_snapshots as snapshot',
                         'snapshot.id','=','file.edit_snapshot_id')

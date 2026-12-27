@@ -7,6 +7,11 @@
         @can('finance cv view')
             <a href="{{ route('commision.voucher.view', $voucher->id) }}" class="btn btn-sm btn-primary cv-open-editor"><i class="fas fa-eye"></i> View</a>
         @endcan
+        @can('finance cv approve')
+            @if($canApproveDraft ?? false)
+                <button type="button" class="btn btn-sm btn-success cv-approve-draft" data-url="{{ route('commision.voucher.approve', $voucher->id) }}" data-blue-action-label="Approve and Post" data-blue-action-type="approve"><i class="fas fa-check"></i> Approve and Post</button>
+            @endif
+        @endcan
         @can('finance cv edit')
             @if(!($approvalPending ?? false) && !($isReversed ?? false))
                 <a href="{{ route('commision.voucher.edit', $voucher->id) }}" class="btn btn-sm btn-warning cv-open-editor"><i class="fas fa-edit"></i> Edit</a>

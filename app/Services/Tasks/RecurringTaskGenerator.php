@@ -25,7 +25,10 @@ final class RecurringTaskGenerator
 
         foreach ($ids as $id) {
             $notification=null;
-            DB::transaction(function () use ($id,&$stats,&$notification) {
+            $creatorId=EmployeeTaskRecurrence::whereKey($id)->value('created_by');
+            DB::transaction(function () use ($id,$creatorId,&$stats,&$notification) {
+                // Grant changes and task mutations use the creator/actor row first.
+                $creator=User::whereKey($creatorId)->where('status_id',1)->lockForUpdate()->first();
                 $rule=EmployeeTaskRecurrence::query()->whereKey($id)->lockForUpdate()->first();
                 if (!$rule || !$rule->is_active || $rule->next_run_at->isFuture()) return;
                 $time=CarbonImmutable::instance($rule->next_run_at);
@@ -51,6 +54,16 @@ final class RecurringTaskGenerator
                         ->whereKey($rule->assigned_to)->where('project_id',$rule->project_id)
                         ->where('status_id',1)->first());
                 if (!$staff && !$assignee) {
+                    $rule->update(['is_active'=>false]);
+                    $stats['skipped']++;
+                    return;
+                }
+                // An existing schedule may only continue creating future work while
+                // its creator still has assignment rights for the selected staff.
+                if (!$creator || (int)$creatorId!==(int)$rule->created_by || (!$creator->hasAnyRole(['superadmin','super-admin']) && (int)$creator->project_id!==(int)$rule->project_id)
+                    || !$creator->can('create employee task')
+                    || !(\App\Support\Crm\TaskTeamAccess::mayManage($creator,$rule)
+                        || (int)$assignee?->id===(int)$creator->id)) {
                     $rule->update(['is_active'=>false]);
                     $stats['skipped']++;
                     return;
@@ -101,7 +114,7 @@ final class RecurringTaskGenerator
                 try {
                     [$recipient,$task]=$notification;
                     app(\App\Services\Communication\NotificationRealtime::class)->taskChanged((int)$task->project_id,
-                        $recipient ? [(int)$recipient->id] : []);
+                        $recipient ? [(int)$recipient->id] : [],$task->employee_profile_id?[(int)$task->employee_profile_id]:[]);
                     if ($recipient && $recipient->deleted_at===null && $recipient->can('read employee task')) {
                         $recipient->notify(new EmployeeTaskNotification($task,'A new task was assigned to you.','task.assigned'));
                     }

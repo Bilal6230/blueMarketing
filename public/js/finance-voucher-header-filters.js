@@ -483,7 +483,10 @@
                     $.each(rows,function(_,row){
                         $source.append($('<option>',{value:row.id,text:row.reference+' · '+row.remaining_amount+' · '+row.bank+(row.funding_error?' · '+row.funding_error:''),disabled:!!row.funding_error}).data('source',row));
                     });
+                    var eligible=rows.some(function(row){return !row.funding_error;});
                     $source.prop('disabled',false);
+                    if(!eligible && rows.length && $.blueUiFeedback)
+                        $.blueUiFeedback.outcome('error','No eligible source has a configured project bank account. Review Online Transactions and Cash and Bank Accounts, then refresh.');
                 }).fail(function(xhr,status){
                     if(status==='abort'||$form.data('verified-ecp-request')!==req)return;
                     $source.empty().append($('<option>',{value:'',text:'Unable to load verified sources'})).prop('disabled',false);
@@ -505,13 +508,21 @@
                 $form.find('[data-ecp-passing-date]').val(source?String(source.passing_date).slice(0,10):'');
                 $form.find('[data-ecp-remaining]').val(source?source.remaining_amount:'');
                 $amount.attr('max',source?Math.min(available,Number(source.remaining_amount)):available);
-                $form.find('[type="submit"]').prop('disabled',!source);
+                $form.find('[type="submit"]').prop('disabled',!source || !!source.funding_error);
             });
             // Collection forms are relocated into a modal; submit through
             // the same guarded AJAX writer as Extra creation, not navigation.
             $paymentModal.on('submit.fvcExtraCollection','form',function(event){
                 event.preventDefault();
                 var $paymentForm=$(this);
+                if($paymentForm.is('[data-verified-ecp]')){
+                    var source=$paymentForm.find('[data-ecp-source] :selected').data('source');
+                    if(!source || source.funding_error){
+                        $.blueValidationFeedback.showErrors($paymentForm,{passed_source_id:'Choose an eligible verified source with a configured project bank account.'});
+                        $.blueUiFeedback.outcome('error','Select an eligible verified source before saving the payment.');
+                        return;
+                    }
+                }
                 if(window.syncOriginalPostingForm)window.syncOriginalPostingForm(this);
                 confirmExtraSubmit($paymentForm,{title:'Record Extra Charge Payment?',text:'Record this collection using the entered amount, payment method and project accounts?',confirmText:'Yes, Record Payment'},function(){
                     $paymentModal.modal('hide');

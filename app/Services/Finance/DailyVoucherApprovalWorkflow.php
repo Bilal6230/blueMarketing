@@ -32,7 +32,7 @@ final class DailyVoucherApprovalWorkflow
         }
         $configuredApprover = $policy->approver_user_id
             ? \App\Models\User::query()->find($policy->approver_user_id) : null;
-        if (!VoucherApproverAccess::eligibleForAssignment($configuredApprover, $projectId)) {
+        if (!VoucherApproverAccess::eligibleForAssignment($configuredApprover, $projectId,$type)) {
             throw new \DomainException('DAILY_VOUCHER_APPROVER_NOT_CONFIGURED_OR_SELF_APPROVAL');
         }
         if ((int) $policy->approver_user_id === $userId
@@ -72,7 +72,7 @@ final class DailyVoucherApprovalWorkflow
             }
             $actor = \App\Models\User::query()->find($actorId);
             if (!VoucherApproverAccess::mayDecide($actor, (int) $locked->project_id,
-                (int) $locked->assigned_approver_id, (int) $locked->submitted_by)) {
+                (int) $locked->assigned_approver_id, (int) $locked->submitted_by,$locked->voucher_type)) {
                 throw new \DomainException('DAILY_VOUCHER_APPROVER_NOT_AUTHORIZED');
             }
 
@@ -296,7 +296,7 @@ final class DailyVoucherApprovalWorkflow
                 $users=\App\Models\User::query()->where('project_id',$project)->where('status_id',1)->whereNull('deleted_at');
                 if ($event==='request') {
                     $recipients=\App\Models\User::query()->where('status_id',1)->whereNull('deleted_at')->get()->filter(fn($u)=>VoucherApproverAccess::mayDecide($u,$project,
-                        (int)$current->assigned_approver_id,(int)$current->submitted_by));
+                        (int)$current->assigned_approver_id,(int)$current->submitted_by,$current->voucher_type));
                 } else {
                     $recipients=$users->whereKey($current->submitted_by)->get();
                 }

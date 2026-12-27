@@ -58,7 +58,7 @@ body.vs-settings-mode .main-footer{position:fixed!important;bottom:0;left:0;righ
 <div class="content-wrapper voucher-settings-page">
  <div class="container-fluid">
   <div class="vs-head">
-   <div><h4>Voucher Settings</h4><small class="text-muted">Project-wise voucher approval and reversal controls. Select an approver and enable approval in either order.</small></div>
+   <div><h4>Voucher Settings</h4><small class="text-muted">Project-wise voucher approval and reversal controls. Select an approver and enable approval in either order. Eligible staff require this voucher type’s View, Approve and Reject permissions; active Super Admins can manage all projects.</small></div>
    <a class="btn btn-outline-success btn-sm" href="{{ route('finance.daily-vouchers.approvals.index') }}">Approval Dashboard</a>
   </div>
   <div class="vs-panels">
@@ -118,7 +118,7 @@ body.vs-settings-mode .main-footer{position:fixed!important;bottom:0;left:0;righ
            <select id="vs-approver-{{ $type }}" name="approver_user_id" form="vs-policy-form-{{ $type }}" class="form-select form-select-sm vs-approver"
             {{ $editable ? '' : 'disabled' }}>
             <option value="">Select approver</option>
-            @foreach($approvers as $user)
+            @foreach($approvers->filter(fn($user)=>\App\Services\Finance\VoucherApproverAccess::eligibleForAssignment($user,(int)getSelectedTown(),$type)) as $user)
              <option value="{{ $user->id }}" {{ (int)($policy?->approver_user_id??0)===(int)$user->id?'selected':'' }}>{{ $user->name }}</option>
             @endforeach
            </select>

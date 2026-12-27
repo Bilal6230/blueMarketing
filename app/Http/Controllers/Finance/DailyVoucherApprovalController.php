@@ -22,12 +22,12 @@ final class DailyVoucherApprovalController extends Controller
         abort_unless(\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
             || (int) auth()->user()->project_id === $projectId, 403);
         $policies = DailyVoucherApprovalPolicy::query()->where('project_id', $projectId)->get()->keyBy('voucher_type');
-        $approvers = User::query()->where('project_id', $projectId)->where('status_id', 1)->orderBy('name')->get(['id', 'name', 'project_id', 'status_id'])
+        $approvers = User::query()->where('status_id', 1)->where(fn($q)=>$q->where('project_id',$projectId)->orWhereHas('roles',fn($r)=>$r->whereIn('name',['superadmin','super-admin'])))->with(['roles.permissions','permissions'])->orderBy('name')->get(['id', 'name', 'project_id', 'status_id'])
             ->filter(fn (User $user) => \App\Services\Finance\VoucherApproverAccess::eligibleForAssignment($user,$projectId))->values();
         $isSuperAdmin = \App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user());
         $queueQuery = DailyVoucherApproval::query()->with(['assignedApprover:id,name', 'submitter:id,name', 'events'])
             ->where('project_id', $projectId)->where('status', 'pending');
-        if (!$isSuperAdmin) $queueQuery->where('assigned_approver_id', (int) auth()->id());
+        if (!$isSuperAdmin) $queueQuery->where('assigned_approver_id', (int) auth()->id())->whereIn('voucher_type', $this->authorizedTypes());
         // Count all authorized pending requests before paginating each family.
         $pendingCounts = (clone $queueQuery)->reorder()->select('voucher_type', DB::raw('COUNT(*) as aggregate'))
             ->groupBy('voucher_type')->pluck('aggregate','voucher_type');
@@ -53,7 +53,7 @@ final class DailyVoucherApprovalController extends Controller
                             ->whereHas('events', fn ($event) => $event->where('event','rejected'));
                     });
             });
-        if (!$isSuperAdmin) $historyQuery->where('assigned_approver_id', (int) auth()->id());
+        if (!$isSuperAdmin) $historyQuery->where('assigned_approver_id', (int) auth()->id())->whereIn('voucher_type', $this->authorizedTypes());
         $history = $historyQuery->latest('decided_at')->limit(50)->get();
         $reader=app(\App\Services\Finance\VoucherApprovalDetailReader::class);
         $voucherDetails=$queueItems->concat($history)->unique('id')
@@ -81,6 +81,7 @@ final class DailyVoucherApprovalController extends Controller
     public function savePolicy(Request $request)
     {
         $this->authorizeManager();
+        abort_unless(\App\Services\Finance\VoucherApproverAccess::isSuperAdmin($request->user()) && $request->user()->can('update setting'),403);
         $projectId = (int) getSelectedTown();
         $data = $request->validate([
             'voucher_type' => ['required', 'in:CR,CP,CCR,CDR,BOR,BOP,JV,SV,BD,BW,DR,CV,PPR,PP'],
@@ -90,9 +91,9 @@ final class DailyVoucherApprovalController extends Controller
         $required = $request->boolean('approval_required');
         $approverId = $data['approver_user_id'] ?? null;
         if ($required) {
-            $approver = $approverId ? User::query()->where('project_id', $projectId)->where('status_id', 1)->whereKey($approverId)->first() : null;
-            abort_unless($approver && \App\Services\Finance\VoucherApproverAccess::eligibleForAssignment($approver,$projectId), 422, 'Select an active authorized voucher approver from this project.');
-            abort_if((int) $approverId === (int) auth()->id(), 422, 'The submitter cannot approve their own voucher.');
+            $approver = $approverId ? User::query()->where('status_id', 1)->whereKey($approverId)->first() : null;
+            abort_unless($approver && \App\Services\Finance\VoucherApproverAccess::eligibleForAssignment($approver,$projectId,$data['voucher_type']), 422, 'Select an active authorized voucher approver from this project.');
+            // The actual submitter and independent decision are validated by the workflow.
         } else {
             $approverId = null;
         }
@@ -149,6 +150,11 @@ final class DailyVoucherApprovalController extends Controller
                 ->header('Cache-Control', 'private, no-store');
         }
         return back()->with('success', $message);
+    }
+
+    private function authorizedTypes(): array
+    {
+        return array_values(array_filter(self::TYPES,fn($type)=>\App\Services\Finance\VoucherApproverAccess::mayApprove(auth()->user(),$type)));
     }
 
     private function authorizeManager(): void

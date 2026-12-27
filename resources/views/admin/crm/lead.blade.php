@@ -93,7 +93,7 @@
 @include('admin.crm.distribution_script')
 @endif
 @include('admin.crm.observation_script')
-<script src="{{ asset('js/modern-account-directory.js') }}?v=lead5"></script>
+<script src="{{ asset('js/modern-account-directory.js') }}?v=retest-crm-labels"></script>
     <script>
         $(document).ready(function() {
             const createForm = $('#lead-create-form');

@@ -106,11 +106,13 @@ class CommissionVoucherController extends Controller
                     ->where('r.project_id', (int) $selectedProjectId)->pluck('s.commision_voucher_id')->all(), true);
             }
             $canUseTypedWriter = \App\Services\Finance\FinanceWorkflowAccess::mergedWriterAllowed();
-            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$reversedIds,$typedIds,$canUseTypedWriter) {
+            $centralRequired=(bool)app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)->policy((int)$selectedProjectId,'CV');
+            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$reversedIds,$typedIds,$canUseTypedWriter,$centralRequired) {
                 $isReversed = isset($reversedIds[$voucher->id]);
                 $canReverseSource = $canUseTypedWriter && isset($typedIds[$voucher->id]);
                 $centralStatus=$approvalStatuses[$voucher->id]??null;
                 $approvalPending=in_array($centralStatus,['pending','rejected'],true);
+                $canApproveDraft=$canUseTypedWriter && $voucher->status==='draft' && !$centralStatus && !$centralRequired && !$isReversed;
                 return [
                     'id' => $voucher->id,
                     'voucher_number' => $displayNumbers[$voucher->id]
@@ -123,7 +125,7 @@ class CommissionVoucherController extends Controller
                         ? ucfirst((string)$centralStatus)
                         : ($voucher->status==='approved'?'Posted':'Draft')),
                     'actions' => view('admin.reports.vouchers.actions',
-                        compact('voucher','approvalPending','isReversed','canReverseSource'))->render(),
+                        compact('voucher','approvalPending','isReversed','canReverseSource','canApproveDraft'))->render(),
                 ];
             });
             return response()->json([
@@ -204,6 +206,12 @@ class CommissionVoucherController extends Controller
 
 
         $x['commissionAgreements']=app(\App\Services\Booking\DealerCommissionReservation::class)->options((int)$selectedProjectId);
+        $x['commissionExpenseAccount']=app(\App\Services\Finance\CommissionExpenseAccount::class)->lookup((int)$selectedProjectId);
+        $mapping=app(\App\Services\Finance\FinancialAccountMapping::class);
+        $x['commissionMappingWarnings']=[];
+        foreach(['dealer.commission_group','booking.broker','booking.old_sale','booking.receivable'] as $role){
+            if(!$mapping->optionalHead((int)$selectedProjectId,$role))$x['commissionMappingWarnings'][]=$mapping::LABELS[$role];
+        }
         return view('admin.reports.vouchers.commision_voucher', $x);
     }
 
@@ -313,17 +321,19 @@ class CommissionVoucherController extends Controller
                 'message' => 'Commission voucher could not be saved. Contact the administrator.',
             ], 500);
         }
+        $central=(bool)app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)->policy($projectId,'CV');
+        $message=$central?'Commission draft saved and sent to Voucher Approvals.':'Commission draft saved. An authorized user can select Approve and Post in the Commission Vouchers register.';
         if ($request->expectsJson()) {
             return response()->json([
                 'status' => 'success',
                 'voucher_id' => $id,
                 'redirect' => route('commision.voucher.edit', ['id'=>$id] +
                     ($request->boolean('embed') ? ['embed'=>1] : [])),
-                'message' => 'Commission draft saved. Approval/posting is still required.',
+                'message' => $message,
             ], 201);
         }
         return redirect()->route('commision.voucher.edit', ['id' => $id] + ($request->boolean('embed') ? ['embed'=>1] : []))
-            ->with('success', 'Commission draft saved. Approval/posting is still required.');
+            ->with('success', $message);
     }
 
     public function approve(Request $request, $id)
@@ -356,6 +366,8 @@ class CommissionVoucherController extends Controller
             // retain the diagnostic code in logs for the developer.
             report($e);
             $reason = match ($e->getMessage()) {
+                'CV_CENTRAL_APPROVAL_REQUIRED' => 'This voucher requires a centralized approval request. Contact the assigned approver or review the approval policy.',
+                'CV_APPROVER_NOT_AUTHORIZED' => 'You do not have Commission Voucher approval permission.',
                 'V2_CV_SOURCE_NOT_APPROVED', 'V2_CV_NOT_APPROVABLE' =>
                     'Only an active Commission draft can be approved.',
                 'V2_CV_DETAILS_REQUIRED' =>
@@ -531,6 +543,12 @@ class CommissionVoucherController extends Controller
         $x = $this->getCommonData($readOnly
             ? 'View Approved Commission Voucher' : 'Edit Commision Voucher', 'CV');
         $x['readOnly'] = $readOnly;
+        $centralApproval=\Illuminate\Support\Facades\Schema::hasTable('daily_voucher_approvals')
+            && DB::table('daily_voucher_approvals')->where('project_id',(int)getSelectedTown())
+                ->where('voucher_type','CV')->where('source_table','commision_vouchers')->where('source_id',(int)$id)->exists();
+        $x['canApproveDraft']=!$readOnly && $voucher->status==='draft' && !$centralApproval
+            && \App\Services\Finance\FinanceWorkflowAccess::mergedWriterAllowed()
+            && !app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)->policy((int)getSelectedTown(),'CV');
         $x['voucher'] = $voucher;
 
         // Get selected town's project_id

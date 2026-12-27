@@ -150,6 +150,22 @@
             renderDataTable();
 
         });
+        // Direct posting is available independently of Edit; central approvals are excluded by the server.
+        let cvPosting=false;
+        $(document).on('click.cvApprove','.cv-approve-draft',function(e){
+            e.preventDefault();
+            if(cvPosting)return;
+            const url=$(this).attr('data-url');
+            if(!url)return;
+            cvPosting=true;
+            $.blueUiFeedback.confirm({title:'Approve Commission Voucher?',text:'Approve the saved draft and activate its balanced ledger entries?',confirmText:'Approve and Post'}).then(function(ok){
+                if(!ok)return;
+                const key=window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : 'cv-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+                return $.ajax({url:url,type:'POST',data:{_token:@json(csrf_token()),request_key:key},headers:{Accept:'application/json'},dataType:'json'})
+                    .then(function(response){$.cvActionFeedback.show('success',response.message);$('#journalTable').DataTable().ajax.reload(null,false);},function(xhr){$.cvActionFeedback.server(xhr,$('#journalTable'), 'Commission voucher could not be posted.');});
+            }).catch(function(){$.cvActionFeedback.show('error','Commission approval could not be completed.');})
+              .finally(function(){cvPosting=false;});
+        });
         // Draft deletion and posted reversal share a modal, not a lifecycle action.
         $(document).on('click.cvLifecycle', '.cv-directory .delete-btn, .blue-actions-source .delete-btn[data-operation]', function(e) {
             e.preventDefault();

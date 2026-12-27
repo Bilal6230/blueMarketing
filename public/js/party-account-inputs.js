@@ -13,23 +13,23 @@ $(function(){
  // Modern account directory moves the source form into its Bootstrap modal.
  initHead();
  var $forms=$scope.find('form').add($('#modal-edit form'));
- $forms.on('input.partyNic','[name="cnic"]',function(){
-  var clean=String($(this).val()||'').replace(/\D/g,'').slice(0,13);
-  if($(this).val()!==clean)$(this).val(clean);
-  this.setCustomValidity(clean.length>0&&clean.length!==13?'NIC must be exactly 13 digits.':'');
+ // Keep the optional fields optional for every Head Account, regardless of
+ // a previous selection/validation state. The shared directory validates and
+ // displays native errors through SweetAlert/toast/sound.
+ $forms.find('[name="phone"]').prop('required',false).each(function(){this.setCustomValidity('');});
+ $forms.on('input.partyNic change.partyNic','[name="cnic"]',function(){
+  var value=String($(this).val()||'').trim();
+  // Do not truncate pasted dashed CNICs or silently discard invalid letters.
+  this.setCustomValidity(value && !/^(?:[0-9]{13}|[0-9]{5}-[0-9]{7}-[0-9])$/.test(value)
+    ? 'Enter a valid 13-digit CNIC with or without dashes, or leave blank.' : '');
  });
- $forms.on('input.partyPhone','[name="phone"]',function(){
+ $forms.on('input.partyPhone change.partyPhone','[name="phone"]',function(){
+  this.required=false;
   this.setCustomValidity('');
  });
- $scope.find('.bm-account-create-modal form').add($('#modal-edit form'))
-  .on('submit.partyValidate',function(e){
-   var $form=$(this),$nic=$form.find('[name="cnic"]'),
-       $phone=$form.find('[name="phone"]');
-   if($nic.length){$nic.trigger('input.partyNic');}
-   if($phone.length){$phone.trigger('input.partyPhone');}
-   if(!this.checkValidity()){
-    e.preventDefault();e.stopImmediatePropagation();this.reportValidity();
-   }
-  });
+ $forms.on('reset.partyNic',function(){
+  $(this).find('[name="cnic"],[name="phone"]').each(function(){this.setCustomValidity('');});
+ });
+
 });
 })(window.jQuery);

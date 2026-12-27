@@ -52,8 +52,17 @@ final class BookingRecoveryReport
 
     public function transferredCredit(Booking $booking): string
     {
+        return $this->transferredCreditEvidence($booking)['amount'];
+    }
+
+    /** A shifted amount is current-owner credit, not a fresh cash receipt. */
+    public function transferredCreditEvidence(Booking $booking): array
+    {
         $history=BookingTransferRecoveryHistory::forCurrentOwner($booking);
-        return BookingTransferRecoveryHistory::currentCredit($booking,$history);
+        $amount=BookingTransferRecoveryHistory::currentCredit($booking,$history);
+        $periods=$history['periods']??[];
+        $last=end($periods);
+        return ['amount'=>$amount,'date'=>$last['transfer_date']??null];
     }
 
     public function paid(Booking $booking): string

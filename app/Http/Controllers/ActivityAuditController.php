@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Audit\ActivityAuditContext;
 use Illuminate\Http\Request;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 
 final class ActivityAuditController extends Controller
@@ -14,7 +17,8 @@ final class ActivityAuditController extends Controller
             'start' => ['nullable', 'integer', 'min:0'],
             'length' => ['nullable', 'integer', 'in:10,25,50,100'],
             'search' => ['nullable', 'string', 'max:120'],
-            'sort_column' => ['nullable', 'in:id,date,actor_id,method,route,table,status,ip'],
+            'sort_column' => ['nullable', 'in:id,date,actor_id,method,route,table,status,ip,project'],
+            'project_scope' => ['nullable', 'string', 'regex:/^(?:all|unassigned|[1-9][0-9]{0,9})$/'],
             'sort_direction' => ['nullable', 'in:asc,desc'],
             'column_date_from' => ['nullable', 'date_format:Y-m-d'],
             'column_date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:column_date_from'],
@@ -33,10 +37,32 @@ final class ActivityAuditController extends Controller
             'column_empty' => ['nullable', 'array:method,status'],
             'column_empty.*' => ['boolean'],
         ]);
-        $base = DB::table('activity_audits as a')
-            ->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
-            ->select('a.*', 'u.name as actor_name')
-            ->selectRaw("(SELECT GROUP_CONCAT(DISTINCT i.table_name ORDER BY i.table_name SEPARATOR ', ') FROM activity_audit_impacts i WHERE i.activity_audit_id = a.id) AS affected_tables");
+        $actor = $request->user();
+        $superadmin = $actor->hasRole('superadmin');
+        $selectedProject = ActivityAuditContext::project($request, $actor);
+        if (!$superadmin) abort_unless($selectedProject && $selectedProject === (int) $actor->project_id, 403);
+        $projects = DB::table('projects')->where(function ($query) use ($superadmin, $selectedProject) {
+            if (!$superadmin) $query->where('id', $selectedProject);
+        })->orderBy('project')->pluck('project', 'id');
+
+        $projectScope = $filters['project_scope'] ?? ($selectedProject ? (string) $selectedProject : 'all');
+        if (!$superadmin) abort_unless($projectScope === (string) $selectedProject, 403);
+        if (!in_array($projectScope, ['all', 'unassigned'], true) && !$projects->has((int) $projectScope)) {
+            throw ValidationException::withMessages(['project_scope' => 'Select an available audit project.']);
+        }
+
+        $base = $this->visibleEvents($request);
+        if ($projectScope === 'unassigned') {
+            $base->whereNotExists(fn ($query) => ActivityAuditContext::query($query)->whereNotNull('c.record_id'));
+        } elseif ($projectScope !== 'all') {
+            $base->whereExists(fn ($query) => ActivityAuditContext::query($query)->where('c.record_id', $projectScope));
+        }
+        // A context marker describes the selected project, NOT a changed
+        // database table. Exclude it from the business-impact summary.
+        $group = DB::getDriverName() === 'sqlite'
+            ? 'GROUP_CONCAT(DISTINCT i.table_name)'
+            : "GROUP_CONCAT(DISTINCT i.table_name ORDER BY i.table_name SEPARATOR ', ')";
+        $base->selectRaw("(SELECT $group FROM activity_audit_impacts i WHERE i.activity_audit_id = a.id AND i.capture_type <> ?) AS affected_tables", [ActivityAuditContext::TYPE]);
 
         // Avoid raw user SQL; every sortable field has a fixed mapping.
         $fieldMap = [
@@ -79,7 +105,7 @@ final class ActivityAuditController extends Controller
             $needle = $filters['column_table'];
             $filtered->whereExists(fn ($q) => $q->selectRaw('1')
                 ->from('activity_audit_impacts as i')
-                ->whereColumn('i.activity_audit_id', 'a.id')
+                ->whereColumn('i.activity_audit_id', 'a.id')->where('i.capture_type', '<>', ActivityAuditContext::TYPE)
                 ->where('i.table_name', 'like', '%'.addcslashes($needle, '%_\\\\').'%'));
         }
         foreach (['method' => 'a.action', 'status' => 'a.response_status'] as $field => $column) {
@@ -90,35 +116,69 @@ final class ActivityAuditController extends Controller
             if ($excludes) $filtered->whereNotIn($column, $excludes);
         }
 
-        $total = DB::table('activity_audits')->count();
+        $total = (clone $base)->count();
         $filteredTotal = (clone $filtered)->count();
         $sort = $filters['sort_column'] ?? 'date';
         $direction = $filters['sort_direction'] ?? 'desc';
         $start = (int) ($filters['start'] ?? 0);
         $length = (int) ($filters['length'] ?? 25);
-        $filtered->orderBy($fieldMap[$sort] ?? ($sort === 'table' ? 'affected_tables' : 'a.created_at'), $direction)
+        $filtered->orderBy($fieldMap[$sort] ?? match ($sort) {
+                'table' => 'affected_tables', 'project' => 'project_id', default => 'a.created_at',
+            }, $direction)
             ->orderByDesc('a.id');
         $rows = $filtered->offset($start)->limit($length)->get();
 
         if ($request->expectsJson()) {
+            foreach ($rows as $row) $this->describeProject($row, $projects);
             return response()->json(['data' => $rows, 'recordsTotal' => $total, 'recordsFiltered' => $filteredTotal]);
         }
 
+        // Choices derive from visible events only (never leak other projects'
+        // audit existence via filter options or the unfiltered record count).
+        $options = $this->visibleEvents($request);
         $initialFilterOptions = [
-            'method' => DB::table('activity_audits')->distinct()->orderBy('action')->pluck('action')->all(),
-            'status' => DB::table('activity_audits')->distinct()->orderBy('response_status')->pluck('response_status')->map(fn ($v) => (string) $v)->all(),
+            'method' => (clone $options)->select('a.action')->distinct()->orderBy('a.action')->pluck('action')->all(),
+            'status' => (clone $options)->select('a.response_status')->distinct()->orderBy('a.response_status')->pluck('response_status')->map(fn ($v) => (string) $v)->all(),
         ];
-        return view('admin.activity-audit.index', compact('initialFilterOptions'));
+        return view('admin.activity-audit.index', compact('initialFilterOptions', 'projects', 'projectScope', 'superadmin'));
     }
 
-    public function show(int $audit)
+    public function show(Request $request, int $audit)
     {
-        $event = DB::table('activity_audits as a')
-            ->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
-            ->select('a.*', 'u.name as actor_name')->where('a.id', $audit)->first();
+        $event = $this->visibleEvents($request)->where('a.id', $audit)->first();
         abort_unless($event, 404);
-        $impacts = DB::table('activity_audit_impacts')
+        $projects = DB::table('projects')->where('id', $event->project_id)->pluck('project', 'id');
+        $this->describeProject($event, $projects);
+        $impacts = DB::table('activity_audit_impacts')->where('capture_type', '<>', ActivityAuditContext::TYPE)
             ->where('activity_audit_id', $audit)->orderBy('id')->get();
         return response()->json(['event' => $event, 'impacts' => $impacts]);
+    }
+
+    private function visibleEvents(Request $request): Builder
+    {
+        $actor = $request->user();
+        $query = DB::table('activity_audits as a')
+            ->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
+            ->select('a.*', 'u.name as actor_name')
+            ->selectSub(ActivityAuditContext::query(DB::query())->select('c.record_id')->limit(1), 'project_id')
+            ->selectSub(ActivityAuditContext::query(DB::query())->select('c.operation')->limit(1), 'project_context');
+        if (!$actor->hasRole('superadmin')) {
+            $project = ActivityAuditContext::project($request, $actor);
+            abort_unless($project && $project === (int) $actor->project_id, 403);
+            $query->whereExists(fn ($q) => ActivityAuditContext::query($q)
+                ->where('c.record_id', (string) $project)->where('c.operation', 'CONTEXT'));
+        }
+        return $query;
+    }
+
+    private function describeProject(object $event, $projects): void
+    {
+        $event->project_name = $event->project_id !== null
+            ? ($projects->get((int) $event->project_id) ?? 'Project #'.$event->project_id)
+            : 'Unassigned / legacy';
+        if ($event->project_context === 'GLOBAL') {
+            $event->project_name = $event->project_id === null ? 'Global / unassigned' : $event->project_name.' (global action)';
+        }
+        if ((int) $event->actor_id === 0) $event->actor_name = 'Unauthenticated attempt';
     }
 }

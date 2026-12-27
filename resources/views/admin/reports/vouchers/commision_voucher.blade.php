@@ -29,6 +29,14 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                         <h4 class="mb-0">{{ $title }}</h4>
                     </div>
                     <div class="card-body">
+                        @if(!empty($commissionMappingWarnings))
+                            <div class="alert alert-warning">Project accounting setup needs review: {{ implode(', ', $commissionMappingWarnings) }}. These mappings are needed for new dealer/booking operations. Existing commission agreements retain their exact valid account links; no accounts are remapped automatically. @can('read setting')<a href="{{ route('setting.index',['tab'=>'financial-account-mapping']) }}">Review Financial Account Mapping.</a>@elseContact Administration to configure these mappings.@endcan</div>
+                        @endif
+                        @if(empty($commissionExpenseAccount))
+                            <div class="alert alert-warning">Dealer commission expense account is not configured for this project. In Definitions &amp; Settings → Main / Party Accounts, check the active Direct Sales &amp; Dealer Commission head (Purchases &amp; Direct Project Costs) and its Dealers Commissions child. Ask an authorized administrator to review the mapping before recording dealer commission.</div>
+                        @else
+                            <small class="d-block text-muted mb-2">For booking dealer commission, debit Direct Sales &amp; Dealer Commission / Dealers Commissions and credit the selected dealer’s payable account. Confirm the accounts before saving.</small>
+                        @endif
                         @unless($commissionPilotCreateAllowed)
                         <div class="alert alert-warning" role="alert">
                             Commission Voucher creation is protected: the current connection is not an
@@ -105,8 +113,8 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                             <th>Account</th>
                                             <th>Sub-Account</th>
                                             <th>Description</th>
-                                            <th>Debit (Out)</th>
-                                            <th>Credit (IN)</th>
+                                            <th>Debit</th>
+                                            <th>Credit</th>
                                             <th>Action</th>
                                         </tr>
                                     </thead>

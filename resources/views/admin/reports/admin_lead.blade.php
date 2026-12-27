@@ -77,16 +77,16 @@
                                                     <button class="btn btn-sm btn-primary " >{{ $u->name }}</button>
                                                     @endforeach
                                                 </td>
-                                                <td>{{ Setting::getformatedDate($i->follow_up) }}</td>
+                                                <td>{{ \App\Services\Crm\FollowUpStatus::display($i->follow_up) }}</td>
                                                 @canany(['update lead', 'delete lead'])
                                                     <td>
                                                         <div class="btn-group">
-                                                            @can('update lead')
+                                                            @if(auth()->user()->can('update lead') && \App\Support\Crm\LeadRecordAccess::allows(auth()->user(),$i,'update'))
                                                                 <button class="btn btn-sm btn-primary btn-edit" data-id="{{ $i->id }}"><i class="fas fa-pencil-alt"></i></button>
-                                                            @endcan
-                                                            @can('delete lead')
+                                                            @endif
+                                                            @if(auth()->user()->can('delete lead') && \App\Support\Crm\LeadRecordAccess::allows(auth()->user(),$i,'delete'))
                                                                 <button class="btn btn-sm btn-danger btn-delete" data-id="{{ $i->id }}" data-name="{{ $i->name }}"><i class="fas fa-trash"></i></button>
-                                                            @endcan
+                                                            @endif
                                                         </div>
                                                     </td>
                                                 @endcanany

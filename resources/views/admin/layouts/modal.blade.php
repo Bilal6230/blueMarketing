@@ -25,14 +25,14 @@
     <div class="modal-dialog">
     <div class="modal-content">
         <div class="modal-header">
-            <h4 class="modal-title">Sedang memuat data...</h4>
+            <h4 class="modal-title">Loading data...</h4>
             <button type="button" class="close" data-dismiss="modal" aria-label="Close">
             <span aria-hidden="true">&times;</span>
             </button>
         </div>
         <div class="modal-body">
         <center>
-            <img src="{{ asset(Setting::getValue('app_loading_gif')) }}" alt="{{ Setting::getName('app_loading_gif') }}" class="img" width="200">
+            <img src="{{ asset(Setting::loadingImagePath(\App\Models\Setting::where('key','app_loading_gif')->value('value'))) }}" alt="Loading data" class="img" width="200" role="status">
         </center>
         </div>
     </div>

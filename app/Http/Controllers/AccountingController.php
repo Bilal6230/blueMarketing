@@ -294,7 +294,7 @@ class AccountingController extends Controller
 
     public function head_store(Request $request)
     {
-        //dd($request->all());
+        if (is_string($request->input('name'))) $request->merge(['name'=>trim($request->input('name'))]);
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
@@ -317,7 +317,11 @@ class AccountingController extends Controller
             $projectId=$this->accountTypeProjectId();
             abort_unless($projectId > 0,400,'Select a project first.');
             $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
-            $type=$chosenType ? AccountType::findOrFail($chosenType) : null;
+            Project::whereKey($projectId)->lockForUpdate()->firstOrFail();
+            // The type master can be shared across projects: lock it to serialize
+            // simultaneous additions to the same global account type.
+            $type=$chosenType ? AccountType::whereKey($chosenType)->lockForUpdate()->firstOrFail() : null;
+            $this->assertUniqueHeadName($projectId, $chosenType, $request->name);
             $data = HeadAccounting::create([
 
                 'name' => $request->name,
@@ -335,9 +339,10 @@ class AccountingController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['status' => 'success', 'message' => 'Account created successfully.', 'id' => $data->id], 201);
             }
-            Alert::success('Notification', 'Data <b>' . $data->project . '</b> Save successfully ')->toToast()->toHtml();
+            Alert::success('Notification', 'Account created successfully: '.e($data->name))->toToast()->toHtml();
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($th instanceof ValidationException) throw $th;
             if ($request->expectsJson()) {
                 report($th);
                 return response()->json(['message' => 'Account could not be created. Please try again.'], 422);
@@ -345,6 +350,72 @@ class AccountingController extends Controller
             Alert::error('Notification', 'Data <b>' . $th->getMessage())->toToast()->toHtml();
         }
         return back();
+    }
+
+    /** Effective types honor a project's explicit assignment, including Pending. */
+    private function assertUniqueHeadName(int $projectId, ?int $typeId, string $name, ?int $except = null): void
+    {
+        $query = HeadAccounting::query()->leftJoin('project_head_account_types as assignment', function ($join) use ($projectId) {
+            $join->on('assignment.head_accounting_id','=','head_accountings.id')->where('assignment.project_id',$projectId);
+        })->whereRaw('LOWER(TRIM(head_accountings.name)) = ?', [mb_strtolower(trim($name))]);
+        if ($except !== null) $query->where('head_accountings.id','!=',$except);
+        $effective = 'CASE WHEN assignment.head_accounting_id IS NULL THEN head_accountings.acct_type ELSE assignment.account_type_id END';
+        $typeId === null ? $query->whereRaw("($effective) IS NULL") : $query->whereRaw("($effective) = ?", [$typeId]);
+        if ($query->exists()) throw ValidationException::withMessages(['name'=>'A Main Account with this name already exists for the selected account type.']);
+    }
+
+    private function normalizePartyInput(Request $request): void
+    {
+        $name = $request->input('name');
+        if (is_string($name)) $request->merge(['name'=>trim($name)]);
+        $cnic = $request->input('cnic');
+        if (is_string($cnic)) {
+            $cnic = trim($cnic);
+            $request->merge(['cnic'=>$cnic === '' ? null : (preg_match('/^[0-9]{5}-[0-9]{7}-[0-9]$/D',$cnic) ? str_replace('-','',$cnic) : $cnic)]);
+        }
+        $phone = $request->input('phone');
+        if (is_string($phone)) $request->merge(['phone'=>trim($phone) !== '' ? trim($phone) : null]);
+    }
+
+    private function normalizedPhone(?string $phone): string
+    {
+        $digits = preg_replace('/\D/','',(string)$phone);
+        // Recognize the same Pakistan number stored in local or +92 format.
+        if (preg_match('/^92[0-9]{10}$/D',$digits)) $digits = '0'.substr($digits,2);
+        if (preg_match('/^0092[0-9]{10}$/D',$digits)) $digits = '0'.substr($digits,4);
+        return $digits;
+    }
+
+    /**
+     * Generic party masters without a mapping are shared by design. Mapped
+     * generic parties are compared only within the exact selected project/head.
+     * Booking/customer identities are excluded; repeated customer identities
+     * on separate plots are intentional and must remain distinct.
+     */
+    private function assertUniqueParty(int $projectId, array $headIds, array $data, ?int $except = null, bool $checkName = true, bool $checkIdentity = true): void
+    {
+        $mapping = DB::table('project_head_subheads as party_mapping')->selectRaw('1')
+            ->whereColumn('party_mapping.subhead_accounting_id','subhead_accountings.id');
+        $query = SubheadAccounting::query()->whereNotExists((clone $mapping)
+            ->where(fn($q)=>$q->whereNotNull('party_mapping.plot_id')->orWhereNotNull('party_mapping.customer_id')))
+            ->where(function ($q) use ($mapping,$projectId,$headIds) {
+                $q->whereNotExists(clone $mapping);
+                $q->orWhereExists((clone $mapping)->where('party_mapping.project_id',$projectId)
+                    ->when($headIds,fn($m)=>$m->whereIn('party_mapping.head_accounting_id',$headIds)));
+            });
+        if ($except !== null) $query->where('subhead_accountings.id','!=',$except);
+        if ($checkName && (clone $query)->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($data['name']))])->exists()) {
+            throw ValidationException::withMessages(['name'=>'A Party Account with this name already exists in this account scope.']);
+        }
+        $cnic = str_replace('-','',(string)($data['cnic'] ?? ''));
+        $phone = $this->normalizedPhone($data['phone'] ?? null);
+        if ($checkIdentity && $cnic !== '' && $phone !== '') {
+            foreach ((clone $query)->whereRaw("REPLACE(cnic, '-', '') = ?",[$cnic])->get(['phone']) as $party) {
+                if ($this->normalizedPhone($party->phone) === $phone) {
+                    throw ValidationException::withMessages(['cnic'=>'A Party Account with this CNIC and phone already exists in this account scope.']);
+                }
+            }
+        }
     }
 
     public function head_show(Request $request)
@@ -363,6 +434,7 @@ class AccountingController extends Controller
 
     public function head_update(Request $request)
     {
+        if (is_string($request->input('name'))) $request->merge(['name'=>trim($request->input('name'))]);
         $rules = [
             'id' => ['required', 'integer', 'exists:head_accountings,id'],
             'name' => ['required', 'string', 'max:255'],
@@ -385,6 +457,8 @@ class AccountingController extends Controller
 
         DB::beginTransaction();
         try {
+            $projectId=$this->accountTypeProjectId();
+            Project::whereKey($projectId)->lockForUpdate()->firstOrFail();
             $result = HeadAccounting::whereKey($request->id)->lockForUpdate()->firstOrFail();
             $oldStatus = (int) $result->is_active;
             $newStatus = (int) $request->is_active;
@@ -394,9 +468,15 @@ class AccountingController extends Controller
                 ])->validate();
             }
 
-            $projectId=$this->accountTypeProjectId();
-            abort_unless($projectId>0,400,'Select a project first.');
             $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
+            $assignment=DB::table('project_head_account_types')->where('project_id',$projectId)->where('head_accounting_id',$result->id)->first();
+            $currentType=$assignment ? $assignment->account_type_id : $result->acct_type;
+            if (mb_strtolower(trim((string)$result->name)) !== mb_strtolower($request->name)
+                || ($currentType === null ? null : (int)$currentType) !== $chosenType
+                || ($oldStatus === 0 && $newStatus === 1)) {
+                if ($chosenType !== null) AccountType::whereKey($chosenType)->lockForUpdate()->firstOrFail();
+                $this->assertUniqueHeadName($projectId, $chosenType, $request->name, $result->id);
+            }
             $result->update([
                 'name' => $request->name,
                 'is_active' => $request->is_active,
@@ -468,25 +548,23 @@ class AccountingController extends Controller
 
     public function subhead_store(Request $request)
     {
+        $this->normalizePartyInput($request);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'urdu_name' => ['nullable', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
-            'cnic' => ['nullable', 'regex:/^\d{13}$/'],
+            'cnic' => ['nullable', 'string', 'regex:/^[0-9]{13}$/D'],
             'phone' => ['nullable', 'string', 'max:30'],
             'head_accounting_id' => ['nullable', 'integer', 'exists:head_accountings,id'],
         ], [
-            'cnic.regex' => 'NIC must contain exactly 13 digits if provided.',
+            'cnic.regex' => 'Enter a valid 13-digit CNIC (with or without dashes), or leave blank.',
         ]);
-        $projectId = (int) getSelectedTown();
-        if (!empty($data['head_accounting_id'])) {
-            abort_if($projectId < 1, 403, 'Select a project before assigning a Head Account.');
-        }
+        $projectId = $this->accountTypeProjectId();
 
         try {
             $subhead = DB::transaction(function () use ($data, $projectId) {
+                Project::whereKey($projectId)->lockForUpdate()->firstOrFail();
                 if (!empty($data['head_accounting_id'])) {
-                    Project::whereKey($projectId)->lockForUpdate()->firstOrFail();
                     $head = HeadAccounting::whereKey((int)$data['head_accounting_id'])->lockForUpdate()->firstOrFail();
                     if ((int)$head->is_active !== 1 || (int)$data['is_active'] !== 1) {
                         throw \Illuminate\Validation\ValidationException::withMessages([
@@ -494,6 +572,7 @@ class AccountingController extends Controller
                         ]);
                     }
                 }
+                $this->assertUniqueParty($projectId, isset($data['head_accounting_id']) ? [(int)$data['head_accounting_id']] : [], $data);
                 $subhead = SubheadAccounting::create([
                     'name' => $data['name'],
                     'urdu_name' => $data['urdu_name'] ?? null,
@@ -550,6 +629,7 @@ class AccountingController extends Controller
 
     public function subhead_update(Request $request)
     {
+        $this->normalizePartyInput($request);
         $projectId = $this->accountTypeProjectId();
         $existing = app(\App\Services\Finance\PartyAccountVisibility::class)->query($projectId)->whereKey($request->input('id'))->first();
         if($request->filled('id') && (int)$request->input('id')>0 && !$existing) abort(404,'Party account not found in the selected project.');
@@ -557,8 +637,9 @@ class AccountingController extends Controller
         $rules = [
             'id' => ['required', 'integer', 'exists:subhead_accountings,id'],
             'name' => ['required', 'string', 'max:255'],
+            'urdu_name' => ['nullable', 'string', 'max:255'],
             'is_active' => ['required', 'boolean'],
-            'cnic' => ['nullable', 'regex:/^\d{13}$/'],
+            'cnic' => ['nullable', 'string', 'regex:/^[0-9]{13}$/D'],
             'phone' => ['nullable', 'string', 'max:30'],
             'status_change_reason' => ['nullable', 'string', 'max:500'],
         ];
@@ -580,6 +661,7 @@ class AccountingController extends Controller
 
         DB::beginTransaction();
         try {
+            Project::whereKey($projectId)->lockForUpdate()->firstOrFail();
             $result = app(\App\Services\Finance\PartyAccountVisibility::class)->query($projectId)->whereKey($request->id)->lockForUpdate()->firstOrFail();
             $oldStatus = (int) $result->is_active;
             $newStatus = (int) $request->is_active;
@@ -587,6 +669,21 @@ class AccountingController extends Controller
                 Validator::make($request->all(), [
                     'status_change_reason' => ['required', 'string', 'max:500'],
                 ])->validate();
+            }
+            // Generic definitions may be reused in several head/project mappings.
+            // Never collapse plot/customer identities into the generic party check.
+            $mappings=DB::table('project_head_subheads')->where('subhead_accounting_id',$result->id);
+            $linked=(clone $mappings)->where(fn($q)=>$q->whereNotNull('plot_id')->orWhereNotNull('customer_id'))->exists();
+            if (!$linked) {
+                $nameChanged=mb_strtolower(trim((string)$result->name))!==mb_strtolower($data['name']);
+                $identityChanged=str_replace('-','',(string)$result->cnic)!==(string)$data['cnic']
+                    || $this->normalizedPhone($result->phone)!==$this->normalizedPhone($data['phone']);
+                $reactivating=$oldStatus===0 && $newStatus===1;
+                if ($nameChanged || $identityChanged || $reactivating) {
+                    $heads=(clone $mappings)->where('project_id',$projectId)->whereNull('plot_id')->whereNull('customer_id')
+                        ->pluck('head_accounting_id')->map(fn($id)=>(int)$id)->all();
+                    $this->assertUniqueParty($projectId,$heads,$data,$result->id,$nameChanged||$reactivating,$identityChanged||$reactivating);
+                }
             }
             $result->update($data);
             if ($oldStatus !== $newStatus) {
@@ -600,7 +697,7 @@ class AccountingController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['status' => 'success', 'message' => 'Account updated successfully.', 'id' => $result->id]);
             }
-            Alert::success('Notification', 'Data <b>' . $result->name . '</b> berhasil disimpan')->toToast()->toHtml();
+            Alert::success('Notification', 'Party Account updated successfully: '.e($result->name))->toToast()->toHtml();
         } catch (\Throwable $th) {
             DB::rollback();
             if ($th instanceof \Illuminate\Validation\ValidationException) {

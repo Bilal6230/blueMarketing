@@ -23,6 +23,8 @@ final class MobileEmployeeWorkflowTest extends TestCase
 {
     private User $actor;
     private User $manager;
+    private bool $managerUpdate = true;
+    private bool $teamAdminGrant = false;
     private const BASE = '/api/v1/mobile/';
 
     protected function setUp(): void
@@ -39,6 +41,10 @@ final class MobileEmployeeWorkflowTest extends TestCase
         Schema::create('model_has_permissions',fn(Blueprint $t)=>[$t->unsignedBigInteger('permission_id'),$t->string('model_type'),$t->unsignedBigInteger('model_id')]);
         Schema::create('role_has_permissions',fn(Blueprint $t)=>[$t->unsignedBigInteger('permission_id'),$t->unsignedBigInteger('role_id')]);
         Schema::create('employee_profiles',function(Blueprint $t){$t->id();$t->unsignedBigInteger('project_id');$t->unsignedBigInteger('user_id')->nullable();$t->string('name');$t->string('employee_code');$t->boolean('is_active');});
+        Schema::create('pending_updates',function(Blueprint $t){
+            $t->id();$t->string('table_name');$t->unsignedBigInteger('record_id');$t->json('old_values');$t->json('new_values');
+            $t->string('status');$t->unsignedBigInteger('submitted_by');$t->unsignedBigInteger('approved_by')->nullable();$t->timestamps();
+        });
         Schema::create('employee_tasks',function(Blueprint $t){
             $t->id();foreach(['project_id','assigned_to','employee_profile_id','created_by','recurrence_id','timer_actor_id'] as $key)$t->unsignedBigInteger($key)->nullable();
             $t->string('title');$t->text('description')->nullable();$t->string('priority')->default('medium');$t->string('status')->default('new');
@@ -79,10 +85,14 @@ final class MobileEmployeeWorkflowTest extends TestCase
             DB::table('employee_tasks')->insert(['id'=>$id,'project_id'=>$project,'assigned_to'=>$user,'employee_profile_id'=>$profile,
                 'created_by'=>8,'title'=>'Task '.$id,'status'=>'new','due_date'=>now()->subDay()->toDateString()]);
         }
+        \App\Models\PendingUpdate::create(['table_name'=>\App\Support\Crm\TaskTeamAccess::TYPE,'record_id'=>1,'status'=>'approved',
+            'new_values'=>['manager_id'=>8,'project_id'=>1,'employee_profile_ids'=>[20]],'old_values'=>[],
+            'submitted_by'=>7,'approved_by'=>7]);
         $this->actor=User::findOrFail(7);$this->manager=User::findOrFail(8);
         $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=>$this->actor);
         $gate->before(fn($user,$ability)=> in_array($ability,['read employee task','read attendance','read lead','update lead','create calllog'],true)
-            || ((int)$user->id===8 && in_array($ability,['create employee task','update employee task'],true)));
+            || ($this->teamAdminGrant && (int)$user->id===7 && $ability==='update employee task')
+            || ((int)$user->id===8 && ($ability==='create employee task'||($this->managerUpdate && $ability==='update employee task'))));
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
     }
@@ -186,6 +196,11 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->travelTo(\Carbon\Carbon::parse('2026-12-25 00:00:00','Asia/Karachi'));
         $this->getJson($detail)->assertOk()->assertJsonPath('data.remaining_seconds',0)
             ->assertJsonPath('data.overdue',true)->assertJsonPath('data.display_status','overdue');
+        $this->travel(60)->seconds();
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.overdue_seconds',60)->assertJsonPath('data.late_completed',false);
+        DB::table('employee_tasks')->where('id',4)->update(['status'=>'completed','completed_at'=>'2026-12-25 00:00:20']);
+        $this->getJson(self::BASE.'tasks/4?project_id=1')->assertOk()->assertJsonPath('data.late_completed',true)
+            ->assertJsonPath('data.late_seconds',20)->assertJsonPath('data.overdue',false);
         DB::table('employee_tasks')->where('id',1)->update(['due_date'=>null]);
         $this->getJson($detail)->assertOk()->assertJsonPath('data.deadline_at',null)
             ->assertJsonPath('data.remaining_seconds',null)->assertJsonPath('data.overdue',false);
@@ -339,6 +354,87 @@ final class MobileEmployeeWorkflowTest extends TestCase
             'next_action'=>'Call later','follow_up'=>$date])->assertOk();
         $this->assertDatabaseHas('works',['lead_id'=>1,'user_id'=>7,'activity_type'=>'call','call_duration'=>60]);
         $this->getJson(self::BASE.'crm/leads/1/history?project_id=1')->assertOk()->assertJsonPath('data.0.activity_type','call');
+    }
+
+    public function test_create_only_monitor_can_assign_and_view_created_tasks_but_not_unrelated_tasks(): void
+    {
+        $this->managerUpdate=false;
+        DB::table('employee_tasks')->where('id',4)->update(['created_by'=>7]);
+        $this->actingAs($this->manager);
+        $payload=['employee_profile_id'=>20,'title'=>'Monitor-created task','priority'=>'medium','start_date'=>'2026-12-26','due_date'=>'2026-12-27'];
+        $this->withCredentials()->withCookie('selected_action','1')->postJson('/admin/employee-tasks',$payload+['status'=>'completed'])->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->withCredentials()->withCookie('selected_action','1')->postJson('/admin/employee-tasks',$payload+['status'=>'pending'])->assertOk();
+        $task=EmployeeTask::where('title','Monitor-created task')->firstOrFail();
+        self::assertSame('pending',$task->status);
+        $this->authenticate($this->manager);
+        $this->getJson(self::BASE.'tasks?project_id=1')->assertOk()->assertJsonPath('meta.total',4);
+        // Team assignment (not task creator) governs inclusion.
+        $this->getJson(self::BASE.'tasks/4?project_id=1')->assertOk();
+        $this->getJson(self::BASE.'tasks/5?project_id=1')->assertNotFound();
+        $this->patchJson(self::BASE.'tasks/'.$task->id.'/status',['project_id'=>1,'status'=>'cancelled'])->assertNotFound();
+    }
+
+    public function test_manager_can_review_team_tasks_but_cannot_manage_outside_team_or_run_employee_timer(): void
+    {
+        DB::table('employee_tasks')->where('id',4)->update(['created_by'=>7]);
+        $this->actingAs($this->manager);
+        $this->withCredentials()->withCookie('selected_action','1')
+            ->postJson('/admin/employee-tasks/1/timer',['action'=>'start','request_key'=>(string)Str::uuid()])
+            ->assertForbidden()->assertJsonPath('message','Only the assigned employee can run this task timer.');
+        $this->withCredentials()->withCookie('selected_action','1')->patchJson('/admin/employee-tasks/5/status',['status'=>'cancelled'])->assertForbidden();
+        $this->withCredentials()->withCookie('selected_action','1')->patchJson('/admin/employee-tasks/1/status',['status'=>'rework','completion_note'=>'review'])->assertUnprocessable();
+        $this->authenticate($this->manager);
+        $this->getJson(self::BASE.'tasks/1?project_id=1')->assertOk()->assertJsonMissing(['rework']);
+        $this->getJson(self::BASE.'tasks/4?project_id=1')->assertOk();
+        $this->getJson(self::BASE.'tasks/5?project_id=1')->assertNotFound();
+    }
+
+    public function test_admin_team_management_grants_and_revokes_exact_project_membership(): void
+    {
+        $url='/admin/employee-tasks/teams';
+        $this->actingAs($this->manager,'web')->withCredentials()->withCookie('selected_action','1');
+        $this->getJson($url)->assertForbidden();
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[21]])->assertForbidden();
+        $this->teamAdminGrant=true;
+        DB::table('roles')->insert(['id'=>1,'name'=>'superadmin','guard_name'=>'web']);
+        DB::table('model_has_roles')->insert(['role_id'=>1,'model_type'=>User::class,'model_id'=>7]);
+        $admin=User::findOrFail(7);
+        $this->actingAs($admin,'web');
+        $this->getJson($url)->assertOk()->assertJsonPath('teams.0.manager_id',8);
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[21]])->assertUnprocessable();
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[]])->assertOk();
+        $this->assertDatabaseHas('pending_updates',['table_name'=>\App\Support\Crm\TaskTeamAccess::TYPE,'status'=>'rejected']);
+        $this->actingAs($this->manager,'web');
+        $this->postJson('/admin/employee-tasks',['employee_profile_id'=>20,'title'=>'Denied','priority'=>'medium','status'=>'new'])->assertForbidden();
+        $this->authenticate($this->manager);
+        $this->getJson(self::BASE.'tasks/1?project_id=1')->assertNotFound();
+        $this->getJson(self::BASE.'tasks/2?project_id=1')->assertOk();
+        $this->actingAs($admin,'web');
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[20]])->assertOk();
+        $this->authenticate($this->manager);
+        $this->getJson(self::BASE.'tasks/1?project_id=1')->assertOk();
+        $this->getJson(self::BASE.'tasks/3?project_id=2')->assertForbidden();
+    }
+
+    public function test_scheduled_team_tasks_stop_generating_after_team_revoke(): void
+    {
+        Schema::create('employee_task_recurrences',function(Blueprint $t){
+            $t->id();foreach(['project_id','assigned_to','employee_profile_id','created_by'] as $k)$t->unsignedBigInteger($k)->nullable();
+            $t->string('title');$t->text('description')->nullable();$t->string('priority');$t->integer('repeat_every');$t->string('repeat_unit');
+            $t->integer('due_after_days');$t->dateTime('next_run_at');$t->dateTime('ends_at')->nullable();$t->dateTime('last_run_at')->nullable();$t->boolean('is_active');$t->timestamps();
+        });
+        $rule=\App\Models\EmployeeTaskRecurrence::create(['project_id'=>1,'assigned_to'=>7,'employee_profile_id'=>20,'created_by'=>8,
+            'title'=>'Team recurrence','priority'=>'medium','repeat_every'=>1,'repeat_unit'=>'days','due_after_days'=>0,
+            'next_run_at'=>now()->subMinute(),'is_active'=>true]);
+        $generator=app(\App\Services\Tasks\RecurringTaskGenerator::class);
+        self::assertSame(1,$generator->generateDue()['generated']);
+        $this->assertDatabaseHas('employee_tasks',['title'=>'Team recurrence','employee_profile_id'=>20,'created_by'=>8]);
+        $rule->refresh()->update(['next_run_at'=>now()->subMinute()]);
+        DB::table('pending_updates')->where('table_name',\App\Support\Crm\TaskTeamAccess::TYPE)->update(['status'=>'rejected']);
+        $result=$generator->generateDue();
+        self::assertSame(0,$result['generated']);self::assertSame(1,$result['skipped']);
+        self::assertFalse($rule->refresh()->is_active);
+        self::assertSame(1,EmployeeTask::where('title','Team recurrence')->count());
     }
 
     public function test_web_assignment_action_feeds_same_mobile_inbox(): void

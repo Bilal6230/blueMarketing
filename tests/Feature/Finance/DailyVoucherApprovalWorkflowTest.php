@@ -130,6 +130,45 @@ class DailyVoucherApprovalWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_retest_granular_approver_and_cross_project_superadmin_policy(): void
+    {
+        $this->withCredentials();
+        $super=\App\Models\User::findOrFail(20);
+        DB::table('users')->where('id',20)->update(['project_id'=>2]);
+        $super->refresh();$this->actingAs($super);
+        Schema::table('permissions',fn(Blueprint $t)=>$t->timestamps());
+        $staff=\App\Models\User::findOrFail(10);
+        foreach(['finance ccr view','finance ccr approve','finance ccr reject'] as $ability)
+            $staff->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($ability,'web'));
+        $staff->refresh();
+        $policy=\App\Services\Finance\VoucherApproverAccess::class;
+        self::assertTrue($policy::eligibleForAssignment($super,1,'CV'));
+        self::assertTrue($policy::eligibleForAssignment($staff,1,'CCR'));
+        self::assertFalse($policy::eligibleForAssignment($staff,1,'CDR'));
+        self::assertFalse($policy::eligibleForAssignment($staff,2,'CCR'));
+        self::assertFalse($policy::mayDecide($staff,1,10,10,'CCR'));
+        self::assertTrue($policy::mayDecide($staff,1,10,20,'CCR'));
+        self::assertFalse($policy::mayDecide($staff,1,10,20,'CDR'));
+        self::assertTrue($policy::mayDecide($super,1,20,20,'CV'));
+        $url=route('finance.voucher-settings.save',[],false);
+        $this->withCookie('selected_action','1')->postJson($url,['voucher_type'=>'CV','approval_required'=>1,'approver_user_id'=>20])->assertOk();
+        $this->postJson($url,['voucher_type'=>'CCR','approval_required'=>1,'approver_user_id'=>10])->assertOk();
+        $this->postJson($url,['voucher_type'=>'CDR','approval_required'=>1,'approver_user_id'=>10])->assertUnprocessable()->assertJsonValidationErrors('approver_user_id');
+        $this->assertDatabaseHas('daily_voucher_approval_policies',['project_id'=>1,'voucher_type'=>'CCR','approver_user_id'=>10]);
+        $request=\Illuminate\Http\Request::create('/admin/finance/voucher-settings','GET');
+        $request->cookies->set('selected_action','1');$this->app->instance('request',$request);
+        $view=app(\App\Http\Controllers\Finance\VoucherSettingsController::class)->index();
+        $approvers=$view->getData()['approvers'];
+        self::assertEqualsCanonicalizing([10,20],$approvers->pluck('id')->all());
+        self::assertSame([20],$approvers->filter(fn($u)=>$policy::eligibleForAssignment($u,1,'CDR'))->pluck('id')->values()->all());
+        $workflow=app(DailyVoucherApprovalWorkflow::class);
+        try{$workflow->submitIfRequired(1,'CCR','customer_ledger',9,10);self::fail('Self submission must be refused');}
+        catch(\DomainException $e){self::assertSame('DAILY_VOUCHER_APPROVER_NOT_CONFIGURED_OR_SELF_APPROVAL',$e->getMessage());}
+        $this->assertDatabaseCount('daily_voucher_approvals',0);
+        DB::table('users')->where('id',10)->update(['status_id'=>0]);$staff->refresh();
+        self::assertFalse($policy::eligibleForAssignment($staff,1,'CCR'));
+    }
+
     public function test_every_configured_series_is_honored_in_normal_erp_mode(): void
     {
         $workflow = app(DailyVoucherApprovalWorkflow::class);

@@ -30,34 +30,30 @@ class ReportController extends Controller
     {
         $validated = $request->validate([
             'filter' => ['nullable', 'string', Rule::in(['all', 'schedule', 'today'])],
-            'user' => ['nullable', 'integer', 'exists:users,id'],
+            'user' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $power = Auth::user()->roles[0]->name;
-        $userID = null;
-        $status = true;
-        $filter = null;
-        if (isset($validated['user'])) {
-            $userID = $validated['user'];
-        } elseif (isset($validated['filter']) && $validated['filter'] != "all") {
-            $userID = null;
-        } else {
-            $userID = Auth::user()->id;
+        $actor=$request->user()??Auth::user();
+        $project=(int)getSelectedTown();
+        abort_unless($actor && $actor->can('read lead') && \App\Services\Communication\LeadApprovalNotifications::projectAccess($actor,$project),403);
+        $admin=$actor->hasRole('superadmin');
+        $filter=$validated['filter']??'all';
+        $userID=isset($validated['user'])?(int)$validated['user']:($admin?null:(int)$actor->id);
+        if($userID!==null){
+            abort_unless($admin||(int)$actor->id===$userID,403);
+            abort_unless(User::whereKey($userID)->where('project_id',$project)->where('status_id',1)->exists()||($admin&&$userID===(int)$actor->id),404);
         }
-        if (isset($validated['filter'])) {
-            $filter = $validated['filter'];
-        }
-
-
-        $x['title'] = 'CRM Leads Report';
-        $x['data'] = lead_repo::getLeadsList($userID, $filter, $status);
-        $x['role'] = Role::get();
-        $x['users'] = User::where('status_id', 1)->get(); //User::get();
-        $x['power'] = $power;
-        $x['filter']['type'] = $filter;
-        $x['filter']['user'] = $userID;
-        $projects = Project::get();
-        $x['projects'] = $projects;
+        $query=\App\Models\Lead::query()->where('project_id',$project)->where('is_active',1)->whereNull('deleted_at');
+        if (!$admin || $userID!==null) $query->crmAccessible($userID);
+        if($filter==='schedule')$query->where('follow_up','<',now())->whereIn('follow_status',\App\Services\Crm\FollowUpStatus::OPEN);
+        elseif($filter==='today')$query->whereDate('created_at',now('Asia/Karachi')->toDateString());
+        $x['title']='CRM Leads Report';
+        $x['data']=$query->with(['project:id,project','users:id,name'])->get()->each(fn($lead)=>$lead->project_name=$lead->project?->project??'No Project');
+        $x['role']=Role::get();
+        $x['users']=User::where('project_id',$project)->where('status_id',1)->when(!$admin,fn($q)=>$q->whereKey($actor->id))->get();
+        $x['power']=$admin?'superadmin':($actor->roles->first()?->name??'user');
+        $x['filter']=['type'=>$filter,'user'=>$userID];
+        $x['projects']=Project::whereKey($project)->get();
 
 
         return view('admin.reports.admin_lead', $x);
@@ -65,14 +61,10 @@ class ReportController extends Controller
 
     public function users_report(Request $request)
     {
-        $power = Auth::user()->roles[0]->name;
-
-        $x['title'] = 'Agent Report';
-        $x['data'] = lead_repo::getLeadsList(Auth::user()->id, $request->filter);
-        $x['role'] = Role::get();
-        $x['users'] = User::get();
-        $x['power'] = $power;
-        return view('admin.reports.agent_report', $x);
+        $request->validate(['date_range'=>'nullable|string|max:30']);
+        abort_unless($request->user()->can('read lead')
+            && \App\Services\Communication\LeadApprovalNotifications::projectAccess($request->user(),(int)getSelectedTown()),403);
+        return redirect()->route('dashboard.leads_by_users_report',$request->only('date_range'));
     }
 
     public function check_report(Request $request)

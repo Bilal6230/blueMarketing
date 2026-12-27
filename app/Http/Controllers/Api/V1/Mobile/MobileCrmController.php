@@ -195,7 +195,7 @@ class MobileCrmController extends BaseMobileController
                 'phone_number' => $validated['phone_number'],
                 'mobile_number' => $validated['mobile_number'] ?? null,
                 'nic_number' => $validated['nic_number'] ?? null,
-                'follow_up' => !empty($validated['follow_up']) ? Carbon::parse($validated['follow_up']) : now(),
+                'follow_up' => !empty($validated['follow_up']) ? Carbon::parse($validated['follow_up'])->setTimezone('Asia/Karachi')->format('Y-m-d H:i:s') : now('Asia/Karachi')->endOfDay()->format('Y-m-d H:i:s'),
                 'follow_status' => 6,
                 'gender' => $validated['gender'] ?? null,
                 'area_id' => $validated['area_id'] ?? null,
@@ -661,7 +661,7 @@ class MobileCrmController extends BaseMobileController
     {
         return [
             'id' => $work->id,
-            'comment' => $work->comment,
+            'comment' => \App\Services\Crm\FollowUpStatus::timelineLabel($work->comment,$work->user?->name,$work->user_id ? (int)$work->user_id : null),
             'call_duration' => $work->call_duration,
             'call_status' => $work->call_status,
             'activity_type'=>$work->activity_type,'purpose'=>$work->purpose,'response'=>$work->response,

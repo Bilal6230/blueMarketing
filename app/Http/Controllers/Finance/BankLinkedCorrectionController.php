@@ -47,6 +47,7 @@ final class BankLinkedCorrectionController extends Controller
                             ? ['required','date_format:Y-m-d']
                             : ['required','string','max:500'])));
         }
+        if($method==='online')$rules['changes.receiving_bank_profile_id']=['nullable','integer','min:1'];
         if($confirm) {
             $rules['reason']=['required','string','min:3','max:500'];
             $rules['fingerprint']=['required','string','regex:/^[a-f0-9]{64}$/D'];
@@ -58,6 +59,7 @@ final class BankLinkedCorrectionController extends Controller
     {
         $project=$this->authorizeCorrection($request,$method);
         $data=$this->validated($request,$method,false);
+        if($method==='online')$data['changes']=app(\App\Services\Finance\OnlineReceivingBank::class)->canonical($project,$data['changes'],true);
         try {
             $plan=$correction->preview($project,$method,$id,$data['changes']);
         } catch (\DomainException $e) {
@@ -71,6 +73,7 @@ final class BankLinkedCorrectionController extends Controller
     {
         $project=$this->authorizeCorrection($request,$method);
         $data=$this->validated($request,$method,true);
+        if($method==='online')$data['changes']=app(\App\Services\Finance\OnlineReceivingBank::class)->canonical($project,$data['changes'],true);
         try {
             $result=$approval->submitReissue($project,$method,$id,
                 (int)$request->user()->id,$data['reason'],$data['changes'],$data['fingerprint']);
@@ -82,7 +85,7 @@ final class BankLinkedCorrectionController extends Controller
             'message'=>$result['pending']
                 ? 'Correction sent for approval. Original source and vouchers remain unchanged until decision.'
                 : (($result['result']['requires_reverification']??false)
-                    ? 'Old source withdrawn and linked vouchers archived. New record created: complete bank verification before fresh vouchers.'
+                    ? (!empty($result['result']['replacement_source_id'])?'Old source withdrawn and linked vouchers archived. New record created: complete bank verification before fresh vouchers.':'Bank identity changed. Verify the original source again before creating vouchers.')
                     : 'Original source updated with the same ID because no vouchers exist.'),
             'data'=>$result,
         ])->header('Cache-Control','private, no-store');

@@ -23,6 +23,8 @@ final class MobileEmployeeController extends BaseMobileController
         $project=$this->resolveSelectedProjectId($request,$actor);
         if ($project===null) $request->validate(['project_id'=>'required|integer|min:1']);
         $query=EmployeeScope::directory((int)$project);
+        if (!\App\Support\Crm\TaskTeamAccess::isAdmin($actor))
+            $query->whereIn('id',array_merge([(int)$actor->id],\App\Support\Crm\TaskTeamAccess::teamUsers($actor,(int)$project)));
         if (!empty($data['search'])) $query->where('name','like','%'.trim($data['search']).'%');
         $users=$query->orderBy('name')->orderBy('id')->paginate((int)($data['per_page']??50),['id','name']);
         $profiles=Schema::hasTable('employee_profiles')

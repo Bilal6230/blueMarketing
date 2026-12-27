@@ -9,7 +9,7 @@ assert.equal(clock.format(80730),'22:25:30');
 assert.equal(clock.format(360001),'100:00:01');
 assert.equal(clock.format(-10),'00:00:00');
 assert.deepEqual(clock.snapshot(base,now),{
- elapsed:30,running:true,tracked:30,overdue:false,countdown:true,remaining:80730,deadline:Date.parse(deadline)
+ elapsed:30,running:true,tracked:30,overdue:false,countdown:true,remaining:80730,overdueSeconds:0,lateSeconds:0,completedLate:false,deadline:Date.parse(deadline)
 });
 assert.equal(clock.snapshot(base,now+25_000).elapsed,55);
 assert.equal(clock.snapshot(base,now+25_000).remaining,80705);
@@ -20,6 +20,11 @@ assert.equal(clock.snapshot(base,Date.parse(deadline)-86_400_000).countdown,true
 assert.equal(clock.snapshot(base,Date.parse(deadline)-1).remaining,1);
 assert.equal(clock.snapshot(base,Date.parse(deadline)).overdue,true);
 assert.equal(clock.snapshot(base,Date.parse(deadline)+1000).remaining,0);
+assert.equal(clock.snapshot(base,Date.parse(deadline)+35_000).overdueSeconds,35);
+const late={...base,final:'1',completed:'2026-12-24T19:01:15Z'};
+assert.equal(clock.snapshot(late,Date.parse(deadline)+100_000).lateSeconds,75);
+assert.equal(clock.snapshot(late,Date.parse(deadline)+100_000).countdown,true);
+assert.equal(clock.snapshot(late,Date.parse(deadline)+999_000).lateSeconds,75);
 assert.equal(clock.snapshot({...base,final:'1'},now).countdown,false);
 assert.equal(clock.snapshot({...base,final:'1'},now+5000).running,false);
 assert.equal(clock.snapshot({...base,final:'1'},Date.parse(deadline)+1000).overdue,false);

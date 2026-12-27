@@ -63,10 +63,11 @@
 <section id="bd-pane-overview" class="tab-pane active bd-overview" role="tabpanel" aria-labelledby="bd-tab-overview">
 <h5 class="mb-2">Customer &amp; Sales Position</h5>
 <div class="row">
-@foreach(['sale'=>'Total Sale Value','recovery'=>'Attributed Recovery','customer_due'=>'Customer Outstanding'] as $key=>$label)
+@foreach(['sale'=>'Total Sale Value','recovery'=>'Current Owner Recovery','customer_due'=>'Customer Outstanding'] as $key=>$label)
 <div class="col-md-4 mb-3"><div class="bd-metric"><label>{{ $label }}</label><strong data-metric="{{ $key }}"><span class="bd-skeleton d-block"></span></strong><small>PKR</small></div></div>
 @endforeach
 </div>
+<div class="row mb-2"><div class="col-sm-4 small">Current owner receipts: <strong data-metric="current_receipts">—</strong></div><div class="col-sm-4 small">Transferred credit (noncash): <strong data-metric="transferred_credit">—</strong></div><div class="col-sm-4 small">Excess recovery: <strong data-metric="customer_excess">—</strong></div></div>
 <h5 class="mb-2">Dealer Commission Position</h5>
 <div class="row">
 @foreach(['agreed'=>'Agreed Commission','approved'=>'Approved Commission','paid'=>'Posted Commission Payments','outstanding'=>'Commission Outstanding','available'=>'Available for Payment'] as $key=>$label)
@@ -74,11 +75,11 @@
 @endforeach
 </div>
 <div class="row mb-3"><div class="col-sm-6">Pending payment reservations: <strong data-metric="pending">—</strong></div><div class="col-sm-6">Held allocations: <strong data-metric="held">—</strong></div></div>
-<p class="text-muted small">Sales include current active finalized bookings, including legacy finalized records. Recovery uses existing booking attribution rules. Agreed commission covers active approved bookings; approved CV liabilities include verified unpaid obligations regardless of current booking status. Pending and held payments reserve capacity but do not reduce posted outstanding. This is a current position, not a historical as-of report.</p>
+<p class="text-muted small">Sales include current active finalized bookings, including legacy finalized records. Recovery is the current owner's verified receipts plus documented transferred credit; former-owner receipts are historical only. Excess recovery is shown separately. Agreed commission covers active approved bookings; approved CV liabilities include verified unpaid obligations regardless of current booking status. Pending and held payments reserve capacity but do not reduce posted outstanding. This is a current position, not a historical as-of report.</p>
 </section>
 <section id="bd-pane-chart" class="tab-pane" role="tabpanel" aria-labelledby="bd-tab-chart">
 <h5>Sales &amp; Recovery — Last 12 Months</h5>
-<p class="small text-muted">Current active finalized bookings grouped by booking date; attributed receipts grouped by receipt date. Current position, not historical sales or cash-flow reconstruction.</p>
+<p class="small text-muted">Current active finalized bookings grouped by booking date; current owner receipts grouped by receipt date and verified shifted credit by transfer date. Current position, not historical sales or cash-flow reconstruction.</p>
 <div class="small mb-2"><span class="text-primary font-weight-bold">■ Sale value</span> <span class="text-success font-weight-bold ml-3">■ Recovery</span></div>
 <div class="bd-chart-scroll"><div id="bd-chart" class="bd-chart-grid" role="img" aria-label="Monthly sales and recovery chart"></div></div>
 </section>

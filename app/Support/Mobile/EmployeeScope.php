@@ -4,6 +4,7 @@ namespace App\Support\Mobile;
 
 use App\Models\EmployeeTask;
 use App\Models\User;
+use App\Support\Crm\TaskTeamAccess;
 use Illuminate\Http\Request;
 
 /**
@@ -51,7 +52,10 @@ final class EmployeeScope
         if (!isset($validated['employee_id'])) return null;
         abort_unless(self::canSupervise($actor, $module), 403, 'Employee supervision is not permitted.');
 
-        return self::validateMember($project, (int)$validated['employee_id']);
+        $employee=self::validateMember($project,(int)$validated['employee_id']);
+        if ($module==='tasks'&&!TaskTeamAccess::isAdmin($actor))
+            abort_unless($employee===(int)$actor->id||in_array($employee,TaskTeamAccess::teamUsers($actor,$project),true),403,'Select an employee assigned to your task team.');
+        return $employee;
     }
 
     /** null = authorized project aggregate; positive ID = real project user. */

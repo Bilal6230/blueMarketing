@@ -10,11 +10,19 @@ use Carbon\CarbonImmutable;
 use App\Models\User;
 use App\Notifications\EmployeeTaskNotification;
 use App\Support\Crm\TaskClock;
+use App\Support\Crm\TaskTeamAccess;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class EmployeeTaskController extends Controller
 {
+    private function project(): int
+    {
+        $project=(int)getSelectedTown();
+        abort_unless(TaskTeamAccess::projectAllowed(auth()->user(),$project),403,'Select an authorized task project.');
+        return $project;
+    }
+
     private function canTask(string $action): bool
     {
         return auth()->user()->hasAnyRole(['superadmin','super-admin'])
@@ -24,10 +32,14 @@ class EmployeeTaskController extends Controller
     {
         return EmployeeTask::canManageFor(auth()->user());
     }
+    private function mayManage(EmployeeTask $task): bool
+    {
+        return EmployeeTask::canManageRecord(auth()->user(), $task);
+    }
     private function scope()
     {
-        $q = EmployeeTask::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id,project_id','creator:id,name'])->where('project_id', (int) getSelectedTown());
-        return $this->manager() ? $q : $q->assignedToUser((int) auth()->id());
+        $q = EmployeeTask::with(['assignee:id,name','staffAssignee:id,name,employee_code,user_id,project_id','creator:id,name'])->where('project_id', $this->project());
+        return $q->visibleTo(auth()->user());
     }
     public function index(Request $request)
     {
@@ -64,8 +76,10 @@ class EmployeeTaskController extends Controller
         $actorIds=$tasks->flatMap(fn($task)=>collect($task->execution_history??[])->pluck('actor_id'))->filter()->unique();
         $actorNames=User::withTrashed()->whereIn('id',$actorIds)->pluck('name','id');
         return view('admin.employee-tasks.index', ['title'=>'Employee Tasks','tasks'=>$tasks,'actorNames'=>$actorNames,'taskClockNow'=>TaskClock::now(),
-            'employees'=>EmployeeProfile::where('project_id',getSelectedTown())->where('is_active',true)
+            'employees'=>TaskTeamAccess::staff(auth()->user(),$this->project())
                 ->orderBy('name')->get(['id','name','employee_code','user_id']),
+            'canConfigureTeams'=>TaskTeamAccess::isAdmin(auth()->user()) && $this->canTask('update'),
+            'needsTaskTeam'=>$this->canTask('create') && !$this->manager(),
             'canManage'=>$this->manager(),
             'canCreate'=>$this->manager() && $this->canTask('create'),
             'canUpdate'=>($this->manager() && $this->canTask('update')),
@@ -73,9 +87,8 @@ class EmployeeTaskController extends Controller
     }
     public function store(Request $request)
     {
-        abort_unless($this->manager() && $this->canTask('create'),403);
-        $data=$this->validated($request);
-        $data['status']='new';
+        abort_unless($this->manager() && $this->canTask('create'),403,'Task creation requires Create permission and an administrator-assigned task team.');
+        $data=$this->validated($request, true);
         $repeat=$request->boolean('repeat_enabled');
         $repeatData=$repeat?$request->validate([
             'repeat_every'=>['required','integer','between:1,365'],
@@ -83,12 +96,13 @@ class EmployeeTaskController extends Controller
             'next_run_at'=>['required','date','after:now'],
             'repeat_ends_at'=>['nullable','date','after_or_equal:next_run_at'],
         ]):[];
-        $staff=EmployeeProfile::query()->where('project_id',(int)getSelectedTown())
-            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
-        $data['assigned_to']=$staff->user_id;
-        $data['project_id']=(int)getSelectedTown();
+        $staff=TaskTeamAccess::staff(auth()->user(),$this->project())->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=User::whereKey($staff->user_id)->where('project_id',$staff->project_id)->where('status_id',1)->value('id');
+        $data['project_id']=$this->project();
         $data['created_by']=auth()->id();
         $task=DB::transaction(function () use ($data,$repeat,$repeatData) {
+            User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
+            abort_unless(TaskTeamAccess::staff(auth()->user(),(int)$data['project_id'])->whereKey($data['employee_profile_id'])->exists(),403,'Selected employee is outside your assigned task team.');
             $task=EmployeeTask::create($data);
             if ($repeat) {
                 $first=CarbonImmutable::parse($repeatData['next_run_at'],'Asia/Karachi');
@@ -114,21 +128,24 @@ class EmployeeTaskController extends Controller
     }
     public function update(Request $request, EmployeeTask $employeeTask)
     {
-        abort_unless(($this->manager() && $this->canTask('update')) && $employeeTask->project_id==(int)getSelectedTown(),403);
+        abort_unless(($this->mayManage($employeeTask) && $this->canTask('update')) && $employeeTask->project_id==$this->project(),403);
         $oldAssignee=$employeeTask->assigned_to;
         $oldStaffUser=$employeeTask->staffAssignee?->user_id;
+        $oldProfile=(int)$employeeTask->employee_profile_id;
         $data=$this->validated($request);
-        $staff=EmployeeProfile::query()->where('project_id',(int)getSelectedTown())
-            ->where('is_active',true)->findOrFail($data['employee_profile_id']);
-        $data['assigned_to']=$staff->user_id;
+        $staff=TaskTeamAccess::staff(auth()->user(),$this->project())->findOrFail($data['employee_profile_id']);
+        $data['assigned_to']=User::whereKey($staff->user_id)->where('project_id',$staff->project_id)->where('status_id',1)->value('id');
         unset($data['status']);
         $employeeTask=DB::transaction(function()use($employeeTask,$data){
-            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
+            User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
+            $task=EmployeeTask::where('project_id',$this->project())->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_unless($this->mayManage($task),403);
             abort_if(\App\Support\Crm\TaskEnforcement::finalized($task)||$task->timer_started_at,409,'Finalized or running tasks cannot be edited.');
+            abort_unless(TaskTeamAccess::staff(auth()->user(),(int)$task->project_id)->whereKey($data['employee_profile_id'])->exists(),403,'Selected employee is outside your assigned task team.');
             $task->update($data);
             return $task;
         },3);
-        if ($employeeTask->wasChanged(array_keys($data))) $this->syncTask($employeeTask,[$oldAssignee,$oldStaffUser]);
+        if ($employeeTask->wasChanged(array_keys($data))) $this->syncTask($employeeTask,[$oldAssignee,$oldStaffUser],[$oldProfile]);
         if ($employeeTask->wasChanged(array_keys($data))) $this->notify($employeeTask->assignee,$employeeTask,$oldAssignee===$employeeTask->assigned_to?'Your task was updated.':'A task was assigned to you.',$oldAssignee===$employeeTask->assigned_to?'task.updated':'task.assigned');
         return $request->expectsJson()
             ? response()->json(['success'=>true,'message'=>'Task updated successfully.'])
@@ -136,22 +153,24 @@ class EmployeeTaskController extends Controller
     }
     public function status(Request $request, EmployeeTask $employeeTask)
     {
-        return $this->statusInProject($request, $employeeTask, (int)getSelectedTown());
+        return $this->statusInProject($request, $employeeTask, $this->project());
     }
 
     /** Shared web/mobile transition; mobile callers supply a validated project and require own assignment. */
     public function statusInProject(Request $request, EmployeeTask $employeeTask, int $projectId, bool $ownOnly = false)
     {
-        abort_unless((int)$employeeTask->project_id === $projectId && (($this->manager() && $this->canTask('update')) || ($this->canTask('read') && $this->assignedToActor($employeeTask))),403);
+        abort_unless(TaskTeamAccess::projectAllowed(auth()->user(),$projectId),403,'Select an authorized task project.');
+        abort_unless((int)$employeeTask->project_id === $projectId && (($this->mayManage($employeeTask) && $this->canTask('update')) || ($this->canTask('read') && $this->assignedToActor($employeeTask))),403);
         if ($ownOnly) abort_unless($this->canTask('read') && $this->assignedToActor($employeeTask), 403);
-        $allowed=($this->manager() && $this->canTask('update'))?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'];
+        $allowed=(!$ownOnly && $this->mayManage($employeeTask) && $this->canTask('update'))?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'];
         $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>['nullable','string','max:2000'], 'proof'=>['nullable','string','max:2000'], 'delay_reason'=>['nullable','string','max:2000']]);
         [$employeeTask,$previousStatus,$changed]=DB::transaction(function()use($employeeTask,$data,$projectId,$ownOnly){
+            User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
             $task=EmployeeTask::where('project_id',$projectId)->lockForUpdate()->findOrFail($employeeTask->id);
-            abort_unless(($this->manager() && $this->canTask('update'))||($this->canTask('read')&&$this->assignedToActor($task)),403);
+            abort_unless(($this->mayManage($task) && $this->canTask('update'))||($this->canTask('read')&&$this->assignedToActor($task)),403);
             if ($ownOnly) abort_unless($this->canTask('read') && $this->assignedToActor($task), 403);
             $previous=$task->status;
-            $changed=\App\Support\Crm\TaskEnforcement::status($task,(int)auth()->id(),($this->manager() && $this->canTask('update')),$data);
+            $changed=\App\Support\Crm\TaskEnforcement::status($task,(int)auth()->id(),(!$ownOnly && $this->mayManage($task) && $this->canTask('update')),$data);
             return [$task,$previous,$changed];
         },3);
         if (!$changed) return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task unchanged.']):back()->with('success','Task unchanged.');
@@ -163,8 +182,8 @@ class EmployeeTaskController extends Controller
             $message=auth()->user()->name.' completed the assigned task.';
             $recipients=User::query()->where('status_id',1)->whereNull('deleted_at')->get()->filter(fn($user)=>
                     $user->hasAnyRole(['superadmin','super-admin']) || ((int)$user->project_id===(int)$employeeTask->project_id
-                    && $user->can('update employee task')));
-            if ($employeeTask->creator) $recipients->push($employeeTask->creator);
+                    && $user->can('read employee task') && EmployeeTask::canManageRecord($user,$employeeTask)));
+            if ($employeeTask->creator && EmployeeTask::canManageRecord($employeeTask->creator,$employeeTask)) $recipients->push($employeeTask->creator);
             $recipients->unique('id')->each(fn($user)=>
                 $this->notify($user,$employeeTask,$message,'task.completed'));
             if ($employeeTask->assigned_to && $employeeTask->assigned_to!==auth()->id()
@@ -172,7 +191,7 @@ class EmployeeTaskController extends Controller
                 $this->notify($employeeTask->assignee,$employeeTask,'Task marked completed.','task.completed');
         } elseif ($data['status']==='completed') {
             // No duplicate completion alert when a completed task is saved again.
-        } elseif (($this->manager() && $this->canTask('update'))) {
+        } elseif (($this->mayManage($employeeTask) && $this->canTask('update'))) {
             $this->notify($employeeTask->assignee,$employeeTask,'Task status changed to '.$statusText.'.',$data['status']==='rework'?'task.rework':'task.updated');
         } else {
             $this->notify($employeeTask->creator,$employeeTask,
@@ -191,17 +210,18 @@ class EmployeeTaskController extends Controller
 
     public function timer(Request $request,EmployeeTask $employeeTask)
     {
-        return $this->timerInProject($request, $employeeTask, (int)getSelectedTown());
+        return $this->timerInProject($request, $employeeTask, $this->project());
     }
 
     public function timerInProject(Request $request, EmployeeTask $employeeTask, int $projectId)
     {
+        abort_unless(TaskTeamAccess::projectAllowed(auth()->user(),$projectId),403,'Select an authorized task project.');
         $data=$request->validate(['action'=>'required|in:start,pause,stop,manual','request_key'=>'required|uuid',
             'minutes'=>'required_if:action,manual|nullable|integer|min:1|max:1440','note'=>'required_if:action,manual|nullable|string|max:1000']);
         $task=DB::transaction(function()use($employeeTask,$data,$projectId){
             User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
             $task=EmployeeTask::where('project_id',$projectId)->lockForUpdate()->findOrFail($employeeTask->id);
-            abort_unless($this->canTask('read') && $this->assignedToActor($task),403);
+            abort_unless($this->canTask('read') && $this->assignedToActor($task),403,'Only the assigned employee can run this task timer.');
             \App\Support\Crm\TaskEnforcement::timer($task,(int)auth()->id(),$data);
             return $task;
         },3);
@@ -211,9 +231,11 @@ class EmployeeTaskController extends Controller
 
     public function destroy(Request $request, EmployeeTask $employeeTask)
     {
-        abort_unless($this->manager() && $this->canTask('delete') && $employeeTask->project_id==(int)getSelectedTown(),403);
+        abort_unless($this->mayManage($employeeTask) && $this->canTask('delete') && $employeeTask->project_id==$this->project(),403);
         DB::transaction(function()use($employeeTask){
-            $task=EmployeeTask::where('project_id',(int)getSelectedTown())->lockForUpdate()->findOrFail($employeeTask->id);
+            User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
+            $task=EmployeeTask::where('project_id',$this->project())->lockForUpdate()->findOrFail($employeeTask->id);
+            abort_unless($this->mayManage($task),403);
             abort_if(\App\Support\Crm\TaskEnforcement::finalized($task)||$task->timer_started_at||!empty($task->execution_history),409,'Task execution history must be retained.');
             $task->delete();
         },3);
@@ -225,21 +247,22 @@ class EmployeeTaskController extends Controller
         $item=auth()->user()->notifications()->whereKey($notification)
             ->where('type', EmployeeTaskNotification::class)->firstOrFail();
         app(\App\Services\Communication\NotificationInbox::class)->update(
-            auth()->user(), (int) getSelectedTown(), $item->id, true);
+            auth()->user(), $this->project(), $item->id, true);
         return redirect()->route('employee-tasks.index');
     }
-    private function validated(Request $request): array
+    private function validated(Request $request, bool $creating = false): array
     {
-        return $request->validate(['employee_profile_id'=>['required','integer',Rule::exists('employee_profiles','id')->where(fn($q)=>$q->where('project_id',(int)getSelectedTown())->where('is_active',true))],'title'=>['required','string','max:255'],
+        return $request->validate(['employee_profile_id'=>['required','integer',Rule::in(TaskTeamAccess::staff(auth()->user(),$this->project())->pluck('id')->all())],'title'=>['required','string','max:255'],
             'description'=>['nullable','string','max:5000'],'priority'=>['required','in:low,medium,high,urgent'],
-            'status'=>['required','in:new,pending,in_progress,completed,rework,cancelled'],'start_date'=>['nullable','date'],
-            'due_date'=>['nullable','date','after_or_equal:start_date']]);
+            'status'=>$creating?['required',Rule::in(EmployeeTask::PENDING_STATES)]:['nullable','in:new,pending,in_progress,completed,rework,cancelled'],'start_date'=>['nullable','date'],
+            'due_date'=>['nullable','date','after_or_equal:start_date']],['employee_profile_id.in'=>'Select an active employee in your assigned task team.','status.in'=>$creating?'New tasks must start as New or Pending.':'Select a valid task status.']);
     }
-    private function syncTask(EmployeeTask $task, array $previous=[]): void
+    private function syncTask(EmployeeTask $task, array $previous=[], array $previousProfiles=[]): void
     {
-        $owners=array_merge($previous,[$task->assigned_to,$task->staffAssignee()->value('user_id')]);
+        $owners=array_merge($previous,[$task->assigned_to,$task->staffAssignee()->where('project_id',$task->project_id)->value('user_id'),$task->created_by]);
         app(\App\Services\Communication\NotificationRealtime::class)->taskChanged((int)$task->project_id,
-            array_values(array_unique(array_map('intval',array_filter($owners)))));
+            array_values(array_unique(array_map('intval',array_filter($owners)))),
+            array_values(array_filter(array_merge($previousProfiles,[(int)$task->employee_profile_id]))));
     }
     private function notify(?User $user, EmployeeTask $task, string $message, string $type = 'task.updated'): void
     {
@@ -250,9 +273,9 @@ class EmployeeTaskController extends Controller
             $current=EmployeeTask::query()->whereKey($task->id)->where('project_id',$task->project_id)->lockForUpdate()->first();
             if (!$current) return false;
             $assigned=(int)$current->assigned_to===(int)$user->id
-                || $current->staffAssignee?->user_id===$user->id;
-            $manager=$user->hasAnyRole(['superadmin','super-admin']) || $user->can('create employee task')
-                || $user->can('update employee task') || $user->can('delete employee task');
+                || ((int)$current->staffAssignee?->project_id === (int)$current->project_id
+                    && (int)$current->staffAssignee?->user_id === (int)$user->id);
+            $manager=EmployeeTask::canManageRecord($user,$current);
             if (!$assigned && !$manager) return false;
             $payload=(new EmployeeTaskNotification($current,$message,$type))->toArray($user);
             $existing=$user->notifications()->where('type',EmployeeTaskNotification::class)

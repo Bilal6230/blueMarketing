@@ -108,10 +108,10 @@ final class NotificationRealtime
     }
 
     /** Former assignees also need invalidation to remove reassigned/archived rows. */
-    public function taskChanged(int $project, array $owners): void
+    public function taskChanged(int $project, array $owners, array $profiles = []): void
     {
         if ($this->configuration() === null || $project <= 0) return;
-        $publish = function () use ($project,$owners): void {
+        $publish = function () use ($project,$owners,$profiles): void {
             try {
                 $c=$this->configuration();
                 if (!$c) return;
@@ -120,8 +120,9 @@ final class NotificationRealtime
                     $super=\App\Services\Finance\VoucherApproverAccess::isSuperAdmin($user);
                     if (!$super && (int)$user->project_id !== $project) continue;
                     if (!$user->can('read employee task')) continue;
-                    if (!$super && !$user->can('create employee task') && !$user->can('update employee task')
-                        && !$user->can('delete employee task') && !in_array((int)$user->id,$owners,true)) continue;
+                    if (!\App\Models\EmployeeTask::hasProjectManagement($user) && !in_array((int)$user->id,$owners,true)
+                        && !array_intersect($profiles,\App\Support\Crm\TaskTeamAccess::profileIds($user,$project))
+                        && !array_intersect($owners,\App\Support\Crm\TaskTeamAccess::teamUsers($user,$project))) continue;
                     $channels[]=$this->channel($user,$c);
                     if (count($channels)===100) {
                         $this->publishModule($c,$channels,'tasks');
@@ -238,13 +239,13 @@ final class NotificationRealtime
     }
 
     /** Repeat settings have no inbox notification on ordinary schedule edits. */
-    public function recurrenceChanged(int $project): void
+    public function recurrenceChanged(int $project, array $formerReaders = []): void
     {
         if ($project<=0) return;
-        $this->scopedModuleChanged('recurrences', function (User $user) use ($project): bool {
+        $this->scopedModuleChanged('recurrences', function (User $user) use ($project,$formerReaders): bool {
             if ((int)$user->project_id!==$project && !\App\Services\Finance\VoucherApproverAccess::isSuperAdmin($user)) return false;
             $canCreate=$user->can('create employee task');$canUpdate=$user->can('update employee task');
-            return ($canCreate||$canUpdate) && ($user->hasAnyRole(['superadmin','super-admin','admin'])||($canCreate&&$canUpdate));
+            return ($canCreate||$canUpdate) && (\App\Models\EmployeeTask::canManageFor($user)||in_array((int)$user->id,$formerReaders,true));
         });
     }
 

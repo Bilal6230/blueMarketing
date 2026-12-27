@@ -60,7 +60,7 @@ final class BankLinkedCorrectionApproval
                     $projectId,$method,$sourceId,$actorId,$reason,$changes,$fingerprint)];
             }
             $approver=User::find($policy->approver_user_id);
-            if(!VoucherApproverAccess::eligibleForAssignment($approver,$projectId)) {
+            if(!VoucherApproverAccess::eligibleForAssignment($approver,$projectId,$this->policyType($method))) {
                 throw new \DomainException('Set a valid approver in Voucher Settings.');
             }
             if((int)$approver->id===$actorId
@@ -113,7 +113,7 @@ final class BankLinkedCorrectionApproval
                 throw new \DomainException('Correction request is no longer pending.');
             }
             if (!VoucherApproverAccess::mayDecide(User::find($actorId),$projectId,
-                (int)$request->assigned_approver_id,(int)$request->submitted_by)) {
+                (int)$request->assigned_approver_id,(int)$request->submitted_by,$this->policyType($request->source_method))) {
                 throw new \DomainException('Only the authorized independent approver can decide.');
             }
             $result=null;

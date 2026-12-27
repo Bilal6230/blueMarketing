@@ -75,6 +75,7 @@ final class BankManagementMutationController extends Controller
                 'type'=>['required',Rule::in(['receipt','payment'])],
                 'sending_bank'=>['required','string','max:150'],
                 'sending_account'=>['required','string','max:150'],
+                'receiving_bank_profile_id'=>['nullable','integer','min:1'],
                 'receiving_bank'=>['required','string','max:150'],
                 'receiving_account'=>['required','string','max:150'],
                 'sender_name'=>['required','string','max:150'],
@@ -95,6 +96,7 @@ final class BankManagementMutationController extends Controller
                 'purpose'=>['required','string','max:500'],
                 'account_mapping_id'=>['required','integer','min:1'],
             ]);
+        if($method==='online')$input=app(\App\Services\Finance\OnlineReceivingBank::class)->canonical($project,$input,true);
         $linked=\Illuminate\Support\Facades\Schema::hasTable('finance_bank_voucher_allocations')
             && DB::table('finance_bank_voucher_allocations')->where('project_id',$project)
                 ->where('source_method',$method)->where('source_id',$id)->exists();

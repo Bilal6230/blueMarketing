@@ -17,7 +17,18 @@ final class FollowUpStatus
     public static function transition(int|string|null $from,int $to): string
     {
         $previous=self::name($from);
-        return 'Status changed: '.$previous.' ('.($from??'unset').') -> '.self::name($to).' ('.$to.')';
+        return 'Status changed: '.$previous.' -> '.self::name($to);
+    }
+
+    public static function timelineLabel(?string $comment,?string $actorName=null,?int $actorId=null): string
+    {
+        $comment=$comment??'';
+        if(preg_match('/^Status changed: (.+) \((?:[0-9]+|unset)\) -> (.+) \([0-9]+\)$/D',$comment,$matches))
+            return 'Status changed: '.$matches[1].' -> '.$matches[2];
+        if($actorName && $actorId!==null && str_contains($comment,' | Identity review #')
+            && str_ends_with($comment,' approved by user #'.$actorId))
+            return substr($comment,0,-strlen('user #'.$actorId)).$actorName;
+        return $comment;
     }
 
     public static function name(int|string|null $status): string

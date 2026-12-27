@@ -41,7 +41,7 @@
           <td data-task-col="deadline">{{ $rule->due_after_days }} day(s)</td>
           <td data-task-col="status"><span class="bm-task-tag bm-task-status-{{ $rule->is_active?'active':'paused' }}">{{ $rule->is_active?'Active':'Paused' }}</span></td>
           <td data-task-col="actions">
-            @if(auth()->user()->can('update employee task') || auth()->user()->hasAnyRole(['superadmin','super-admin']))
+            @if(\App\Models\EmployeeTask::canManageRecord(auth()->user(),$rule) && (auth()->user()->can('update employee task') || auth()->user()->hasAnyRole(['superadmin','super-admin'])))
             <div class="bm-task-action-source">
                 <button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit schedule</button>
                 <form method="POST" action="{{ route('employee-task-recurrences.toggle',$rule) }}">@csrf @method('PATCH')
@@ -100,5 +100,5 @@
 </style><link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=10">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=16"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=17"></script>
 @endpush

@@ -55,17 +55,32 @@ final class LeadDelegation
 
     public static function scope($query,int $employee)
     {
-        if(!Schema::hasTable('pending_updates'))return $query->whereRelation('users','user_id',$employee);
+        // Legacy/test schemas without any monitor or delegation support
+        // must retain the existing assignment filter only.
+        $monitorColumn=Schema::hasColumn('leads','follow_id');
+        $delegationTable=Schema::hasTable('pending_updates');
+        if (!$monitorColumn && !$delegationTable) return $query->whereRelation('users','user_id',$employee);
         $actor=User::find($employee);
+        $eligible=$actor && $actor->can('read lead') && LeadApprovalNotifications::projectAccess($actor,(int)$actor->project_id);
         $ids=[];
-        if($actor && $actor->can('read lead') && LeadApprovalNotifications::projectAccess($actor,(int)$actor->project_id)){
+        if($eligible && Schema::hasTable('pending_updates')){
             foreach(self::rows($employee)->get() as $row){
                 $lead=Lead::where('project_id',$actor->project_id)->where('is_active',1)->find($row->record_id);
                 if($lead && self::allows($actor,$lead,'view'))$ids[]=$lead->id;
             }
         }
-        return $query->where(function($q)use($employee,$ids,$actor){
+        $creatorColumn=Schema::hasColumn('leads','create_by');
+        return $query->where(function($q)use($employee,$ids,$actor,$eligible,$monitorColumn,$creatorColumn){
             $q->whereRelation('users','user_id',$employee)->orWhereIn('leads.id',array_unique($ids));
+            if($eligible && $monitorColumn){
+                $q->orWhere(function($m)use($actor,$employee,$creatorColumn){
+                    $m->where('leads.project_id',(int)$actor->project_id)
+                        ->where('leads.is_active',1)->where('leads.follow_id',$employee);
+                    // The legacy intake automatically fills follow_id with
+                    // the creator. That default must not restore revoked access.
+                    if($creatorColumn)$m->where(fn($q)=>$q->whereNull('leads.create_by')->orWhereColumn('leads.create_by','<>','leads.follow_id'));
+                });
+            }
             if($actor)ManagerObservation::appendScope($q,$actor,(int)$actor->project_id);
         });
     }

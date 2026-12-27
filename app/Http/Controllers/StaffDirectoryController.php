@@ -29,7 +29,8 @@ final class StaffDirectoryController extends Controller
         return User::query()->where('project_id',$projectId)->where('status_id',1)
             ->whereNull('deleted_at')->whereNotIn('id',DB::table('employee_profiles')
                 ->whereNotNull('user_id')->select('user_id'))
-            ->orderBy('name')->get(['id','name']);
+            ->orderBy('name')->get(['id','name'])
+            ->filter(fn(User $user)=>trim((string)$user->name)!=='' && mb_strlen($user->name)<=160)->values();
     }
 
     public function index()
@@ -68,10 +69,11 @@ final class StaffDirectoryController extends Controller
             ]),
         ])->values();
         if (request()->expectsJson() && request()->boolean('directory_rows')) {
-            return response()->json(['rows' => $rows, 'availableUsers' => $this->availableUsers($projectId)]);
+            return response()->json(['projectId'=>$projectId,'rows' => $rows, 'availableUsers' => $this->availableUsers($projectId)])
+                ->header('Cache-Control','private, no-store');
         }
         return view('admin.employees.staff-directory', [
-            'title' => 'Staff & Employees', 'rows' => $rows, 'definitions' => $definitions,
+            'title' => 'Staff & Employees', 'projectId'=>$projectId, 'rows' => $rows, 'definitions' => $definitions,
             'availableUsers' => $this->availableUsers($projectId),
             'canWrite' => auth()->user()->can('create employee') || auth()->user()->can('update employee'),
         ]);

@@ -43,7 +43,8 @@ final class OnlineIntakeController extends Controller
                 'child_name'=>(string)($entry->subheadAccounting?->name ?? ''),
             ]);
         $heads=$mappings->unique('head_id')->values();
-        return view('admin.finance.online.intake',compact('mappings','heads'));
+        $receivingBanks=app(\App\Services\Finance\OnlineReceivingBank::class)->options($project);
+        return view('admin.finance.online.intake',compact('mappings','heads','receivingBanks'));
     }
 
     public function data(Request $request)
@@ -259,15 +260,16 @@ final class OnlineIntakeController extends Controller
             'type'=>['required',Rule::in(['receipt','payment'])],
             'sending_bank'=>['required','string','max:150'],
             'sending_account'=>['required','string','max:150'],
-            'receiving_bank'=>['required','string','max:150'],
-            'receiving_account'=>['required','string','max:150'],
+            'receiving_bank_profile_id'=>['required_if:type,receipt','nullable','integer','min:1'],
+            'receiving_bank'=>['required_if:type,payment','nullable','string','max:150'],
+            'receiving_account'=>['required_if:type,payment','nullable','string','max:150'],
             'sender_name'=>['required','string','max:150'],
             'receiver_name'=>['required','string','max:150'],
             'head_accounting_id'=>['required','integer'],
             'subhead_accounting_id'=>['required','integer'],
             'purpose'=>['required','string','max:500'],
             'proof'=>['nullable','file','mimes:pdf,jpg,jpeg,png','max:5120'],
-        ]);
+        ],['receiving_bank_profile_id.required_if'=>'Select an active receiving bank from this project. Configure Cash and Bank Accounts in Settings if no bank appears.']);
         $mapping=ProjectHeadSubhead::availableForPosting()
             ->where('project_id',$project)
             ->where('head_accounting_id',(int)$data['head_accounting_id'])
@@ -291,7 +293,10 @@ final class OnlineIntakeController extends Controller
                 $path=$request->file('proof')->store('finance/online-intakes/'.$project.'/proofs','local');
             }
             // Unique project/reference_key DB index is authoritative under concurrent requests.
-            $id=DB::table('finance_online_intakes')->insertGetId([
+            $id=DB::transaction(function()use($project,$data,$mapping,$reference,$referenceKey,$request,$path){
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+            $data=app(\App\Services\Finance\OnlineReceivingBank::class)->canonical($project,$data,true,true);
+            return DB::table('finance_online_intakes')->insertGetId([
                 'project_id'=>$project,'reference'=>$reference,'reference_key'=>$referenceKey,
                 'transaction_date'=>$data['transaction_date'],'amount'=>$data['amount'],
                 'type'=>$data['type'],'sending_bank'=>trim($data['sending_bank']),
@@ -304,6 +309,7 @@ final class OnlineIntakeController extends Controller
                 'status'=>'pending','created_by'=>(int)$request->user()->id,
                 'created_at'=>now(),'updated_at'=>now(),
             ]);
+            },3);
         } catch (QueryException $exception) {
             if($path)Storage::disk('local')->delete($path);
             if(in_array((string)$exception->getCode(),['23000','23505'],true)){
@@ -355,6 +361,13 @@ final class OnlineIntakeController extends Controller
 
             if($record->status!=='pending'){
                 throw ValidationException::withMessages(['status'=>'Only Pending online transactions can be confirmed.']);
+            }
+            if($record->type==='receipt' && \App\Services\Finance\OnlineReceivingBank::identity($record->receiving_account??null)){
+                $bank=app(\App\Services\Finance\OnlineReceivingBank::class)->canonical($project,[
+                    'type'=>'receipt','receiving_bank'=>$record->receiving_bank,'receiving_account'=>$record->receiving_account,
+                ],false,true);
+                if($bank['receiving_bank']!==$record->receiving_bank)
+                    throw ValidationException::withMessages(['receiving_bank_profile_id'=>'Receiving bank identity changed. Review the transaction and reselect the project bank before confirming.']);
             }
             if($data['verification_date']<$record->transaction_date){
                 throw ValidationException::withMessages([

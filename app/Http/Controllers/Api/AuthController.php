@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RecordAuthenticationAudit;
 use App\Models\Project;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,6 +48,8 @@ class AuthController extends Controller
 
             // ✅ Create new token
             $token = $user->createToken('flutter_token')->plainTextToken;
+            $request->attributes->set(RecordAuthenticationAudit::VERIFIED_USER, $user);
+            $request->attributes->set(RecordAuthenticationAudit::VERIFIED_PROJECT, $request->projects_id);
 
             return response()->json([
                 'message' => 'Login successful',
@@ -95,6 +98,7 @@ class AuthController extends Controller
 
         // Delete token (logout)
         $token->delete();
+        $request->attributes->set(RecordAuthenticationAudit::VERIFIED_USER, $user);
 
         return response()->json([
             'message' => 'Logged out successfully',

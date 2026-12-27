@@ -571,6 +571,27 @@ final class BankLinkedCorrectionApprovalIntegrationTest extends TestCase
         self::assertSame(0,DB::table('finance_bank_voucher_allocation_releases')->count());
     }
 
+    public function test_retest_online_receiving_bank_change_requires_fresh_verification_on_same_source(): void
+    {
+        $changes=[
+            'reference'=>'TX55','type'=>'receipt','transaction_date'=>'2026-11-22',
+            'amount'=>'430.00','sending_bank'=>'Bank A','sending_account'=>'A1',
+            'receiving_bank'=>'Corrected Bank','receiving_account'=>'B2',
+            'sender_name'=>'Sender','receiver_name'=>'Office',
+            'purpose'=>'Correct bank before vouchers','account_mapping_id'=>7,
+        ];
+        $plan=app(BankSourceReissueCorrection::class)->preview(1,'online',55,$changes);
+        self::assertFalse($plan['requires_replacement']);
+        self::assertFalse($plan['ready_after_correction']);
+        self::assertSame('pending',$plan['new_status']);
+        $result=app(BankLinkedCorrectionApproval::class)->submitReissue(1,'online',55,7,'Corrected receiving bank',$changes,$plan['fingerprint']);
+        self::assertFalse($result['pending']);
+        self::assertTrue($result['result']['requires_reverification']);
+        self::assertSame('pending',DB::table('finance_online_intakes')->where('id',55)->value('status'));
+        $this->assertDatabaseCount('finance_online_intakes',1);
+        $this->assertDatabaseCount('finance_bank_voucher_allocations',0);
+    }
+
     public function test_verified_cheque_with_zero_vouchers_new_number_preserves_id_but_requires_reclearance(): void
     {
         DB::table('daily_voucher_approval_policies')->where('project_id',1)

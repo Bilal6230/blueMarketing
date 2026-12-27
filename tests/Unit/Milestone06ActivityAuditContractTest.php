@@ -214,7 +214,8 @@ class Milestone06ActivityAuditContractTest extends TestCase
     {
         $source = $this->source('app/Http/Middleware/RecordActivityAudit.php');
         $integration = $this->source('tests/Feature/ActivityAuditTransactionBoundaryTest.php');
-        $this->assertStringNotContainsString('$response->getStatusCode() >= 400', $source);
+        $this->assertStringContainsString('if (!$hasCapturedRows && (!$capture || !$capture->hasObservedWrites()))', $source);
+        $this->assertStringContainsString("\$action = 'REJECTED';", $source);
         $this->assertStringContainsString('\'response_status\' => $response->getStatusCode()', $source);
         $this->assertStringContainsString('test_error_response_after_committed_write_retains_actual_status_and_impact', $integration);
         $this->assertStringContainsString('test_error_response_without_business_write_is_not_logged', $integration);
@@ -268,7 +269,8 @@ class Milestone06ActivityAuditContractTest extends TestCase
         $middleware = $this->source('app/Http/Middleware/RecordActivityAudit.php');
         $integration = $this->source('tests/Feature/ActivityAuditTransactionBoundaryTest.php');
         $this->assertStringContainsString('$pendingException = $exception;', $middleware);
-        $this->assertStringContainsString("new Response('', 500)", $middleware);
+        $this->assertStringContainsString("default => 500,", $middleware);
+        $this->assertStringContainsString("new Response('', \$status)", $middleware);
         $this->assertStringContainsString('throw $pendingException;', $middleware);
         $this->assertStringContainsString('test_thrown_exception_after_committed_write_is_rethrown_and_audited', $integration);
         $this->assertStringContainsString('test_thrown_exception_without_writes_is_rethrown_without_audit', $integration);
@@ -337,12 +339,13 @@ class Milestone06ActivityAuditContractTest extends TestCase
     {
         $blade = $this->source('resources/views/admin/activity-audit/index.blade.php');
         $controller = $this->source('app/Http/Controllers/ActivityAuditController.php');
-        $this->assertStringContainsString('<x-finance.voucher-column-filters />', $blade);
+        $this->assertStringContainsString('blue-voucher-column-filter.js', $this->source('resources/views/admin/layouts/master.blade.php'));
         $this->assertStringContainsString('$.blueVoucherColumnFilters.init', $blade);
         $this->assertStringContainsString('$.blueVoucherPagination.render', $blade);
         $this->assertStringContainsString('dv-excel-trigger', $blade);
         $this->assertStringContainsString('dv-page-length', $blade);
-        $this->assertStringContainsString('dv-table-search', $blade);
+        $this->assertStringContainsString('audit-project-scope', $blade);
+        $this->assertStringContainsString('project_scope', $controller);
         $this->assertStringContainsString('$.blueTableSkeleton.show', $blade);
         $this->assertStringContainsString('audit-detail-modal', $blade);
         $this->assertStringContainsString('audit-view', $blade);

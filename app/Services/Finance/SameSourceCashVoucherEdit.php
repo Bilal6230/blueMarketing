@@ -210,7 +210,7 @@ final class SameSourceCashVoucherEdit
             if ($policy) {
                 $approver=\App\Models\User::find($policy->approver_user_id);
                 $user=\App\Models\User::find($userId);
-                if (!VoucherApproverAccess::eligibleForAssignment($approver,$projectId) ||
+                if (!VoucherApproverAccess::eligibleForAssignment($approver,$projectId,$policy->voucher_type) ||
                     ($policy->approver_user_id===$userId && !VoucherApproverAccess::isSuperAdmin($user))) {
                     throw new \DomainException('Valid independent approver required.');
                 }
@@ -318,7 +318,7 @@ final class SameSourceCashVoucherEdit
         if($policy){
             $approver=\App\Models\User::find($policy->approver_user_id);
             $user=\App\Models\User::find($actor);
-            if(!VoucherApproverAccess::eligibleForAssignment($approver,$project)
+            if(!VoucherApproverAccess::eligibleForAssignment($approver,$project,$policy->voucher_type)
                 ||((int)$policy->approver_user_id===$actor&&!VoucherApproverAccess::isSuperAdmin($user)))
                 throw new \DomainException('Valid independent approver required.');
             if($approval){

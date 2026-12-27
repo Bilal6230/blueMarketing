@@ -105,7 +105,7 @@ final class ErpDirectoryQueryCatalog
         $query=[];
         $browser=['adapter'=>'url'];
         if($key==='query-leads') {
-            $statuses=['invalid_number'=>'Invalide Number','interested'=>'Interested','schedule_later'=>'Schedule Later','not_interested'=>'Not Interested','sale_done'=>'Sale Done','new_lead'=>'New Lead','town_visit'=>'Town Visit','outside_meeting'=>'Outside Metting','unknown'=>'Unknown'];
+            $statuses=['invalid_number'=>'Invalid Number','interested'=>'Interested','schedule_later'=>'Schedule Later','not_interested'=>'Not Interested','sale_done'=>'Sale Done','new_lead'=>'New Lead','town_visit'=>'Town Visit','outside_meeting'=>'Outside Meeting','unknown'=>'Unknown'];
             $query['filter']=match($fields['scope']??'all'){'overdue'=>'schedule','today'=>'today',default=>'all'};
             $filters=[];
             if(isset($fields['name']))$filters[1]=['exclude'=>false,'values'=>[$fields['name']]];

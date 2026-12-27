@@ -70,6 +70,9 @@ final class PlotVoucherApprovalDraftWriter
                         ($method!==($paymentType===2?'online':'cheque') || $intakeId<1))){
                     throw new \DomainException('PPR_TYPED_BANK_SOURCE_REQUIRED');
                 }
+                if($paymentType===1 && !DB::table('project_cash_accounts')->where('project_id',$projectId)->where('is_active',1)->where('account_mapping_id',(int)($data['cash_account_id']??0))->exists()){
+                    throw new \DomainException('Select an active configured project cash account for this receipt.');
+                }
                 if($paymentType!==1){
                     if(!DB::table('project_bank_accounts')->where('project_id',$projectId)
                         ->where('is_active',1)
@@ -77,6 +80,8 @@ final class PlotVoucherApprovalDraftWriter
                         ->exists()){
                         throw new \DomainException('PPR_TYPED_BANK_DEBIT_ACCOUNT_REQUIRED');
                     }
+                    $funding=app(PprBankProfile::class)->resolve($projectId,$method,$intakeId,true);
+                    if((int)$funding->account_mapping_id!==(int)$data['cash_account_id'])throw new \DomainException('Selected posting account does not match the verified source bank. Reselect the source.');
                     app(VerifiedReceiptParty::class)->assertSource($projectId,(int)($data['customer_id']??0),$method,$intakeId);
                     app(VerifiedBankInstrument::class)->inspectLocked(
                         $projectId,'PPR',$method,$intakeId,(string)$data['amount']);

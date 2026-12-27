@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Mobile;
 
 use App\Http\Controllers\Api\V1\Mobile\Concerns\ResolvesMobileProjectAccess;
 use App\Models\User;
+use App\Http\Middleware\RecordAuthenticationAudit;
 use App\Support\Mobile\EmployeeScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -37,6 +38,8 @@ class MobileAuthController extends BaseMobileController
             $projects = $this->allowedProjects($user);
             $selectedProjectId = $this->resolveSelectedProjectId($request, $user);
             $token = $user->createToken('blue_marketing_android', ['mobile:employee'])->plainTextToken;
+            $request->attributes->set(RecordAuthenticationAudit::VERIFIED_USER, $user);
+            $request->attributes->set(RecordAuthenticationAudit::VERIFIED_PROJECT, $selectedProjectId);
 
             return $this->successResponse('Login successful.', [
                 'token' => $token,
@@ -82,6 +85,7 @@ class MobileAuthController extends BaseMobileController
             $token->delete();
         }
 
+        $request->attributes->set(RecordAuthenticationAudit::VERIFIED_USER, $request->user());
         return $this->successResponse('Logged out successfully.');
     }
 }

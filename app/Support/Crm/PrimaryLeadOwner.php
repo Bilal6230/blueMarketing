@@ -74,10 +74,21 @@ final class PrimaryLeadOwner
             $lead->forceFill(['primary_owner_id'=>$target->id])->save();
             app(LeadSla::class)->start($lead,$actor);
             $oldName=User::withTrashed()->find($old)?->name ?? 'Archived employee';
-            Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
+            $work=Work::create(['lead_id'=>$lead->id,'user_id'=>$actor->id,'type'=>1,
                 'comment'=>"Primary owner transferred: $oldName (#$old) -> {$target->name} (#{$target->id}). Reason: ".$reason]);
+            if(Schema::hasTable('notifications') && (int)$target->id!==(int)$actor->id){
+                $uuid=(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'primary-transfer:'.$work->id.':'.$target->id);
+                $inserted=DB::table('notifications')->insertOrIgnore([
+                    'id'=>$uuid,'type'=>'App\\Notifications\\PrimaryOwnerTransferred',
+                    'notifiable_type'=>$target->getMorphClass(),'notifiable_id'=>$target->id,
+                    'data'=>json_encode(['project_id'=>$project,'lead_id'=>(int)$lead->id,'work_id'=>(int)$work->id,
+                        'title'=>'Lead ownership transferred','message'=>'Lead #'.$lead->id.' was transferred to you.','priority'=>'medium'],JSON_THROW_ON_ERROR),
+                    'created_at'=>now(),'updated_at'=>now(),
+                ]);
+                if($inserted)DB::afterCommit(fn()=>app(NotificationRealtime::class)->changed($target));
+            }
             app(NotificationRealtime::class)->leadChanged($project,array_values(array_unique(array_merge(
-                $lead->users()->pluck('users.id')->map(fn($v)=>(int)$v)->all(),[$old,(int)$target->id,(int)$actor->id]))));
+                $lead->users()->pluck('users.id')->map(fn($v)=>(int)$v)->all(),[$old,(int)$target->id,(int)$actor->id,(int)$lead->follow_id]))));
         },3);
     }
 

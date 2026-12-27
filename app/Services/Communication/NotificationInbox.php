@@ -27,8 +27,7 @@ final class NotificationInbox
         if ($id !== null) $query->whereKey($id);
         if ($unreadOnly) $query->whereNull('read_at');
         $readTask = $user->can('read employee task');
-        $manageTask = VoucherApproverAccess::isSuperAdmin($user) || $user->can('create employee task')
-            || $user->can('update employee task') || $user->can('delete employee task');
+
         foreach ($query->lazyById(200, 'id') as $item) {
             $data = $item->data;
             if (! is_array($data) || ! is_int($data['project_id'] ?? null) || $data['project_id'] !== $project) continue;
@@ -45,7 +44,7 @@ final class NotificationInbox
                     $assigned = DB::table('employee_profiles')->where('id', $task->employee_profile_id)
                         ->where('project_id', $project)->where('user_id', $user->id)->exists();
                 }
-                if (! $manageTask && ! $assigned) continue;
+                if (! \App\Models\EmployeeTask::canManageRecord($user,$task) && ! $assigned) continue;
                 $priority = $data['priority'] ?? ($task->priority ?? 'medium');
                 if (!in_array($priority, ['low','medium','high','urgent'], true)) $priority = 'medium';
                 $event = match ($data['type'] ?? null) {
@@ -60,8 +59,10 @@ final class NotificationInbox
                 && is_int($data['approval_id'] ?? null) && VoucherApproverAccess::mayApprove($user)) {
                 $approval = DB::table('daily_voucher_approvals')->where('id', $data['approval_id'])
                     ->where('project_id', $project)->first();
-                if (! $approval || ! VoucherApproverAccess::mayDecide($user, $project,
-                    (int) $approval->assigned_approver_id, (int) $approval->submitted_by)) continue;
+                $voucherType = $approval->voucher_type ?? null;
+                if (! $approval || ! is_string($voucherType) || ! in_array($voucherType, VoucherApproverAccess::TYPES, true)
+                    || ! VoucherApproverAccess::mayDecide($user, $project,
+                        (int) $approval->assigned_approver_id, (int) $approval->submitted_by, $voucherType)) continue;
                 $event = 'voucher.request';
                 $module = 'finance';
                 $url = route('finance.daily-vouchers.approvals.index', [], false);
@@ -115,15 +116,25 @@ final class NotificationInbox
                 // Hide stale role-specific messages rather than exposing previous assignments.
                 if(!array_intersect($roles,$data['roles']) || array_diff($data['roles'],$roles))continue;
                 $module='crm';$event='lead.approved';$priority='medium';
-                $url=in_array('primary',$roles,true)||in_array('assigned',$roles,true)
+                $url=\App\Support\Crm\LeadRecordAccess::allows($user,$lead,'view')
                     ?route('lead.work',['id'=>$lead->id,'status'=>1],false):route('notifications.center',[],false);
+            } elseif ($item->type === 'App\\Notifications\\PrimaryOwnerTransferred'
+                && is_int($data['lead_id']??null)&&is_int($data['work_id']??null)) {
+                $lead=\App\Models\Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)->where('is_active',1)->first();
+                if(!$lead||(int)$lead->primary_owner_id!==(int)$user->id||!$user->can('read lead')
+                    ||!\App\Support\Crm\LeadRecordAccess::allows($user,$lead,'view')
+                    ||!DB::table('works')->where('id',$data['work_id'])->where('lead_id',$lead->id)
+                        ->where('comment','like','Primary owner transferred:%')->exists())continue;
+                $module='crm';$event='lead.approved';$priority='medium';
+                $url=route('lead.work',['id'=>$lead->id,'status'=>1],false);
             } elseif ($item->type === 'App\\Notifications\\PrimaryOwnerRecorded'
                 && is_int($data['lead_id']??null)&&is_int($data['work_id']??null)) {
                 $lead=\App\Models\Lead::query()->whereKey($data['lead_id'])->where('project_id',$project)->where('is_active',1)->first();
                 if(!$lead||(int)$lead->primary_owner_id!==(int)$user->id||!$user->can('read lead')
                     ||!LeadApprovalNotifications::projectAccess($user,$project)
                     ||!$lead->users()->where('users.id',$user->id)->exists()
-                    ||!DB::table('works')->where('id',$data['work_id'])->where('lead_id',$lead->id)->where('comment','Primary owner established: employee #'.$user->id)->exists())continue;
+                    ||!DB::table('works')->where('id',$data['work_id'])->where('lead_id',$lead->id)->where(fn($q)=>$q->where('comment','Primary owner established: employee #'.$user->id)
+                        ->orWhere('comment','like','Primary owner established: employee #'.$user->id.' (%)'))->exists())continue;
                 $module='crm';$event='lead.approved';$priority='medium';
                 $url=route('lead.work',['id'=>$lead->id,'status'=>1],false);
             } elseif ($item->type === 'App\\Notifications\\PipelineApprovalRecorded'
