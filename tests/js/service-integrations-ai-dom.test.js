@@ -21,7 +21,7 @@ let pusher={revision:0,source:'environment',present:{app_id:false,key:false,secr
 $.getJSON=function(url){reads.push(url);return $.Deferred().resolve(url.includes('erp-assistant/settings')?{...robin}:{services:{ai:crm,pusher},assistant:{...robin}}).promise();};
 $.ajax=function(o){
  saved.push(o);
- if(o.url==='/admin/erp-assistant/settings'){robin={...robin,name:'Robin Local',revision:4};}
+ if(o.url==='/admin/erp-assistant/settings'){robin={...robin,name:'Atlas',revision:4};}
  else if(o.url==='/admin/setting/service-integrations/ai'){crm={...crm,revision:2,values:{...crm.values,enabled:'1'}};}
  else if(o.url==='/admin/setting/service-integrations/pusher'){pusher={...pusher,revision:1,source:'database',present:{app_id:true,key:true,secret:true,cluster:true},values:{cluster:'ap2'}};}
  return $.Deferred().resolve({success:true,message:'Saved'}).promise();
@@ -39,9 +39,12 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  assert.equal($rf.prop('hidden'),false);assert.equal($mf.prop('hidden'),true);
  assert.equal($rf.find('[name=api_key]').val(),'');
  assert.match($rf.find('[name=api_key]').attr('placeholder'),/Configured/);
- $rf.find('[name=name]').val('Robin Local');$rf.trigger('submit');await wait();await wait();
- assert.equal(saved.length,1);assert.equal(saved[0].url,'/admin/erp-assistant/settings');assert.match(saved[0].data,/name=Robin%20Local|name=Robin\\+Local/);
+ $rf.find('[name=name]').val('Atlas');$rf.trigger('submit');await wait();await wait();
+ assert.equal(saved.length,1);assert.equal(saved[0].url,'/admin/erp-assistant/settings');assert.match(saved[0].data,/name=Atlas/);
  assert.match(saved[0].data,/enabled=1/);
+ assert.match($('#si-table [data-service=ai]').text(),/Atlas: Live/);
+ assert.equal($('[data-ai-config-section=robin]').text(),'Atlas Assistant');
+ assert.equal($rf.find('[data-assistant-display-name]').first().text(),'Atlas');
  $('[data-ai-config-section=crm]').trigger('click');await wait();
  assert.equal($rf.prop('hidden'),true);assert.equal($mf.prop('hidden'),false);
  $mf.find('[name=enabled]').val('1');$mf.trigger('submit');await wait();await wait();

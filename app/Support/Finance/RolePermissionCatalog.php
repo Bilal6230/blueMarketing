@@ -109,7 +109,7 @@ final class RolePermissionCatalog
             'stock-billing' => 'Stock · Billing',
             'employee-tasks' => 'Employee Tasks',
             'activity-audit' => 'Activity Audit',
-            'robin-assistant' => 'Robin AI Assistant',
+            'robin-assistant' => app(\App\Services\Assistant\AssistantSettings::class)->displayName().' AI Assistant',
             'filemanager' => 'File Manager',
             'sms' => 'SMS',
             'expence' => 'Expenses',

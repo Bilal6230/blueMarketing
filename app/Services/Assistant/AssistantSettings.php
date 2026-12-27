@@ -30,9 +30,28 @@ final class AssistantSettings
     {
         $stored = $row?->configuration ?? [];
         $v = array_replace(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+        $v['name'] = $this->safeName($v['name']);
         // Legacy settings used mode=disabled as the global off switch.
         $v['enabled'] = array_key_exists('enabled',$stored) ? $stored['enabled'] === true : $v['mode'] !== 'disabled';
         return $v;
+    }
+
+    private function safeName(mixed $value): string
+    {
+        $name = is_string($value) ? trim($value) : '';
+        return $name !== '' && mb_strlen($name) <= 40
+            && preg_match('/^[\pL\pN _-]+$/u', $name) === 1 ? $name : self::DEFAULTS['name'];
+    }
+
+    /** Safe display-only name; does not expose provider configuration. */
+    public function displayName(): string
+    {
+        try {
+            return $this->values($this->row())['name'];
+        } catch (\Throwable) {
+            // Ordinary ERP pages still render if integration settings are unavailable.
+            return self::DEFAULTS['name'];
+        }
     }
 
     public function publicValues(): array

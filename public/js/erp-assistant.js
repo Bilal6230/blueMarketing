@@ -114,7 +114,11 @@ $(function(){
   const url=new URL(location.href),handoff=url.searchParams.get('assistant_handoff');
   $.getJSON($root.attr('data-status'),handoff?{handoff:handoff}:{}).done(async function(r){
    if(!r.enabled){disableAssistant();return;}
-   cfg=r;restoreLanguage();$root.find('[data-ai-name]').text(r.name);$root.find('[data-ai-mode]').text(r.mode==='mock'?'Local mock · no API usage':'Smart ERP Assistant');
+   cfg=r;restoreLanguage();const name=r.name||'Robin';$root.find('[data-ai-name]').text(name);
+   $root.find('.erp-ai-float').attr({'aria-label':'Open '+name,title:'Open '+name+' · Drag to move'});
+   $panel.attr('aria-label',name+' AI assistant');
+   $panel.find('[data-ai-toggle]').attr('aria-label','Close '+name);
+   $root.find('#erp-ai-drag-help').text('Drag to move '+name+'. With focus on this button, use arrow keys to move, Shift and arrow keys to move farther, or Home to reset the position. Press Enter or Space to open or close.');$root.find('[data-ai-mode]').text(r.mode==='mock'?'Local mock · no API usage':'Smart ERP Assistant');
    $root.find('[data-ai-task-examples]').prop('hidden',r.task_access===false);
    $root.find('[data-ai-notice]').text(r.mode==='mock'?'Local testing mode: supported mock commands, no paid AI requests.':'Commands go to the configured AI provider. Review all fields before saving.');
    $root.prop('hidden',false);if(!$messages.children().length)append(language()==='ur'?'Assalam o alaikum! Page kholne, report ke filters ya ERP action ke liye command dein. Main aap ki kya madad kar sakta hun?':'Hello! Ask me to open a page, apply report or directory filters, or prepare an ERP action. What can I help with?');

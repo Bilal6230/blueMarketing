@@ -56,6 +56,9 @@ class UserController extends Controller
         $x['data']      = User::query()->with('roles')->get();
         $x['role']      = Role::query()->get();
         $x['robinUserAccess'] = app(\App\Services\Assistant\AssistantAccess::class)->manageableUserStates(auth()->user(), $x['data']);
+        $x['assistantName'] = app(\App\Services\Assistant\AssistantSettings::class)->displayName();
+        $x['showAssistantAccessColumn'] = auth()->user()->hasRole('superadmin')
+            && auth()->user()->can('read user') && auth()->user()->can('update user');
 
         $projects = Project::get();
         $x['projects'] = $projects;
@@ -171,9 +174,10 @@ class UserController extends Controller
         $data = $request->validate(['id'=>['required','integer','min:1'],
             'enabled'=>['required','boolean'],'revision'=>['required','integer','min:0']]);
         $state = $access->saveUser($request->user(), (int)$data['id'], (bool)$data['enabled'], (int)$data['revision']);
+        $name = app(\App\Services\Assistant\AssistantSettings::class)->displayName();
         return response()->json($state + ['success'=>true,'message'=>$state['enabled'] ?
-            'Robin account access activated. Role permission and global activation are still required.' :
-            'Robin account access deactivated.'])->header('Cache-Control','private, no-store');
+            $name.' account access activated. Role permission and global activation are still required.' :
+            $name.' account access deactivated.'])->header('Cache-Control','private, no-store');
     }
 
     public function update(Request $request)

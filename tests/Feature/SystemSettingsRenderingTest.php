@@ -64,7 +64,7 @@ final class SystemSettingsRenderingTest extends TestCase
             $table->id(); $table->string('type'); $table->softDeletes();
         });
         Schema::create('projects', function (Blueprint $table): void {
-            $table->id(); $table->string('project'); $table->boolean('is_active');
+            $table->id(); $table->string('project'); $table->boolean('is_active'); $table->softDeletes();
         });
         DB::table('projects')->insert(['id'=>1, 'project'=>'Fixture Project', 'is_active'=>1]);
         Schema::create('employee_profiles', function (Blueprint $table): void {
@@ -99,7 +99,7 @@ final class SystemSettingsRenderingTest extends TestCase
         $actor->assignRole($role);
 
         $this->withoutExceptionHandling();
-        $this->actingAs($actor)->withCookie('selected_action', '1');
+        $this->actingAs($actor)->withCredentials()->withCookie('selected_action', '1');
         $this->get(route('setting.index'))
             ->assertOk()
             ->assertSee('id="settings-information-form"', false)
@@ -138,5 +138,44 @@ final class SystemSettingsRenderingTest extends TestCase
         $userAccess->update(['configuration'=>['enabled'=>true],'revision'=>2]);
         $service->update(['configuration'=>['mode'=>'mock','enabled'=>false,'speech'=>'browser'],'revision'=>2]);
         $this->get(route('setting.index'))->assertOk()->assertDontSee('id="erp-assistant"', false);
+
+        // The owner still manages per-user access while the assistant is globally off.
+        $role->givePermissionTo(Permission::findOrCreate('read user', 'web'));
+        $role->givePermissionTo(Permission::findOrCreate('update user', 'web'));
+        DB::table('projects')->insert(['id'=>2,'project'=>'Foreign Project','is_active'=>1]);
+        $employee = User::create(['name'=>'Local Employee','email'=>'local@example.test','password'=>'fixture','project_id'=>1,'status_id'=>1]);
+        $foreign = User::create(['name'=>'Foreign Employee','email'=>'foreign@example.test','password'=>'fixture','project_id'=>2,'status_id'=>1]);
+        $service->update(['configuration'=>['name'=>'Atlas','mode'=>'mock','enabled'=>false,'speech'=>'browser'],'revision'=>3]);
+        $response=$this->get(route('user.index'))->assertOk()->assertSee('Atlas Status')->assertSee('Atlas access for Local Employee')
+            ->assertDontSee('Atlas access for Foreign Employee')->assertSee('Not available');
+        $document=new \DOMDocument();
+        $previous=libxml_use_internal_errors(true);
+        try {$document->loadHTML($response->getContent());}
+        finally {libxml_clear_errors();libxml_use_internal_errors($previous);}
+        $xpath=new \DOMXPath($document);
+        $headers=$xpath->query('//table[@id="bmAccountDirectory"]/thead/tr/th');
+        self::assertSame(11,$headers->length);
+        self::assertSame('Status',trim($headers->item(7)->textContent));
+        self::assertSame('Atlas Status',trim($headers->item(8)->textContent));
+        foreach ($xpath->query('//table[@id="bmAccountDirectory"]/tbody/tr') as $row) {
+            self::assertSame($headers->length,$xpath->query('./td',$row)->length,'Skeleton and actual row align.');
+        }
+        self::assertSame(2,$xpath->query('//td[contains(@class,"bm-assistant-status-cell")]//input[@class="robin-access-toggle"]')->length);
+        self::assertSame(0,$xpath->query('//td[contains(@class,"bm-assistant-status-cell")]//input[@class="status-toggle"]')->length);
+        self::assertSame('Atlas AI Assistant',\App\Support\Finance\RolePermissionCatalog::generalModuleLabel('robin-assistant'));
+        $this->postJson(route('user.robin.toggle'),['id'=>$employee->id,'enabled'=>false,'revision'=>0])->assertOk()
+            ->assertJsonPath('message','Atlas account access deactivated.');
+        self::assertSame(1,(int)$employee->fresh()->status_id);
+        $this->withExceptionHandling()->postJson(route('user.robin.toggle'),['id'=>$foreign->id,'enabled'=>false,'revision'=>0])->assertNotFound();
+        $this->withoutExceptionHandling();
+
+        // Settings and the actual floating shell use the configured name too.
+        $service->update(['configuration'=>['name'=>'Atlas','mode'=>'mock','enabled'=>true,'speech'=>'browser'],'revision'=>4]);
+        $this->get(route('setting.index',['tab'=>'service-integrations']))->assertOk()
+            ->assertSee('value="Atlas"',false)->assertSee('Drag to move Atlas')->assertSee('Open Atlas');
+        $this->getJson(route('erp-assistant.status'))->assertOk()->assertJsonPath('name','Atlas');
+        $this->assertSame('booking.financial-dashboard',app(\App\Services\Assistant\ErpModuleCatalog::class)->matchDirect('Hi Atlas open booking financial dashboard'));
+        $service->update(['configuration'=>['name'=>'<img onerror=alert(1)>','mode'=>'mock','enabled'=>false]]);
+        self::assertSame('Robin',app(\App\Services\Assistant\AssistantSettings::class)->displayName());
     }
 }

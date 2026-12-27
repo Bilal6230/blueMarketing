@@ -39,6 +39,19 @@ final class ModernUserDirectoryContractTest extends TestCase
         self::assertStringContainsString('.bm-user-modal .modal-dialog', $css);
     }
 
+    public function test_assistant_switch_uses_the_same_checked_color_and_independent_filter(): void
+    {
+        $view=$this->source('resources/views/admin/user.blade.php');
+        $css=$this->source('public/css/modern-user-directory.css');
+        self::assertStringContainsString('class="bm-assistant-status-column" data-filter="choices"', $view);
+        self::assertStringContainsString('class="bm-assistant-status-cell"', $view);
+        self::assertStringContainsString('input.status-toggle:checked+.slider,', $css);
+        self::assertStringContainsString('input.robin-access-toggle:checked+.slider{', $css);
+        self::assertStringContainsString('input.robin-access-toggle:checked+.slider:before{', $css);
+        self::assertStringContainsString('background:#22c55e!important', $css);
+        self::assertStringContainsString('background:#ef4444!important', $css);
+    }
+
     public function test_user_role_labels_do_not_execute_one_query_per_row(): void
     {
         $controller = $this->source('app/Http/Controllers/UserController.php');

@@ -51,7 +51,7 @@ final class ErpAssistantController extends Controller
 
     public function command(Request $request)
     {
-        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your Robin access is inactive.');
+        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['message'=>['required','string','max:2000'],'project'=>['required','integer','in:'.$project],'review_draft'=>['nullable','uuid'],'page_context'=>['nullable','string','max:2048'],'voice_active'=>['nullable','boolean'],'conversation_language'=>['nullable','in:en,ur']]);
         $key='erp.assistant.draft';
@@ -100,7 +100,7 @@ final class ErpAssistantController extends Controller
             $decision=$this->provider->classifySubmission($v,$message,$reviewed);
             if ($decision) $answer=['intent'=>$decision,'fields'=>[]];
         }
-        abort_unless(($this->access($request)['_access_stamp']??null)===$v['_access_stamp'],403,'Assistant is disabled or settings changed. Please reopen Robin.');
+        abort_unless(($this->access($request)['_access_stamp']??null)===$v['_access_stamp'],403,'Assistant is disabled or settings changed. Please reopen '.$this->settings->displayName().'.');
         $replyLanguage=in_array($answer['response_language']??null,['en','ur'],true)?$answer['response_language']:null;
         if (($answer['intent']??null)==='clarify') {
             $question=$this->context->clarification($answer);
@@ -129,13 +129,13 @@ final class ErpAssistantController extends Controller
                 return $this->json(['message'=>'No submission made. Please review the current form or tell me what to change.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
             }
             // An answer to a clarification can never itself approve a stale form.
-            if ($clarification) return $this->json(['message'=>'Please answer the current question or reset Robin before reviewing a form again.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            if ($clarification) return $this->json(['message'=>'Please answer the current question or reset '.$v['name'].' before reviewing a form again.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
             if (!$previous) return $this->json(['message'=>'Open and review a form first. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
             $plan=$this->plan($request->user(),$project,$previous);
             if (!in_array($plan['operation'],['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task','module_form'],true)) {
                 return $this->json(['message'=>($plan['missing']??[])?$plan['message']:'Use the existing Review & Apply control for this action. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
             }
-            if ($plan['prepare_only']??false) return $this->json(['message'=>'This editor requires the existing ERP controls and manual confirmation. Robin cannot submit this particular action. No changes submitted.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            if ($plan['prepare_only']??false) return $this->json(['message'=>'This editor requires the existing ERP controls and manual confirmation. '.$v['name'].' cannot submit this particular action. No changes submitted.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
             // The browser holds the exact visible form snapshot; the normal
             // authorized ERP route still validates and performs the only write.
             return $this->json(['message'=>$reviewed?'Applying your approval to the reviewed form.':'',
@@ -151,7 +151,7 @@ final class ErpAssistantController extends Controller
             $keyModule=$answer['module']??null;
             abort_unless(is_string($keyModule)&&strlen($keyModule)<=150,422,'Unknown ERP module.');
             $destination=$this->modules->resolve($request->user(),$project,$keyModule);
-            return $this->json(['message'=>'I can open '.$destination['label'].', but that particular action is not available through Robin yet. Use the existing ERP controls. Nothing was changed.',
+            return $this->json(['message'=>'I can open '.$destination['label'].', but that particular action is not available through '.$v['name'].' yet. Use the existing ERP controls. Nothing was changed.',
                 'remaining'=>$this->settings->remaining($v),'outcome'=>'error']);
         }
         $draft=$this->draft($request->user(),$project,$answer,$previous);
@@ -260,7 +260,7 @@ final class ErpAssistantController extends Controller
 
     public function audio(Request $request)
     {
-        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your Robin access is inactive.');
+        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],
             'language'=>['nullable','in:auto,en,ur'],'audio'=>['required','file','max:4096','mimetypes:audio/webm,video/webm,audio/ogg,application/ogg,audio/mp4,video/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav']]);
@@ -269,7 +269,7 @@ final class ErpAssistantController extends Controller
 
     public function normalize(Request $request)
     {
-        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your Robin access is inactive.');
+        $v=$this->access($request);abort_unless($v,403,'Assistant is disabled or your access is inactive.');
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],'text'=>['required','string','max:2000']]);
         abort_unless($v['mode']==='mock'||$v['speech']==='browser',422,'Use the selected voice provider.');

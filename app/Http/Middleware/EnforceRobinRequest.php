@@ -18,7 +18,7 @@ final class EnforceRobinRequest
             $stamp = $v['_access_stamp'] ?? null;
             if (!$stamp || $request->session()->get('erp.assistant.access_stamp') !== $stamp) {
                 $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff','erp.assistant.clarification','erp.assistant.access_stamp']);
-                abort(403, 'Assistant is disabled or your Robin access is inactive. Reopen Robin before submitting.');
+                abort(403, 'Assistant is disabled or your access is inactive. Reopen '.app(AssistantSettings::class)->displayName().' before submitting.');
             }
             app(ErpModuleCatalog::class)->project($actor);
         }

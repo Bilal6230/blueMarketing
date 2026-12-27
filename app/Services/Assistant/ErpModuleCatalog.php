@@ -381,7 +381,8 @@ final class ErpModuleCatalog
             if (!preg_match('/^\s*(?:open|show|view)\s+add\s+plots\s*(?:page|module|please)?\s*[.!]?\s*$/iu',$message)) return null;
         }
         $text=$this->normalize($message);
-        $text=preg_replace('/^(?:(?:hi|hello|hey|salam)\s+)?robin\s+/u','',$text)??$text;
+        $assistantName=preg_quote($this->normalize(app(AssistantSettings::class)->displayName()),'/');
+        $text=preg_replace('/^(?:(?:hi|hello|hey|salam)\s+)?(?:'.$assistantName.'|robin)\s+/u','',$text)??$text;
         $text=preg_replace('/^(?:(?:please|kindly|mujhy|mujhe|mujhay|mujhey)\s+)+/u','',$text)??$text;
         $prefix='(?:open|show(?: me)?|view|go to|navigate to|take me to|dekhao|dikhao|khol(?: do)?|kholo)';
         $suffix='(?:open(?: kar(?:o|u)?| kr(?:o|u)?| kar do| kr do)?|dekha(?:o| do)|dikha(?:o| do)|khol(?:o| do)?|dekhna hai|dikhaye?n?)';

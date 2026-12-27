@@ -1,7 +1,7 @@
 @extends('admin.layouts.master')
 @push('style')
 <link rel="stylesheet" href="{{ asset('css/modern-account-directory.css') }}">
-<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('css/modern-user-directory.css') }}?v=3">
 @endpush
 @section('content')
     <div class="content-wrapper bm-modern-accounts bm-user-directory" data-account-kind="user">
@@ -64,6 +64,9 @@
                                             <th>NIC</th>
                                             <th>Role</th>
                                             <th>Status</th>
+                                            @if($showAssistantAccessColumn ?? false)
+                                                <th class="bm-assistant-status-column" data-filter="choices">{{ $assistantName }} Status</th>
+                                            @endif
                                             <th>Updated</th>
                                             @canany(['update user', 'delete user'])
                                                 <th>Action</th>
@@ -82,6 +85,7 @@
                                                 <td><span class="bm-cell-skeleton"></span></td>
                                                 <td><span class="bm-cell-skeleton"></span></td>
                                                 <td><span class="bm-cell-skeleton"></span></td>
+                                                @if($showAssistantAccessColumn ?? false)<td><span class="bm-cell-skeleton"></span></td>@endif
                                                 @canany(['update user', 'delete user'])<td><span class="bm-cell-skeleton"></span></td>@endcanany
                                             </tr>
                                         @endfor
@@ -101,18 +105,24 @@
                                                             {{ $i->status_id == 1 ? 'checked' : '' }}>
                                                         <span class="slider round"></span>
                                                     </label><span class="bm-user-status-text">{{ (int)$i->status_id === 1 ? 'Active' : 'Inactive' }}</span>
-                                                    @if(isset($robinUserAccess[$i->id]))
-                                                        <div class="mt-1 small" title="Independent Robin account access. Requires role permission and overall activation.">
-                                                            <label class="switch">
-                                                                <input type="checkbox" class="robin-access-toggle" aria-label="Robin access for {{ $i->name }}"
-                                                                    data-id="{{ $i->id }}" data-revision="{{ $robinUserAccess[$i->id]['revision'] }}"
-                                                                    {{ $robinUserAccess[$i->id]['enabled'] ? 'checked' : '' }}>
-                                                                <span class="slider round"></span>
-                                                            </label>
-                                                            <span class="robin-access-text">Robin: {{ $robinUserAccess[$i->id]['enabled'] ? 'Active' : 'Inactive' }}</span>
-                                                        </div>
-                                                    @endif
                                                 </td>
+                                                @if($showAssistantAccessColumn ?? false)
+                                                    <td class="bm-assistant-status-cell">
+                                                        @if(isset($robinUserAccess[$i->id]))
+                                                            <div class="bm-assistant-status-control" title="Independent {{ $assistantName }} account access. Requires role permission and overall activation.">
+                                                                <label class="switch">
+                                                                    <input type="checkbox" class="robin-access-toggle" aria-label="{{ $assistantName }} access for {{ $i->name }}"
+                                                                        data-id="{{ $i->id }}" data-revision="{{ $robinUserAccess[$i->id]['revision'] }}"
+                                                                        {{ $robinUserAccess[$i->id]['enabled'] ? 'checked' : '' }}>
+                                                                    <span class="slider round"></span>
+                                                                </label>
+                                                                <span class="robin-access-text">{{ $robinUserAccess[$i->id]['enabled'] ? 'Active' : 'Inactive' }}</span>
+                                                            </div>
+                                                        @else
+                                                            <span class="text-muted small" title="Select this user's project to manage assistant access.">Not available</span>
+                                                        @endif
+                                                    </td>
+                                                @endif
                                                 <td class="bm-user-updated">{{ $i->updated_at }}</td>
                                                 @canany(['update user', 'delete user'])
                                                     <td>
@@ -219,11 +229,12 @@
             });
             $(document).on('change', '.robin-access-toggle', function() {
                 const $toggle=$(this), enabled=$toggle.is(':checked'), revision=Number($toggle.attr('data-revision'));
+                const assistantName=@json($assistantName);
                 $toggle.prop('disabled',true);
                 if(!$.blueUiFeedback){
                     $toggle.prop('checked', !enabled).prop('disabled',false);return;
                 }
-                $.blueUiFeedback.confirm({title: enabled?'Activate Robin for this user?':'Deactivate Robin for this user?',
+                $.blueUiFeedback.confirm({title: (enabled?'Activate ':'Deactivate ')+assistantName+' for this user?',
                     text:'Role permission and overall activation are also required. This does not change the user login status.',confirmText:'Save'})
                   .then(function(confirmed){
                     if(!confirmed){$toggle.prop('checked',!enabled).prop('disabled',false);return;}
@@ -231,12 +242,12 @@
                         headers:{Accept:'application/json'},data:{_token:"{{ csrf_token() }}",id:$toggle.data('id'),enabled:enabled?1:0,revision}})
                       .done(function(r){
                         $toggle.attr('data-revision',r.revision).prop('checked',r.enabled);
-                        $toggle.closest('div').find('.robin-access-text').text('Robin: '+(r.enabled?'Active':'Inactive'));
+                        $toggle.closest('td').find('.robin-access-text').text(r.enabled?'Active':'Inactive');
                         if(Number($toggle.data('id'))===@json(auth()->id()))$(document).trigger('erp:assistant:reload');
-                        $.blueUiFeedback.outcome('success',r.message || 'Robin access updated.','Robin access');
+                        $.blueUiFeedback.outcome('success',r.message || assistantName+' access updated.',assistantName+' access');
                       }).fail(function(x){
                         $toggle.prop('checked',!enabled);
-                        $.blueUiFeedback.outcome('error',x.responseJSON?.message||'Unable to change Robin access. Reload and try again.','Robin access');
+                        $.blueUiFeedback.outcome('error',x.responseJSON?.message||'Unable to change '+assistantName+' access. Reload and try again.',assistantName+' access');
                       }).always(function(){$toggle.prop('disabled',false);});
                   },function(){$toggle.prop('checked',!enabled).prop('disabled',false);});
             });

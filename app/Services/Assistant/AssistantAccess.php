@@ -80,7 +80,7 @@ final class AssistantAccess
             $key = $this->key((int)$target->id);
             $row = ServiceIntegration::where('service', $key)->lockForUpdate()->first();
             $old = $this->state($row);
-            abort_unless($old['revision'] === $expectedRevision, 409, 'Robin access changed. Reload the Users page before saving.');
+            abort_unless($old['revision'] === $expectedRevision, 409, 'Assistant access changed. Reload the Users page before saving.');
             if ($old['enabled'] === $enabled) return $old;
             $revision = $old['revision'] + 1;
             $audit = $row?->audit ?? [];

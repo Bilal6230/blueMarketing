@@ -13,7 +13,8 @@ $(function(){
  const $title=$('<h5 class="modal-title" id="si-modal-title">').appendTo($header);
  $header.append($('<button type="button" class="close" data-dismiss="modal" aria-label="Close">').text('×'));
  const $aiTabs=$('<div class="nav nav-pills border-bottom px-3 py-2 si-ai-tabs" role="group" aria-label="AI configuration section" hidden>').appendTo($content);
- const $robinTab=$('<button type="button" class="btn btn-sm mr-2" data-ai-config-section="robin">Robin Assistant</button>').appendTo($aiTabs);
+ let assistantDisplayName=$('#service-integrations').attr('data-assistant-name')||'Robin';
+ const $robinTab=$('<button type="button" class="btn btn-sm mr-2" data-ai-config-section="robin"></button>').text(assistantDisplayName+' Assistant').appendTo($aiTabs);
  const $crmTab=$('<button type="button" class="btn btn-sm" data-ai-config-section="crm">CRM Monitoring</button>').appendTo($aiTabs);
  const $form=$('<form class="si-config-form" data-ajax="off">').appendTo($content);
  const $editor=$('<div class="modal-body">').appendTo($form);
@@ -31,7 +32,9 @@ $(function(){
   loading=true;$add.prop('disabled',true);$body.find('button').prop('disabled',true);
   $status.text('Loading service settings...');
   return $.getJSON(@json(route('setting.service-integrations.index'))).done(r=>{
-   states=r.services;assistantState=r.assistant||{};loaded=true;refreshRequired=false;$body.empty();$status.empty();
+   states=r.services;assistantState=r.assistant||{};assistantDisplayName=assistantState.name||assistantDisplayName;
+   $robinTab.text(assistantDisplayName+' Assistant');$('[data-assistant-summary-name]').text(assistantDisplayName);
+   loaded=true;refreshRequired=false;$body.empty();$status.empty();
    Object.entries(states).forEach(([key,state],index)=>{
     const ready=Object.values(state.present).every(Boolean),enabled=key!=='ai'||String(state.values.enabled)==='1';
     const provider=key==='ai'?(aiProfiles[state.values.provider]||'—')+(state.values.model?' / '+state.values.model:''):key==='smtp'?(profiles[state.values.host]?.name||state.values.host||'—'):key==='pusher'?(state.values.cluster||'—'):key==='whatsapp'?(state.values.business_account_id||'—'):key==='meta'?(state.values.graph_version||'—'):'—';
@@ -40,9 +43,9 @@ $(function(){
      const assistantMode=assistantState.unavailable?'unavailable':(assistantState.enabled===false?'disabled':assistantState.mode||'disabled'),robinReady=assistantMode==='mock'||(assistantMode==='live'&&assistantState.has_key);
      const robinProvider=(aiProfiles[assistantState.provider]||assistantState.provider||'—')+(assistantState.model?' / '+assistantState.model:'');
      $tr.append($('<td>').text(index+1),$('<td>').text(titles[key]),
-       $('<td>').append($('<div>').text('Robin: '+(assistantMode==='unavailable'?'Unavailable':assistantMode==='disabled'?'Disabled':robinProvider)),$('<small class="text-muted">').text('CRM: '+provider)),
-       $('<td>').append($('<div>').text('Robin: '+(assistantState.unavailable?'Unknown':assistantState.revision?'Database':'Default')),$('<small class="text-muted">').text('CRM: '+(state.source==='database'?'Database':'Environment'))),
-       $('<td>').append($('<div>').append($('<span>').addClass('badge '+(robinReady?'badge-success':'badge-secondary')).text('Robin: '+(robinReady?(assistantMode==='mock'?'Mock':'Live'):assistantState.unavailable?'Unavailable':'Disabled / not configured'))),
+       $('<td>').append($('<div>').text(assistantDisplayName+': '+(assistantMode==='unavailable'?'Unavailable':assistantMode==='disabled'?'Disabled':robinProvider)),$('<small class="text-muted">').text('CRM: '+provider)),
+       $('<td>').append($('<div>').text(assistantDisplayName+': '+(assistantState.unavailable?'Unknown':assistantState.revision?'Database':'Default')),$('<small class="text-muted">').text('CRM: '+(state.source==='database'?'Database':'Environment'))),
+       $('<td>').append($('<div>').append($('<span>').addClass('badge '+(robinReady?'badge-success':'badge-secondary')).text(assistantDisplayName+': '+(robinReady?(assistantMode==='mock'?'Mock':'Live'):assistantState.unavailable?'Unavailable':'Disabled / not configured'))),
           $('<div class="mt-1">').append($('<span>').addClass('badge '+(ready&&enabled?'badge-success':'badge-secondary')).text('CRM: '+(ready?(enabled?'Configured':'Disabled'):'Not configured')))),
        $('<td>').text(state.last_tested_at?'CRM: '+state.last_tested_at:'—'));
      const $actions=$('<td class="text-nowrap">');
@@ -115,7 +118,7 @@ $(function(){
     $form.find('label[for=si-field-api_key]').text((label||'Provider')+' API Key');$form.find('label[for=si-field-model]').text((label||'Provider')+' Model ID');
     $key.prop('required',changed||!state.present.api_key).attr('placeholder',!changed&&state.present.api_key?'Configured — leave blank to retain':'Enter provider API key');
     $model.attr('placeholder','Enter exact model ID from provider console');
-    $help.text('CRM AI Monitoring and Management Analytics only: summarizes aggregate counts and classifies restricted management metrics. Independent from Robin. Connection tests send synthetic aggregate counts only and may incur API charges.');
+    $help.text('CRM AI Monitoring and Management Analytics only: summarizes aggregate counts and classifies restricted management metrics. Independent from '+assistantDisplayName+'. Connection tests send synthetic aggregate counts only and may incur API charges.');
    }
    $provider.on('change',()=>updateAi(false));updateAi(true);
   }
