@@ -561,7 +561,7 @@ final class ErpAssistantTest extends TestCase
         $this->command('Some arbitrary destination')->assertUnprocessable();
         $this->command('Set hidden internal id')->assertUnprocessable();
         Http::assertSent(function($request){$input=json_decode($request['messages'][1]['content'],true);
-            return ($input['draft']['intent']??null)==='module_form'&&isset($input['actions']['create-area'])&&isset($input['modules']['area.index']);});
+            return ($input['draft']['intent']??null)==='module_form'&&str_contains($request['messages'][0]['content'],'create-area')&&str_contains($request['messages'][0]['content'],'area.index');});
     }
 
     private function ledgerFixtures(): void
@@ -804,6 +804,85 @@ final class ErpAssistantTest extends TestCase
         $this->command('Show a report please')->assertOk()->assertJsonPath('remaining',0);
         $this->command('Show me dashboard.')->assertOk()->assertJsonPath('plan.intent','navigate_module')
             ->assertJsonPath('remaining',0);
+        Http::assertSentCount(1);
+    }
+
+    public function test_varied_dashboard_and_leads_wording_opens_the_unfiltered_native_list_even_at_quota(): void
+    {
+        $this->extraPermissions[1]=['read lead'];
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>5]);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::response(['error'=>'rate'],429,[
+            'Retry-After'=>'33','x-ratelimit-remaining-requests'=>'79','x-ratelimit-remaining-tokens'=>'0',
+        ])]);
+        $this->command("Find tomorrow's tasks for the sales team")->assertTooManyRequests()
+            ->assertHeader('X-Assistant-Remaining','4')->assertHeader('X-Assistant-Provider-Limit','text')
+            ->assertHeader('X-Assistant-Provider-Remaining-Tokens','0');
+        foreach (['Show me dashboard','dashboard open karu','dashboard show krwao','dashboard dekhana','Mujhy dashboard dikha do'] as $message) {
+            $this->command($message)->assertOk()->assertJsonPath('plan.intent','navigate_module')->assertJsonPath('remaining',4);
+        }
+        foreach (['leads show krwao','all leads show krwao','leads open karu','Show me all leads','leads dikhao'] as $message) {
+            $plan=$this->command($message)->assertOk()->assertJsonPath('plan.action_key','query-leads')
+                ->assertJsonPath('plan.fields.scope','all')->assertJsonPath('plan.ready',true)
+                ->assertJsonPath('remaining',4)->assertJsonPath('provider_limits.text.remaining_requests',79)
+                ->assertJsonPath('provider_limits.text.remaining_tokens',0)->json('plan');
+            $this->assertStringContainsString('filter=all',$plan['url']);
+            $this->assertStringNotContainsString('lead_filters',$plan['url']);
+        }
+        $this->actingAs($this->employee,'web');
+        $this->command('Leads show krwao')->assertForbidden();
+        Http::assertSentCount(1);
+    }
+
+    public function test_unseen_multilingual_queries_are_passed_to_semantic_model_with_static_erp_knowledge(): void
+    {
+        $this->extraPermissions[1]=['read lead'];
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>5]);
+        $first='Montre-moi le tableau de bord';
+        $second='أرني جميع العملاء المحتملين';
+        $prompts=[];
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>function($request)use(&$prompts,$first,$second){
+            $payload=json_decode($request['messages'][1]['content'],true);
+            $prompts[]=$request['messages'][0]['content'];
+            self::assertArrayNotHasKey('modules',$payload);
+            self::assertArrayNotHasKey('actions',$payload);
+            self::assertStringContainsString('any input language',$prompts[0]);
+            self::assertStringContainsString('crm.lead.index',$prompts[0]);
+            self::assertStringContainsString('name_search',$prompts[0]);
+            self::assertStringContainsString('create-plot',$prompts[0]);
+            $answer=match($payload['message']){
+                $first=>['intent'=>'navigate_module','module'=>'dashboard','fields'=>(object)[],'navigation_scope'=>'unfiltered','response_language'=>'en'],
+                $second=>['intent'=>'module_query','action'=>'query-leads','fields'=>['scope'=>'all'],'response_language'=>'en'],
+                default=>throw new \RuntimeException('Unexpected model input'),
+            };
+            return Http::response(['choices'=>[['message'=>['content'=>json_encode($answer)]]]],200);
+        }]);
+        $this->command($first)->assertOk()->assertJsonPath('plan.intent','navigate_module')->assertJsonPath('remaining',4);
+        $this->command($second)->assertOk()->assertJsonPath('plan.action_key','query-leads')->assertJsonPath('plan.fields.scope','all')->assertJsonPath('remaining',3);
+        $this->assertSame($prompts[0],$prompts[1]); // static cacheable capability prefix
+        Http::assertSentCount(2);
+    }
+
+    public function test_named_customer_followup_resolves_native_lead_name_filters_without_sending_records_to_ai(): void
+    {
+        $this->extraPermissions[1]=['read lead'];
+        Schema::create('leads',fn(Blueprint $t)=>[$t->id(),$t->unsignedBigInteger('project_id'),$t->string('first_name'),$t->string('last_name'),$t->boolean('is_active'),$t->integer('follow_status'),$t->timestamp('follow_up')->nullable(),$t->timestamps()]);
+        DB::table('leads')->insert([
+            ['id'=>1,'project_id'=>1,'first_name'=>'Ali','last_name'=>'Khan','is_active'=>1,'follow_status'=>2],
+            ['id'=>2,'project_id'=>2,'first_name'=>'Ali','last_name'=>'Secret Foreign','is_active'=>1,'follow_status'=>2],
+        ]);
+        $this->enable('live',['api_key'=>'gsk_test_only']);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>function($r){
+            $payload=json_decode($r['messages'][1]['content'],true);
+            self::assertSame('Ali wali lead dekhani hai',$payload['message']);
+            self::assertSame('query-leads',$payload['draft']['action']);
+            self::assertStringNotContainsString('Secret Foreign',json_encode($r['messages']));
+            return Http::response(['choices'=>[['message'=>['content'=>'{"intent":"continue_query","fields":{"name_search":"Ali"}}']]]],200);
+        }]);
+        $this->command('leads show krwao')->assertOk()->assertJsonPath('plan.fields.scope','all');
+        $p=$this->command('Ali wali lead dekhani hai')->assertOk()->assertJsonPath('plan.fields.name_search','Ali')->assertJsonPath('plan.ready',true)->json('plan');
+        parse_str(parse_url($p['url'],PHP_URL_QUERY),$q);
+        $this->assertSame(['exclude'=>false,'values'=>['Ali Khan']],json_decode($q['lead_filters'],true)[1]);
+        $this->command('all leads show krwao')->assertOk()->assertJsonPath('plan.fields.scope','all')->assertJsonMissingPath('plan.fields.name_search');
         Http::assertSentCount(1);
     }
 

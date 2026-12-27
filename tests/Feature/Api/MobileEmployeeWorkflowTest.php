@@ -416,6 +416,26 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->getJson(self::BASE.'tasks/3?project_id=2')->assertForbidden();
     }
 
+    public function test_team_picker_distinguishes_project_login_users_from_active_staff_profiles(): void
+    {
+        $this->teamAdminGrant=true;
+        DB::table('roles')->insert(['id'=>1,'name'=>'superadmin','guard_name'=>'web']);
+        DB::table('model_has_roles')->insert(['role_id'=>1,'model_type'=>User::class,'model_id'=>7]);
+        $this->actingAs(User::findOrFail(7),'web')->withCredentials()->withCookie('selected_action','1');
+        $url='/admin/employee-tasks/teams';
+        // A valid monitor login is available even if there is no active staff
+        // profile in that project. Do not substitute foreign or inactive rows.
+        DB::table('employee_profiles')->where('id',20)->update(['is_active'=>false]);
+        $this->getJson($url)->assertOk()->assertJsonPath('managers.0.id',8)
+            ->assertJsonCount(0,'employees')->assertJsonPath('teams.0.employee_profile_ids',[20]);
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[20]])->assertUnprocessable();
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[21]])->assertUnprocessable();
+        DB::table('employee_profiles')->where('id',20)->update(['is_active'=>true]);
+        $this->getJson($url)->assertOk()->assertJsonCount(1,'employees')
+            ->assertJsonPath('employees.0.id',20)->assertJsonPath('employees.0.employee_code','STF-1');
+        $this->assertDatabaseCount('pending_updates',1);
+    }
+
     public function test_scheduled_team_tasks_stop_generating_after_team_revoke(): void
     {
         Schema::create('employee_task_recurrences',function(Blueprint $t){

@@ -194,6 +194,12 @@ final class ErpModuleCatalog
         return array_map(static fn(array $entry) => $entry['label'], $this->catalog());
     }
 
+    /** Stable ERP vocabulary for multilingual semantic interpretation, not execution data. */
+    public function semanticLabels(): array
+    {
+        return array_map(static fn(array $entry) => implode(' | ',array_unique([$entry['label'],...array_slice($entry['aliases'],0,2)])), $this->catalog());
+    }
+
     /** The browser-selected project is authoritative, never a command/model ID. */
     public function project(User $actor): int
     {
@@ -373,10 +379,10 @@ final class ErpModuleCatalog
     }
 
     /** A whole known destination plus explicit navigation wording, no broad keyword matching. */
-    public function matchDirect(string $message): ?string
+    public function matchDirect(string $message,bool $allowBare=false): ?string
     {
         if (strlen($message)>300 || str_contains($message,'/') || str_contains($message,'?') ||
-            preg_match('/\b(?:not|don.t|never|delete|remove|cancel|edit|update|save|submit|approve|reject|create|new|add|change|transfer)\b/iu',$message)) {
+            preg_match('/\b(?:not|don.t|never|nahi|nhi|nai|mat|delete|remove|cancel|edit|update|save|submit|approve|reject|create|new|add|change|transfer)\b/iu',$message)) {
             // Canonical label "Add Plots" is a navigation label, not a command.
             if (!preg_match('/^\s*(?:open|show|view)\s+add\s+plots\s*(?:page|module|please)?\s*[.!]?\s*$/iu',$message)) return null;
         }
@@ -390,14 +396,19 @@ final class ErpModuleCatalog
         $text=preg_replace('/^(?:(?:please|kindly|mujhy|mujhe|mujhay|mujhey)\s+)+/u','',$text)??$text;
         $text=preg_replace('/^(?:i (?:want|would like|need) to |can you |could you |would you |may i |let me )/u','',$text)??$text;
         $text=preg_replace('/^(?:please |kindly )+/u','',$text)??$text;
-        $prefix='(?:open|show(?: me)?|display(?: me)?|view|go to|navigate to|take me to|dekhao|dikhao|khol(?: do)?|kholo)';
-        $suffix='(?:open(?: kar(?:o|u)?| kr(?:o|u)?| kar do| kr do)?|dekha(?:o| do)|dikha(?:o| do)|khol(?:o| do)?|dekhna hai|dikhaye?n?)';
+        // Compose read intent and module vocabulary, not a list of complete
+        // sentences. Anything with extra fields or uncertain meaning goes
+        // to the multilingual model instead of discarding the details.
+        $verbTail='(?:\s+(?:kar(?:o|u|en|ain|na| do| dena| dein)?|kr(?:o|u|en| do|wao|wa do)?|karwa(?:o| do| dein)|kardo|krdo|karwao|krwao))?';
+        $look='(?:dekh(?:a|an|na|ana|ao|a do|a dena|na hai|na chahta hun)|dikh(?:a|ana|ao|a do|a dena|a dein|aye?n?)|khol(?:o|na| do| dena| dein)?)';
+        $prefix='(?:open|show(?: me)?|display(?: me)?|view|go to|navigate to|take me to|bring up|'.$look.')';
+        $suffix='(?:(?:open|show(?: me)?|display|view|load)'.$verbTail.'|'.$look.')';
         $candidate=null;
         if (preg_match('/^'.$prefix.'\s+(.+?)(?:\s+(?:please|page|module))*$/uD',$text,$m)) {
             $candidate=preg_replace('/^the /u','',$m[1])??$m[1];
         } elseif (preg_match('/^(.+?)(?:\s+(?:page|module|ko))*\s+'.$suffix.'(?:\s+(?:please|mujhe|mujhy|mujhay|mujhey))*$/uD',$text,$m)) {
             $candidate=$m[1];
         }
-        return $candidate===null?null:$this->aliasKey($candidate);
+        return $candidate===null?($allowBare?$this->aliasKey($text):null):$this->aliasKey($candidate);
     }
 }

@@ -25,6 +25,7 @@ $.ajax=function(o){
  if(o.url==='/admin/erp-assistant/command'){
   const m=o.data.message;commands.push(m);
   setTimeout(()=>{
+   if(m==='Test quota'){d.reject({status:429,responseJSON:{message:'Provider rate limit reached'},getResponseHeader(name){return {'Retry-After':'45','X-Assistant-Remaining':'79','X-Assistant-Provider-Limit':'text','X-Assistant-Provider-Remaining-Requests':'71','X-Assistant-Provider-Remaining-Tokens':'0'}[name]??null;}});return;}
    if(m==='Open users'){d.reject({status:403,responseJSON:{message:'You do not have permission to open Users.'}});return;}
    if(m==='Create area'){d.resolve({message:'Opening authorized Create Area form',plan:{...plan,ready:false,fields:{}}});return;}
    if(m==='Area ka naam North District hai'){d.resolve({message:'Review the actual fields',plan});return;}
@@ -51,7 +52,12 @@ for(const file of ['blue-validation-feedback.js','blue-ui-feedback.js','erp-assi
 const wait=()=>new Promise(r=>setTimeout(r,100));function say(m){$('[data-ai-form] textarea').val(m);$('[data-ai-form]').trigger('submit');}
 (async()=>{
  await wait();assert.equal($('#erp-assistant').prop('hidden'),false);assert.equal($('[data-ai-task-examples]').prop('hidden'),true);
- $('[data-ai-toggle]').first().trigger('click');say('Open users');await wait();assert.match($('[data-ai-messages]').text(),/You do not have permission/);
+ $('[data-ai-toggle]').first().trigger('click');say('Test quota');await wait();
+ assert.match($('[data-ai-state]').text(),/ERP daily allowance: 79/);
+ assert.match($('[data-ai-state]').text(),/AI model limited/);
+ assert.match($('[data-ai-state]').text(),/71 requests \/ 0 tokens/);
+ assert.equal($('[data-ai-form] textarea').val(),'Test quota');
+ say('Open users');await wait();assert.match($('[data-ai-messages]').text(),/You do not have permission/);
  assert.equal($('#erp-assistant').attr('data-ai-expression'),'error');
  say('Create area');await wait();await wait();assert.equal($('#areaEditor').hasClass('show'),true);
  assert.equal($('#erp-assistant').closest('#areaEditor').length,1);assert.equal(posts.length,0);

@@ -45,7 +45,7 @@ final class ErpAssistantController extends Controller
             }
         }
         return $this->json(['enabled'=>true,'name'=>$v['name'],'mode'=>$v['mode'],
-            'speech'=>$v['mode']==='mock'?'browser':$v['speech'],'remaining'=>$this->settings->remaining($v),
+            'speech'=>$v['mode']==='mock'?'browser':$v['speech'],'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v),
             'project'=>$project,'plan'=>$plan,'task_access'=>$request->user()->can('read employee task')]);
     }
 
@@ -61,7 +61,7 @@ final class ErpAssistantController extends Controller
         $message=trim($data['message']);
         if (preg_match('/^(reset|cancel|start over|clear chat)$/iD',$message)) {
             $request->session()->forget(['erp.assistant.draft','erp.assistant.handoff','erp.assistant.clarification']);
-            return $this->json(['message'=>'Draft cleared. No form was submitted.','reset'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['message'=>'Draft cleared. No form was submitted.','reset'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
         $clarification=$this->context->savedClarification($request,$request->user(),$project);
         $reviewed=!$clarification&&isset($data['review_draft'],$previous['id'])&&$data['review_draft']===$previous['id'];
@@ -88,21 +88,22 @@ final class ErpAssistantController extends Controller
         // questions. Short values (e.g. Cash in Hand) still go to the
         // context-aware interpreter rather than being treated as navigation.
         $action=$this->actions->matchDirect($message,(bool)$hasPendingContext);
-        $module=$this->modules->matchDirect($message);
+        $module=$this->modules->matchDirect($message,!$hasPendingContext&&!$isForm&&!in_array($previous['intent']??null,['module_query','module_report'],true));
         $taskList=match($module){
             'employee-tasks.index'=>'list_tasks',
             'employee-task-recurrences.index'=>'list_schedules',
             default=>null,
         };
         $directModule=$taskList?['intent'=>$taskList,'fields'=>[]]:
-            ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:null);
+            ($module==='crm.lead.index'?['intent'=>'module_query','action'=>'query-leads','fields'=>['scope'=>'all']]:
+                ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:null));
         $directTask=!$clarification&&!$isForm
             &&$this->tasks->directTaskStart($message,$v['name'])?['intent'=>'create_choice','fields'=>[]]:null;
         $answer=$decision?['intent'=>$decision,'fields'=>[]]:
             ($action?['intent'=>'module_form','action'=>$action,'fields'=>[]]:
                 ($directModule??$directTask??
                     (!$clarification&&$request->user()->can('read employee task')?$this->tasks->pendingEmployeeAnswer($project,$previous,$message):null)??
-                    $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en'])));
+                    $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->semanticLabels(),($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en'])));
         // When the general model returns no action in the active form, ask a
         // focused semantic classifier once; ordinary clear save requests do not
         // need either provider call. The original user text remains authoritative.
@@ -121,49 +122,49 @@ final class ErpAssistantController extends Controller
             }
             $this->context->rememberClarification($request,$request->user(),$project,$question,$message,$clarification);
             $request->session()->forget('erp.assistant.handoff');
-            return $this->json(['message'=>$question,'language'=>$replyLanguage,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['message'=>$question,'language'=>$replyLanguage,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
         if (($answer['intent']??null)==='end_voice_session') {
             abort_unless($voiceActive&&is_array($answer['fields']??null)&&$answer['fields']===[],422,'Please clarify your command.');
             $request->session()->forget(['erp.assistant.clarification','erp.assistant.handoff']);
-            return $this->json(['end_voice'=>true,'language'=>$replyLanguage,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['end_voice'=>true,'language'=>$replyLanguage,'cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
         if (($answer['intent']??null)==='cancel_submission') {
             $request->session()->forget('erp.assistant.clarification');
-            return $this->json(['message'=>'Submission cancelled. No record was saved.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            return $this->json(['message'=>'Submission cancelled. No record was saved.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
         if (($answer['intent']??null)==='submit_current') {
             // The AI is only classifying the actual user's reply. Never let a model
             // submit modified fields, a different target, or a negative/question.
             if (!is_array($answer['fields']??null)||$answer['fields']!==[]
                 ||SubmissionLanguage::blocksApproval($message)) {
-                return $this->json(['message'=>'No submission made. Please review the current form or tell me what to change.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+                return $this->json(['message'=>'No submission made. Please review the current form or tell me what to change.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
             }
             // An answer to a clarification can never itself approve a stale form.
-            if ($clarification) return $this->json(['message'=>'Please answer the current question or reset '.$v['name'].' before reviewing a form again.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
-            if (!$previous) return $this->json(['message'=>'Open and review a form first. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
+            if ($clarification) return $this->json(['message'=>'Please answer the current question or reset '.$v['name'].' before reviewing a form again.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
+            if (!$previous) return $this->json(['message'=>'Open and review a form first. Nothing submitted.','remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
             $plan=$this->plan($request->user(),$project,$previous);
             if (!in_array($plan['operation'],['create_task','create_schedule','edit_task','edit_schedule','status_task','timer_task','module_form'],true)) {
-                return $this->json(['message'=>($plan['missing']??[])?$plan['message']:'Use the existing Review & Apply control for this action. Nothing submitted.','remaining'=>$this->settings->remaining($v)]);
+                return $this->json(['message'=>($plan['missing']??[])?$plan['message']:'Use the existing Review & Apply control for this action. Nothing submitted.','remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
             }
-            if ($plan['prepare_only']??false) return $this->json(['message'=>'This editor requires the existing ERP controls and manual confirmation. '.$v['name'].' cannot submit this particular action. No changes submitted.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v)]);
+            if ($plan['prepare_only']??false) return $this->json(['message'=>'This editor requires the existing ERP controls and manual confirmation. '.$v['name'].' cannot submit this particular action. No changes submitted.','cancel_review'=>true,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
             // The browser holds the exact visible form snapshot; the normal
             // authorized ERP route still validates and performs the only write.
             return $this->json(['message'=>$reviewed?'Applying your approval to the reviewed form.':'',
-                $reviewed?'submit_draft_id':'review_draft_id'=>$previous['id'],'missing'=>$plan['missing']??[],'remaining'=>$this->settings->remaining($v)]);
+                $reviewed?'submit_draft_id':'review_draft_id'=>$previous['id'],'missing'=>$plan['missing']??[],'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
         if ($isForm&&($answer['intent']??null)==='unsupported') {
             $current=$this->plan($request->user(),$project,$previous);
             return $this->json(['message'=>!empty($current['missing'])?$current['message']:
                 'Your current form is still open. Tell me what to change, or whether you want me to submit the reviewed form. Nothing was submitted.',
-                'remaining'=>$this->settings->remaining($v)]);
+                'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
         }
         if (($answer['intent']??null)==='unsupported_module_action') {
             $keyModule=$answer['module']??null;
             abort_unless(is_string($keyModule)&&strlen($keyModule)<=150,422,'Unknown ERP module.');
             $destination=$this->modules->resolve($request->user(),$project,$keyModule);
             return $this->json(['message'=>'I can open '.$destination['label'].', but that particular action is not available through '.$v['name'].' yet. Use the existing ERP controls. Nothing was changed.',
-                'remaining'=>$this->settings->remaining($v),'outcome'=>'error']);
+                'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v),'outcome'=>'error']);
         }
         $draft=$this->draft($request->user(),$project,$answer,$previous);
         $plan=$this->plan($request->user(),$project,$draft);
@@ -179,7 +180,7 @@ final class ErpAssistantController extends Controller
                 $plan['handoff']=$token;
             }
         }
-        return $this->json(['message'=>$plan['message'],'language'=>$replyLanguage,'plan'=>$plan,'remaining'=>$this->settings->remaining($v)]);
+        return $this->json(['message'=>$plan['message'],'language'=>$replyLanguage,'plan'=>$plan,'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
     }
 
     private function draft(User $actor,int $project,array $answer,array $previous): array
@@ -198,7 +199,12 @@ final class ErpAssistantController extends Controller
                 abort_if(isset($fields['series'])&&$fields['series']!==$match[1],422,'The voucher series is ambiguous.');
                 $fields['series']=$match[1];
             }
-            $fields=$this->queries->validateFields($key,array_replace($queryContinuation?($previous['fields']??[]):[],$fields));
+            $prior=$queryContinuation?($previous['fields']??[]):[];
+            if ($key==='query-leads') {
+                if (isset($fields['name_search'])) unset($prior['name']);
+                if (isset($fields['name'])) unset($prior['name_search']);
+            }
+            $fields=$this->queries->validateFields($key,array_replace($prior,$fields));
             return ['intent'=>'module_query','action'=>$key,'fields'=>$fields,'id'=>$queryContinuation?$previous['id']:(string)Str::uuid()];
         }
         if (in_array($intent,['module_query','continue_query'],true)) abort(422,'Open a supported ERP directory query first.');
@@ -275,7 +281,7 @@ final class ErpAssistantController extends Controller
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],
             'language'=>['nullable','in:auto,en,ur'],'audio'=>['required','file','max:4096','mimetypes:audio/webm,video/webm,audio/ogg,application/ogg,audio/mp4,video/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav']]);
-        return $this->json(['text'=>$this->provider->transcribe($v,$data['audio'],$data['language']??'auto'),'remaining'=>$this->settings->remaining($v)]);
+        return $this->json(['text'=>$this->provider->transcribe($v,$data['audio'],$data['language']??'auto'),'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
     }
 
     public function normalize(Request $request)
@@ -284,7 +290,7 @@ final class ErpAssistantController extends Controller
         $project=$this->modules->project($request->user());
         $data=$request->validate(['project'=>['required','integer','in:'.$project],'text'=>['required','string','max:2000']]);
         abort_unless($v['mode']==='mock'||$v['speech']==='browser',422,'Use the selected voice provider.');
-        return $this->json(['text'=>$this->provider->normalizeTranscript($v,$data['text']),'remaining'=>$this->settings->remaining($v)]);
+        return $this->json(['text'=>$this->provider->normalizeTranscript($v,$data['text']),'remaining'=>$this->settings->remaining($v),'provider_limits'=>$this->provider->limits($v)]);
     }
 
     private function access(Request $request): ?array

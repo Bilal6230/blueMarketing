@@ -3,6 +3,8 @@
 namespace App\Services\Assistant;
 
 use App\Models\User;
+use App\Repository\Lead\LeadRepository;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** Read-only directory actions, using fixed GET filters or existing page controls. */
@@ -13,8 +15,8 @@ final class ErpDirectoryQueryCatalog
     private function entries(): array
     {
         return [
-            'query-leads'=>['module'=>'crm.lead.index','label'=>'Find CRM leads; overdue uses existing Schedule Now scope','fields'=>[
-                'scope'=>'enum:overdue,today,all','name'=>'text','phone'=>'text','assignee'=>'text',
+            'query-leads'=>['module'=>'crm.lead.index','label'=>'Find CRM leads/customer records by name, phone, status or assignee; no criteria means all; overdue uses Schedule Now','fields'=>[
+                'scope'=>'enum:overdue,today,all','name'=>'text','name_search'=>'text','phone'=>'text','assignee'=>'text',
                 'status'=>'enum:invalid_number,interested,schedule_later,not_interested,sale_done,new_lead,town_visit,outside_meeting,unknown',
                 'from'=>'date','to'=>'date']],
             'query-plots'=>['module'=>'project.plot.index','label'=>'Find available, sold or held plots in the selected project','fields'=>[
@@ -77,6 +79,9 @@ final class ErpDirectoryQueryCatalog
         }
         $fields=validator(['fields'=>$fields],$rules)->validate()['fields']??[];
         $fields=array_map('trim',array_filter($fields,fn($v)=>$v!==null&&trim($v)!==''));
+        if($key==='query-leads'&&isset($fields['name'],$fields['name_search'])) {
+            throw ValidationException::withMessages(['fields.name_search'=>'Use either the exact name or a name search, not both.']);
+        }
         if(isset($fields['from'],$fields['to'])&&$fields['from']>$fields['to']) {
             throw ValidationException::withMessages(['fields.to'=>'To Date must not be before From Date.']);
         }
@@ -109,6 +114,23 @@ final class ErpDirectoryQueryCatalog
             $query['filter']=match($fields['scope']??'all'){'overdue'=>'schedule','today'=>'today',default=>'all'};
             $filters=[];
             if(isset($fields['name']))$filters[1]=['exclude'=>false,'values'=>[$fields['name']]];
+            if(isset($fields['name_search'])) {
+                // Resolve a name fragment only inside the exact native lead
+                // scope. Return native name checkbox labels, never guessed IDs,
+                // and never send candidate names back to the model.
+                abort_unless((int)auth()->id()===(int)$actor->id,403,'Lead search is restricted to the authorized user.');
+                $expression=DB::connection()->getDriverName()==='sqlite'
+                    ? "TRIM(COALESCE(leads.first_name, '') || ' ' || COALESCE(leads.last_name, ''))"
+                    : "TRIM(CONCAT(COALESCE(leads.first_name, ''), ' ', COALESCE(leads.last_name, '')))";
+                $pattern='%'.str_replace(['!','%','_'],['!!','!%','!_'],mb_strtolower($fields['name_search'])).'%';
+                $labels=LeadRepository::getLeadsListQuery($actor->id,$query['filter'])
+                    ->where('leads.project_id',$project)
+                    ->whereRaw("LOWER($expression) LIKE ? ESCAPE '!'",[$pattern])
+                    ->selectRaw($expression.' AS label')->distinct()->orderBy('label')->limit(61)->pluck('label');
+                if($labels->count()>60) return array_replace($plan,['missing'=>['more specific name'],
+                    'message'=>'Several leads match. Please give a more specific customer name or phone number.']);
+                $filters[1]=['exclude'=>false,'values'=>$labels->map(fn($label)=>(string)$label)->values()->all()];
+            }
             if(isset($fields['phone']))$filters[2]=$fields['phone'];
             if(isset($fields['status']))$filters[3]=[$statuses[$fields['status']]];
             if(isset($fields['assignee']))$filters[5]=['exclude'=>false,'values'=>[$fields['assignee']]];

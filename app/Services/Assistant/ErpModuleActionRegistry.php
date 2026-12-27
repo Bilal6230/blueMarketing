@@ -36,7 +36,7 @@ final class ErpModuleActionRegistry
     {
         $labels=[];
         foreach ($this->entries() as $key=>$entry) {
-            $labels[$key]=['label'=>$entry['label'],'fields'=>[]];
+            $labels[$key]=['label'=>$entry['label'],'module'=>$entry['module'],'aliases'=>$entry['aliases']??[],'fields'=>[]];
             foreach ($entry['fields']??[] as $name=>$field) {
                 $labels[$key]['fields'][$name]=[
                     'label'=>$field['label'],

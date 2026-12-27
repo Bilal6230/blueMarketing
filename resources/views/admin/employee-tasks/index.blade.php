@@ -190,11 +190,28 @@
   <div class="modal-header"><h5 id="bm-task-team-title" class="modal-title">Manage Task Teams</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
   <form data-task-team-form action="{{ route('employee-tasks.teams.store') }}" data-list-url="{{ route('employee-tasks.teams.index') }}" method="POST" data-ajax="off" novalidate>@csrf
    <div class="modal-body">
-    <p>Select a manager and their employees for this project. Their existing task permissions control which actions they can perform. Clearing all employees revokes team access.</p>
-    <div class="form-group"><label for="task-team-manager">Manager / Monitor *</label><select id="task-team-manager" name="manager_id" class="form-control" required></select></div>
-    <div class="form-group"><label>Assigned employees</label><div data-team-employees class="border rounded p-3" style="max-height:300px;overflow:auto"></div></div>
+    <p>Choose a manager, tick the employees they should monitor, then review and save. Only their assigned team in the selected project will be visible to them, subject to existing task permissions.</p>
+    <div data-task-team-loading class="alert alert-info" role="status" hidden>Loading managers and employees…</div>
+    <div data-task-team-error class="alert alert-danger" role="alert" hidden>Unable to load task teams. <button type="button" class="btn btn-sm btn-outline-danger ml-2" data-task-team-retry>Retry</button></div>
+    <div class="form-group"><label for="task-team-manager">1. Manager / Monitor *</label><select id="task-team-manager" name="manager_id" class="form-control" required disabled><option value="">Select manager</option></select><small data-task-team-manager-help class="form-text text-muted"></small></div>
+    <div class="form-group">
+     <label>2. Select team employees</label>
+     <div data-team-status class="text-muted mb-2" role="status">Select a manager first.</div>
+     <div data-team-picker hidden>
+      <label for="task-team-search" class="sr-only">Search employees</label>
+      <input type="search" id="task-team-search" class="form-control form-control-sm mb-2" placeholder="Search name or employee code" autocomplete="off" data-team-search>
+      <div data-team-employees class="border rounded p-3" role="group" aria-label="Select team employees" style="max-height:300px;overflow:auto"></div>
+      <small data-team-no-matches class="form-text text-muted" hidden>No employees match your search.</small>
+     </div>
+     <div data-team-empty class="alert alert-warning mb-0" hidden>
+      No active employee profiles are available in this project. Go to <strong>Definitions &amp; Settings → Staff &amp; Employee</strong> and create or activate the employee profiles here (a login user alone is not an employee profile). Then reopen Manage Task Teams.
+      @can('read employee')<a class="btn btn-sm btn-outline-dark ml-1" href="{{ route('staff.index') }}">Open Staff &amp; Employee</a>@endcan
+     </div>
+     <small data-team-stale class="text-warning" hidden>Some previous assignments are no longer eligible. Saving will remove those assignments.</small>
+     <small class="form-text text-muted">Clearing a previously assigned team revokes its task access.</small>
+    </div>
    </div>
-   <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Review &amp; Save</button></div>
+   <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" disabled>3. Review &amp; Save</button></div>
   </form>
  </div></div>
 </div>
@@ -205,5 +222,5 @@
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
 <script src="{{ asset('js/employee-task-clock.js') }}?v=2"></script>
 <script src="{{ asset('js/blue-repeat-directory.js') }}?v=18"></script>
-@if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=1"></script>@endif
+@if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=2"></script>@endif
 @endpush
